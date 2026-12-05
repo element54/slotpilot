@@ -17,3 +17,9 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 slotpilot-core = { path = "crates/slotpilot-core" }
 slotpilot-cc = { path = "crates/slotpilot-cc" }
+slotpilot-cc-sim = { path = "crates/slotpilot-cc-sim" }
+axum = { version = "0.8", features = ["ws"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tower-http = { version = "0.6", features = ["fs"] }
