@@ -14,12 +14,16 @@ slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
 slotpilot-cc-sim.workspace = true
 slotpilot-store.workspace = true
+argon2.workspace = true
 axum.workspace = true
 dirs.workspace = true
+getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 tower-http.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tower.workspace = true

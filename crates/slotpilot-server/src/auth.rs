@@ -1,0 +1,747 @@
+//! Local users and logins: password hashes, session tokens, the login
+//! throttle, and the user operations with their permission checks.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use argon2::Argon2;
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use sha2::{Digest, Sha256};
+use slotpilot_store::{Database, DbError, Role, User, UserError};
+
+/// The shortest password accepted.
+pub const MIN_PASSWORD_CHARS: usize = 8;
+/// Longer input is refused before hashing, so it cannot tie up the CPU.
+const MAX_PASSWORD_BYTES: usize = 1024;
+const MAX_NAME_CHARS: usize = 40;
+
+/// Hashes a password with Argon2id and a random salt from the OS.
+pub fn hash_password(password: &str) -> String {
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .expect("the OS random number generator works")
+        .to_string()
+}
+
+/// Whether `password` matches a hash from [`hash_password`].
+pub fn verify_password(password: &str, hash: &str) -> bool {
+    PasswordHash::new(hash).is_ok_and(|hash| {
+        Argon2::default()
+            .verify_password(password.as_bytes(), &hash)
+            .is_ok()
+    })
+}
+
+/// A hash to check passwords of unknown users against, so that a login
+/// takes as long whether the name exists or not.
+fn dummy_hash() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| hash_password("no user has this password"))
+}
+
+fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut bytes = [0; N];
+    getrandom::fill(&mut bytes).expect("the OS random number generator works");
+    bytes
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
+/// A new session token: 256 random bits from the OS, as hex.
+pub fn new_token() -> String {
+    hex(&random_bytes::<32>())
+}
+
+/// Whether `text` looks like a token from [`new_token`].
+pub fn is_token(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// What the database stores of a token: its SHA-256 hash.
+pub fn token_hash(token: &str) -> String {
+    hex(&Sha256::digest(token.as_bytes()))
+}
+
+/// A random password of 16 letters and digits, leaving out ones that are
+/// easy to mix up.
+pub fn random_password() -> String {
+    const ALPHABET: &[u8] = b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let mut password = String::new();
+    while password.len() < 16 {
+        for byte in random_bytes::<32>() {
+            // Skip the top values that would favour the first letters.
+            let limit = 256 - 256 % ALPHABET.len();
+            if usize::from(byte) < limit && password.len() < 16 {
+                password.push(char::from(ALPHABET[usize::from(byte) % ALPHABET.len()]));
+            }
+        }
+    }
+    password
+}
+
+/// A user name without surrounding spaces, if it is acceptable.
+fn clean_name(name: &str) -> Result<&str, AuthError> {
+    let name = name.trim();
+    let length = name.chars().count();
+    if length == 0 || length > MAX_NAME_CHARS || name.chars().any(char::is_control) {
+        return Err(AuthError::InvalidName);
+    }
+    Ok(name)
+}
+
+fn check_new_password(password: &str) -> Result<(), AuthError> {
+    if password.len() > MAX_PASSWORD_BYTES {
+        return Err(AuthError::PasswordTooLong);
+    }
+    if password.chars().count() < MIN_PASSWORD_CHARS {
+        return Err(AuthError::PasswordTooShort);
+    }
+    Ok(())
+}
+
+/// Slows down guessing: after a few failed logins from one address, each
+/// further attempt has to wait, twice as long each time.
+#[derive(Default)]
+pub struct LoginThrottle {
+    attempts: HashMap<IpAddr, Attempts>,
+}
+
+struct Attempts {
+    /// Attempts since the last success; each counts as failed until it
+    /// succeeds, so parallel attempts cannot slip through.
+    count: u32,
+    last: Instant,
+}
+
+/// Attempts that never have to wait.
+const FREE_ATTEMPTS: u32 = 3;
+const MAX_WAIT: Duration = Duration::from_secs(60);
+/// After this long without an attempt, an address starts afresh.
+const FORGET_AFTER: Duration = Duration::from_secs(15 * 60);
+
+impl LoginThrottle {
+    /// Records an attempt from `client`, or says how long it has to wait.
+    pub fn attempt(&mut self, client: IpAddr, now: Instant) -> Result<(), Duration> {
+        self.attempts
+            .retain(|_, a| now.saturating_duration_since(a.last) < FORGET_AFTER);
+        let attempts = self.attempts.entry(client).or_insert(Attempts {
+            count: 0,
+            last: now,
+        });
+        if attempts.count >= FREE_ATTEMPTS {
+            let exponent = (attempts.count - FREE_ATTEMPTS).min(6);
+            let wait = Duration::from_secs(1 << exponent).min(MAX_WAIT);
+            let waited = now.saturating_duration_since(attempts.last);
+            if waited < wait {
+                return Err(wait - waited);
+            }
+        }
+        attempts.count += 1;
+        attempts.last = now;
+        Ok(())
+    }
+
+    /// The attempt worked: `client` starts afresh.
+    pub fn succeeded(&mut self, client: IpAddr) {
+        self.attempts.remove(&client);
+    }
+}
+
+#[derive(Debug)]
+pub enum AuthError {
+    Db(DbError),
+    /// No valid login.
+    Unauthorized,
+    /// Logged in, but the role may not do this.
+    Forbidden,
+    /// The first administrator exists already.
+    SetupDone,
+    WrongCredentials,
+    TooManyAttempts(Duration),
+    InvalidName,
+    PasswordTooShort,
+    PasswordTooLong,
+    NameTaken,
+    UnknownUser,
+    LastAdmin,
+}
+
+impl From<DbError> for AuthError {
+    fn from(error: DbError) -> Self {
+        AuthError::Db(error)
+    }
+}
+
+impl From<UserError> for AuthError {
+    fn from(error: UserError) -> Self {
+        match error {
+            UserError::Db(error) => AuthError::Db(error),
+            UserError::SetupDone => AuthError::SetupDone,
+            UserError::NameTaken => AuthError::NameTaken,
+            UserError::UnknownUser => AuthError::UnknownUser,
+            UserError::LastAdmin => AuthError::LastAdmin,
+        }
+    }
+}
+
+/// Where a browser stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    /// No user exists yet: the first administrator has to be created.
+    Setup,
+    LoggedOut,
+    LoggedIn(User),
+}
+
+/// A new session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Login {
+    pub user: User,
+    pub token: String,
+    pub lifetime: Duration,
+}
+
+type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+/// Users and logins, shared by all requests.
+#[derive(Clone)]
+pub struct Auth {
+    db: Arc<Mutex<Database>>,
+    throttle: Arc<Mutex<LoginThrottle>>,
+    /// Unix seconds; replaced in tests.
+    clock: Clock,
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Auth {
+    pub fn new(db: Database) -> Self {
+        Self::with_clock(db, Arc::new(unix_now))
+    }
+
+    fn with_clock(db: Database, clock: Clock) -> Self {
+        Self {
+            db: Arc::new(Mutex::new(db)),
+            throttle: Arc::default(),
+            clock,
+        }
+    }
+
+    fn db(&self) -> MutexGuard<'_, Database> {
+        lock(&self.db)
+    }
+
+    /// The user of a session token, if the session is valid now.
+    pub fn user(&self, token: Option<&str>) -> Result<Option<User>, AuthError> {
+        let Some(token) = token.filter(|token| is_token(token)) else {
+            return Ok(None);
+        };
+        Ok(self.db().session_user(&token_hash(token), (self.clock)())?)
+    }
+
+    /// The user of a session token, or [`AuthError::Unauthorized`].
+    pub fn require(&self, token: Option<&str>) -> Result<User, AuthError> {
+        self.user(token)?.ok_or(AuthError::Unauthorized)
+    }
+
+    fn require_admin(&self, token: Option<&str>) -> Result<User, AuthError> {
+        let user = self.require(token)?;
+        if user.role != Role::Admin {
+            return Err(AuthError::Forbidden);
+        }
+        Ok(user)
+    }
+
+    pub fn status(&self, token: Option<&str>) -> Result<Status, AuthError> {
+        if let Some(user) = self.user(token)? {
+            return Ok(Status::LoggedIn(user));
+        }
+        Ok(if self.db().has_users()? {
+            Status::LoggedOut
+        } else {
+            Status::Setup
+        })
+    }
+
+    /// Creates the first administrator and logs them in. Refused once any
+    /// user exists.
+    pub fn setup(&self, name: &str, password: &str) -> Result<Login, AuthError> {
+        let name = clean_name(name)?;
+        check_new_password(password)?;
+        if self.db().has_users()? {
+            return Err(AuthError::SetupDone);
+        }
+        let hash = hash_password(password);
+        // The database checks again, in one transaction with the insert.
+        let user = self.db().create_first_admin(name, &hash)?;
+        self.start_session(user)
+    }
+
+    pub fn login(&self, name: &str, password: &str, client: IpAddr) -> Result<Login, AuthError> {
+        lock(&self.throttle)
+            .attempt(client, Instant::now())
+            .map_err(AuthError::TooManyAttempts)?;
+        let user = self.db().user_by_name(name.trim())?;
+        let hash = match &user {
+            Some(user) => self.db().password_hash(user.id)?,
+            None => None,
+        };
+        // Hash outside the database lock: it takes a while.
+        let matches = verify_password(password, hash.as_deref().unwrap_or(dummy_hash()));
+        match user {
+            Some(user) if matches && hash.is_some() => {
+                lock(&self.throttle).succeeded(client);
+                self.start_session(user)
+            }
+            _ => Err(AuthError::WrongCredentials),
+        }
+    }
+
+    fn start_session(&self, user: User) -> Result<Login, AuthError> {
+        let token = new_token();
+        let mut db = self.db();
+        let lifetime = db.session_lifetime()?;
+        let now = (self.clock)();
+        let expires_at = now.saturating_add(i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX));
+        db.create_session(&token_hash(&token), user.id, expires_at, now)?;
+        Ok(Login {
+            user,
+            token,
+            lifetime,
+        })
+    }
+
+    /// Ends the session of `token`, if there is one.
+    pub fn logout(&self, token: Option<&str>) -> Result<(), AuthError> {
+        if let Some(token) = token.filter(|token| is_token(token)) {
+            self.db().delete_session(&token_hash(token))?;
+        }
+        Ok(())
+    }
+
+    /// Changes the logged-in user's own password after checking the current
+    /// one. Their other sessions end.
+    pub fn change_password(
+        &self,
+        token: Option<&str>,
+        current: &str,
+        new: &str,
+        client: IpAddr,
+    ) -> Result<(), AuthError> {
+        let user = self.require(token)?;
+        check_new_password(new)?;
+        lock(&self.throttle)
+            .attempt(client, Instant::now())
+            .map_err(AuthError::TooManyAttempts)?;
+        let hash = self
+            .db()
+            .password_hash(user.id)?
+            .ok_or(AuthError::UnknownUser)?;
+        if !verify_password(current, &hash) {
+            return Err(AuthError::WrongCredentials);
+        }
+        lock(&self.throttle).succeeded(client);
+        let hash = hash_password(new);
+        let mut db = self.db();
+        db.set_password_hash(user.id, &hash)?;
+        db.delete_sessions_of(user.id, token.map(token_hash).as_deref())?;
+        Ok(())
+    }
+
+    /// Every user. Administrators only.
+    pub fn users(&self, token: Option<&str>) -> Result<Vec<User>, AuthError> {
+        self.require_admin(token)?;
+        Ok(self.db().users()?)
+    }
+
+    /// Creates a user. Administrators only.
+    pub fn create_user(
+        &self,
+        token: Option<&str>,
+        name: &str,
+        password: &str,
+        role: Role,
+    ) -> Result<User, AuthError> {
+        self.require_admin(token)?;
+        let name = clean_name(name)?;
+        check_new_password(password)?;
+        let hash = hash_password(password);
+        Ok(self.db().create_user(name, role, &hash)?)
+    }
+
+    /// Deletes a user and their sessions. Administrators only; the last
+    /// administrator stays.
+    pub fn delete_user(&self, token: Option<&str>, id: i64) -> Result<(), AuthError> {
+        self.require_admin(token)?;
+        Ok(self.db().delete_user(id)?)
+    }
+
+    /// Changes a user's role. Administrators only; the last administrator
+    /// stays one.
+    pub fn set_role(&self, token: Option<&str>, id: i64, role: Role) -> Result<User, AuthError> {
+        self.require_admin(token)?;
+        Ok(self.db().set_role(id, role)?)
+    }
+}
+
+/// Gives a user a new random password from the command line, and ends all
+/// their sessions. Returns the user and the new password.
+pub fn reset_password(db: &mut Database, name: &str) -> Result<(User, String), AuthError> {
+    let user = db
+        .user_by_name(name.trim())?
+        .ok_or(AuthError::UnknownUser)?;
+    let password = random_password();
+    db.set_password_hash(user.id, &hash_password(&password))?;
+    db.delete_sessions_of(user.id, None)?;
+    Ok((user, password))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use super::*;
+
+    const CLIENT: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+    const OTHER: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 2));
+
+    /// Auth on an empty database, with a clock the test can move.
+    fn auth() -> (Auth, Arc<AtomicI64>) {
+        let now = Arc::new(AtomicI64::new(1_000));
+        let clock = now.clone();
+        let auth = Auth::with_clock(
+            Database::open_in_memory().unwrap(),
+            Arc::new(move || clock.load(Ordering::SeqCst)),
+        );
+        (auth, now)
+    }
+
+    /// Auth with an administrator `Anna` (password `anna-password`),
+    /// logged in.
+    fn with_admin() -> (Auth, Arc<AtomicI64>, String) {
+        let (auth, now) = auth();
+        let login = auth.setup("Anna", "anna-password").unwrap();
+        (auth, now, login.token)
+    }
+
+    #[test]
+    fn passwords_are_hashed_with_argon2_and_a_random_salt() {
+        let hash = hash_password("secret-1");
+        assert!(hash.starts_with("$argon2id$"));
+        assert_ne!(hash, hash_password("secret-1"));
+        assert!(verify_password("secret-1", &hash));
+        assert!(!verify_password("secret-2", &hash));
+        assert!(!verify_password("secret-1", "not a hash"));
+    }
+
+    #[test]
+    fn tokens_are_random_hex_and_stored_hashed() {
+        let token = new_token();
+        assert!(is_token(&token));
+        assert_ne!(token, new_token());
+        assert!(!is_token("abc"));
+        assert!(!is_token(&"z".repeat(64)));
+        assert_eq!(token_hash(&token), token_hash(&token));
+        assert_ne!(token_hash(&token), token);
+        assert_eq!(token_hash(&token).len(), 64);
+    }
+
+    #[test]
+    fn random_passwords_are_long_and_differ() {
+        let password = random_password();
+        assert_eq!(password.len(), 16);
+        assert!(password.chars().all(|c| c.is_ascii_alphanumeric()));
+        assert!(!password.contains(['0', 'O', '1', 'l', 'I']));
+        assert_ne!(password, random_password());
+    }
+
+    #[test]
+    fn the_throttle_lets_a_few_attempts_through_then_doubles_the_wait() {
+        let mut throttle = LoginThrottle::default();
+        let start = Instant::now();
+        for _ in 0..FREE_ATTEMPTS {
+            assert_eq!(throttle.attempt(CLIENT, start), Ok(()));
+        }
+        assert_eq!(throttle.attempt(CLIENT, start), Err(Duration::from_secs(1)));
+        assert_eq!(throttle.attempt(OTHER, start), Ok(()));
+        let later = start + Duration::from_secs(1);
+        assert_eq!(throttle.attempt(CLIENT, later), Ok(()));
+        assert_eq!(
+            throttle.attempt(CLIENT, later + Duration::from_millis(500)),
+            Err(Duration::from_millis(1_500))
+        );
+    }
+
+    #[test]
+    fn the_throttle_waits_at_most_a_minute() {
+        let mut throttle = LoginThrottle::default();
+        let mut now = Instant::now();
+        for _ in 0..20 {
+            while throttle.attempt(CLIENT, now).is_err() {
+                now += Duration::from_secs(1);
+            }
+        }
+        assert_eq!(throttle.attempt(CLIENT, now), Err(MAX_WAIT));
+    }
+
+    #[test]
+    fn the_throttle_forgets_after_success_or_a_quiet_while() {
+        let mut throttle = LoginThrottle::default();
+        let start = Instant::now();
+        for _ in 0..FREE_ATTEMPTS {
+            throttle.attempt(CLIENT, start).unwrap();
+        }
+        throttle.succeeded(CLIENT);
+        assert_eq!(throttle.attempt(CLIENT, start), Ok(()));
+
+        for _ in 0..FREE_ATTEMPTS {
+            let _ = throttle.attempt(OTHER, start);
+        }
+        assert!(throttle.attempt(OTHER, start).is_err());
+        assert_eq!(throttle.attempt(OTHER, start + FORGET_AFTER), Ok(()));
+    }
+
+    #[test]
+    fn setup_is_needed_until_the_first_admin_exists() {
+        let (auth, _now) = auth();
+        assert_eq!(auth.status(None).unwrap(), Status::Setup);
+        let login = auth.setup("  Anna ", "anna-password").unwrap();
+        assert_eq!(login.user.name, "Anna");
+        assert_eq!(login.user.role, Role::Admin);
+        assert_eq!(login.lifetime, Duration::from_secs(12 * 60 * 60));
+        assert_eq!(
+            auth.status(Some(&login.token)).unwrap(),
+            Status::LoggedIn(login.user)
+        );
+        assert_eq!(auth.status(None).unwrap(), Status::LoggedOut);
+        assert!(matches!(
+            auth.setup("Bert", "bert-password"),
+            Err(AuthError::SetupDone)
+        ));
+    }
+
+    #[test]
+    fn names_and_passwords_are_checked() {
+        let (auth, _now) = auth();
+        assert!(matches!(
+            auth.setup("  ", "anna-password"),
+            Err(AuthError::InvalidName)
+        ));
+        assert!(matches!(
+            auth.setup("a\nb", "anna-password"),
+            Err(AuthError::InvalidName)
+        ));
+        assert!(matches!(
+            auth.setup(&"x".repeat(41), "anna-password"),
+            Err(AuthError::InvalidName)
+        ));
+        assert!(matches!(
+            auth.setup("Anna", "short"),
+            Err(AuthError::PasswordTooShort)
+        ));
+        assert!(matches!(
+            auth.setup("Anna", &"x".repeat(2_000)),
+            Err(AuthError::PasswordTooLong)
+        ));
+        assert_eq!(auth.status(None).unwrap(), Status::Setup);
+    }
+
+    #[test]
+    fn login_needs_the_right_name_and_password() {
+        let (auth, _now, _token) = with_admin();
+        let login = auth.login("anna", "anna-password", CLIENT).unwrap();
+        assert_eq!(login.user.name, "Anna");
+        assert!(matches!(
+            auth.login("Anna", "wrong-password", OTHER),
+            Err(AuthError::WrongCredentials)
+        ));
+        assert!(matches!(
+            auth.login("Nobody", "anna-password", OTHER),
+            Err(AuthError::WrongCredentials)
+        ));
+    }
+
+    #[test]
+    fn repeated_failed_logins_have_to_wait() {
+        let (auth, _now, _token) = with_admin();
+        for _ in 0..FREE_ATTEMPTS {
+            assert!(matches!(
+                auth.login("Anna", "wrong-password", CLIENT),
+                Err(AuthError::WrongCredentials)
+            ));
+        }
+        assert!(matches!(
+            auth.login("Anna", "anna-password", CLIENT),
+            Err(AuthError::TooManyAttempts(_))
+        ));
+    }
+
+    #[test]
+    fn sessions_expire_and_end_on_logout() {
+        let (auth, now, token) = with_admin();
+        let second = auth.login("Anna", "anna-password", CLIENT).unwrap().token;
+        auth.logout(Some(&second)).unwrap();
+        assert_eq!(auth.user(Some(&second)).unwrap(), None);
+        assert!(auth.user(Some(&token)).unwrap().is_some());
+
+        now.fetch_add(12 * 60 * 60, Ordering::SeqCst);
+        assert_eq!(auth.user(Some(&token)).unwrap(), None);
+        assert!(matches!(
+            auth.require(Some(&token)),
+            Err(AuthError::Unauthorized)
+        ));
+    }
+
+    #[test]
+    fn the_session_lifetime_comes_from_the_settings() {
+        let (auth, now, _token) = with_admin();
+        auth.db()
+            .set_session_lifetime(Duration::from_secs(60))
+            .unwrap();
+        let login = auth.login("Anna", "anna-password", CLIENT).unwrap();
+        assert_eq!(login.lifetime, Duration::from_secs(60));
+        now.fetch_add(59, Ordering::SeqCst);
+        assert!(auth.user(Some(&login.token)).unwrap().is_some());
+        now.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(auth.user(Some(&login.token)).unwrap(), None);
+    }
+
+    #[test]
+    fn malformed_tokens_are_no_login() {
+        let (auth, _now, _token) = with_admin();
+        assert_eq!(auth.user(Some("x")).unwrap(), None);
+        assert_eq!(auth.user(None).unwrap(), None);
+    }
+
+    #[test]
+    fn only_admins_manage_users() {
+        let (auth, _now, admin) = with_admin();
+        let max = auth
+            .create_user(Some(&admin), "Max", "max-password", Role::RaceControl)
+            .unwrap();
+        let staff = auth.login("Max", "max-password", CLIENT).unwrap().token;
+
+        assert!(matches!(
+            auth.users(Some(&staff)),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(auth.users(None), Err(AuthError::Unauthorized)));
+        assert!(matches!(
+            auth.create_user(Some(&staff), "Eve", "eve-password", Role::Admin),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(
+            auth.set_role(Some(&staff), max.id, Role::Admin),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(
+            auth.delete_user(Some(&staff), max.id),
+            Err(AuthError::Forbidden)
+        ));
+
+        let names: Vec<_> = auth
+            .users(Some(&admin))
+            .unwrap()
+            .into_iter()
+            .map(|u| u.name)
+            .collect();
+        assert_eq!(names, ["Anna", "Max"]);
+        assert_eq!(
+            auth.set_role(Some(&admin), max.id, Role::Admin)
+                .unwrap()
+                .role,
+            Role::Admin
+        );
+        auth.delete_user(Some(&admin), max.id).unwrap();
+        assert_eq!(auth.user(Some(&staff)).unwrap(), None);
+    }
+
+    #[test]
+    fn the_last_admin_stays() {
+        let (auth, _now, admin) = with_admin();
+        let anna = auth.require(Some(&admin)).unwrap();
+        assert!(matches!(
+            auth.set_role(Some(&admin), anna.id, Role::RaceControl),
+            Err(AuthError::LastAdmin)
+        ));
+        assert!(matches!(
+            auth.delete_user(Some(&admin), anna.id),
+            Err(AuthError::LastAdmin)
+        ));
+    }
+
+    #[test]
+    fn creating_users_checks_names_and_passwords() {
+        let (auth, _now, admin) = with_admin();
+        assert!(matches!(
+            auth.create_user(Some(&admin), "ANNA", "other-password", Role::Admin),
+            Err(AuthError::NameTaken)
+        ));
+        assert!(matches!(
+            auth.create_user(Some(&admin), "Max", "short", Role::Admin),
+            Err(AuthError::PasswordTooShort)
+        ));
+    }
+
+    #[test]
+    fn users_change_their_own_password() {
+        let (auth, _now, token) = with_admin();
+        let other = auth.login("Anna", "anna-password", OTHER).unwrap().token;
+        assert!(matches!(
+            auth.change_password(Some(&token), "wrong-password", "new-password", CLIENT),
+            Err(AuthError::WrongCredentials)
+        ));
+        assert!(matches!(
+            auth.change_password(Some(&token), "anna-password", "short", CLIENT),
+            Err(AuthError::PasswordTooShort)
+        ));
+        assert!(matches!(
+            auth.change_password(None, "anna-password", "new-password", CLIENT),
+            Err(AuthError::Unauthorized)
+        ));
+        auth.change_password(Some(&token), "anna-password", "new-password", CLIENT)
+            .unwrap();
+
+        assert!(auth.user(Some(&token)).unwrap().is_some());
+        assert_eq!(auth.user(Some(&other)).unwrap(), None);
+        assert!(auth.login("Anna", "new-password", OTHER).is_ok());
+    }
+
+    #[test]
+    fn a_reset_sets_a_new_password_and_ends_all_sessions() {
+        let mut db = Database::open_in_memory().unwrap();
+        let anna = db
+            .create_first_admin("Anna", &hash_password("forgotten"))
+            .unwrap();
+        db.create_session("t", anna.id, i64::MAX, 0).unwrap();
+
+        let (user, password) = reset_password(&mut db, "anna").unwrap();
+        assert_eq!(user, anna);
+        let hash = db.password_hash(anna.id).unwrap().unwrap();
+        assert!(verify_password(&password, &hash));
+        assert_eq!(db.session_user("t", 0).unwrap(), None);
+        assert!(matches!(
+            reset_password(&mut db, "Nobody"),
+            Err(AuthError::UnknownUser)
+        ));
+    }
+}

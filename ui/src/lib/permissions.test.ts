@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { can, roleOf } from './permissions'
+
+describe('can', () => {
+  it('lets spectators only watch', () => {
+    expect(can(null, 'control_race')).toBe(false)
+    expect(can(null, 'choose_profiles')).toBe(false)
+    expect(can(null, 'simulate')).toBe(false)
+    expect(can(null, 'manage_users')).toBe(false)
+  })
+
+  it('lets race control run races but not manage users', () => {
+    expect(can('race_control', 'control_race')).toBe(true)
+    expect(can('race_control', 'choose_profiles')).toBe(true)
+    expect(can('race_control', 'simulate')).toBe(true)
+    expect(can('race_control', 'manage_users')).toBe(false)
+  })
+
+  it('lets administrators do everything', () => {
+    expect(can('admin', 'control_race')).toBe(true)
+    expect(can('admin', 'choose_profiles')).toBe(true)
+    expect(can('admin', 'simulate')).toBe(true)
+    expect(can('admin', 'manage_users')).toBe(true)
+  })
+})
+
+describe('roleOf', () => {
+  it('is the role of the logged-in user, else none', () => {
+    expect(roleOf({ state: 'logged_in', user: { id: 1, name: 'Anna', role: 'admin' } })).toBe(
+      'admin',
+    )
+    expect(roleOf({ state: 'logged_out' })).toBeNull()
+    expect(roleOf({ state: 'setup' })).toBeNull()
+    expect(roleOf(null)).toBeNull()
+  })
+})

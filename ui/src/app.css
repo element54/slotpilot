@@ -51,3 +51,69 @@ select {
   padding: 8px 14px;
   cursor: pointer;
 }
+
+input {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* A plain form or box on the page. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 280px;
+  max-width: 520px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.panel h2 {
+  margin: 0;
+}
+
+.panel p {
+  margin: 0;
+}
+
+.panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.error,
+.success {
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+
+.error {
+  background: var(--paused-bg);
+  color: var(--paused-fg);
+}
+
+.success {
+  background: var(--running-bg);
+  color: var(--running-fg);
+}
