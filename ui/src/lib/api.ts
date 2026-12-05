@@ -36,6 +36,7 @@ export type ApiErrorCode =
   | 'name_taken'
   | 'unknown_user'
   | 'last_admin'
+  | 'own_account'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -51,6 +52,7 @@ const errorCodes: readonly string[] = [
   'name_taken',
   'unknown_user',
   'last_admin',
+  'own_account',
   'internal',
 ] satisfies ApiErrorCode[]
 
@@ -114,6 +116,11 @@ export class Api {
 
   setRole(id: number, role: Role): Promise<User> {
     return this.#request('PUT', `/api/users/${id}/role`, { role })
+  }
+
+  /** Sets another user's password (administrators only); their sessions end. */
+  setPassword(id: number, password: string): Promise<void> {
+    return this.#request('PUT', `/api/users/${id}/password`, { password })
   }
 
   async #request<T>(method: string, url: string, body?: unknown): Promise<T> {

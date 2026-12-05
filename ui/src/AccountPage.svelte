@@ -34,6 +34,10 @@
   let newName = $state('')
   let newPassword = $state('')
   let newRole = $state<Role>('race_control')
+  /** The user whose password the admin is setting, if any. */
+  let passwordFor = $state<User | null>(null)
+  let otherPassword = $state('')
+  let usersMessage = $state<string | null>(null)
 
   function failed(error: unknown): string {
     if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
@@ -58,6 +62,7 @@
   /** Runs a user change, then shows the list as the service has it. */
   async function manage(change: () => Promise<unknown>) {
     usersError = null
+    usersMessage = null
     try {
       await change()
     } catch (error) {
@@ -84,8 +89,18 @@
 
   function deleteUser(other: User) {
     if (!window.confirm(t('users.confirm_delete', { name: other.name }))) return
-    void manage(() => api.deleteUser(other.id)).then(() => {
-      if (other.id === user.id) onloginchange()
+    void manage(() => api.deleteUser(other.id))
+  }
+
+  function setPassword(event: SubmitEvent) {
+    event.preventDefault()
+    const other = passwordFor
+    if (!other) return
+    void manage(async () => {
+      await api.setPassword(other.id, otherPassword)
+      passwordFor = null
+      otherPassword = ''
+      usersMessage = t('users.password_set', { name: other.name })
     })
   }
 
@@ -130,6 +145,9 @@
       {#if usersError}
         <p class="error" role="alert">{usersError}</p>
       {/if}
+      {#if usersMessage}
+        <p class="success" role="status">{usersMessage}</p>
+      {/if}
       <table class="users">
         <thead>
           <tr>
@@ -156,10 +174,38 @@
                   {/each}
                 </select>
               </td>
-              <td>
-                <button onclick={() => deleteUser(other)}>{t('users.delete')}</button>
+              <td class="actions">
+                {#if other.id !== user.id}
+                  <button onclick={() => ((passwordFor = other), (otherPassword = ''))}>
+                    {t('users.set_password')}
+                  </button>
+                  <button onclick={() => deleteUser(other)}>{t('users.delete')}</button>
+                {/if}
               </td>
             </tr>
+            {#if passwordFor?.id === other.id}
+              <tr>
+                <td colspan="3">
+                  <form class="set-password" onsubmit={setPassword}>
+                    <input type="text" hidden autocomplete="username" value={other.name} readonly />
+                    <label>
+                      <span>{t('users.new_password_for', { name: other.name })}</span>
+                      <input
+                        type="password"
+                        bind:value={otherPassword}
+                        autocomplete="new-password"
+                        required
+                        minlength={MIN_PASSWORD_CHARS}
+                      />
+                    </label>
+                    <button class="primary" type="submit">{t('action.save')}</button>
+                    <button type="button" onclick={() => (passwordFor = null)}>
+                      {t('action.cancel')}
+                    </button>
+                  </form>
+                </td>
+              </tr>
+            {/if}
           {/each}
         </tbody>
       </table>
@@ -218,6 +264,25 @@
   .users th {
     padding: 8px;
     border-bottom: 1px solid var(--border);
+  }
+
+  .actions {
+    display: flex;
+    gap: 8px;
+    justify-content: end;
+  }
+
+  .set-password {
+    display: flex;
+    gap: 8px;
+    align-items: end;
+    flex-wrap: wrap;
+  }
+
+  .set-password label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
   .create {
