@@ -1,0 +1,12 @@
+[package]
+name = "slotpilot-cc-legacy"
+description = "Circuit Connector for the legacy Arduino Due track controller."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

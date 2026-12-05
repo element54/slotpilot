@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+rust-version = "1.100"
+
+[workspace.dependencies]
+slotpilot-core = { path = "crates/slotpilot-core" }
+slotpilot-cc = { path = "crates/slotpilot-cc" }
+slotpilot-cc-sim = { path = "crates/slotpilot-cc-sim" }
+slotpilot-cc-legacy = { path = "crates/slotpilot-cc-legacy" }
+slotpilot-store = { path = "crates/slotpilot-store" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

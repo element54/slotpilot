@@ -1,0 +1,12 @@
+[package]
+name = "slotpilot-cc"
+description = "Circuit Connector: the common interface to track controllers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
