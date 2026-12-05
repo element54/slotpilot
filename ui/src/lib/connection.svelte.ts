@@ -24,6 +24,17 @@ export class Connection {
     }
   }
 
+  /** Opens a new connection at once, e.g. after login or logout: the
+   * service takes the login from the cookie sent when connecting. */
+  reconnect() {
+    const old = this.#socket
+    if (old) {
+      old.onclose = null
+      old.close()
+    }
+    this.#connect()
+  }
+
   #connect() {
     const socket = new WebSocket(this.#url)
     this.#socket = socket

@@ -55,6 +55,9 @@ pub enum ErrorCode {
     UnknownProfile,
     /// The profile folder has no usable track or race profile.
     NoProfiles,
+    /// The message changes something and needs a login with a role that
+    /// may do it; the WebSocket was opened without one, or it has expired.
+    Unauthorized,
 }
 
 /// Everything a race view needs to show the race.
@@ -254,5 +257,10 @@ mod tests {
         })
         .unwrap();
         assert_eq!(value, json!({"type": "error", "code": "not_allowed"}));
+        let value = serde_json::to_value(ServerMessage::Error {
+            code: ErrorCode::Unauthorized,
+        })
+        .unwrap();
+        assert_eq!(value, json!({"type": "error", "code": "unauthorized"}));
     }
 }

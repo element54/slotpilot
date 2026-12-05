@@ -1,0 +1,768 @@
+//! The JSON HTTP API under `/api/`: setup of the first administrator, login
+//! and logout, and user management. `ui/src/lib/api.ts` mirrors it.
+//!
+//! A login is a session cookie. Requests that change something are refused
+//! when the browser says they come from another site.
+
+use std::net::SocketAddr;
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post, put};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use slotpilot_store::{Role, User};
+
+use crate::auth::{Auth, AuthError, Login, Status};
+
+/// The cookie that carries the session token.
+pub const SESSION_COOKIE: &str = "slotpilot_session";
+
+pub fn router(auth: Auth) -> Router {
+    Router::new()
+        .route("/api/me", get(me))
+        .route("/api/me/password", put(change_password))
+        .route("/api/setup", post(setup))
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/users", get(users).post(create_user))
+        .route("/api/users/{id}", delete(delete_user))
+        .route("/api/users/{id}/role", put(set_role))
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(auth)
+}
+
+/// The session token from the request's cookies, if any.
+pub fn session_token(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|cookies| cookies.split(';'))
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .find(|(name, _)| *name == SESSION_COOKIE)
+        .map(|(_, value)| value.to_owned())
+}
+
+/// Whether the request comes from a page of this service: the browser's
+/// `Origin`, if it sent one, names the host the request went to.
+pub fn same_origin(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
+    let origin_host = origin.to_str().ok().and_then(|origin| {
+        origin
+            .strip_prefix("http://")
+            .or_else(|| origin.strip_prefix("https://"))
+    });
+    matches!((origin_host, host), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b))
+}
+
+async fn same_origin_only(request: Request, next: Next) -> Response {
+    let reading = matches!(*request.method(), Method::GET | Method::HEAD);
+    if !reading && !same_origin(request.headers()) {
+        return ApiError::Code(ErrorCode::Forbidden).into_response();
+    }
+    next.run(request).await
+}
+
+fn session_cookie(token: &str, max_age_s: u64) -> HeaderValue {
+    // No `Secure`: the service runs on plain HTTP in the local network.
+    HeaderValue::from_str(&format!(
+        "{SESSION_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age_s}"
+    ))
+    .expect("token and numbers are valid header text")
+}
+
+/// The role of a user, as the browsers see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleDto {
+    Admin,
+    RaceControl,
+}
+
+impl From<Role> for RoleDto {
+    fn from(role: Role) -> Self {
+        match role {
+            Role::Admin => RoleDto::Admin,
+            Role::RaceControl => RoleDto::RaceControl,
+        }
+    }
+}
+
+impl From<RoleDto> for Role {
+    fn from(role: RoleDto) -> Self {
+        match role {
+            RoleDto::Admin => Role::Admin,
+            RoleDto::RaceControl => Role::RaceControl,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UserDto {
+    pub id: i64,
+    pub name: String,
+    pub role: RoleDto,
+}
+
+impl From<User> for UserDto {
+    fn from(user: User) -> Self {
+        Self {
+            id: user.id,
+            name: user.name,
+            role: user.role.into(),
+        }
+    }
+}
+
+/// Where the browser stands: `GET /api/me`, and the answer to setup and
+/// login.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Me {
+    /// No user exists yet: create the first administrator.
+    Setup,
+    LoggedOut,
+    LoggedIn {
+        user: UserDto,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Credentials {
+    name: String,
+    password: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewUser {
+    name: String,
+    password: String,
+    role: RoleDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RoleChange {
+    role: RoleDto,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasswordChange {
+    current_password: String,
+    new_password: String,
+}
+
+/// Why a request was refused, as `{"error": code}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    /// The body is not the expected JSON.
+    BadRequest,
+    /// No valid login.
+    Unauthorized,
+    /// The role may not do this, or the request comes from another site.
+    Forbidden,
+    /// The first administrator exists already.
+    SetupDone,
+    WrongCredentials,
+    /// Too many failed logins; `retry_after_s` says when to try again.
+    TooManyAttempts,
+    InvalidName,
+    PasswordTooShort,
+    PasswordTooLong,
+    NameTaken,
+    UnknownUser,
+    /// The last administrator cannot be deleted or demoted.
+    LastAdmin,
+    Internal,
+}
+
+impl ErrorCode {
+    fn status(self) -> StatusCode {
+        match self {
+            ErrorCode::BadRequest
+            | ErrorCode::InvalidName
+            | ErrorCode::PasswordTooShort
+            | ErrorCode::PasswordTooLong => StatusCode::BAD_REQUEST,
+            ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
+            ErrorCode::Forbidden => StatusCode::FORBIDDEN,
+            ErrorCode::UnknownUser => StatusCode::NOT_FOUND,
+            ErrorCode::SetupDone | ErrorCode::NameTaken | ErrorCode::LastAdmin => {
+                StatusCode::CONFLICT
+            }
+            ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorBody {
+    error: ErrorCode,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_after_s: Option<u64>,
+}
+
+#[derive(Debug)]
+enum ApiError {
+    Code(ErrorCode),
+    Auth(AuthError),
+}
+
+impl From<AuthError> for ApiError {
+    fn from(error: AuthError) -> Self {
+        ApiError::Auth(error)
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(_: JsonRejection) -> Self {
+        ApiError::Code(ErrorCode::BadRequest)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let mut retry_after_s = None;
+        let code = match self {
+            ApiError::Code(code) => code,
+            ApiError::Auth(error) => match error {
+                AuthError::Db(error) => {
+                    eprintln!("error: {error}");
+                    ErrorCode::Internal
+                }
+                AuthError::Unauthorized => ErrorCode::Unauthorized,
+                AuthError::Forbidden => ErrorCode::Forbidden,
+                AuthError::SetupDone => ErrorCode::SetupDone,
+                AuthError::WrongCredentials => ErrorCode::WrongCredentials,
+                AuthError::TooManyAttempts(wait) => {
+                    retry_after_s = Some(wait.as_secs_f64().ceil() as u64);
+                    ErrorCode::TooManyAttempts
+                }
+                AuthError::InvalidName => ErrorCode::InvalidName,
+                AuthError::PasswordTooShort => ErrorCode::PasswordTooShort,
+                AuthError::PasswordTooLong => ErrorCode::PasswordTooLong,
+                AuthError::NameTaken => ErrorCode::NameTaken,
+                AuthError::UnknownUser => ErrorCode::UnknownUser,
+                AuthError::LastAdmin => ErrorCode::LastAdmin,
+            },
+        };
+        let mut response = (
+            code.status(),
+            Json(ErrorBody {
+                error: code,
+                retry_after_s,
+            }),
+        )
+            .into_response();
+        if let Some(seconds) = retry_after_s {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        response
+    }
+}
+
+type ApiResult<T> = Result<T, ApiError>;
+
+/// Runs `work` on a thread that may block: password hashing takes a while,
+/// and the database is synchronous.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, AuthError> + Send + 'static,
+) -> ApiResult<T> {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => Ok(result?),
+        Err(error) => {
+            eprintln!("error: {error}");
+            Err(ApiError::Code(ErrorCode::Internal))
+        }
+    }
+}
+
+/// The answer to a successful setup or login: who is logged in, and the
+/// session cookie.
+fn logged_in(login: Login) -> Response {
+    let cookie = session_cookie(&login.token, login.lifetime.as_secs());
+    let body = Me::LoggedIn {
+        user: login.user.into(),
+    };
+    ([(header::SET_COOKIE, cookie)], Json(body)).into_response()
+}
+
+async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>> {
+    let token = session_token(&headers);
+    let status = blocking(move || auth.status(token.as_deref())).await?;
+    Ok(Json(match status {
+        Status::Setup => Me::Setup,
+        Status::LoggedOut => Me::LoggedOut,
+        Status::LoggedIn(user) => Me::LoggedIn { user: user.into() },
+    }))
+}
+
+async fn setup(
+    State(auth): State<Auth>,
+    body: Result<Json<Credentials>, JsonRejection>,
+) -> ApiResult<Response> {
+    let Json(body) = body?;
+    let login = blocking(move || auth.setup(&body.name, &body.password)).await?;
+    Ok(logged_in(login))
+}
+
+async fn login(
+    State(auth): State<Auth>,
+    ConnectInfo(client): ConnectInfo<SocketAddr>,
+    body: Result<Json<Credentials>, JsonRejection>,
+) -> ApiResult<Response> {
+    let Json(body) = body?;
+    let login = blocking(move || auth.login(&body.name, &body.password, client.ip())).await?;
+    Ok(logged_in(login))
+}
+
+async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Response> {
+    let token = session_token(&headers);
+    blocking(move || auth.logout(token.as_deref())).await?;
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, session_cookie("", 0))],
+    )
+        .into_response())
+}
+
+async fn change_password(
+    State(auth): State<Auth>,
+    ConnectInfo(client): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Result<Json<PasswordChange>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    let token = session_token(&headers);
+    blocking(move || {
+        auth.change_password(
+            token.as_deref(),
+            &body.current_password,
+            &body.new_password,
+            client.ip(),
+        )
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn users(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Vec<UserDto>>> {
+    let token = session_token(&headers);
+    let users = blocking(move || auth.users(token.as_deref())).await?;
+    Ok(Json(users.into_iter().map(UserDto::from).collect()))
+}
+
+async fn create_user(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    body: Result<Json<NewUser>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<UserDto>)> {
+    let Json(body) = body?;
+    let token = session_token(&headers);
+    let user = blocking(move || {
+        auth.create_user(
+            token.as_deref(),
+            &body.name,
+            &body.password,
+            body.role.into(),
+        )
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(user.into())))
+}
+
+async fn delete_user(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    let token = session_token(&headers);
+    blocking(move || auth.delete_user(token.as_deref(), id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn set_role(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<RoleChange>, JsonRejection>,
+) -> ApiResult<Json<UserDto>> {
+    let Json(body) = body?;
+    let token = session_token(&headers);
+    let user = blocking(move || auth.set_role(token.as_deref(), id, body.role.into())).await?;
+    Ok(Json(user.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    use axum::body::Body;
+    use axum::extract::connect_info::MockConnectInfo;
+    use serde_json::{Value, json};
+    use slotpilot_store::Database;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    fn service() -> Router {
+        router(Auth::new(Database::open_in_memory().unwrap()))
+            .layer(MockConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 1))))
+    }
+
+    struct Reply {
+        status: StatusCode,
+        headers: HeaderMap,
+        body: Value,
+    }
+
+    impl Reply {
+        /// The session token the reply sets.
+        fn token(&self) -> String {
+            let cookie = self.headers[header::SET_COOKIE].to_str().unwrap();
+            let token = cookie
+                .strip_prefix(&format!("{SESSION_COOKIE}="))
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap();
+            token.to_owned()
+        }
+    }
+
+    async fn call(
+        service: &Router,
+        method: Method,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> Reply {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "track.local:8080");
+        if let Some(token) = token {
+            request = request.header(
+                header::COOKIE,
+                format!("theme=dark; {SESSION_COOKIE}={token}"),
+            );
+        }
+        let request = match body {
+            Some(body) => request
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string())),
+            None => request.body(Body::empty()),
+        }
+        .unwrap();
+        let response = service.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        Reply {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    /// A service with the administrator Anna, and her session token.
+    async fn with_admin() -> (Router, String) {
+        let service = service();
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/setup",
+            None,
+            Some(json!({"name": "Anna", "password": "anna-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let token = reply.token();
+        (service, token)
+    }
+
+    #[test]
+    fn the_session_token_is_read_from_the_cookies() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(session_token(&headers), None);
+        headers.insert(
+            header::COOKIE,
+            HeaderValue::from_static("a=1; slotpilot_session=abc ; b=2"),
+        );
+        assert_eq!(session_token(&headers).as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn requests_from_other_sites_are_recognised() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, HeaderValue::from_static("track.local:8080"));
+        assert!(same_origin(&headers));
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://Track.local:8080"),
+        );
+        assert!(same_origin(&headers));
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://evil.example"),
+        );
+        assert!(!same_origin(&headers));
+        headers.insert(header::ORIGIN, HeaderValue::from_static("null"));
+        assert!(!same_origin(&headers));
+    }
+
+    #[test]
+    fn the_cookie_is_http_only_and_same_site() {
+        let cookie = session_cookie("abc", 60);
+        assert_eq!(
+            cookie,
+            "slotpilot_session=abc; HttpOnly; SameSite=Strict; Path=/; Max-Age=60"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_new_service_asks_for_the_first_admin() {
+        let service = service();
+        let reply = call(&service, Method::GET, "/api/me", None, None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body, json!({"state": "setup"}));
+    }
+
+    #[tokio::test]
+    async fn setup_logs_the_first_admin_in_and_then_closes() {
+        let (service, token) = with_admin().await;
+        let reply = call(&service, Method::GET, "/api/me", Some(&token), None).await;
+        assert_eq!(
+            reply.body,
+            json!({"state": "logged_in", "user": {"id": 1, "name": "Anna", "role": "admin"}})
+        );
+        let reply = call(&service, Method::GET, "/api/me", None, None).await;
+        assert_eq!(reply.body, json!({"state": "logged_out"}));
+
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/setup",
+            None,
+            Some(json!({"name": "Eve", "password": "eve-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.body, json!({"error": "setup_done"}));
+    }
+
+    #[tokio::test]
+    async fn login_sets_the_cookie_and_logout_ends_it() {
+        let (service, _) = with_admin().await;
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/login",
+            None,
+            Some(json!({"name": "Anna", "password": "anna-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body["state"], "logged_in");
+        let cookie = reply.headers[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie.ends_with("; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200"));
+        let token = reply.token();
+
+        let reply = call(&service, Method::POST, "/api/logout", Some(&token), None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        assert!(
+            reply.headers[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age=0")
+        );
+        let reply = call(&service, Method::GET, "/api/me", Some(&token), None).await;
+        assert_eq!(reply.body, json!({"state": "logged_out"}));
+    }
+
+    #[tokio::test]
+    async fn wrong_logins_are_refused_and_then_slowed_down() {
+        let (service, _) = with_admin().await;
+        let wrong = json!({"name": "Anna", "password": "wrong-password"});
+        for _ in 0..3 {
+            let reply = call(
+                &service,
+                Method::POST,
+                "/api/login",
+                None,
+                Some(wrong.clone()),
+            )
+            .await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+            assert_eq!(reply.body, json!({"error": "wrong_credentials"}));
+        }
+        let reply = call(&service, Method::POST, "/api/login", None, Some(wrong)).await;
+        assert_eq!(reply.status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(
+            reply.body,
+            json!({"error": "too_many_attempts", "retry_after_s": 1})
+        );
+        assert_eq!(reply.headers[header::RETRY_AFTER], "1");
+    }
+
+    #[tokio::test]
+    async fn malformed_bodies_are_bad_requests() {
+        let service = service();
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/setup",
+            None,
+            Some(json!({"name": "Anna"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply.body, json!({"error": "bad_request"}));
+    }
+
+    #[tokio::test]
+    async fn changes_from_other_sites_are_forbidden() {
+        let service = service();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/setup")
+            .header(header::HOST, "track.local:8080")
+            .header(header::ORIGIN, "http://evil.example")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"name": "Eve", "password": "eve-password"}).to_string(),
+            ))
+            .unwrap();
+        let response = service.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let reply = call(&service, Method::GET, "/api/me", None, None).await;
+        assert_eq!(reply.body, json!({"state": "setup"}));
+    }
+
+    #[tokio::test]
+    async fn admins_manage_users() {
+        let (service, admin) = with_admin().await;
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/users",
+            Some(&admin),
+            Some(json!({"name": "Max", "password": "max-password", "role": "race_control"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(
+            reply.body,
+            json!({"id": 2, "name": "Max", "role": "race_control"})
+        );
+
+        let reply = call(&service, Method::GET, "/api/users", Some(&admin), None).await;
+        assert_eq!(
+            reply.body,
+            json!([
+                {"id": 1, "name": "Anna", "role": "admin"},
+                {"id": 2, "name": "Max", "role": "race_control"},
+            ])
+        );
+
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/users/2/role",
+            Some(&admin),
+            Some(json!({"role": "admin"})),
+        )
+        .await;
+        assert_eq!(reply.body, json!({"id": 2, "name": "Max", "role": "admin"}));
+
+        let reply = call(&service, Method::DELETE, "/api/users/2", Some(&admin), None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = call(&service, Method::DELETE, "/api/users/2", Some(&admin), None).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.body, json!({"error": "unknown_user"}));
+        let reply = call(&service, Method::DELETE, "/api/users/1", Some(&admin), None).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.body, json!({"error": "last_admin"}));
+    }
+
+    #[tokio::test]
+    async fn user_management_needs_an_admin() {
+        let (service, admin) = with_admin().await;
+        call(
+            &service,
+            Method::POST,
+            "/api/users",
+            Some(&admin),
+            Some(json!({"name": "Max", "password": "max-password", "role": "race_control"})),
+        )
+        .await;
+        let staff = call(
+            &service,
+            Method::POST,
+            "/api/login",
+            None,
+            Some(json!({"name": "Max", "password": "max-password"})),
+        )
+        .await
+        .token();
+
+        let reply = call(&service, Method::GET, "/api/users", Some(&staff), None).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        assert_eq!(reply.body, json!({"error": "forbidden"}));
+        let reply = call(&service, Method::GET, "/api/users", None, None).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(reply.body, json!({"error": "unauthorized"}));
+    }
+
+    #[tokio::test]
+    async fn users_change_their_password() {
+        let (service, token) = with_admin().await;
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/me/password",
+            Some(&token),
+            Some(json!({"current_password": "anna-password", "new_password": "short"})),
+        )
+        .await;
+        assert_eq!(reply.body, json!({"error": "password_too_short"}));
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/me/password",
+            Some(&token),
+            Some(json!({"current_password": "anna-password", "new_password": "a-new-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/login",
+            None,
+            Some(json!({"name": "Anna", "password": "a-new-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+    }
+}

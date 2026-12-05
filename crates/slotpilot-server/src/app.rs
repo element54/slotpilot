@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use slotpilot_cc::TrackEvent;
 use slotpilot_cc_sim::{SimError, Simulator};
-use slotpilot_store::{ProfileDir, Profiles};
+use slotpilot_store::{ProfileDir, Profiles, Role};
 use tokio::sync::broadcast;
 
 use crate::protocol::{ClientMessage, ErrorCode, RaceStatus, ServerMessage};
@@ -67,10 +67,14 @@ impl App {
         self.publish();
     }
 
-    /// Handles a message from a browser.
-    pub fn handle(&self, text: &str) -> Result<(), ErrorCode> {
+    /// Handles a message from a browser whose user has `role` (`None`: not
+    /// logged in).
+    pub fn handle(&self, text: &str, role: Option<Role>) -> Result<(), ErrorCode> {
         let message: ClientMessage =
             serde_json::from_str(text).map_err(|_| ErrorCode::BadMessage)?;
+        if role < Some(required_role(&message)) {
+            return Err(ErrorCode::Unauthorized);
+        }
         let command = match message {
             ClientMessage::SimPass { lane } => {
                 // The pass comes back as a track event, which publishes it.
@@ -115,6 +119,23 @@ impl App {
     }
 }
 
+/// The least role that may send `message`. Watching needs no login; every
+/// message changes something.
+fn required_role(message: &ClientMessage) -> Role {
+    match message {
+        ClientMessage::Start
+        | ClientMessage::Pause
+        | ClientMessage::Resume
+        | ClientMessage::End
+        | ClientMessage::Discard
+        | ClientMessage::Restart
+        | ClientMessage::SimPass { .. }
+        | ClientMessage::SelectTrack { .. }
+        | ClientMessage::SelectRace { .. }
+        | ClientMessage::ReloadProfiles => Role::RaceControl,
+    }
+}
+
 fn error_code(error: SessionError) -> ErrorCode {
     match error {
         SessionError::NotAllowed => ErrorCode::NotAllowed,
@@ -153,6 +174,9 @@ mod tests {
 
     use super::*;
 
+    /// Race control: may do everything on the WebSocket.
+    const STAFF: Option<Role> = Some(Role::RaceControl);
+
     /// An app on a fresh profile folder with the default profiles.
     fn app() -> (App, std::sync::mpsc::Receiver<TrackEvent>, TempDir) {
         let folder = tempfile::tempdir().unwrap();
@@ -180,7 +204,7 @@ mod tests {
         let mut updates = app.subscribe();
         assert_eq!(snapshot(&app)["state"], "setup");
         assert!(!app.is_live());
-        assert_eq!(app.handle(r#"{"type":"start"}"#), Ok(()));
+        assert_eq!(app.handle(r#"{"type":"start"}"#, STAFF), Ok(()));
         assert_eq!(snapshot(&app)["state"], "running");
         assert!(app.is_live());
         let published: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
@@ -191,7 +215,7 @@ mod tests {
     fn refused_commands_report_not_allowed() {
         let (app, _events, _folder) = app();
         assert_eq!(
-            app.handle(r#"{"type":"pause"}"#),
+            app.handle(r#"{"type":"pause"}"#, STAFF),
             Err(ErrorCode::NotAllowed)
         );
     }
@@ -199,20 +223,23 @@ mod tests {
     #[test]
     fn unreadable_messages_report_bad_message() {
         let (app, _events, _folder) = app();
-        assert_eq!(app.handle("not json"), Err(ErrorCode::BadMessage));
-        assert_eq!(app.handle(r#"{"type":"fly"}"#), Err(ErrorCode::BadMessage));
+        assert_eq!(app.handle("not json", STAFF), Err(ErrorCode::BadMessage));
+        assert_eq!(
+            app.handle(r#"{"type":"fly"}"#, STAFF),
+            Err(ErrorCode::BadMessage)
+        );
     }
 
     #[test]
     fn simulated_passes_go_to_the_simulator() {
         let (app, events, _folder) = app();
-        assert_eq!(app.handle(r#"{"type":"sim_pass","lane":1}"#), Ok(()));
+        assert_eq!(app.handle(r#"{"type":"sim_pass","lane":1}"#, STAFF), Ok(()));
         assert!(matches!(
             events.try_recv(),
             Ok(TrackEvent::Pass { lane: 1, .. })
         ));
         assert_eq!(
-            app.handle(r#"{"type":"sim_pass","lane":8}"#),
+            app.handle(r#"{"type":"sim_pass","lane":8}"#, STAFF),
             Err(ErrorCode::UnknownLane)
         );
     }
@@ -222,13 +249,13 @@ mod tests {
         let (app, _events, _folder) = app();
         let mut updates = app.subscribe();
         assert_eq!(
-            app.handle(r#"{"type":"select_race","id":"time-5min"}"#),
+            app.handle(r#"{"type":"select_race","id":"time-5min"}"#, STAFF),
             Ok(())
         );
         assert_eq!(snapshot(&app)["race_profile"]["id"], "time-5min");
         assert!(updates.try_recv().is_ok());
         assert_eq!(
-            app.handle(r#"{"type":"select_track","id":"nope"}"#),
+            app.handle(r#"{"type":"select_track","id":"nope"}"#, STAFF),
             Err(ErrorCode::UnknownProfile)
         );
     }
@@ -246,7 +273,7 @@ mod tests {
         fs::write(folder.path().join("races/laps-3.json"), extra.to_json()).unwrap();
         fs::write(folder.path().join("races/broken.json"), "{").unwrap();
 
-        assert_eq!(app.handle(r#"{"type":"reload_profiles"}"#), Ok(()));
+        assert_eq!(app.handle(r#"{"type":"reload_profiles"}"#, STAFF), Ok(()));
         let races = snapshot(&app)["profiles"]["races"].clone();
         assert!(
             races
@@ -260,11 +287,38 @@ mod tests {
     #[test]
     fn reloading_during_a_race_is_refused() {
         let (app, _events, _folder) = app();
-        app.handle(r#"{"type":"start"}"#).unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         assert_eq!(
-            app.handle(r#"{"type":"reload_profiles"}"#),
+            app.handle(r#"{"type":"reload_profiles"}"#, STAFF),
             Err(ErrorCode::NotAllowed)
         );
+    }
+
+    #[test]
+    fn changes_need_a_login_with_race_control_or_admin() {
+        let (app, events, _folder) = app();
+        let changes = [
+            r#"{"type":"start"}"#,
+            r#"{"type":"sim_pass","lane":0}"#,
+            r#"{"type":"select_race","id":"time-5min"}"#,
+            r#"{"type":"select_track","id":"x"}"#,
+            r#"{"type":"reload_profiles"}"#,
+        ];
+        for change in changes {
+            assert_eq!(app.handle(change, None), Err(ErrorCode::Unauthorized));
+        }
+        assert_eq!(snapshot(&app)["state"], "setup");
+        assert_eq!(snapshot(&app)["race_profile"]["id"], "laps-10");
+        assert!(events.try_recv().is_err());
+
+        assert_eq!(app.handle(r#"{"type":"start"}"#, Some(Role::Admin)), Ok(()));
+        assert_eq!(app.handle(r#"{"type":"pause"}"#, STAFF), Ok(()));
+    }
+
+    #[test]
+    fn unreadable_messages_are_reported_before_the_login_is_checked() {
+        let (app, _events, _folder) = app();
+        assert_eq!(app.handle("not json", None), Err(ErrorCode::BadMessage));
     }
 
     #[test]

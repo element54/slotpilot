@@ -4,9 +4,16 @@
 //! data over the WebSocket at `/ws`, on `SLOTPILOT_ADDR` (default
 //! `0.0.0.0:8080`, reachable from the local network). Track and race
 //! profiles are JSON files in `SLOTPILOT_DATA_DIR` (default: the system's
-//! configuration folder, e.g. `~/.config/slotpilot`).
+//! configuration folder, e.g. `~/.config/slotpilot`), next to the
+//! database `slotpilot.db` with the users.
+//!
+//! `slotpilot-server reset-password <username>` gives a user a new random
+//! password without starting the service.
 
+mod api;
 mod app;
+mod auth;
+mod cli;
 mod protocol;
 mod session;
 
@@ -17,15 +24,19 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::get;
 use slotpilot_cc_sim::Simulator;
-use slotpilot_store::ProfileDir;
 use slotpilot_store::profile::MAX_LANES;
+use slotpilot_store::{Database, ProfileDir, db};
 use tokio::sync::broadcast::error::RecvError;
 use tower_http::services::ServeDir;
 
+use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
+use crate::auth::{Auth, AuthError};
+use crate::cli::Command;
 use crate::session::Session;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
@@ -54,8 +65,63 @@ fn fail(message: String) -> ! {
     std::process::exit(1);
 }
 
+/// Opens the database in the data folder, creating both if needed.
+fn open_database(data_dir: &std::path::Path) -> Database {
+    if let Err(error) = std::fs::create_dir_all(data_dir) {
+        fail(format!("cannot create {}: {error}", data_dir.display()));
+    }
+    let path = data_dir.join(db::FILE_NAME);
+    Database::open(&path)
+        .unwrap_or_else(|error| fail(format!("cannot open {}: {error}", path.display())))
+}
+
+fn main() {
+    match cli::parse(std::env::args().skip(1)) {
+        Ok(Command::Serve) => serve(),
+        Ok(Command::ResetPassword { name }) => reset_password(&name),
+        Ok(Command::Help) => println!("{}", cli::USAGE),
+        Err(message) => {
+            eprintln!("error: {message}\n{}", cli::USAGE);
+            std::process::exit(2);
+        }
+    }
+}
+
+/// Gives a user a new random password and prints it.
+fn reset_password(name: &str) {
+    let mut db = open_database(&data_dir());
+    match auth::reset_password(&mut db, name) {
+        Ok((user, password)) => {
+            println!("New password for {}: {password}", user.name);
+            println!("All sessions of this user have ended.");
+        }
+        Err(AuthError::UnknownUser) => {
+            let names: Vec<_> = db
+                .users()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|user| user.name)
+                .collect();
+            if names.is_empty() {
+                fail(format!(
+                    "no user named {name}; there are no users yet: open the UI to create the first administrator"
+                ));
+            }
+            fail(format!("no user named {name}; users: {}", names.join(", ")));
+        }
+        Err(error) => fail(format!("cannot reset the password: {error:?}")),
+    }
+}
+
+/// Shared state of the WebSocket route.
+#[derive(Clone)]
+struct Service {
+    app: App,
+    auth: Auth,
+}
+
 #[tokio::main]
-async fn main() {
+async fn serve() {
     let addr: SocketAddr = std::env::var("SLOTPILOT_ADDR")
         .unwrap_or_else(|_| DEFAULT_ADDR.to_owned())
         .parse()
@@ -70,7 +136,9 @@ async fn main() {
         );
     }
 
-    let profile_dir = ProfileDir::new(data_dir());
+    let data_dir = data_dir();
+    let auth = Auth::new(open_database(&data_dir));
+    let profile_dir = ProfileDir::new(data_dir);
     if let Err(error) = profile_dir.create_defaults() {
         fail(format!(
             "cannot create profiles in {}: {error}",
@@ -114,8 +182,12 @@ async fn main() {
 
     let router = Router::new()
         .route("/ws", get(websocket))
-        .fallback_service(ServeDir::new(ui_dir))
-        .with_state(app);
+        .with_state(Service {
+            app,
+            auth: auth.clone(),
+        })
+        .merge(api::router(auth))
+        .fallback_service(ServeDir::new(ui_dir));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));
@@ -123,15 +195,27 @@ async fn main() {
         "slotpilot {} listening on http://{addr}",
         env!("CARGO_PKG_VERSION")
     );
-    axum::serve(listener, router).await.expect("server runs");
+    let service = router.into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service).await.expect("server runs");
 }
 
-async fn websocket(upgrade: WebSocketUpgrade, State(app): State<App>) -> Response {
-    upgrade.on_upgrade(move |socket| client(socket, app))
+async fn websocket(
+    upgrade: WebSocketUpgrade,
+    headers: HeaderMap,
+    State(service): State<Service>,
+) -> Response {
+    // Every browser gets the snapshots. Changes need the login that came
+    // with the upgrade, and only from pages of this service.
+    let token = same_origin(&headers)
+        .then(|| session_token(&headers))
+        .flatten();
+    upgrade.on_upgrade(move |socket| client(socket, service, token))
 }
 
 /// Serves one browser: sends every snapshot and handles its messages.
-async fn client(mut socket: WebSocket, app: App) {
+/// `token` is the browser's session, checked again for every message.
+async fn client(mut socket: WebSocket, service: Service, token: Option<String>) {
+    let Service { app, auth } = service;
     let mut updates = app.subscribe();
     if socket
         .send(Message::Text(app.snapshot_json().into()))
@@ -154,7 +238,14 @@ async fn client(mut socket: WebSocket, app: App) {
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    if let Err(code) = app.handle(&text)
+                    let role = match auth.user(token.as_deref()) {
+                        Ok(user) => user.map(|user| user.role),
+                        Err(error) => {
+                            eprintln!("error: cannot check the login: {error:?}");
+                            None
+                        }
+                    };
+                    if let Err(code) = app.handle(&text, role)
                         && socket.send(Message::Text(error_json(code).into())).await.is_err()
                     {
                         break;

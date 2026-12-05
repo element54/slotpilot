@@ -26,3 +26,15 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync",
 tower-http = { version = "0.6", features = ["fs"] }
 dirs = "6"
 tempfile = "3"
+rusqlite = { version = "0.43", features = ["bundled"] }
+argon2 = "0.6"
+sha2 = "0.11"
+getrandom = "0.4"
+tower = { version = "0.5", features = ["util"] }
+
+# Password hashing is slow without optimisation, also in tests.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

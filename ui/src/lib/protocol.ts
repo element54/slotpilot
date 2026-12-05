@@ -48,6 +48,8 @@ export type ErrorCode =
   | 'unknown_lane'
   | 'unknown_profile'
   | 'no_profiles'
+  /** The message needs a login with a suitable role. */
+  | 'unauthorized'
 
 export interface ErrorMessage {
   type: 'error'

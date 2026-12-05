@@ -1,4 +1,7 @@
 <script lang="ts">
+  import AccountPage from './AccountPage.svelte'
+  import AuthForm from './AuthForm.svelte'
+  import { Api, type Me } from './lib/api'
   import { Connection, serviceUrl } from './lib/connection.svelte'
   import { formatLapTime, formatRaceClock } from './lib/format'
   import {
@@ -10,10 +13,58 @@
     type Params,
   } from './lib/i18n'
   import { laneName } from './lib/lanes'
+  import { can, roleOf } from './lib/permissions'
   import type { Gap, Mode, RaceCommand as Command, RaceStatus } from './lib/protocol'
   import { initialTheme, type Theme } from './lib/theme'
 
   const connection = new Connection(serviceUrl(window.location))
+  const api = new Api()
+
+  /** The login of this browser; `null` until the service answered. */
+  let me = $state<Me | null>(null)
+  /** What the page shows: the race, the login form, or the account page. */
+  let view = $state<'race' | 'login' | 'account'>('race')
+  const role = $derived(roleOf(me))
+
+  async function refreshLogin() {
+    try {
+      me = await api.me()
+    } catch {
+      // The service is unreachable: keep the last state; the live
+      // connection shows that it is lost.
+    }
+    if (me?.state !== 'logged_in' && view === 'account') view = 'race'
+  }
+  void refreshLogin()
+
+  /** The login changed: the live connection carries the login it was
+   * opened with, so open a new one. */
+  function loginChanged(next: Me) {
+    me = next
+    view = 'race'
+    connection.reconnect()
+  }
+
+  async function logout() {
+    try {
+      await api.logout()
+    } finally {
+      loginChanged({ state: 'logged_out' })
+      void refreshLogin()
+    }
+  }
+
+  /** The login may have changed elsewhere (expired, own role or user
+   * changed): ask the service and open a new live connection. */
+  async function recheckLogin() {
+    await refreshLogin()
+    connection.reconnect()
+  }
+
+  $effect(() => {
+    // A refused change may mean the login has expired.
+    if (connection.error === 'unauthorized') void refreshLogin()
+  })
 
   let language = $state<Language>(
     detectLanguage(localStorage.getItem('language'), navigator.languages),
@@ -76,11 +127,12 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (!snapshot || event.ctrlKey || event.metaKey || event.altKey) return
+    if (!snapshot || view !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.target instanceof HTMLInputElement) return
     const digit = Number(event.key)
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
-      connection.send({ type: 'sim_pass', lane: digit - 1 })
-    } else if (event.key === ' ') {
+      if (can(role, 'simulate')) connection.send({ type: 'sim_pass', lane: digit - 1 })
+    } else if (event.key === ' ' && can(role, 'control_race')) {
       event.preventDefault()
       if (snapshot.state === 'running') connection.send({ type: 'pause' })
       if (snapshot.state === 'paused') connection.send({ type: 'resume' })
@@ -110,6 +162,16 @@
       <button onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
         {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
       </button>
+      {#if me?.state === 'logged_in'}
+        <button onclick={() => (view = view === 'account' ? 'race' : 'account')}>
+          {me.user.name} · {t(`role.${me.user.role}`)}
+        </button>
+        <button onclick={logout}>{t('auth.logout')}</button>
+      {:else if me?.state === 'logged_out'}
+        <button onclick={() => (view = view === 'login' ? 'race' : 'login')}>
+          {t('auth.login')}
+        </button>
+      {/if}
     </div>
   </header>
 
@@ -120,74 +182,89 @@
     <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
   {/if}
 
-  {#if snapshot?.state === 'setup'}
-    <section class="setup">
-      <label>
-        <span>{t('setup.track')}</span>
-        <select
-          value={snapshot.track.id}
-          onchange={(event) => connection.send({ type: 'select_track', id: event.currentTarget.value })}
-        >
-          {#each snapshot.profiles.tracks as profile (profile.id)}
-            <option value={profile.id}>{profile.name}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        <span>{t('setup.race')}</span>
-        <select
-          value={snapshot.race_profile.id}
-          onchange={(event) => connection.send({ type: 'select_race', id: event.currentTarget.value })}
-        >
-          {#each snapshot.profiles.races as profile (profile.id)}
-            <option value={profile.id}>{profile.name}</option>
-          {/each}
-        </select>
-      </label>
-      <button onclick={() => connection.send({ type: 'reload_profiles' })}>
-        {t('action.reload_profiles')}
-      </button>
-    </section>
+  {#if me?.state === 'setup'}
+    <AuthForm mode="setup" {api} {t} ondone={loginChanged} />
   {/if}
 
-  {#if snapshot}
-    <table>
-      <thead>
-        <tr>
-          <th>{t('column.position')}</th>
-          <th>{t('column.lane')}</th>
-          <th class="number">{t('column.laps')}</th>
-          <th class="number">{t('column.last')}</th>
-          <th class="number">{t('column.best')}</th>
-          <th class="number">{t('column.gap')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each snapshot.standings as standing, index (standing.lane)}
-          <tr style:--lane-color={snapshot.track.lanes[standing.lane]?.color}>
-            <td class="position">{index + 1}</td>
-            <td class="lane">
-              {lane(standing.lane)}
-              {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
-            </td>
-            <td class="number laps">{standing.laps}</td>
-            <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
-            <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-            <td class="number">{gapLabel(standing.gap)}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-
-    <nav class="controls">
-      {#each commands[snapshot.state] as command (command)}
-        <button class="command command-{command}" onclick={() => run(command)}>
-          {t(`action.${command}`)}
+  {#if view === 'login' && me?.state === 'logged_out'}
+    <AuthForm mode="login" {api} {t} ondone={loginChanged} />
+  {:else if view === 'account' && me?.state === 'logged_in'}
+    <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
+    <AccountPage {api} user={me.user} {t} onloginchange={recheckLogin} />
+  {:else}
+    {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
+      <section class="setup">
+        <label>
+          <span>{t('setup.track')}</span>
+          <select
+            value={snapshot.track.id}
+            onchange={(event) => connection.send({ type: 'select_track', id: event.currentTarget.value })}
+          >
+            {#each snapshot.profiles.tracks as profile (profile.id)}
+              <option value={profile.id}>{profile.name}</option>
+            {/each}
+          </select>
+        </label>
+        <label>
+          <span>{t('setup.race')}</span>
+          <select
+            value={snapshot.race_profile.id}
+            onchange={(event) => connection.send({ type: 'select_race', id: event.currentTarget.value })}
+          >
+            {#each snapshot.profiles.races as profile (profile.id)}
+              <option value={profile.id}>{profile.name}</option>
+            {/each}
+          </select>
+        </label>
+        <button onclick={() => connection.send({ type: 'reload_profiles' })}>
+          {t('action.reload_profiles')}
         </button>
-      {/each}
-    </nav>
+      </section>
+    {/if}
 
-    <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
+    {#if snapshot}
+      <table>
+        <thead>
+          <tr>
+            <th>{t('column.position')}</th>
+            <th>{t('column.lane')}</th>
+            <th class="number">{t('column.laps')}</th>
+            <th class="number">{t('column.last')}</th>
+            <th class="number">{t('column.best')}</th>
+            <th class="number">{t('column.gap')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each snapshot.standings as standing, index (standing.lane)}
+            <tr style:--lane-color={snapshot.track.lanes[standing.lane]?.color}>
+              <td class="position">{index + 1}</td>
+              <td class="lane">
+                {lane(standing.lane)}
+                {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+              </td>
+              <td class="number laps">{standing.laps}</td>
+              <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
+              <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
+              <td class="number">{gapLabel(standing.gap)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+
+      {#if can(role, 'control_race')}
+        <nav class="controls">
+          {#each commands[snapshot.state] as command (command)}
+            <button class="command command-{command}" onclick={() => run(command)}>
+              {t(`action.${command}`)}
+            </button>
+          {/each}
+        </nav>
+      {/if}
+
+      {#if can(role, 'simulate')}
+        <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
+      {/if}
+    {/if}
   {/if}
 </main>
 

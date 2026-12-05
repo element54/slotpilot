@@ -13,6 +13,7 @@ workspace = true
 slotpilot-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+rusqlite.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

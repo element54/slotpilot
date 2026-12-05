@@ -5,7 +5,11 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [svelte()],
   server: {
-    // In development, pass the live connection on to the local service.
-    proxy: { '/ws': { target: 'ws://127.0.0.1:8080', ws: true } },
+    // In development, pass the live connection and the API on to the
+    // local service.
+    proxy: {
+      '/ws': { target: 'ws://127.0.0.1:8080', ws: true },
+      '/api': { target: 'http://127.0.0.1:8080' },
+    },
   },
 })
