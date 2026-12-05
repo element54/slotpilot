@@ -173,6 +173,8 @@ pub enum AuthError {
     NameTaken,
     UnknownUser,
     LastAdmin,
+    /// Administrators cannot delete their own account.
+    OwnAccount,
 }
 
 impl From<DbError> for AuthError {
@@ -388,11 +390,32 @@ impl Auth {
         Ok(self.db().create_user(name, role, &hash)?)
     }
 
-    /// Deletes a user and their sessions. Administrators only; the last
-    /// administrator stays.
+    /// Deletes a user and their sessions. Administrators only; they cannot
+    /// delete themselves, and the last administrator stays.
     pub fn delete_user(&self, token: Option<&str>, id: i64) -> Result<(), AuthError> {
-        self.require_admin(token)?;
+        let admin = self.require_admin(token)?;
+        if admin.id == id {
+            return Err(AuthError::OwnAccount);
+        }
         Ok(self.db().delete_user(id)?)
+    }
+
+    /// Sets another user's password, without knowing the old one, and ends
+    /// that user's sessions (except the caller's own). Administrators only.
+    pub fn set_password(
+        &self,
+        token: Option<&str>,
+        id: i64,
+        password: &str,
+    ) -> Result<(), AuthError> {
+        let admin = self.require_admin(token)?;
+        check_new_password(password)?;
+        let hash = hash_password(password);
+        let mut db = self.db();
+        db.set_password_hash(id, &hash)?;
+        let keep = (admin.id == id).then(|| token.map(token_hash)).flatten();
+        db.delete_sessions_of(id, keep.as_deref())?;
+        Ok(())
     }
 
     /// Changes a user's role. Administrators only; the last administrator
@@ -683,10 +706,17 @@ mod tests {
             auth.set_role(Some(&admin), anna.id, Role::RaceControl),
             Err(AuthError::LastAdmin)
         ));
+    }
+
+    #[test]
+    fn admins_cannot_delete_themselves() {
+        let (auth, _now, admin) = with_admin();
+        let anna = auth.require(Some(&admin)).unwrap();
         assert!(matches!(
             auth.delete_user(Some(&admin), anna.id),
-            Err(AuthError::LastAdmin)
+            Err(AuthError::OwnAccount)
         ));
+        assert!(auth.user(Some(&admin)).unwrap().is_some());
     }
 
     #[test]

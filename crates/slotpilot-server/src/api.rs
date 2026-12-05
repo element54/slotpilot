@@ -31,6 +31,7 @@ pub fn router(auth: Auth) -> Router {
         .route("/api/users", get(users).post(create_user))
         .route("/api/users/{id}", delete(delete_user))
         .route("/api/users/{id}/role", put(set_role))
+        .route("/api/users/{id}/password", put(set_password))
         .layer(middleware::from_fn(same_origin_only))
         .with_state(auth)
 }
@@ -162,6 +163,12 @@ struct PasswordChange {
     new_password: String,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasswordSet {
+    password: String,
+}
+
 /// Why a request was refused, as `{"error": code}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -184,6 +191,8 @@ pub enum ErrorCode {
     UnknownUser,
     /// The last administrator cannot be deleted or demoted.
     LastAdmin,
+    /// Administrators cannot delete their own account.
+    OwnAccount,
     Internal,
 }
 
@@ -197,9 +206,10 @@ impl ErrorCode {
             ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::UnknownUser => StatusCode::NOT_FOUND,
-            ErrorCode::SetupDone | ErrorCode::NameTaken | ErrorCode::LastAdmin => {
-                StatusCode::CONFLICT
-            }
+            ErrorCode::SetupDone
+            | ErrorCode::NameTaken
+            | ErrorCode::LastAdmin
+            | ErrorCode::OwnAccount => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -255,6 +265,7 @@ impl IntoResponse for ApiError {
                 AuthError::NameTaken => ErrorCode::NameTaken,
                 AuthError::UnknownUser => ErrorCode::UnknownUser,
                 AuthError::LastAdmin => ErrorCode::LastAdmin,
+                AuthError::OwnAccount => ErrorCode::OwnAccount,
             },
         };
         let mut response = (
@@ -404,6 +415,18 @@ async fn set_role(
     let token = session_token(&headers);
     let user = blocking(move || auth.set_role(token.as_deref(), id, body.role.into())).await?;
     Ok(Json(user.into()))
+}
+
+async fn set_password(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<PasswordSet>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    let token = session_token(&headers);
+    blocking(move || auth.set_password(token.as_deref(), id, &body.password)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]
@@ -702,7 +725,7 @@ mod tests {
         assert_eq!(reply.body, json!({"error": "unknown_user"}));
         let reply = call(&service, Method::DELETE, "/api/users/1", Some(&admin), None).await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
-        assert_eq!(reply.body, json!({"error": "last_admin"}));
+        assert_eq!(reply.body, json!({"error": "own_account"}));
     }
 
     #[tokio::test]
@@ -764,5 +787,98 @@ mod tests {
         )
         .await;
         assert_eq!(reply.status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn admins_set_other_users_passwords() {
+        let (service, admin) = with_admin().await;
+        call(
+            &service,
+            Method::POST,
+            "/api/users",
+            Some(&admin),
+            Some(json!({"name": "Max", "password": "max-password", "role": "race_control"})),
+        )
+        .await;
+        let max = call(
+            &service,
+            Method::POST,
+            "/api/login",
+            None,
+            Some(json!({"name": "Max", "password": "max-password"})),
+        )
+        .await
+        .token();
+
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/users/2/password",
+            Some(&max),
+            Some(json!({"password": "taken-over"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/users/2/password",
+            Some(&admin),
+            Some(json!({"password": "short"})),
+        )
+        .await;
+        assert_eq!(reply.body, json!({"error": "password_too_short"}));
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/users/9/password",
+            Some(&admin),
+            Some(json!({"password": "a-new-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/users/2/password",
+            Some(&admin),
+            Some(json!({"password": "a-new-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        // Max's session has ended, and only the new password works.
+        let reply = call(&service, Method::GET, "/api/me", Some(&max), None).await;
+        assert_eq!(reply.body, json!({"state": "logged_out"}));
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/login",
+            None,
+            Some(json!({"name": "Max", "password": "a-new-password"})),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        // The admin stays logged in.
+        let reply = call(&service, Method::GET, "/api/me", Some(&admin), None).await;
+        assert_eq!(reply.body["state"], "logged_in");
+    }
+
+    #[tokio::test]
+    async fn admins_cannot_delete_themselves() {
+        let (service, admin) = with_admin().await;
+        call(
+            &service,
+            Method::POST,
+            "/api/users",
+            Some(&admin),
+            Some(json!({"name": "Max", "password": "max-password", "role": "admin"})),
+        )
+        .await;
+        let reply = call(&service, Method::DELETE, "/api/users/1", Some(&admin), None).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.body, json!({"error": "own_account"}));
+        let reply = call(&service, Method::GET, "/api/users", Some(&admin), None).await;
+        assert_eq!(reply.body.as_array().unwrap().len(), 2);
     }
 }
