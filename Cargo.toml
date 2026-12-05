@@ -13,3 +13,6 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+slotpilot-core = { path = "crates/slotpilot-core" }
