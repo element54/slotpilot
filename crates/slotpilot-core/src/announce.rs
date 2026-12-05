@@ -1,0 +1,897 @@
+//! Which moments of a race are worth announcing: starts, laps, best laps,
+//! lead changes, final laps and finishes.
+//!
+//! This module only decides *what* happened. Turning it into speech, and
+//! choosing which of it a display plays, is up to the server and the
+//! displays: a display plays the events of its selected lanes
+//! ([`Announcement::lane`] is `Some`) plus all general events (`None`).
+
+use std::time::Duration;
+
+use crate::race::{FinishRule, Race, RaceMode, RaceRules, RaceState, Standing};
+use crate::time::Timestamp;
+
+/// Something that happened in a race and may be announced.
+///
+/// Lanes count from 0, positions and lap numbers from 1. Later features
+/// (such as an empty tank or the start countdown) add variants here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Announcement {
+    /// The start signal was given.
+    RaceStarted,
+    /// Race control began the same race again from scratch. Takes the place
+    /// of [`Announcement::RaceStarted`] for the new start.
+    RaceRestarted,
+    RacePaused,
+    RaceResumed,
+    /// Race control threw the race away without a result.
+    RaceDiscarded,
+    /// The clock of a time race has run out; drivers complete their running
+    /// lap.
+    TimeUp,
+    /// Everyone has finished or race control ended the race. The winner is
+    /// the leader of the standings, if anyone has completed a lap.
+    RaceOver {
+        winner: Option<usize>,
+    },
+    /// `lane` completed lap number `lap` in `time`.
+    LapCompleted {
+        lane: usize,
+        lap: usize,
+        time: Duration,
+    },
+    /// `lane` beat its own best lap. Never on a lane's first lap.
+    PersonalBest {
+        lane: usize,
+        time: Duration,
+    },
+    /// `lane` beat the best lap of all lanes. Never on the first lap of the
+    /// race, which only sets the mark to beat.
+    FastestLap {
+        lane: usize,
+        time: Duration,
+    },
+    /// `lane` is now first in the standings, taking over from another lane.
+    LeadChange {
+        lane: usize,
+    },
+    /// `lane` has started the lap that can end its race.
+    FinalLap {
+        lane: usize,
+    },
+    /// `lane` has finished, in this position of the standings at that moment.
+    Finished {
+        lane: usize,
+        position: usize,
+    },
+}
+
+impl Announcement {
+    /// The lane this event belongs to, or `None` for a general race event.
+    pub fn lane(&self) -> Option<usize> {
+        match *self {
+            Announcement::RaceStarted
+            | Announcement::RaceRestarted
+            | Announcement::RacePaused
+            | Announcement::RaceResumed
+            | Announcement::RaceDiscarded
+            | Announcement::TimeUp
+            | Announcement::RaceOver { .. } => None,
+            Announcement::LapCompleted { lane, .. }
+            | Announcement::PersonalBest { lane, .. }
+            | Announcement::FastestLap { lane, .. }
+            | Announcement::LeadChange { lane }
+            | Announcement::FinalLap { lane }
+            | Announcement::Finished { lane, .. } => Some(lane),
+        }
+    }
+}
+
+/// Finds the announcements a race calls for by comparing it with what it
+/// saw last time.
+///
+/// [`Race`] changes in several ways (passes, race control, and the clock of
+/// a time race running out), so rather than wrapping each of them, the
+/// announcer looks at the race through its public view (state, standings,
+/// elapsed time) after every change and reports what is new. Call
+/// [`Announcer::observe`] after each pass and race control command, and
+/// regularly while the race is live so that [`Announcement::TimeUp`] is
+/// noticed on time. Calling it more often is harmless; calling it less
+/// often may merge several laps of a lane into one (only the latest is
+/// announced).
+///
+/// Decisions:
+/// - Best laps: a lap must be strictly faster than the best so far.
+///   [`Announcement::PersonalBest`] and [`Announcement::FastestLap`] are
+///   judged independently; a lap that is both gets both.
+/// - Lead: follows the standings of [`Race`] exactly, so the announcement
+///   always matches what the displays show. Drawing level on laps does not
+///   take the lead (whoever completed that many laps first stays ahead);
+///   a dead heat to the millisecond goes to the lower lane, as in the
+///   standings. The first lane to complete a lap becomes leader silently.
+/// - Final lap: a lane is on its final lap when completing its running lap
+///   can end its race. With [`FinishRule::EachDriver`] that is lap n of an
+///   n-lap race, or any lap once a time race's clock has run out. With
+///   [`FinishRule::AfterLeader`] it is, until someone finishes, a lane on
+///   the leader's lap count when that lap can reach the goal (so a lane
+///   that could still snatch the win is included), and every other lane
+///   once the first lane has finished. Each lane's final lap is announced
+///   once. In a one-lap race every lane is on its final lap at the start.
+///   A pass that only starts timing (on a grid before the line, or after a
+///   pause that restarts the running lap) is not visible here, so the final
+///   lap may be announced one pass early in those cases.
+#[derive(Debug, Clone)]
+pub struct Announcer {
+    rules: RaceRules,
+    state: RaceState,
+    /// What was last seen of each lane, in lane order.
+    lanes: Vec<SeenLane>,
+    leader: Option<usize>,
+    fastest_lap: Option<Duration>,
+    time_up: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct SeenLane {
+    laps: usize,
+    best_lap: Option<Duration>,
+    finished: bool,
+    final_lap_announced: bool,
+}
+
+impl Announcer {
+    /// An announcer for a race that has just started.
+    pub fn start(race: &Race) -> (Self, Vec<Announcement>) {
+        Self::begin(race, Announcement::RaceStarted)
+    }
+
+    /// An announcer for a race that has just been restarted with
+    /// [`Race::restart`].
+    pub fn restart(race: &Race) -> (Self, Vec<Announcement>) {
+        Self::begin(race, Announcement::RaceRestarted)
+    }
+
+    fn begin(race: &Race, first: Announcement) -> (Self, Vec<Announcement>) {
+        let standings = race.standings();
+        let mut announcer = Self {
+            rules: race.rules().clone(),
+            state: race.state(),
+            lanes: vec![SeenLane::default(); standings.len()],
+            leader: None,
+            fastest_lap: None,
+            time_up: false,
+        };
+        let mut events = vec![first];
+        announcer.final_laps(&by_lane(&standings), &mut events);
+        (announcer, events)
+    }
+
+    /// The race is thrown away; nothing is observed after this.
+    pub fn discard(self) -> Vec<Announcement> {
+        vec![Announcement::RaceDiscarded]
+    }
+
+    /// What happened in `race` since the last call, at controller time `now`.
+    pub fn observe(&mut self, race: &Race, now: Timestamp) -> Vec<Announcement> {
+        let mut events = Vec::new();
+        let was = self.state;
+        let state = race.state();
+        self.state = state;
+        if was == RaceState::Over {
+            return events;
+        }
+        if !self.time_up && self.time_is_up(race, now) {
+            self.time_up = true;
+            events.push(Announcement::TimeUp);
+        }
+        if was == RaceState::Paused && state == RaceState::Running {
+            events.push(Announcement::RaceResumed);
+        }
+        let standings = race.standings();
+        let lanes = by_lane(&standings);
+        self.laps(&lanes, &mut events);
+        self.lead(&standings, &mut events);
+        self.finishes(&standings, &lanes, &mut events);
+        if state != RaceState::Over {
+            self.final_laps(&lanes, &mut events);
+        }
+        if was == RaceState::Running && state == RaceState::Paused {
+            events.push(Announcement::RacePaused);
+        }
+        if state == RaceState::Over {
+            events.push(Announcement::RaceOver {
+                winner: leader(&standings),
+            });
+        }
+        events
+    }
+
+    fn time_is_up(&self, race: &Race, now: Timestamp) -> bool {
+        match self.rules.mode {
+            RaceMode::Laps(_) => false,
+            RaceMode::Time(duration) => race.elapsed(now) >= duration,
+        }
+    }
+
+    fn laps(&mut self, lanes: &[&Standing], events: &mut Vec<Announcement>) {
+        for standing in lanes {
+            let Some(seen) = self.lanes.get_mut(standing.lane) else {
+                continue;
+            };
+            if standing.laps <= seen.laps {
+                continue;
+            }
+            if let Some(time) = standing.last_lap {
+                let lane = standing.lane;
+                events.push(Announcement::LapCompleted {
+                    lane,
+                    lap: standing.laps,
+                    time,
+                });
+                if seen.best_lap.is_some_and(|best| time < best) {
+                    events.push(Announcement::PersonalBest { lane, time });
+                }
+                if self.fastest_lap.is_some_and(|fastest| time < fastest) {
+                    events.push(Announcement::FastestLap { lane, time });
+                }
+                self.fastest_lap = Some(self.fastest_lap.map_or(time, |f| f.min(time)));
+            }
+            seen.laps = standing.laps;
+            seen.best_lap = standing.best_lap;
+        }
+    }
+
+    fn lead(&mut self, standings: &[Standing], events: &mut Vec<Announcement>) {
+        let leader = leader(standings);
+        if let (Some(old), Some(new)) = (self.leader, leader)
+            && old != new
+        {
+            events.push(Announcement::LeadChange { lane: new });
+        }
+        self.leader = leader;
+    }
+
+    fn finishes(
+        &mut self,
+        standings: &[Standing],
+        lanes: &[&Standing],
+        events: &mut Vec<Announcement>,
+    ) {
+        for standing in lanes {
+            let Some(seen) = self.lanes.get_mut(standing.lane) else {
+                continue;
+            };
+            if standing.finished && !seen.finished {
+                seen.finished = true;
+                let position = standings
+                    .iter()
+                    .position(|s| s.lane == standing.lane)
+                    .map_or(0, |index| index + 1);
+                events.push(Announcement::Finished {
+                    lane: standing.lane,
+                    position,
+                });
+            }
+        }
+    }
+
+    fn final_laps(&mut self, lanes: &[&Standing], events: &mut Vec<Announcement>) {
+        let most_laps = lanes.iter().map(|s| s.laps).max().unwrap_or(0);
+        let someone_finished = lanes.iter().any(|s| s.finished);
+        for standing in lanes {
+            let goal_next_pass = match self.rules.mode {
+                RaceMode::Laps(laps) => standing.laps + 1 >= laps,
+                RaceMode::Time(_) => self.time_up,
+            };
+            let on_final_lap = match self.rules.finish_rule {
+                FinishRule::EachDriver => goal_next_pass,
+                FinishRule::AfterLeader => {
+                    someone_finished || (goal_next_pass && standing.laps == most_laps)
+                }
+            };
+            let Some(seen) = self.lanes.get_mut(standing.lane) else {
+                continue;
+            };
+            if on_final_lap && !standing.finished && !seen.final_lap_announced {
+                seen.final_lap_announced = true;
+                events.push(Announcement::FinalLap {
+                    lane: standing.lane,
+                });
+            }
+        }
+    }
+}
+
+/// The standings in lane order.
+fn by_lane(standings: &[Standing]) -> Vec<&Standing> {
+    let mut lanes: Vec<&Standing> = standings.iter().collect();
+    lanes.sort_by_key(|s| s.lane);
+    lanes
+}
+
+/// The lane leading the standings, once anyone has completed a lap.
+fn leader(standings: &[Standing]) -> Option<usize> {
+    standings.first().filter(|s| s.laps > 0).map(|s| s.lane)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Announcement::*;
+    use super::*;
+    use crate::lap::FirstPass;
+    use crate::race::{
+        FinishRule, LaneSettings, PauseRules, RaceClockOnPause, RaceMode, RunningLapOnPause,
+        TrackSettings,
+    };
+
+    const MIN_LAP: Duration = Duration::from_millis(1_500);
+    const START: Timestamp = Timestamp::from_millis(10_000);
+    const MINUTE: Duration = Duration::from_secs(60);
+
+    const CONTINUE: PauseRules = PauseRules {
+        running_lap: RunningLapOnPause::Continue,
+        race_clock: RaceClockOnPause::Runs,
+    };
+
+    fn ms(millis: u64) -> Duration {
+        Duration::from_millis(millis)
+    }
+
+    /// `millis` after the start signal.
+    fn t(millis: u64) -> Timestamp {
+        START + ms(millis)
+    }
+
+    fn rules(mode: RaceMode, finish_rule: FinishRule, pause: PauseRules) -> RaceRules {
+        RaceRules {
+            mode,
+            finish_rule,
+            pause,
+        }
+    }
+
+    fn track(lanes: usize) -> TrackSettings {
+        TrackSettings {
+            first_pass: FirstPass::CompletesLap,
+            lanes: vec![LaneSettings { min_lap: MIN_LAP }; lanes],
+        }
+    }
+
+    /// A race under test together with its announcer.
+    struct Fixture {
+        race: Race,
+        announcer: Announcer,
+    }
+
+    impl Fixture {
+        fn with_rules(lanes: usize, rules: RaceRules) -> (Self, Vec<Announcement>) {
+            Self::with_track(track(lanes), rules)
+        }
+
+        fn with_track(track: TrackSettings, rules: RaceRules) -> (Self, Vec<Announcement>) {
+            let race = Race::start(track, rules, START);
+            let (announcer, events) = Announcer::start(&race);
+            (Self { race, announcer }, events)
+        }
+
+        /// A lap race on a grid before the line: first passes start timing.
+        fn timing_on_first_pass(lanes: usize) -> Self {
+            let mut track = track(lanes);
+            track.first_pass = FirstPass::StartsTiming;
+            let rules = rules(RaceMode::Laps(10), FinishRule::EachDriver, CONTINUE);
+            Self::with_track(track, rules).0
+        }
+
+        fn new(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Self {
+            Self::with_rules(lanes, rules(mode, finish_rule, CONTINUE)).0
+        }
+
+        fn pass(&mut self, lane: usize, millis: u64) -> Vec<Announcement> {
+            self.race.record(lane, t(millis));
+            self.tick(millis)
+        }
+
+        fn passes(&mut self, passes: &[(usize, u64)]) {
+            for &(lane, millis) in passes {
+                self.pass(lane, millis);
+            }
+        }
+
+        fn tick(&mut self, millis: u64) -> Vec<Announcement> {
+            self.announcer.observe(&self.race, t(millis))
+        }
+
+        fn pause(&mut self, millis: u64) -> Vec<Announcement> {
+            let _ = self.race.pause(t(millis));
+            self.tick(millis)
+        }
+
+        fn resume(&mut self, millis: u64) -> Vec<Announcement> {
+            let _ = self.race.resume(t(millis));
+            self.tick(millis)
+        }
+
+        fn end(&mut self, millis: u64) -> Vec<Announcement> {
+            let _ = self.race.end(t(millis));
+            self.tick(millis)
+        }
+    }
+
+    fn lap(lane: usize, lap: usize, millis: u64) -> Announcement {
+        LapCompleted {
+            lane,
+            lap,
+            time: ms(millis),
+        }
+    }
+
+    // Race control
+
+    #[test]
+    fn starting_announces_the_start() {
+        let (_, events) = Fixture::with_rules(
+            2,
+            rules(RaceMode::Laps(10), FinishRule::EachDriver, CONTINUE),
+        );
+        assert_eq!(events, [RaceStarted]);
+    }
+
+    #[test]
+    fn nothing_new_announces_nothing() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.tick(1_000), []);
+        f.pass(0, 4_000);
+        assert_eq!(f.tick(4_100), []);
+    }
+
+    #[test]
+    fn restarting_announces_the_restart_instead_of_the_start() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.pass(0, 4_000);
+        let race = f.race.restart(t(20_000));
+        let (mut announcer, events) = Announcer::restart(&race);
+        assert_eq!(events, [RaceRestarted]);
+        assert_eq!(announcer.observe(&race, t(20_100)), []);
+    }
+
+    #[test]
+    fn discarding_announces_the_discard() {
+        let f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.announcer.discard(), [RaceDiscarded]);
+    }
+
+    #[test]
+    fn pausing_and_resuming_are_announced_once() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.pause(2_000), [RacePaused]);
+        assert_eq!(f.pause(2_500), [], "a second pause is refused");
+        assert_eq!(f.tick(3_000), []);
+        assert_eq!(f.resume(5_000), [RaceResumed]);
+        assert_eq!(f.resume(5_500), [], "a second resume is refused");
+    }
+
+    #[test]
+    fn passes_during_a_pause_announce_nothing() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.pause(2_000);
+        assert_eq!(f.pass(0, 4_000), []);
+        f.resume(6_000);
+        assert_eq!(f.pass(0, 8_000), [lap(0, 1, 8_000)]);
+    }
+
+    #[test]
+    fn ending_the_race_announces_the_leader_as_winner() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.passes(&[(1, 4_000), (0, 4_500)]);
+        assert_eq!(f.end(6_000), [RaceOver { winner: Some(1) }]);
+        assert_eq!(f.tick(7_000), []);
+        assert_eq!(f.pass(0, 9_000), []);
+    }
+
+    #[test]
+    fn ending_a_race_without_laps_has_no_winner() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.end(3_000), [RaceOver { winner: None }]);
+    }
+
+    #[test]
+    fn ending_a_paused_race_only_announces_the_end() {
+        let mut f = Fixture::new(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.pass(0, 4_000);
+        f.pause(5_000);
+        assert_eq!(f.end(6_000), [RaceOver { winner: Some(0) }]);
+    }
+
+    // Laps
+
+    #[test]
+    fn completed_laps_are_announced_with_number_and_time() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.pass(0, 4_000), [lap(0, 1, 4_000)]);
+        assert_eq!(f.pass(1, 4_500), [lap(1, 1, 4_500)]);
+        assert_eq!(f.pass(0, 8_000), [lap(0, 2, 4_000)]);
+        assert_eq!(f.pass(1, 9_000), [lap(1, 2, 4_500)]);
+    }
+
+    #[test]
+    fn a_pass_that_only_starts_timing_announces_nothing() {
+        let mut f = Fixture::timing_on_first_pass(1);
+        assert_eq!(f.pass(0, 300), []);
+        assert_eq!(f.pass(0, 4_300), [lap(0, 1, 4_000)]);
+    }
+
+    #[test]
+    fn rejected_passes_announce_nothing() {
+        let mut f = Fixture::new(2, RaceMode::Laps(1), FinishRule::EachDriver);
+        assert_eq!(f.pass(0, 200), [], "too soon");
+        assert_eq!(f.pass(5, 4_000), [], "unknown lane");
+        f.pass(0, 4_000);
+        assert_eq!(f.pass(0, 8_000), [], "already finished");
+    }
+
+    // Best laps
+
+    #[test]
+    fn first_lap_of_the_race_is_no_best_lap() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.pass(0, 4_000), [lap(0, 1, 4_000)]);
+    }
+
+    #[test]
+    fn beating_the_own_best_lap_is_a_personal_best() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.passes(&[(1, 3_000), (1, 6_000), (0, 5_000)]);
+        assert_eq!(
+            f.pass(0, 9_500),
+            [
+                lap(0, 2, 4_500),
+                PersonalBest {
+                    lane: 0,
+                    time: ms(4_500)
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn equalling_or_missing_a_best_lap_is_no_best_lap() {
+        let mut f = Fixture::new(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.pass(0, 4_000);
+        assert_eq!(f.pass(0, 8_000), [lap(0, 2, 4_000)]);
+        assert_eq!(f.pass(0, 12_100), [lap(0, 3, 4_100)]);
+    }
+
+    #[test]
+    fn beating_every_lane_is_the_fastest_lap_even_on_a_first_lap() {
+        let mut f = Fixture::timing_on_first_pass(2);
+        f.passes(&[(0, 100), (1, 500), (0, 4_100)]);
+        assert_eq!(
+            f.pass(1, 4_300),
+            [
+                lap(1, 1, 3_800),
+                FastestLap {
+                    lane: 1,
+                    time: ms(3_800)
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_lap_that_is_both_bests_announces_both() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.passes(&[(0, 4_000), (1, 4_200)]);
+        assert_eq!(
+            f.pass(0, 7_900),
+            [
+                lap(0, 2, 3_900),
+                PersonalBest {
+                    lane: 0,
+                    time: ms(3_900)
+                },
+                FastestLap {
+                    lane: 0,
+                    time: ms(3_900)
+                }
+            ]
+        );
+        // The other lane must now beat 3.9 s for the fastest lap.
+        assert_eq!(
+            f.pass(1, 8_200),
+            [
+                lap(1, 2, 4_000),
+                PersonalBest {
+                    lane: 1,
+                    time: ms(4_000)
+                }
+            ]
+        );
+    }
+
+    // Lead
+
+    #[test]
+    fn the_first_leader_is_no_lead_change() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.pass(1, 4_000), [lap(1, 1, 4_000)]);
+        assert_eq!(f.pass(1, 8_000), [lap(1, 2, 4_000)]);
+    }
+
+    #[test]
+    fn crossing_the_line_first_on_the_same_lap_takes_the_lead() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        // Both on lap 1, lane 1 half a second behind ...
+        f.passes(&[(0, 3_000), (1, 3_500)]);
+        // ... then lane 1 completes lap 2 first.
+        assert_eq!(f.pass(1, 7_400), [lap(1, 2, 3_900), LeadChange { lane: 1 }]);
+        assert_eq!(f.pass(0, 7_500), [lap(0, 2, 4_500)]);
+    }
+
+    #[test]
+    fn making_up_laps_takes_the_lead() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.passes(&[(0, 4_000), (0, 8_000), (0, 12_000)]);
+        f.passes(&[(1, 4_500), (1, 8_500)]);
+        // Level on laps but later across the line: no lead change.
+        assert_eq!(f.pass(1, 12_500), [lap(1, 3, 4_000)]);
+        assert_eq!(
+            f.pass(1, 16_500),
+            [lap(1, 4, 4_000), LeadChange { lane: 1 }]
+        );
+    }
+
+    #[test]
+    fn a_dead_heat_follows_the_standings() {
+        let mut f = Fixture::new(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        f.passes(&[(1, 4_000), (1, 8_000)]);
+        f.pass(0, 4_000);
+        // Both complete lap 2 at the same millisecond: lane order decides,
+        // as in the standings.
+        assert_eq!(f.pass(0, 8_000), [lap(0, 2, 4_000), LeadChange { lane: 0 }]);
+        assert_eq!(f.race.standings()[0].lane, 0);
+    }
+
+    // Lap race: final lap and finish
+
+    #[test]
+    fn each_driver_lap_race_announces_each_final_lap_and_finish() {
+        let mut f = Fixture::new(2, RaceMode::Laps(3), FinishRule::EachDriver);
+        f.passes(&[(0, 4_000), (1, 4_500)]);
+        assert_eq!(f.pass(0, 8_000), [lap(0, 2, 4_000), FinalLap { lane: 0 }]);
+        assert_eq!(f.pass(1, 9_000), [lap(1, 2, 4_500), FinalLap { lane: 1 }]);
+        assert_eq!(
+            f.pass(0, 12_000),
+            [
+                lap(0, 3, 4_000),
+                Finished {
+                    lane: 0,
+                    position: 1
+                }
+            ]
+        );
+        assert_eq!(
+            f.pass(1, 13_500),
+            [
+                lap(1, 3, 4_500),
+                Finished {
+                    lane: 1,
+                    position: 2
+                },
+                RaceOver { winner: Some(0) }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_one_lap_race_is_on_its_final_lap_from_the_start() {
+        for finish_rule in [FinishRule::EachDriver, FinishRule::AfterLeader] {
+            let (_, events) =
+                Fixture::with_rules(2, rules(RaceMode::Laps(1), finish_rule, CONTINUE));
+            assert_eq!(
+                events,
+                [RaceStarted, FinalLap { lane: 0 }, FinalLap { lane: 1 }],
+                "{finish_rule:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn after_leader_lap_race_puts_everyone_on_the_final_lap_when_the_leader_finishes() {
+        let mut f = Fixture::new(3, RaceMode::Laps(3), FinishRule::AfterLeader);
+        f.passes(&[(0, 4_000), (1, 4_500), (2, 5_000)]);
+        assert_eq!(f.pass(0, 8_000), [lap(0, 2, 4_000), FinalLap { lane: 0 }]);
+        // Lane 1 draws level on laps and could still win the race.
+        assert_eq!(f.pass(1, 9_000), [lap(1, 2, 4_500), FinalLap { lane: 1 }]);
+        assert_eq!(
+            f.pass(0, 12_000),
+            [
+                lap(0, 3, 4_000),
+                Finished {
+                    lane: 0,
+                    position: 1
+                },
+                FinalLap { lane: 2 }
+            ]
+        );
+        assert_eq!(
+            f.pass(2, 12_500),
+            [
+                lap(2, 2, 7_500),
+                Finished {
+                    lane: 2,
+                    position: 3
+                }
+            ]
+        );
+        assert_eq!(
+            f.pass(1, 13_500),
+            [
+                lap(1, 3, 4_500),
+                Finished {
+                    lane: 1,
+                    position: 2
+                },
+                RaceOver { winner: Some(0) }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_finishing_lap_can_be_a_best_lap_and_take_the_lead() {
+        let mut f = Fixture::new(2, RaceMode::Laps(2), FinishRule::EachDriver);
+        f.passes(&[(0, 4_000), (1, 4_100)]);
+        assert_eq!(
+            f.pass(1, 7_900),
+            [
+                lap(1, 2, 3_800),
+                PersonalBest {
+                    lane: 1,
+                    time: ms(3_800)
+                },
+                FastestLap {
+                    lane: 1,
+                    time: ms(3_800)
+                },
+                LeadChange { lane: 1 },
+                Finished {
+                    lane: 1,
+                    position: 1
+                }
+            ]
+        );
+    }
+
+    // Time race
+
+    #[test]
+    fn each_driver_time_race_announces_time_up_and_every_final_lap() {
+        let mut f = Fixture::new(2, RaceMode::Time(MINUTE), FinishRule::EachDriver);
+        f.passes(&[(0, 30_000), (1, 31_000)]);
+        assert_eq!(f.tick(59_999), []);
+        assert_eq!(
+            f.tick(60_000),
+            [TimeUp, FinalLap { lane: 0 }, FinalLap { lane: 1 }]
+        );
+        assert_eq!(f.tick(60_100), []);
+        assert_eq!(
+            f.pass(0, 61_000),
+            [
+                lap(0, 2, 31_000),
+                Finished {
+                    lane: 0,
+                    position: 1
+                }
+            ]
+        );
+        assert_eq!(
+            f.pass(1, 62_000),
+            [
+                lap(1, 2, 31_000),
+                Finished {
+                    lane: 1,
+                    position: 2
+                },
+                RaceOver { winner: Some(0) }
+            ]
+        );
+    }
+
+    #[test]
+    fn time_up_and_finish_in_one_observation_skip_the_finished_final_lap() {
+        let mut f = Fixture::new(2, RaceMode::Time(MINUTE), FinishRule::EachDriver);
+        f.pass(0, 30_000);
+        assert_eq!(
+            f.pass(0, 61_000),
+            [
+                TimeUp,
+                lap(0, 2, 31_000),
+                Finished {
+                    lane: 0,
+                    position: 1
+                },
+                FinalLap { lane: 1 }
+            ]
+        );
+    }
+
+    #[test]
+    fn after_leader_time_race_puts_lanes_on_the_leaders_lap_on_the_final_lap() {
+        let mut f = Fixture::new(3, RaceMode::Time(MINUTE), FinishRule::AfterLeader);
+        f.passes(&[(0, 20_000), (0, 40_000), (1, 21_000), (2, 25_000)]);
+        assert_eq!(f.tick(60_000), [TimeUp, FinalLap { lane: 0 }]);
+        // Lane 1 draws level with the leader and could still take the win.
+        assert_eq!(f.pass(1, 60_500), [lap(1, 2, 39_500), FinalLap { lane: 1 }]);
+        assert_eq!(
+            f.pass(0, 61_000),
+            [
+                lap(0, 3, 21_000),
+                Finished {
+                    lane: 0,
+                    position: 1
+                },
+                FinalLap { lane: 2 }
+            ]
+        );
+    }
+
+    #[test]
+    fn time_up_waits_for_the_race_clock_when_it_stops_during_pauses() {
+        let pause = PauseRules {
+            race_clock: RaceClockOnPause::Stops,
+            ..CONTINUE
+        };
+        let (mut f, _) = Fixture::with_rules(
+            1,
+            rules(RaceMode::Time(MINUTE), FinishRule::EachDriver, pause),
+        );
+        f.pause(30_000);
+        assert_eq!(f.tick(60_000), []);
+        f.resume(40_000);
+        assert_eq!(f.tick(69_999), []);
+        assert_eq!(f.tick(70_000), [TimeUp, FinalLap { lane: 0 }]);
+    }
+
+    #[test]
+    fn a_lap_race_never_announces_time_up() {
+        let mut f = Fixture::new(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(f.tick(3_600_000), []);
+    }
+
+    // Audience
+
+    #[test]
+    fn lane_events_name_their_lane_and_race_events_name_none() {
+        let general = [
+            RaceStarted,
+            RaceRestarted,
+            RacePaused,
+            RaceResumed,
+            RaceDiscarded,
+            TimeUp,
+            RaceOver { winner: Some(1) },
+        ];
+        for event in general {
+            assert_eq!(event.lane(), None, "{event:?}");
+        }
+        let per_lane = [
+            lap(2, 1, 4_000),
+            PersonalBest {
+                lane: 2,
+                time: ms(1),
+            },
+            FastestLap {
+                lane: 2,
+                time: ms(1),
+            },
+            LeadChange { lane: 2 },
+            FinalLap { lane: 2 },
+            Finished {
+                lane: 2,
+                position: 1,
+            },
+        ];
+        for event in per_lane {
+            assert_eq!(event.lane(), Some(2), "{event:?}");
+        }
+    }
+}
