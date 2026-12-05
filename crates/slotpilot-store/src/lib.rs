@@ -2,19 +2,29 @@
 //!
 //! - track and race profiles as JSON files in `tracks/` and `races/`
 //!   ([`ProfileDir`]);
-//! - the SQLite database `slotpilot.db` ([`Database`]) with users, their
-//!   sessions and settings.
+//! - the SQLite database `slotpilot.db` ([`Database`]) with users and their
+//!   sessions, settings, drivers, cars and which of them are on which lane;
+//! - driver photos as files in `photos/` ([`Photos`]).
 //!
-//! Later: drivers, cars and results in the database, and JSON and CSV
-//! export.
+//! Later: results in the database, and JSON and CSV export.
 
+pub mod cars;
 pub mod db;
+pub mod drivers;
+pub mod lanes;
+pub mod photos;
 pub mod profile;
 pub mod profile_dir;
+pub mod record;
 pub mod settings;
 pub mod users;
 
+pub use cars::{Car, CarDetails, CarId, CarInput};
 pub use db::{Database, DbError};
+pub use drivers::{Driver, DriverId, DriverInput, suggest_short_name};
+pub use lanes::LaneAssignment;
+pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
 pub use profile::{Grid, LaneProfile, ProfileError, RaceProfile, TrackProfile};
 pub use profile_dir::{Problem, ProfileDir, Profiles};
+pub use record::{Invalid, RecordError};
 pub use users::{Role, User, UserError};
