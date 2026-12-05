@@ -47,6 +47,8 @@ pub struct LaneTimer {
     /// Before timing has started, passes earlier than this are rejected.
     not_before: Option<Timestamp>,
     laps: Vec<Duration>,
+    /// When each lap was completed; parallel to `laps`.
+    lap_ends: Vec<Timestamp>,
 }
 
 impl LaneTimer {
@@ -58,6 +60,7 @@ impl LaneTimer {
             last_pass: None,
             not_before: None,
             laps: Vec::new(),
+            lap_ends: Vec::new(),
         }
     }
 
@@ -89,6 +92,7 @@ impl LaneTimer {
         }
         self.last_pass = Some(at);
         self.laps.push(lap);
+        self.lap_ends.push(at);
         PassOutcome::Lap(lap)
     }
 
@@ -103,6 +107,12 @@ impl LaneTimer {
 
     pub fn last_lap(&self) -> Option<Duration> {
         self.laps.last().copied()
+    }
+
+    /// When lap `lap` (counting from 1) was completed.
+    pub fn lap_completed_at(&self, lap: usize) -> Option<Timestamp> {
+        let index = lap.checked_sub(1)?;
+        self.lap_ends.get(index).copied()
     }
 
     pub fn best_lap(&self) -> Option<Duration> {
@@ -158,6 +168,19 @@ mod tests {
         assert_eq!(timer.laps(), &[ms(4_000), ms(3_900), ms(4_200)]);
         assert_eq!(timer.last_lap(), Some(ms(4_200)));
         assert_eq!(timer.best_lap(), Some(ms(3_900)));
+    }
+
+    #[test]
+    fn remembers_when_each_lap_was_completed() {
+        let mut timer = LaneTimer::new(MIN_LAP);
+        for t in [0, 4_000, 7_900] {
+            timer.record(at(t));
+        }
+        timer.record(at(7_902)); // bounce
+        assert_eq!(timer.lap_completed_at(0), None);
+        assert_eq!(timer.lap_completed_at(1), Some(at(4_000)));
+        assert_eq!(timer.lap_completed_at(2), Some(at(7_900)));
+        assert_eq!(timer.lap_completed_at(3), None);
     }
 
     #[test]
