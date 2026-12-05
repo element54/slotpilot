@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-SlotPilot is an open-source race management system for slot-car tracks. It aims to cover the analog feature set of an existing commercial race software and to run on Windows, macOS, Linux and Raspberry Pi. Implemented so far: lap counting, lap and time races, standings and race control in `slotpilot-core`; the connector interface and the simulator; a service that runs one race with fixed settings (2 lanes, 10 laps) and streams it over WebSocket; and a first race view in the browser. Track and race profiles, auth, practice, qualifying, fuel and the legacy connector are still missing.
+SlotPilot is an open-source race management system for slot-car tracks. It aims to cover the analog feature set of an existing commercial race software and to run on Windows, macOS, Linux and Raspberry Pi. Implemented so far: lap counting, lap and time races, standings and race control in `slotpilot-core`; the connector interface and the simulator; track and race profiles as JSON files in `slotpilot-store`; a service that runs a race on the chosen profiles and streams it over WebSocket; and a first race view in the browser with profile selection. Editing profiles in the UI, JSON Schemas for the profile files, auth, practice, qualifying, fuel and the legacy connector are still missing.
 
 **Languages:** the local `docs/` (requirements and drafts) are German. Everything checked in is in **English**: commit messages, README and other docs, and code comments. The UI is multilingual (see constraints below).
 
@@ -41,13 +41,14 @@ pnpm check                   # svelte-check and tsc
 pnpm build                   # static build to ui/dist/
 ```
 
-Run the app (from the repo root): `pnpm --dir ui build`, then `cargo run -p slotpilot-server` and open http://localhost:8080. In the browser, keys 1–8 simulate passes and space pauses. `SLOTPILOT_ADDR` (default `0.0.0.0:8080`) and `SLOTPILOT_UI_DIR` (default `ui/dist`) override the address and the UI folder. For UI work, keep the server running and use `pnpm dev`, which forwards `/ws` to `127.0.0.1:8080`.
+Run the app (from the repo root): `pnpm --dir ui build`, then `cargo run -p slotpilot-server` and open http://localhost:8080. In the browser, keys 1–8 simulate passes and space pauses. `SLOTPILOT_ADDR` (default `0.0.0.0:8080`) and `SLOTPILOT_UI_DIR` (default `ui/dist`) override the address and the UI folder. `SLOTPILOT_DATA_DIR` overrides the profile folder (default: `~/.config/slotpilot` on Linux, `%APPDATA%\SlotPilot` on Windows, `~/Library/Application Support/SlotPilot` on macOS); for experiments, point it at a scratch folder so the real profiles stay untouched. For UI work, keep the server running and use `pnpm dev`, which forwards `/ws` to `127.0.0.1:8080`.
 
 ## How the pieces talk
 
 - `slotpilot-core` has no serde and no I/O. The server maps core types to its own DTOs in `crates/slotpilot-server/src/protocol.rs`; that file defines the WebSocket JSON protocol, and `ui/src/lib/protocol.ts` mirrors it. Change both together.
 - A connector hands the server a `Connection`: a blocking `Receiver<TrackEvent>` (read on its own thread) and a `Controller` whose `now()` is the controller clock. Every race control command is stamped with `controller.now()`, never the host clock.
 - `session.rs` holds the race and is tested without a network; `app.rs` parses browser messages and broadcasts a full snapshot to every browser after each change, and 10 times a second while a race is live. Browsers never get deltas.
+- Profiles are files in `<data dir>/tracks/` and `<data dir>/races/`, one per profile; the file name without `.json` is the id. Each starts with `"format"` (`slotpilot.track` / `slotpilot.race`) and `"version"` (1), is checked before the rest, and unknown fields are rejected to catch typos. Times are in seconds (`min_lap_s`, `duration_s`), since people edit these files by hand for now. Missing `tracks/` or `races/` folders get default profiles on start. Invalid files are logged and skipped. Profiles can only change (select, reload) in setup, never during a race.
 - UI texts live in `ui/src/lib/i18n/de.ts` and `en.ts` (the English catalogue must have every German key; TypeScript checks it). Theme colours are CSS variables in `ui/src/app.css`; components use only those.
 
 ## Naming rule and confidential material
