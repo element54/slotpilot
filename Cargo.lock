@@ -16,6 +16,10 @@ version = "0.1.0"
 [[package]]
 name = "slotpilot-cc-sim"
 version = "0.1.0"
+dependencies = [
+ "slotpilot-cc",
+ "slotpilot-core",
+]
 
 [[package]]
 name = "slotpilot-core"

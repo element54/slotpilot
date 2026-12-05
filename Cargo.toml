@@ -16,3 +16,4 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 slotpilot-core = { path = "crates/slotpilot-core" }
+slotpilot-cc = { path = "crates/slotpilot-cc" }
