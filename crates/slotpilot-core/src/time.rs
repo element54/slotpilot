@@ -1,5 +1,6 @@
 //! Points in time as reported by the track controller.
 
+use std::ops::Add;
 use std::time::Duration;
 
 /// A point in time on the track controller's clock, measured from an
@@ -21,6 +22,14 @@ impl Timestamp {
     }
 }
 
+impl Add<Duration> for Timestamp {
+    type Output = Timestamp;
+
+    fn add(self, rhs: Duration) -> Timestamp {
+        Timestamp(self.0 + rhs)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -36,6 +45,12 @@ mod tests {
     fn since_is_zero_for_equal_timestamps() {
         let a = Timestamp::from_millis(500);
         assert_eq!(a.since(a), Some(Duration::ZERO));
+    }
+
+    #[test]
+    fn adding_a_duration_moves_the_timestamp_forward() {
+        let a = Timestamp::from_millis(1_000);
+        assert_eq!(a + Duration::from_secs(60), Timestamp::from_millis(61_000));
     }
 
     #[test]
