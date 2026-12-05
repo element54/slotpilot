@@ -6,6 +6,7 @@ pub mod time;
 
 pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 pub use race::{
-    FinishRule, Gap, LaneSettings, Race, RaceMode, RacePass, RaceRejection, RaceSettings, Standing,
+    ControlError, FinishRule, Gap, LaneSettings, PauseRules, Race, RaceClockOnPause, RaceMode,
+    RacePass, RaceRejection, RaceRules, RaceState, RunningLapOnPause, Standing, TrackSettings,
 };
 pub use time::Timestamp;

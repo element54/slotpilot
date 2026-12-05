@@ -26,20 +26,69 @@ pub enum FinishRule {
     AfterLeader,
 }
 
-/// Per-lane settings, taken from the track profile.
+/// What happens to the lap each car is on when the race is paused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunningLapOnPause {
+    /// The lap keeps running; its time includes the pause.
+    Continue,
+    /// The lap is dropped; after resuming, the next pass only starts timing.
+    Restart,
+}
+
+/// Whether the clock of a time race runs during a pause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RaceClockOnPause {
+    Runs,
+    Stops,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PauseRules {
+    pub running_lap: RunningLapOnPause,
+    pub race_clock: RaceClockOnPause,
+}
+
+/// The rules of a race, from the race profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RaceRules {
+    pub mode: RaceMode,
+    pub finish_rule: FinishRule,
+    pub pause: PauseRules,
+}
+
+/// Per-lane settings, from the track profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LaneSettings {
     /// Passes sooner than this after the last counted pass are ignored.
     pub min_lap: Duration,
 }
 
+/// The settings of the track a race runs on, from the track profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RaceSettings {
-    pub mode: RaceMode,
-    pub finish_rule: FinishRule,
+pub struct TrackSettings {
     pub first_pass: FirstPass,
     /// One entry per lane, in lane order.
     pub lanes: Vec<LaneSettings>,
+}
+
+/// Where a race stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RaceState {
+    Running,
+    Paused,
+    /// Everyone has finished, or race control ended the race.
+    Over,
+}
+
+/// Why a race control command was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ControlError {
+    /// Only a running race can be paused.
+    NotRunning,
+    /// Only a paused race can be resumed.
+    NotPaused,
+    /// The race is already over.
+    Over,
 }
 
 /// What happened to a pass reported during a race.
@@ -62,6 +111,10 @@ pub enum RaceRejection {
     Lane(Rejection),
     /// The driver on this lane has already finished.
     AlreadyFinished,
+    /// The race is paused.
+    Paused,
+    /// The race is over.
+    Over,
     /// There is no such lane in this race.
     UnknownLane,
 }
@@ -96,34 +149,137 @@ struct Lane {
 
 #[derive(Debug, Clone)]
 pub struct Race {
-    settings: RaceSettings,
+    track: TrackSettings,
+    rules: RaceRules,
     start: Timestamp,
     lanes: Vec<Lane>,
     /// When the first driver finished.
     first_finish: Option<Timestamp>,
+    /// When the current pause began, if the race is paused.
+    paused_since: Option<Timestamp>,
+    /// Total length of all completed pauses.
+    paused_total: Duration,
+    /// When the race ended, if it is over.
+    ended_at: Option<Timestamp>,
 }
 
 impl Race {
     /// A race whose start signal was given at `start` (controller time).
-    pub fn start(settings: RaceSettings, start: Timestamp) -> Self {
-        let lanes = settings
+    pub fn start(track: TrackSettings, rules: RaceRules, start: Timestamp) -> Self {
+        let lanes = track
             .lanes
             .iter()
             .map(|lane| Lane {
-                timer: LaneTimer::started_at(lane.min_lap, start, settings.first_pass),
+                timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
                 finished: false,
             })
             .collect();
         Self {
-            settings,
+            track,
+            rules,
             start,
             lanes,
             first_finish: None,
+            paused_since: None,
+            paused_total: Duration::ZERO,
+            ended_at: None,
+        }
+    }
+
+    /// The same race from the start again, with the start signal at `start`.
+    /// Nothing of this race is kept.
+    pub fn restart(&self, start: Timestamp) -> Race {
+        Race::start(self.track.clone(), self.rules.clone(), start)
+    }
+
+    pub fn state(&self) -> RaceState {
+        if self.ended_at.is_some() {
+            RaceState::Over
+        } else if self.paused_since.is_some() {
+            RaceState::Paused
+        } else {
+            RaceState::Running
+        }
+    }
+
+    /// Pauses the race at `at`, e.g. for chaos. Passes are rejected until
+    /// the race is resumed.
+    pub fn pause(&mut self, at: Timestamp) -> Result<(), ControlError> {
+        match self.state() {
+            RaceState::Over => Err(ControlError::Over),
+            RaceState::Paused => Err(ControlError::NotRunning),
+            RaceState::Running => {
+                self.paused_since = Some(at);
+                Ok(())
+            }
+        }
+    }
+
+    pub fn resume(&mut self, at: Timestamp) -> Result<(), ControlError> {
+        match self.state() {
+            RaceState::Over => Err(ControlError::Over),
+            RaceState::Running => Err(ControlError::NotPaused),
+            RaceState::Paused => {
+                self.close_pause(at);
+                if self.rules.pause.running_lap == RunningLapOnPause::Restart {
+                    for lane in self.lanes.iter_mut().filter(|lane| !lane.finished) {
+                        lane.timer.restart_timing(at);
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+
+    fn close_pause(&mut self, at: Timestamp) {
+        if let Some(since) = self.paused_since.take() {
+            self.paused_total += at.since(since).unwrap_or_default();
+        }
+    }
+
+    /// Ends the race at `at` with a result: drivers who have not finished
+    /// are classified with the laps they have.
+    pub fn end(&mut self, at: Timestamp) -> Result<(), ControlError> {
+        if self.state() == RaceState::Over {
+            return Err(ControlError::Over);
+        }
+        self.close_pause(at);
+        self.ended_at = Some(at);
+        Ok(())
+    }
+
+    /// Race time at `now`. If the race clock stops during pauses, pauses
+    /// are not counted.
+    pub fn elapsed(&self, now: Timestamp) -> Duration {
+        let clock_stops = self.rules.pause.race_clock == RaceClockOnPause::Stops;
+        let until = match (self.ended_at, self.paused_since) {
+            (Some(ended), _) => ended,
+            (None, Some(paused)) if clock_stops => paused,
+            _ => now,
+        };
+        let elapsed = until.since(self.start).unwrap_or_default();
+        if clock_stops {
+            elapsed.saturating_sub(self.paused_total)
+        } else {
+            elapsed
+        }
+    }
+
+    /// Time added to the race clock by pauses, if it stops during them.
+    fn clock_stopped_for(&self) -> Duration {
+        match self.rules.pause.race_clock {
+            RaceClockOnPause::Runs => Duration::ZERO,
+            RaceClockOnPause::Stops => self.paused_total,
         }
     }
 
     /// Records a pass at start/finish on `lane` (counting from 0).
     pub fn record(&mut self, lane: usize, at: Timestamp) -> RacePass {
+        match self.state() {
+            RaceState::Over => return RacePass::Rejected(RaceRejection::Over),
+            RaceState::Paused => return RacePass::Rejected(RaceRejection::Paused),
+            RaceState::Running => {}
+        }
         let Some(state) = self.lanes.get_mut(lane) else {
             return RacePass::Rejected(RaceRejection::UnknownLane);
         };
@@ -140,12 +296,15 @@ impl Race {
         }
         self.lanes[lane].finished = true;
         self.first_finish.get_or_insert(at);
+        if self.lanes.iter().all(|lane| lane.finished) {
+            self.ended_at = Some(at);
+        }
         RacePass::Finished(lap)
     }
 
     /// Whether the lap `lane` just completed at `at` ends its race.
     fn finishes(&self, lane: usize, at: Timestamp) -> bool {
-        match self.settings.finish_rule {
+        match self.rules.finish_rule {
             FinishRule::EachDriver => self.reached_goal(lane, at),
             FinishRule::AfterLeader => {
                 self.first_finish.is_some()
@@ -155,9 +314,9 @@ impl Race {
     }
 
     fn reached_goal(&self, lane: usize, at: Timestamp) -> bool {
-        match self.settings.mode {
+        match self.rules.mode {
             RaceMode::Laps(laps) => self.lanes[lane].timer.lap_count() >= laps,
-            RaceMode::Time(duration) => at >= self.start + duration,
+            RaceMode::Time(duration) => at >= self.start + duration + self.clock_stopped_for(),
         }
     }
 
@@ -214,9 +373,9 @@ impl Race {
             .collect()
     }
 
-    /// Whether every driver has finished.
+    /// Whether every driver has finished or race control ended the race.
     pub fn is_over(&self) -> bool {
-        self.lanes.iter().all(|lane| lane.finished)
+        self.state() == RaceState::Over
     }
 }
 
@@ -236,14 +395,34 @@ mod tests {
         START + ms(millis)
     }
 
-    fn race(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Race {
-        let settings = RaceSettings {
-            mode,
-            finish_rule,
+    const CONTINUE: PauseRules = PauseRules {
+        running_lap: RunningLapOnPause::Continue,
+        race_clock: RaceClockOnPause::Runs,
+    };
+
+    fn track(lanes: usize) -> TrackSettings {
+        TrackSettings {
             first_pass: FirstPass::CompletesLap,
             lanes: vec![LaneSettings { min_lap: MIN_LAP }; lanes],
+        }
+    }
+
+    fn race_with(lanes: usize, mode: RaceMode, pause: PauseRules) -> Race {
+        let rules = RaceRules {
+            mode,
+            finish_rule: FinishRule::EachDriver,
+            pause,
         };
-        Race::start(settings, START)
+        Race::start(track(lanes), rules, START)
+    }
+
+    fn race(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Race {
+        let rules = RaceRules {
+            mode,
+            finish_rule,
+            pause: CONTINUE,
+        };
+        Race::start(track(lanes), rules, START)
     }
 
     #[test]
@@ -258,9 +437,10 @@ mod tests {
 
     #[test]
     fn first_pass_follows_the_grid_setting() {
-        let mut settings = race(1, RaceMode::Laps(10), FinishRule::EachDriver).settings;
-        settings.first_pass = FirstPass::StartsTiming;
-        let mut race = Race::start(settings, START);
+        let mut track = track(1);
+        track.first_pass = FirstPass::StartsTiming;
+        let rules = race(1, RaceMode::Laps(10), FinishRule::EachDriver).rules;
+        let mut race = Race::start(track, rules, START);
         assert_eq!(race.record(0, t(300)), RacePass::Started);
         assert_eq!(race.record(0, t(4_300)), RacePass::Lap(ms(4_000)));
     }
@@ -408,5 +588,150 @@ mod tests {
         assert_eq!(s.last_lap, Some(ms(4_100)));
         assert_eq!(s.best_lap, Some(ms(3_800)));
         assert!(!s.finished);
+    }
+
+    #[test]
+    fn a_new_race_is_running() {
+        let race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(race.state(), RaceState::Running);
+    }
+
+    #[test]
+    fn race_is_over_when_everyone_has_finished() {
+        let mut race = race(1, RaceMode::Laps(1), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        assert_eq!(race.state(), RaceState::Over);
+    }
+
+    #[test]
+    fn passes_during_a_pause_are_rejected() {
+        let mut race = race(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(race.pause(t(2_000)), Ok(()));
+        assert_eq!(race.state(), RaceState::Paused);
+        assert_eq!(
+            race.record(0, t(4_000)),
+            RacePass::Rejected(RaceRejection::Paused)
+        );
+        assert_eq!(race.resume(t(10_000)), Ok(()));
+        assert_eq!(race.state(), RaceState::Running);
+        assert_eq!(race.record(0, t(12_000)), RacePass::Lap(ms(12_000)));
+    }
+
+    #[test]
+    fn pause_and_resume_must_alternate() {
+        let mut race = race(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        assert_eq!(race.resume(t(1_000)), Err(ControlError::NotPaused));
+        race.pause(t(2_000)).unwrap();
+        assert_eq!(race.pause(t(3_000)), Err(ControlError::NotRunning));
+    }
+
+    #[test]
+    fn running_lap_can_continue_through_a_pause() {
+        let mut race = race_with(1, RaceMode::Laps(10), CONTINUE);
+        race.record(0, t(4_000));
+        race.pause(t(5_000)).unwrap();
+        race.resume(t(20_000)).unwrap();
+        // The lap from 4 s to 22 s includes the 15 s pause.
+        assert_eq!(race.record(0, t(22_000)), RacePass::Lap(ms(18_000)));
+    }
+
+    #[test]
+    fn running_lap_can_restart_after_a_pause() {
+        let pause = PauseRules {
+            running_lap: RunningLapOnPause::Restart,
+            ..CONTINUE
+        };
+        let mut race = race_with(1, RaceMode::Laps(10), pause);
+        race.record(0, t(4_000));
+        race.pause(t(5_000)).unwrap();
+        race.resume(t(20_000)).unwrap();
+        assert_eq!(race.record(0, t(20_500)), RacePass::Started);
+        assert_eq!(race.record(0, t(24_500)), RacePass::Lap(ms(4_000)));
+        assert_eq!(race.standings()[0].laps, 2);
+    }
+
+    #[test]
+    fn race_clock_can_run_during_a_pause() {
+        let mut race = race_with(1, RaceMode::Time(ms(60_000)), CONTINUE);
+        race.pause(t(30_000)).unwrap();
+        assert_eq!(race.elapsed(t(40_000)), ms(40_000));
+        race.resume(t(50_000)).unwrap();
+        assert_eq!(race.record(0, t(60_000)), RacePass::Finished(ms(60_000)));
+    }
+
+    #[test]
+    fn race_clock_can_stop_during_a_pause() {
+        let pause = PauseRules {
+            race_clock: RaceClockOnPause::Stops,
+            ..CONTINUE
+        };
+        let mut race = race_with(1, RaceMode::Time(ms(60_000)), pause);
+        race.pause(t(30_000)).unwrap();
+        assert_eq!(race.elapsed(t(40_000)), ms(30_000));
+        race.resume(t(50_000)).unwrap();
+        assert_eq!(race.elapsed(t(55_000)), ms(35_000));
+        // 20 s of pause: the time is up at 80 s instead of 60 s.
+        assert_eq!(race.record(0, t(79_999)), RacePass::Lap(ms(79_999)));
+        assert_eq!(race.record(0, t(82_000)), RacePass::Finished(ms(2_001)));
+    }
+
+    #[test]
+    fn ending_the_race_classifies_drivers_who_have_not_finished() {
+        let mut race = race(2, RaceMode::Laps(3), FinishRule::EachDriver);
+        for at in [4_000, 8_000, 12_000] {
+            race.record(0, t(at));
+        }
+        race.record(1, t(5_000)); // then lane 1 breaks down
+        assert_eq!(race.end(t(30_000)), Ok(()));
+        assert_eq!(race.state(), RaceState::Over);
+        assert!(race.is_over());
+        let result: Vec<_> = race
+            .standings()
+            .iter()
+            .map(|s| (s.lane, s.laps, s.finished))
+            .collect();
+        assert_eq!(result, [(0, 3, true), (1, 1, false)]);
+        assert_eq!(
+            race.record(1, t(31_000)),
+            RacePass::Rejected(RaceRejection::Over)
+        );
+    }
+
+    #[test]
+    fn a_paused_race_can_be_ended() {
+        let mut race = race(1, RaceMode::Laps(3), FinishRule::EachDriver);
+        race.pause(t(2_000)).unwrap();
+        assert_eq!(race.end(t(3_000)), Ok(()));
+        assert_eq!(race.state(), RaceState::Over);
+    }
+
+    #[test]
+    fn a_race_that_is_over_cannot_be_controlled() {
+        let mut race = race(1, RaceMode::Laps(3), FinishRule::EachDriver);
+        race.end(t(1_000)).unwrap();
+        assert_eq!(race.end(t(2_000)), Err(ControlError::Over));
+        assert_eq!(race.pause(t(2_000)), Err(ControlError::Over));
+        assert_eq!(race.resume(t(2_000)), Err(ControlError::Over));
+    }
+
+    #[test]
+    fn race_time_stops_when_the_race_is_over() {
+        let mut race = race(1, RaceMode::Laps(3), FinishRule::EachDriver);
+        race.end(t(30_000)).unwrap();
+        assert_eq!(race.elapsed(t(45_000)), ms(30_000));
+    }
+
+    #[test]
+    fn restart_begins_the_same_race_from_scratch() {
+        let mut race = race(2, RaceMode::Laps(1), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.end(t(5_000)).unwrap();
+        let mut restarted = race.restart(t(60_000));
+        assert_eq!(restarted.state(), RaceState::Running);
+        assert!(restarted.standings().iter().all(|s| s.laps == 0));
+        assert_eq!(
+            restarted.record(0, t(64_000)),
+            RacePass::Finished(ms(4_000))
+        );
     }
 }

@@ -75,6 +75,13 @@ impl LaneTimer {
         timer
     }
 
+    /// Drops the running lap: the next pass at or after `at` only starts
+    /// timing again. Completed laps are kept.
+    pub fn restart_timing(&mut self, at: Timestamp) {
+        self.last_pass = None;
+        self.not_before = Some(at);
+    }
+
     /// Records a pass at start/finish and reports what it meant.
     pub fn record(&mut self, at: Timestamp) -> PassOutcome {
         let Some(last_pass) = self.last_pass else {
@@ -181,6 +188,21 @@ mod tests {
         assert_eq!(timer.lap_completed_at(1), Some(at(4_000)));
         assert_eq!(timer.lap_completed_at(2), Some(at(7_900)));
         assert_eq!(timer.lap_completed_at(3), None);
+    }
+
+    #[test]
+    fn restarting_timing_drops_the_running_lap_but_keeps_completed_ones() {
+        let mut timer = LaneTimer::new(MIN_LAP);
+        timer.record(at(0));
+        timer.record(at(4_000));
+        timer.restart_timing(at(6_000));
+        assert_eq!(
+            timer.record(at(5_999)),
+            PassOutcome::Rejected(Rejection::OutOfOrder)
+        );
+        assert_eq!(timer.record(at(9_000)), PassOutcome::Started);
+        assert_eq!(timer.record(at(13_000)), PassOutcome::Lap(ms(4_000)));
+        assert_eq!(timer.laps(), &[ms(4_000), ms(4_000)]);
     }
 
     #[test]
