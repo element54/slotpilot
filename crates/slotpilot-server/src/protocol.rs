@@ -29,6 +29,13 @@ pub enum ClientMessage {
     },
     /// Read the profile files again.
     ReloadProfiles,
+    /// Put a driver and a car on `lane` (counting from 0) for the next
+    /// races; `None` leaves the lane without one.
+    AssignLane {
+        lane: usize,
+        driver: Option<i64>,
+        car: Option<i64>,
+    },
 }
 
 /// A message to the browsers.
@@ -58,6 +65,10 @@ pub enum ErrorCode {
     /// The message changes something and needs a login with a role that
     /// may do it; the WebSocket was opened without one, or it has expired.
     Unauthorized,
+    /// No driver with that id.
+    UnknownDriver,
+    /// No car with that id.
+    UnknownCar,
 }
 
 /// Everything a race view needs to show the race.
@@ -90,6 +101,35 @@ pub struct LaneDto {
     pub name: Option<String>,
     /// `#rrggbb`.
     pub color: String,
+    /// Who drives on this lane, if race control has assigned someone.
+    pub driver: Option<DriverRef>,
+    pub car: Option<CarRef>,
+}
+
+/// A driver as race views show them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DriverRef {
+    pub id: i64,
+    pub name: String,
+    /// Three characters, for narrow views.
+    pub short_name: String,
+    /// Where the photo is served, with a version so browsers reload a new
+    /// one; `None` without a photo.
+    pub photo: Option<String>,
+}
+
+/// A car as race views show it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CarRef {
+    pub id: i64,
+    pub name: String,
+}
+
+/// The driver and car assigned to a lane.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LaneEntry {
+    pub driver: Option<DriverRef>,
+    pub car: Option<CarRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -162,6 +202,18 @@ mod tests {
         let message: ClientMessage =
             serde_json::from_value(json!({"type": "reload_profiles"})).unwrap();
         assert_eq!(message, ClientMessage::ReloadProfiles);
+        let message: ClientMessage = serde_json::from_value(
+            json!({"type": "assign_lane", "lane": 1, "driver": 7, "car": null}),
+        )
+        .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::AssignLane {
+                lane: 1,
+                driver: Some(7),
+                car: None
+            }
+        );
     }
 
     #[test]
@@ -181,10 +233,22 @@ mod tests {
                     LaneDto {
                         name: Some("Left".into()),
                         color: "#3b82f6".into(),
+                        driver: Some(DriverRef {
+                            id: 7,
+                            name: "Anna".into(),
+                            short_name: "ANN".into(),
+                            photo: None,
+                        }),
+                        car: Some(CarRef {
+                            id: 3,
+                            name: "GT3".into(),
+                        }),
                     },
                     LaneDto {
                         name: None,
                         color: "#ef4444".into(),
+                        driver: None,
+                        car: None,
                     },
                 ],
             },
@@ -230,8 +294,10 @@ mod tests {
                 "type": "snapshot",
                 "state": "running",
                 "track": {"id": "home", "name": "Home", "lanes": [
-                    {"name": "Left", "color": "#3b82f6"},
-                    {"name": null, "color": "#ef4444"},
+                    {"name": "Left", "color": "#3b82f6",
+                     "driver": {"id": 7, "name": "Anna", "short_name": "ANN", "photo": null},
+                     "car": {"id": 3, "name": "GT3"}},
+                    {"name": null, "color": "#ef4444", "driver": null, "car": null},
                 ]},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},

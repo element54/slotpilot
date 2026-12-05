@@ -12,6 +12,8 @@ export type Action =
   /** Trigger simulated passes. */
   | 'simulate'
   | 'manage_users'
+  /** Manage drivers and cars and assign them to lanes before the start. */
+  | 'manage_roster'
 
 const rank: Record<Role, number> = { race_control: 1, admin: 2 }
 
@@ -20,6 +22,7 @@ const needs: Record<Action, Role> = {
   choose_profiles: 'race_control',
   simulate: 'race_control',
   manage_users: 'admin',
+  manage_roster: 'race_control',
 }
 
 /** Whether a user with `role` (`null`: not logged in) may do `action`. */

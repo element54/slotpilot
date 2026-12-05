@@ -63,7 +63,7 @@ pub fn same_origin(headers: &HeaderMap) -> bool {
     matches!((origin_host, host), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b))
 }
 
-async fn same_origin_only(request: Request, next: Next) -> Response {
+pub(crate) async fn same_origin_only(request: Request, next: Next) -> Response {
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
     if !reading && !same_origin(request.headers()) {
         return ApiError::Code(ErrorCode::Forbidden).into_response();
@@ -172,7 +172,7 @@ struct PasswordSet {
 /// Why a request was refused, as `{"error": code}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ErrorCode {
+pub(crate) enum ErrorCode {
     /// The body is not the expected JSON.
     BadRequest,
     /// No valid login.
@@ -193,6 +193,20 @@ pub enum ErrorCode {
     LastAdmin,
     /// Administrators cannot delete their own account.
     OwnAccount,
+    UnknownDriver,
+    UnknownCar,
+    /// A name must not be empty.
+    EmptyName,
+    /// A short name has exactly 3 characters, without spaces.
+    InvalidShortName,
+    /// The tank capacity must be a number above 0.
+    InvalidTankCapacity,
+    /// The consumption per lap must be a number above 0.
+    InvalidConsumption,
+    /// Photos must be JPEG, PNG or WebP.
+    UnsupportedPhoto,
+    /// The photo is larger than the service accepts.
+    PhotoTooLarge,
     Internal,
 }
 
@@ -202,10 +216,18 @@ impl ErrorCode {
             ErrorCode::BadRequest
             | ErrorCode::InvalidName
             | ErrorCode::PasswordTooShort
-            | ErrorCode::PasswordTooLong => StatusCode::BAD_REQUEST,
+            | ErrorCode::PasswordTooLong
+            | ErrorCode::EmptyName
+            | ErrorCode::InvalidShortName
+            | ErrorCode::InvalidTankCapacity
+            | ErrorCode::InvalidConsumption => StatusCode::BAD_REQUEST,
+            ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode::PhotoTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
-            ErrorCode::UnknownUser => StatusCode::NOT_FOUND,
+            ErrorCode::UnknownUser | ErrorCode::UnknownDriver | ErrorCode::UnknownCar => {
+                StatusCode::NOT_FOUND
+            }
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin
@@ -224,7 +246,7 @@ struct ErrorBody {
 }
 
 #[derive(Debug)]
-enum ApiError {
+pub(crate) enum ApiError {
     Code(ErrorCode),
     Auth(AuthError),
 }
@@ -285,7 +307,7 @@ impl IntoResponse for ApiError {
     }
 }
 
-type ApiResult<T> = Result<T, ApiError>;
+pub(crate) type ApiResult<T> = Result<T, ApiError>;
 
 /// Runs `work` on a thread that may block: password hashing takes a while,
 /// and the database is synchronous.

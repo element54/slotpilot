@@ -37,6 +37,14 @@ export type ApiErrorCode =
   | 'unknown_user'
   | 'last_admin'
   | 'own_account'
+  | 'unknown_driver'
+  | 'unknown_car'
+  | 'empty_name'
+  | 'invalid_short_name'
+  | 'invalid_tank_capacity'
+  | 'invalid_consumption'
+  | 'unsupported_photo'
+  | 'photo_too_large'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -53,8 +61,50 @@ const errorCodes: readonly string[] = [
   'unknown_user',
   'last_admin',
   'own_account',
+  'unknown_driver',
+  'unknown_car',
+  'empty_name',
+  'invalid_short_name',
+  'invalid_tank_capacity',
+  'invalid_consumption',
+  'unsupported_photo',
+  'photo_too_large',
   'internal',
 ] satisfies ApiErrorCode[]
+
+/** The largest photo the service takes, in bytes. */
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+export interface DriverInput {
+  name: string
+  /** Exactly three characters. */
+  short_name: string
+  /** How announcements should say the name; `null`: as written. */
+  spoken_name: string | null
+}
+
+export interface Driver extends DriverInput {
+  id: number
+  /** Where the photo is served; `null` without one. */
+  photo: string | null
+}
+
+export interface CarInput {
+  name: string
+  maker: string | null
+  model: string | null
+  /** E.g. "1:32". */
+  scale: string | null
+  /** E.g. "GT3". */
+  class: string | null
+  /** In fuel units, defined by the fuel feature. */
+  tank_capacity: number | null
+  consumption_per_lap: number | null
+}
+
+export interface Car extends CarInput {
+  id: number
+}
 
 /** A refused request; `network` if the service could not be reached. */
 export class ApiError extends Error {
@@ -118,18 +168,68 @@ export class Api {
     return this.#request('PUT', `/api/users/${id}/role`, { role })
   }
 
+  drivers(): Promise<Driver[]> {
+    return this.#request('GET', '/api/drivers')
+  }
+
+  createDriver(driver: DriverInput): Promise<Driver> {
+    return this.#request('POST', '/api/drivers', driver)
+  }
+
+  updateDriver(id: number, driver: DriverInput): Promise<Driver> {
+    return this.#request('PUT', `/api/drivers/${id}`, driver)
+  }
+
+  deleteDriver(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/drivers/${id}`)
+  }
+
+  /** Replaces the driver's photo with `photo` (JPEG, PNG or WebP). */
+  uploadPhoto(id: number, photo: Blob): Promise<Driver> {
+    return this.#send('PUT', `/api/drivers/${id}/photo`, {
+      headers: { 'Content-Type': photo.type || 'application/octet-stream' },
+      body: photo,
+    })
+  }
+
+  deletePhoto(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/drivers/${id}/photo`)
+  }
+
+  cars(): Promise<Car[]> {
+    return this.#request('GET', '/api/cars')
+  }
+
+  createCar(car: CarInput): Promise<Car> {
+    return this.#request('POST', '/api/cars', car)
+  }
+
+  updateCar(id: number, car: CarInput): Promise<Car> {
+    return this.#request('PUT', `/api/cars/${id}`, car)
+  }
+
+  deleteCar(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/cars/${id}`)
+  }
+
   /** Sets another user's password (administrators only); their sessions end. */
   setPassword(id: number, password: string): Promise<void> {
     return this.#request('PUT', `/api/users/${id}/password`, { password })
   }
 
-  async #request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  #request<T>(method: string, url: string, body?: unknown): Promise<T> {
+    return this.#send(
+      method,
+      url,
+      body === undefined
+        ? {}
+        : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    )
+  }
+
+  async #send<T>(method: string, url: string, extra: RequestInit): Promise<T> {
     // The session cookie goes along on its own: same origin.
-    const init: RequestInit = { method, credentials: 'same-origin' }
-    if (body !== undefined) {
-      init.headers = { 'Content-Type': 'application/json' }
-      init.body = JSON.stringify(body)
-    }
+    const init: RequestInit = { method, ...extra, credentials: 'same-origin' }
     let response: Response
     try {
       response = await this.#fetch(url, init)

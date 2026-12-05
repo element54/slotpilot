@@ -5,10 +5,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use slotpilot_cc::TrackEvent;
 use slotpilot_cc_sim::{SimError, Simulator};
-use slotpilot_store::{ProfileDir, Profiles, Role};
+use slotpilot_store::{
+    CarId, DriverId, Invalid, LaneAssignment, ProfileDir, Profiles, RecordError, Role,
+};
 use tokio::sync::broadcast;
 
 use crate::protocol::{ClientMessage, ErrorCode, RaceStatus, ServerMessage};
+use crate::roster::Roster;
 use crate::session::{Command, Session, SessionError};
 
 #[derive(Clone)]
@@ -16,18 +19,37 @@ pub struct App {
     session: Arc<Mutex<Session>>,
     sim: Simulator,
     profile_dir: Arc<ProfileDir>,
+    roster: Roster,
     updates: broadcast::Sender<String>,
 }
 
 impl App {
-    pub fn new(session: Session, sim: Simulator, profile_dir: ProfileDir) -> Self {
+    pub fn new(session: Session, sim: Simulator, profile_dir: ProfileDir, roster: Roster) -> Self {
         let (updates, _) = broadcast::channel(64);
-        Self {
+        let app = Self {
             session: Arc::new(Mutex::new(session)),
             sim,
             profile_dir: Arc::new(profile_dir),
+            roster,
             updates,
+        };
+        app.refresh_lanes();
+        app
+    }
+
+    /// Drivers, cars and photos, for the HTTP API.
+    pub fn roster(&self) -> &Roster {
+        &self.roster
+    }
+
+    /// Reads who drives what on each lane again and sends it to every
+    /// browser; after a driver or car changed.
+    pub fn refresh_lanes(&self) {
+        match self.roster.lane_entries() {
+            Ok(entries) => self.session().set_lane_entries(entries),
+            Err(error) => eprintln!("error: cannot read the lane assignments: {error}"),
         }
+        self.publish();
     }
 
     fn session(&self) -> MutexGuard<'_, Session> {
@@ -98,6 +120,21 @@ impl App {
                 return self
                     .change(|session| session.set_profiles(profiles.tracks, profiles.races));
             }
+            ClientMessage::AssignLane { lane, driver, car } => {
+                if !self.session().in_setup() {
+                    return Err(ErrorCode::NotAllowed);
+                }
+                let assignment = LaneAssignment {
+                    driver: driver.map(DriverId),
+                    car: car.map(CarId),
+                };
+                self.roster
+                    .db()
+                    .set_lane_assignment(lane, assignment)
+                    .map_err(assign_error)?;
+                self.refresh_lanes();
+                return Ok(());
+            }
             ClientMessage::Start => Command::Start,
             ClientMessage::Pause => Command::Pause,
             ClientMessage::Resume => Command::Resume,
@@ -132,7 +169,20 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::SimPass { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
-        | ClientMessage::ReloadProfiles => Role::RaceControl,
+        | ClientMessage::ReloadProfiles
+        | ClientMessage::AssignLane { .. } => Role::RaceControl,
+    }
+}
+
+fn assign_error(error: RecordError) -> ErrorCode {
+    match error {
+        RecordError::Invalid(Invalid::Lane(_)) => ErrorCode::UnknownLane,
+        RecordError::Invalid(Invalid::UnknownDriver(_)) => ErrorCode::UnknownDriver,
+        RecordError::Invalid(Invalid::UnknownCar(_)) => ErrorCode::UnknownCar,
+        error => {
+            eprintln!("error: cannot assign the lane: {error}");
+            ErrorCode::NotAllowed
+        }
     }
 }
 
@@ -166,10 +216,13 @@ fn to_json(message: &ServerMessage) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
 
     use serde_json::{Value, json};
+    use slotpilot_store::{
+        CarDetails, CarInput, Database, DriverId, DriverInput, LaneAssignment, Photos,
+    };
     use tempfile::TempDir;
 
     use super::*;
@@ -177,22 +230,116 @@ mod tests {
     /// Race control: may do everything on the WebSocket.
     const STAFF: Option<Role> = Some(Role::RaceControl);
 
-    /// An app on a fresh profile folder with the default profiles.
-    fn app() -> (App, std::sync::mpsc::Receiver<TrackEvent>, TempDir) {
+    /// An app on a fresh profile folder with the default profiles and an
+    /// empty database.
+    pub(crate) fn app() -> (App, std::sync::mpsc::Receiver<TrackEvent>, TempDir) {
         let folder = tempfile::tempdir().unwrap();
         let profile_dir = ProfileDir::new(folder.path());
         profile_dir.create_defaults().unwrap();
         let profiles = profile_dir.load();
         let (sim, connection) = Simulator::new(8);
         let session = Session::new(connection.controller, profiles.tracks, profiles.races).unwrap();
+        let roster = Roster::new(
+            Arc::new(Mutex::new(Database::open_in_memory().unwrap())),
+            Photos::new(folder.path()),
+        );
         (
-            App::new(session, sim, profile_dir),
+            App::new(session, sim, profile_dir, roster),
             connection.events,
             folder,
         )
     }
 
-    fn snapshot(app: &App) -> Value {
+    fn add_driver(app: &App, name: &str) -> i64 {
+        let input = DriverInput {
+            name: name.into(),
+            short_name: name[..3].into(),
+            spoken_name: None,
+        };
+        app.roster().db().create_driver(&input).unwrap().id.0
+    }
+
+    #[test]
+    fn race_control_assigns_drivers_and_cars_to_lanes() {
+        let (app, _events, _folder) = app();
+        let anna = add_driver(&app, "Anna");
+        let car = app
+            .roster()
+            .db()
+            .create_car(&CarInput {
+                name: "BMW M4".into(),
+                details: CarDetails::default(),
+            })
+            .unwrap()
+            .id
+            .0;
+        let mut updates = app.subscribe();
+        let message = json!({"type": "assign_lane", "lane": 1, "driver": anna, "car": car});
+        assert_eq!(app.handle(&message.to_string(), STAFF), Ok(()));
+        assert!(updates.try_recv().is_ok());
+        let lane = snapshot(&app)["track"]["lanes"][1].clone();
+        assert_eq!(lane["driver"]["name"], "Anna");
+        assert_eq!(lane["car"]["name"], "BMW M4");
+
+        // Clearing the lane again.
+        let message = json!({"type": "assign_lane", "lane": 1, "driver": null, "car": null});
+        assert_eq!(app.handle(&message.to_string(), STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["track"]["lanes"][1]["driver"], Value::Null);
+    }
+
+    #[test]
+    fn assigning_unknown_drivers_cars_or_lanes_is_refused() {
+        let (app, _events, _folder) = app();
+        let assign = |lane: usize, driver: Option<i64>, car: Option<i64>| {
+            let message =
+                json!({"type": "assign_lane", "lane": lane, "driver": driver, "car": car});
+            app.handle(&message.to_string(), STAFF)
+        };
+        assert_eq!(assign(0, Some(9), None), Err(ErrorCode::UnknownDriver));
+        assert_eq!(assign(0, None, Some(9)), Err(ErrorCode::UnknownCar));
+        assert_eq!(assign(8, None, None), Err(ErrorCode::UnknownLane));
+    }
+
+    #[test]
+    fn lanes_are_assigned_only_before_the_start_and_by_race_control() {
+        let (app, _events, _folder) = app();
+        let anna = add_driver(&app, "Anna");
+        let message = json!({"type": "assign_lane", "lane": 0, "driver": anna, "car": null});
+        assert_eq!(
+            app.handle(&message.to_string(), None),
+            Err(ErrorCode::Unauthorized)
+        );
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(
+            app.handle(&message.to_string(), STAFF),
+            Err(ErrorCode::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn the_snapshot_shows_assignments_made_before_the_service_started() {
+        let (app, _events, _folder) = app();
+        let anna = add_driver(&app, "Anna");
+        app.roster()
+            .db()
+            .set_lane_assignment(
+                0,
+                LaneAssignment {
+                    driver: Some(DriverId(anna)),
+                    car: None,
+                },
+            )
+            .unwrap();
+        // Changes made outside the WebSocket show up after a refresh.
+        assert_eq!(snapshot(&app)["track"]["lanes"][0]["driver"], Value::Null);
+        app.refresh_lanes();
+        assert_eq!(
+            snapshot(&app)["track"]["lanes"][0]["driver"]["name"],
+            "Anna"
+        );
+    }
+
+    pub(crate) fn snapshot(app: &App) -> Value {
         let snapshot: Value = serde_json::from_str(&app.snapshot_json()).unwrap();
         assert_eq!(snapshot["type"], "snapshot");
         snapshot

@@ -15,10 +15,13 @@ mod app;
 mod auth;
 mod cli;
 mod protocol;
+mod roster;
+mod roster_api;
 mod session;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::Router;
@@ -29,7 +32,7 @@ use axum::response::Response;
 use axum::routing::get;
 use slotpilot_cc_sim::Simulator;
 use slotpilot_store::profile::MAX_LANES;
-use slotpilot_store::{Database, ProfileDir, db};
+use slotpilot_store::{Database, Photos, ProfileDir, db};
 use tokio::sync::broadcast::error::RecvError;
 use tower_http::services::ServeDir;
 
@@ -37,6 +40,8 @@ use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::cli::Command;
+use crate::roster::Roster;
+use crate::roster_api::RosterState;
 use crate::session::Session;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
@@ -137,7 +142,9 @@ async fn serve() {
     }
 
     let data_dir = data_dir();
-    let auth = Auth::new(open_database(&data_dir));
+    let db = Arc::new(Mutex::new(open_database(&data_dir)));
+    let auth = Auth::shared(db.clone());
+    let roster = Roster::new(db, Photos::new(&data_dir));
     let profile_dir = ProfileDir::new(data_dir);
     if let Err(error) = profile_dir.create_defaults() {
         fail(format!(
@@ -159,7 +166,7 @@ async fn serve() {
                 profile_dir.root().display()
             ))
         });
-    let app = App::new(session, sim, profile_dir);
+    let app = App::new(session, sim, profile_dir, roster);
 
     // Track events arrive on a blocking channel: read them on their own thread.
     let events_app = app.clone();
@@ -183,9 +190,13 @@ async fn serve() {
     let router = Router::new()
         .route("/ws", get(websocket))
         .with_state(Service {
-            app,
+            app: app.clone(),
             auth: auth.clone(),
         })
+        .merge(roster_api::router(RosterState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
         .merge(api::router(auth))
         .fallback_service(ServeDir::new(ui_dir));
     let listener = tokio::net::TcpListener::bind(addr)

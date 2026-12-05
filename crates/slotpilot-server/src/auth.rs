@@ -236,10 +236,22 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Auth {
+    /// Auth on a database of its own, for tests.
+    #[cfg(test)]
     pub fn new(db: Database) -> Self {
-        Self::with_clock(db, Arc::new(unix_now))
+        Self::shared(Arc::new(Mutex::new(db)))
     }
 
+    /// Auth on a database that other parts of the service use too.
+    pub fn shared(db: Arc<Mutex<Database>>) -> Self {
+        Self {
+            db,
+            throttle: Arc::default(),
+            clock: Arc::new(unix_now),
+        }
+    }
+
+    #[cfg(test)]
     fn with_clock(db: Database, clock: Clock) -> Self {
         Self {
             db: Arc::new(Mutex::new(db)),
