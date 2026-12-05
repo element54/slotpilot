@@ -31,16 +31,7 @@
   --paused-fg: #fde68a;
 }
 
-/* Lane colours, until they come from the track profile. */
 :root {
-  --lane-0: #3b82f6;
-  --lane-1: #ef4444;
-  --lane-2: #22c55e;
-  --lane-3: #eab308;
-  --lane-4: #a855f7;
-  --lane-5: #f97316;
-  --lane-6: #06b6d4;
-  --lane-7: #ec4899;
   font-family: system-ui, sans-serif;
 }
 

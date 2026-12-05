@@ -9,10 +9,9 @@
     type MessageKey,
     type Params,
   } from './lib/i18n'
-  import type { ClientMessage, Gap, Mode, RaceStatus } from './lib/protocol'
+  import { laneName } from './lib/lanes'
+  import type { Gap, Mode, RaceCommand as Command, RaceStatus } from './lib/protocol'
   import { initialTheme, type Theme } from './lib/theme'
-
-  type Command = Exclude<ClientMessage['type'], 'sim_pass'>
 
   const connection = new Connection(serviceUrl(window.location))
 
@@ -38,6 +37,11 @@
   const t = (key: MessageKey, params?: Params) => translate(language, key, params)
 
   const snapshot = $derived(connection.snapshot)
+  const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
+
+  function lane(index: number): string {
+    return laneName(snapshot?.track.lanes ?? [], index, (number) => t('lane.name', { number }))
+  }
 
   /** The commands race control can give in each state, in button order. */
   const commands: Record<RaceStatus, Command[]> = {
@@ -74,7 +78,7 @@
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || event.ctrlKey || event.metaKey || event.altKey) return
     const digit = Number(event.key)
-    if (Number.isInteger(digit) && digit >= 1 && digit <= snapshot.lanes) {
+    if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
       connection.send({ type: 'sim_pass', lane: digit - 1 })
     } else if (event.key === ' ') {
       event.preventDefault()
@@ -90,7 +94,7 @@
   <header>
     <div class="brand">Slot<span>Pilot</span></div>
     {#if snapshot}
-      <div class="mode">{modeLabel(snapshot.mode)}</div>
+      <div class="mode">{snapshot.track.name} · {modeLabel(snapshot.mode)}</div>
       <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
       <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
     {/if}
@@ -116,6 +120,36 @@
     <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
   {/if}
 
+  {#if snapshot?.state === 'setup'}
+    <section class="setup">
+      <label>
+        <span>{t('setup.track')}</span>
+        <select
+          value={snapshot.track.id}
+          onchange={(event) => connection.send({ type: 'select_track', id: event.currentTarget.value })}
+        >
+          {#each snapshot.profiles.tracks as profile (profile.id)}
+            <option value={profile.id}>{profile.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        <span>{t('setup.race')}</span>
+        <select
+          value={snapshot.race_profile.id}
+          onchange={(event) => connection.send({ type: 'select_race', id: event.currentTarget.value })}
+        >
+          {#each snapshot.profiles.races as profile (profile.id)}
+            <option value={profile.id}>{profile.name}</option>
+          {/each}
+        </select>
+      </label>
+      <button onclick={() => connection.send({ type: 'reload_profiles' })}>
+        {t('action.reload_profiles')}
+      </button>
+    </section>
+  {/if}
+
   {#if snapshot}
     <table>
       <thead>
@@ -130,10 +164,10 @@
       </thead>
       <tbody>
         {#each snapshot.standings as standing, index (standing.lane)}
-          <tr style="--lane-color: var(--lane-{standing.lane})">
+          <tr style:--lane-color={snapshot.track.lanes[standing.lane]?.color}>
             <td class="position">{index + 1}</td>
             <td class="lane">
-              {t('lane.name', { number: standing.lane + 1 })}
+              {lane(standing.lane)}
               {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
             </td>
             <td class="number laps">{standing.laps}</td>
@@ -153,7 +187,7 @@
       {/each}
     </nav>
 
-    <p class="hint">{t('hint.simulator', { lanes: snapshot.lanes })}</p>
+    <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
   {/if}
 </main>
 
@@ -215,6 +249,27 @@
     margin-left: auto;
     display: flex;
     gap: 8px;
+  }
+
+  .setup {
+    display: flex;
+    align-items: end;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .setup label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .setup select {
+    min-width: 220px;
+    font-size: 18px;
   }
 
   .notice {
