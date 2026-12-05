@@ -1,7 +1,8 @@
 <script lang="ts">
   import AccountPage from './AccountPage.svelte'
   import AuthForm from './AuthForm.svelte'
-  import { Api, type Me } from './lib/api'
+  import RosterPage from './RosterPage.svelte'
+  import { Api, type Car, type Driver, type Me } from './lib/api'
   import { Connection, serviceUrl } from './lib/connection.svelte'
   import { formatLapTime, formatRaceClock } from './lib/format'
   import {
@@ -12,7 +13,7 @@
     type MessageKey,
     type Params,
   } from './lib/i18n'
-  import { laneName } from './lib/lanes'
+  import { laneLabel, laneName } from './lib/lanes'
   import { can, roleOf } from './lib/permissions'
   import type { Gap, Mode, RaceCommand as Command, RaceStatus } from './lib/protocol'
   import { initialTheme, type Theme } from './lib/theme'
@@ -22,8 +23,9 @@
 
   /** The login of this browser; `null` until the service answered. */
   let me = $state<Me | null>(null)
-  /** What the page shows: the race, the login form, or the account page. */
-  let view = $state<'race' | 'login' | 'account'>('race')
+  /** What the page shows: the race, the login form, the account page, or
+   * drivers and cars. */
+  let view = $state<'race' | 'login' | 'account' | 'roster'>('race')
   const role = $derived(roleOf(me))
 
   async function refreshLogin() {
@@ -33,7 +35,7 @@
       // The service is unreachable: keep the last state; the live
       // connection shows that it is lost.
     }
-    if (me?.state !== 'logged_in' && view === 'account') view = 'race'
+    if (me?.state !== 'logged_in' && (view === 'account' || view === 'roster')) view = 'race'
   }
   void refreshLogin()
 
@@ -90,9 +92,35 @@
   const snapshot = $derived(connection.snapshot)
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
 
+  const laneNumber = (number: number) => t('lane.name', { number })
+
+  /** What the standings call a lane: its driver, else the lane's name. */
   function lane(index: number): string {
-    return laneName(snapshot?.track.lanes ?? [], index, (number) => t('lane.name', { number }))
+    return laneLabel(snapshot?.track.lanes ?? [], index, laneNumber)
   }
+
+  /** Drivers and cars to choose from for the lanes, loaded for race control
+   * when the setup shows. */
+  let roster = $state<{ drivers: Driver[]; cars: Car[] } | null>(null)
+  const assigning = $derived(
+    view === 'race' && snapshot?.state === 'setup' && can(role, 'manage_roster'),
+  )
+  $effect(() => {
+    if (!assigning) {
+      roster = null
+      return
+    }
+    void Promise.all([api.drivers(), api.cars()])
+      .then(([drivers, cars]) => (roster = { drivers, cars }))
+      .catch(() => (roster = { drivers: [], cars: [] }))
+  })
+
+  function assign(index: number, driver: number | null, car: number | null) {
+    connection.send({ type: 'assign_lane', lane: index, driver, car })
+  }
+
+  /** A select's value as an id; empty means none. */
+  const idOf = (value: string) => (value === '' ? null : Number(value))
 
   /** The commands race control can give in each state, in button order. */
   const commands: Record<RaceStatus, Command[]> = {
@@ -162,6 +190,11 @@
       <button onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
         {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
       </button>
+      {#if me?.state === 'logged_in' && can(role, 'manage_roster')}
+        <button onclick={() => (view = view === 'roster' ? 'race' : 'roster')}>
+          {t('roster.title')}
+        </button>
+      {/if}
       {#if me?.state === 'logged_in'}
         <button onclick={() => (view = view === 'account' ? 'race' : 'account')}>
           {me.user.name} · {t(`role.${me.user.role}`)}
@@ -191,6 +224,9 @@
   {:else if view === 'account' && me?.state === 'logged_in'}
     <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
     <AccountPage {api} user={me.user} {t} onloginchange={recheckLogin} />
+  {:else if view === 'roster' && me?.state === 'logged_in'}
+    <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
+    <RosterPage {api} {t} onloginchange={recheckLogin} />
   {:else}
     {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
       <section class="setup">
@@ -222,6 +258,44 @@
       </section>
     {/if}
 
+    {#if snapshot && assigning && roster}
+      <section class="assign">
+        <h2>{t('setup.lanes')}</h2>
+        {#each snapshot.track.lanes as entry, index (index)}
+          <div class="assign-row" style:--lane-color={entry.color}>
+            <span class="assign-lane">{laneName(snapshot.track.lanes, index, laneNumber)}</span>
+            <label>
+              <span class="visually-hidden">{t('setup.driver')}</span>
+              <select
+                value={entry.driver?.id ?? ''}
+                onchange={(event) => assign(index, idOf(event.currentTarget.value), entry.car?.id ?? null)}
+              >
+                <option value="">{t('setup.no_driver')}</option>
+                {#each roster.drivers as driver (driver.id)}
+                  <option value={driver.id}>{driver.name}</option>
+                {/each}
+              </select>
+            </label>
+            <label>
+              <span class="visually-hidden">{t('setup.car')}</span>
+              <select
+                value={entry.car?.id ?? ''}
+                onchange={(event) => assign(index, entry.driver?.id ?? null, idOf(event.currentTarget.value))}
+              >
+                <option value="">{t('setup.no_car')}</option>
+                {#each roster.cars as car (car.id)}
+                  <option value={car.id}>{car.name}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+        {/each}
+        {#if roster.drivers.length === 0}
+          <p class="hint">{t('setup.no_drivers_yet')}</p>
+        {/if}
+      </section>
+    {/if}
+
     {#if snapshot}
       <table>
         <thead>
@@ -236,11 +310,22 @@
         </thead>
         <tbody>
           {#each snapshot.standings as standing, index (standing.lane)}
-            <tr style:--lane-color={snapshot.track.lanes[standing.lane]?.color}>
+            {@const entry = snapshot.track.lanes[standing.lane]}
+            <tr style:--lane-color={entry?.color}>
               <td class="position">{index + 1}</td>
               <td class="lane">
-                {lane(standing.lane)}
-                {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+                <div class="who">
+                  {#if entry?.driver?.photo}
+                    <img class="avatar" src={entry.driver.photo} alt="" />
+                  {:else if entry?.driver}
+                    <span class="avatar">{entry.driver.short_name}</span>
+                  {/if}
+                  <div>
+                    {lane(standing.lane)}
+                    {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+                    {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
+                  </div>
+                </div>
               </td>
               <td class="number laps">{standing.laps}</td>
               <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
@@ -347,6 +432,61 @@
   .setup select {
     min-width: 220px;
     font-size: 18px;
+  }
+
+  .assign {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .assign h2 {
+    margin: 0;
+    font-size: 15px;
+    color: var(--muted);
+  }
+
+  .assign-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-left: 12px;
+    border-left: 8px solid var(--lane-color);
+  }
+
+  .assign-lane {
+    min-width: 90px;
+    font-weight: 600;
+  }
+
+  .assign select {
+    min-width: 200px;
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .avatar {
+    width: 48px;
+    height: 48px;
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 700;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  .car {
+    font-size: 15px;
+    color: var(--muted);
   }
 
   .notice {

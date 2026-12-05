@@ -69,6 +69,56 @@ describe('Api', () => {
     expect(await api.deleteUser(1).catch((e: ApiError) => e.code)).toBe('own_account')
   })
 
+  it('manages drivers and cars', async () => {
+    const { api, calls } = fakeApi(() => json(200, []))
+    await api.drivers()
+    await api.createDriver({ name: 'Anna', short_name: 'ANN', spoken_name: null })
+    await api.updateDriver(2, { name: 'Anna', short_name: 'ANN', spoken_name: 'Anna' })
+    await api.cars()
+    const car = {
+      name: 'BMW',
+      maker: null,
+      model: null,
+      scale: '1:32',
+      class: null,
+      tank_capacity: null,
+      consumption_per_lap: null,
+    }
+    await api.createCar(car)
+    await api.updateCar(5, car)
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/drivers',
+      'POST /api/drivers',
+      'PUT /api/drivers/2',
+      'GET /api/cars',
+      'POST /api/cars',
+      'PUT /api/cars/5',
+    ])
+    expect(calls[4].init.body).toBe(JSON.stringify(car))
+  })
+
+  it('deletes drivers, cars and photos', async () => {
+    const { api, calls } = fakeApi(() => new Response(null, { status: 204 }))
+    await api.deleteDriver(2)
+    await api.deleteCar(5)
+    await api.deletePhoto(2)
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'DELETE /api/drivers/2',
+      'DELETE /api/cars/5',
+      'DELETE /api/drivers/2/photo',
+    ])
+  })
+
+  it('uploads photos as they are, with their type', async () => {
+    const { api, calls } = fakeApi(() => json(200, {}))
+    const photo = new Blob(['png'], { type: 'image/png' })
+    await api.uploadPhoto(2, photo)
+    expect(calls[0].url).toBe('/api/drivers/2/photo')
+    expect(calls[0].init.method).toBe('PUT')
+    expect(calls[0].init.body).toBe(photo)
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'image/png' })
+  })
+
   it('turns refusals into errors with their code', async () => {
     const { api } = fakeApi(() => json(429, { error: 'too_many_attempts', retry_after_s: 4 }))
     const error = await api.login('Anna', 'wrong').catch((e: unknown) => e)

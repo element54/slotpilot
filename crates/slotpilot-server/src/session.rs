@@ -9,7 +9,8 @@ use slotpilot_core::{Gap, Race, RaceMode, RaceState, Standing};
 use slotpilot_store::{RaceProfile, TrackProfile};
 
 use crate::protocol::{
-    GapDto, LaneDto, Mode, ProfileLists, ProfileRef, RaceStatus, Snapshot, StandingDto, TrackDto,
+    GapDto, LaneDto, LaneEntry, Mode, ProfileLists, ProfileRef, RaceStatus, Snapshot, StandingDto,
+    TrackDto,
 };
 
 /// A race control command.
@@ -45,6 +46,8 @@ pub struct Session {
     track: TrackProfile,
     race_profile: RaceProfile,
     race: Option<Race>,
+    /// Drivers and cars by lane; lanes past the end have none.
+    lane_entries: Vec<LaneEntry>,
 }
 
 impl Session {
@@ -64,7 +67,13 @@ impl Session {
             tracks,
             races,
             race: None,
+            lane_entries: Vec::new(),
         })
+    }
+
+    /// Sets who drives what on each lane, as the browsers should show it.
+    pub fn set_lane_entries(&mut self, entries: Vec<LaneEntry>) {
+        self.lane_entries = entries;
     }
 
     /// Chooses the track profile for the next race. Only in setup.
@@ -177,9 +186,15 @@ impl Session {
                     .track
                     .lanes
                     .iter()
-                    .map(|lane| LaneDto {
-                        name: lane.name.clone(),
-                        color: lane.color.clone(),
+                    .enumerate()
+                    .map(|(index, lane)| {
+                        let entry = self.lane_entries.get(index).cloned().unwrap_or_default();
+                        LaneDto {
+                            name: lane.name.clone(),
+                            color: lane.color.clone(),
+                            driver: entry.driver,
+                            car: entry.car,
+                        }
                     })
                     .collect(),
             },
@@ -276,6 +291,7 @@ mod tests {
     use slotpilot_store::{Grid, LaneProfile};
 
     use super::*;
+    use crate::protocol::{CarRef, DriverRef};
 
     fn track_profile(id: &str, lanes: usize) -> TrackProfile {
         TrackProfile {
@@ -387,6 +403,36 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_shows_who_drives_on_each_lane() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        let anna = DriverRef {
+            id: 7,
+            name: "Anna".into(),
+            short_name: "ANN".into(),
+            photo: Some("/api/drivers/7/photo?v=1".into()),
+        };
+        let car = CarRef {
+            id: 3,
+            name: "GT3".into(),
+        };
+        // An entry for every possible lane; the track has two.
+        let mut entries = vec![LaneEntry::default(); 8];
+        entries[1] = LaneEntry {
+            driver: Some(anna.clone()),
+            car: Some(car.clone()),
+        };
+        setup.session.set_lane_entries(entries);
+        let lanes = setup.session.snapshot().track.lanes;
+        assert_eq!(lanes.len(), 2);
+        assert_eq!((&lanes[0].driver, &lanes[0].car), (&None, &None));
+        assert_eq!((&lanes[1].driver, &lanes[1].car), (&Some(anna), &Some(car)));
+
+        // Fewer entries than lanes: the rest have nobody.
+        setup.session.set_lane_entries(Vec::new());
+        assert_eq!(setup.session.snapshot().track.lanes[1].driver, None);
+    }
+
+    #[test]
     fn snapshot_describes_the_chosen_profiles_and_the_choice() {
         let setup = Setup::with(
             vec![track_profile("a", 2), track_profile("b", 4)],
@@ -401,11 +447,15 @@ mod tests {
                 lanes: vec![
                     LaneDto {
                         name: Some("Left".into()),
-                        color: "#000000".into()
+                        color: "#000000".into(),
+                        driver: None,
+                        car: None,
                     },
                     LaneDto {
                         name: None,
-                        color: "#000001".into()
+                        color: "#000001".into(),
+                        driver: None,
+                        car: None,
                     },
                 ],
             }

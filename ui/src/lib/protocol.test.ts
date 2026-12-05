@@ -4,7 +4,18 @@ import { parseServerMessage } from './protocol'
 const snapshot = {
   type: 'snapshot',
   state: 'running',
-  track: { id: 'home', name: 'Home', lanes: [{ name: null, color: '#3b82f6' }] },
+  track: {
+    id: 'home',
+    name: 'Home',
+    lanes: [
+      {
+        name: null,
+        color: '#3b82f6',
+        driver: { id: 7, name: 'Anna', short_name: 'ANN', photo: null },
+        car: { id: 3, name: 'GT3' },
+      },
+    ],
+  },
   race_profile: { id: 'laps-10', name: '10 laps' },
   mode: { kind: 'laps', laps: 10 },
   elapsed_ms: 8100,

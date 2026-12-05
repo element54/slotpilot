@@ -16,11 +16,28 @@ export interface Standing {
   gap: Gap | null
 }
 
+export interface DriverRef {
+  id: number
+  name: string
+  /** Three characters, for narrow views. */
+  short_name: string
+  /** Where the photo is served; `null` without one. */
+  photo: string | null
+}
+
+export interface CarRef {
+  id: number
+  name: string
+}
+
 export interface Lane {
   /** `null`: show the lane number in the UI language. */
   name: string | null
   /** `#rrggbb` */
   color: string
+  /** Who drives on this lane, if race control has assigned someone. */
+  driver: DriverRef | null
+  car: CarRef | null
 }
 
 export interface ProfileRef {
@@ -48,6 +65,8 @@ export type ErrorCode =
   | 'unknown_lane'
   | 'unknown_profile'
   | 'no_profiles'
+  | 'unknown_driver'
+  | 'unknown_car'
   /** The message needs a login with a suitable role. */
   | 'unauthorized'
 
@@ -65,6 +84,7 @@ export type ClientMessage =
   | { type: 'sim_pass'; lane: number }
   | { type: 'select_track' | 'select_race'; id: string }
   | { type: 'reload_profiles' }
+  | { type: 'assign_lane'; lane: number; driver: number | null; car: number | null }
 
 /** Reads a message from the service; `null` if it is not one. */
 export function parseServerMessage(text: string): ServerMessage | null {
