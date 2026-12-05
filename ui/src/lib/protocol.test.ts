@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { parseServerMessage } from './protocol'
+
+const snapshot = {
+  type: 'snapshot',
+  state: 'running',
+  mode: { kind: 'laps', laps: 10 },
+  lanes: 2,
+  elapsed_ms: 8100,
+  standings: [
+    { lane: 0, laps: 2, last_lap_ms: 4100, best_lap_ms: 4000, finished: false, gap: null },
+  ],
+}
+
+describe('parseServerMessage', () => {
+  it('reads snapshots and errors', () => {
+    expect(parseServerMessage(JSON.stringify(snapshot))).toEqual(snapshot)
+    expect(parseServerMessage('{"type":"error","code":"not_allowed"}')).toEqual({
+      type: 'error',
+      code: 'not_allowed',
+    })
+  })
+
+  it('returns null for anything else', () => {
+    expect(parseServerMessage('not json')).toBeNull()
+    expect(parseServerMessage('42')).toBeNull()
+    expect(parseServerMessage('null')).toBeNull()
+    expect(parseServerMessage('{"type":"weather"}')).toBeNull()
+  })
+})

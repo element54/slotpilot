@@ -4,4 +4,8 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [svelte()],
+  server: {
+    // In development, pass the live connection on to the local service.
+    proxy: { '/ws': { target: 'ws://127.0.0.1:8080', ws: true } },
+  },
 })

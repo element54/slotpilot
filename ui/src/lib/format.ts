@@ -1,0 +1,23 @@
+// Formatting of times for the race views. Times use a dot as decimal
+// separator in every language, as is usual in racing.
+
+const pad = (value: number, length = 2) => String(value).padStart(length, '0')
+
+/** A lap time: `4.000` below a minute, `1:04.321` from a minute; `–` if none. */
+export function formatLapTime(ms: number | null): string {
+  if (ms === null) return '–'
+  const minutes = Math.floor(ms / 60_000)
+  const seconds = Math.floor((ms % 60_000) / 1_000)
+  const millis = pad(ms % 1_000, 3)
+  return minutes > 0 ? `${minutes}:${pad(seconds)}.${millis}` : `${seconds}.${millis}`
+}
+
+/** The race clock: `02:21.4`, or `1:02:21.4` from an hour. */
+export function formatRaceClock(ms: number): string {
+  const hours = Math.floor(ms / 3_600_000)
+  const minutes = Math.floor((ms % 3_600_000) / 60_000)
+  const seconds = Math.floor((ms % 60_000) / 1_000)
+  const tenths = Math.floor((ms % 1_000) / 100)
+  const clock = `${pad(minutes)}:${pad(seconds)}.${tenths}`
+  return hours > 0 ? `${hours}:${clock}` : clock
+}
