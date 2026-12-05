@@ -14,7 +14,7 @@ SlotPilot is an open-source race management system for slot-car tracks. It aims 
 
 ## Layout and commands
 
-- `Cargo.toml` is the workspace root; the crates are in `crates/<crate-name>/`. Shared settings (version, edition 2024, license, minimum Rust 1.100, lints) live in the root `[workspace.package]` and `[workspace.lints]`, and every internal crate is listed in `[workspace.dependencies]`. A crate's manifest adds a dependency (`slotpilot-core.workspace = true`) only once its code uses it, so that Cargo raises no unused-dependency warnings.
+- `Cargo.toml` is the workspace root; the crates are in `crates/<crate-name>/`. Shared settings (version, edition 2024, license, minimum Rust 1.100, lints) live in the root `[workspace.package]` and `[workspace.lints]`. Add a dependency only once code uses it, because Cargo warns about unused ones: declare it once in the root `[workspace.dependencies]` (internal crates as `slotpilot-core = { path = "crates/slotpilot-core" }`) and reference it from the crate with `slotpilot-core.workspace = true`.
 - `ui/` is the Svelte + Vite + TypeScript app, managed with pnpm and tested with Vitest. `pnpm build` writes static files to `ui/dist/`, which the service will serve.
 
 Rust, from the repo root:
