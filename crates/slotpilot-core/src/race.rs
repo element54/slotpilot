@@ -192,6 +192,11 @@ impl Race {
         Race::start(self.track.clone(), self.rules.clone(), start)
     }
 
+    /// The rules this race runs by.
+    pub fn rules(&self) -> &RaceRules {
+        &self.rules
+    }
+
     pub fn state(&self) -> RaceState {
         if self.ended_at.is_some() {
             RaceState::Over
