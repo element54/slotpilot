@@ -2,7 +2,9 @@
 //!
 //! Serves the UI from `SLOTPILOT_UI_DIR` (default `ui/dist`) and live race
 //! data over the WebSocket at `/ws`, on `SLOTPILOT_ADDR` (default
-//! `0.0.0.0:8080`, reachable from the local network).
+//! `0.0.0.0:8080`, reachable from the local network). Track and race
+//! profiles are JSON files in `SLOTPILOT_DATA_DIR` (default: the system's
+//! configuration folder, e.g. `~/.config/slotpilot`).
 
 mod app;
 mod protocol;
@@ -18,14 +20,12 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use axum::routing::get;
 use slotpilot_cc_sim::Simulator;
-use slotpilot_core::{
-    FinishRule, FirstPass, LaneSettings, PauseRules, RaceClockOnPause, RaceMode, RaceRules,
-    RunningLapOnPause, TrackSettings,
-};
+use slotpilot_store::ProfileDir;
+use slotpilot_store::profile::MAX_LANES;
 use tokio::sync::broadcast::error::RecvError;
 use tower_http::services::ServeDir;
 
-use crate::app::{App, error_json};
+use crate::app::{App, error_json, report_problems};
 use crate::session::Session;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
@@ -33,30 +33,25 @@ const DEFAULT_UI_DIR: &str = "ui/dist";
 /// How often a running race is sent to the browsers, for the race clock.
 const LIVE_INTERVAL: Duration = Duration::from_millis(100);
 
-// Until track and race profiles exist: a two-lane track and a 10-lap race.
-const LANES: usize = 2;
-
-fn track() -> TrackSettings {
-    TrackSettings {
-        first_pass: FirstPass::CompletesLap,
-        lanes: vec![
-            LaneSettings {
-                min_lap: Duration::from_millis(1_500),
-            };
-            LANES
-        ],
+/// Where the profiles live: `SLOTPILOT_DATA_DIR`, else the system's
+/// configuration folder.
+fn data_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("SLOTPILOT_DATA_DIR") {
+        return dir.into();
     }
+    let name = if cfg!(target_os = "linux") {
+        "slotpilot"
+    } else {
+        "SlotPilot"
+    };
+    dirs::config_dir()
+        .expect("no configuration folder found; set SLOTPILOT_DATA_DIR")
+        .join(name)
 }
 
-fn rules() -> RaceRules {
-    RaceRules {
-        mode: RaceMode::Laps(10),
-        finish_rule: FinishRule::EachDriver,
-        pause: PauseRules {
-            running_lap: RunningLapOnPause::Continue,
-            race_clock: RaceClockOnPause::Runs,
-        },
-    }
+fn fail(message: String) -> ! {
+    eprintln!("error: {message}");
+    std::process::exit(1);
 }
 
 #[tokio::main]
@@ -75,8 +70,28 @@ async fn main() {
         );
     }
 
-    let (sim, connection) = Simulator::new(LANES);
-    let app = App::new(Session::new(connection.controller, track(), rules()), sim);
+    let profile_dir = ProfileDir::new(data_dir());
+    if let Err(error) = profile_dir.create_defaults() {
+        fail(format!(
+            "cannot create profiles in {}: {error}",
+            profile_dir.root().display()
+        ));
+    }
+    let profiles = profile_dir.load();
+    report_problems(&profiles);
+    println!("profiles: {}", profile_dir.root().display());
+
+    // The simulator offers every lane a track can have; the race ignores
+    // lanes its track does not have.
+    let (sim, connection) = Simulator::new(MAX_LANES);
+    let session = Session::new(connection.controller, profiles.tracks, profiles.races)
+        .unwrap_or_else(|_| {
+            fail(format!(
+                "no usable track and race profile in {}",
+                profile_dir.root().display()
+            ))
+        });
+    let app = App::new(session, sim, profile_dir);
 
     // Track events arrive on a blocking channel: read them on their own thread.
     let events_app = app.clone();

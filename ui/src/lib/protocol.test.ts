@@ -4,12 +4,14 @@ import { parseServerMessage } from './protocol'
 const snapshot = {
   type: 'snapshot',
   state: 'running',
+  track: { id: 'home', name: 'Home', lanes: [{ name: null, color: '#3b82f6' }] },
+  race_profile: { id: 'laps-10', name: '10 laps' },
   mode: { kind: 'laps', laps: 10 },
-  lanes: 2,
   elapsed_ms: 8100,
   standings: [
     { lane: 0, laps: 2, last_lap_ms: 4100, best_lap_ms: 4000, finished: false, gap: null },
   ],
+  profiles: { tracks: [{ id: 'home', name: 'Home' }], races: [{ id: 'laps-10', name: '10 laps' }] },
 }
 
 describe('parseServerMessage', () => {

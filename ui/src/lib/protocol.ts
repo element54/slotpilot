@@ -16,16 +16,38 @@ export interface Standing {
   gap: Gap | null
 }
 
+export interface Lane {
+  /** `null`: show the lane number in the UI language. */
+  name: string | null
+  /** `#rrggbb` */
+  color: string
+}
+
+export interface ProfileRef {
+  id: string
+  name: string
+}
+
 export interface Snapshot {
   type: 'snapshot'
   state: RaceStatus
+  /** The track profile of the race, or chosen for the next one. */
+  track: ProfileRef & { lanes: Lane[] }
+  /** The race profile of the race, or chosen for the next one. */
+  race_profile: ProfileRef
   mode: Mode
-  lanes: number
   elapsed_ms: number
   standings: Standing[]
+  /** The profiles to choose from before the start. */
+  profiles: { tracks: ProfileRef[]; races: ProfileRef[] }
 }
 
-export type ErrorCode = 'bad_message' | 'not_allowed' | 'unknown_lane'
+export type ErrorCode =
+  | 'bad_message'
+  | 'not_allowed'
+  | 'unknown_lane'
+  | 'unknown_profile'
+  | 'no_profiles'
 
 export interface ErrorMessage {
   type: 'error'
@@ -34,9 +56,13 @@ export interface ErrorMessage {
 
 export type ServerMessage = Snapshot | ErrorMessage
 
+export type RaceCommand = 'start' | 'pause' | 'resume' | 'end' | 'discard' | 'restart'
+
 export type ClientMessage =
-  | { type: 'start' | 'pause' | 'resume' | 'end' | 'discard' | 'restart' }
+  | { type: RaceCommand }
   | { type: 'sim_pass'; lane: number }
+  | { type: 'select_track' | 'select_race'; id: string }
+  | { type: 'reload_profiles' }
 
 /** Reads a message from the service; `null` if it is not one. */
 export function parseServerMessage(text: string): ServerMessage | null {

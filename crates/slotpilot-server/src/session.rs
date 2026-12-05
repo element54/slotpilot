@@ -1,13 +1,16 @@
-//! The race session: holds the current race, applies race control commands
-//! and track events, and describes the race for the browsers.
+//! The race session: holds the profiles and the current race, applies race
+//! control commands and track events, and describes it all for the browsers.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use slotpilot_cc::{Controller, TrackEvent};
-use slotpilot_core::{Gap, Race, RaceMode, RaceRules, RaceState, Standing, TrackSettings};
+use slotpilot_core::{Gap, Race, RaceMode, RaceState, Standing};
+use slotpilot_store::{RaceProfile, TrackProfile};
 
-use crate::protocol::{GapDto, Mode, RaceStatus, Snapshot, StandingDto};
+use crate::protocol::{
+    GapDto, LaneDto, Mode, ProfileLists, ProfileRef, RaceStatus, Snapshot, StandingDto, TrackDto,
+};
 
 /// A race control command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,40 +26,113 @@ pub enum Command {
     Restart,
 }
 
-/// The command does not fit the current race state.
+/// Why the session refused a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NotAllowed;
+pub enum SessionError {
+    /// The request does not fit the current race state.
+    NotAllowed,
+    /// No profile with that identifier.
+    UnknownProfile,
+    /// At least one track and one race profile are needed.
+    NoProfiles,
+}
 
 pub struct Session {
     controller: Arc<dyn Controller>,
-    track: TrackSettings,
-    rules: RaceRules,
+    tracks: Vec<TrackProfile>,
+    races: Vec<RaceProfile>,
+    /// The chosen profiles, used by the current or next race.
+    track: TrackProfile,
+    race_profile: RaceProfile,
     race: Option<Race>,
 }
 
 impl Session {
-    pub fn new(controller: Arc<dyn Controller>, track: TrackSettings, rules: RaceRules) -> Self {
-        Self {
+    /// A session in setup, with the first profile of each list chosen.
+    pub fn new(
+        controller: Arc<dyn Controller>,
+        tracks: Vec<TrackProfile>,
+        races: Vec<RaceProfile>,
+    ) -> Result<Self, SessionError> {
+        let (Some(track), Some(race_profile)) = (tracks.first(), races.first()) else {
+            return Err(SessionError::NoProfiles);
+        };
+        Ok(Self {
+            track: track.clone(),
+            race_profile: race_profile.clone(),
             controller,
-            track,
-            rules,
+            tracks,
+            races,
             race: None,
+        })
+    }
+
+    /// Chooses the track profile for the next race. Only in setup.
+    pub fn select_track(&mut self, id: &str) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        self.track = find(&self.tracks, id, |p| &p.id)?.clone();
+        Ok(())
+    }
+
+    /// Chooses the race profile for the next race. Only in setup.
+    pub fn select_race(&mut self, id: &str) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        self.race_profile = find(&self.races, id, |p| &p.id)?.clone();
+        Ok(())
+    }
+
+    /// Replaces the profiles, e.g. after reading the files again. Only in
+    /// setup. The chosen profiles stay chosen if they still exist.
+    pub fn set_profiles(
+        &mut self,
+        tracks: Vec<TrackProfile>,
+        races: Vec<RaceProfile>,
+    ) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        let (Some(first_track), Some(first_race)) = (tracks.first(), races.first()) else {
+            return Err(SessionError::NoProfiles);
+        };
+        self.track = find(&tracks, &self.track.id, |p| &p.id)
+            .unwrap_or(first_track)
+            .clone();
+        self.race_profile = find(&races, &self.race_profile.id, |p| &p.id)
+            .unwrap_or(first_race)
+            .clone();
+        self.tracks = tracks;
+        self.races = races;
+        Ok(())
+    }
+
+    /// Whether no race exists, so profiles may change.
+    pub fn in_setup(&self) -> bool {
+        self.race.is_none()
+    }
+
+    fn ensure_setup(&self) -> Result<(), SessionError> {
+        if self.in_setup() {
+            Ok(())
+        } else {
+            Err(SessionError::NotAllowed)
         }
     }
 
     /// Applies a race control command at the controller's current time.
-    pub fn command(&mut self, command: Command) -> Result<(), NotAllowed> {
+    pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
         let now = self.controller.now();
+        let not_allowed = |_| SessionError::NotAllowed;
         match (command, &mut self.race) {
             (Command::Start, None) => {
-                self.race = Some(Race::start(self.track.clone(), self.rules.clone(), now));
+                self.race = Some(Race::start(
+                    self.track.settings(),
+                    self.race_profile.rules.clone(),
+                    now,
+                ));
                 Ok(())
             }
-            (Command::Start, Some(_)) => Err(NotAllowed),
-            (_, None) => Err(NotAllowed),
-            (Command::Pause, Some(race)) => race.pause(now).map_err(|_| NotAllowed),
-            (Command::Resume, Some(race)) => race.resume(now).map_err(|_| NotAllowed),
-            (Command::End, Some(race)) => race.end(now).map_err(|_| NotAllowed),
+            (Command::Start, Some(_)) | (_, None) => Err(SessionError::NotAllowed),
+            (Command::Pause, Some(race)) => race.pause(now).map_err(not_allowed),
+            (Command::Resume, Some(race)) => race.resume(now).map_err(not_allowed),
+            (Command::End, Some(race)) => race.end(now).map_err(not_allowed),
             (Command::Restart, Some(race)) => {
                 *race = race.restart(now);
                 Ok(())
@@ -80,33 +156,68 @@ impl Session {
 
     /// The race as the browsers see it, at the controller's current time.
     pub fn snapshot(&self) -> Snapshot {
-        let mode = match self.rules.mode {
-            RaceMode::Laps(laps) => Mode::Laps { laps },
-            RaceMode::Time(duration) => Mode::Time {
-                duration_ms: millis(duration),
-            },
-        };
-        let lanes = self.track.lanes.len();
-        let Some(race) = &self.race else {
-            return Snapshot {
-                state: RaceStatus::Setup,
-                mode,
-                lanes,
-                elapsed_ms: 0,
-                standings: (0..lanes).map(empty_standing).collect(),
-            };
+        let (state, elapsed_ms, standings) = match &self.race {
+            None => (
+                RaceStatus::Setup,
+                0,
+                (0..self.track.lanes.len()).map(empty_standing).collect(),
+            ),
+            Some(race) => (
+                status(race.state()),
+                millis(race.elapsed(self.controller.now())),
+                race.standings().iter().map(standing_dto).collect(),
+            ),
         };
         Snapshot {
-            state: match race.state() {
-                RaceState::Running => RaceStatus::Running,
-                RaceState::Paused => RaceStatus::Paused,
-                RaceState::Over => RaceStatus::Over,
+            state,
+            track: TrackDto {
+                id: self.track.id.clone(),
+                name: self.track.name.clone(),
+                lanes: self
+                    .track
+                    .lanes
+                    .iter()
+                    .map(|lane| LaneDto {
+                        name: lane.name.clone(),
+                        color: lane.color.clone(),
+                    })
+                    .collect(),
             },
-            mode,
-            lanes,
-            elapsed_ms: millis(race.elapsed(self.controller.now())),
-            standings: race.standings().iter().map(standing_dto).collect(),
+            race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
+            mode: mode(self.race_profile.rules.mode),
+            elapsed_ms,
+            standings,
+            profiles: ProfileLists {
+                tracks: self
+                    .tracks
+                    .iter()
+                    .map(|p| profile_ref(&p.id, &p.name))
+                    .collect(),
+                races: self
+                    .races
+                    .iter()
+                    .map(|p| profile_ref(&p.id, &p.name))
+                    .collect(),
+            },
         }
+    }
+}
+
+fn find<'a, T>(
+    profiles: &'a [T],
+    id: &str,
+    id_of: impl Fn(&T) -> &String,
+) -> Result<&'a T, SessionError> {
+    profiles
+        .iter()
+        .find(|profile| id_of(profile) == id)
+        .ok_or(SessionError::UnknownProfile)
+}
+
+fn profile_ref(id: &str, name: &str) -> ProfileRef {
+    ProfileRef {
+        id: id.to_owned(),
+        name: name.to_owned(),
     }
 }
 
@@ -139,17 +250,62 @@ fn standing_dto(standing: &Standing) -> StandingDto {
     }
 }
 
+fn mode(mode: RaceMode) -> Mode {
+    match mode {
+        RaceMode::Laps(laps) => Mode::Laps { laps },
+        RaceMode::Time(duration) => Mode::Time {
+            duration_ms: millis(duration),
+        },
+    }
+}
+
+fn status(state: RaceState) -> RaceStatus {
+    match state {
+        RaceState::Running => RaceStatus::Running,
+        RaceState::Paused => RaceStatus::Paused,
+        RaceState::Over => RaceStatus::Over,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use std::time::Duration;
 
     use slotpilot_cc_sim::Simulator;
-    use slotpilot_core::{
-        FinishRule, FirstPass, LaneSettings, PauseRules, RaceClockOnPause, RunningLapOnPause,
-    };
+    use slotpilot_core::{FinishRule, PauseRules, RaceClockOnPause, RaceRules, RunningLapOnPause};
+    use slotpilot_store::{Grid, LaneProfile};
 
     use super::*;
+
+    fn track_profile(id: &str, lanes: usize) -> TrackProfile {
+        TrackProfile {
+            id: id.into(),
+            name: format!("Track {id}"),
+            grid: Grid::PastLine,
+            lanes: (0..lanes)
+                .map(|lane| LaneProfile {
+                    name: (lane == 0).then(|| "Left".into()),
+                    color: format!("#00000{lane}"),
+                    min_lap: Duration::from_millis(1_500),
+                })
+                .collect(),
+        }
+    }
+
+    fn race_profile(id: &str, mode: RaceMode) -> RaceProfile {
+        RaceProfile {
+            id: id.into(),
+            name: format!("Race {id}"),
+            rules: RaceRules {
+                mode,
+                finish_rule: FinishRule::EachDriver,
+                pause: PauseRules {
+                    running_lap: RunningLapOnPause::Continue,
+                    race_clock: RaceClockOnPause::Runs,
+                },
+            },
+        }
+    }
 
     struct Setup {
         session: Session,
@@ -159,29 +315,17 @@ mod tests {
     }
 
     impl Setup {
+        /// A session with a two-lane track and a race in `mode`.
         fn new(mode: RaceMode) -> Self {
+            Self::with(vec![track_profile("a", 2)], vec![race_profile("r", mode)])
+        }
+
+        fn with(tracks: Vec<TrackProfile>, races: Vec<RaceProfile>) -> Self {
             let time = Arc::new(Mutex::new(Duration::ZERO));
             let reader = time.clone();
             let (sim, connection) =
-                Simulator::with_clock(2, Arc::new(move || *reader.lock().unwrap()));
-            let track = TrackSettings {
-                first_pass: FirstPass::CompletesLap,
-                lanes: vec![
-                    LaneSettings {
-                        min_lap: Duration::from_millis(1_500)
-                    };
-                    2
-                ],
-            };
-            let rules = RaceRules {
-                mode,
-                finish_rule: FinishRule::EachDriver,
-                pause: PauseRules {
-                    running_lap: RunningLapOnPause::Continue,
-                    race_clock: RaceClockOnPause::Runs,
-                },
-            };
-            let session = Session::new(connection.controller, track, rules);
+                Simulator::with_clock(8, Arc::new(move || *reader.lock().unwrap()));
+            let session = Session::new(connection.controller, tracks, races).unwrap();
             Setup {
                 session,
                 sim,
@@ -203,7 +347,7 @@ mod tests {
             self.session.track_event(event);
         }
 
-        fn command_at(&mut self, millis: u64, command: Command) -> Result<(), NotAllowed> {
+        fn command_at(&mut self, millis: u64, command: Command) -> Result<(), SessionError> {
             self.at(millis);
             self.session.command(command)
         }
@@ -219,31 +363,178 @@ mod tests {
     }
 
     #[test]
+    fn a_session_needs_profiles() {
+        let (_sim, connection) = Simulator::new(2);
+        let controller = connection.controller;
+        let none = Session::new(
+            controller.clone(),
+            vec![],
+            vec![race_profile("r", RaceMode::Laps(1))],
+        );
+        assert!(matches!(none, Err(SessionError::NoProfiles)));
+        let none = Session::new(controller, vec![track_profile("a", 2)], vec![]);
+        assert!(matches!(none, Err(SessionError::NoProfiles)));
+    }
+
+    #[test]
     fn a_new_session_waits_for_the_start_and_lists_every_lane() {
         let setup = Setup::new(RaceMode::Laps(10));
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::Setup);
         assert_eq!(snapshot.mode, Mode::Laps { laps: 10 });
-        assert_eq!(snapshot.lanes, 2);
         assert_eq!(snapshot.elapsed_ms, 0);
         assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
     }
 
     #[test]
-    fn time_races_report_their_duration() {
-        let setup = Setup::new(RaceMode::Time(Duration::from_secs(300)));
+    fn snapshot_describes_the_chosen_profiles_and_the_choice() {
+        let setup = Setup::with(
+            vec![track_profile("a", 2), track_profile("b", 4)],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        let snapshot = setup.session.snapshot();
         assert_eq!(
-            setup.session.snapshot().mode,
+            snapshot.track,
+            TrackDto {
+                id: "a".into(),
+                name: "Track a".into(),
+                lanes: vec![
+                    LaneDto {
+                        name: Some("Left".into()),
+                        color: "#000000".into()
+                    },
+                    LaneDto {
+                        name: None,
+                        color: "#000001".into()
+                    },
+                ],
+            }
+        );
+        assert_eq!(
+            snapshot.race_profile,
+            ProfileRef {
+                id: "r".into(),
+                name: "Race r".into()
+            }
+        );
+        let tracks: Vec<_> = snapshot
+            .profiles
+            .tracks
+            .iter()
+            .map(|p| p.id.as_str())
+            .collect();
+        assert_eq!(tracks, ["a", "b"]);
+        assert_eq!(snapshot.profiles.races.len(), 1);
+    }
+
+    #[test]
+    fn profiles_are_chosen_before_the_start() {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2), track_profile("b", 4)],
+            vec![
+                race_profile("short", RaceMode::Laps(10)),
+                race_profile("timed", RaceMode::Time(Duration::from_secs(300))),
+            ],
+        );
+        assert_eq!(setup.session.select_track("b"), Ok(()));
+        assert_eq!(setup.session.select_race("timed"), Ok(()));
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.track.id, "b");
+        assert_eq!(snapshot.standings.len(), 4);
+        assert_eq!(
+            snapshot.mode,
             Mode::Time {
                 duration_ms: 300_000
             }
         );
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(3, 4_000);
+        assert_eq!(setup.session.snapshot().standings[0].lane, 3);
+    }
+
+    #[test]
+    fn unknown_profiles_cannot_be_chosen() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        assert_eq!(
+            setup.session.select_track("x"),
+            Err(SessionError::UnknownProfile)
+        );
+        assert_eq!(
+            setup.session.select_race("x"),
+            Err(SessionError::UnknownProfile)
+        );
+    }
+
+    #[test]
+    fn profiles_cannot_change_once_a_race_exists() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.select_track("a"),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.session.select_race("r"),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.session.set_profiles(
+                vec![track_profile("a", 2)],
+                vec![race_profile("r", RaceMode::Laps(3))]
+            ),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn reloaded_profiles_keep_the_choice_if_it_still_exists() {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2), track_profile("b", 4)],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        setup.session.select_track("b").unwrap();
+        let reloaded = setup.session.set_profiles(
+            vec![track_profile("a", 2), track_profile("b", 3)],
+            vec![race_profile("s", RaceMode::Laps(5))],
+        );
+        assert_eq!(reloaded, Ok(()));
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.track.id, "b");
+        assert_eq!(
+            snapshot.track.lanes.len(),
+            3,
+            "the reloaded content is used"
+        );
+        assert_eq!(
+            snapshot.race_profile.id, "s",
+            "a vanished choice falls back to the first"
+        );
+    }
+
+    #[test]
+    fn reloading_without_profiles_is_refused_and_keeps_the_old_ones() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        assert_eq!(
+            setup
+                .session
+                .set_profiles(vec![], vec![race_profile("s", RaceMode::Laps(5))]),
+            Err(SessionError::NoProfiles)
+        );
+        assert_eq!(setup.session.snapshot().race_profile.id, "r");
     }
 
     #[test]
     fn passes_before_the_start_are_ignored() {
         let mut setup = Setup::new(RaceMode::Laps(10));
         setup.pass(0, 4_000);
+        assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
+    }
+
+    #[test]
+    fn passes_on_lanes_the_track_does_not_have_are_ignored() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(5, 4_000);
         assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
     }
 
@@ -283,11 +574,21 @@ mod tests {
             Command::Discard,
             Command::Restart,
         ] {
-            assert_eq!(setup.command_at(0, command), Err(NotAllowed), "{command:?}");
+            assert_eq!(
+                setup.command_at(0, command),
+                Err(SessionError::NotAllowed),
+                "{command:?}"
+            );
         }
         setup.command_at(0, Command::Start).unwrap();
-        assert_eq!(setup.command_at(1, Command::Start), Err(NotAllowed));
-        assert_eq!(setup.command_at(1, Command::Resume), Err(NotAllowed));
+        assert_eq!(
+            setup.command_at(1, Command::Start),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.command_at(1, Command::Resume),
+            Err(SessionError::NotAllowed)
+        );
     }
 
     #[test]
