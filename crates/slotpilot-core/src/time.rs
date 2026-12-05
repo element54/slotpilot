@@ -16,6 +16,11 @@ impl Timestamp {
         Self(Duration::from_millis(millis))
     }
 
+    /// The point `since_origin` after the controller clock's origin.
+    pub const fn from_duration(since_origin: Duration) -> Self {
+        Self(since_origin)
+    }
+
     /// The time elapsed from `earlier` to `self`, or `None` if `earlier` is later.
     pub fn since(self, earlier: Timestamp) -> Option<Duration> {
         self.0.checked_sub(earlier.0)
@@ -33,6 +38,14 @@ impl Add<Duration> for Timestamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_duration_matches_from_millis() {
+        assert_eq!(
+            Timestamp::from_duration(Duration::from_millis(1_234)),
+            Timestamp::from_millis(1_234)
+        );
+    }
 
     #[test]
     fn since_returns_elapsed_time() {
