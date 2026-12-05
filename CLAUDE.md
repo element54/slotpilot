@@ -1,0 +1,72 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project state
+
+SlotPilot is an open-source race management system for slot-car tracks. It aims to cover the analog feature set of an existing commercial race software and to run on Windows, macOS, Linux and Raspberry Pi. **No code exists yet.** The repo holds only the requirements and UI drafts. There are no build, lint or test commands until the Rust workspace and UI are created. When they are, add the commands here.
+
+**Languages:** the local `docs/` (requirements and drafts) are German. Everything checked in is in **English**: commit messages, README and other docs, and code comments. The UI is multilingual (see constraints below).
+
+- `docs/anforderungen.md` is the current requirements document and its only copy; record new or changed requirements there. Priority "hoch" means first version. It is internal and will eventually be dropped, so this file states the decisions that matter on its own. `docs/` and `private/` are git-ignored on purpose; they stay local.
+- Never put requirement IDs in anything checked in (code, comments, docs, this file, commit messages, PRs). Describe the behaviour instead.
+- `docs/entwuerfe/` holds the visual drafts for the 8 race views (TV big screen, timing tower, driver cockpit, analysis, phone, three analog-gauge styles). The top-level `*.html` files are rendered, static and offline, with fonts embedded. `quelle/*.dc.html` are the original templates with `{{…}}` placeholders and `<sc-for>` loops; they show which data each view binds. `screenshots/` has a PNG of each view at its native size.
+
+## Naming rule and confidential material
+
+- **Nothing checked in may name or point to the commercial software or the controller that the legacy connector talks to.** This covers identifiers, crate and feature names, file names, comments, strings, UI labels, tests, docs and commit messages. Call it "legacy" (`slotpilot-cc-legacy`, "Legacy-Zentrale" in the UI). Describe the hardware generically, e.g. "Arduino Due, 32 inputs / 15 outputs", not by its vendor variant names.
+- `docs/` and `private/` are local only and do use those names. When carrying text from them into a tracked file, remove the names. Never link to files in `private/` from tracked files.
+- `private/` holds the confidential protocol notes. Never commit it or paste its prose. `slotpilot-cc-legacy` implements the protocol in code, limited to what the connector needs.
+
+## License
+
+GPL-3.0-or-later (full text in `LICENSE`). Use the SPDX identifier `GPL-3.0-or-later` in `Cargo.toml` and `package.json` files.
+
+## Versioning and commits
+
+- **Versions follow [SemVer 2.0.0](https://semver.org/)** (`MAJOR.MINOR.PATCH`). Before 1.0.0, a breaking change raises MINOR.
+- **Commit messages follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)**: `<type>(<scope>)!: <description>`.
+  - Types: `feat` and `fix`, plus `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`.
+  - Scope is the crate name without the `slotpilot-` prefix (`core`, `cc`, `cc-sim`, `cc-legacy`, `store`, `server`, `ui`). Leave it out for changes across the whole repo.
+  - Mark a breaking change with `!` and a `BREAKING CHANGE:` footer.
+- Commit types map to version bumps: `feat` raises MINOR, `fix` raises PATCH, and a breaking change raises MAJOR.
+
+## Test-driven development
+
+Use [TDD](https://en.wikipedia.org/wiki/Test-driven_development) wherever possible: write a failing test first, write the least code that makes it pass, then refactor with the tests green. Each feature or fix comes with the tests that drove it.
+
+- `slotpilot-core` has no hardware or network code, so all race logic should be built test-first.
+- Hardware code is tested without hardware: connectors parse and produce byte streams that tests can feed and check, and `slotpilot-cc-sim` drives the server end to end.
+- Skip TDD only where it does not work well, such as the visual look of the race views. Logic in the UI (state, lane filtering, presets, i18n) is still tested.
+
+## Decided architecture
+
+The service is written in Rust. The browser UI is TypeScript with Svelte and Vite, built as static files that the Rust service serves itself, and gets live data over WebSocket. Java is explicitly not wanted. The service is a single local binary on the machine wired to the track controller; any number of browsers on the LAN connect to it. There is no cloud.
+
+Planned Rust workspace crates:
+
+| Crate | Role | Depends on |
+| --- | --- | --- |
+| `slotpilot-core` | Race logic: modes, laps, times, fuel, qualifying, scoring. No hardware or network code | – |
+| `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
+| `slotpilot-cc-sim` | Simulator connector: passes triggered by keyboard or at random | cc |
+| `slotpilot-cc-legacy` | Connector for the existing legacy controller (Arduino Due) over USB/serial | cc |
+| `slotpilot-store` | SQLite storage (drivers, cars, track profiles, users, races, laps, view presets); JSON (versioned, with JSON Schema) and CSV export | core |
+| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, view presets, race orchestration | core, cc, cc-sim, cc-legacy, store |
+| `slotpilot-ui` | TypeScript browser UI | server (HTTP/WS) |
+
+All crates live in this repo. The simulator must keep the whole system usable without any track hardware.
+
+## Constraints that shape the code
+
+- **Timing comes from the controller**. Lap times use the hardware timestamps (1 ms resolution), never host or browser clocks. Debounce each lane with a minimum lap time.
+- **Fully offline**. The service serves the UI and fonts itself; no CDNs and no Google Fonts. The `quelle/` templates load Google Fonts, but the implementation must not. Speech output uses local TTS (Piper or eSpeak NG) or pre-rendered clips, never the browser's online voices.
+- **Audio plays only in the browser, per display**. There is no audio output on the service machine; the central display (e.g. TV) has its own speaker. The server synthesizes announcements (offline TTS) and serves them as audio files; each display plays only the events for its selected lanes plus general race events. Browsers block audio until a user gesture, so each display needs an explicit "sound on" step. Several voices per language are planned, but the first version ships one voice per language: keep the voice a parameter (in TTS calls, the audio cache key and presets) rather than hard-coding it.
+- **Race views are lane selection + design**. A view is configured by choosing lanes first, then one of the designs in `docs/entwuerfe/`. Designs must therefore render any subset of 1–8 lanes. The combination (lanes, design, theme, language, sound setting) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
+- **Multilingual UI**. German and English from the start, more languages addable without code changes. No hard-coded UI strings; all text goes through translation files. The language is chosen per browser/display, and announcements are synthesized in the display's language.
+- **Light and dark mode**. Every race view design must work in both themes; use theme variables, not hard-coded colors. The drafts in `docs/entwuerfe/` are dark only. Theme and language are part of a view preset.
+- **No lost races**. Race state is persisted continuously and can be resumed after a crash or disconnect.
+- **Latency**: the display updates within 200 ms of a pass.
+- **Hardware-dependent features** (refuelling, chaos button, relays, start lights) are driven by the track profile and hidden when the hardware is absent. The lane count can be set from 1 to 8.
+- **Auth**: local users only, Argon2 password hashes. Roles are Administrator, Rennleitung (race control) and Zuschauer/Fahrer (spectator/driver, no login). The display and phone views must work without logging in. An admin password can be reset from the CLI.
+- **First target hardware**: the existing legacy controller (Arduino Due with shield) over USB, still running its original firmware so the existing software stays usable. The first track has 2 lanes, one sensor per lane that serves as both start/finish and refuel point, 2 power relays and 2 chaos buttons, and no start lights.
