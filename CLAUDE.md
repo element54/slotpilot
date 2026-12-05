@@ -80,7 +80,7 @@ Planned Rust workspace crates:
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by keyboard or at random | cc |
 | `slotpilot-cc-legacy` | Connector for the existing legacy controller (Arduino Due) over USB/serial | cc |
-| `slotpilot-store` | SQLite storage (drivers, cars, track profiles, users, races, laps, view presets); JSON (versioned, with JSON Schema) and CSV export | core |
+| `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, view presets; JSON (versioned, with JSON Schema) and CSV export | core |
 | `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, view presets, race orchestration | core, cc, cc-sim, cc-legacy, store |
 | `slotpilot-ui` | TypeScript browser UI | server (HTTP/WS) |
 
@@ -94,6 +94,8 @@ All crates live in this repo. The simulator must keep the whole system usable wi
 - **Race views are lane selection + design**. A view is configured by choosing lanes first, then one of the designs in `docs/entwuerfe/`. Designs must therefore render any subset of 1–8 lanes. The combination (lanes, design, theme, language, sound setting) can be saved as a server-side preset, opened by link or QR code, e.g. a "TV" preset with all lanes.
 - **Multilingual UI**. German and English from the start, more languages addable without code changes. No hard-coded UI strings; all text goes through translation files. The language is chosen per browser/display, and announcements are synthesized in the display's language.
 - **Light and dark mode**. Every race view design must work in both themes; use theme variables, not hard-coded colors. The drafts in `docs/entwuerfe/` are dark only. Theme and language are part of a view preset.
+- **Track profile vs race profile.** Settings are split in two saved profiles. A track profile holds everything about the track: lanes, minimum lap time per lane, grid position, hardware. A race profile holds everything that defines a race but not the track: lap or time race, laps or duration, finish rule, later fuel, penalties, qualifying. Several race profiles exist side by side (e.g. short and long lap race); a race is created from one track profile and one race profile. Profiles are stored as JSON files, one per profile, versioned and with a JSON Schema, so they can be shared; everything else is in SQLite. In `slotpilot-core` they map to `TrackSettings` and `RaceRules`.
+- **Race control** can start, pause, resume, abort and restart a race; chaos is a pause that stops all lanes. The race profile sets whether the running lap continues through a pause or restarts, and whether a time race's clock runs or stops. Aborting comes in two kinds: *discard* (false start, change settings; no result) and *end with result* (`Race::end`; drivers not at the finish are classified with their laps). Restart begins the same race from scratch.
 - **No lost races**. Race state is persisted continuously and can be resumed after a crash or disconnect.
 - **Latency**: the display updates within 200 ms of a pass.
 - **Hardware-dependent features** (refuelling, chaos button, relays, start lights) are driven by the track profile and hidden when the hardware is absent. The lane count can be set from 1 to 8.
