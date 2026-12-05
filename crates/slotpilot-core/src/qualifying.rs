@@ -1,0 +1,889 @@
+//! Qualifying: the best lap of each participant decides the grid.
+
+use std::time::Duration;
+
+use crate::lap::Rejection;
+use crate::race::{
+    ControlError, FinishRule, PauseRules, Race, RaceMode, RacePass, RaceRejection, RaceRules,
+    RaceState, TrackSettings,
+};
+use crate::time::Timestamp;
+
+/// Someone who qualifies. Core does not know who it is; the caller maps it
+/// to a driver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ParticipantId(pub u32);
+
+/// How long each participant drives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingLength {
+    /// A fixed time; the lap running when it is up is driven to the end and
+    /// still counts, as in a time race.
+    Time(Duration),
+    /// A fixed number of laps.
+    Laps(usize),
+}
+
+/// The rules of a qualifying, from the race profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QualifyingRules {
+    pub length: QualifyingLength,
+    pub pause: PauseRules,
+}
+
+/// Who drives where and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QualifyingFormat {
+    /// Everyone drives at the same time in a single run, each on their own
+    /// lane. One entry per lane, in lane order; `None` leaves a lane empty.
+    Simultaneous { lanes: Vec<Option<ParticipantId>> },
+    /// Participants drive one after another on `lane` (counting from 0), in
+    /// the given order, one run each.
+    OneAtATime {
+        lane: usize,
+        order: Vec<ParticipantId>,
+    },
+}
+
+/// Why a qualifying could not be set up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingSetupError {
+    /// The track has no such lane.
+    UnknownLane(usize),
+    /// The participant appears more than once.
+    DuplicateParticipant(ParticipantId),
+}
+
+/// Where a qualifying stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingState {
+    /// No run is under way; nothing is timed until race control starts the
+    /// next run.
+    BetweenRuns,
+    Running,
+    Paused,
+    /// Every run has been driven, or race control ended the qualifying.
+    Over,
+}
+
+/// Why a race control command was refused during qualifying.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingControlError {
+    /// A run is already under way.
+    RunInProgress,
+    /// No run is under way.
+    NoRun,
+    /// Only a running run can be paused.
+    NotRunning,
+    /// Only a paused run can be resumed.
+    NotPaused,
+    /// The qualifying is over.
+    Over,
+}
+
+/// What happened to a pass reported during qualifying.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingPass {
+    /// The first pass: timing starts, no lap is completed yet.
+    Started,
+    /// A lap was completed in the given time.
+    Lap(Duration),
+    /// The last lap was completed in the given time; this participant's
+    /// run is over.
+    Finished(Duration),
+    /// The pass was not counted.
+    Rejected(QualifyingRejection),
+}
+
+/// Why a pass was not counted during qualifying.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingRejection {
+    /// Rejected by the lane's timer.
+    Lane(Rejection),
+    /// The participant on this lane has already finished their run.
+    AlreadyFinished,
+    /// The run is paused.
+    Paused,
+    /// No run is under way.
+    NoRun,
+    /// Nobody qualifies on this lane in the current run, or there is no
+    /// such lane.
+    LaneNotInRun,
+    /// The qualifying is over.
+    Over,
+}
+
+/// One row of the qualifying result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QualifyingStanding {
+    pub participant: ParticipantId,
+    /// The lane the participant drives on, counting from 0.
+    pub lane: usize,
+    pub laps: usize,
+    pub last_lap: Option<Duration>,
+    pub best_lap: Option<Duration>,
+    /// When the best lap was first set (controller time).
+    pub best_lap_at: Option<Timestamp>,
+}
+
+/// One participant and what they have driven so far.
+#[derive(Debug, Clone)]
+struct Entry {
+    participant: ParticipantId,
+    lane: usize,
+    laps: usize,
+    last_lap: Option<Duration>,
+    /// The best lap so far and when it was first set.
+    best: Option<(Duration, Timestamp)>,
+}
+
+/// The run under way.
+#[derive(Debug, Clone)]
+struct Run {
+    /// Indices into the entries, one per lane of `race`.
+    entries: Vec<usize>,
+    /// Times the run on only the lanes of its participants, as a race in
+    /// which each driver finishes on their own.
+    race: Race,
+}
+
+/// A qualifying session: each participant's best lap decides the grid.
+///
+/// Participants drive in runs that race control starts one by one; between
+/// runs nothing is timed. A simultaneous qualifying has a single run with
+/// everyone; one at a time has one run per participant. Within a run, laps
+/// are timed with the track's minimum lap time and first-pass rule, and
+/// pauses and the time limit behave as in a race in which every driver
+/// finishes on their own. A run ends when all its participants have
+/// finished, or early when race control ends it.
+#[derive(Debug, Clone)]
+pub struct Qualifying {
+    track: TrackSettings,
+    rules: QualifyingRules,
+    /// In the given order: lane order or driving order.
+    entries: Vec<Entry>,
+    /// Indices into `entries` for each run, in driving order.
+    runs: Vec<Vec<usize>>,
+    /// The run under way, or the next to start.
+    next_run: usize,
+    current: Option<Run>,
+    /// Race control ended the whole qualifying.
+    ended: bool,
+}
+
+impl Qualifying {
+    /// A qualifying on `track` that has not started its first run yet.
+    pub fn new(
+        track: TrackSettings,
+        rules: QualifyingRules,
+        format: QualifyingFormat,
+    ) -> Result<Self, QualifyingSetupError> {
+        let check_lane = |lane: usize| {
+            if lane < track.lanes.len() {
+                Ok(lane)
+            } else {
+                Err(QualifyingSetupError::UnknownLane(lane))
+            }
+        };
+        let seats: Vec<(ParticipantId, usize)> = match &format {
+            QualifyingFormat::Simultaneous { lanes } => lanes
+                .iter()
+                .enumerate()
+                .filter_map(|(lane, p)| p.map(|p| check_lane(lane).map(|lane| (p, lane))))
+                .collect::<Result<_, _>>()?,
+            QualifyingFormat::OneAtATime { lane, order } => {
+                let lane = check_lane(*lane)?;
+                order.iter().map(|&p| (p, lane)).collect()
+            }
+        };
+        for (i, &(participant, _)) in seats.iter().enumerate() {
+            if seats[..i].iter().any(|&(p, _)| p == participant) {
+                return Err(QualifyingSetupError::DuplicateParticipant(participant));
+            }
+        }
+        let entries: Vec<Entry> = seats
+            .into_iter()
+            .map(|(participant, lane)| Entry {
+                participant,
+                lane,
+                laps: 0,
+                last_lap: None,
+                best: None,
+            })
+            .collect();
+        let runs = match format {
+            _ if entries.is_empty() => Vec::new(),
+            QualifyingFormat::Simultaneous { .. } => vec![(0..entries.len()).collect()],
+            QualifyingFormat::OneAtATime { .. } => (0..entries.len()).map(|i| vec![i]).collect(),
+        };
+        Ok(Self {
+            track,
+            rules,
+            entries,
+            runs,
+            next_run: 0,
+            current: None,
+            ended: false,
+        })
+    }
+
+    pub fn state(&self) -> QualifyingState {
+        if self.is_over() {
+            return QualifyingState::Over;
+        }
+        match self.current.as_ref().map(|run| run.race.state()) {
+            None => QualifyingState::BetweenRuns,
+            Some(RaceState::Paused) => QualifyingState::Paused,
+            Some(_) => QualifyingState::Running,
+        }
+    }
+
+    /// Whether every run has been driven or race control ended the
+    /// qualifying.
+    pub fn is_over(&self) -> bool {
+        self.ended || self.next_run >= self.runs.len()
+    }
+
+    /// Who drives in the run under way, or in the next run between runs.
+    /// Empty once the qualifying is over.
+    pub fn run_participants(&self) -> Vec<ParticipantId> {
+        if self.is_over() {
+            return Vec::new();
+        }
+        self.runs[self.next_run]
+            .iter()
+            .map(|&i| self.entries[i].participant)
+            .collect()
+    }
+
+    /// Starts the next run with the start signal at `at` (controller time).
+    pub fn start_run(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
+        match self.state() {
+            QualifyingState::Over => return Err(QualifyingControlError::Over),
+            QualifyingState::Running | QualifyingState::Paused => {
+                return Err(QualifyingControlError::RunInProgress);
+            }
+            QualifyingState::BetweenRuns => {}
+        }
+        let entries = self.runs[self.next_run].clone();
+        let track = TrackSettings {
+            first_pass: self.track.first_pass,
+            lanes: entries
+                .iter()
+                .map(|&i| self.track.lanes[self.entries[i].lane])
+                .collect(),
+        };
+        let mode = match self.rules.length {
+            QualifyingLength::Time(limit) => RaceMode::Time(limit),
+            QualifyingLength::Laps(laps) => RaceMode::Laps(laps),
+        };
+        let rules = RaceRules {
+            mode,
+            finish_rule: FinishRule::EachDriver,
+            pause: self.rules.pause,
+        };
+        self.current = Some(Run {
+            entries,
+            race: Race::start(track, rules, at),
+        });
+        Ok(())
+    }
+
+    /// Pauses the run under way at `at`, e.g. for chaos. Passes are
+    /// rejected until it is resumed.
+    pub fn pause(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
+        // Between runs, nothing is running.
+        let run = self.run_mut(QualifyingControlError::NotRunning)?;
+        run.race.pause(at).map_err(map_control_error)
+    }
+
+    pub fn resume(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
+        // Between runs, nothing is paused.
+        let run = self.run_mut(QualifyingControlError::NotPaused)?;
+        run.race.resume(at).map_err(map_control_error)
+    }
+
+    /// Ends the run under way at `at`; its participants keep the laps they
+    /// have. Ending the last run ends the qualifying.
+    pub fn end_run(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
+        let run = self.run_mut(QualifyingControlError::NoRun)?;
+        run.race.end(at).map_err(map_control_error)?;
+        self.finish_run();
+        Ok(())
+    }
+
+    /// The run under way, or `between_runs` as the error if there is none.
+    fn run_mut(
+        &mut self,
+        between_runs: QualifyingControlError,
+    ) -> Result<&mut Run, QualifyingControlError> {
+        if self.is_over() {
+            return Err(QualifyingControlError::Over);
+        }
+        self.current.as_mut().ok_or(between_runs)
+    }
+
+    /// Ends the whole qualifying at `at`, including the run under way.
+    /// Participants who have not driven yet have no lap and come last.
+    pub fn end(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
+        if self.is_over() {
+            return Err(QualifyingControlError::Over);
+        }
+        if let Some(run) = &mut self.current {
+            run.race.end(at).map_err(map_control_error)?;
+        }
+        self.current = None;
+        self.ended = true;
+        Ok(())
+    }
+
+    /// Time of the run under way at `now`, as a race clock would show it;
+    /// zero between runs.
+    pub fn run_elapsed(&self, now: Timestamp) -> Duration {
+        self.current
+            .as_ref()
+            .map_or(Duration::ZERO, |run| run.race.elapsed(now))
+    }
+
+    /// Records a pass at start/finish on `lane` (counting from 0).
+    pub fn record(&mut self, lane: usize, at: Timestamp) -> QualifyingPass {
+        if self.is_over() {
+            return QualifyingPass::Rejected(QualifyingRejection::Over);
+        }
+        let Some(run) = &mut self.current else {
+            return QualifyingPass::Rejected(QualifyingRejection::NoRun);
+        };
+        let Some(seat) = run
+            .entries
+            .iter()
+            .position(|&i| self.entries[i].lane == lane)
+        else {
+            return QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun);
+        };
+        let (lap, pass) = match run.race.record(seat, at) {
+            RacePass::Started => return QualifyingPass::Started,
+            RacePass::Rejected(why) => return QualifyingPass::Rejected(map_rejection(why)),
+            RacePass::Lap(lap) => (lap, QualifyingPass::Lap(lap)),
+            RacePass::Finished(lap) => (lap, QualifyingPass::Finished(lap)),
+        };
+        let entry = &mut self.entries[run.entries[seat]];
+        entry.laps += 1;
+        entry.last_lap = Some(lap);
+        if entry.best.is_none_or(|(best, _)| lap < best) {
+            entry.best = Some((lap, at));
+        }
+        if run.race.is_over() {
+            self.finish_run();
+        }
+        pass
+    }
+
+    fn finish_run(&mut self) {
+        self.current = None;
+        self.next_run += 1;
+    }
+
+    /// The result so far, best first: by best lap, then by who set that
+    /// time first (controller time). Participants without a lap come last
+    /// in their given order, which also breaks any remaining tie.
+    pub fn standings(&self) -> Vec<QualifyingStanding> {
+        let mut order: Vec<usize> = (0..self.entries.len()).collect();
+        order.sort_by_key(|&i| {
+            let best = self.entries[i].best;
+            (best.is_none(), best, i)
+        });
+        order
+            .into_iter()
+            .map(|i| {
+                let entry = &self.entries[i];
+                QualifyingStanding {
+                    participant: entry.participant,
+                    lane: entry.lane,
+                    laps: entry.laps,
+                    last_lap: entry.last_lap,
+                    best_lap: entry.best.map(|(lap, _)| lap),
+                    best_lap_at: entry.best.map(|(_, at)| at),
+                }
+            })
+            .collect()
+    }
+
+    /// The grid for the following race, pole position first.
+    pub fn grid(&self) -> Vec<ParticipantId> {
+        self.standings().iter().map(|s| s.participant).collect()
+    }
+}
+
+fn map_control_error(error: ControlError) -> QualifyingControlError {
+    match error {
+        ControlError::NotRunning => QualifyingControlError::NotRunning,
+        ControlError::NotPaused => QualifyingControlError::NotPaused,
+        ControlError::Over => QualifyingControlError::Over,
+    }
+}
+
+fn map_rejection(rejection: RaceRejection) -> QualifyingRejection {
+    match rejection {
+        RaceRejection::Lane(why) => QualifyingRejection::Lane(why),
+        RaceRejection::AlreadyFinished => QualifyingRejection::AlreadyFinished,
+        RaceRejection::Paused => QualifyingRejection::Paused,
+        RaceRejection::Over => QualifyingRejection::Over,
+        RaceRejection::UnknownLane => QualifyingRejection::LaneNotInRun,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lap::FirstPass;
+    use crate::race::{LaneSettings, RaceClockOnPause, RunningLapOnPause};
+
+    const MIN_LAP: Duration = Duration::from_millis(1_500);
+    const START: Timestamp = Timestamp::from_millis(10_000);
+
+    const A: ParticipantId = ParticipantId(10);
+    const B: ParticipantId = ParticipantId(20);
+    const C: ParticipantId = ParticipantId(30);
+
+    fn ms(millis: u64) -> Duration {
+        Duration::from_millis(millis)
+    }
+
+    /// `millis` after `START`.
+    fn t(millis: u64) -> Timestamp {
+        START + ms(millis)
+    }
+
+    const CONTINUE: PauseRules = PauseRules {
+        running_lap: RunningLapOnPause::Continue,
+        race_clock: RaceClockOnPause::Runs,
+    };
+
+    fn track(lanes: usize) -> TrackSettings {
+        TrackSettings {
+            first_pass: FirstPass::CompletesLap,
+            lanes: vec![LaneSettings { min_lap: MIN_LAP }; lanes],
+        }
+    }
+
+    fn rules(length: QualifyingLength) -> QualifyingRules {
+        QualifyingRules {
+            length,
+            pause: CONTINUE,
+        }
+    }
+
+    fn simultaneous(length: QualifyingLength, lanes: &[Option<ParticipantId>]) -> Qualifying {
+        let format = QualifyingFormat::Simultaneous {
+            lanes: lanes.to_vec(),
+        };
+        let mut q = Qualifying::new(track(4), rules(length), format).unwrap();
+        q.start_run(START).unwrap();
+        q
+    }
+
+    /// One at a time on lane 1 of a 2-lane track; no run started yet.
+    fn one_at_a_time(length: QualifyingLength, order: &[ParticipantId]) -> Qualifying {
+        let format = QualifyingFormat::OneAtATime {
+            lane: 1,
+            order: order.to_vec(),
+        };
+        Qualifying::new(track(2), rules(length), format).unwrap()
+    }
+
+    fn best_laps(q: &Qualifying) -> Vec<(ParticipantId, Option<Duration>)> {
+        q.standings()
+            .iter()
+            .map(|s| (s.participant, s.best_lap))
+            .collect()
+    }
+
+    #[test]
+    fn nothing_is_timed_before_the_first_run_starts() {
+        let format = QualifyingFormat::Simultaneous {
+            lanes: vec![Some(A), Some(B)],
+        };
+        let mut q = Qualifying::new(track(2), rules(QualifyingLength::Laps(3)), format).unwrap();
+        assert_eq!(q.state(), QualifyingState::BetweenRuns);
+        assert_eq!(q.run_participants(), [A, B]);
+        assert_eq!(
+            q.record(0, t(4_000)),
+            QualifyingPass::Rejected(QualifyingRejection::NoRun)
+        );
+        assert_eq!(q.start_run(t(5_000)), Ok(()));
+        assert_eq!(q.state(), QualifyingState::Running);
+        assert_eq!(q.record(0, t(9_000)), QualifyingPass::Lap(ms(4_000)));
+    }
+
+    #[test]
+    fn simultaneous_everyone_drives_on_their_own_lane() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A), Some(B)]);
+        assert_eq!(q.record(0, t(4_000)), QualifyingPass::Lap(ms(4_000)));
+        assert_eq!(q.record(1, t(3_800)), QualifyingPass::Lap(ms(3_800)));
+        let lanes: Vec<_> = q
+            .standings()
+            .iter()
+            .map(|s| (s.participant, s.lane))
+            .collect();
+        assert_eq!(lanes, [(B, 1), (A, 0)]);
+    }
+
+    #[test]
+    fn simultaneous_empty_lanes_are_not_timed() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[None, Some(A)]);
+        assert_eq!(
+            q.record(0, t(4_000)),
+            QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun)
+        );
+        // Lanes 2 and 3 of the track are left out entirely.
+        assert_eq!(
+            q.record(3, t(4_000)),
+            QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun)
+        );
+        assert_eq!(
+            q.record(4, t(4_000)),
+            QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun)
+        );
+        assert_eq!(q.grid(), [A]);
+    }
+
+    #[test]
+    fn lap_limit_the_best_lap_within_it_counts() {
+        let mut q = simultaneous(QualifyingLength::Laps(3), &[Some(A)]);
+        assert_eq!(q.record(0, t(4_200)), QualifyingPass::Lap(ms(4_200)));
+        assert_eq!(q.record(0, t(8_100)), QualifyingPass::Lap(ms(3_900)));
+        assert_eq!(q.record(0, t(12_100)), QualifyingPass::Finished(ms(4_000)));
+        assert_eq!(best_laps(&q), [(A, Some(ms(3_900)))]);
+        assert!(q.is_over());
+        assert_eq!(
+            q.record(0, t(15_000)),
+            QualifyingPass::Rejected(QualifyingRejection::Over)
+        );
+    }
+
+    #[test]
+    fn simultaneous_the_run_lasts_until_everyone_has_finished() {
+        let mut q = simultaneous(QualifyingLength::Laps(2), &[Some(A), Some(B)]);
+        q.record(0, t(4_000));
+        assert_eq!(q.record(0, t(8_000)), QualifyingPass::Finished(ms(4_000)));
+        assert_eq!(q.state(), QualifyingState::Running);
+        assert_eq!(
+            q.record(0, t(12_000)),
+            QualifyingPass::Rejected(QualifyingRejection::AlreadyFinished)
+        );
+        q.record(1, t(5_000));
+        assert_eq!(q.record(1, t(8_500)), QualifyingPass::Finished(ms(3_500)));
+        assert_eq!(q.state(), QualifyingState::Over);
+        assert_eq!(q.grid(), [B, A]);
+    }
+
+    #[test]
+    fn time_limit_laps_before_the_limit_count_as_usual() {
+        let mut q = simultaneous(QualifyingLength::Time(ms(30_000)), &[Some(A)]);
+        assert_eq!(q.record(0, t(29_999)), QualifyingPass::Lap(ms(29_999)));
+        assert_eq!(q.state(), QualifyingState::Running);
+    }
+
+    #[test]
+    fn time_limit_the_lap_running_when_time_is_up_still_counts() {
+        let mut q = simultaneous(QualifyingLength::Time(ms(30_000)), &[Some(A)]);
+        q.record(0, t(26_000));
+        assert_eq!(q.record(0, t(29_500)), QualifyingPass::Lap(ms(3_500)));
+        assert_eq!(q.record(0, t(32_800)), QualifyingPass::Finished(ms(3_300)));
+        assert_eq!(best_laps(&q), [(A, Some(ms(3_300)))]);
+        assert!(q.is_over());
+    }
+
+    #[test]
+    fn time_limit_a_pass_exactly_when_time_is_up_finishes() {
+        let mut q = simultaneous(QualifyingLength::Time(ms(30_000)), &[Some(A)]);
+        assert_eq!(q.record(0, t(30_000)), QualifyingPass::Finished(ms(30_000)));
+    }
+
+    #[test]
+    fn passes_sooner_than_min_lap_are_rejected() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A)]);
+        q.record(0, t(4_000));
+        assert_eq!(
+            q.record(0, t(4_002)),
+            QualifyingPass::Rejected(QualifyingRejection::Lane(Rejection::TooSoon))
+        );
+        assert_eq!(q.record(0, t(8_000)), QualifyingPass::Lap(ms(4_000)));
+        assert_eq!(q.standings()[0].laps, 2);
+    }
+
+    #[test]
+    fn min_lap_and_first_pass_come_from_the_track() {
+        let mut track = track(2);
+        track.first_pass = FirstPass::StartsTiming;
+        track.lanes[1].min_lap = ms(5_000);
+        let format = QualifyingFormat::OneAtATime {
+            lane: 1,
+            order: vec![A],
+        };
+        let mut q = Qualifying::new(track, rules(QualifyingLength::Laps(2)), format).unwrap();
+        q.start_run(START).unwrap();
+        assert_eq!(q.record(1, t(500)), QualifyingPass::Started);
+        assert_eq!(
+            q.record(1, t(4_500)),
+            QualifyingPass::Rejected(QualifyingRejection::Lane(Rejection::TooSoon))
+        );
+        assert_eq!(q.record(1, t(5_500)), QualifyingPass::Lap(ms(5_000)));
+    }
+
+    #[test]
+    fn equal_best_laps_go_to_whoever_set_the_time_first() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A), Some(B), Some(C)]);
+        q.record(1, t(4_000)); // B: 4.0 s at 4.0 s
+        q.record(0, t(4_100));
+        q.record(0, t(8_100)); // A: 4.0 s at 8.1 s
+        q.record(2, t(4_000)); // C: 4.0 s at 4.0 s, same moment as B
+        assert_eq!(q.grid(), [B, C, A]);
+    }
+
+    #[test]
+    fn a_repeated_best_lap_keeps_the_time_it_was_first_set() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A), Some(B)]);
+        q.record(0, t(4_000)); // A: 4.0 s at 4.0 s
+        q.record(1, t(4_500));
+        q.record(1, t(8_500)); // B: 4.0 s at 8.5 s
+        q.record(0, t(8_000)); // A: 4.0 s again
+        let standing = &q.standings()[0];
+        assert_eq!(standing.participant, A);
+        assert_eq!(standing.best_lap_at, Some(t(4_000)));
+    }
+
+    #[test]
+    fn participants_without_a_lap_come_last_in_their_given_order() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(C), Some(A), Some(B)]);
+        q.record(2, t(4_000));
+        assert_eq!(q.grid(), [B, C, A]);
+        let none = &q.standings()[1];
+        assert_eq!(
+            (none.laps, none.best_lap, none.best_lap_at),
+            (0, None, None)
+        );
+    }
+
+    #[test]
+    fn one_at_a_time_participants_drive_one_run_each_in_order() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(2), &[A, B]);
+        assert_eq!(q.run_participants(), [A]);
+        q.start_run(t(0)).unwrap();
+        q.record(1, t(4_000));
+        assert_eq!(q.record(1, t(8_000)), QualifyingPass::Finished(ms(4_000)));
+        assert_eq!(q.state(), QualifyingState::BetweenRuns);
+        assert_eq!(q.run_participants(), [B]);
+        // Between runs nothing is timed.
+        assert_eq!(
+            q.record(1, t(12_000)),
+            QualifyingPass::Rejected(QualifyingRejection::NoRun)
+        );
+        q.start_run(t(20_000)).unwrap();
+        assert_eq!(q.record(1, t(23_800)), QualifyingPass::Lap(ms(3_800)));
+        assert_eq!(q.record(1, t(27_700)), QualifyingPass::Finished(ms(3_900)));
+        assert!(q.is_over());
+        assert!(q.run_participants().is_empty());
+        assert_eq!(q.grid(), [B, A]);
+        assert!(q.standings().iter().all(|s| s.lane == 1));
+    }
+
+    #[test]
+    fn one_at_a_time_passes_on_other_lanes_are_rejected() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(2), &[A]);
+        q.start_run(t(0)).unwrap();
+        assert_eq!(
+            q.record(0, t(4_000)),
+            QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun)
+        );
+        assert_eq!(q.record(1, t(4_100)), QualifyingPass::Lap(ms(4_100)));
+        assert_eq!(q.standings()[0].laps, 1);
+    }
+
+    #[test]
+    fn one_at_a_time_a_tie_goes_to_the_earlier_run() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(1), &[A, B]);
+        q.start_run(t(0)).unwrap();
+        q.record(1, t(4_000));
+        q.start_run(t(10_000)).unwrap();
+        q.record(1, t(14_000));
+        assert_eq!(q.grid(), [A, B]);
+    }
+
+    #[test]
+    fn one_at_a_time_each_run_has_the_same_time_limit() {
+        let mut q = one_at_a_time(QualifyingLength::Time(ms(10_000)), &[A, B]);
+        q.start_run(t(0)).unwrap();
+        q.record(1, t(4_000));
+        assert_eq!(q.record(1, t(10_500)), QualifyingPass::Finished(ms(6_500)));
+        q.start_run(t(100_000)).unwrap();
+        // The second run's time is counted from its own start.
+        assert_eq!(q.record(1, t(109_000)), QualifyingPass::Lap(ms(9_000)));
+        assert_eq!(q.run_elapsed(t(109_500)), ms(9_500));
+        assert_eq!(q.record(1, t(112_000)), QualifyingPass::Finished(ms(3_000)));
+        assert!(q.is_over());
+    }
+
+    #[test]
+    fn race_control_can_end_a_run_early() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(10), &[A, B]);
+        q.start_run(t(0)).unwrap();
+        q.record(1, t(4_000));
+        assert_eq!(q.end_run(t(6_000)), Ok(()));
+        assert_eq!(q.state(), QualifyingState::BetweenRuns);
+        assert_eq!(q.run_participants(), [B]);
+        assert_eq!(best_laps(&q), [(A, Some(ms(4_000))), (B, None)]);
+        // Ending the last run ends the qualifying.
+        q.start_run(t(10_000)).unwrap();
+        assert_eq!(q.end_run(t(11_000)), Ok(()));
+        assert!(q.is_over());
+        assert_eq!(q.grid(), [A, B]);
+    }
+
+    #[test]
+    fn race_control_can_end_the_whole_qualifying() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(10), &[A, B, C]);
+        q.start_run(t(0)).unwrap();
+        q.record(1, t(4_000));
+        assert_eq!(q.end(t(5_000)), Ok(()));
+        assert_eq!(q.state(), QualifyingState::Over);
+        assert_eq!(q.grid(), [A, B, C]);
+        assert_eq!(q.end(t(6_000)), Err(QualifyingControlError::Over));
+    }
+
+    #[test]
+    fn passes_during_a_pause_are_rejected() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A)]);
+        assert_eq!(q.pause(t(2_000)), Ok(()));
+        assert_eq!(q.state(), QualifyingState::Paused);
+        assert_eq!(
+            q.record(0, t(4_000)),
+            QualifyingPass::Rejected(QualifyingRejection::Paused)
+        );
+        assert_eq!(q.resume(t(10_000)), Ok(()));
+        assert_eq!(q.state(), QualifyingState::Running);
+        // The running lap continued through the pause.
+        assert_eq!(q.record(0, t(12_000)), QualifyingPass::Lap(ms(12_000)));
+    }
+
+    #[test]
+    fn running_lap_can_restart_after_a_pause() {
+        let rules = QualifyingRules {
+            length: QualifyingLength::Laps(5),
+            pause: PauseRules {
+                running_lap: RunningLapOnPause::Restart,
+                ..CONTINUE
+            },
+        };
+        let format = QualifyingFormat::OneAtATime {
+            lane: 0,
+            order: vec![A],
+        };
+        let mut q = Qualifying::new(track(1), rules, format).unwrap();
+        q.start_run(t(0)).unwrap();
+        q.record(0, t(4_000));
+        q.pause(t(5_000)).unwrap();
+        q.resume(t(20_000)).unwrap();
+        // The lap through the pause is dropped; timing starts again.
+        assert_eq!(q.record(0, t(20_500)), QualifyingPass::Started);
+        assert_eq!(q.record(0, t(24_000)), QualifyingPass::Lap(ms(3_500)));
+        assert_eq!(best_laps(&q), [(A, Some(ms(3_500)))]);
+    }
+
+    #[test]
+    fn run_clock_can_stop_during_a_pause() {
+        let rules = QualifyingRules {
+            length: QualifyingLength::Time(ms(30_000)),
+            pause: PauseRules {
+                race_clock: RaceClockOnPause::Stops,
+                ..CONTINUE
+            },
+        };
+        let format = QualifyingFormat::Simultaneous {
+            lanes: vec![Some(A)],
+        };
+        let mut q = Qualifying::new(track(1), rules, format).unwrap();
+        q.start_run(t(0)).unwrap();
+        q.pause(t(10_000)).unwrap();
+        assert_eq!(q.run_elapsed(t(15_000)), ms(10_000));
+        q.resume(t(20_000)).unwrap();
+        // 10 s of pause: the time is up at 40 s instead of 30 s.
+        assert_eq!(q.record(0, t(39_000)), QualifyingPass::Lap(ms(39_000)));
+        assert_eq!(q.record(0, t(41_000)), QualifyingPass::Finished(ms(2_000)));
+    }
+
+    #[test]
+    fn race_control_commands_follow_the_state() {
+        use QualifyingControlError::*;
+        let mut q = one_at_a_time(QualifyingLength::Laps(1), &[A]);
+        assert_eq!(q.pause(t(0)), Err(NotRunning));
+        assert_eq!(q.resume(t(0)), Err(NotPaused));
+        assert_eq!(q.end_run(t(0)), Err(NoRun));
+        assert_eq!(q.run_elapsed(t(0)), Duration::ZERO);
+        q.start_run(t(0)).unwrap();
+        assert_eq!(q.start_run(t(1_000)), Err(RunInProgress));
+        assert_eq!(q.resume(t(1_000)), Err(NotPaused));
+        q.pause(t(2_000)).unwrap();
+        assert_eq!(q.pause(t(3_000)), Err(NotRunning));
+        assert_eq!(q.start_run(t(3_000)), Err(RunInProgress));
+        // A paused run can be ended.
+        assert_eq!(q.end_run(t(4_000)), Ok(()));
+        assert!(q.is_over());
+        for result in [
+            q.start_run(t(5_000)),
+            q.pause(t(5_000)),
+            q.resume(t(5_000)),
+            q.end_run(t(5_000)),
+            q.end(t(5_000)),
+        ] {
+            assert_eq!(result, Err(Over));
+        }
+    }
+
+    #[test]
+    fn without_participants_the_qualifying_is_over_at_once() {
+        let format = QualifyingFormat::Simultaneous {
+            lanes: vec![None, None],
+        };
+        let q = Qualifying::new(track(2), rules(QualifyingLength::Laps(3)), format).unwrap();
+        assert!(q.is_over());
+        assert!(q.grid().is_empty());
+    }
+
+    #[test]
+    fn setup_rejects_lanes_the_track_does_not_have() {
+        let format = QualifyingFormat::OneAtATime {
+            lane: 2,
+            order: vec![A],
+        };
+        assert_eq!(
+            Qualifying::new(track(2), rules(QualifyingLength::Laps(3)), format).unwrap_err(),
+            QualifyingSetupError::UnknownLane(2)
+        );
+        let format = QualifyingFormat::Simultaneous {
+            lanes: vec![Some(A), None, Some(B)],
+        };
+        assert_eq!(
+            Qualifying::new(track(2), rules(QualifyingLength::Laps(3)), format).unwrap_err(),
+            QualifyingSetupError::UnknownLane(2)
+        );
+    }
+
+    #[test]
+    fn setup_rejects_duplicate_participants() {
+        for format in [
+            QualifyingFormat::OneAtATime {
+                lane: 0,
+                order: vec![A, B, A],
+            },
+            QualifyingFormat::Simultaneous {
+                lanes: vec![Some(A), Some(A)],
+            },
+        ] {
+            assert_eq!(
+                Qualifying::new(track(2), rules(QualifyingLength::Laps(3)), format).unwrap_err(),
+                QualifyingSetupError::DuplicateParticipant(A)
+            );
+        }
+    }
+}
