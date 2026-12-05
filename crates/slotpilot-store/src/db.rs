@@ -17,7 +17,7 @@ pub const FILE_NAME: &str = "slotpilot.db";
 
 /// Schema changes in order, one SQL batch each. Each is applied once and
 /// counted in `PRAGMA user_version`. Only ever append to this list.
-const MIGRATIONS: &[&str] = &[crate::users::MIGRATION];
+const MIGRATIONS: &[&str] = &[crate::users::MIGRATION, crate::drivers::MIGRATION];
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.
@@ -144,6 +144,24 @@ mod tests {
             })
             .unwrap();
         assert_eq!(value, "1");
+    }
+
+    #[test]
+    fn only_missing_migrations_are_applied() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(MIGRATIONS[0]).unwrap();
+            conn.pragma_update(None, "user_version", 1).unwrap();
+            conn.execute("INSERT INTO settings (key, value) VALUES ('x', '1')", [])
+                .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        db.conn()
+            .execute("INSERT INTO cars (name) VALUES ('New')", [])
+            .unwrap();
     }
 
     #[test]
