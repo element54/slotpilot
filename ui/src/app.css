@@ -1,8 +1,62 @@
+/* Theme colours. Components use only these variables, never fixed colours,
+   so every view works in light and dark mode. */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f1f5f9;
+  --fg: #0f172a;
+  --muted: #475569;
+  --surface: #ffffff;
+  --border: #cbd5e1;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  --running-bg: #dcfce7;
+  --running-fg: #166534;
+  --paused-bg: #fef3c7;
+  --paused-fg: #92400e;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b0f14;
+  --fg: #f1f5f9;
+  --muted: #94a3b8;
+  --surface: #121821;
+  --border: #334155;
+  --accent: #60a5fa;
+  --accent-fg: #0b0f14;
+  --running-bg: #14532d;
+  --running-fg: #bbf7d0;
+  --paused-bg: #78350f;
+  --paused-fg: #fde68a;
+}
+
+/* Lane colours, until they come from the track profile. */
 :root {
-  color-scheme: light dark;
+  --lane-0: #3b82f6;
+  --lane-1: #ef4444;
+  --lane-2: #22c55e;
+  --lane-3: #eab308;
+  --lane-4: #a855f7;
+  --lane-5: #f97316;
+  --lane-6: #06b6d4;
+  --lane-7: #ec4899;
   font-family: system-ui, sans-serif;
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+button,
+select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
 }

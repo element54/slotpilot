@@ -1,0 +1,38 @@
+import type { Message } from './message'
+
+const de = {
+  'status.setup': 'Bereit zum Start',
+  'status.running': 'Rennen läuft',
+  'status.paused': 'Pause',
+  'status.over': 'Rennen beendet',
+  'mode.laps': { one: 'Rundenrennen · {count} Runde', other: 'Rundenrennen · {count} Runden' },
+  'mode.time': 'Zeitrennen · {minutes} min',
+  'column.position': 'Pos.',
+  'column.lane': 'Spur',
+  'column.laps': 'Runden',
+  'column.last': 'Letzte',
+  'column.best': 'Beste',
+  'column.gap': 'Abstand',
+  'lane.name': 'Spur {number}',
+  'gap.laps': { one: '+{count} Runde', other: '+{count} Runden' },
+  'standing.finished': 'Im Ziel',
+  'action.start': 'Start',
+  'action.pause': 'Pause',
+  'action.resume': 'Fortsetzen',
+  'action.end': 'Beenden mit Wertung',
+  'action.discard': 'Verwerfen',
+  'action.restart': 'Neustart',
+  'confirm.end': 'Rennen jetzt beenden und werten?',
+  'confirm.discard': 'Rennen verwerfen? Es gibt kein Ergebnis.',
+  'confirm.restart': 'Rennen von vorn beginnen? Der bisherige Stand geht verloren.',
+  'error.bad_message': 'Die Nachricht wurde nicht verstanden.',
+  'error.not_allowed': 'Das geht im Moment nicht.',
+  'error.unknown_lane': 'Diese Spur gibt es nicht.',
+  'connection.lost': 'Keine Verbindung zum Dienst – verbinde neu …',
+  'hint.simulator': 'Simulator: Tasten 1–{lanes} für Durchfahrten, Leertaste für Pause',
+  'settings.language': 'Sprache',
+  'settings.theme.light': 'Hell',
+  'settings.theme.dark': 'Dunkel',
+} as const satisfies Record<string, Message>
+
+export default de
