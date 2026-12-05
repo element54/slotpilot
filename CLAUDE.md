@@ -4,13 +4,42 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-SlotPilot is an open-source race management system for slot-car tracks. It aims to cover the analog feature set of an existing commercial race software and to run on Windows, macOS, Linux and Raspberry Pi. **No code exists yet.** The repo holds only the requirements and UI drafts. There are no build, lint or test commands until the Rust workspace and UI are created. When they are, add the commands here.
+SlotPilot is an open-source race management system for slot-car tracks. It aims to cover the analog feature set of an existing commercial race software and to run on Windows, macOS, Linux and Raspberry Pi. The Rust workspace and the UI are scaffolded, but contain no functionality yet.
 
 **Languages:** the local `docs/` (requirements and drafts) are German. Everything checked in is in **English**: commit messages, README and other docs, and code comments. The UI is multilingual (see constraints below).
 
 - `docs/anforderungen.md` is the current requirements document and its only copy; record new or changed requirements there. Priority "hoch" means first version. It is internal and will eventually be dropped, so this file states the decisions that matter on its own. `docs/` and `private/` are git-ignored on purpose; they stay local.
 - Never put requirement IDs in anything checked in (code, comments, docs, this file, commit messages, PRs). Describe the behaviour instead.
 - `docs/entwuerfe/` holds the visual drafts for the 8 race views (TV big screen, timing tower, driver cockpit, analysis, phone, three analog-gauge styles). The top-level `*.html` files are rendered, static and offline, with fonts embedded. `quelle/*.dc.html` are the original templates with `{{…}}` placeholders and `<sc-for>` loops; they show which data each view binds. `screenshots/` has a PNG of each view at its native size.
+
+## Layout and commands
+
+- `Cargo.toml` is the workspace root; the crates are in `crates/<crate-name>/`. Shared settings (version, edition 2024, license, minimum Rust 1.100, lints) live in the root `[workspace.package]` and `[workspace.lints]`, and every internal crate is listed in `[workspace.dependencies]`. A crate's manifest adds a dependency (`slotpilot-core.workspace = true`) only once its code uses it, so that Cargo raises no unused-dependency warnings.
+- `ui/` is the Svelte + Vite + TypeScript app, managed with pnpm and tested with Vitest. `pnpm build` writes static files to `ui/dist/`, which the service will serve.
+
+Rust, from the repo root:
+
+```sh
+cargo build
+cargo test                                  # all crates
+cargo test -p slotpilot-core                # one crate
+cargo test -p slotpilot-core <test_name>    # tests whose name contains <test_name>
+cargo clippy --all-targets                  # must stay free of warnings
+cargo fmt                                   # format; `cargo fmt --check` to verify
+cargo run -p slotpilot-server
+```
+
+UI, from `ui/`:
+
+```sh
+pnpm install
+pnpm dev                     # dev server with hot reload
+pnpm test                    # Vitest, single run
+pnpm test <file-filter>      # only test files whose path matches
+pnpm vitest run -t "<name>"  # only tests whose name matches
+pnpm check                   # svelte-check and tsc
+pnpm build                   # static build to ui/dist/
+```
 
 ## Naming rule and confidential material
 

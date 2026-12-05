@@ -1,0 +1,12 @@
+[package]
+name = "slotpilot-cc-sim"
+description = "Circuit Connector that simulates a track without hardware."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

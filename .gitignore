@@ -1,2 +1,9 @@
 private/
 docs/
+
+# Rust
+/target/
+
+# UI
+node_modules/
+/ui/dist/
