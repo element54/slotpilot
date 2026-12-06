@@ -1,29 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { initialMenuOpen, menuFor, pageAllowed } from './menu'
+import { initialMenuOpen, menuFor, pageAllowed, pageFromSearch, pageUrl } from './menu'
 
 /** The sections and their pages, as plain names. */
 function outline(role: Parameters<typeof menuFor>[0]) {
   return menuFor(role).map((section) => [
     section.section,
-    section.entries.map((entry) => ('page' in entry ? entry.page : entry.href)),
+    section.entries.map((entry) =>
+      'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href,
+    ),
   ])
 }
 
 describe('menuFor', () => {
-  it('shows spectators only the public section', () => {
-    expect(outline(null)).toEqual([['public', ['race', 'results', '?view']]])
+  it('shows spectators only the public pages and the views', () => {
+    expect(outline(null)).toEqual([
+      ['public', ['race', 'results']],
+      ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone']],
+    ])
   })
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
-      ['public', ['race', 'results', '?view']],
+      ['public', ['race', 'results']],
+      ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone']],
       ['race_control', ['roster', 'race_profiles']],
     ])
   })
 
   it('shows administrators all three sections, in order', () => {
     expect(outline('admin')).toEqual([
-      ['public', ['race', 'results', '?view']],
+      ['public', ['race', 'results']],
+      ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone']],
       ['race_control', ['roster', 'race_profiles']],
       ['admin', ['track_profiles', 'users', 'track_test', 'connector_test']],
     ])
@@ -72,5 +79,34 @@ describe('initialMenuOpen', () => {
     expect(initialMenuOpen(null, true)).toBe(true)
     expect(initialMenuOpen(null, false)).toBe(false)
     expect(initialMenuOpen('nonsense', true)).toBe(true)
+  })
+})
+
+describe('pageUrl', () => {
+  it('opens race control without a page parameter', () => {
+    expect(pageUrl('race')).toBe('./')
+  })
+
+  it('names every other page', () => {
+    expect(pageUrl('results')).toBe('?page=results')
+    expect(pageUrl('connector_test')).toBe('?page=connector_test')
+  })
+})
+
+describe('pageFromSearch', () => {
+  it('reads the page of a link', () => {
+    expect(pageFromSearch('?page=results')).toBe('results')
+    expect(pageFromSearch('?page=login')).toBe('login')
+  })
+
+  it('opens the race without a valid page', () => {
+    expect(pageFromSearch('')).toBe('race')
+    expect(pageFromSearch('?page=nonsense')).toBe('race')
+  })
+
+  it('reads back every page it writes', () => {
+    for (const page of ['race', 'results', 'users', 'account'] as const) {
+      expect(pageFromSearch(pageUrl(page).replace('./', ''))).toBe(page)
+    }
   })
 })
