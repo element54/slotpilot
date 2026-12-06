@@ -28,7 +28,7 @@
   import { initialMenuOpen, menuFor, pageAllowed, type Entry, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { chaosKey, SimKeys } from './lib/simkeys'
-  import { controllerNotice, simulated } from './lib/controller'
+  import { connected, controllerNotice, simulated } from './lib/controller'
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
   import { heatLabel } from './lib/meeting'
   import { gapLabel, sessionLabel } from './lib/session'
@@ -366,7 +366,7 @@
             .join(' · ')}
         </div>
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
-        {#if can(role, 'control_race') && snapshot.track.power_relays}
+        {#if can(role, 'control_race') && snapshot.track.power_relays && connected(snapshot.controller)}
           <div class="power" class:power-on={snapshot.track_power}>
             <span class="power-dot" aria-hidden="true"></span>
             {t(snapshot.track_power ? 'power.on' : 'power.off')}
