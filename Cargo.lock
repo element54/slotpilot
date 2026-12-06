@@ -1292,6 +1292,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "slotpilot-cc",
+ "slotpilot-cc-legacy",
  "slotpilot-cc-sim",
  "slotpilot-core",
  "slotpilot-store",

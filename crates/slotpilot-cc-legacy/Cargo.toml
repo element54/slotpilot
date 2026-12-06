@@ -13,3 +13,8 @@ workspace = true
 slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
 serialport.workspace = true
+
+[features]
+# A fake controller over an in-memory byte stream, for tests of crates
+# that use this connector.
+fake = []

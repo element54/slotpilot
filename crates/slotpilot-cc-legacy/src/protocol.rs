@@ -245,22 +245,23 @@ impl Decoder {
     }
 }
 
+/// The bytes the controller sends for an event record, echo and checksum
+/// included.
+#[cfg(any(test, feature = "fake"))]
+pub(crate) fn record_bytes(record: &EventRecord) -> Vec<u8> {
+    let mut body = vec![record.sequence, 0, 0, record.lost];
+    body.extend_from_slice(&record.polled_at.to_le_bytes());
+    body.extend_from_slice(&record.happened_at.to_le_bytes());
+    body.extend_from_slice(&record.inputs.to_le_bytes());
+    let mut bytes = vec![b't'];
+    bytes.extend_from_slice(&body);
+    bytes.push(checksum(&body));
+    bytes
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-
-    /// The bytes the controller sends for an event record, echo and
-    /// checksum included.
-    pub(crate) fn record_bytes(record: &EventRecord) -> Vec<u8> {
-        let mut body = vec![record.sequence, 0, 0, record.lost];
-        body.extend_from_slice(&record.polled_at.to_le_bytes());
-        body.extend_from_slice(&record.happened_at.to_le_bytes());
-        body.extend_from_slice(&record.inputs.to_le_bytes());
-        let mut bytes = vec![b't'];
-        bytes.extend_from_slice(&body);
-        bytes.push(checksum(&body));
-        bytes
-    }
 
     fn sample() -> EventRecord {
         EventRecord {

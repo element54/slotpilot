@@ -1,5 +1,6 @@
 //! A fake controller for tests: answers commands like the firmware does,
-//! over an in-memory byte stream.
+//! over an in-memory byte stream. Outside this crate it needs the `fake`
+//! feature.
 
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
@@ -8,12 +9,12 @@ use std::thread;
 use std::time::Duration;
 
 use crate::protocol::EventRecord;
-use crate::protocol::tests::record_bytes;
+use crate::protocol::record_bytes;
 
 /// All inputs open: nothing is active on an active-low input.
-pub(crate) const IDLE: u64 = u64::MAX;
+pub const IDLE: u64 = u64::MAX;
 
-pub(crate) struct FakeState {
+pub struct FakeState {
     /// Bytes answered to the board request.
     pub board: [u8; 2],
     /// Board requests ignored before answering, like a board starting up.
@@ -102,7 +103,7 @@ impl FakeState {
 }
 
 /// The byte stream end of a [`FakeState`].
-pub(crate) struct FakeBoard(pub Arc<Mutex<FakeState>>);
+pub struct FakeBoard(pub Arc<Mutex<FakeState>>);
 
 impl FakeBoard {
     /// A board with 32 inputs and 15 outputs, all inputs open.

@@ -138,6 +138,10 @@ pub enum ErrorCode {
     UnknownCar,
     /// A race in heats needs at least one driver.
     NoEntrants,
+    /// The track controller is not connected, so nothing can start.
+    NotConnected,
+    /// The simulator is not the track's controller.
+    NotSimulated,
 }
 
 /// Everything a race view needs to show the race.
@@ -177,6 +181,55 @@ pub struct Snapshot {
     /// start lights count down, during a pause, after the end and while an
     /// interrupted run is offered.
     pub track_power: bool,
+    /// The track controller and how the connection to it stands; filled
+    /// in by the service.
+    pub controller: Option<ControllerDto>,
+}
+
+/// The track controller and how the connection to it stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ControllerDto {
+    pub kind: ControllerKind,
+    /// The serial port of a controller that has one.
+    pub port: Option<String>,
+    pub state: ControllerState,
+    /// Why it is not connected, if it failed.
+    pub error: Option<ControllerError>,
+    /// The system's own words about the failure, for finding the cause.
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerKind {
+    Simulator,
+    Legacy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerState {
+    Connecting,
+    Connected,
+    /// It failed and is tried again every few seconds.
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerError {
+    /// The serial port cannot be opened, e.g. it does not exist or is busy.
+    Port,
+    /// Reading or writing the port failed.
+    Io,
+    /// The controller does not answer.
+    NoAnswer,
+    /// The controller reports a board this service does not know.
+    UnknownBoard,
+    /// The wiring in the track profile does not fit the controller.
+    Wiring,
+    /// The connection broke.
+    Lost,
 }
 
 /// Which start lights are on.
@@ -435,6 +488,9 @@ pub enum AnnouncementDto {
     ChaosCalled {
         lane: Option<usize>,
     },
+    /// The connection to the track controller broke, which paused the
+    /// race.
+    ConnectionLost,
     RacePaused,
     RaceResumed,
     RaceDiscarded,
@@ -666,6 +722,13 @@ mod tests {
                 yellow: false,
             }),
             track_power: false,
+            controller: Some(ControllerDto {
+                kind: ControllerKind::Legacy,
+                port: Some("/dev/ttyACM0".into()),
+                state: ControllerState::Failed,
+                error: Some(ControllerError::NoAnswer),
+                detail: Some("the controller does not answer".into()),
+            }),
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -708,6 +771,13 @@ mod tests {
                 "recovery": null,
                 "start_lights": {"red": 3, "green": false, "yellow": false},
                 "track_power": false,
+                "controller": {
+                    "kind": "legacy",
+                    "port": "/dev/ttyACM0",
+                    "state": "failed",
+                    "error": "no_answer",
+                    "detail": "the controller does not answer"
+                },
             })
         );
     }

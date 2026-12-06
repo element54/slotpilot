@@ -12,8 +12,8 @@
 
 pub mod clock;
 pub mod config;
-#[cfg(test)]
-mod fake;
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 mod link;
 pub mod protocol;
 pub mod tracker;

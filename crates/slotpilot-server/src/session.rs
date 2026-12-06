@@ -838,6 +838,33 @@ impl Session {
         &self.controller
     }
 
+    /// Takes the events and time of another controller from now on, e.g.
+    /// after reconnecting. The race clock goes on from where it is, since
+    /// the new controller's clock may show anything.
+    pub fn replace_controller(&mut self, controller: Arc<dyn Controller>) {
+        let session_at = self.now();
+        self.clock = Some(ClockShift {
+            controller_at: controller.now(),
+            session_at,
+        });
+        self.controller = controller;
+    }
+
+    /// The connection to the controller broke: pauses what runs or counts
+    /// down, as race control would, since no passes arrive any more.
+    pub fn connection_lost(&mut self) {
+        let running = self.counting_down()
+            || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
+        if running && self.command(Command::Pause).is_ok() {
+            self.announcements.push(AnnouncementDto::ConnectionLost);
+        }
+    }
+
+    /// The chosen track profile.
+    pub fn track(&self) -> &TrackProfile {
+        &self.track
+    }
+
     /// The ids of the chosen track and race profile.
     pub fn chosen_profiles(&self) -> (&str, &str) {
         (&self.track.id, &self.race_profile.id)
@@ -1571,6 +1598,7 @@ impl Session {
                     state,
                     RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                 ),
+            controller: None,
         }
     }
 
@@ -3792,6 +3820,45 @@ mod tests {
                 .session
                 .take_announcements()
                 .contains(&AnnouncementDto::ChaosCalled { lane: None })
+        );
+    }
+
+    #[test]
+    fn a_new_controller_continues_the_race_clock() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.at(5_000);
+        // The new controller's clock began again, e.g. after reconnecting.
+        let time = Arc::new(Mutex::new(Duration::from_millis(200)));
+        let reader = time.clone();
+        let (sim, connection) = Simulator::with_clock(8, Arc::new(move || *reader.lock().unwrap()));
+        setup.session.replace_controller(connection.controller);
+        assert_eq!(setup.session.snapshot().elapsed_ms, 5_000);
+        *time.lock().unwrap() = Duration::from_millis(1_200);
+        assert_eq!(setup.session.snapshot().elapsed_ms, 6_000);
+        sim.pass(0).unwrap();
+        let event = connection.events.try_recv().unwrap();
+        setup.session.track_event(event);
+        // The pass is at 6 s on the race clock.
+        let standing = &setup.session.snapshot().standings[0];
+        assert_eq!(standing.last_lap_ms, Some(6_000));
+    }
+
+    #[test]
+    fn a_lost_connection_pauses_the_run_and_is_announced() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.connection_lost();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert_eq!(setup.session.take_announcements(), []);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        setup.at(3_000);
+        setup.session.connection_lost();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        let events = setup.session.take_announcements();
+        assert!(
+            events.contains(&AnnouncementDto::ConnectionLost),
+            "{events:?}"
         );
     }
 

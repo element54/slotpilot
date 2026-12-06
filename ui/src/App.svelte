@@ -28,6 +28,7 @@
   import { initialMenuOpen, menuFor, pageAllowed, type Entry, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { chaosKey, SimKeys } from './lib/simkeys'
+  import { controllerNotice, simulated } from './lib/controller'
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
   import { heatLabel } from './lib/meeting'
   import { gapLabel, sessionLabel } from './lib/session'
@@ -145,6 +146,9 @@
 
   const snapshot = $derived(connection.snapshot)
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
+  /** Simulated passes and chaos buttons, only while the simulator is the
+   * controller. */
+  const canSimulate = $derived(can(role, 'simulate') && simulated(snapshot?.controller ?? null))
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
   /** The start lights count down: setup is closed, a pause calls it off. */
@@ -233,14 +237,14 @@
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
     if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return
-    const chaos = can(role, 'simulate') ? chaosKey(event.code, event.shiftKey, laneCount) : null
+    const chaos = canSimulate ? chaosKey(event.code, event.shiftKey, laneCount) : null
     if (chaos) {
       if (!event.repeat) connection.send(chaos)
       return
     }
     const digit = Number(event.key)
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
-      const message = can(role, 'simulate') ? simKeys.down(event.key, laneCount) : null
+      const message = canSimulate ? simKeys.down(event.key, laneCount) : null
       if (message) connection.send(message)
       return
     }
@@ -377,6 +381,15 @@
     {/if}
     {#if connection.error}
       <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
+    {/if}
+    {#if snapshot && can(role, 'control_race')}
+      {@const notice = controllerNotice(snapshot.controller, t)}
+      {#if notice}
+        <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>
+          {notice.text}
+          {#if notice.detail}<small class="detail">{notice.detail}</small>{/if}
+        </p>
+      {/if}
     {/if}
     {#if snapshot?.recovery && can(role, 'control_race')}
       {@const recovery = snapshot.recovery}
@@ -613,7 +626,7 @@
               <dd>{t('shortcuts.pause_resume')}</dd>
               <dt><kbd>{t('key.escape')}</kbd></dt>
               <dd>{t('shortcuts.pause')}</dd>
-              {#if can(role, 'simulate')}
+              {#if canSimulate}
                 <dt><kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
                 <dd>{t('shortcuts.simulate')}</dd>
                 <dt><kbd>{t('key.shift')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
@@ -640,7 +653,7 @@
           />
         {/if}
 
-        {#if can(role, 'simulate')}
+        {#if canSimulate}
           <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
         {/if}
       {/if}
@@ -961,6 +974,18 @@
     border-radius: 12px;
     background: var(--paused-bg);
     color: var(--paused-fg);
+  }
+
+  .notice.failed {
+    border-left: 6px solid var(--button-danger);
+    font-weight: 600;
+  }
+
+  .notice .detail {
+    display: block;
+    margin-top: 4px;
+    font-weight: 400;
+    font-family: monospace;
   }
 
   table {

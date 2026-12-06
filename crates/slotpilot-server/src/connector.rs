@@ -1,0 +1,655 @@
+//! The connection to the track controller that the chosen track profile
+//! names: the simulator or the legacy controller on a serial port.
+//!
+//! A thread of its own ([`run`]) opens the controller, hands its events to
+//! the service and opens it again when the profile asks for another one or
+//! the connection breaks. [`Link`] tells it what is wanted and keeps what
+//! state the connection is in, for race control.
+
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
+
+use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc_legacy::{ChaosButton, Input, LaneConfig, LegacyConfig, Level, OpenError, Output};
+use slotpilot_store::{ControllerChoice, InputPin, OutputPin, TrackProfile};
+
+use crate::protocol::{ControllerDto, ControllerError, ControllerKind, ControllerState};
+
+/// How long to wait between attempts to open a controller that failed.
+pub const RETRY: Duration = Duration::from_secs(3);
+/// How often the reader looks whether another controller is wanted.
+const CHECK_EVERY: Duration = Duration::from_millis(50);
+
+/// The controller a track profile asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wanted {
+    Simulator,
+    Legacy {
+        port: String,
+        config: LegacyConfig,
+    },
+    /// The profile cannot be used with its controller, e.g. a lane without
+    /// a sensor; the parser lets no such profile through.
+    Unusable(ControllerError, String),
+}
+
+impl Wanted {
+    fn kind(&self) -> ControllerKind {
+        match self {
+            Wanted::Simulator => ControllerKind::Simulator,
+            Wanted::Legacy { .. } | Wanted::Unusable(..) => ControllerKind::Legacy,
+        }
+    }
+
+    fn port(&self) -> Option<String> {
+        match self {
+            Wanted::Legacy { port, .. } => Some(port.clone()),
+            _ => None,
+        }
+    }
+}
+
+/// The controller `track` asks for, with its wiring.
+pub fn wanted(track: &TrackProfile) -> Wanted {
+    let ControllerChoice::Legacy { port } = &track.controller else {
+        return Wanted::Simulator;
+    };
+    let mut lanes = Vec::with_capacity(track.lanes.len());
+    for (number, lane) in (1..).zip(&track.lanes) {
+        let Some(sensor) = lane.sensor else {
+            return Wanted::Unusable(
+                ControllerError::Wiring,
+                format!("lane {number} has no sensor"),
+            );
+        };
+        lanes.push(LaneConfig {
+            sensor: input(sensor),
+            power: lane.power.map(output),
+        });
+    }
+    let mut config = LegacyConfig::new(lanes);
+    config.chaos_buttons = track
+        .lanes
+        .iter()
+        .enumerate()
+        .filter_map(|(lane, profile)| {
+            profile.chaos_button.map(|pin| ChaosButton {
+                input: input(pin),
+                lane: Some(lane),
+            })
+        })
+        .chain(track.chaos_buttons.iter().map(|pin| ChaosButton {
+            input: input(*pin),
+            lane: None,
+        }))
+        .collect();
+    Wanted::Legacy {
+        port: port.clone(),
+        config,
+    }
+}
+
+fn level(level: slotpilot_store::Level) -> Level {
+    match level {
+        slotpilot_store::Level::Low => Level::Low,
+        slotpilot_store::Level::High => Level::High,
+    }
+}
+
+fn input(pin: InputPin) -> Input {
+    Input {
+        number: pin.input,
+        active: level(pin.active),
+    }
+}
+
+fn output(pin: OutputPin) -> Output {
+    Output {
+        number: pin.output,
+        on: level(pin.on),
+    }
+}
+
+/// Why a controller is not connected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    pub error: ControllerError,
+    /// The system's own words, for finding the cause.
+    pub detail: Option<String>,
+}
+
+impl From<OpenError> for Failure {
+    fn from(error: OpenError) -> Failure {
+        let code = match &error {
+            OpenError::Port(_) => ControllerError::Port,
+            OpenError::Io(_) => ControllerError::Io,
+            OpenError::NoAnswer => ControllerError::NoAnswer,
+            OpenError::UnknownBoard(_) => ControllerError::UnknownBoard,
+            OpenError::Config(_) => ControllerError::Wiring,
+        };
+        Failure {
+            error: code,
+            detail: Some(error.to_string()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum State {
+    Connecting,
+    Connected,
+    Failed(Failure),
+}
+
+struct Inner {
+    wanted: Wanted,
+    /// Counts the changes of `wanted`, so the reader notices them.
+    generation: u64,
+    state: State,
+    stopped: bool,
+}
+
+/// What controller is wanted and how the connection to it stands; shared
+/// between the service and the thread that keeps the connection.
+#[derive(Clone)]
+pub struct Link {
+    inner: Arc<(Mutex<Inner>, Condvar)>,
+}
+
+impl Default for Link {
+    /// The simulator, which is always there.
+    fn default() -> Link {
+        Link {
+            inner: Arc::new((
+                Mutex::new(Inner {
+                    wanted: Wanted::Simulator,
+                    generation: 0,
+                    state: State::Connected,
+                    stopped: false,
+                }),
+                Condvar::new(),
+            )),
+        }
+    }
+}
+
+impl Link {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Asks for another controller; nothing happens if it is the one
+    /// wanted already.
+    pub fn want(&self, wanted: Wanted) {
+        let mut inner = self.lock();
+        if inner.wanted == wanted {
+            return;
+        }
+        inner.wanted = wanted;
+        inner.generation += 1;
+        inner.state = State::Connecting;
+        self.inner.1.notify_all();
+    }
+
+    /// Ends the thread that keeps the connection, at the end of a test.
+    #[cfg(test)]
+    pub fn stop(&self) {
+        let mut inner = self.lock();
+        inner.stopped = true;
+        inner.generation += 1;
+        self.inner.1.notify_all();
+    }
+
+    /// Whether the wanted controller is connected, so a run can start.
+    pub fn connected(&self) -> bool {
+        self.lock().state == State::Connected
+    }
+
+    /// Whether the simulator is the controller, so it may be used.
+    pub fn simulated(&self) -> bool {
+        self.lock().wanted == Wanted::Simulator
+    }
+
+    /// How the connection stands, for race control.
+    pub fn status(&self) -> ControllerDto {
+        let inner = self.lock();
+        let (state, failure) = match &inner.state {
+            State::Connecting => (ControllerState::Connecting, None),
+            State::Connected => (ControllerState::Connected, None),
+            State::Failed(failure) => (ControllerState::Failed, Some(failure.clone())),
+        };
+        ControllerDto {
+            kind: inner.wanted.kind(),
+            port: inner.wanted.port(),
+            state,
+            error: failure.as_ref().map(|failure| failure.error),
+            detail: failure.and_then(|failure| failure.detail),
+        }
+    }
+
+    fn current(&self) -> Option<(Wanted, u64)> {
+        let inner = self.lock();
+        (!inner.stopped).then(|| (inner.wanted.clone(), inner.generation))
+    }
+
+    fn is_current(&self, generation: u64) -> bool {
+        self.lock().generation == generation
+    }
+
+    /// Sets the state, unless something else is wanted meanwhile.
+    fn set_state(&self, generation: u64, state: State) {
+        let mut inner = self.lock();
+        if inner.generation == generation {
+            inner.state = state;
+        }
+    }
+
+    /// Waits until something else is wanted, or at most `timeout`.
+    fn wait_for_change(&self, generation: u64, timeout: Option<Duration>) {
+        let inner = self.lock();
+        let unchanged = |inner: &mut Inner| inner.generation == generation;
+        // A poisoned lock only means another thread panicked; the waiting
+        // is over either way.
+        match timeout {
+            Some(timeout) => drop(self.inner.1.wait_timeout_while(inner, timeout, unchanged)),
+            None => drop(self.inner.1.wait_while(inner, unchanged)),
+        }
+    }
+}
+
+/// Where the connection thread sends what it learns; the service's
+/// [`crate::app::App`].
+pub trait Target: Send + 'static {
+    /// The controller is connected; its events and time count from now on.
+    fn attach(&self, controller: Arc<dyn Controller>);
+    fn event(&self, event: TrackEvent);
+    /// The connection broke.
+    fn lost(&self);
+    /// The state of the connection changed.
+    fn changed(&self);
+}
+
+/// Opens the legacy controller on a serial port.
+pub type Opener = Box<dyn FnMut(&str, LegacyConfig) -> Result<Connection, OpenError> + Send>;
+
+/// The opener for real hardware.
+pub fn serial_opener() -> Opener {
+    Box::new(|port, config| slotpilot_cc_legacy::open(port, config).map(|legacy| legacy.connection))
+}
+
+/// Keeps the connection to the wanted controller until `link` is stopped.
+/// `simulator` is the simulator's connection, used whenever it is wanted;
+/// `retry` is how long to wait after a failure.
+pub fn run(
+    link: &Link,
+    target: &impl Target,
+    simulator: &Connection,
+    mut open: Opener,
+    retry: Duration,
+) {
+    while let Some((wanted, generation)) = link.current() {
+        match wanted {
+            Wanted::Simulator => {
+                target.attach(simulator.controller.clone());
+                link.set_state(generation, State::Connected);
+                target.changed();
+                read(link, generation, &simulator.events, target);
+            }
+            Wanted::Unusable(error, detail) => {
+                let failure = Failure {
+                    error,
+                    detail: Some(detail),
+                };
+                link.set_state(generation, State::Failed(failure));
+                target.changed();
+                link.wait_for_change(generation, None);
+            }
+            Wanted::Legacy { port, config } => match open(&port, config) {
+                Ok(connection) if link.is_current(generation) => {
+                    target.attach(connection.controller.clone());
+                    link.set_state(generation, State::Connected);
+                    target.changed();
+                    if read(link, generation, &connection.events, target) == Read::Lost {
+                        let failure = Failure {
+                            error: ControllerError::Lost,
+                            detail: None,
+                        };
+                        link.set_state(generation, State::Failed(failure));
+                        target.lost();
+                        link.wait_for_change(generation, Some(retry));
+                    }
+                }
+                // Something else is wanted meanwhile.
+                Ok(_) => {}
+                Err(error) => {
+                    // A failure stays shown while it is tried again.
+                    link.set_state(generation, State::Failed(error.into()));
+                    target.changed();
+                    link.wait_for_change(generation, Some(retry));
+                }
+            },
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Read {
+    /// Another controller is wanted.
+    Changed,
+    /// The controller stopped answering.
+    Lost,
+}
+
+/// Hands the events over until another controller is wanted or the
+/// connection ends.
+fn read(link: &Link, generation: u64, events: &Receiver<TrackEvent>, target: &impl Target) -> Read {
+    loop {
+        match events.recv_timeout(CHECK_EVERY) {
+            Ok(event) => target.event(event),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Read::Lost,
+        }
+        if !link.is_current(generation) {
+            return Read::Changed;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Instant;
+
+    use slotpilot_cc_legacy::fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_legacy::{Timing, start};
+    use slotpilot_cc_sim::Simulator;
+    use slotpilot_store::{Grid, LaneProfile};
+
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(3);
+
+    /// What the connection thread reported, in order.
+    #[derive(Debug)]
+    enum Report {
+        Attached,
+        Event(TrackEvent),
+        Lost,
+        Changed,
+    }
+
+    struct Recorder(Mutex<mpsc::Sender<Report>>);
+
+    impl Target for Recorder {
+        fn attach(&self, _controller: Arc<dyn Controller>) {
+            let _ = self.0.lock().unwrap().send(Report::Attached);
+        }
+        fn event(&self, event: TrackEvent) {
+            let _ = self.0.lock().unwrap().send(Report::Event(event));
+        }
+        fn lost(&self) {
+            let _ = self.0.lock().unwrap().send(Report::Lost);
+        }
+        fn changed(&self) {
+            let _ = self.0.lock().unwrap().send(Report::Changed);
+        }
+    }
+
+    fn pin(input: u8) -> InputPin {
+        InputPin {
+            input,
+            active: slotpilot_store::Level::Low,
+        }
+    }
+
+    /// Two lanes on inputs 1 and 2, relays on outputs 3 and 4, chaos
+    /// buttons on input 5 (lane 2) and 6 (no lane).
+    fn legacy_track(port: &str) -> TrackProfile {
+        let lane = |sensor: u8, relay: u8| LaneProfile {
+            color: "#ff0000".into(),
+            min_lap: Duration::from_secs(1),
+            sensor: Some(pin(sensor)),
+            power: Some(OutputPin {
+                output: relay,
+                on: slotpilot_store::Level::High,
+            }),
+            ..LaneProfile::default()
+        };
+        let mut second = lane(2, 4);
+        second.chaos_button = Some(pin(5));
+        TrackProfile {
+            id: "t".into(),
+            name: "Track".into(),
+            grid: Grid::BeforeLine,
+            lanes: vec![lane(1, 3), second],
+            controller: ControllerChoice::Legacy { port: port.into() },
+            chaos_buttons: vec![pin(6)],
+        }
+    }
+
+    #[test]
+    fn a_track_asks_for_its_controller_and_wiring() {
+        let mut track = legacy_track("/dev/ttyACM0");
+        let Wanted::Legacy { port, config } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(port, "/dev/ttyACM0");
+        assert_eq!(config.lanes.len(), 2);
+        assert_eq!(config.lanes[1].sensor.number, 2);
+        assert_eq!(config.lanes[1].sensor.active, Level::Low);
+        assert_eq!(
+            config.lanes[0].power,
+            Some(Output {
+                number: 3,
+                on: Level::High
+            })
+        );
+        let buttons: Vec<_> = config
+            .chaos_buttons
+            .iter()
+            .map(|button| (button.input.number, button.lane))
+            .collect();
+        assert_eq!(buttons, [(5, Some(1)), (6, None)]);
+
+        track.lanes[0].sensor = None;
+        assert!(matches!(
+            wanted(&track),
+            Wanted::Unusable(ControllerError::Wiring, _)
+        ));
+        track.controller = ControllerChoice::Simulator;
+        assert_eq!(wanted(&track), Wanted::Simulator);
+    }
+
+    /// Opens a fake legacy controller for every port but `missing`, where
+    /// nothing answers; each fake's state comes out of the channel.
+    pub(crate) fn fake_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
+        let (sender, boards) = mpsc::channel();
+        let opener: Opener = Box::new(move |port, config| {
+            if port == "missing" {
+                return Err(OpenError::NoAnswer);
+            }
+            let (board, state) = FakeBoard::new();
+            let _ = sender.send(state);
+            start(board, config, timing()).map(|legacy| legacy.connection)
+        });
+        (opener, boards)
+    }
+
+    fn timing() -> Timing {
+        Timing {
+            response_timeout: Duration::from_millis(30),
+            startup_timeout: Duration::from_millis(300),
+            idle_poll: Duration::from_millis(1),
+            output_refresh: Duration::from_millis(20),
+            max_missed: 3,
+        }
+    }
+
+    /// A connection thread whose legacy controllers are fakes; each opened
+    /// one's state comes out of the returned channel, and opening fails
+    /// for a port named `missing`.
+    struct Harness {
+        link: Link,
+        reports: mpsc::Receiver<Report>,
+        boards: mpsc::Receiver<Arc<Mutex<FakeState>>>,
+        sim: Simulator,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Harness {
+        fn new() -> Harness {
+            let link = Link::default();
+            let (sender, reports) = mpsc::channel();
+            let (opener, boards) = fake_opener();
+            let (sim, connection) = Simulator::new(8);
+            let thread_link = link.clone();
+            let thread = thread::spawn(move || {
+                let target = Recorder(Mutex::new(sender));
+                run(
+                    &thread_link,
+                    &target,
+                    &connection,
+                    opener,
+                    Duration::from_millis(50),
+                );
+            });
+            Harness {
+                link,
+                reports,
+                boards,
+                sim,
+                thread: Some(thread),
+            }
+        }
+
+        fn next(&self) -> Report {
+            self.reports.recv_timeout(WAIT).expect("a report in time")
+        }
+
+        /// Skips reports until one matches.
+        fn until(&self, matches: impl Fn(&Report) -> bool) -> Report {
+            loop {
+                let report = self.next();
+                if matches(&report) {
+                    return report;
+                }
+            }
+        }
+
+        fn wait_for(&self, condition: impl Fn(&Link) -> bool) {
+            let deadline = Instant::now() + WAIT;
+            while !condition(&self.link) {
+                assert!(Instant::now() < deadline, "condition not met in time");
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+
+    impl Drop for Harness {
+        fn drop(&mut self) {
+            self.link.stop();
+            if let Some(thread) = self.thread.take() {
+                thread.join().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn starts_with_the_simulator_and_reads_its_events() {
+        let harness = Harness::new();
+        assert!(matches!(harness.next(), Report::Attached));
+        assert!(matches!(harness.next(), Report::Changed));
+        assert!(harness.link.connected());
+        assert!(harness.link.simulated());
+        harness.sim.pass(1).unwrap();
+        assert!(matches!(
+            harness.next(),
+            Report::Event(TrackEvent::Pass { lane: 1, .. })
+        ));
+    }
+
+    #[test]
+    fn connects_the_legacy_controller_and_passes_its_events_on() {
+        let harness = Harness::new();
+        harness.until(|report| matches!(report, Report::Changed));
+        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        assert_eq!(harness.link.status().state, ControllerState::Connecting);
+        let board = harness.boards.recv_timeout(WAIT).unwrap();
+        harness.until(|report| matches!(report, Report::Attached));
+        harness.wait_for(Link::connected);
+        let status = harness.link.status();
+        assert_eq!(status.kind, ControllerKind::Legacy);
+        assert_eq!(status.port.as_deref(), Some("/dev/ttyACM0"));
+        assert!(!harness.link.simulated());
+
+        {
+            let mut board = board.lock().unwrap();
+            board.event(IDLE & !0b10); // lane 2 passes
+            board.event(IDLE & !0b10_0010); // the marshal's chaos button
+        }
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 1, .. })
+        ));
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Chaos { .. }))),
+            Report::Event(TrackEvent::Chaos { lane: None, .. })
+        ));
+
+        // The simulator again.
+        harness.link.want(Wanted::Simulator);
+        harness.until(|report| matches!(report, Report::Attached));
+        harness.wait_for(Link::connected);
+        assert!(harness.link.simulated());
+    }
+
+    #[test]
+    fn shows_why_a_controller_cannot_be_opened_and_tries_again() {
+        let harness = Harness::new();
+        harness.until(|report| matches!(report, Report::Changed));
+        harness.link.want(wanted(&legacy_track("missing")));
+        harness.until(|report| matches!(report, Report::Changed));
+        let status = harness.link.status();
+        assert_eq!(status.state, ControllerState::Failed);
+        assert_eq!(status.error, Some(ControllerError::NoAnswer));
+        assert!(status.detail.is_some());
+        // Tried again, still failing, still shown.
+        harness.until(|report| matches!(report, Report::Changed));
+        assert_eq!(harness.link.status().state, ControllerState::Failed);
+    }
+
+    #[test]
+    fn reports_a_lost_connection_and_reconnects() {
+        let harness = Harness::new();
+        harness.until(|report| matches!(report, Report::Changed));
+        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        let board = harness.boards.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+        board.lock().unwrap().unplugged = true;
+        harness.until(|report| matches!(report, Report::Lost));
+        let status = harness.link.status();
+        assert_eq!(status.state, ControllerState::Failed);
+        assert_eq!(status.error, Some(ControllerError::Lost));
+        // Plugged in again: a new board answers.
+        harness.boards.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+    }
+
+    #[test]
+    fn a_profile_that_cannot_be_used_shows_why() {
+        let harness = Harness::new();
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("/dev/ttyACM0");
+        track.lanes[1].sensor = None;
+        harness.link.want(wanted(&track));
+        harness.until(|report| matches!(report, Report::Changed));
+        let status = harness.link.status();
+        assert_eq!(status.error, Some(ControllerError::Wiring));
+        assert_eq!(status.detail.as_deref(), Some("lane 2 has no sensor"));
+    }
+}

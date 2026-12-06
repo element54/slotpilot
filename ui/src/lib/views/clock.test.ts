@@ -20,6 +20,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
   recovery: null,
   start_lights: null,
   track_power: true,
+  controller: null,
     ...change,
   }
 }

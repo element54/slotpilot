@@ -1,5 +1,6 @@
-//! Shared service state: the session, the simulator and the channel that
-//! carries snapshots to every connected browser.
+//! Shared service state: the session, the simulator, the link to the
+//! track controller and the channel that carries snapshots to every
+//! connected browser.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -12,8 +13,11 @@ use slotpilot_store::{
 };
 use tokio::sync::broadcast;
 
+use crate::connector::{self, Link, Target};
 use crate::journal::{JournalChange, JournalEntry};
-use crate::protocol::{ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage};
+use crate::protocol::{
+    ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage, Snapshot,
+};
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
 
@@ -21,6 +25,8 @@ use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices}
 pub struct App {
     session: Arc<Mutex<Session>>,
     sim: Simulator,
+    /// Which track controller is wanted and how the connection stands.
+    link: Link,
     profile_dir: Arc<ProfileDir>,
     roster: Roster,
     updates: broadcast::Sender<String>,
@@ -51,6 +57,7 @@ impl App {
         let app = Self {
             session: Arc::new(Mutex::new(session)),
             sim,
+            link: Link::default(),
             profile_dir: Arc::new(profile_dir),
             roster,
             updates,
@@ -264,11 +271,21 @@ impl App {
         self.updates.subscribe()
     }
 
+    /// The link to the track controller, for the thread that keeps it.
+    pub fn link(&self) -> &Link {
+        &self.link
+    }
+
     /// The current snapshot as JSON.
     pub fn snapshot_json(&self) -> String {
-        to_json(&ServerMessage::Snapshot(Box::new(
-            self.session().snapshot(),
-        )))
+        let snapshot = self.session().snapshot();
+        to_json(&ServerMessage::Snapshot(Box::new(self.with_link(snapshot))))
+    }
+
+    /// `snapshot` with the state of the controller connection.
+    fn with_link(&self, mut snapshot: Snapshot) -> Snapshot {
+        snapshot.controller = Some(self.link.status());
+        snapshot
     }
 
     /// Sends the current snapshot to every browser, followed by the race
@@ -276,6 +293,8 @@ impl App {
     pub fn publish(&self) {
         let (snapshot, events, results, journal, choices, controller) = {
             let mut session = self.session();
+            // A track chosen or changed in setup may name another controller.
+            self.link.want(connector::wanted(session.track()));
             (
                 session.snapshot(),
                 session.take_announcements(),
@@ -293,6 +312,7 @@ impl App {
         self.store_journal(journal);
         self.store_choices(choices);
         self.store_results(results);
+        let snapshot = self.with_link(snapshot);
         let _ = self
             .updates
             .send(to_json(&ServerMessage::Snapshot(Box::new(snapshot))));
@@ -367,6 +387,19 @@ impl App {
             serde_json::from_str(text).map_err(|_| ErrorCode::BadMessage)?;
         if role < required_role(&message) {
             return Err(ErrorCode::Unauthorized);
+        }
+        let simulated = matches!(
+            message,
+            ClientMessage::SimPass { .. }
+                | ClientMessage::SimLeave { .. }
+                | ClientMessage::SimChaos { .. }
+        );
+        if simulated && !self.link.simulated() {
+            return Err(ErrorCode::NotSimulated);
+        }
+        if matches!(message, ClientMessage::Start | ClientMessage::Resume) && !self.link.connected()
+        {
+            return Err(ErrorCode::NotConnected);
         }
         let command = match message {
             ClientMessage::SimPass { lane } => {
@@ -447,6 +480,31 @@ impl App {
         drop(session);
         self.publish();
         Ok(())
+    }
+}
+
+impl Target for App {
+    fn attach(&self, controller: Arc<dyn Controller>) {
+        self.session().replace_controller(controller);
+        // The new controller does not know the power switched before.
+        *self
+            .power_switched
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        self.publish();
+    }
+
+    fn event(&self, event: TrackEvent) {
+        self.track_event(event);
+    }
+
+    fn lost(&self) {
+        self.session().connection_lost();
+        self.publish();
+    }
+
+    fn changed(&self) {
+        self.publish();
     }
 }
 
@@ -579,6 +637,145 @@ pub(crate) mod tests {
             spoken_name: None,
         };
         app.roster().db().create_driver(&input).unwrap().id.0
+    }
+
+    /// A track on the legacy controller: sensors on inputs 1 and 2, relays
+    /// on outputs 3 and 4, a chaos button on input 5 for lane 2.
+    const LEGACY_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 1, "name": "Club track",
+        "grid": "past_line",
+        "controller": {"kind": "legacy", "port": "/dev/ttyACM0"},
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "sensor": {"input": 1, "active": "low"},
+             "power": {"output": 3, "on": "high"}},
+            {"color": "#ef4444", "min_lap_s": 0.05,
+             "sensor": {"input": 2, "active": "low"},
+             "power": {"output": 4, "on": "high"},
+             "chaos_button": {"input": 5, "active": "low"}}
+        ]
+    }"##;
+
+    fn choose_legacy_track(app: &App, folder: &TempDir) {
+        fs::write(folder.path().join("tracks/club.json"), LEGACY_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
+            .unwrap();
+    }
+
+    #[test]
+    fn a_track_on_the_legacy_controller_needs_it_connected() {
+        let (app, _events, folder) = app();
+        assert_eq!(snapshot(&app)["controller"]["kind"], "simulator");
+        choose_legacy_track(&app, &folder);
+        assert_eq!(
+            snapshot(&app)["controller"],
+            json!({
+                "kind": "legacy",
+                "port": "/dev/ttyACM0",
+                "state": "connecting",
+                "error": null,
+                "detail": null
+            })
+        );
+        assert_eq!(
+            app.handle(r#"{"type":"start"}"#, STAFF),
+            Err(ErrorCode::NotConnected)
+        );
+        assert_eq!(
+            app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF),
+            Err(ErrorCode::NotSimulated)
+        );
+        app.handle(r#"{"type":"select_track","id":"standard"}"#, STAFF)
+            .unwrap();
+        assert_eq!(snapshot(&app)["controller"]["kind"], "simulator");
+    }
+
+    /// Waits until the snapshot meets `condition`.
+    fn wait_for_snapshot(app: &App, condition: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let snapshot = snapshot(app);
+            if condition(&snapshot) {
+                return snapshot;
+            }
+            assert!(Instant::now() < deadline, "not in time: {snapshot}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn wait_for_board(
+        board: &Arc<Mutex<slotpilot_cc_legacy::fake::FakeState>>,
+        condition: impl Fn(&slotpilot_cc_legacy::fake::FakeState) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !condition(&board.lock().unwrap()) {
+            assert!(Instant::now() < deadline, "the board did not get there");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// A car passes on `lane`'s sensor (inputs 1 and 2) a while after the
+    /// last event, and leaves it.
+    fn fake_pass(board: &Arc<Mutex<slotpilot_cc_legacy::fake::FakeState>>, lane: u32) {
+        use slotpilot_cc_legacy::fake::IDLE;
+        let mut board = board.lock().unwrap();
+        board.now += 200;
+        board.event(IDLE & !(1 << lane));
+        board.now += 20;
+        board.event(IDLE);
+    }
+
+    #[test]
+    fn a_race_runs_on_the_legacy_controller_and_survives_a_lost_connection() {
+        let (app, _events, folder) = app();
+        let (opener, boards) = crate::connector::tests::fake_opener();
+        let (_sim, simulator) = Simulator::new(8);
+        let thread_app = app.clone();
+        let thread = std::thread::spawn(move || {
+            crate::connector::run(
+                thread_app.link(),
+                &thread_app,
+                &simulator,
+                opener,
+                Duration::from_millis(50),
+            );
+        });
+
+        choose_legacy_track(&app, &folder);
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        // Power on while the race runs.
+        wait_for_board(&board, |b| b.outputs.last() == Some(&0b1100));
+        fake_pass(&board, 0);
+        wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
+
+        // Unplugged: the race pauses and race control sees why.
+        let mut updates = app.subscribe();
+        board.lock().unwrap().unplugged = true;
+        let paused = wait_for_snapshot(&app, |s| s["state"] == "paused");
+        assert_eq!(paused["controller"]["state"], "failed");
+        assert_eq!(paused["controller"]["error"], "lost");
+        let lost = std::iter::from_fn(|| updates.try_recv().ok())
+            .any(|message| message.contains(r#""kind":"connection_lost""#));
+        assert!(lost, "the lost connection is announced");
+
+        // Plugged in again: a new board, whose clock began again. The power
+        // stays off until race control resumes.
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_board(&board, |b| b.outputs.last() == Some(&0));
+        app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
+        wait_for_board(&board, |b| b.outputs.last() == Some(&0b1100));
+        fake_pass(&board, 0);
+        let snapshot = wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 2);
+        // The lap goes on from the race clock, not from the new board's.
+        let lap = snapshot["standings"][0]["last_lap_ms"].as_u64().unwrap();
+        assert!((200..5_000).contains(&lap), "lap of {lap} ms");
+
+        app.link().stop();
+        thread.join().unwrap();
     }
 
     #[test]

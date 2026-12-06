@@ -23,6 +23,7 @@ const base: Snapshot = {
   recovery: null,
   start_lights: null,
   track_power: true,
+  controller: null,
 }
 
 describe('sessionLabel', () => {

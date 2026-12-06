@@ -60,6 +60,7 @@ describe('announcementText', () => {
   it('names who pressed their chaos button', () => {
     expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max')
     expect(de({ kind: 'chaos_called', lane: null })).toBe('Chaos!')
+    expect(de({ kind: 'connection_lost' })).toBe('Verbindung zur Zentrale verloren')
   })
 
   it('does not show every lap', () => {
