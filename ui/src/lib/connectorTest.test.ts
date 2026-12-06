@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest'
+import type { ConnectorLogEntry } from './api'
+import { appendLog, logLine, logText, parseInputs, LOG_LIMIT } from './connectorTest'
+import { translate } from './i18n'
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params)
+
+const entry = (seq: number, item: Partial<ConnectorLogEntry> & { kind: string }) =>
+  ({ seq, since_start_ms: seq * 10, ...item }) as ConnectorLogEntry
+
+describe('parseInputs', () => {
+  it('reads input numbers separated by commas or spaces', () => {
+    expect(parseInputs('1, 2 5')).toEqual([1, 2, 5])
+    expect(parseInputs('  ')).toEqual([])
+  })
+
+  it('refuses what is no input number', () => {
+    expect(parseInputs('1, x')).toBeNull()
+    expect(parseInputs('0')).toBeNull()
+    expect(parseInputs('65')).toBeNull()
+    expect(parseInputs('1.5')).toBeNull()
+  })
+
+  it('refuses an input given twice', () => {
+    expect(parseInputs('3, 3')).toBeNull()
+  })
+})
+
+describe('appendLog', () => {
+  it('keeps the newest entries up to the limit', () => {
+    const old = Array.from({ length: LOG_LIMIT }, (_, seq) => entry(seq, { kind: 'lost' }))
+    const next = appendLog(old, [entry(LOG_LIMIT, { kind: 'lost' })])
+    expect(next).toHaveLength(LOG_LIMIT)
+    expect(next[0].seq).toBe(1)
+    expect(next.at(-1)!.seq).toBe(LOG_LIMIT)
+  })
+
+  it('starts again when a new test begins', () => {
+    const old = [entry(5, { kind: 'lost' })]
+    expect(appendLog(old, [entry(0, { kind: 'connecting', port: null })])).toEqual([
+      entry(0, { kind: 'connecting', port: null }),
+    ])
+  })
+})
+
+describe('logLine', () => {
+  it('writes passes with lane numbers from 1 and the controller time', () => {
+    expect(logLine(entry(1, { kind: 'pass', lane: 0, at_ms: 61_234 }), t)).toEqual({
+      time: '0.010',
+      clock: '01:01.234',
+      text: 'Lane 1: pass',
+      tone: 'event',
+    })
+  })
+
+  it('writes input changes as H and L', () => {
+    const line = logLine(
+      entry(2, {
+        kind: 'inputs',
+        changed: [
+          { input: 2, high: false },
+          { input: 8, high: true },
+        ],
+        at_ms: 1_000,
+      }),
+      t,
+    )
+    expect(line.text).toBe('Inputs: 2→L 8→H')
+    expect(line.tone).toBe('input')
+  })
+
+  it('writes raw bytes as hex, without a controller time', () => {
+    expect(logLine(entry(3, { kind: 'sent', hex: '49' }), t)).toEqual({
+      time: '0.030',
+      clock: null,
+      text: '→ 49',
+      tone: 'raw',
+    })
+    expect(logLine(entry(4, { kind: 'received', hex: '49 0f' }), t).text).toBe('← 49 0f')
+  })
+
+  it('names chaos buttons from 1', () => {
+    expect(
+      logLine(entry(1, { kind: 'chaos', button: 0, lane: null, at_ms: 0 }), t).text,
+    ).toBe('Chaos button 1 pressed')
+    expect(
+      logLine(entry(1, { kind: 'chaos', button: null, lane: 1, at_ms: 0 }), t).text,
+    ).toBe('Lane 2: chaos button pressed')
+  })
+
+  it('marks failures', () => {
+    const line = logLine(
+      entry(1, { kind: 'failed', error: 'no_answer', detail: 'timed out' }),
+      t,
+    )
+    expect(line.tone).toBe('alert')
+    expect(line.text).toBe('Could not connect: the controller does not answer. (timed out)')
+  })
+})
+
+describe('logText', () => {
+  it('writes one line per entry for the download', () => {
+    const text = logText(
+      [
+        entry(0, { kind: 'connecting', port: '/dev/ttyACM0' }),
+        entry(1, { kind: 'pass', lane: 1, at_ms: 1_500 }),
+      ],
+      t,
+    )
+    expect(text).toBe(
+      '0.000\t\tConnecting to /dev/ttyACM0 …\n0.010\t00:01.500\tLane 2: pass\n',
+    )
+  })
+})

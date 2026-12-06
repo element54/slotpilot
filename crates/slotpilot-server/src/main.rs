@@ -18,6 +18,7 @@ mod app;
 mod auth;
 mod cli;
 mod connector;
+mod connector_test;
 mod diag_api;
 mod journal;
 mod preset_api;
@@ -53,6 +54,7 @@ use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::cli::Command;
+use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::diag_api::DiagState;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -233,6 +235,11 @@ async fn serve() {
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),
             app: app.clone(),
+            test: ConnectorTest::new(
+                app.link().clone(),
+                connector_test::serial_test_opener(),
+                TestTiming::default(),
+            ),
         }))
         .merge(profile_api::router(ProfileState {
             auth: auth.clone(),

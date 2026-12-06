@@ -9,6 +9,7 @@
   import ResultsPage from './ResultsPage.svelte'
   import RosterPage from './RosterPage.svelte'
   import TrackTestPage from './TrackTestPage.svelte'
+  import ConnectorTestPage from './ConnectorTestPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
   import { commandLabel, commandsFor } from './lib/commands'
@@ -88,6 +89,7 @@
     track_profiles: 'profiles.tracks',
     users: 'users.title',
     track_test: 'wiring.page',
+    connector_test: 'connector_test.page',
     account: 'password.title',
     login: 'auth.login',
   }
@@ -439,6 +441,8 @@
       <RosterPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'connector_test' && me?.state === 'logged_in'}
+      <ConnectorTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'results'}
       <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if (page === 'race_profiles' || page === 'track_profiles') && me?.state === 'logged_in'}

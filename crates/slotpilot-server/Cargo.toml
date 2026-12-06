@@ -28,5 +28,6 @@ tower-http.workspace = true
 
 [dev-dependencies]
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
+serialport.workspace = true
 tempfile.workspace = true
 tower.workspace = true

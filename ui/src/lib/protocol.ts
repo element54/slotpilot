@@ -134,7 +134,9 @@ export interface ControllerStatus {
   /** The serial port of a controller that has one. */
   port: string | null
   /** `failed` is tried again every few seconds. */
-  state: 'connecting' | 'connected' | 'failed'
+  /** `testing`: an administrator tests a connector, which may need the
+   * port; the service connects again when the test is over. */
+  state: 'connecting' | 'connected' | 'failed' | 'testing'
   /** Why it is not connected, if it failed. */
   error: ControllerError | null
   /** The system's own words about the failure, for finding the cause. */

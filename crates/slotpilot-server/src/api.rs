@@ -243,6 +243,12 @@ pub(crate) enum ErrorCode {
     UnknownLane,
     /// The lane has no relay in the track profile.
     NoRelay,
+    /// A connector test runs already.
+    TestRunning,
+    /// No connector test runs.
+    TestNotRunning,
+    /// The connector under test cannot do this.
+    Unsupported,
     Internal,
 }
 
@@ -278,7 +284,10 @@ impl ErrorCode {
             | ErrorCode::LastProfile
             | ErrorCode::NotInSetup
             | ErrorCode::NotConnected
-            | ErrorCode::NoRelay => StatusCode::CONFLICT,
+            | ErrorCode::NoRelay
+            | ErrorCode::TestRunning
+            | ErrorCode::TestNotRunning
+            | ErrorCode::Unsupported => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,

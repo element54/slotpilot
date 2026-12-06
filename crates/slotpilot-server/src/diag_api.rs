@@ -1,13 +1,14 @@
 //! The JSON HTTP API under `/api/diagnostics` for the administrators'
 //! pages that test the wiring: the inputs and outputs of the controller
 //! the chosen track profile names, and its relays switched by hand in
-//! setup. `ui/src/lib/api.ts` mirrors it.
+//! setup; and the connector test ([`ConnectorTest`]). `ui/src/lib/api.ts`
+//! mirrors it.
 
-use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::HeaderMap;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use slotpilot_store::Role;
@@ -15,17 +16,27 @@ use slotpilot_store::Role;
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::{App, Diagnostics, PowerTestError};
 use crate::auth::Auth;
+use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
 
 #[derive(Clone)]
 pub struct DiagState {
     pub auth: Auth,
     pub app: App,
+    pub test: ConnectorTest,
 }
 
 pub fn router(state: DiagState) -> Router {
     Router::new()
         .route("/api/diagnostics/track", get(track))
         .route("/api/diagnostics/track/power", post(power))
+        .route("/api/diagnostics/ports", get(ports))
+        .route(
+            "/api/diagnostics/connector",
+            get(test_status).post(test_start).delete(test_stop),
+        )
+        .route("/api/diagnostics/connector/raw", put(test_raw))
+        .route("/api/diagnostics/connector/outputs", put(test_outputs))
+        .route("/api/diagnostics/connector/sim", post(test_sim))
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
@@ -35,14 +46,13 @@ pub fn router(state: DiagState) -> Router {
 async fn admin<T: Send + 'static>(
     state: &DiagState,
     headers: &HeaderMap,
-    work: impl FnOnce(&App) -> Result<T, ApiError> + Send + 'static,
+    work: impl FnOnce(&DiagState) -> Result<T, ApiError> + Send + 'static,
 ) -> ApiResult<T> {
-    let auth = state.auth.clone();
-    let app = state.app.clone();
+    let state = state.clone();
     let token = session_token(headers);
     let result = tokio::task::spawn_blocking(move || {
-        auth.require_role(token.as_deref(), Role::Admin)?;
-        work(&app)
+        state.auth.require_role(token.as_deref(), Role::Admin)?;
+        work(&state)
     })
     .await;
     result.unwrap_or_else(|error| {
@@ -54,7 +64,7 @@ async fn admin<T: Send + 'static>(
 /// The chosen track, its controller and the levels of its inputs and
 /// outputs.
 async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Diagnostics>> {
-    admin(&state, &headers, |app| Ok(Json(app.diagnostics()))).await
+    admin(&state, &headers, |state| Ok(Json(state.app.diagnostics()))).await
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,7 +82,8 @@ async fn power(
     body: Result<Json<PowerBody>, JsonRejection>,
 ) -> ApiResult<Json<Diagnostics>> {
     let Json(body) = body?;
-    admin(&state, &headers, move |app| {
+    admin(&state, &headers, move |state| {
+        let app = &state.app;
         app.set_lane_power(body.lane, body.on).map_err(|error| {
             ApiError::Code(match error {
                 PowerTestError::NotInSetup => ErrorCode::NotInSetup,
@@ -82,6 +93,198 @@ async fn power(
             })
         })?;
         Ok(Json(app.diagnostics()))
+    })
+    .await
+}
+
+/// The serial ports of this machine, to choose one for a test.
+async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Vec<String>>> {
+    admin(&state, &headers, |_| {
+        let mut ports = slotpilot_cc_legacy::available_ports();
+        sort_ports(&mut ports);
+        Ok(Json(ports))
+    })
+    .await
+}
+
+/// Sorts ports as people look for them: USB ports first, where a board
+/// is plugged in, and numbers in their order (`ttyS2` before `ttyS10`).
+fn sort_ports(ports: &mut [String]) {
+    fn key(port: &str) -> (bool, String, u64) {
+        let usb = ["USB", "ACM", "usbmodem", "usbserial"]
+            .iter()
+            .any(|marker| port.contains(marker));
+        let digits = port.len() - port.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let (stem, number) = port.split_at(port.len() - digits);
+        (!usb, stem.to_owned(), number.parse().unwrap_or(0))
+    }
+    ports.sort_by_cached_key(|port| key(port));
+}
+
+#[derive(Debug, Deserialize)]
+struct After {
+    #[serde(default)]
+    after: u64,
+}
+
+/// How the connector test stands, with the log from `after` on.
+async fn test_status(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    Query(After { after }): Query<After>,
+) -> ApiResult<Json<TestStatus>> {
+    admin(&state, &headers, move |state| {
+        Ok(Json(state.test.status(after)))
+    })
+    .await
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum LevelBody {
+    Low,
+    High,
+}
+
+/// The connector to test, as a page sends it.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum StartBody {
+    Simulator {
+        lanes: usize,
+        #[serde(default)]
+        raw: bool,
+    },
+    Legacy {
+        port: String,
+        #[serde(default)]
+        sensors: Vec<u8>,
+        #[serde(default)]
+        chaos: Vec<u8>,
+        active: LevelBody,
+        #[serde(default)]
+        raw: bool,
+    },
+}
+
+fn test_error(error: TestError) -> ApiError {
+    ApiError::Code(match error {
+        TestError::Running => ErrorCode::TestRunning,
+        TestError::NotRunning => ErrorCode::TestNotRunning,
+        TestError::Unsupported => ErrorCode::Unsupported,
+        TestError::Invalid => ErrorCode::BadRequest,
+    })
+}
+
+/// Starts a connector test; only in setup, since a test of the legacy
+/// controller takes the service's connection.
+async fn test_start(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<StartBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        if !state.app.waits_in_setup() {
+            return Err(ApiError::Code(ErrorCode::NotInSetup));
+        }
+        let (spec, raw) = match body {
+            StartBody::Simulator { lanes, raw } => (TestSpec::Simulator { lanes }, raw),
+            StartBody::Legacy {
+                port,
+                sensors,
+                chaos,
+                active,
+                raw,
+            } => (
+                TestSpec::Legacy {
+                    port,
+                    sensors,
+                    chaos,
+                    active: match active {
+                        LevelBody::Low => slotpilot_cc_legacy::Level::Low,
+                        LevelBody::High => slotpilot_cc_legacy::Level::High,
+                    },
+                },
+                raw,
+            ),
+        };
+        state.test.start(spec, raw).map_err(test_error)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+async fn test_stop(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<StatusCode> {
+    admin(&state, &headers, |state| {
+        state.test.stop().map_err(test_error)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBody {
+    on: bool,
+}
+
+/// Whether raw bytes are logged.
+async fn test_raw(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<RawBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        state.test.set_raw(body.on);
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OutputsBody {
+    /// Every output's level, `true` high; `null` hands them back.
+    outputs: Option<Vec<bool>>,
+}
+
+/// Sets the outputs of the controller under test directly.
+async fn test_outputs(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<OutputsBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        state.test.set_outputs(body.outputs).map_err(test_error)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SimBody {
+    action: SimAction,
+    /// Counting from 0.
+    lane: usize,
+}
+
+/// Presses something on the simulator under test.
+async fn test_sim(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<SimBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        state
+            .test
+            .simulate(body.action, body.lane)
+            .map_err(test_error)?;
+        Ok(StatusCode::NO_CONTENT)
     })
     .await
 }
@@ -119,8 +322,13 @@ mod tests {
             .login("Bert", "bert-password", IpAddr::V4(Ipv4Addr::LOCALHOST))
             .unwrap()
             .token;
+        let test = ConnectorTest::new(
+            app.link().clone(),
+            std::sync::Arc::new(|_: &str, _, _| Err(slotpilot_cc_legacy::OpenError::NoAnswer)),
+            crate::connector_test::TestTiming::default(),
+        );
         Fixture {
-            service: router(DiagState { auth, app }),
+            service: router(DiagState { auth, app, test }),
             admin,
             race_control,
             _folder: folder,
@@ -200,6 +408,110 @@ mod tests {
                 .await;
             assert_eq!(status, expected);
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn administrators_test_the_simulator_as_a_connector() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/connector";
+        let (status, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["state"], "idle");
+        let start = json!({"kind": "simulator", "lanes": 2});
+        let (status, _) = f.send(admin, Method::POST, path, Some(start.clone())).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, json) = f.send(admin, Method::POST, path, Some(start)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(json["error"], "test_running");
+        let press = json!({"action": "pass", "lane": 1});
+        let (status, _) = f
+            .send(
+                admin,
+                Method::POST,
+                "/api/diagnostics/connector/sim",
+                Some(press),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, json) = f
+            .send(
+                admin,
+                Method::PUT,
+                "/api/diagnostics/connector/outputs",
+                Some(json!({"outputs": null})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(json["error"], "unsupported");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            let (_, json) = f
+                .send(admin, Method::GET, &format!("{path}?after=1"), None)
+                .await;
+            let kinds: Vec<_> = json["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["kind"].as_str().unwrap().to_owned())
+                .collect();
+            if kinds.contains(&"pass".to_owned()) {
+                assert_eq!(kinds[0], "connected");
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no pass: {kinds:?}");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let (status, _) = f.send(admin, Method::DELETE, path, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[test]
+    fn usb_ports_come_first_and_numbers_in_order() {
+        let mut ports: Vec<String> = [
+            "/dev/ttyS10",
+            "/dev/ttyS2",
+            "/dev/ttyACM0",
+            "COM3",
+            "/dev/ttyUSB1",
+        ]
+        .map(String::from)
+        .into();
+        sort_ports(&mut ports);
+        assert_eq!(
+            ports,
+            [
+                "/dev/ttyACM0",
+                "/dev/ttyUSB1",
+                "/dev/ttyS2",
+                "/dev/ttyS10",
+                "COM3"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn only_administrators_test_connectors() {
+        let f = fixture();
+        let staff = Some(f.race_control.as_str());
+        for (method, path) in [
+            (Method::GET, "/api/diagnostics/ports"),
+            (Method::GET, "/api/diagnostics/connector"),
+            (Method::DELETE, "/api/diagnostics/connector"),
+        ] {
+            let (status, _) = f.send(staff, method, path, None).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+        }
+        let start = json!({"kind": "simulator", "lanes": 2});
+        let (status, _) = f
+            .send(
+                staff,
+                Method::POST,
+                "/api/diagnostics/connector",
+                Some(start),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

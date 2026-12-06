@@ -213,6 +213,9 @@ pub enum ControllerState {
     Connected,
     /// It failed and is tried again every few seconds.
     Failed,
+    /// An administrator tests a connector, which may need the port; the
+    /// service connects again when the test is over.
+    Testing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
