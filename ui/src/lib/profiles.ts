@@ -63,7 +63,25 @@ export interface RaceFile {
   }
   /** Missing or `null`: one driver per lane. */
   meeting?: MeetingFile | null
+  /** Missing or `null`: races without fuel. */
+  fuel?: FuelFile | null
 }
+
+/** Fuel for races; amounts in percent of a full tank. */
+export interface FuelFile {
+  consumption_per_lap: number
+  low_level?: number
+  refuel?: RefuelFile
+  delay_s?: number
+  empty_tank?: EmptyTankFile
+}
+
+export type RefuelFile =
+  | { mode: 'rate'; per_second: number }
+  | { mode: 'amount'; amount: number }
+  | { mode: 'full' }
+
+export type EmptyTankFile = { mode: 'laps_do_not_count' } | { mode: 'penalty'; penalty_s: number }
 
 /** A profile as the service lists it: its id and its file. */
 export interface Profile<File> {
@@ -117,6 +135,20 @@ export interface RaceForm {
   meetingFinalists: NumberField
   /** `none`: the final is one heat. */
   meetingFinalRotation: 'none' | Rotation
+  /** Races with fuel. */
+  fuel: boolean
+  /** Percent of a full tank per lap. */
+  fuelConsumption: NumberField
+  /** Percent at which the tank counts as low. */
+  fuelLow: NumberField
+  fuelRefuel: RefuelFile['mode']
+  /** Percent per second. */
+  fuelRate: NumberField
+  /** Percent per stop. */
+  fuelAmount: NumberField
+  fuelDelayS: NumberField
+  fuelEmpty: EmptyTankFile['mode']
+  fuelPenaltyS: NumberField
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -256,6 +288,15 @@ export function newRaceForm(): RaceForm {
     meetingFinalistsLimited: false,
     meetingFinalists: 2,
     meetingFinalRotation: 'none',
+    fuel: false,
+    fuelConsumption: 5,
+    fuelLow: 20,
+    fuelRefuel: 'rate',
+    fuelRate: 10,
+    fuelAmount: 50,
+    fuelDelayS: 1,
+    fuelEmpty: 'laps_do_not_count',
+    fuelPenaltyS: 5,
   }
 }
 
@@ -296,6 +337,69 @@ function meetingFile(form: RaceForm): MeetingFile | undefined {
   }
 }
 
+function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!file) return {}
+  const refuel = file.refuel
+  const empty = file.empty_tank
+  return {
+    fuel: true,
+    fuelConsumption: file.consumption_per_lap,
+    fuelLow: file.low_level ?? form.fuelLow,
+    fuelRefuel: refuel?.mode ?? form.fuelRefuel,
+    fuelRate: refuel?.mode === 'rate' ? refuel.per_second : form.fuelRate,
+    fuelAmount: refuel?.mode === 'amount' ? refuel.amount : form.fuelAmount,
+    fuelDelayS: file.delay_s ?? form.fuelDelayS,
+    fuelEmpty: empty?.mode ?? form.fuelEmpty,
+    fuelPenaltyS: empty?.mode === 'penalty' ? empty.penalty_s : form.fuelPenaltyS,
+  }
+}
+
+function fuelFile(form: RaceForm): FuelFile | null {
+  if (!form.fuel) return null
+  const refuel: RefuelFile =
+    form.fuelRefuel === 'rate'
+      ? { mode: 'rate', per_second: form.fuelRate ?? 0 }
+      : form.fuelRefuel === 'amount'
+        ? { mode: 'amount', amount: form.fuelAmount ?? 0 }
+        : { mode: 'full' }
+  return {
+    consumption_per_lap: form.fuelConsumption ?? 0,
+    low_level: form.fuelLow ?? 0,
+    refuel,
+    delay_s: roundSeconds(form.fuelDelayS ?? 0),
+    empty_tank:
+      form.fuelEmpty === 'penalty'
+        ? { mode: 'penalty', penalty_s: roundSeconds(form.fuelPenaltyS ?? 0) }
+        : { mode: 'laps_do_not_count' },
+  }
+}
+
+const percent = (value: NumberField, zero = false): boolean =>
+  value !== null && Number.isFinite(value) && (zero ? value >= 0 : value > 0) && value <= 100
+
+function fuelProblems(form: RaceForm): Problem[] {
+  if (!form.fuel) return []
+  const problems: Problem[] = []
+  if (!percent(form.fuelConsumption)) problems.push({ key: 'profiles.problem.fuel_consumption' })
+  if (!percent(form.fuelLow, true)) problems.push({ key: 'profiles.problem.fuel_low' })
+  const rate = form.fuelRate
+  const refuelOk =
+    form.fuelRefuel === 'rate'
+      ? rate !== null && Number.isFinite(rate) && rate > 0
+      : form.fuelRefuel === 'amount'
+        ? percent(form.fuelAmount)
+        : true
+  if (!refuelOk) problems.push({ key: 'profiles.problem.fuel_refuel' })
+  const delay = form.fuelDelayS
+  if (delay === null || !Number.isFinite(delay) || delay < 0) {
+    problems.push({ key: 'profiles.problem.fuel_delay' })
+  }
+  if (form.fuelEmpty === 'penalty' && !positiveSeconds(form.fuelPenaltyS)) {
+    problems.push({ key: 'profiles.problem.fuel_penalty' })
+  }
+  return problems
+}
+
 export function raceFormFrom(file: RaceFile): RaceForm {
   const form = newRaceForm()
   const limit = file.practice?.time_limit_s
@@ -320,6 +424,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     qualifyingFormat: file.qualifying?.format ?? form.qualifyingFormat,
     qualifyingLane: lane ?? form.qualifyingLane,
     ...meetingForm(file.meeting, form),
+    ...fuelForm(file.fuel, form),
   }
 }
 
@@ -334,6 +439,7 @@ function length(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberFie
 export function raceFileFrom(form: RaceForm): RaceFile {
   const oneAtATime = form.qualifyingFormat === 'one_at_a_time'
   const meeting = meetingFile(form)
+  const fuel = fuelFile(form)
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -351,6 +457,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
       ...(oneAtATime ? { lane: form.qualifyingLane ?? 0 } : {}),
     },
     ...(meeting ? { meeting } : {}),
+    ...(fuel ? { fuel } : {}),
   }
 }
 
@@ -388,5 +495,5 @@ export function raceProblems(form: RaceForm): Problem[] {
   ) {
     problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } })
   }
-  return problems
+  return [...problems, ...fuelProblems(form)]
 }

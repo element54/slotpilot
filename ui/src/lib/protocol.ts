@@ -17,6 +17,21 @@ export interface Standing {
   best_lap_ms: number | null
   finished: boolean
   gap: Gap | null
+  /** The tank, in a race with fuel. */
+  fuel: Fuel | null
+  /** Penalty time added to the driver's total. */
+  penalty_ms: number
+}
+
+/** A tank as the race views show it. */
+export interface Fuel {
+  /** Percent of a full tank, rounded up: 0 only when empty. */
+  percent: number
+  /** Fuel is flowing in right now. */
+  refuelling: boolean
+  /** At or below the race profile's low level, but not empty. */
+  low: boolean
+  empty: boolean
 }
 
 export interface DriverRef {
@@ -60,6 +75,8 @@ export interface Snapshot {
   /** The race profile of the race, or chosen for the next one. */
   race_profile: ProfileRef
   mode: Mode
+  /** Whether races under the race profile use fuel. */
+  fuel: boolean
   elapsed_ms: number
   standings: Standing[]
   /** The profiles to choose from before the start. */
@@ -164,7 +181,7 @@ export type Announcement =
   | { kind: 'meeting_over'; winner: DriverRef | null }
   | { kind: 'lap_completed'; lane: number; lap: number; time_ms: number }
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
-  | { kind: 'lead_change' | 'final_lap'; lane: number }
+  | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
 
 export interface AnnouncementsMessage {
@@ -205,7 +222,8 @@ export type RaceCommand =
 
 export type ClientMessage =
   | { type: RaceCommand }
-  | { type: 'sim_pass'; lane: number }
+  /** The car stays on the sensor (e.g. to refuel) until `sim_leave`. */
+  | { type: 'sim_pass' | 'sim_leave'; lane: number }
   | { type: 'select_track' | 'select_race'; id: string }
   | { type: 'reload_profiles' }
   | { type: 'select_kind'; kind: SessionKind }

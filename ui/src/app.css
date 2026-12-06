@@ -20,6 +20,10 @@
   --personal-best: #16a34a;
   --highlight: #b45309;
   --on-lane: #0f1115;
+  --fuel-ok: #16a34a;
+  --fuel-low: #d97706;
+  --fuel-empty: #dc2626;
+  --fuel-track: #e2e8f0;
 }
 
 :root[data-theme='dark'] {
@@ -41,6 +45,10 @@
   --personal-best: #4ade80;
   --highlight: #fbbf24;
   --on-lane: #0f1115;
+  --fuel-ok: #22c55e;
+  --fuel-low: #f59e0b;
+  --fuel-empty: #ef4444;
+  --fuel-track: #1e293b;
 }
 
 :root {

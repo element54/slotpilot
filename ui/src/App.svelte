@@ -1,6 +1,7 @@
 <script lang="ts">
   import AccountPage from './AccountPage.svelte'
   import AuthForm from './AuthForm.svelte'
+  import FuelBar from './FuelBar.svelte'
   import MeetingPanel from './MeetingPanel.svelte'
   import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
@@ -20,6 +21,7 @@
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
   import { can, roleOf } from './lib/permissions'
+  import { SimKeys } from './lib/simkeys'
   import { heatLabel } from './lib/meeting'
   import { gapLabel, sessionLabel } from './lib/session'
   import type {
@@ -106,6 +108,8 @@
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
+  /** Whether the standings show tanks: in a race whose profile uses fuel. */
+  const withFuel = $derived(snapshot?.kind === 'race' && snapshot.fuel)
 
   const laneNumber = (number: number) => t('lane.name', { number })
 
@@ -180,12 +184,15 @@
     return t(driving ? 'qualifying.now' : 'qualifying.next', { names })
   }
 
+  const simKeys = new SimKeys()
+
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || view !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.target instanceof HTMLInputElement) return
     const digit = Number(event.key)
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
-      if (can(role, 'simulate')) connection.send({ type: 'sim_pass', lane: digit - 1 })
+      const message = can(role, 'simulate') ? simKeys.down(event.key, laneCount) : null
+      if (message) connection.send(message)
     } else if (event.key === ' ' && can(role, 'control_race')) {
       event.preventDefault()
       if (snapshot.state === 'running') connection.send({ type: 'pause' })
@@ -194,7 +201,14 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window
+  {onkeydown}
+  onkeyup={(event) => {
+    const message = simKeys.up(event.key, laneCount)
+    if (message) connection.send(message)
+  }}
+  onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}
+/>
 
 <main>
   <header>
@@ -369,6 +383,7 @@
             <th class="number">{t('column.last')}</th>
             <th class="number">{t('column.best')}</th>
             <th class="number">{t('column.gap')}</th>
+            {#if withFuel}<th class="fuel">{t('column.fuel')}</th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -393,7 +408,19 @@
               <td class="number laps">{standing.laps}</td>
               <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
               <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-              <td class="number">{gapLabel(standing.gap, t)}</td>
+              <td class="number">
+                {gapLabel(standing.gap, t)}
+                {#if standing.penalty_ms > 0}
+                  <div class="penalty">
+                    {t('standing.penalty', { time: formatLapTime(standing.penalty_ms) })}
+                  </div>
+                {/if}
+              </td>
+              {#if withFuel}
+                <td class="fuel">
+                  {#if standing.fuel}<FuelBar fuel={standing.fuel} {t} />{/if}
+                </td>
+              {/if}
             </tr>
           {/each}
         </tbody>
@@ -632,6 +659,16 @@
 
   td:last-child {
     border-radius: 0 12px 12px 0;
+  }
+
+  .penalty {
+    color: var(--highlight);
+    font-size: 0.8em;
+  }
+
+  td.fuel,
+  th.fuel {
+    min-width: 10em;
   }
 
   .number {

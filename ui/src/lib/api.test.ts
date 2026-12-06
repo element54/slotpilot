@@ -109,8 +109,6 @@ describe('Api', () => {
       model: null,
       scale: '1:32',
       class: null,
-      tank_capacity: null,
-      consumption_per_lap: null,
     }
     await api.createCar(car)
     await api.updateCar(5, car)

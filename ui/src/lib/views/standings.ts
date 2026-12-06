@@ -1,7 +1,7 @@
 // The standings as a race view shows them: only the chosen lanes, in the
 // order of the race, with values derived from the snapshot.
 
-import type { Gap, SessionKind, Standing } from '../protocol'
+import type { Fuel, Gap, SessionKind, Standing } from '../protocol'
 
 export interface ViewRow {
   lane: number
@@ -20,6 +20,10 @@ export interface ViewRow {
   fastest: boolean
   /** The last lap was a personal best. */
   newBest: boolean
+  /** The tank, in a race with fuel. */
+  fuel: Fuel | null
+  /** Penalty time added to the driver's total. */
+  penalty_ms: number
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -74,6 +78,8 @@ export function viewRows(
       interval: race && above !== null ? gapBetween(above, standing) : null,
       fastest: fastest !== null && standing.best_lap_ms === fastest.ms,
       newBest: standing.last_lap_ms !== null && standing.last_lap_ms === standing.best_lap_ms,
+      fuel: race ? standing.fuel : null,
+      penalty_ms: race ? standing.penalty_ms : 0,
     })
     above = standing
   })

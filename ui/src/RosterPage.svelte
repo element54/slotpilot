@@ -32,8 +32,6 @@
     model: null,
     scale: null,
     class: null,
-    tank_capacity: null,
-    consumption_per_lap: null,
   })
 
   /** The driver being edited (`null`: a new one) and the form's values. */
@@ -132,16 +130,12 @@
   /** Empty text fields mean "not set". */
   function cleanCar(input: CarInput): CarInput {
     const text = (value: string | null) => value?.trim() || null
-    const number = (value: number | null) =>
-      value === null || Number.isNaN(value) || String(value) === '' ? null : value
     return {
       name: input.name,
       maker: text(input.maker),
       model: text(input.model),
       scale: text(input.scale),
       class: text(input.class),
-      tank_capacity: number(input.tank_capacity),
-      consumption_per_lap: number(input.consumption_per_lap),
     }
   }
 
@@ -314,28 +308,6 @@
             oninput={(e) => (car.class = e.currentTarget.value)}
             placeholder="GT3"
             autocomplete="off"
-          />
-        </label>
-      </div>
-      <div class="pair">
-        <label>
-          <span>{t('car.tank_capacity')}</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={car.tank_capacity ?? ''}
-            oninput={(e) => (car.tank_capacity = e.currentTarget.valueAsNumber)}
-          />
-        </label>
-        <label>
-          <span>{t('car.consumption_per_lap')}</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={car.consumption_per_lap ?? ''}
-            oninput={(e) => (car.consumption_per_lap = e.currentTarget.valueAsNumber)}
           />
         </label>
       </div>

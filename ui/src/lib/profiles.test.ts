@@ -245,3 +245,75 @@ describe('races in heats', () => {
     expect(raceProblems(form)).toEqual([])
   })
 })
+
+describe('fuel', () => {
+  it('is off without a fuel section', () => {
+    const form = raceFormFrom(raceFile)
+    expect(form.fuel).toBe(false)
+    expect(raceFileFrom(form).fuel).toBeUndefined()
+  })
+
+  it('survives the form unchanged', () => {
+    const fuels: RaceFile['fuel'][] = [
+      {
+        consumption_per_lap: 4.5,
+        low_level: 15,
+        refuel: { mode: 'rate', per_second: 12 },
+        delay_s: 1.5,
+        empty_tank: { mode: 'laps_do_not_count' },
+      },
+      {
+        consumption_per_lap: 10,
+        low_level: 20,
+        refuel: { mode: 'amount', amount: 40 },
+        delay_s: 0,
+        empty_tank: { mode: 'penalty', penalty_s: 3 },
+      },
+      {
+        consumption_per_lap: 5,
+        low_level: 0,
+        refuel: { mode: 'full' },
+        delay_s: 2,
+        empty_tank: { mode: 'laps_do_not_count' },
+      },
+    ]
+    for (const fuel of fuels) {
+      const file = { ...raceFile, fuel }
+      expect(raceFileFrom(raceFormFrom(file))).toEqual(raceFileFrom(raceFormFrom(file)))
+      expect(raceFileFrom(raceFormFrom(file)).fuel).toEqual(fuel)
+    }
+  })
+
+  it('fills in the defaults of missing fields', () => {
+    const form = raceFormFrom({ ...raceFile, fuel: { consumption_per_lap: 5 } })
+    expect(raceFileFrom(form).fuel).toEqual({
+      consumption_per_lap: 5,
+      low_level: 20,
+      refuel: { mode: 'rate', per_second: 10 },
+      delay_s: 1,
+      empty_tank: { mode: 'laps_do_not_count' },
+    })
+  })
+
+  it('checks the numbers when switched on', () => {
+    const form = raceFormFrom(raceFile)
+    form.fuelConsumption = 0
+    expect(raceProblems(form)).toEqual([])
+    form.fuel = true
+    form.fuelLow = 101
+    form.fuelRate = 0
+    form.fuelDelayS = -1
+    form.fuelEmpty = 'penalty'
+    form.fuelPenaltyS = null
+    expect(raceProblems(form).map((p) => p.key)).toEqual([
+      'profiles.problem.fuel_consumption',
+      'profiles.problem.fuel_low',
+      'profiles.problem.fuel_refuel',
+      'profiles.problem.fuel_delay',
+      'profiles.problem.fuel_penalty',
+    ])
+    form.fuelRefuel = 'amount'
+    form.fuelAmount = 101
+    expect(raceProblems(form).map((p) => p.key)).toContain('profiles.problem.fuel_refuel')
+  })
+})

@@ -2,6 +2,7 @@
   // The timing tower: the standings as a table, leader first, with the
   // clock, the fastest lap and the race events beside it. Sizes follow the
   // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes.
+  import FuelBar from '../FuelBar.svelte'
   import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
@@ -32,6 +33,7 @@
   const fastest = $derived(fastestLap(snapshot.standings))
   const race = $derived(snapshot.kind === 'race')
   const ranked = $derived(snapshot.state !== 'setup')
+  const withFuel = $derived(race && snapshot.fuel)
 </script>
 
 <div class="tower">
@@ -48,7 +50,7 @@
       </div>
     </div>
 
-    <div class="row head" class:race>
+    <div class="row head" class:race class:fuel={withFuel}>
       <span>{t('column.position')}</span>
       <span>{t('column.lane')}</span>
       <span>{t('view.driver')}</span>
@@ -59,12 +61,13 @@
         <span>{t('view.gap')}</span>
         <span>{t('view.interval')}</span>
       {/if}
+      {#if withFuel}<span>{t('column.fuel')}</span>{/if}
     </div>
 
     <div class="rows">
       {#each rows as entry (entry.lane)}
         {@const info = snapshot.track.lanes[entry.lane]}
-        <div class="row" class:race>
+        <div class="row" class:race class:fuel={withFuel}>
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
           <span class="name">
@@ -87,8 +90,18 @@
             {formatLapTime(entry.best_lap_ms)}
           </span>
           {#if race}
-            <span class="mono muted">{gapLabel(entry.gap, t) || '–'}</span>
+            <span class="mono muted">
+              {gapLabel(entry.gap, t) || '–'}
+              {#if entry.penalty_ms > 0}
+                <span class="penalty">
+                  {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
+                </span>
+              {/if}
+            </span>
             <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>
+          {/if}
+          {#if withFuel}
+            <span class="tank">{#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}</span>
           {/if}
         </div>
       {/each}
@@ -225,6 +238,24 @@
     grid-template-columns:
       calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
       calc(112 * var(--v)) calc(112 * var(--v)) calc(136 * var(--v)) calc(136 * var(--v));
+  }
+
+  .row.race.fuel {
+    grid-template-columns:
+      calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
+      calc(112 * var(--v)) calc(112 * var(--v)) calc(136 * var(--v)) calc(136 * var(--v))
+      calc(200 * var(--v));
+  }
+
+  .tank {
+    font-size: calc(14 * var(--v));
+    --fuel-bar-height: calc(8 * var(--v));
+  }
+
+  .penalty {
+    display: block;
+    font-size: calc(12 * var(--v));
+    color: var(--highlight);
   }
 
   .head {

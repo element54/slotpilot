@@ -415,3 +415,53 @@ fn schema_and_parser_agree_on_meetings() {
         kind.agree(&invalid, false);
     }
 }
+
+#[test]
+fn schema_and_parser_agree_on_fuel() {
+    let kind = race();
+    let base = race_sample();
+    let fuel = |value: Value| set(&base, "fuel", value);
+    for valid in [
+        fuel(Value::Null),
+        fuel(json!({"consumption_per_lap": 5})),
+        fuel(json!({"consumption_per_lap": 100})),
+        fuel(json!({
+            "consumption_per_lap": 2.5,
+            "low_level": 0,
+            "refuel": {"mode": "rate", "per_second": 12.5},
+            "delay_s": 0,
+            "empty_tank": {"mode": "laps_do_not_count"},
+        })),
+        fuel(json!({
+            "consumption_per_lap": 4,
+            "low_level": 100,
+            "refuel": {"mode": "amount", "amount": 100},
+            "delay_s": 1.5,
+            "empty_tank": {"mode": "penalty", "penalty_s": 3},
+        })),
+        fuel(json!({"consumption_per_lap": 4, "refuel": {"mode": "full"}})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        fuel(json!({})),
+        fuel(json!({"consumption_per_lap": 0})),
+        fuel(json!({"consumption_per_lap": 100.5})),
+        fuel(json!({"consumption_per_lap": "5"})),
+        fuel(json!({"consumption_per_lap": 5, "low_level": -1})),
+        fuel(json!({"consumption_per_lap": 5, "low_level": 101})),
+        fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "rate"}})),
+        fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "rate", "per_second": 0}})),
+        fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "amount", "amount": 0}})),
+        fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "amount", "amount": 101}})),
+        fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "full", "amount": 5}})),
+        fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "pump"}})),
+        fuel(json!({"consumption_per_lap": 5, "delay_s": -1})),
+        fuel(json!({"consumption_per_lap": 5, "empty_tank": {"mode": "penalty"}})),
+        fuel(json!({"consumption_per_lap": 5, "empty_tank": {"mode": "penalty", "penalty_s": 0}})),
+        fuel(json!({"consumption_per_lap": 5, "empty_tank": {"mode": "stop"}})),
+        fuel(json!({"consumption_per_lap": 5, "capacity": 60})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}

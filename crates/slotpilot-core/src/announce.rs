@@ -1,5 +1,5 @@
 //! Which moments of a race are worth announcing: starts, laps, best laps,
-//! lead changes, final laps and finishes.
+//! lead changes, final laps, finishes and fuel.
 //!
 //! This module only decides *what* happened. Turning it into speech, and
 //! choosing which of it a display plays, is up to the server and the
@@ -14,7 +14,7 @@ use crate::time::Timestamp;
 /// Something that happened in a race and may be announced.
 ///
 /// Lanes count from 0, positions and lap numbers from 1. Later features
-/// (such as an empty tank or the start countdown) add variants here.
+/// (such as the start countdown) add variants here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Announcement {
     /// The start signal was given.
@@ -64,6 +64,15 @@ pub enum Announcement {
         lane: usize,
         position: usize,
     },
+    /// The tank of `lane` has dropped to the low level. Once more only
+    /// after it was refilled above it.
+    FuelLow {
+        lane: usize,
+    },
+    /// The tank of `lane` is empty. Once more only after it was refilled.
+    FuelEmpty {
+        lane: usize,
+    },
 }
 
 impl Announcement {
@@ -82,7 +91,9 @@ impl Announcement {
             | Announcement::FastestLap { lane, .. }
             | Announcement::LeadChange { lane }
             | Announcement::FinalLap { lane }
-            | Announcement::Finished { lane, .. } => Some(lane),
+            | Announcement::Finished { lane, .. }
+            | Announcement::FuelLow { lane }
+            | Announcement::FuelEmpty { lane } => Some(lane),
         }
     }
 }
@@ -137,6 +148,8 @@ struct SeenLane {
     best_lap: Option<Duration>,
     finished: bool,
     final_lap_announced: bool,
+    fuel_low: bool,
+    fuel_empty: bool,
 }
 
 impl Announcer {
@@ -192,6 +205,7 @@ impl Announcer {
         self.laps(&lanes, &mut events);
         self.lead(&standings, &mut events);
         self.finishes(&standings, &lanes, &mut events);
+        self.fuel(race, now, &mut events);
         if state != RaceState::Over {
             self.final_laps(&lanes, &mut events);
         }
@@ -275,6 +289,21 @@ impl Announcer {
         }
     }
 
+    fn fuel(&mut self, race: &Race, now: Timestamp, events: &mut Vec<Announcement>) {
+        for (lane, seen) in self.lanes.iter_mut().enumerate() {
+            let Some(gauge) = race.fuel(lane, now) else {
+                continue;
+            };
+            if gauge.empty && !seen.fuel_empty && !seen.finished {
+                events.push(Announcement::FuelEmpty { lane });
+            } else if gauge.low && !seen.fuel_low && !seen.finished {
+                events.push(Announcement::FuelLow { lane });
+            }
+            seen.fuel_empty = gauge.empty;
+            seen.fuel_low = gauge.low || gauge.empty;
+        }
+    }
+
     fn final_laps(&mut self, lanes: &[&Standing], events: &mut Vec<Announcement>) {
         let most_laps = lanes.iter().map(|s| s.laps).max().unwrap_or(0);
         let someone_finished = lanes.iter().any(|s| s.finished);
@@ -347,6 +376,7 @@ mod tests {
             mode,
             finish_rule,
             pause,
+            fuel: None,
         }
     }
 
@@ -893,5 +923,68 @@ mod tests {
         for event in per_lane {
             assert_eq!(event.lane(), Some(2), "{event:?}");
         }
+    }
+
+    fn fuel_race() -> Race {
+        let mut rules = rules(RaceMode::Laps(100), FinishRule::EachDriver, CONTINUE);
+        rules.fuel = Some(crate::fuel::FuelRules {
+            consumption_per_lap: 30.0,
+            low_level: 20.0,
+            refuelling: crate::fuel::Refuelling::Full,
+            delay: ms(1_000),
+            empty_tank: crate::fuel::EmptyTank::LapsDoNotCount,
+        });
+        Race::start(track(1), rules, START)
+    }
+
+    #[test]
+    fn a_low_and_then_an_empty_tank_are_announced_once() {
+        let mut race = fuel_race();
+        let (mut announcer, _) = Announcer::start(&race);
+        let mut fuel_events = Vec::new();
+        for lap in 1..=5 {
+            let at = t(lap * 4_000);
+            race.record(0, at);
+            race.leave(0, at + ms(10));
+            fuel_events.extend(
+                announcer
+                    .observe(&race, at + ms(10))
+                    .into_iter()
+                    .filter(|e| {
+                        matches!(
+                            e,
+                            Announcement::FuelLow { .. } | Announcement::FuelEmpty { .. }
+                        )
+                    }),
+            );
+        }
+        // 70, 40, 10 (low), 0 (empty), still empty.
+        assert_eq!(
+            fuel_events,
+            [
+                Announcement::FuelLow { lane: 0 },
+                Announcement::FuelEmpty { lane: 0 }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_refilled_tank_can_run_low_again() {
+        let mut race = fuel_race();
+        let (mut announcer, _) = Announcer::start(&race);
+        for lap in 1..=3 {
+            race.record(0, t(lap * 4_000));
+            race.leave(0, t(lap * 4_000 + 10));
+        }
+        announcer.observe(&race, t(12_010)); // low
+        race.record(0, t(16_000));
+        race.leave(0, t(18_000)); // refilled to full
+        announcer.observe(&race, t(18_000));
+        for lap in 5..=7 {
+            race.record(0, t(lap * 4_000));
+            race.leave(0, t(lap * 4_000 + 10));
+        }
+        let events = announcer.observe(&race, t(28_010));
+        assert!(events.contains(&Announcement::FuelLow { lane: 0 }));
     }
 }

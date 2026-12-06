@@ -24,6 +24,8 @@ export const sayKinds = [
   'lead_change',
   'final_lap',
   'finished',
+  'fuel_low',
+  'fuel_empty',
 ] as const satisfies readonly SayKind[]
 
 // Fails to compile when the protocol gets a kind that is missing above.

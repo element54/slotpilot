@@ -420,6 +420,7 @@ fn default_races() -> Vec<RaceProfile> {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock: RaceClockOnPause::Runs,
             },
+            fuel: None,
         },
         practice: PracticeSettings::default(),
         qualifying: QualifyingSettings::default(),

@@ -44,8 +44,6 @@ export type ApiErrorCode =
   | 'unknown_car'
   | 'empty_name'
   | 'invalid_short_name'
-  | 'invalid_tank_capacity'
-  | 'invalid_consumption'
   | 'unsupported_photo'
   | 'photo_too_large'
   | 'unknown_profile'
@@ -77,8 +75,6 @@ const errorCodes: readonly string[] = [
   'unknown_car',
   'empty_name',
   'invalid_short_name',
-  'invalid_tank_capacity',
-  'invalid_consumption',
   'unsupported_photo',
   'photo_too_large',
   'unknown_profile',
@@ -118,9 +114,6 @@ export interface CarInput {
   scale: string | null
   /** E.g. "GT3". */
   class: string | null
-  /** In fuel units, defined by the fuel feature. */
-  tank_capacity: number | null
-  consumption_per_lap: number | null
 }
 
 export interface Car extends CarInput {
