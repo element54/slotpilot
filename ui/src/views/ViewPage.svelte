@@ -11,8 +11,10 @@
   import { detectLanguage, translate, type MessageKey, type Params } from '../lib/i18n'
   import { laneLabel, laneSpokenLabel } from '../lib/lanes'
   import { roleOf } from '../lib/permissions'
-  import type { Announcement } from '../lib/protocol'
+  import type { Announcement, StartLights } from '../lib/protocol'
   import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
+  import { isCountingDown, lightsTone } from '../lib/startLights'
+  import { lightsBeep } from '../lib/tones'
   import { initialTheme } from '../lib/theme'
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
   import {
@@ -26,6 +28,7 @@
   import PhoneView from './PhoneView.svelte'
   import TowerView from './TowerView.svelte'
   import TvView from './TvView.svelte'
+  import StartLightsPanel from '../StartLightsPanel.svelte'
 
   let { settings }: { settings: ViewSettings } = $props()
 
@@ -82,7 +85,13 @@
       .then((me) => (role = roleOf(me)))
       .catch(() => (role = null))
   })
-  const buttons = $derived(phoneButtons(snapshot?.state ?? 'setup', role))
+  const buttons = $derived(
+    phoneButtons(
+      snapshot?.state ?? 'setup',
+      role,
+      isCountingDown(snapshot?.start_lights ?? null),
+    ),
+  )
 
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
   $effect(() => {
@@ -111,6 +120,18 @@
     const text = spokenText(event, spokenName, t, language, snapshot?.kind)
     if (text !== null) speech.push(speechUrl(language, settings.voice, text))
   }
+
+  // A beep for each red light and for the start, if this display plays the
+  // tones of the start lights.
+  let lastLights: StartLights | null = null
+  $effect(() => {
+    const lights = snapshot?.start_lights ?? null
+    const tone = lightsTone(lastLights, lights)
+    lastLights = lights
+    if (tone !== null && soundOn === true && settings.say.includes('start_lights')) {
+      lightsBeep(tone)
+    }
+  })
 
   /** The race events of the shown lanes and of the race, newest first. */
   const LOG_LENGTH = 12
@@ -195,6 +216,13 @@
   <TowerView {snapshot} {lanes} {log} {t} />
 {/if}
 
+{#if snapshot?.start_lights && !choosing && lanes.length > 0}
+  {@const big = settings.design === 'tv' && !snapshot.start_lights.yellow}
+  <div class="start-lights" class:big>
+    <StartLightsPanel lights={snapshot.start_lights} {t} size={big ? 'large' : 'compact'} />
+  </div>
+{/if}
+
 {#if settings.sound && soundOn === null}
   <div class="sound-prompt">
     <div class="card" role="dialog" aria-labelledby="sound-prompt-text">
@@ -216,6 +244,23 @@
 {/if}
 
 <style>
+  .start-lights {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  .start-lights.big {
+    inset: 0;
+    transform: none;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--bg) 55%, transparent);
+  }
+
   .message {
     margin: 0;
     height: 100vh;

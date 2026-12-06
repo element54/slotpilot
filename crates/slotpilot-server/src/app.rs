@@ -272,12 +272,15 @@ impl App {
         self.publish();
     }
 
-    /// Whether a race is running or paused, so its clock should be shown live.
+    /// Whether a race is running or paused, so its clock should be shown
+    /// live, or the start lights count down.
     pub fn is_live(&self) -> bool {
-        matches!(
-            self.session().snapshot().state,
-            RaceStatus::Running | RaceStatus::Paused
-        )
+        let session = self.session();
+        session.counting_down()
+            || matches!(
+                session.snapshot().state,
+                RaceStatus::Running | RaceStatus::Paused
+            )
     }
 
     pub fn track_event(&self, event: TrackEvent) {
@@ -800,6 +803,32 @@ pub(crate) mod tests {
         assert!(app.is_live());
         let published: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(published["state"], "running");
+    }
+
+    #[test]
+    fn the_start_lights_count_down_live() {
+        let folder = tempfile::tempdir().unwrap();
+        let races = folder.path().join("races");
+        std::fs::create_dir(&races).unwrap();
+        std::fs::write(
+            races.join("lights.json"),
+            r#"{"format": "slotpilot.race", "version": 1, "name": "Lights",
+                "mode": {"kind": "laps", "laps": 10}, "finish": "each_driver",
+                "pause": {"running_lap": "continue", "race_clock": "runs"},
+                "start_lights": {}}"#,
+        )
+        .unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db);
+        assert_eq!(app.handle(r#"{"type":"start"}"#, STAFF), Ok(()));
+        let counting = snapshot(&app);
+        assert_eq!(counting["state"], "setup");
+        assert_eq!(counting["start_lights"]["red"], 1);
+        assert!(app.is_live());
+        // Anyone's chaos calls the countdown off.
+        assert_eq!(app.handle(r#"{"type":"chaos"}"#, None), Ok(()));
+        assert!(!app.is_live());
+        assert_eq!(snapshot(&app)["start_lights"], Value::Null);
     }
 
     #[test]

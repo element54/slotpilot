@@ -53,6 +53,10 @@ export function announcementText(
       return t(`announce.${event.kind}`, { name: name(event.lane) })
     case 'finished':
       return t('announce.finished', { name: name(event.lane), position: event.position })
+    case 'false_start':
+      return t(event.aborted ? 'announce.false_start_aborted' : 'announce.false_start', {
+        name: name(event.lane),
+      })
     default:
       return t(`announce.${event.kind}`)
   }

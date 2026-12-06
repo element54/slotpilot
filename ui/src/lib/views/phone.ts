@@ -40,10 +40,13 @@ export function fuelWarnings(rows: ViewRow[]): { lane: number; empty: boolean }[
 export function phoneButtons(
   state: RaceStatus,
   role: Role | null,
+  countingDown = false,
 ): { chaos: boolean; toggle: 'pause' | 'resume' | null } {
   const control = can(role, 'control_race')
+  // While the start lights count down, a pause calls the start off.
+  const running = state === 'running' || countingDown
   return {
-    chaos: state === 'running' && can(role, 'call_chaos'),
-    toggle: !control ? null : state === 'running' ? 'pause' : state === 'paused' ? 'resume' : null,
+    chaos: running && can(role, 'call_chaos'),
+    toggle: !control ? null : running ? 'pause' : state === 'paused' ? 'resume' : null,
   }
 }

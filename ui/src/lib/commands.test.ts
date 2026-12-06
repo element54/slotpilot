@@ -78,3 +78,26 @@ describe('commandLabel', () => {
     expect(commandLabel('discard_heat', 'running', true)).toBe('action.discard_heat')
   })
 })
+
+describe('while the start lights count down', () => {
+  it('offer calling the start off instead of starting or resuming', () => {
+    expect(commandsFor('race', 'setup', false, true)).toEqual(['pause'])
+    expect(commandsFor('race', 'paused', false, true)).toEqual([
+      'pause',
+      'end',
+      'restart',
+      'discard',
+    ])
+    expect(commandsFor('qualifying', 'between_runs', false, true)).toEqual([
+      'pause',
+      'end',
+      'restart',
+      'discard',
+    ])
+  })
+
+  it('call the pause button calling the start off', () => {
+    expect(commandLabel('pause', 'setup', false, true)).toBe('action.cancel_start')
+    expect(commandLabel('pause', 'running', false)).toBe('action.pause')
+  })
+})

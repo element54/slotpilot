@@ -64,4 +64,10 @@ describe('phone view', () => {
     expect(phoneButtons('setup', 'admin')).toEqual({ chaos: false, toggle: null })
     expect(phoneButtons('between_runs', null)).toEqual({ chaos: false, toggle: null })
   })
+
+  it('offers chaos and, to race control, a pause while the start lights count down', () => {
+    expect(phoneButtons('setup', null, true)).toEqual({ chaos: true, toggle: null })
+    expect(phoneButtons('paused', 'race_control', true)).toEqual({ chaos: true, toggle: 'pause' })
+    expect(phoneButtons('between_runs', 'admin', true)).toEqual({ chaos: true, toggle: 'pause' })
+  })
 })

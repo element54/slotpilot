@@ -8,6 +8,7 @@ pub mod meeting;
 pub mod practice;
 pub mod qualifying;
 pub mod race;
+pub mod start_lights;
 pub mod time;
 
 pub use announce::{Announcement, Announcer};
@@ -28,4 +29,5 @@ pub use race::{
     ControlError, FinishRule, Gap, LaneSettings, PauseRules, Race, RaceClockOnPause, RaceMode,
     RacePass, RaceRejection, RaceRules, RaceState, RunningLapOnPause, Standing, TrackSettings,
 };
+pub use start_lights::{Lights, StartLights};
 pub use time::Timestamp;

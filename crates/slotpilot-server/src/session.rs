@@ -12,17 +12,17 @@ use slotpilot_core::{
     Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
     MeetingStanding, MeetingState, ParticipantId, Practice, PracticeEnd, PracticeRanking,
     Qualifying, QualifyingFormat, QualifyingLength, QualifyingState, Race, RaceMode, RaceState,
-    Round, Seat, Standing, Timestamp,
+    Round, Seat, Standing, StartLights, Timestamp,
 };
 use slotpilot_store::{
-    QualifyingStyle, RaceProfile, RaceResult, ResultLength, ResultProfile, TrackProfile,
+    FalseStart, QualifyingStyle, RaceProfile, RaceResult, ResultLength, ResultProfile, TrackProfile,
 };
 
 use crate::protocol::{
     AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
     MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
     QualifyingDto, RaceStatus, RankingDto, RecoveryDto, RotationDto, RoundDto, RoundStandingsDto,
-    SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartOrder, TrackDto,
+    SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartLightsDto, StartOrder, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -164,6 +164,22 @@ pub struct Session {
     /// Race control restarted the run: the next start begins it again,
     /// unless other choices are made in setup meanwhile.
     restart_next: bool,
+    /// A start or resume waiting for the start lights to go out.
+    countdown: Option<Countdown>,
+    /// The last countdown that ended in a start, for the green light.
+    lights_out: Option<StartLights>,
+    /// Where between its shortest and longest the next hold of the start
+    /// lights lies, from 0 to 1: random, fixed in tests.
+    hold: fn() -> f64,
+}
+
+/// A command that waits for the start lights.
+struct Countdown {
+    /// `Start` or `Resume`.
+    command: Command,
+    lights: StartLights,
+    /// Lanes whose false start was announced.
+    false_starts: Vec<usize>,
 }
 
 /// What a replayed journal recorded beyond commands and track events.
@@ -225,6 +241,9 @@ impl Session {
             clock: None,
             recovery: None,
             restart_next: false,
+            countdown: None,
+            lights_out: None,
+            hold: random_fraction,
         })
     }
 
@@ -618,7 +637,9 @@ impl Session {
 
     /// Lets time pass: a time race may run out without a pass.
     pub fn tick(&mut self) {
-        self.observe(self.now());
+        let now = self.now();
+        self.advance(now);
+        self.observe(now);
     }
 
     /// Collects what happened since the last look: race events, and the
@@ -806,7 +827,12 @@ impl Session {
 
     /// Whether nothing runs, so profiles and lanes may change.
     pub fn in_setup(&self) -> bool {
-        self.heat.is_none()
+        self.heat.is_none() && self.countdown.is_none()
+    }
+
+    /// Whether the start lights count down to a start or resume.
+    pub fn counting_down(&self) -> bool {
+        self.countdown.is_some()
     }
 
     fn ensure_setup(&self) -> Result<(), SessionError> {
@@ -818,8 +844,130 @@ impl Session {
     }
 
     /// Applies a race control command at the controller's current time.
+    /// A start or resume may wait for the start lights; any other command
+    /// calls their countdown off.
     pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
         let now = self.now();
+        self.advance(now);
+        if self.countdown.is_some() {
+            return match command {
+                Command::Start | Command::Resume => Err(SessionError::NotAllowed),
+                Command::Pause => {
+                    self.countdown = None;
+                    Ok(())
+                }
+                _ => {
+                    self.countdown = None;
+                    if self.heat.is_some() {
+                        self.execute(command, now)
+                    } else {
+                        Ok(())
+                    }
+                }
+            };
+        }
+        if self.needs_lights(command) {
+            self.check_start(command)?;
+            self.countdown = Some(Countdown {
+                command,
+                lights: StartLights::with_hold_fraction(now, (self.hold)()),
+                false_starts: Vec::new(),
+            });
+            self.lights_out = None;
+            return Ok(());
+        }
+        self.execute(command, now)
+    }
+
+    /// Whether `command` waits for the start lights under the race profile.
+    fn needs_lights(&self, command: Command) -> bool {
+        let Some(lights) = self.race_profile.start_lights else {
+            return false;
+        };
+        match (command, &self.heat) {
+            (Command::Start, None) => match self.kind {
+                SessionKind::Race => lights.race,
+                SessionKind::Qualifying => lights.qualifying,
+                SessionKind::Practice => false,
+            },
+            (Command::Start, Some(Heat::Meeting { .. })) => lights.race,
+            (Command::Start, Some(Heat::Qualifying(_))) => lights.qualifying,
+            (Command::Resume, Some(heat)) => lights.resume && heat.kind() != SessionKind::Practice,
+            _ => false,
+        }
+    }
+
+    /// Whether `command`, a start or resume, would be accepted now, so it
+    /// is refused before the countdown rather than after it.
+    fn check_start(&self, command: Command) -> Result<(), SessionError> {
+        let state = self.snapshot().state;
+        match (command, &self.heat) {
+            (Command::Start, None) => match self.kind {
+                SessionKind::Qualifying => Qualifying::new(
+                    self.track.settings(),
+                    self.race_profile.qualifying_rules(),
+                    self.qualifying_format()?,
+                )
+                .map(drop)
+                .map_err(|_| SessionError::UnknownLane),
+                SessionKind::Race if self.race_profile.meeting.is_some() => {
+                    match self.start_order().len() {
+                        0 => Err(SessionError::NoEntrants),
+                        count => self.plan_meeting(count).map(drop),
+                    }
+                }
+                SessionKind::Race | SessionKind::Practice => Ok(()),
+            },
+            (Command::Start, Some(_)) if state == RaceStatus::BetweenRuns => Ok(()),
+            (Command::Resume, Some(_)) if state == RaceStatus::Paused => Ok(()),
+            _ => Err(SessionError::NotAllowed),
+        }
+    }
+
+    /// Lets the start lights go out once their time has come at `now`:
+    /// the waiting command takes effect when they went out.
+    fn advance(&mut self, now: Timestamp) {
+        let Some(countdown) = self.countdown.take_if(|c| c.lights.is_go(now)) else {
+            return;
+        };
+        self.lights_out = Some(countdown.lights);
+        // It was checked when the countdown began, and nothing that could
+        // change that is allowed while it runs.
+        let _ = self.execute(countdown.command, countdown.lights.go_at());
+    }
+
+    /// A car passed start/finish on `lane` at `at` while the start lights
+    /// count down: a false start, unless they just went out.
+    fn false_start(&mut self, lane: usize, at: Timestamp) {
+        let Some(countdown) = self.countdown.as_mut().filter(|c| !c.lights.is_go(at)) else {
+            return;
+        };
+        let rule = self
+            .race_profile
+            .start_lights
+            .map_or(FalseStart::Abort, |lights| lights.false_start);
+        match rule {
+            FalseStart::Abort => {
+                self.countdown = None;
+                self.announcements.push(AnnouncementDto::FalseStart {
+                    lane,
+                    aborted: true,
+                });
+            }
+            FalseStart::Report if !countdown.false_starts.contains(&lane) => {
+                countdown.false_starts.push(lane);
+                self.announcements.push(AnnouncementDto::FalseStart {
+                    lane,
+                    aborted: false,
+                });
+            }
+            FalseStart::Report => {}
+        }
+    }
+
+    /// Applies a race control command given at `now` on the race clock and
+    /// records it in the journal.
+    fn execute(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
         let begin = self.in_setup().then(|| self.begin_entry());
         let outcome = self.command_at(command, now);
         let new_runs = std::mem::take(&mut self.new_runs);
@@ -1121,6 +1269,11 @@ impl Session {
                 at: self.shifted(at),
             },
         };
+        let (TrackEvent::Pass { at, .. } | TrackEvent::Leave { at, .. }) = event;
+        self.advance(at);
+        if let TrackEvent::Pass { lane, at } = event {
+            self.false_start(lane, at);
+        }
         if self.heat.is_some() {
             self.journal(match event {
                 TrackEvent::Pass { lane, at } => JournalEntry::Pass {
@@ -1336,7 +1489,36 @@ impl Session {
             },
             meeting: self.meeting_dto(),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
+            start_lights: self.start_lights_dto(state, now),
         }
+    }
+
+    /// The start lights while they count down, show green after a start,
+    /// or yellow during a pause; `None` otherwise and when the race
+    /// profile has none.
+    fn start_lights_dto(&self, state: RaceStatus, now: Timestamp) -> Option<StartLightsDto> {
+        self.race_profile.start_lights?;
+        if let Some(countdown) = &self.countdown {
+            return Some(StartLightsDto {
+                red: countdown.lights.lights(now).red,
+                green: false,
+                yellow: false,
+            });
+        }
+        let green = state == RaceStatus::Running
+            && self
+                .lights_out
+                .is_some_and(|lights| lights.lights(now).green);
+        let yellow = state == RaceStatus::Paused
+            && self
+                .heat
+                .as_ref()
+                .is_some_and(|heat| heat.kind() != SessionKind::Practice);
+        (green || yellow).then_some(StartLightsDto {
+            red: 0,
+            green,
+            yellow,
+        })
     }
 
     /// Who the track lanes show: the drivers of the heat on show in a race
@@ -1458,6 +1640,13 @@ fn run_id() -> String {
     let mut bytes = [0; 8];
     getrandom::fill(&mut bytes).expect("the OS random number generator works");
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A random number from 0 to 1.
+fn random_fraction() -> f64 {
+    let mut bytes = [0; 4];
+    getrandom::fill(&mut bytes).expect("the OS random number generator works");
+    f64::from(u32::from_le_bytes(bytes)) / f64::from(u32::MAX)
 }
 
 /// Shuffles `items` with the operating system's random numbers.
@@ -1755,6 +1944,7 @@ mod tests {
     };
     use slotpilot_store::{
         Grid, LaneProfile, PracticeSettings, QualifyingSettings, QualifyingStyle,
+        StartLightSettings,
     };
 
     use super::*;
@@ -1794,6 +1984,7 @@ mod tests {
             practice: PracticeSettings::default(),
             qualifying: QualifyingSettings::default(),
             meeting: None,
+            start_lights: None,
         }
     }
 
@@ -3311,5 +3502,321 @@ mod tests {
         after.command_at(500, Command::Resume).unwrap();
         after.at(2_500);
         assert_eq!(tank(&after).percent, 85);
+    }
+
+    // --- Start lights -------------------------------------------------------
+
+    fn lights(false_start: FalseStart) -> StartLightSettings {
+        StartLightSettings {
+            race: true,
+            qualifying: true,
+            resume: true,
+            false_start,
+        }
+    }
+
+    /// A two-lane session whose starts wait for the start lights; the
+    /// lights go out 4.2 s after the countdown begins.
+    fn with_lights(false_start: FalseStart) -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.start_lights = Some(lights(false_start));
+        let mut setup = with_profile(profile);
+        setup.session.hold = || 0.0;
+        setup
+    }
+
+    fn tick_at(setup: &mut Setup, millis: u64) {
+        setup.at(millis);
+        setup.session.tick();
+    }
+
+    fn shown_lights(setup: &Setup) -> Option<StartLightsDto> {
+        setup.session.snapshot().start_lights
+    }
+
+    fn red(red: u8) -> Option<StartLightsDto> {
+        Some(StartLightsDto {
+            red,
+            green: false,
+            yellow: false,
+        })
+    }
+
+    #[test]
+    fn without_start_lights_a_race_starts_at_once() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn a_race_starts_when_the_lights_go_out() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(1_000, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert!(setup.session.counting_down());
+        assert_eq!(shown_lights(&setup), red(1));
+        tick_at(&mut setup, 5_000);
+        assert_eq!(shown_lights(&setup), red(5));
+        tick_at(&mut setup, 5_199);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert_eq!(setup.session.take_announcements(), []);
+
+        tick_at(&mut setup, 6_200);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert!(!setup.session.counting_down());
+        // The race began when the lights went out, at 5.2 s.
+        assert_eq!(snapshot.elapsed_ms, 1_000);
+        assert_eq!(
+            snapshot.start_lights,
+            Some(StartLightsDto {
+                red: 0,
+                green: true,
+                yellow: false,
+            })
+        );
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::RaceStarted]
+        );
+        tick_at(&mut setup, 8_200);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn a_pass_after_the_lights_went_out_counts_even_before_the_next_tick() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 6_000);
+        assert_eq!(setup.laps(), [(0, 1), (1, 0)]);
+        let best = setup.session.snapshot().standings[0].best_lap_ms;
+        assert_eq!(best, Some(1_800));
+    }
+
+    #[test]
+    fn nothing_changes_in_setup_while_the_lights_count_down() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(!setup.session.in_setup());
+        assert_eq!(
+            setup.session.select_kind(SessionKind::Practice),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.command_at(1_000, Command::Start),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.command_at(1_000, Command::Resume),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn a_pause_calls_the_countdown_off() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(2_000, Command::Pause).unwrap();
+        assert!(setup.session.in_setup());
+        assert_eq!(shown_lights(&setup), None);
+        tick_at(&mut setup, 10_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        // Race control starts again.
+        setup.command_at(10_000, Command::Start).unwrap();
+        tick_at(&mut setup, 14_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_false_start_can_stop_the_countdown() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 2_500);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::FalseStart {
+                lane: 1,
+                aborted: true
+            }]
+        );
+        assert!(setup.session.in_setup());
+        tick_at(&mut setup, 6_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.is_empty());
+    }
+
+    #[test]
+    fn a_false_start_can_be_announced_while_the_start_goes_ahead() {
+        let mut setup = with_lights(FalseStart::Report);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 2_500);
+        setup.pass(1, 3_000);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::FalseStart {
+                lane: 1,
+                aborted: false
+            }]
+        );
+        tick_at(&mut setup, 4_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        // Passes before the start do not count.
+        assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
+    }
+
+    #[test]
+    fn the_journal_records_the_start_when_the_lights_go_out() {
+        let mut setup = with_lights(FalseStart::Abort);
+        let mut journal = Vec::new();
+        setup.command_at(0, Command::Start).unwrap();
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.is_empty());
+        tick_at(&mut setup, 4_500);
+        journal_of(&mut setup, &mut journal);
+        assert!(matches!(journal[0], JournalEntry::Begin { .. }));
+        assert!(matches!(
+            journal[2],
+            JournalEntry::Command {
+                command: Command::Start,
+                at_ms: 4_200,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_pause_shows_yellow_and_the_lights_count_down_to_resume() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(10_000, Command::Pause).unwrap();
+        assert_eq!(
+            shown_lights(&setup),
+            Some(StartLightsDto {
+                red: 0,
+                green: false,
+                yellow: true,
+            })
+        );
+        setup.command_at(20_000, Command::Resume).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert_eq!(shown_lights(&setup), red(1));
+        tick_at(&mut setup, 24_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_pause_during_the_countdown_to_resume_stays_paused() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(10_000, Command::Pause).unwrap();
+        setup.command_at(20_000, Command::Resume).unwrap();
+        setup.command_at(21_000, Command::Pause).unwrap();
+        tick_at(&mut setup, 30_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert!(shown_lights(&setup).unwrap().yellow);
+        // Ending the race works during the countdown as well.
+        setup.command_at(31_000, Command::Resume).unwrap();
+        setup.command_at(32_000, Command::End).unwrap();
+        assert!(!setup.session.counting_down());
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+    }
+
+    #[test]
+    fn each_occasion_for_the_lights_is_chosen_on_its_own() {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.start_lights = Some(StartLightSettings {
+            race: true,
+            qualifying: false,
+            resume: false,
+            false_start: FalseStart::Abort,
+        });
+        let mut setup = with_profile(profile);
+        setup.session.hold = || 0.0;
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        setup.command_at(1_000, Command::Discard).unwrap();
+
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        setup.command_at(2_000, Command::Start).unwrap();
+        assert!(setup.session.counting_down());
+        tick_at(&mut setup, 6_200);
+        setup.command_at(7_000, Command::Pause).unwrap();
+        setup.command_at(8_000, Command::Resume).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn practice_starts_without_lights() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        setup.command_at(1_000, Command::Pause).unwrap();
+        assert_eq!(shown_lights(&setup), None);
+        setup.command_at(2_000, Command::Resume).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn qualifying_runs_wait_for_the_lights() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(setup.session.counting_down());
+        tick_at(&mut setup, 4_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(setup.session.snapshot().kind, SessionKind::Qualifying);
+    }
+
+    #[test]
+    fn every_heat_waits_for_the_lights() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2]);
+        let mut profile = setup.session.race_profile.clone();
+        profile.start_lights = Some(lights(FalseStart::Abort));
+        setup
+            .session
+            .set_profiles(vec![track_profile("a", 2)], vec![profile])
+            .unwrap();
+        setup.session.hold = || 0.0;
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.pass(0, 6_000);
+        setup.pass(1, 6_100);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+        setup.command_at(10_000, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+        assert!(setup.session.counting_down());
+        tick_at(&mut setup, 14_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_start_that_cannot_happen_is_refused_before_the_countdown() {
+        let mut setup = meeting(2, 2, rotation(), &[]);
+        let mut profile = setup.session.race_profile.clone();
+        profile.start_lights = Some(lights(FalseStart::Abort));
+        setup
+            .session
+            .set_profiles(vec![track_profile("a", 2)], vec![profile])
+            .unwrap();
+        assert_eq!(
+            setup.command_at(0, Command::Start),
+            Err(SessionError::NoEntrants)
+        );
+        assert!(!setup.session.counting_down());
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        assert_eq!(
+            setup.command_at(5_000, Command::Resume),
+            Err(SessionError::NotAllowed)
+        );
     }
 }

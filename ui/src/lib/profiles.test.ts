@@ -317,3 +317,32 @@ describe('fuel', () => {
     expect(raceProblems(form).map((p) => p.key)).toContain('profiles.problem.fuel_refuel')
   })
 })
+
+describe('start lights', () => {
+  it('are off without a start_lights section', () => {
+    const form = raceFormFrom(raceFile)
+    expect(form.startLights).toBe(false)
+    expect(raceFileFrom(form).start_lights).toBeUndefined()
+  })
+
+  it('survive the form unchanged', () => {
+    const lights: RaceFile['start_lights'][] = [
+      { race: true, qualifying: true, resume: true, false_start: 'abort' },
+      { race: true, qualifying: false, resume: false, false_start: 'report' },
+    ]
+    for (const start_lights of lights) {
+      const file = { ...raceFile, start_lights }
+      expect(raceFileFrom(raceFormFrom(file)).start_lights).toEqual(start_lights)
+    }
+  })
+
+  it('fill in the defaults of missing fields', () => {
+    const form = raceFormFrom({ ...raceFile, start_lights: {} })
+    expect(raceFileFrom(form).start_lights).toEqual({
+      race: true,
+      qualifying: true,
+      resume: true,
+      false_start: 'abort',
+    })
+  })
+})
