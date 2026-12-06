@@ -37,7 +37,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 ### Race views
 
-- **TV big screen, timing tower, driver cockpit and analog sports gauges** for displays, and a **phone view** for each driver's own lanes. Views open by link without a login.
+- **TV big screen, timing tower, driver cockpit, lap time analysis and three analog designs** (sports gauges, chronograph, vintage board) for displays, and a **phone view** for each driver's own lanes. Views open by link without a login. Saved runs can be opened in the analysis too.
 - **Any lane selection, light or dark theme, German or English.** A combination can be saved as a view preset and opened by link or QR code.
 - **Spoken announcements** for fastest laps, lead changes, the final lap, low fuel and more. The voices are generated offline with Piper or eSpeak NG. Each display picks the events it announces and plays them on its own speaker.
 
@@ -47,12 +47,14 @@ SlotPilot is a single local service that runs on the machine wired to your track
 - **Track and race profiles** are plain JSON files with JSON Schemas. Edit them in the browser or by hand, and share them with other clubs.
 - **Results** of every finished run with all lap times, viewable by everyone. They can be printed or exported as JSON or CSV.
 - **No lost races.** Every run is journaled. After a crash, race control continues the run where it stopped, paused.
+- **Backup and restore** of everything in one ZIP file, and import and export of profiles, drivers and cars.
 - **Users and roles.** Administrators and race control log in. Spectators and drivers need no account. Passwords are hashed with Argon2id, and a forgotten password can be reset from the command line.
 
 ### Hardware
 
 - **Simulator** built in: the whole system works without any track hardware, with keys 1–8 standing in for the sensors.
-- **Legacy controller** (Arduino Due, 32 inputs / 15 outputs) over USB: the connector is in progress and not yet wired into the service.
+- **Legacy controller** (Arduino Due, 32 inputs / 15 outputs) over USB, chosen in the track profile, with lap sensors, track power relays and chaos buttons. Tested against an emulator so far, not yet on a real track.
+- **Other controllers** can be added as connectors; the interface is documented in `crates/slotpilot-cc`.
 - 1 to 8 lanes.
 
 SlotPilot is built with Rust (axum, tokio, SQLite) and a Svelte + TypeScript browser UI that the service serves itself.
