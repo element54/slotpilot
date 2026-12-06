@@ -10,7 +10,7 @@ const base: Snapshot = {
   type: 'snapshot',
   kind: 'race',
   state: 'setup',
-  track: { id: 't', name: 'Track', lanes: [] },
+  track: { id: 't', name: 'Track', lanes: [], power_relays: true, chaos_buttons: true },
   race_profile: { id: 'r', name: 'Race' },
   mode: { kind: 'laps', laps: 40 },
   fuel: false,

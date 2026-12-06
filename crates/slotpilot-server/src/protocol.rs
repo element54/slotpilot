@@ -307,6 +307,11 @@ pub struct TrackDto {
     pub id: String,
     pub name: String,
     pub lanes: Vec<LaneDto>,
+    /// Whether the track power can be switched, so it is worth showing;
+    /// the simulator pretends it can.
+    pub power_relays: bool,
+    /// Whether drivers have chaos buttons; the simulator pretends they do.
+    pub chaos_buttons: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -593,6 +598,8 @@ mod tests {
                         car: None,
                     },
                 ],
+                power_relays: true,
+                chaos_buttons: false,
             },
             race_profile: ProfileRef {
                 id: "laps-10".into(),
@@ -671,7 +678,7 @@ mod tests {
                                 "spoken_name": "Anna", "photo": null},
                      "car": {"id": 3, "name": "GT3"}},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null},
-                ]},
+                ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},
                 "fuel": true,

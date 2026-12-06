@@ -9,13 +9,39 @@ export const MAX_LANES = 8
 
 export type Grid = 'before_line' | 'past_line'
 
+/** The highest input and output numbers a track profile may name. */
+export const MAX_INPUT = 64
+export const MAX_OUTPUT = 16
+
+export type Level = 'low' | 'high'
+
+/** A controller input and the level at which it counts as active. */
+export interface InputFile {
+  input: number
+  active: Level
+}
+
+/** A controller output and the level that switches its load on. */
+export interface OutputFile {
+  output: number
+  on: Level
+}
+
 export interface LaneFile {
   /** Missing: the lane is shown by its number. */
   name?: string | null
   /** `#rrggbb` */
   color: string
   min_lap_s: number
+  /** The start/finish sensor; needed by the legacy controller. */
+  sensor?: InputFile
+  /** The relay that switches the lane's track power. */
+  power?: OutputFile
+  chaos_button?: InputFile
 }
+
+/** Missing: the simulator. */
+export type ControllerFile = { kind: 'simulator' } | { kind: 'legacy'; port: string }
 
 export interface TrackFile {
   format: 'slotpilot.track'
@@ -23,6 +49,7 @@ export interface TrackFile {
   name: string
   grid: Grid
   lanes: LaneFile[]
+  controller?: ControllerFile
 }
 
 export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
@@ -106,17 +133,31 @@ export interface Profile<File> {
 /** A form field holding a number; `null` while empty. */
 type NumberField = number | null
 
+/** An input or output as the form edits it; `number` is `null` while
+ * nothing is wired. */
+export interface PinForm {
+  number: NumberField
+  level: Level
+}
+
 export interface LaneForm {
   /** Empty: the lane is shown by its number. */
   name: string
   color: string
   minLapS: NumberField
+  sensor: PinForm
+  power: PinForm
+  chaos: PinForm
 }
 
 export interface TrackForm {
   name: string
   grid: Grid
   lanes: LaneForm[]
+  controller: ControllerFile['kind']
+  /** The legacy controller's serial port; kept while the simulator is
+   * chosen. */
+  port: string
 }
 
 /** A race profile as the form edits it. Fields of choices not taken keep
@@ -210,13 +251,32 @@ const seconds = (minutes: number) => roundSeconds(minutes * 60)
 
 // --- Tracks ------------------------------------------------------------------
 
+/** Nothing wired; sensors and buttons usually pull their input low. */
+const unwired = (): PinForm => ({ number: null, level: 'low' })
+
 function newLane(index: number): LaneForm {
-  return { name: '', color: laneColors[index % laneColors.length], minLapS: DEFAULT_MIN_LAP_S }
+  return {
+    name: '',
+    color: laneColors[index % laneColors.length],
+    minLapS: DEFAULT_MIN_LAP_S,
+    sensor: unwired(),
+    power: unwired(),
+    chaos: unwired(),
+  }
 }
 
 export function newTrackForm(): TrackForm {
-  return { name: '', grid: 'past_line', lanes: [newLane(0), newLane(1)] }
+  return {
+    name: '',
+    grid: 'past_line',
+    lanes: [newLane(0), newLane(1)],
+    controller: 'simulator',
+    port: '',
+  }
 }
+
+const inputForm = (pin?: InputFile): PinForm =>
+  pin ? { number: pin.input, level: pin.active } : unwired()
 
 export function trackFormFrom(file: TrackFile): TrackForm {
   return {
@@ -226,9 +286,17 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       name: lane.name ?? '',
       color: lane.color,
       minLapS: lane.min_lap_s,
+      sensor: inputForm(lane.sensor),
+      power: lane.power ? { number: lane.power.output, level: lane.power.on } : unwired(),
+      chaos: inputForm(lane.chaos_button),
     })),
+    controller: file.controller?.kind ?? 'simulator',
+    port: file.controller?.kind === 'legacy' ? file.controller.port : '',
   }
 }
+
+const inputFile = (pin: PinForm): InputFile | undefined =>
+  pin.number === null ? undefined : { input: pin.number, active: pin.level }
 
 /** The file for a form without problems. */
 export function trackFileFrom(form: TrackForm): TrackFile {
@@ -239,12 +307,22 @@ export function trackFileFrom(form: TrackForm): TrackFile {
     grid: form.grid,
     lanes: form.lanes.map((lane) => {
       const name = lane.name.trim()
+      const sensor = inputFile(lane.sensor)
+      const chaos = inputFile(lane.chaos)
       return {
         ...(name ? { name } : {}),
         color: lane.color.toLowerCase(),
         min_lap_s: roundSeconds(lane.minLapS ?? 0),
+        ...(sensor ? { sensor } : {}),
+        ...(lane.power.number === null
+          ? {}
+          : { power: { output: lane.power.number, on: lane.power.level } }),
+        ...(chaos ? { chaos_button: chaos } : {}),
       }
     }),
+    ...(form.controller === 'legacy'
+      ? { controller: { kind: 'legacy' as const, port: form.port.trim() } }
+      : {}),
   }
 }
 
@@ -277,6 +355,44 @@ export function trackProblems(form: TrackForm): Problem[] {
     }
     if (!positiveSeconds(lane.minLapS)) {
       problems.push({ key: 'profiles.problem.min_lap', params: { number } })
+    }
+  })
+  problems.push(...wiringProblems(form))
+  return problems
+}
+
+/** Inputs and outputs in range and used once each; the legacy controller
+ * needs a port and a sensor on every lane. */
+function wiringProblems(form: TrackForm): Problem[] {
+  const problems: Problem[] = []
+  const legacy = form.controller === 'legacy'
+  if (legacy && !form.port.trim()) problems.push({ key: 'profiles.problem.port' })
+  const inputs = new Set<number>()
+  const outputs = new Set<number>()
+  const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
+  form.lanes.forEach((lane, index) => {
+    const number = index + 1
+    if (legacy && lane.sensor.number === null) {
+      problems.push({ key: 'profiles.problem.sensor', params: { number } })
+    }
+    for (const pin of [lane.sensor, lane.chaos]) {
+      if (pin.number === null) continue
+      if (!inRange(pin.number, MAX_INPUT)) {
+        problems.push({ key: 'profiles.problem.input', params: { number, max: MAX_INPUT } })
+      } else if (inputs.has(pin.number)) {
+        problems.push({ key: 'profiles.problem.input_twice', params: { input: pin.number } })
+      } else {
+        inputs.add(pin.number)
+      }
+    }
+    const output = lane.power.number
+    if (output === null) return
+    if (!inRange(output, MAX_OUTPUT)) {
+      problems.push({ key: 'profiles.problem.output', params: { number, max: MAX_OUTPUT } })
+    } else if (outputs.has(output)) {
+      problems.push({ key: 'profiles.problem.output_twice', params: { output } })
+    } else {
+      outputs.add(output)
     }
   })
   return problems

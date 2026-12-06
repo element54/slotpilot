@@ -362,7 +362,7 @@
             .join(' · ')}
         </div>
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
-        {#if can(role, 'control_race')}
+        {#if can(role, 'control_race') && snapshot.track.power_relays}
           <div class="power" class:power-on={snapshot.track_power}>
             <span class="power-dot" aria-hidden="true"></span>
             {t(snapshot.track_power ? 'power.on' : 'power.off')}

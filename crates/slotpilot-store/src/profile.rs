@@ -20,6 +20,12 @@ pub const RACE_FORMAT: &str = "slotpilot.race";
 pub const FORMAT_VERSION: u32 = 1;
 pub const MAX_LANES: usize = 8;
 
+/// The highest input number a track profile may name; whether the
+/// controller has it is checked when connecting.
+pub const MAX_INPUT: u8 = 64;
+/// The highest output number a track profile may name.
+pub const MAX_OUTPUT: u8 = 16;
+
 /// A track profile, checked and ready to use.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackProfile {
@@ -27,15 +33,62 @@ pub struct TrackProfile {
     pub name: String,
     pub grid: Grid,
     pub lanes: Vec<LaneProfile>,
+    /// The track controller the service connects to.
+    pub controller: ControllerChoice,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct LaneProfile {
     /// `None` shows the lane by its number, in the UI language.
     pub name: Option<String>,
     /// `#rrggbb`.
     pub color: String,
     pub min_lap: Duration,
+    /// The start/finish sensor, which is also the refuel point. Needed
+    /// with a controller other than the simulator.
+    pub sensor: Option<InputPin>,
+    /// The relay that switches the lane's track power, if wired.
+    pub power: Option<OutputPin>,
+    /// The driver's chaos button, if wired.
+    pub chaos_button: Option<InputPin>,
+}
+
+/// Which track controller the service connects to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ControllerChoice {
+    /// No hardware: passes come from the keyboard.
+    #[default]
+    Simulator,
+    /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
+    /// `/dev/ttyACM0` or `COM3`.
+    Legacy { port: String },
+}
+
+/// An electrical level on an input or output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Level {
+    Low,
+    High,
+}
+
+/// A controller input and the level at which it counts as active, e.g.
+/// low for a sensor that pulls the input to ground while a car is over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputPin {
+    /// Counting from 1.
+    pub input: u8,
+    pub active: Level,
+}
+
+/// A controller output and the level that switches its load on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputPin {
+    /// Counting from 1.
+    pub output: u8,
+    pub on: Level,
 }
 
 /// Where the cars stand at the start, relative to start/finish.
@@ -191,15 +244,46 @@ impl TrackProfile {
                     min_lap: positive_seconds(lane.min_lap_s).ok_or_else(|| {
                         invalid(format!("lane {number}: min_lap_s must be above 0"))
                     })?,
+                    sensor: lane.sensor,
+                    power: lane.power,
+                    chaos_button: lane.chaos_button,
                 })
             })
-            .collect::<Result<_, ProfileError>>()?;
+            .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
+        let controller = match file.controller {
+            None | Some(ControllerFile::Simulator {}) => ControllerChoice::Simulator,
+            Some(ControllerFile::Legacy { port }) => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err(invalid("the legacy controller needs a port"));
+                }
+                ControllerChoice::Legacy {
+                    port: port.to_owned(),
+                }
+            }
+        };
+        check_wiring(&lanes, &controller)?;
         Ok(TrackProfile {
             id: id.to_owned(),
             name,
             grid: file.grid,
             lanes,
+            controller,
         })
+    }
+
+    /// Whether lanes have track power relays to switch; the simulator
+    /// pretends to have them.
+    pub fn has_power_relays(&self) -> bool {
+        self.controller == ControllerChoice::Simulator
+            || self.lanes.iter().any(|lane| lane.power.is_some())
+    }
+
+    /// Whether drivers have chaos buttons; the simulator pretends to have
+    /// them.
+    pub fn has_chaos_buttons(&self) -> bool {
+        self.controller == ControllerChoice::Simulator
+            || self.lanes.iter().any(|lane| lane.chaos_button.is_some())
     }
 
     /// The profile as a JSON file.
@@ -216,8 +300,17 @@ impl TrackProfile {
                     name: lane.name.clone(),
                     color: lane.color.clone(),
                     min_lap_s: lane.min_lap.as_secs_f64(),
+                    sensor: lane.sensor,
+                    power: lane.power,
+                    chaos_button: lane.chaos_button,
                 })
                 .collect(),
+            controller: match &self.controller {
+                ControllerChoice::Simulator => None,
+                ControllerChoice::Legacy { port } => {
+                    Some(ControllerFile::Legacy { port: port.clone() })
+                }
+            },
         })
     }
 
@@ -435,6 +528,16 @@ struct TrackFile {
     name: String,
     grid: Grid,
     lanes: Vec<LaneFile>,
+    /// Missing: the simulator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    controller: Option<ControllerFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum ControllerFile {
+    Simulator {},
+    Legacy { port: String },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -444,6 +547,51 @@ struct LaneFile {
     name: Option<String>,
     color: String,
     min_lap_s: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sensor: Option<InputPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    power: Option<OutputPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chaos_button: Option<InputPin>,
+}
+
+/// Checks that inputs and outputs are in range and used once each, and
+/// that a real controller has a sensor on every lane.
+fn check_wiring(lanes: &[LaneProfile], controller: &ControllerChoice) -> Result<(), ProfileError> {
+    let mut inputs = Vec::new();
+    let mut outputs = Vec::new();
+    for (index, lane) in lanes.iter().enumerate() {
+        let number = index + 1;
+        if lane.sensor.is_none() && *controller != ControllerChoice::Simulator {
+            return Err(invalid(format!(
+                "lane {number}: the controller needs a sensor"
+            )));
+        }
+        for (what, pin) in [("sensor", lane.sensor), ("chaos_button", lane.chaos_button)] {
+            let Some(pin) = pin else { continue };
+            if !(1..=MAX_INPUT).contains(&pin.input) {
+                return Err(invalid(format!(
+                    "lane {number}: {what} input must be 1 to {MAX_INPUT}"
+                )));
+            }
+            if inputs.contains(&pin.input) {
+                return Err(invalid(format!("input {} is used twice", pin.input)));
+            }
+            inputs.push(pin.input);
+        }
+        if let Some(pin) = lane.power {
+            if !(1..=MAX_OUTPUT).contains(&pin.output) {
+                return Err(invalid(format!(
+                    "lane {number}: power output must be 1 to {MAX_OUTPUT}"
+                )));
+            }
+            if outputs.contains(&pin.output) {
+                return Err(invalid(format!("output {} is used twice", pin.output)));
+            }
+            outputs.push(pin.output);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -906,14 +1054,132 @@ mod tests {
                     name: Some("Left".into()),
                     color: "#3b82f6".into(),
                     min_lap: Duration::from_millis(1_500),
+                    ..LaneProfile::default()
                 },
                 LaneProfile {
                     name: None,
                     color: "#ef4444".into(),
                     min_lap: Duration::from_secs(2),
+                    ..LaneProfile::default()
                 },
             ]
         );
+        // Without a controller section: the simulator.
+        assert_eq!(profile.controller, ControllerChoice::Simulator);
+    }
+
+    /// `track_json` wired to the legacy controller: sensors on inputs 1
+    /// and 2, power relays on outputs 1 and 2, chaos buttons on 3 and 4.
+    fn wired_track_json() -> Value {
+        let mut value = track_json();
+        value["controller"] = json!({"kind": "legacy", "port": "/dev/ttyACM0"});
+        for lane in 0..2 {
+            value["lanes"][lane]["sensor"] = json!({"input": lane + 1, "active": "low"});
+            value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
+            value["lanes"][lane]["chaos_button"] = json!({"input": lane + 3, "active": "low"});
+        }
+        value
+    }
+
+    #[test]
+    fn reads_how_the_track_is_wired() {
+        let profile = track(wired_track_json()).unwrap();
+        assert_eq!(
+            profile.controller,
+            ControllerChoice::Legacy {
+                port: "/dev/ttyACM0".into()
+            }
+        );
+        let lane = &profile.lanes[1];
+        assert_eq!(
+            lane.sensor,
+            Some(InputPin {
+                input: 2,
+                active: Level::Low
+            })
+        );
+        assert_eq!(
+            lane.power,
+            Some(OutputPin {
+                output: 2,
+                on: Level::High
+            })
+        );
+        assert_eq!(
+            lane.chaos_button,
+            Some(InputPin {
+                input: 4,
+                active: Level::Low
+            })
+        );
+        assert!(profile.has_power_relays());
+        assert!(profile.has_chaos_buttons());
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn the_simulator_has_relays_and_chaos_buttons_of_its_own() {
+        let profile = track(track_json()).unwrap();
+        assert!(profile.has_power_relays());
+        assert!(profile.has_chaos_buttons());
+        let mut value = wired_track_json();
+        for lane in 0..2 {
+            value["lanes"][lane]
+                .as_object_mut()
+                .unwrap()
+                .remove("power");
+            value["lanes"][lane]
+                .as_object_mut()
+                .unwrap()
+                .remove("chaos_button");
+        }
+        let unwired = track(value).unwrap();
+        assert!(!unwired.has_power_relays());
+        assert!(!unwired.has_chaos_buttons());
+    }
+
+    #[test]
+    fn rejects_wiring_that_cannot_work() {
+        // The legacy controller needs a port and a sensor on every lane.
+        let mut no_port = wired_track_json();
+        no_port["controller"]["port"] = json!("  ");
+        assert!(invalid(track(no_port)));
+        let mut no_sensor = wired_track_json();
+        no_sensor["lanes"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("sensor");
+        assert!(invalid(track(no_sensor)));
+        // The simulator does without.
+        let mut simulated = no_sensor_json();
+        simulated["controller"] = json!({"kind": "simulator"});
+        assert!(track(simulated).is_ok());
+
+        // An input or output used twice.
+        let mut shared_input = wired_track_json();
+        shared_input["lanes"][1]["chaos_button"]["input"] = json!(1);
+        assert!(invalid(track(shared_input)));
+        let mut shared_output = wired_track_json();
+        shared_output["lanes"][1]["power"]["output"] = json!(1);
+        assert!(invalid(track(shared_output)));
+
+        for (path, number) in [("sensor", 0), ("sensor", 65), ("chaos_button", 0)] {
+            let mut value = wired_track_json();
+            value["lanes"][0][path]["input"] = json!(number);
+            assert!(invalid(track(value)), "{path} {number}");
+        }
+        for number in [0, 17] {
+            let mut value = wired_track_json();
+            value["lanes"][0]["power"]["output"] = json!(number);
+            assert!(invalid(track(value)), "output {number}");
+        }
+    }
+
+    fn no_sensor_json() -> Value {
+        let mut value = wired_track_json();
+        value["lanes"][1].as_object_mut().unwrap().remove("sensor");
+        value
     }
 
     #[test]
