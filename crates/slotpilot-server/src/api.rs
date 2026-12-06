@@ -249,6 +249,16 @@ pub(crate) enum ErrorCode {
     TestNotRunning,
     /// The connector under test cannot do this.
     Unsupported,
+    /// The file is not a SlotPilot backup, or a broken one.
+    InvalidBackup,
+    /// The backup was made by a newer SlotPilot.
+    BackupTooNew,
+    /// The backup is larger than the service accepts.
+    BackupTooLarge,
+    /// The file is not a roster file of drivers and cars, or a broken one.
+    InvalidRoster,
+    /// A profile with this id exists already.
+    ProfileExists,
     Internal,
 }
 
@@ -264,9 +274,11 @@ impl ErrorCode {
             | ErrorCode::InvalidProfile
             | ErrorCode::NameTooLong
             | ErrorCode::InvalidLifetime
-            | ErrorCode::TextTooLong => StatusCode::BAD_REQUEST,
+            | ErrorCode::TextTooLong
+            | ErrorCode::InvalidBackup
+            | ErrorCode::InvalidRoster => StatusCode::BAD_REQUEST,
             ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            ErrorCode::PhotoTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ErrorCode::PhotoTooLarge | ErrorCode::BackupTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::UnknownUser
@@ -287,7 +299,9 @@ impl ErrorCode {
             | ErrorCode::NoRelay
             | ErrorCode::TestRunning
             | ErrorCode::TestNotRunning
-            | ErrorCode::Unsupported => StatusCode::CONFLICT,
+            | ErrorCode::Unsupported
+            | ErrorCode::BackupTooNew
+            | ErrorCode::ProfileExists => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,

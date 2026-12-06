@@ -7,17 +7,23 @@
 //! profile and edit race profiles; track profiles describe the hardware,
 //! so only administrators edit them. The service uses changed profiles at
 //! once in setup, else at the next return to setup.
+//!
+//! `POST /api/tracks/import` and `/api/races/import` take a profile file
+//! with the id to keep (from its file name): `{"id": …, "profile": …,
+//! "replace": false}`. Without `replace`, an existing id is refused with
+//! `profile_exists`, so the browser can ask whether to skip or replace it.
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slotpilot_store::{
     ProfileDir, ProfileError, ProfileKind, Profiles, RaceProfile, Role, SaveError, TrackProfile,
+    is_safe_id,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -37,6 +43,7 @@ pub fn router(state: ProfileState) -> Router {
             "/api/tracks",
             get(list::<TrackProfile>).post(create::<TrackProfile>),
         )
+        .route("/api/tracks/import", post(import::<TrackProfile>))
         .route(
             "/api/tracks/{id}",
             get(one::<TrackProfile>)
@@ -47,6 +54,7 @@ pub fn router(state: ProfileState) -> Router {
             "/api/races",
             get(list::<RaceProfile>).post(create::<RaceProfile>),
         )
+        .route("/api/races/import", post(import::<RaceProfile>))
         .route(
             "/api/races/{id}",
             get(one::<RaceProfile>)
@@ -166,6 +174,7 @@ fn save_error(error: SaveError) -> ApiError {
         // An id that cannot be a file name names no profile either.
         SaveError::NotFound | SaveError::InvalidId => ApiError::Code(ErrorCode::UnknownProfile),
         SaveError::Invalid(_) => ApiError::Code(ErrorCode::InvalidProfile),
+        SaveError::Exists => ApiError::Code(ErrorCode::ProfileExists),
         error => internal(error),
     }
 }
@@ -247,6 +256,43 @@ async fn update<K: Kind>(
         app.change_profiles(|dir, _| {
             let updated = K::update(dir, &profile).map_err(save_error)?;
             Ok(Json(dto(&updated)))
+        })
+    })
+    .await
+}
+
+/// A profile file to import under the id it had.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportBody {
+    id: String,
+    profile: Value,
+    /// Replace the profile with this id; else an existing id is refused.
+    #[serde(default)]
+    replace: bool,
+}
+
+/// Imports a profile file under its own id, as a new profile or, if asked
+/// to, replacing the one with that id.
+async fn import<K: Kind>(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
+    let Json(body) = body?;
+    run(&state, &headers, K::EDIT_ROLE, move |app| {
+        if !is_safe_id(&body.id) {
+            return Err(ApiError::Code(ErrorCode::BadRequest));
+        }
+        let profile: K = parse(&body.id, &body.profile)?;
+        app.change_profiles(|dir, _| {
+            if body.replace {
+                let updated = K::update(dir, &profile).map_err(save_error)?;
+                Ok((StatusCode::OK, Json(dto(&updated))))
+            } else {
+                let created = K::create(dir, &profile).map_err(save_error)?;
+                Ok((StatusCode::CREATED, Json(dto(&created))))
+            }
         })
     })
     .await
@@ -641,5 +687,73 @@ mod tests {
         let response = f.service.clone().oneshot(request).await.unwrap();
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
         assert!(f.folder.path().join("races/laps-50.json").exists());
+    }
+
+    #[tokio::test]
+    async fn profile_files_are_imported_under_their_own_id() {
+        let f = fixture();
+        let body = json!({"id": "club-sprint", "profile": race("Club sprint")});
+        let reply = f.staff(Method::POST, "/api/races/import", Some(body)).await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(reply.json["id"], "club-sprint");
+        assert!(f.folder.path().join("races/club-sprint.json").is_file());
+        assert!(race_names(&f.app).contains(&"Club sprint".to_owned()));
+
+        // The same id again: refused, unless replacing it.
+        let body = json!({"id": "club-sprint", "profile": race("Club sprint 2")});
+        let reply = f
+            .staff(Method::POST, "/api/races/import", Some(body.clone()))
+            .await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json, json!({"error": "profile_exists"}));
+        let mut body = body;
+        body["replace"] = json!(true);
+        let reply = f.staff(Method::POST, "/api/races/import", Some(body)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(race_names(&f.app).contains(&"Club sprint 2".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn imported_profiles_are_checked_and_need_the_edit_role() {
+        let f = fixture();
+        let mut broken = track("Broken");
+        broken["lanes"] = json!([]);
+        let reply = f
+            .admin(
+                Method::POST,
+                "/api/tracks/import",
+                Some(json!({"id": "broken", "profile": broken})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+
+        let reply = f
+            .admin(
+                Method::POST,
+                "/api/tracks/import",
+                Some(json!({"id": "../evil", "profile": track("Evil")})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+
+        let body = json!({"id": "club", "profile": track("Club")});
+        let reply = f
+            .staff(Method::POST, "/api/tracks/import", Some(body.clone()))
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        let reply = f
+            .admin(Method::POST, "/api/tracks/import", Some(body))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+    }
+
+    fn race_names(app: &App) -> Vec<String> {
+        snapshot(app)["profiles"]["races"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|race| race["name"].as_str().unwrap().to_owned())
+            .collect()
     }
 }

@@ -7,11 +7,15 @@
 //!   sessions, settings, drivers, cars and which of them are on which lane;
 //! - presets of race views in the database ([`Preset`]);
 //! - driver photos as files in `photos/` ([`Photos`]);
+//! - drivers and cars exported to and imported from one file
+//!   ([`RosterFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
 //!   ([`RaceResult`]);
 //! - the journal of the run under way, to rebuild it after a crash
-//!   ([`Database::append_journal`]).
+//!   ([`Database::append_journal`]);
+//! - a backup of all of it in one ZIP file, and restoring one ([`backup`]).
 
+pub mod backup;
 pub mod cars;
 pub mod db;
 pub mod drivers;
@@ -23,9 +27,14 @@ pub mod profile;
 pub mod profile_dir;
 pub mod record;
 pub mod results;
+pub mod roster_file;
 pub mod settings;
 pub mod users;
 
+pub use backup::{
+    BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Limits, Manifest, StagedRestore,
+    stage_restore, write_backup,
+};
 pub use cars::{Car, CarDetails, CarId, CarInput};
 pub use db::{Database, DbError};
 pub use drivers::{Driver, DriverId, DriverInput, suggest_short_name};
@@ -42,5 +51,9 @@ pub use record::{Invalid, RecordError};
 pub use results::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
     ResultId, ResultKind, ResultLength, ResultProfile, ResultRound, SavedResult, utc_timestamp,
+};
+pub use roster_file::{
+    ImportCounts, ImportError, ImportReport, ROSTER_FORMAT, ROSTER_VERSION, Replace, RosterCar,
+    RosterDriver, RosterFile, RosterFileError, RosterPhoto, same_name,
 };
 pub use users::{Role, User, UserError};

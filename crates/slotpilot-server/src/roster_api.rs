@@ -1,5 +1,7 @@
 //! The JSON HTTP API for drivers, cars and driver photos under
-//! `/api/drivers` and `/api/cars`, for race control and administrators.
+//! `/api/drivers` and `/api/cars`, for race control and administrators,
+//! and their export and import as one file under `/api/roster` (the
+//! `slotpilot.roster` JSON with photos, or a CSV without).
 //! Photos are served to everyone, since race views show them without a
 //! login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
 //! get a new snapshot, so lanes show the new names at once.
@@ -10,12 +12,12 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Car, CarDetails, CarId, CarInput, Driver, DriverId, DriverInput, Invalid, MAX_PHOTO_BYTES,
-    PhotoError, RecordError,
+    Car, CarDetails, CarId, CarInput, Driver, DriverId, DriverInput, ImportReport, Invalid,
+    MAX_PHOTO_BYTES, PhotoError, RecordError, Replace, RosterFile, utc_timestamp,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -46,9 +48,20 @@ pub fn router(state: RosterState) -> Router {
         )
         .route("/api/cars", get(cars).post(create_car))
         .route("/api/cars/{id}", put(update_car).delete(delete_car))
+        .route("/api/roster/export.json", get(export_json))
+        .route("/api/roster/export.csv", get(export_csv))
+        .route(
+            "/api/roster/import",
+            post(import)
+                // Room for many drivers with photos, Base64-encoded.
+                .layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)),
+        )
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
+
+/// The largest roster file accepted for an import.
+const MAX_ROSTER_BYTES: usize = 200 * 1024 * 1024;
 
 /// A driver as the management pages see them.
 #[derive(Debug, Serialize)]
@@ -401,6 +414,101 @@ async fn delete_car(
     .await
 }
 
+/// A roster file as a download named after the time it was made.
+fn download(extension: &str, content_type: &'static str, body: String) -> Response {
+    let stamp: String = utc_timestamp(std::time::SystemTime::now())
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let disposition = format!("attachment; filename=\"slotpilot-roster-{stamp}.{extension}\"");
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
+}
+
+fn roster_file(app: &App) -> Result<RosterFile, ApiError> {
+    let roster = app.roster();
+    let now = utc_timestamp(std::time::SystemTime::now());
+    roster
+        .db()
+        .export_roster(roster.photos(), &now)
+        .map_err(|error| ApiError::Code(internal(error)))
+}
+
+/// Every driver with their photo and every car, as a `slotpilot.roster` file.
+async fn export_json(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
+    staff(&state, &headers, Access::Read, |app| {
+        Ok(download(
+            "json",
+            "application/json",
+            roster_file(app)?.to_json(),
+        ))
+    })
+    .await
+}
+
+/// Every driver and car as CSV, without photos.
+async fn export_csv(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
+    staff(&state, &headers, Access::Read, |app| {
+        Ok(download(
+            "csv",
+            "text/csv; charset=utf-8",
+            roster_file(app)?.to_csv(),
+        ))
+    })
+    .await
+}
+
+/// An import: the roster file and which clashing names to replace; other
+/// clashes are skipped.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportBody {
+    roster: serde_json::Value,
+    #[serde(default)]
+    replace: ReplaceBody,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReplaceBody {
+    #[serde(default)]
+    drivers: Vec<String>,
+    #[serde(default)]
+    cars: Vec<String>,
+}
+
+/// Adds the drivers and cars of a roster file; a name that exists already
+/// is replaced if the body says so, else skipped.
+async fn import(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<Json<ImportReport>> {
+    let Json(body) = body?;
+    staff(&state, &headers, Access::Change, move |app| {
+        let file = RosterFile::from_json(&body.roster.to_string()).map_err(|error| {
+            eprintln!("warning: roster file refused: {error}");
+            ApiError::Code(ErrorCode::InvalidRoster)
+        })?;
+        let replace = Replace::new(
+            body.replace.drivers.iter().map(String::as_str),
+            body.replace.cars.iter().map(String::as_str),
+        );
+        let roster = app.roster();
+        let report = roster
+            .db()
+            .import_roster(&file, &replace, roster.photos())
+            .map_err(|error| ApiError::Code(internal(error)))?;
+        Ok(Json(report))
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use axum::body::Body;
@@ -722,5 +830,127 @@ mod tests {
 
         f.call(Method::DELETE, "/api/drivers/1", None).await;
         assert_eq!(snapshot(&f.app)["track"]["lanes"][0]["driver"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn drivers_and_cars_go_out_as_one_file_and_come_back() {
+        let f = fixture();
+        f.call(
+            Method::POST,
+            "/api/drivers",
+            Some(json!({"name": "Anna Berg", "short_name": "ber"})),
+        )
+        .await;
+        f.send(
+            Method::PUT,
+            "/api/drivers/1/photo",
+            true,
+            "image/png",
+            PNG.to_vec(),
+        )
+        .await;
+        f.call(
+            Method::POST,
+            "/api/cars",
+            Some(json!({"name": "GT3", "maker": "X"})),
+        )
+        .await;
+
+        let reply = f.call(Method::GET, "/api/roster/export.json", None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let file = reply.json();
+        assert_eq!(file["format"], "slotpilot.roster");
+        assert_eq!(file["drivers"][0]["name"], "Anna Berg");
+        assert_eq!(file["drivers"][0]["photo"]["type"], "image/png");
+        assert_eq!(file["cars"][0]["maker"], "X");
+
+        let reply = f.call(Method::GET, "/api/roster/export.csv", None).await;
+        assert_eq!(
+            reply.content_type.as_deref(),
+            Some("text/csv; charset=utf-8")
+        );
+        let csv = String::from_utf8(reply.bytes).unwrap();
+        assert!(csv.contains("driver,Anna Berg,BER,"), "{csv}");
+
+        // Into another service: everything is created.
+        let other = fixture();
+        let reply = other
+            .call(
+                Method::POST,
+                "/api/roster/import",
+                Some(json!({"roster": file})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()["drivers"]["created"], 1);
+        assert_eq!(reply.json()["cars"]["created"], 1);
+        let drivers = other.call(Method::GET, "/api/drivers", None).await.json();
+        assert!(drivers[0]["photo"].is_string());
+    }
+
+    #[tokio::test]
+    async fn an_import_skips_or_replaces_names_that_exist() {
+        let f = fixture();
+        f.call(
+            Method::POST,
+            "/api/drivers",
+            Some(json!({"name": "Anna", "short_name": "ANN"})),
+        )
+        .await;
+        f.call(Method::POST, "/api/cars", Some(json!({"name": "GT3"})))
+            .await;
+        let file = json!({
+            "format": "slotpilot.roster", "version": 1,
+            "drivers": [{"name": "anna", "short_name": "ANA"}],
+            "cars": [{"name": "GT3", "class": "GT"}],
+        });
+        let body = json!({"roster": file, "replace": {"drivers": ["Anna"]}});
+        let reply = f.call(Method::POST, "/api/roster/import", Some(body)).await;
+        assert_eq!(
+            reply.json(),
+            json!({
+                "drivers": {"created": 0, "replaced": 1, "skipped": 0},
+                "cars": {"created": 0, "replaced": 0, "skipped": 1},
+            })
+        );
+        let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
+        assert_eq!(drivers[0]["short_name"], "ANA");
+        let cars = f.call(Method::GET, "/api/cars", None).await.json();
+        assert_eq!(cars[0]["class"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn broken_roster_files_change_nothing() {
+        let f = fixture();
+        let file = json!({
+            "format": "slotpilot.roster", "version": 1,
+            "drivers": [{"name": "Anna", "short_name": "ANN"}, {"name": "", "short_name": "BBB"}],
+            "cars": [],
+        });
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/roster/import",
+                Some(json!({"roster": file})),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(reply.json(), json!({"error": "invalid_roster"}));
+        let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
+        assert_eq!(drivers, json!([]));
+    }
+
+    #[tokio::test]
+    async fn export_and_import_need_a_login() {
+        let f = fixture();
+        for (method, path) in [
+            (Method::GET, "/api/roster/export.json"),
+            (Method::GET, "/api/roster/export.csv"),
+            (Method::POST, "/api/roster/import"),
+        ] {
+            let body = br#"{"roster": {}}"#.to_vec();
+            let reply = f.send(method, path, false, "application/json", body).await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
+        }
     }
 }

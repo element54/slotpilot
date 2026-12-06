@@ -1,0 +1,110 @@
+# slotpilot-cc
+
+The Circuit Connector interface: how SlotPilot talks to a track controller,
+the device that reads the lap sensors and switches the track power. Write a
+connector against it to use SlotPilot with another controller.
+
+A connector opens the device and returns a `Connection`:
+
+- `events`: a blocking `std::sync::mpsc::Receiver<TrackEvent>` with passes,
+  cars leaving the sensor and chaos buttons, each stamped with the time it
+  happened on the **controller's clock** (a `Timestamp`, 1 ms resolution).
+  The channel ends when the device is lost; the service then pauses a
+  running race and opens the device again every few seconds.
+- `controller`: an `Arc<dyn Controller>` with `now()` (the controller's
+  clock, which stamps every race control command), `set_power` (track power
+  per lane) and `io` (input and output levels for testing the wiring). It
+  is called from several threads and must never block on the device.
+
+Lap times come only from these timestamps, never from the host clock. Report
+every pass; the race logic debounces with the track profile's minimum lap
+time. Report a `Leave` after every `Pass`, at once if the device cannot tell
+when the car moved on. The full rules are in the crate documentation
+(`cargo doc -p slotpilot-cc --open`); the simulator in `slotpilot-cc-sim` is
+the reference implementation.
+
+## A minimal connector
+
+This one reads a line protocol from anything readable, e.g. a serial port or
+a TCP stream: `P <lane> <ms>` for a pass and `L <lane> <ms>` for leaving the
+sensor, with the device's own time in milliseconds. The device cannot be
+asked for the time, so `now` adds the host time elapsed since the last
+report to the last device time.
+
+```rust
+use std::io::BufRead;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_core::Timestamp;
+
+/// The controller clock between reports: the last device time and when it
+/// arrived.
+struct LineController {
+    last: Mutex<(Duration, Instant)>,
+}
+
+impl Controller for LineController {
+    fn now(&self) -> Timestamp {
+        let (device, seen) = *self.last.lock().unwrap();
+        Timestamp::from_duration(device + seen.elapsed())
+    }
+    // No relays and no inputs to show: `set_power` and `io` keep their
+    // defaults.
+}
+
+/// Opens a connection that reads `input` on a thread of its own.
+pub fn open(input: impl BufRead + Send + 'static) -> Connection {
+    let controller = Arc::new(LineController {
+        last: Mutex::new((Duration::ZERO, Instant::now())),
+    });
+    let (sender, events) = mpsc::channel();
+    let clock = controller.clone();
+    std::thread::spawn(move || {
+        // A read error or the end of the input ends the loop.
+        for line in input.lines().map_while(Result::ok) {
+            let mut parts = line.split_whitespace();
+            let (Some(kind), Some(lane), Some(ms)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let (Ok(lane), Ok(ms)) = (lane.parse::<usize>(), ms.parse::<u64>()) else {
+                continue;
+            };
+            *clock.last.lock().unwrap() = (Duration::from_millis(ms), Instant::now());
+            let at = Timestamp::from_millis(ms);
+            let event = match kind {
+                "P" => TrackEvent::Pass { lane, at },
+                "L" => TrackEvent::Leave { lane, at },
+                _ => continue,
+            };
+            if sender.send(event).is_err() {
+                break; // Nobody listens any more: the service dropped us.
+            }
+        }
+        // `sender` is dropped here: `events` ends and the service sees the
+        // connection as lost.
+    });
+    Connection { controller, events }
+}
+
+let connection = open(std::io::Cursor::new("P 0 1500\nL 0 1620\nP 1 1700\n"));
+let events: Vec<TrackEvent> = connection.events.iter().collect();
+assert_eq!(
+    events,
+    [
+        TrackEvent::Pass { lane: 0, at: Timestamp::from_millis(1500) },
+        TrackEvent::Leave { lane: 0, at: Timestamp::from_millis(1620) },
+        TrackEvent::Pass { lane: 1, at: Timestamp::from_millis(1700) },
+    ]
+);
+assert!(connection.controller.now() >= Timestamp::from_millis(1700));
+```
+
+To let a track profile choose a new connector, the service maps the
+profile's `controller` setting to it in `slotpilot-server`'s `connector.rs`.
+
+## License
+
+GPL-3.0-or-later.

@@ -24,10 +24,13 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
+futures-util.workspace = true
 tower-http.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 serialport.workspace = true
-tempfile.workspace = true
 tower.workspace = true
+zip.workspace = true

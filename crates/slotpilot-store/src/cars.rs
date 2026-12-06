@@ -46,7 +46,7 @@ pub struct CarInput {
 
 impl CarInput {
     /// The input as it is saved, or the first rule it breaks.
-    fn checked(&self) -> Result<CarInput, Invalid> {
+    pub(crate) fn checked(&self) -> Result<CarInput, Invalid> {
         let details = &self.details;
         Ok(CarInput {
             name: required_name(&self.name)?,
