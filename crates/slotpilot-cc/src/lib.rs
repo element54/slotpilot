@@ -1,18 +1,117 @@
-//! Circuit Connector: the common interface to track controllers.
+//! Circuit Connector: the common interface between SlotPilot and a track
+//! controller, the device that reads the lap sensors and switches the track
+//! power.
 //!
-//! A connector delivers what happens on the track as a stream of
-//! [`TrackEvent`]s and gives control over the controller through a
-//! [`Controller`]. All times are on the controller's clock.
+//! A connector is a driver for one kind of controller. It opens the device
+//! and hands the service a [`Connection`]:
+//!
+//! - [`Connection::events`], a channel of [`TrackEvent`]s: what happens on
+//!   the track (a car passes start/finish, leaves the sensor, a chaos
+//!   button is pressed), each stamped with the time it happened;
+//! - [`Connection::controller`], a [`Controller`]: the controller's clock,
+//!   the track power and, for testing the wiring, the levels of its inputs
+//!   and outputs.
+//!
+//! The simulator (`slotpilot-cc-sim`) is the reference connector: it needs
+//! no hardware and implements everything below in a few lines.
+//!
+//! # The controller clock
+//!
+//! Lap times are measured on the controller's clock, never on the clock of
+//! the machine the service runs on: a USB or network link delays events by
+//! varying amounts, but the controller stamps each one when it happens.
+//!
+//! - Every [`TrackEvent`] carries a [`Timestamp`]: the time since the
+//!   controller's clock began, to the millisecond (finer resolution is
+//!   kept but not needed).
+//! - [`Controller::now`] tells the time on the same clock. The service
+//!   stamps every race control command (start, pause, …) with it, so a
+//!   race starts at a moment that compares correctly with the passes.
+//! - The clock never goes backwards during one connection. It may start
+//!   anywhere (usually 0) and may start again from 0 after a reconnect:
+//!   the service shifts each new connection's clock onto the race clock,
+//!   so a race goes on across a reconnect.
+//! - Events arrive in the order they happened, per connection.
+//!
+//! If the device reports its own time with each event but cannot be asked
+//! for the time, `now` can be estimated as the last device time plus the
+//! host time elapsed since it arrived (see the example in the crate's
+//! README). Its precision only matters for commands; passes keep the
+//! device's own stamps.
+//!
+//! # Lanes, sensors and debouncing
+//!
+//! Lanes count from 0. A connector reports every pass it sees and leaves
+//! debouncing to the race logic, which ignores passes faster than the
+//! track profile's minimum lap time per lane. A connector should only drop
+//! what is plainly not a pass, e.g. electrical glitches shorter than the
+//! device can tell apart.
+//!
+//! The start/finish sensor is also where a car refuels: between a
+//! [`TrackEvent::Pass`] and the following [`TrackEvent::Leave`] the car
+//! stands on it. Every pass must be followed by a leave; a connector that
+//! cannot tell when the car moves on reports the leave at once.
+//!
+//! # Threading and blocking
+//!
+//! - [`Connection::events`] is a blocking [`std::sync::mpsc::Receiver`]. The
+//!   service reads it on a thread of its own. The connector feeds it from
+//!   wherever it reads the device, usually a thread it starts when the
+//!   connection opens.
+//! - [`Controller`] is `Send + Sync` and is called from other threads (web
+//!   server, race clock) while events flow. Its methods must return
+//!   quickly and never wait for the device to answer: `now` is called
+//!   several times a second, `set_power` whenever the track power changes.
+//!   A connector that has to talk to the device queues the request and
+//!   lets its own thread send it.
+//!
+//! # Losing the connection and reconnecting
+//!
+//! When the device is unplugged or stops answering, the connector stops
+//! its thread and drops the sending end of the channel, so
+//! [`Connection::events`] ends (`recv` returns an error). That is the only
+//! signal the service needs: it pauses a race that runs, shows the
+//! controller as lost in race control and tries to open the device again
+//! every few seconds, which gives a new [`Connection`]. A connector should
+//! therefore:
+//!
+//! - make opening fail cleanly (an error, no panic) while the device is
+//!   absent, and succeed once it is back;
+//! - release the device when its `Connection` and `Controller` are dropped,
+//!   so the next attempt can open it;
+//! - not retry on its own behind the service's back.
+//!
+//! The service also drops a connection and opens another one when race
+//! control chooses a track profile that names another controller.
+//!
+//! # Track power
+//!
+//! [`Controller::set_power`] gets the wanted power of every lane, by lane:
+//! on while cars may drive, off during the start lights countdown, a pause
+//! and after the end. It is called whenever that changes and once for
+//! each new connection, so a connector need not remember it across
+//! reconnects. Lanes without a relay, and controllers without relays,
+//! ignore it; that is the default.
+//!
+//! # Plugging a connector into the service
+//!
+//! A connector is a library crate depending on this one. To let a track
+//! profile choose it, the service maps the profile's `controller` setting
+//! to a connector and opens it (see `connector.rs` in `slotpilot-server`);
+//! a new kind of controller is added there and in the track profile
+//! format.
 
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use slotpilot_core::Timestamp;
 
-/// Something that happened on the track, as reported by the controller.
+/// Something that happened on the track, as reported by the controller,
+/// stamped with the time it happened on the controller's clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackEvent {
-    /// A car reached start/finish on `lane` (counting from 0).
+    /// A car reached start/finish on `lane` (counting from 0). Reported for
+    /// every pass; the race logic debounces with the minimum lap time.
     Pass { lane: usize, at: Timestamp },
     /// The start/finish sensor of `lane` is free again. Between a pass and
     /// this, a car stands on the sensor, which is also where it refuels.
@@ -21,6 +120,8 @@ pub enum TrackEvent {
     Leave { lane: usize, at: Timestamp },
     /// A chaos button was pressed: the driver of `lane` calls a stop, or
     /// someone without a lane (`None`), e.g. a marshal or race control.
+    /// The service pauses what runs. Report one event per press, not one
+    /// per moment the button is held.
     Chaos { lane: Option<usize>, at: Timestamp },
 }
 
@@ -35,36 +136,54 @@ impl TrackEvent {
     }
 }
 
-/// Control over a track controller.
+/// Control over a track controller, shared by the threads of the service.
+///
+/// Every method must return quickly without waiting for the device; see
+/// the crate documentation on threading.
 pub trait Controller: Send + Sync {
-    /// The current time on the controller's clock.
+    /// The current time on the controller's clock: the same clock as the
+    /// timestamps of the [`TrackEvent`]s, never behind the last event
+    /// sent, and never going backwards during one connection.
     fn now(&self) -> Timestamp;
 
     /// Switches the track power of every lane: `power[lane]` on or off.
-    /// Lanes without a relay, and controllers without relays, ignore it.
+    /// `power` has one entry per lane of the chosen track; it is sent
+    /// whenever it changes and once for each new connection. Lanes without
+    /// a relay, and controllers without relays, ignore it, which is what
+    /// the default does.
     fn set_power(&self, power: &[bool]) {
         let _ = power;
     }
 
-    /// The levels of the controller's inputs and outputs right now, for
-    /// checking the wiring; `None` for a controller without any, such as
-    /// the simulator.
+    /// The levels of the controller's inputs and outputs right now, for the
+    /// page that tests the wiring; `None` (the default) for a controller
+    /// without any to show, such as the simulator.
     fn io(&self) -> Option<Io> {
         None
     }
 }
 
 /// The levels of a controller's inputs and outputs: `true` is high.
-/// Input or output `n` is entry `n - 1`.
+/// Input or output `n`, as the track profile numbers them from 1, is entry
+/// `n - 1`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Io {
     pub inputs: Vec<bool>,
     pub outputs: Vec<bool>,
 }
 
-/// An open connection to a track controller.
+/// An open connection to a track controller, as a connector hands it to
+/// the service.
 pub struct Connection {
+    /// The controller's clock and outputs; cloned to wherever the service
+    /// needs them.
     pub controller: Arc<dyn Controller>,
-    /// Ends when the controller is disconnected.
+    /// What happens on the track, in order. Ends when the controller is
+    /// disconnected: the connector then drops the sending end.
     pub events: Receiver<TrackEvent>,
 }
+
+/// The example in the README, compiled and run as a test.
+#[doc = include_str!("../README.md")]
+#[cfg(doctest)]
+pub struct ReadmeDoctests;
