@@ -313,6 +313,7 @@ mod tests {
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
             }],
+            events: Vec::new(),
         }
     }
 

@@ -7,8 +7,18 @@ import { languages, type Language } from '../i18n'
 import type { Theme } from '../theme'
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say'
 
-/** The designs a race view can show. */
-export const designs = ['tv', 'tower', 'cockpit', 'phone', 'sport'] as const
+/** The designs a race view can show, in the order the arrow keys step
+ * through them. */
+export const designs = [
+  'tv',
+  'tower',
+  'cockpit',
+  'analysis',
+  'phone',
+  'sport',
+  'chrono',
+  'vintage',
+] as const
 export type Design = (typeof designs)[number]
 
 /** The most lanes a track can have. */
@@ -28,6 +38,9 @@ export interface ViewSettings {
   voice: string | null
   /** The race events announced. */
   say: SayKind[]
+  /** The analysis of a saved result by its id, rather than of the run
+   * under way; only for the analysis, and never part of a preset. */
+  result?: number
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -88,9 +101,11 @@ export function parseRoute(search: string): Route {
     voice: voiceOrNull(params.get('voice')),
     say: parseSay(params.get('say')),
   }
-  return isDesign(design)
-    ? { page: 'view', settings: { design, ...rest } }
-    : { page: 'chooser', settings: { design: null, ...rest } }
+  if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } }
+  const result = Number(params.get('result') ?? '')
+  return design === 'analysis' && Number.isInteger(result) && result > 0
+    ? { page: 'view', settings: { design, ...rest, result } }
+    : { page: 'view', settings: { design, ...rest } }
 }
 
 /** The lane choice with `lane` switched on or off, on a track with
@@ -116,7 +131,16 @@ export function viewSearch(settings: ViewSettings): string {
   if (settings.voice !== null) parts.push(`voice=${encodeURIComponent(settings.voice)}`)
   const say = formatSay(settings.say)
   if (say !== null) parts.push(`say=${say}`)
+  if (settings.design === 'analysis' && settings.result !== undefined) {
+    parts.push(`result=${settings.result}`)
+  }
   return `?${parts.join('&')}`
+}
+
+/** The query string of the link that opens the analysis of saved result
+ * `result`. */
+export function analysisSearch(result: number): string {
+  return `?view=analysis&result=${result}`
 }
 
 /** The query string of the link that opens a saved preset. */

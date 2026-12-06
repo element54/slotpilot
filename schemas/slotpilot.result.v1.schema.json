@@ -73,6 +73,11 @@
     "entries": {
       "type": "array",
       "items": { "$ref": "#/$defs/entry" }
+    },
+    "events": {
+      "description": "Race events in the order they happened, for the analysis. Missing in results saved before they were kept.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/event" }
     }
   },
   "$defs": {
@@ -170,6 +175,59 @@
           "description": "Every counted lap, in order; empty in the overall result of a race in heats.",
           "type": "array",
           "items": { "$ref": "#/$defs/seconds" }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
+      "properties": {
+        "kind": {
+          "description": "pause: race control paused the run; chaos: a chaos button did; connection_lost: the connection to the track controller broke; refuel: a car stood over the start/finish sensor and took fuel. The others are the race events of the same name.",
+          "enum": [
+            "pause",
+            "chaos",
+            "connection_lost",
+            "false_start",
+            "time_up",
+            "personal_best",
+            "fastest_lap",
+            "lead_change",
+            "final_lap",
+            "finished",
+            "fuel_low",
+            "fuel_empty",
+            "refuel"
+          ]
+        },
+        "at_s": {
+          "description": "The race clock when it happened: since the start of the run, of the heat or of the qualifying run.",
+          "$ref": "#/$defs/seconds"
+        },
+        "lap": {
+          "description": "The lap it belongs to, counting from 1: for a lane's event the lane's laps so far (the lap under way for its final lap and a false start); for a pause and the end of the time the lap under way of the leader.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "lane": {
+          "description": "Counting from 1; null for an event of the whole race.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 8
+        },
+        "time_s": {
+          "description": "The lap time of a personal best or fastest lap; null otherwise.",
+          "$ref": "#/$defs/optionalSeconds"
+        },
+        "duration_s": {
+          "description": "How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts.",
+          "$ref": "#/$defs/optionalSeconds"
+        },
+        "position": {
+          "description": "The position a lane finished in; null otherwise.",
+          "type": ["integer", "null"],
+          "minimum": 1
         }
       }
     }

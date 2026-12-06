@@ -18,6 +18,7 @@
     resultLength,
     resultTitle,
   } from './lib/results'
+  import { analysisSearch } from './lib/views/route'
 
   interface Props {
     api: Api
@@ -105,6 +106,9 @@
       <button onclick={() => window.print()}>{t('results.print')}</button>
       <a class="button" href={resultExportUrl(open.id, 'json')} download>{t('results.export_json')}</a>
       <a class="button" href={resultExportUrl(open.id, 'csv')} download>{t('results.export_csv')}</a>
+      {#if !overall}
+        <a class="button" href={analysisSearch(open.id)}>{t('results.analysis')}</a>
+      {/if}
       {#if mayDelete}
         <button class="danger" onclick={() => remove(open!.id)}>{t('results.delete')}</button>
       {/if}
