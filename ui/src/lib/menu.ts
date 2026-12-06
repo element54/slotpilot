@@ -9,6 +9,7 @@ import { designs, type Design } from './views/route'
 export const pages = [
   'race',
   'results',
+  'log',
   'roster',
   'race_profiles',
   'track_profiles',
@@ -35,6 +36,7 @@ export interface MenuSection {
 const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race: null,
   results: null,
+  log: null,
   roster: 'manage_roster',
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
@@ -45,7 +47,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
 }
 
 const layout: { section: Section; entries: Entry[] }[] = [
-  { section: 'public', entries: [{ page: 'race' }, { page: 'results' }] },
+  { section: 'public', entries: [{ page: 'race' }, { page: 'results' }, { page: 'log' }] },
   { section: 'views', entries: [{ href: '?view' }, ...designs.map((view) => ({ view }))] },
   { section: 'race_control', entries: [{ page: 'roster' }, { page: 'race_profiles' }] },
   {

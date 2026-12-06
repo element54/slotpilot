@@ -48,6 +48,7 @@
   const pageLabels: Record<Page, MessageKey> = {
     race: 'nav.race',
     results: 'results.title',
+    log: 'log.title',
     roster: 'roster.title',
     race_profiles: 'profiles.races',
     track_profiles: 'profiles.tracks',

@@ -94,6 +94,12 @@ mod tests {
         assert_eq!(body["run"].as_str().map(str::len), Some(16));
         assert_eq!(body["result"]["format"], "slotpilot.result");
         assert_eq!(body["result"]["kind"], "practice");
-        assert_eq!(body["result"]["events"][0]["kind"], "pause");
+        let kinds: Vec<&Value> = body["result"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|event| &event["kind"])
+            .collect();
+        assert_eq!(kinds, ["start", "pass", "pause", "power_off"]);
     }
 }

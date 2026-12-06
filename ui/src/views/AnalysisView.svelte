@@ -10,6 +10,7 @@
   import { laneName } from '../lib/lanes'
   import type { Snapshot } from '../lib/protocol'
   import { formatWhen, resultTitle } from '../lib/results'
+  import { logSearch } from '../lib/eventLog'
   import {
     analysisEntries,
     chartPath,
@@ -234,7 +235,10 @@
         </section>
       {/each}
       <section class="card events">
-        <h2>{t('analysis.events')}</h2>
+        <h2>
+          {t('analysis.events')}
+          <a class="full-log" href={logSearch(resultId)}>{t('analysis.full_log')}</a>
+        </h2>
         <ul>
           {#each events as event, index (index)}
             {@const lane = eventLane(event)}
@@ -489,6 +493,13 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+  }
+
+  .full-log {
+    float: right;
+    font-size: calc(14 * var(--v));
+    font-weight: 400;
+    color: var(--accent);
   }
 
   .events ul {

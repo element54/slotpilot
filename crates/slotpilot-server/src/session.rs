@@ -10,12 +10,14 @@ use std::time::Duration;
 use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_core::{
     Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
-    MeetingStanding, MeetingState, ParticipantId, Practice, PracticeEnd, PracticeRanking,
-    Qualifying, QualifyingFormat, QualifyingLength, QualifyingState, Race, RaceMode, RaceState,
-    Round, Seat, Standing, StartLights, Timestamp,
+    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Practice,
+    PracticeEnd, PracticeRanking, Qualifying, QualifyingFormat, QualifyingLength, QualifyingPass,
+    QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState,
+    Rejection, Round, Seat, Standing, StartLights, Timestamp,
 };
 use slotpilot_store::{
-    FalseStart, QualifyingStyle, RaceProfile, RaceResult, ResultLength, ResultProfile, TrackProfile,
+    FalseStart, PassStatus, QualifyingStyle, RaceProfile, RaceResult, ResultEventKind,
+    ResultLength, ResultProfile, TrackProfile,
 };
 
 use crate::protocol::{
@@ -171,6 +173,9 @@ pub struct Session {
     journal_changes: Vec<JournalChange>,
     /// Runs begun by the command being applied, for the journal.
     new_runs: Vec<(String, String)>,
+    /// Journal entries made while no run is under way, e.g. for the
+    /// countdown of the start lights: journaled once the next run begins.
+    pending_journal: Vec<JournalEntry>,
     /// While a journal is replayed: what it recorded.
     replay: Option<Replay>,
     /// After a recovery: how the controller clock maps to the race clock.
@@ -267,6 +272,7 @@ impl Session {
             result_changes: Vec::new(),
             journal_changes: Vec::new(),
             new_runs: Vec::new(),
+            pending_journal: Vec::new(),
             replay: None,
             clock: None,
             recovery: None,
@@ -317,6 +323,19 @@ impl Session {
         if self.replay.is_none() {
             self.journal_changes
                 .push(JournalChange::Append(Box::new(entry)));
+        }
+    }
+
+    /// Journals `entry` now, or, while no run is under way, once the next
+    /// run begins.
+    fn journal_or_hold(&mut self, entry: JournalEntry) {
+        if self.replay.is_some() {
+            return;
+        }
+        if self.run.is_none() {
+            self.pending_journal.push(entry);
+        } else {
+            self.journal(entry);
         }
     }
 
@@ -425,6 +444,12 @@ impl Session {
                     let at = Timestamp::from_millis(*at_ms);
                     self.say(AnnouncementDto::ConnectionLost, at);
                 }
+                JournalEntry::Logged { kind, lane, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let moment = self.log_moment(at);
+                    self.log.note(*kind, *lane, &moment);
+                }
             }
         }
         self.replay = None;
@@ -484,6 +509,8 @@ impl Session {
     pub fn recover(&mut self) -> Result<(), SessionError> {
         self.ensure_setup()?;
         let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
+        self.log = RunLog::default();
+        self.pending_journal.clear();
         let last = match self.replay(&recovery.entries, recovery.clock_ms) {
             Ok(last) => last,
             Err(error) => {
@@ -663,7 +690,7 @@ impl Session {
             .and_then(|replay| replay.runs.pop_front());
         let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), results::now_utc()));
         self.new_runs.push((id.clone(), started_at.clone()));
-        self.log = RunLog::default();
+        self.log = std::mem::take(&mut self.log).next_run();
         let profile = &self.race_profile;
         let length = match kind {
             SessionKind::Practice => match profile.practice.end {
@@ -704,6 +731,9 @@ impl Session {
     /// Chooses what the next start begins. Only in setup.
     pub fn select_kind(&mut self, kind: SessionKind) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        if kind != self.kind {
+            self.forget_pending();
+        }
         self.restart_next &= kind == self.kind;
         self.kind = kind;
         Ok(())
@@ -717,8 +747,10 @@ impl Session {
     /// Lets time pass: a time race may run out without a pass.
     pub fn tick(&mut self) {
         let now = self.now();
+        self.check_power(now, false);
         self.advance(now);
         self.observe(now);
+        self.check_power(now, false);
     }
 
     /// Collects what happened since the last look: race events, and the
@@ -762,11 +794,84 @@ impl Session {
     /// Queues a race event for the browsers that happened at `at` on the
     /// race clock, and keeps it for the analysis.
     fn say(&mut self, event: AnnouncementDto, at: Timestamp) {
-        if self.run.is_some() && RunLog::wants(&event) {
-            let moment = self.moment(at);
-            self.log.announced(&event, &moment);
+        if RunLog::wants(&event) {
+            // A chaos button or a lost connection may also call off the
+            // countdown to a start.
+            let moment = match event {
+                AnnouncementDto::ChaosCalled { .. } | AnnouncementDto::ConnectionLost => {
+                    Some(self.log_moment(at))
+                }
+                _ => self.run.is_some().then(|| self.moment(at)),
+            };
+            if let Some(moment) = moment {
+                self.log.announced(&event, &moment);
+            }
         }
         self.announcements.push(event);
+    }
+
+    /// Where the run stands at `at` for the log: before the start of what
+    /// comes next while nothing runs, or between qualifying runs or heats.
+    fn log_moment(&self, at: Timestamp) -> Moment {
+        if self.run.is_none() || self.snapshot_at(at).state == RaceStatus::BetweenRuns {
+            Moment::pending(at)
+        } else {
+            self.moment(at)
+        }
+    }
+
+    /// Logs `kind` at `at`, on `lane` or the whole race. `journaled` if a
+    /// replay of the journal cannot rebuild it, e.g. what the start lights
+    /// do. Whatever is logged while no run is under way is journaled once
+    /// the next run begins, as a replay begins with it.
+    fn log_event(
+        &mut self,
+        kind: ResultEventKind,
+        lane: Option<usize>,
+        at: Timestamp,
+        journaled: bool,
+    ) {
+        let moment = self.log_moment(at);
+        self.log.note(kind, lane, &moment);
+        if self.run.is_none() || journaled {
+            self.journal_or_hold(JournalEntry::Logged {
+                kind,
+                lane,
+                at_ms: millis_of(at),
+            });
+        }
+    }
+
+    /// Logs the track power if it changed: always during a run, and before
+    /// a start when the start lights changed it (`lights`, which a replay
+    /// cannot rebuild, so it is journaled).
+    fn check_power(&mut self, at: Timestamp, lights: bool) {
+        let on = self.snapshot_at(at).track_power;
+        match self.log.power() {
+            Some(was) if was == on => {}
+            Some(_) if self.run.is_some() || lights => {
+                let kind = if on {
+                    ResultEventKind::PowerOn
+                } else {
+                    ResultEventKind::PowerOff
+                };
+                self.log_event(kind, None, at, lights);
+            }
+            _ => self.log.see_power(on),
+        }
+    }
+
+    /// The countdown of the start lights was called off at `at`.
+    fn countdown_aborted(&mut self, at: Timestamp) {
+        self.log_event(ResultEventKind::CountdownAborted, None, at, true);
+        self.check_power(at, true);
+    }
+
+    /// Forgets what was logged for the next start, e.g. a run thrown away
+    /// before, since race control changed the choices.
+    fn forget_pending(&mut self) {
+        self.log.drop_pending();
+        self.pending_journal.clear();
     }
 
     /// Where the run stands at `at`, for the analysis.
@@ -775,10 +880,12 @@ impl Session {
         let lanes = snapshot.track.lanes.len();
         let mut laps = vec![0; lanes];
         let mut fuel = vec![None; lanes];
+        let mut penalties = vec![0; lanes];
         for standing in &snapshot.standings {
             if standing.lane < lanes {
                 laps[standing.lane] = standing.laps;
                 fuel[standing.lane] = standing.fuel.map(|f| f.percent);
+                penalties[standing.lane] = standing.penalty_ms;
             }
         }
         let heat = match &self.heat {
@@ -791,6 +898,8 @@ impl Session {
             heat,
             laps,
             fuel,
+            penalties,
+            pending: false,
         }
     }
 
@@ -818,6 +927,7 @@ impl Session {
     /// Only in setup; nobody twice.
     pub fn set_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        self.forget_pending();
         let twice = entrants.iter().enumerate().any(|(i, entrant)| {
             entrants[..i]
                 .iter()
@@ -855,6 +965,7 @@ impl Session {
     /// Chooses how the start order is decided. Only in setup.
     pub fn set_start_order(&mut self, order: StartOrder) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        self.forget_pending();
         if order == StartOrder::Random && self.order != StartOrder::Random {
             self.draw();
         }
@@ -865,6 +976,7 @@ impl Session {
     /// Draws a new random start order. Only in setup.
     pub fn draw_start_order(&mut self) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        self.forget_pending();
         self.order = StartOrder::Random;
         self.draw();
         Ok(())
@@ -898,6 +1010,9 @@ impl Session {
     /// Chooses the track profile for the next race. Only in setup.
     pub fn select_track(&mut self, id: &str) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        if id != self.track.id {
+            self.forget_pending();
+        }
         self.restart_next &= id == self.track.id;
         self.track = find(&self.tracks, id, |p| &p.id)?.clone();
         Ok(())
@@ -906,6 +1021,9 @@ impl Session {
     /// Chooses the race profile for the next race. Only in setup.
     pub fn select_race(&mut self, id: &str) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        if id != self.race_profile.id {
+            self.forget_pending();
+        }
         self.restart_next &= id == self.race_profile.id;
         self.race_profile = find(&self.races, id, |p| &p.id)?.clone();
         Ok(())
@@ -948,6 +1066,9 @@ impl Session {
             session_at,
         });
         self.controller = controller;
+        if self.run.is_some() {
+            self.log_event(ResultEventKind::ConnectionRestored, None, session_at, true);
+        }
     }
 
     /// The connection to the controller broke: pauses what runs or counts
@@ -957,7 +1078,7 @@ impl Session {
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         let now = self.now();
         if running && self.command(Command::Pause).is_ok() {
-            self.journal(JournalEntry::ConnectionLost {
+            self.journal_or_hold(JournalEntry::ConnectionLost {
                 at_ms: millis_of(now),
             });
             self.say(AnnouncementDto::ConnectionLost, now);
@@ -1032,16 +1153,19 @@ impl Session {
     /// calls their countdown off.
     pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
         let now = self.now();
+        self.check_power(now, false);
         self.advance(now);
         if self.countdown.is_some() {
             return match command {
                 Command::Start | Command::Resume => Err(SessionError::NotAllowed),
                 Command::Pause => {
                     self.countdown = None;
+                    self.countdown_aborted(now);
                     Ok(())
                 }
                 _ => {
                     self.countdown = None;
+                    self.countdown_aborted(now);
                     if self.heat.is_some() {
                         self.execute(command, now)
                     } else {
@@ -1058,6 +1182,8 @@ impl Session {
                 false_starts: Vec::new(),
             });
             self.lights_out = None;
+            self.log_event(ResultEventKind::Countdown, None, now, true);
+            self.check_power(now, true);
             return Ok(());
         }
         self.execute(command, now)
@@ -1115,9 +1241,11 @@ impl Session {
             return;
         };
         self.lights_out = Some(countdown.lights);
+        let go = countdown.lights.go_at();
+        self.log_event(ResultEventKind::LightsOut, None, go, true);
         // It was checked when the countdown began, and nothing that could
         // change that is allowed while it runs.
-        let _ = self.execute(countdown.command, countdown.lights.go_at());
+        let _ = self.execute(countdown.command, go);
     }
 
     /// A car passed start/finish on `lane` at `at` while the start lights
@@ -1133,6 +1261,7 @@ impl Session {
         match rule {
             FalseStart::Abort => {
                 self.countdown = None;
+                self.log_event(ResultEventKind::FalseStart, Some(lane), at, true);
                 self.say(
                     AnnouncementDto::FalseStart {
                         lane,
@@ -1140,9 +1269,11 @@ impl Session {
                     },
                     at,
                 );
+                self.countdown_aborted(at);
             }
             FalseStart::Report if !countdown.false_starts.contains(&lane) => {
                 countdown.false_starts.push(lane);
+                self.log_event(ResultEventKind::FalseStart, Some(lane), at, true);
                 self.say(
                     AnnouncementDto::FalseStart {
                         lane,
@@ -1169,6 +1300,9 @@ impl Session {
             }
             self.journal_changes.push(JournalChange::Clear);
             self.journal(begin);
+            for entry in std::mem::take(&mut self.pending_journal) {
+                self.journal(entry);
+            }
         }
         for (id, utc) in new_runs {
             self.journal(JournalEntry::Run { id, utc });
@@ -1190,6 +1324,13 @@ impl Session {
     /// keeps the pauses it makes or ends for the analysis.
     fn command_at(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
         let before = self.snapshot_at(now).state;
+        // An end is logged where the run stood, before it ends.
+        let ending = (self.run.is_some() && matches!(command, Command::End | Command::EndRun))
+            .then(|| self.moment(now));
+        let heat = match &self.heat {
+            Some(Heat::Meeting { meeting, .. }) => meeting.current_heat(),
+            _ => None,
+        };
         self.apply_command(command, now)?;
         if self.run.is_some() {
             let after = self.snapshot_at(now).state;
@@ -1201,10 +1342,33 @@ impl Session {
                 (RaceStatus::Paused, RaceStatus::Running) => {
                     let moment = self.moment(now);
                     self.log.resumed(&moment);
+                    self.log.note(ResultEventKind::Resume, None, &moment);
                 }
                 _ => {}
             }
         }
+        match command {
+            Command::Start if self.run.is_some() => {
+                let moment = self.moment(now);
+                self.log.started(&moment);
+                self.log.note(ResultEventKind::Start, None, &moment);
+            }
+            Command::End | Command::EndRun => {
+                if let Some(moment) = ending {
+                    self.log.note(ResultEventKind::End, None, &moment);
+                }
+            }
+            Command::Discard => self.log_event(ResultEventKind::Discarded, None, now, false),
+            Command::Restart => self.log_event(ResultEventKind::Restarted, None, now, false),
+            Command::DiscardHeat => {
+                if let Some(heat) = heat {
+                    self.log.drop_heat(heat);
+                }
+                self.log_event(ResultEventKind::HeatDiscarded, None, now, false);
+            }
+            _ => {}
+        }
+        self.check_power(now, false);
         Ok(())
     }
 
@@ -1491,6 +1655,7 @@ impl Session {
         if let TrackEvent::Pass { lane, at } = event {
             self.false_start(lane, at);
         }
+        self.check_power(at, false);
         if self.heat.is_some() {
             self.journal(match event {
                 TrackEvent::Pass { lane, at } => JournalEntry::Pass {
@@ -1515,7 +1680,7 @@ impl Session {
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         let now = self.now();
         if running && self.command(Command::Pause).is_ok() {
-            self.journal(JournalEntry::Chaos {
+            self.journal_or_hold(JournalEntry::Chaos {
                 lane,
                 at_ms: millis_of(now),
             });
@@ -1528,17 +1693,15 @@ impl Session {
         match event {
             TrackEvent::Pass { lane, at } => {
                 let mut ended = None;
-                match &mut self.heat {
+                let penalty = |moment: &Moment| moment.penalties.get(lane).copied();
+                let before = self.heat.is_some().then(|| self.moment(at));
+                let outcome = match &mut self.heat {
                     None => return,
-                    Some(Heat::Practice(practice)) => {
-                        practice.record(lane, at);
-                    }
+                    Some(Heat::Practice(practice)) => race_pass(practice.record(lane, at)),
                     Some(Heat::Qualifying(qualifying)) => {
-                        qualifying.record(lane, at);
+                        qualifying_pass(qualifying.record(lane, at))
                     }
-                    Some(Heat::Race { race, .. }) => {
-                        race.record(lane, at);
-                    }
+                    Some(Heat::Race { race, .. }) => race_pass(race.record(lane, at)),
                     Some(Heat::Meeting {
                         meeting,
                         announcer,
@@ -1547,7 +1710,7 @@ impl Session {
                         let seats = current_seats(meeting);
                         let heat = meeting.current_heat();
                         let before = meeting.heat_race().cloned();
-                        meeting.record(lane, at);
+                        let outcome = meeting_pass(meeting.record(lane, at));
                         if meeting.heat_race().is_none() {
                             // The pass ended the heat; let its announcer see
                             // the end on a copy of the race.
@@ -1563,14 +1726,24 @@ impl Session {
                                 end_of_heat(meeting, entrants, heat),
                             ));
                         }
+                        outcome
                     }
+                };
+                // Passes between qualifying runs or heats belong to none.
+                if let Some((mut status, lap)) = outcome {
+                    let moment = self.moment(at);
+                    if status == PassStatus::Lap
+                        && before.as_ref().and_then(penalty) < penalty(&moment)
+                    {
+                        status = PassStatus::Penalty;
+                    }
+                    self.log.passed(lane, status, lap, &moment);
                 }
                 if let Some((events, seats, end)) = ended {
                     self.announce_heat(events, &seats, Some(end), at);
                 }
                 self.observe(at);
-                let moment = self.moment(at);
-                self.log.passed(lane, &moment);
+                self.check_power(at, false);
             }
             TrackEvent::Leave { lane, at } => {
                 match &mut self.heat {
@@ -1887,6 +2060,76 @@ impl Session {
 }
 
 /// `at` in milliseconds since the clock's origin.
+/// What became of a pass, with the lap time it counted.
+type PassLog = (PassStatus, Option<Duration>);
+
+fn race_pass(pass: RacePass) -> Option<PassLog> {
+    Some(match pass {
+        RacePass::Started => (PassStatus::Started, None),
+        RacePass::Lap(lap) => (PassStatus::Lap, Some(lap)),
+        RacePass::Finished(lap) => (PassStatus::Finished, Some(lap)),
+        RacePass::Rejected(why) => (
+            match why {
+                RaceRejection::Lane(why) => lane_rejection(why),
+                RaceRejection::AlreadyFinished => PassStatus::AfterFinish,
+                RaceRejection::Paused => PassStatus::Paused,
+                RaceRejection::Over => PassStatus::Over,
+                RaceRejection::UnknownLane => PassStatus::NotInRun,
+                RaceRejection::EmptyTank => PassStatus::EmptyTank,
+            },
+            None,
+        ),
+    })
+}
+
+/// `None` between qualifying runs.
+fn qualifying_pass(pass: QualifyingPass) -> Option<PassLog> {
+    Some(match pass {
+        QualifyingPass::Started => (PassStatus::Started, None),
+        QualifyingPass::Lap(lap) => (PassStatus::Lap, Some(lap)),
+        QualifyingPass::Finished(lap) => (PassStatus::Finished, Some(lap)),
+        QualifyingPass::Rejected(why) => (
+            match why {
+                QualifyingRejection::Lane(why) => lane_rejection(why),
+                QualifyingRejection::AlreadyFinished => PassStatus::AfterFinish,
+                QualifyingRejection::Paused => PassStatus::Paused,
+                QualifyingRejection::NoRun => return None,
+                QualifyingRejection::LaneNotInRun => PassStatus::NotInRun,
+                QualifyingRejection::Over => PassStatus::Over,
+            },
+            None,
+        ),
+    })
+}
+
+/// `None` between heats.
+fn meeting_pass(pass: MeetingPass) -> Option<PassLog> {
+    Some(match pass {
+        MeetingPass::Started => (PassStatus::Started, None),
+        MeetingPass::Lap(lap) => (PassStatus::Lap, Some(lap)),
+        MeetingPass::Finished(lap) => (PassStatus::Finished, Some(lap)),
+        MeetingPass::Rejected(why) => (
+            match why {
+                MeetingRejection::Lane(why) => lane_rejection(why),
+                MeetingRejection::AlreadyFinished => PassStatus::AfterFinish,
+                MeetingRejection::Paused => PassStatus::Paused,
+                MeetingRejection::NoHeat => return None,
+                MeetingRejection::LaneNotInHeat => PassStatus::NotInRun,
+                MeetingRejection::Over => PassStatus::Over,
+                MeetingRejection::EmptyTank => PassStatus::EmptyTank,
+            },
+            None,
+        ),
+    })
+}
+
+fn lane_rejection(why: Rejection) -> PassStatus {
+    match why {
+        Rejection::TooSoon => PassStatus::TooSoon,
+        Rejection::OutOfOrder => PassStatus::OutOfOrder,
+    }
+}
+
 fn millis_of(at: Timestamp) -> u64 {
     at.since(Timestamp::from_millis(0))
         .map_or(0, |since| since.as_millis() as u64)
@@ -4342,14 +4585,14 @@ mod tests {
         tick_at(&mut setup, 4_500);
         journal_of(&mut setup, &mut journal);
         assert!(matches!(journal[0], JournalEntry::Begin { .. }));
-        assert!(matches!(
-            journal[2],
+        assert!(journal.iter().any(|entry| matches!(
+            entry,
             JournalEntry::Command {
                 command: Command::Start,
                 at_ms: 4_200,
                 ..
             }
-        ));
+        )));
     }
 
     #[test]
@@ -4484,9 +4727,36 @@ mod tests {
         );
     }
 
-    fn event_kinds(result: &RaceResult) -> Vec<(ResultEventKind, usize, Option<usize>)> {
+    /// The race events as the analysis lists them, without the rest of
+    /// the event log.
+    fn race_events(result: &RaceResult) -> Vec<&slotpilot_store::ResultEvent> {
+        use ResultEventKind as K;
         result
             .events
+            .iter()
+            .filter(|e| {
+                !matches!(
+                    e.kind,
+                    K::Pass
+                        | K::Start
+                        | K::Resume
+                        | K::End
+                        | K::Discarded
+                        | K::Restarted
+                        | K::HeatDiscarded
+                        | K::Countdown
+                        | K::LightsOut
+                        | K::CountdownAborted
+                        | K::PowerOn
+                        | K::PowerOff
+                        | K::ConnectionRestored
+                )
+            })
+            .collect()
+    }
+
+    fn event_kinds(result: &RaceResult) -> Vec<(ResultEventKind, usize, Option<usize>)> {
+        race_events(result)
             .iter()
             .map(|e| (e.kind, e.lap, e.lane))
             .collect()
@@ -4539,7 +4809,7 @@ mod tests {
         let (_, result) = setup.session.run_result().unwrap();
         assert_eq!(result.kind, slotpilot_store::ResultKind::Practice);
         assert_eq!(event_kinds(&result), [(ResultEventKind::Pause, 2, None)]);
-        assert_eq!(result.events[0].duration_s, Some(2.5));
+        assert_eq!(race_events(&result)[0].duration_s, Some(2.5));
     }
 
     #[test]
@@ -4577,7 +4847,7 @@ mod tests {
             .unwrap();
         assert_eq!((refuel.lap, refuel.lane), (2, Some(1)));
         assert_eq!(refuel.duration_s, Some(3.0));
-        assert_eq!(result.events.len(), 2, "{:?}", result.events);
+        assert_eq!(race_events(&result).len(), 2, "{:?}", result.events);
     }
 
     #[test]
@@ -4597,10 +4867,10 @@ mod tests {
         after.session.recover().unwrap();
         let (_, result) = after.session.run_result().unwrap();
         assert_eq!(result.events[..expected.events.len()], expected.events[..]);
-        assert_eq!(result.events[0].kind, ResultEventKind::Chaos);
+        assert_eq!(race_events(&result)[0].kind, ResultEventKind::Chaos);
         // The crash paused it.
         assert_eq!(
-            result.events.last().map(|e| e.kind),
+            race_events(&result).last().map(|e| e.kind),
             Some(ResultEventKind::Pause)
         );
     }
@@ -4625,6 +4895,234 @@ mod tests {
             event_kinds(&result).contains(&(ResultEventKind::Finished, 2, Some(2))),
             "{:?}",
             result.events
+        );
+    }
+
+    /// The whole event log of the run under way: kind, race clock, lane
+    /// and what became of a pass.
+    fn log_of(setup: &Setup) -> Vec<(ResultEventKind, f64, Option<usize>, Option<PassStatus>)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .map(|e| (e.kind, e.at_s, e.lane, e.pass))
+            .collect()
+    }
+
+    /// A logged pass: race clock, lane, what became of it and its lap time.
+    type LoggedPass = (f64, Option<usize>, Option<PassStatus>, Option<f64>);
+
+    fn passes_of(setup: &Setup) -> Vec<LoggedPass> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::Pass)
+            .map(|e| (e.at_s, e.lane, e.pass, e.time_s))
+            .collect()
+    }
+
+    #[test]
+    fn every_pass_is_logged_with_what_became_of_it() {
+        let mut setup = Setup::new(RaceMode::Laps(2));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        // A bouncing sensor.
+        setup.pass(0, 4_100);
+        setup.command_at(5_000, Command::Pause).unwrap();
+        setup.pass(1, 5_500);
+        setup.command_at(6_000, Command::Resume).unwrap();
+        setup.pass(0, 8_000);
+        setup.pass(0, 12_000);
+        use PassStatus as P;
+        assert_eq!(
+            passes_of(&setup),
+            [
+                (4.0, Some(1), Some(P::Lap), Some(4.0)),
+                (4.1, Some(1), Some(P::TooSoon), None),
+                (5.5, Some(2), Some(P::Paused), None),
+                (8.0, Some(1), Some(P::Finished), Some(4.0)),
+                (12.0, Some(1), Some(P::AfterFinish), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_lap_on_an_empty_tank_is_logged_as_not_counted_or_penalised() {
+        let mut uncounted = fuel_profile();
+        uncounted.id = "uncounted".into();
+        let mut penalised = fuel_profile();
+        penalised.id = "penalised".into();
+        penalised.rules.fuel.as_mut().unwrap().empty_tank =
+            slotpilot_core::EmptyTank::Penalty(Duration::from_secs(5));
+        for (profile, fourth) in [
+            (uncounted, PassStatus::EmptyTank),
+            (penalised, PassStatus::Penalty),
+        ] {
+            let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+            setup.command_at(0, Command::Start).unwrap();
+            for at in [4_000, 8_000, 12_000, 16_000] {
+                setup.pass(0, at);
+                setup.leave(0, at + 10);
+            }
+            let statuses: Vec<_> = passes_of(&setup).iter().map(|p| p.2).collect();
+            let lap = Some(PassStatus::Lap);
+            assert_eq!(statuses, [lap, lap, lap, Some(fourth)]);
+        }
+    }
+
+    #[test]
+    fn race_control_commands_and_the_track_power_are_logged() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(5_000, Command::Pause).unwrap();
+        setup.command_at(7_000, Command::Resume).unwrap();
+        setup.command_at(9_000, Command::End).unwrap();
+        use ResultEventKind as K;
+        assert_eq!(
+            log_of(&setup),
+            [
+                (K::Start, 0.0, None, None),
+                (K::Pause, 5.0, None, None),
+                (K::PowerOff, 5.0, None, None),
+                (K::Resume, 7.0, None, None),
+                (K::PowerOn, 7.0, None, None),
+                (K::End, 9.0, None, None),
+                (K::PowerOff, 9.0, None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_start_lights_are_logged_before_the_start() {
+        let mut setup = with_lights(FalseStart::Report);
+        setup.command_at(1_000, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        tick_at(&mut setup, 5_200);
+        use ResultEventKind as K;
+        assert_eq!(
+            log_of(&setup),
+            [
+                (K::Countdown, -4.2, None, None),
+                (K::PowerOff, -4.2, None, None),
+                (K::FalseStart, -2.2, Some(2), None),
+                (K::LightsOut, 0.0, None, None),
+                (K::Start, 0.0, None, None),
+                (K::PowerOn, 0.0, None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_countdown_called_off_and_a_run_thrown_away_come_before_the_next_start() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(5_000, Command::Discard).unwrap();
+        setup.command_at(10_000, Command::Start).unwrap();
+        chaos(&mut setup, None, 11_000);
+        setup.command_at(20_000, Command::Start).unwrap();
+        tick_at(&mut setup, 24_200);
+        use ResultEventKind as K;
+        assert_eq!(
+            log_of(&setup),
+            [
+                (K::Discarded, -19.2, None, None),
+                (K::Countdown, -14.2, None, None),
+                (K::PowerOff, -14.2, None, None),
+                (K::CountdownAborted, -13.2, None, None),
+                (K::PowerOn, -13.2, None, None),
+                (K::Chaos, -13.2, None, None),
+                (K::Countdown, -4.2, None, None),
+                (K::PowerOff, -4.2, None, None),
+                (K::LightsOut, 0.0, None, None),
+                (K::Start, 0.0, None, None),
+                (K::PowerOn, 0.0, None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_waited_for_a_start_is_forgotten_when_the_choices_change() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(1_000, Command::Discard).unwrap();
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(2_000, Command::Start).unwrap();
+        assert_eq!(log_of(&setup), [(ResultEventKind::Start, 0.0, None, None)]);
+    }
+
+    #[test]
+    fn a_heat_thrown_away_leaves_only_a_note_before_it_is_driven_again() {
+        let mut setup = meeting(2, 2, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 4_000);
+        setup.command_at(5_000, Command::DiscardHeat).unwrap();
+        // Driving back to the grid between heats is no part of any.
+        setup.pass(1, 7_000);
+        setup.command_at(8_000, Command::Start).unwrap();
+        use ResultEventKind as K;
+        assert_eq!(
+            log_of(&setup),
+            [
+                (K::HeatDiscarded, -3.0, None, None),
+                (K::Start, 0.0, None, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_lost_and_restored_connection_is_logged() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.at(5_000);
+        setup.session.connection_lost();
+        let (_, connection) = Simulator::new(8);
+        setup.session.replace_controller(connection.controller);
+        let kinds: Vec<_> = log_of(&setup).iter().map(|e| e.0).collect();
+        use ResultEventKind as K;
+        assert_eq!(
+            kinds,
+            [
+                K::Start,
+                K::ConnectionLost,
+                K::PowerOff,
+                K::ConnectionRestored
+            ]
+        );
+    }
+
+    #[test]
+    fn a_recovered_run_has_the_same_event_log_again() {
+        let mut before = with_lights(FalseStart::Report);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        chaos(&mut before, 1, 1_000);
+        before.command_at(2_000, Command::Start).unwrap();
+        before.pass(0, 3_000);
+        tick_at(&mut before, 6_200);
+        before.pass(0, 10_000);
+        before.pass(0, 10_200);
+        before.command_at(11_000, Command::Pause).unwrap();
+        before.command_at(12_000, Command::Resume).unwrap();
+        tick_at(&mut before, 16_200);
+        before.pass(1, 17_000);
+        journal_of(&mut before, &mut journal);
+        let expected = log_of(&before);
+
+        let mut after = with_lights(FalseStart::Report);
+        after.session.offer_recovery(journal, Some(17_000));
+        after.session.recover().unwrap();
+        let log = log_of(&after);
+        assert_eq!(log[..expected.len()], expected[..]);
+        use ResultEventKind as K;
+        // The crash paused it.
+        assert_eq!(
+            log[expected.len()..],
+            [
+                (K::Pause, 10.8, None, None),
+                (K::PowerOff, 10.8, None, None)
+            ]
         );
     }
 }
