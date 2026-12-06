@@ -175,7 +175,7 @@
       {#if kind === 'legacy'}
         <label>
           {t('connector_test.port')}
-          <input bind:value={port} list="connector-test-ports" spellcheck="false" placeholder="/dev/ttyACM0" />
+          <input bind:value={port} list="connector-test-ports" spellcheck="false" placeholder={ports[0] ?? '/dev/ttyACM0, COM3'} />
           <datalist id="connector-test-ports">
             {#each ports as found (found)}
               <option value={found}></option>
