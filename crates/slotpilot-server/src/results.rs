@@ -94,6 +94,7 @@ fn result(
                 }
             })
             .collect(),
+        events: Vec::new(),
     }
 }
 
