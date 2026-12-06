@@ -11,8 +11,8 @@ use slotpilot_store::{
 };
 use tokio::sync::broadcast;
 
-use crate::protocol::{ClientMessage, ErrorCode, RaceStatus, ServerMessage};
-use crate::roster::Roster;
+use crate::protocol::{ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage};
+use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, Session, SessionError};
 
 #[derive(Clone)]
@@ -94,14 +94,39 @@ impl App {
         &self.roster
     }
 
-    /// Reads who drives what on each lane again and sends it to every
-    /// browser; after a driver or car changed.
+    /// Reads who drives what on each lane, and the drivers chosen for a
+    /// race in heats, again and sends it to every browser; after a driver
+    /// or car changed.
     pub fn refresh_lanes(&self) {
         match self.roster.lane_entries() {
             Ok(entries) => self.session().set_lane_entries(entries),
             Err(error) => eprintln!("error: cannot read the lane assignments: {error}"),
         }
+        let wanted = self.session().entrant_ids();
+        match self.roster.entrants(&wanted, true) {
+            Ok(entrants) => self.session().refresh_entrants(entrants),
+            Err(error) => eprintln!("error: cannot read the chosen drivers: {error:?}"),
+        }
         self.publish();
+    }
+
+    /// Chooses the drivers of a race in heats, after checking they exist.
+    fn set_entrants(&self, wanted: &[EntrantInput]) -> Result<(), ErrorCode> {
+        if !self.session().in_setup() {
+            return Err(ErrorCode::NotAllowed);
+        }
+        let entrants = self
+            .roster
+            .entrants(wanted, false)
+            .map_err(|error| match error {
+                EntrantError::UnknownDriver => ErrorCode::UnknownDriver,
+                EntrantError::UnknownCar => ErrorCode::UnknownCar,
+                EntrantError::Db(error) => {
+                    eprintln!("error: cannot read the chosen drivers: {error}");
+                    ErrorCode::NotAllowed
+                }
+            })?;
+        self.change(|session| session.set_entrants(entrants))
     }
 
     fn session(&self) -> MutexGuard<'_, Session> {
@@ -210,6 +235,14 @@ impl App {
             ClientMessage::SelectKind { kind } => {
                 return self.change(|session| session.select_kind(kind));
             }
+            ClientMessage::SetEntrants { entrants } => return self.set_entrants(&entrants),
+            ClientMessage::SetStartOrder { order } => {
+                return self.change(|session| session.set_start_order(order));
+            }
+            ClientMessage::DrawStartOrder => {
+                return self.change(Session::draw_start_order);
+            }
+            ClientMessage::DiscardHeat => Command::DiscardHeat,
             ClientMessage::EndRun => Command::EndRun,
             ClientMessage::Start => Command::Start,
             ClientMessage::Pause => Command::Pause,
@@ -253,7 +286,11 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::ReloadProfiles
         | ClientMessage::AssignLane { .. }
         | ClientMessage::SelectKind { .. }
-        | ClientMessage::EndRun => Role::RaceControl,
+        | ClientMessage::EndRun
+        | ClientMessage::DiscardHeat
+        | ClientMessage::SetEntrants { .. }
+        | ClientMessage::SetStartOrder { .. }
+        | ClientMessage::DrawStartOrder => Role::RaceControl,
     }
 }
 
@@ -275,6 +312,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::UnknownProfile => ErrorCode::UnknownProfile,
         SessionError::NoProfiles => ErrorCode::NoProfiles,
         SessionError::UnknownLane => ErrorCode::UnknownLane,
+        SessionError::NoEntrants => ErrorCode::NoEntrants,
     }
 }
 
@@ -402,6 +440,105 @@ pub(crate) mod tests {
         let message = json!({"type": "assign_lane", "lane": 1, "driver": null, "car": null});
         assert_eq!(app.handle(&message.to_string(), STAFF), Ok(()));
         assert_eq!(snapshot(&app)["track"]["lanes"][1]["driver"], Value::Null);
+    }
+
+    /// Adds a race profile driven in heats and chooses it.
+    fn choose_heats(app: &App, folder: &TempDir) {
+        let mut profile = slotpilot_store::RaceProfile::from_json(
+            "heats",
+            &fs::read_to_string(folder.path().join("races/laps-10.json")).unwrap(),
+        )
+        .unwrap();
+        profile.name = "Heats".into();
+        profile.meeting = Some(slotpilot_core::MeetingFormat::Rotation {
+            rotation: slotpilot_core::LaneRotation::Sequential,
+        });
+        fs::write(folder.path().join("races/heats.json"), profile.to_json()).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_race","id":"heats"}"#, STAFF)
+            .unwrap();
+    }
+
+    fn entrant_names(app: &App) -> Vec<String> {
+        snapshot(app)["meeting"]["entrants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["driver"]["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn race_control_chooses_the_drivers_of_a_race_in_heats() {
+        let (app, _events, folder) = app();
+        assert_eq!(snapshot(&app)["meeting"], Value::Null);
+        choose_heats(&app, &folder);
+        let anna = add_driver(&app, "Anna");
+        let bert = add_driver(&app, "Bert");
+        let carl = add_driver(&app, "Carl");
+        let set = json!({"type": "set_entrants", "entrants": [
+            {"driver": carl, "car": null},
+            {"driver": anna, "car": null},
+            {"driver": bert, "car": null},
+        ]})
+        .to_string();
+        assert_eq!(app.handle(&set, None), Err(ErrorCode::Unauthorized));
+        assert_eq!(app.handle(&set, STAFF), Ok(()));
+        let manual = r#"{"type":"set_start_order","order":"manual"}"#;
+        assert_eq!(app.handle(manual, STAFF), Ok(()));
+        assert_eq!(entrant_names(&app), ["Carl", "Anna", "Bert"]);
+        assert_eq!(snapshot(&app)["meeting"]["order"], "manual");
+        assert_eq!(app.handle(r#"{"type":"draw_start_order"}"#, STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["meeting"]["order"], "random");
+        assert_eq!(entrant_names(&app).len(), 3);
+
+        let unknown = json!({"type": "set_entrants", "entrants": [{"driver": 99, "car": null}]});
+        assert_eq!(
+            app.handle(&unknown.to_string(), STAFF),
+            Err(ErrorCode::UnknownDriver)
+        );
+        let unknown = json!({"type": "set_entrants", "entrants": [{"driver": anna, "car": 99}]});
+        assert_eq!(
+            app.handle(&unknown.to_string(), STAFF),
+            Err(ErrorCode::UnknownCar)
+        );
+
+        // Renamed and deleted drivers show up at the next refresh.
+        app.roster()
+            .db()
+            .update_driver(
+                DriverId(anna),
+                &DriverInput {
+                    name: "Anna Berg".into(),
+                    short_name: "BER".into(),
+                    spoken_name: None,
+                },
+            )
+            .unwrap();
+        app.roster()
+            .db()
+            .delete_driver(DriverId(bert), app.roster().photos())
+            .unwrap();
+        app.refresh_lanes();
+        let mut names = entrant_names(&app);
+        names.sort();
+        assert_eq!(names, ["Anna Berg", "Carl"]);
+
+        assert_eq!(app.handle(r#"{"type":"start"}"#, STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["meeting"]["current_heat"], 0);
+        assert_eq!(app.handle(r#"{"type":"discard_heat"}"#, STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["state"], "between_runs");
+        assert_eq!(app.handle(&set, STAFF), Err(ErrorCode::NotAllowed));
+    }
+
+    #[test]
+    fn a_race_in_heats_without_drivers_is_refused() {
+        let (app, _events, folder) = app();
+        choose_heats(&app, &folder);
+        assert_eq!(
+            app.handle(r#"{"type":"start"}"#, STAFF),
+            Err(ErrorCode::NoEntrants)
+        );
     }
 
     #[test]

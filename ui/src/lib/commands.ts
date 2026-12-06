@@ -1,19 +1,32 @@
+import type { MessageKey } from './i18n'
 import type { RaceCommand, RaceStatus, SessionKind } from './protocol'
 
-/** The commands race control can give, in button order. Qualifying adds
- * ending a run early, and between runs `start` begins the next run. */
-export function commandsFor(kind: SessionKind, state: RaceStatus): RaceCommand[] {
-  const endRun: RaceCommand[] = kind === 'qualifying' ? ['end_run'] : []
+/** The commands race control can give, in button order. Qualifying and a
+ * race in heats (`heats`) add ending a run or heat early, and between runs
+ * or heats `start` begins the next one; a heat can also be discarded and
+ * driven again. */
+export function commandsFor(kind: SessionKind, state: RaceStatus, heats = false): RaceCommand[] {
+  const early: RaceCommand[] =
+    kind === 'qualifying' ? ['end_run'] : heats && kind === 'race' ? ['end_run', 'discard_heat'] : []
   switch (state) {
     case 'setup':
       return ['start']
     case 'running':
-      return ['pause', ...endRun, 'end', 'restart', 'discard']
+      return ['pause', ...early, 'end', 'restart', 'discard']
     case 'paused':
-      return ['resume', ...endRun, 'end', 'restart', 'discard']
+      return ['resume', ...early, 'end', 'restart', 'discard']
     case 'between_runs':
       return ['start', 'end', 'restart', 'discard']
     case 'over':
       return ['restart', 'discard']
   }
+}
+
+/** The text of a command's button; `heats` in a race in heats. */
+export function commandLabel(command: RaceCommand, state: RaceStatus, heats: boolean): MessageKey {
+  if (command === 'start' && state === 'between_runs') {
+    return heats ? 'action.next_heat' : 'action.next_run'
+  }
+  if (command === 'end_run' && heats) return 'action.end_heat'
+  return `action.${command}`
 }

@@ -15,6 +15,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     profiles: { tracks: [], races: [] },
     practice: { ranking: 'best_lap', time_limit_ms: null },
     qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },
+    meeting: null,
     ...change,
   }
 }

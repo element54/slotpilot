@@ -12,8 +12,10 @@ pub enum ClientMessage {
     Resume,
     /// End the race, practice or qualifying with a result.
     End,
-    /// End the current qualifying run early; its laps count.
+    /// End the current qualifying run or heat early; its laps count.
     EndRun,
+    /// Drop the heat under way without a result; it is driven again next.
+    DiscardHeat,
     /// Choose practice, qualifying or race for the next start.
     SelectKind {
         kind: SessionKind,
@@ -43,6 +45,38 @@ pub enum ClientMessage {
         driver: Option<i64>,
         car: Option<i64>,
     },
+    /// Who drives in a race with more drivers than lanes, each with a car,
+    /// in the order race control chose. Replaces the whole list.
+    SetEntrants {
+        entrants: Vec<EntrantInput>,
+    },
+    /// How the start order of such a race is decided.
+    SetStartOrder {
+        order: StartOrder,
+    },
+    /// Draw a new random start order.
+    DrawStartOrder,
+}
+
+/// A driver and their car, by id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct EntrantInput {
+    pub driver: i64,
+    pub car: Option<i64>,
+}
+
+/// How the start order of a race in heats is decided.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartOrder {
+    /// Drawn at random; race control may draw again.
+    #[default]
+    Random,
+    /// The order race control chose.
+    Manual,
+    /// The result of the last qualifying in this service session; drivers
+    /// not in it go last, in the order race control chose.
+    Qualifying,
 }
 
 /// A message to the browsers.
@@ -80,6 +114,8 @@ pub enum ErrorCode {
     UnknownDriver,
     /// No car with that id.
     UnknownCar,
+    /// A race in heats needs at least one driver.
+    NoEntrants,
 }
 
 /// Everything a race view needs to show the race.
@@ -101,6 +137,114 @@ pub struct Snapshot {
     pub profiles: ProfileLists,
     pub practice: PracticeDto,
     pub qualifying: QualifyingDto,
+    /// The race in heats, if the race profile drives one; `None` for one
+    /// driver per lane. While a heat runs, `track.lanes` and `standings`
+    /// show that heat; between heats, the last heat driven.
+    pub meeting: Option<MeetingDto>,
+}
+
+/// A race with more drivers than lanes, driven in heats.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MeetingDto {
+    pub format: MeetingFormatDto,
+    pub order: StartOrder,
+    /// Whether a qualifying result exists to take the start order from.
+    pub qualifying_result: bool,
+    /// Who drives: in setup in start order, during the race in the order
+    /// it was started with.
+    pub entrants: Vec<EntrantDto>,
+    /// The heats planned so far, in driving order; in setup, the plan for
+    /// the current start order. The final is added once the heats are
+    /// over.
+    pub heats: Vec<HeatDto>,
+    /// The heat under way, or the next to start; `None` in setup and once
+    /// the race is over.
+    pub current_heat: Option<usize>,
+    /// The result so far, best first. Finalists come first, by the final.
+    pub standings: Vec<MeetingStandingDto>,
+    /// The figures of each round alone, best first: the heats, and the
+    /// final once it is planned.
+    pub rounds: Vec<RoundStandingsDto>,
+}
+
+/// How the drivers are put into heats, from the race profile; as in the
+/// profile file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "format", rename_all = "snake_case")]
+pub enum MeetingFormatDto {
+    Rotation {
+        rotation: RotationDto,
+    },
+    HeatsAndFinal {
+        seeding: SeedingDto,
+        heat_rotation: Option<RotationDto>,
+        finalists: Option<usize>,
+        final_rotation: Option<RotationDto>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RotationDto {
+    Sequential,
+    Alternating,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeedingDto {
+    Consecutive,
+    Spread,
+}
+
+/// A driver with their car.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EntrantDto {
+    pub driver: DriverRef,
+    pub car: Option<CarRef>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundDto {
+    Heats,
+    Final,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HeatDto {
+    pub round: RoundDto,
+    /// Who drives on which lane; lanes left empty have no seat.
+    pub seats: Vec<SeatDto>,
+    /// Whether the heat has been driven.
+    pub driven: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct SeatDto {
+    pub lane: usize,
+    /// The driver's id, as in `entrants`.
+    pub driver: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct MeetingStandingDto {
+    pub driver: i64,
+    /// Completed laps, added up over the heats.
+    pub laps: usize,
+    /// When the last lap of each heat was completed, added up, in ms.
+    pub time_ms: u64,
+    pub best_lap_ms: Option<u64>,
+    /// Whether the driver drives or drove the final.
+    pub finalist: bool,
+    /// How many heats the driver has driven.
+    pub heats: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RoundStandingsDto {
+    pub round: RoundDto,
+    pub standings: Vec<MeetingStandingDto>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -168,8 +312,8 @@ pub enum RaceStatus {
     Setup,
     Running,
     Paused,
-    /// Qualifying one at a time: waiting for race control to start the
-    /// next run.
+    /// Qualifying one at a time, or a race in heats: waiting for race
+    /// control to start the next run or heat.
     BetweenRuns,
     Over,
 }
@@ -224,6 +368,14 @@ pub enum AnnouncementDto {
     TimeUp,
     RaceOver {
         winner: Option<usize>,
+    },
+    /// A heat of a race in heats is over; `heat` counts from 1.
+    HeatOver {
+        heat: usize,
+    },
+    /// A race in heats is over; `winner` leads the overall standings.
+    MeetingOver {
+        winner: Option<DriverRef>,
     },
     LapCompleted {
         lane: usize,
@@ -395,6 +547,7 @@ mod tests {
                 lane: Some(0),
                 run: vec![1],
             },
+            meeting: None,
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -429,7 +582,117 @@ mod tests {
                     "lane": 0,
                     "run": [1],
                 },
+                "meeting": null,
             })
+        );
+    }
+
+    #[test]
+    fn reads_the_entrants_and_the_start_order() {
+        let message: ClientMessage = serde_json::from_value(json!({
+            "type": "set_entrants",
+            "entrants": [{"driver": 7, "car": 3}, {"driver": 8, "car": null}],
+        }))
+        .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::SetEntrants {
+                entrants: vec![
+                    EntrantInput {
+                        driver: 7,
+                        car: Some(3)
+                    },
+                    EntrantInput {
+                        driver: 8,
+                        car: None
+                    },
+                ]
+            }
+        );
+        let message: ClientMessage =
+            serde_json::from_value(json!({"type": "set_start_order", "order": "qualifying"}))
+                .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::SetStartOrder {
+                order: StartOrder::Qualifying
+            }
+        );
+        for (text, message) in [
+            ("draw_start_order", ClientMessage::DrawStartOrder),
+            ("discard_heat", ClientMessage::DiscardHeat),
+        ] {
+            assert_eq!(
+                serde_json::from_value::<ClientMessage>(json!({"type": text})).unwrap(),
+                message
+            );
+        }
+    }
+
+    #[test]
+    fn writes_meetings() {
+        let meeting = MeetingDto {
+            format: MeetingFormatDto::HeatsAndFinal {
+                seeding: SeedingDto::Spread,
+                heat_rotation: None,
+                finalists: Some(2),
+                final_rotation: Some(RotationDto::Alternating),
+            },
+            order: StartOrder::Manual,
+            qualifying_result: false,
+            entrants: vec![EntrantDto {
+                driver: DriverRef {
+                    id: 7,
+                    name: "Anna".into(),
+                    short_name: "ANN".into(),
+                    photo: None,
+                    spoken_name: None,
+                },
+                car: None,
+            }],
+            heats: vec![HeatDto {
+                round: RoundDto::Heats,
+                seats: vec![SeatDto { lane: 1, driver: 7 }],
+                driven: true,
+            }],
+            current_heat: Some(1),
+            standings: vec![MeetingStandingDto {
+                driver: 7,
+                laps: 3,
+                time_ms: 12_000,
+                best_lap_ms: Some(3_900),
+                finalist: false,
+                heats: 1,
+            }],
+            rounds: vec![RoundStandingsDto {
+                round: RoundDto::Final,
+                standings: vec![],
+            }],
+        };
+        assert_eq!(
+            serde_json::to_value(meeting).unwrap(),
+            json!({
+                "format": {"format": "heats_and_final", "seeding": "spread",
+                           "heat_rotation": null, "finalists": 2,
+                           "final_rotation": "alternating"},
+                "order": "manual",
+                "qualifying_result": false,
+                "entrants": [{"driver": {"id": 7, "name": "Anna", "short_name": "ANN", "spoken_name": null,
+                                         "photo": null}, "car": null}],
+                "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7}],
+                           "driven": true}],
+                "current_heat": 1,
+                "standings": [{"driver": 7, "laps": 3, "time_ms": 12000,
+                               "best_lap_ms": 3900, "finalist": false, "heats": 1}],
+                "rounds": [{"round": "final", "standings": []}],
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(MeetingFormatDto::Rotation {
+                rotation: RotationDto::Sequential
+            })
+            .unwrap(),
+            json!({"format": "rotation", "rotation": "sequential"})
         );
     }
 
@@ -442,6 +705,16 @@ mod tests {
                     time_ms: 1_705,
                 },
                 AnnouncementDto::RaceOver { winner: None },
+                AnnouncementDto::HeatOver { heat: 2 },
+                AnnouncementDto::MeetingOver {
+                    winner: Some(DriverRef {
+                        id: 3,
+                        name: "Anna Berg".into(),
+                        short_name: "ANN".into(),
+                        spoken_name: Some("Anna".into()),
+                        photo: None,
+                    }),
+                },
             ],
         })
         .unwrap();
@@ -450,6 +723,9 @@ mod tests {
             json!({"type": "announcements", "events": [
                 {"kind": "fastest_lap", "lane": 1, "time_ms": 1705},
                 {"kind": "race_over", "winner": null},
+                {"kind": "heat_over", "heat": 2},
+                {"kind": "meeting_over", "winner": {"id": 3, "name": "Anna Berg",
+                    "short_name": "ANN", "spoken_name": "Anna", "photo": null}},
             ]})
         );
     }

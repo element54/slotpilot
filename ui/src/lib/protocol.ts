@@ -77,6 +77,71 @@ export interface Snapshot {
     /** Lanes whose drivers drive in the current or next run. */
     run: number[]
   }
+  /** The race in heats, if the race profile drives one; `null` for one
+   * driver per lane. While a heat runs, `track.lanes` and `standings` show
+   * that heat; between heats, the last heat driven. */
+  meeting: Meeting | null
+}
+
+export type Rotation = 'sequential' | 'alternating'
+export type Seeding = 'consecutive' | 'spread'
+
+/** How the drivers are put into heats, as in the race profile file. */
+export type MeetingFormat =
+  | { format: 'rotation'; rotation: Rotation }
+  | {
+      format: 'heats_and_final'
+      seeding: Seeding
+      heat_rotation: Rotation | null
+      finalists: number | null
+      final_rotation: Rotation | null
+    }
+
+/** How the start order of a race in heats is decided. */
+export type StartOrder = 'random' | 'manual' | 'qualifying'
+
+export interface Entrant {
+  driver: DriverRef
+  car: CarRef | null
+}
+
+export type Round = 'heats' | 'final'
+
+export interface Heat {
+  round: Round
+  /** Who drives on which lane, by driver id; empty lanes have no seat. */
+  seats: { lane: number; driver: number }[]
+  driven: boolean
+}
+
+export interface MeetingStanding {
+  driver: number
+  /** Completed laps, added up over the heats. */
+  laps: number
+  /** When the last lap of each heat was completed, added up. */
+  time_ms: number
+  best_lap_ms: number | null
+  /** Drives or drove the final. */
+  finalist: boolean
+  /** Heats driven. */
+  heats: number
+}
+
+export interface Meeting {
+  format: MeetingFormat
+  order: StartOrder
+  /** Whether a qualifying result exists to take the start order from. */
+  qualifying_result: boolean
+  /** In setup in start order; during the race in the order it started with. */
+  entrants: Entrant[]
+  /** Planned so far, in driving order; the final is added after the heats. */
+  heats: Heat[]
+  /** The heat under way or next to start; `null` in setup and when over. */
+  current_heat: number | null
+  /** Best first; finalists first, by the final. */
+  standings: MeetingStanding[]
+  /** Each round on its own: the heats, and the final once planned. */
+  rounds: { round: Round; standings: MeetingStanding[] }[]
 }
 
 /** An event worth announcing; lanes count from 0, times in ms. */
@@ -91,6 +156,10 @@ export type Announcement =
         | 'time_up'
     }
   | { kind: 'race_over'; winner: number | null }
+  /** A heat of a race in heats is over; `heat` counts from 1. */
+  | { kind: 'heat_over'; heat: number }
+  /** A race in heats is over; `winner` leads the overall standings. */
+  | { kind: 'meeting_over'; winner: DriverRef | null }
   | { kind: 'lap_completed'; lane: number; lap: number; time_ms: number }
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
   | { kind: 'lead_change' | 'final_lap'; lane: number }
@@ -109,6 +178,8 @@ export type ErrorCode =
   | 'no_profiles'
   | 'unknown_driver'
   | 'unknown_car'
+  /** A race in heats needs at least one driver. */
+  | 'no_entrants'
   /** The message needs a login with a suitable role. */
   | 'unauthorized'
 
@@ -125,6 +196,7 @@ export type RaceCommand =
   | 'resume'
   | 'end'
   | 'end_run'
+  | 'discard_heat'
   | 'discard'
   | 'restart'
 
@@ -135,6 +207,15 @@ export type ClientMessage =
   | { type: 'reload_profiles' }
   | { type: 'select_kind'; kind: SessionKind }
   | { type: 'assign_lane'; lane: number; driver: number | null; car: number | null }
+  | { type: 'set_entrants'; entrants: EntrantInput[] }
+  | { type: 'set_start_order'; order: StartOrder }
+  | { type: 'draw_start_order' }
+
+/** A driver and their car, by id. */
+export interface EntrantInput {
+  driver: number
+  car: number | null
+}
 
 /** Reads a message from the service; `null` if it is not one. */
 export function parseServerMessage(text: string): ServerMessage | null {

@@ -27,6 +27,13 @@ describe('announcementText', () => {
     expect(de({ kind: 'race_over', winner: null })).toBe('Rennen beendet')
   })
 
+  it('announces the heats of a race in heats and the overall winner', () => {
+    const anna = { id: 3, name: 'Anna Berg', short_name: 'ANN', spoken_name: 'Anna', photo: null }
+    expect(de({ kind: 'heat_over', heat: 2 })).toBe('Lauf 2 beendet')
+    expect(de({ kind: 'meeting_over', winner: anna })).toBe('Rennen beendet. Sieger: Anna Berg')
+    expect(de({ kind: 'meeting_over', winner: null })).toBe('Rennen beendet')
+  })
+
   it('does not show every lap', () => {
     expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull()
   })

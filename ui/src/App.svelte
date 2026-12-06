@@ -1,11 +1,13 @@
 <script lang="ts">
   import AccountPage from './AccountPage.svelte'
   import AuthForm from './AuthForm.svelte'
+  import MeetingPanel from './MeetingPanel.svelte'
+  import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
   import RosterPage from './RosterPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
-  import { commandsFor } from './lib/commands'
+  import { commandLabel, commandsFor } from './lib/commands'
   import { Connection, serviceUrl } from './lib/connection.svelte'
   import { formatLapTime, formatRaceClock } from './lib/format'
   import {
@@ -101,6 +103,8 @@
 
   const snapshot = $derived(connection.snapshot)
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
+  /** Whether the race is, or will be, driven in heats. */
+  const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
 
   const laneNumber = (number: number) => t('lane.name', { number })
 
@@ -155,6 +159,7 @@
   const confirmations: Partial<Record<Command, MessageKey>> = {
     end: 'confirm.end',
     discard: 'confirm.discard',
+    discard_heat: 'confirm.discard_heat',
     restart: 'confirm.restart',
   }
 
@@ -298,7 +303,15 @@
       </section>
     {/if}
 
-    {#if snapshot && assigning && roster}
+    {#if snapshot?.meeting && heats && assigning && roster}
+      <MeetingSetup
+        meeting={snapshot.meeting}
+        drivers={roster.drivers}
+        cars={roster.cars}
+        send={(message) => connection.send(message)}
+        {t}
+      />
+    {:else if snapshot && assigning && roster}
       <section class="assign">
         <h2>{t('setup.lanes')}</h2>
         {#each snapshot.track.lanes as entry, index (index)}
@@ -382,16 +395,21 @@
 
       {#if can(role, 'control_race')}
         <nav class="controls">
-          {#each commandsFor(snapshot.kind, snapshot.state) as command (command)}
+          {#each commandsFor(snapshot.kind, snapshot.state, heats) as command (command)}
             <button class="command command-{command}" onclick={() => give(command)}>
-              {t(
-                command === 'start' && snapshot.state === 'between_runs'
-                  ? 'action.next_run'
-                  : `action.${command}`,
-              )}
+              {t(commandLabel(command, snapshot.state, heats))}
             </button>
           {/each}
         </nav>
+      {/if}
+
+      {#if snapshot.meeting && heats}
+        <MeetingPanel
+          meeting={snapshot.meeting}
+          state={snapshot.state}
+          lanes={snapshot.track.lanes}
+          {t}
+        />
       {/if}
 
       {#if can(role, 'simulate')}

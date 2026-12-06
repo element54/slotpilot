@@ -177,3 +177,71 @@ describe('race profiles', () => {
     expect(raceProblems(form)[0]).toEqual({ key: 'profiles.problem.duration' })
   })
 })
+
+describe('races in heats', () => {
+  it('are off without a meeting section', () => {
+    const form = raceFormFrom(raceFile)
+    expect(form.meeting).toBe('none')
+    expect(raceFileFrom(form).meeting).toBeUndefined()
+  })
+
+  it('survive the form unchanged', () => {
+    const rotation: RaceFile = {
+      ...raceFile,
+      meeting: { format: 'rotation', rotation: 'alternating' },
+    }
+    expect(raceFileFrom(raceFormFrom(rotation))).toEqual(rotation)
+    const final: RaceFile = {
+      ...raceFile,
+      meeting: {
+        format: 'heats_and_final',
+        seeding: 'spread',
+        heat_rotation: 'sequential',
+        finalists: 3,
+        final_rotation: 'alternating',
+      },
+    }
+    expect(raceFileFrom(raceFormFrom(final))).toEqual(final)
+  })
+
+  it('write only what the format needs', () => {
+    const form = raceFormFrom(raceFile)
+    form.meeting = 'heats_and_final'
+    expect(raceFileFrom(form).meeting).toEqual({ format: 'heats_and_final', seeding: 'consecutive' })
+    form.meeting = 'rotation'
+    expect(raceFileFrom(form).meeting).toEqual({ format: 'rotation', rotation: 'sequential' })
+  })
+
+  it('read missing or null fields as their defaults', () => {
+    const form = raceFormFrom({
+      ...raceFile,
+      meeting: {
+        format: 'heats_and_final',
+        seeding: 'spread',
+        heat_rotation: null,
+        finalists: null,
+      },
+    })
+    expect(form.meetingHeatRotation).toBe('none')
+    expect(form.meetingFinalistsLimited).toBe(false)
+    expect(form.meetingFinalRotation).toBe('none')
+    expect(raceFormFrom({ ...raceFile, meeting: null }).meeting).toBe('none')
+  })
+
+  it('need a whole number of finalists up to the lane count', () => {
+    const form = raceFormFrom(raceFile)
+    form.meeting = 'heats_and_final'
+    form.meetingFinalistsLimited = true
+    for (const finalists of [0, 2.5, 9, null]) {
+      form.meetingFinalists = finalists
+      expect(raceProblems(form)).toEqual([
+        { key: 'profiles.problem.finalists', params: { max: MAX_LANES } },
+      ])
+    }
+    form.meetingFinalists = 8
+    expect(raceProblems(form)).toEqual([])
+    form.meeting = 'rotation'
+    form.meetingFinalists = 0
+    expect(raceProblems(form)).toEqual([])
+  })
+})
