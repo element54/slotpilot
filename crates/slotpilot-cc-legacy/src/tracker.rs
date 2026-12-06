@@ -7,6 +7,8 @@
 use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
+#[cfg(test)]
+use crate::config::ChaosButton;
 use crate::config::{Input, LegacyConfig};
 use crate::protocol::EventRecord;
 
@@ -43,7 +45,11 @@ impl Tracker {
     pub fn new(config: &LegacyConfig) -> Tracker {
         Tracker {
             sensors: config.lanes.iter().map(|lane| lane.sensor).collect(),
-            chaos_buttons: config.chaos_buttons.clone(),
+            chaos_buttons: config
+                .chaos_buttons
+                .iter()
+                .map(|button| button.input)
+                .collect(),
             clock: ControllerClock::new(config.tick),
             inputs: None,
         }
@@ -138,7 +144,12 @@ mod tests {
                 power: None,
             },
         ]);
-        config.chaos_buttons = vec![low(5), low(6)];
+        config.chaos_buttons = [5, 6]
+            .map(|input| ChaosButton {
+                input: low(input),
+                lane: None,
+            })
+            .to_vec();
         Tracker::new(&config)
     }
 
