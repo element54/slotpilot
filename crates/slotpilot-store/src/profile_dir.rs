@@ -108,8 +108,8 @@ const MAX_ID_BYTES: usize = 100;
 const MAX_SUGGESTED_ID_CHARS: usize = 40;
 
 /// Whether `id` can safely be a file name in a profile folder on every
-/// system: not empty, no folder parts, not hidden, no characters that
-/// Windows forbids.
+/// system: not empty, no folder parts, not hidden, no characters or
+/// device names that Windows forbids.
 pub fn is_safe_id(id: &str) -> bool {
     let forbidden = |c: char| {
         c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
@@ -119,6 +119,23 @@ pub fn is_safe_id(id: &str) -> bool {
         && !id.starts_with('.')
         && !id.ends_with(['.', ' '])
         && !id.chars().any(forbidden)
+        && !is_windows_device(id)
+}
+
+/// Whether Windows takes a file named `id` for a device (`CON`, `NUL`,
+/// `COM1`, …), also with anything after a dot or trailing spaces.
+fn is_windows_device(id: &str) -> bool {
+    let stem = id.split('.').next().unwrap_or(id).trim_end_matches(' ');
+    let stem = stem.to_ascii_uppercase();
+    match stem.as_str() {
+        "CON" | "PRN" | "AUX" | "NUL" => true,
+        _ => {
+            (stem.starts_with("COM") || stem.starts_with("LPT"))
+                && stem.len() == 4
+                && stem.as_bytes()[3].is_ascii_digit()
+                && stem.as_bytes()[3] != b'0'
+        }
+    }
 }
 
 /// `name` as an id: lower-case letters and digits joined by `-`, with
@@ -239,7 +256,7 @@ impl ProfileDir {
             &base
         };
         let folder = self.root.join(kind.folder());
-        let free = |id: &str| !folder.join(format!("{id}.json")).exists();
+        let free = |id: &str| is_safe_id(id) && !folder.join(format!("{id}.json")).exists();
         if free(base) {
             return base.to_owned();
         }
@@ -689,6 +706,13 @@ mod tests {
             "c:x",
             "x.",
             "a\0b",
+            // Device names on Windows, whatever follows a dot.
+            "con",
+            "NUL",
+            "Aux.backup",
+            "com1",
+            "lpt9",
+            "prn ",
         ] {
             assert!(!is_safe_id(id), "{id:?}");
             assert!(
@@ -703,7 +727,9 @@ mod tests {
             ));
         }
         assert!(root.path().join("secret.json").exists());
-        for id in ["laps-10", "My Track", "kurs_2", "Ü-Bahn"] {
+        for id in [
+            "laps-10", "My Track", "kurs_2", "Ü-Bahn", "console", "com10", "com",
+        ] {
             assert!(is_safe_id(id), "{id:?}");
         }
         assert!(!is_safe_id(&"x".repeat(101)));
@@ -725,6 +751,9 @@ mod tests {
         );
         assert_eq!(dir.free_id(ProfileKind::Track, "!!!"), "track");
         assert_eq!(dir.free_id(ProfileKind::Race, ""), "race");
+        // Names Windows keeps for devices get a number.
+        assert_eq!(dir.free_id(ProfileKind::Track, "Con"), "con-2");
+        assert_eq!(dir.free_id(ProfileKind::Race, "AUX"), "aux-2");
         let long = dir.free_id(ProfileKind::Race, &"a".repeat(80));
         assert_eq!(long.len(), 40);
         assert!(is_safe_id(&long));
