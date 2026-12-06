@@ -25,7 +25,7 @@ describe('menuFor', () => {
     expect(outline('admin')).toEqual([
       ['public', ['race', 'results', '?view']],
       ['race_control', ['roster', 'race_profiles']],
-      ['admin', ['track_profiles', 'users']],
+      ['admin', ['track_profiles', 'users', 'track_test']],
     ])
   })
 })
@@ -54,6 +54,9 @@ describe('pageAllowed', () => {
     expect(pageAllowed('users', 'race_control')).toBe(false)
     expect(pageAllowed('track_profiles', 'admin')).toBe(true)
     expect(pageAllowed('users', 'admin')).toBe(true)
+    expect(pageAllowed('track_test', 'race_control')).toBe(false)
+    expect(pageAllowed('track_test', 'admin')).toBe(true)
+
   })
 })
 

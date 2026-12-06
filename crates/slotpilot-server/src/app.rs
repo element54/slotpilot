@@ -15,8 +15,11 @@ use tokio::sync::broadcast;
 
 use crate::connector::{self, Link, Target};
 use crate::journal::{JournalChange, JournalEntry};
+use serde::Serialize;
+
 use crate::protocol::{
-    ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage, Snapshot,
+    ClientMessage, ControllerDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
+    Snapshot,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -37,8 +40,47 @@ pub struct App {
     clock_written: Arc<Mutex<Option<Instant>>>,
     /// The setup choices last written to the database.
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
-    /// The track power last switched: on or off, for how many lanes.
-    power_switched: Arc<Mutex<Option<(bool, usize)>>>,
+    /// The track power last switched, per lane.
+    power_switched: Arc<Mutex<Option<Vec<bool>>>>,
+    /// Relays switched by an administrator in setup to test the wiring;
+    /// the race takes the power back once it leaves setup.
+    power_test: Arc<Mutex<Option<Vec<bool>>>>,
+}
+
+/// What the page for testing the track profile shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Diagnostics {
+    pub track: ProfileRef,
+    pub controller: ControllerDto,
+    /// The controller clock, in ms.
+    pub clock_ms: Option<u64>,
+    /// The levels of the controller's inputs and outputs; `None` if it has
+    /// none to show, such as the simulator, or is not connected.
+    pub io: Option<IoDto>,
+    /// The track power per lane, as last switched.
+    pub power: Vec<bool>,
+    /// Whether relays may be switched now: in setup, with a connected
+    /// controller and a track with relays.
+    pub can_switch: bool,
+}
+
+/// The levels of a controller's inputs and outputs: `true` is high; input
+/// or output `n` is entry `n - 1`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IoDto {
+    pub inputs: Vec<bool>,
+    pub outputs: Vec<bool>,
+}
+
+/// Why a relay cannot be switched for a test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PowerTestError {
+    /// Only in setup, not while a run is under way or offered for recovery.
+    NotInSetup,
+    NotConnected,
+    UnknownLane,
+    /// The lane has no relay in the track profile.
+    NoRelay,
 }
 
 /// How often the race clock of a run under way is written to the journal.
@@ -65,6 +107,7 @@ impl App {
             clock_written: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
+            power_test: Arc::default(),
         };
         app.restore_choices();
         app.refresh_lanes();
@@ -291,7 +334,7 @@ impl App {
     /// Sends the current snapshot to every browser, followed by the race
     /// events since the last one, if any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal, choices, controller) = {
+        let (snapshot, events, results, journal, choices, controller, counting_down) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
             self.link.want(connector::wanted(session.track()));
@@ -302,13 +345,11 @@ impl App {
                 session.take_journal_changes(),
                 session.setup_choices(),
                 session.controller().clone(),
+                session.counting_down(),
             )
         };
-        self.switch_power(
-            &*controller,
-            snapshot.track_power,
-            snapshot.track.lanes.len(),
-        );
+        let power = self.wanted_power(&snapshot, counting_down);
+        self.switch_power(&*controller, power);
         self.store_journal(journal);
         self.store_choices(choices);
         self.store_results(results);
@@ -323,16 +364,103 @@ impl App {
         }
     }
 
-    /// Switches the track power of every lane, if it changed.
-    fn switch_power(&self, controller: &dyn Controller, on: bool, lanes: usize) {
-        let mut switched = self
-            .power_switched
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if *switched != Some((on, lanes)) {
-            controller.set_power(&vec![on; lanes]);
-            *switched = Some((on, lanes));
+    /// The track power each lane should get: as the race wants it, or as
+    /// switched for a test while in setup.
+    fn wanted_power(&self, snapshot: &Snapshot, counting_down: bool) -> Vec<bool> {
+        let lanes = snapshot.track.lanes.len();
+        let mut test = lock(&self.power_test);
+        if !in_setup(snapshot, counting_down) || test.as_ref().is_some_and(|t| t.len() != lanes) {
+            *test = None;
         }
+        test.clone()
+            .unwrap_or_else(|| vec![snapshot.track_power; lanes])
+    }
+
+    /// Switches the track power of every lane, if it changed.
+    fn switch_power(&self, controller: &dyn Controller, power: Vec<bool>) {
+        let mut switched = lock(&self.power_switched);
+        if switched.as_ref() != Some(&power) {
+            controller.set_power(&power);
+            *switched = Some(power);
+        }
+    }
+
+    /// What the page for testing the track profile shows.
+    pub fn diagnostics(&self) -> Diagnostics {
+        let (snapshot, controller, counting_down, relays) = {
+            let session = self.session();
+            let relays: Vec<bool> = session
+                .track()
+                .lanes
+                .iter()
+                .map(|lane| lane.power.is_some())
+                .collect();
+            (
+                session.snapshot(),
+                session.controller().clone(),
+                session.counting_down(),
+                relays,
+            )
+        };
+        let connected = self.link.connected();
+        let lanes = snapshot.track.lanes.len();
+        let power = lock(&self.power_switched)
+            .clone()
+            .filter(|power| power.len() == lanes)
+            .unwrap_or_else(|| vec![snapshot.track_power; lanes]);
+        Diagnostics {
+            track: ProfileRef {
+                id: snapshot.track.id.clone(),
+                name: snapshot.track.name.clone(),
+            },
+            controller: self.link.status(),
+            clock_ms: connected.then(|| millis(controller.now())),
+            io: controller.io().filter(|_| connected).map(|io| IoDto {
+                inputs: io.inputs,
+                outputs: io.outputs,
+            }),
+            power,
+            can_switch: connected
+                && in_setup(&snapshot, counting_down)
+                && relays.iter().any(|relay| *relay),
+        }
+    }
+
+    /// Switches the relay of `lane` (counting from 0) on or off, to test
+    /// the wiring; only in setup. The race takes the power back when it
+    /// leaves setup.
+    pub fn set_lane_power(&self, lane: usize, on: bool) -> Result<(), PowerTestError> {
+        {
+            let session = self.session();
+            let relay = session
+                .track()
+                .lanes
+                .get(lane)
+                .map(|lane| lane.power.is_some());
+            if !in_setup(&session.snapshot(), session.counting_down()) {
+                return Err(PowerTestError::NotInSetup);
+            }
+            if !self.link.connected() {
+                return Err(PowerTestError::NotConnected);
+            }
+            match relay {
+                None => return Err(PowerTestError::UnknownLane),
+                Some(false) => return Err(PowerTestError::NoRelay),
+                Some(true) => {}
+            }
+            let lanes = session.track().lanes.len();
+            let mut test = lock(&self.power_test);
+            let current = test
+                .clone()
+                .or_else(|| lock(&self.power_switched).clone())
+                .filter(|power| power.len() == lanes)
+                .unwrap_or_else(|| vec![true; lanes]);
+            let mut power = current;
+            power[lane] = on;
+            *test = Some(power);
+        }
+        self.publish();
+        Ok(())
     }
 
     /// Saves finished results and deletes those of runs thrown away.
@@ -487,10 +615,7 @@ impl Target for App {
     fn attach(&self, controller: Arc<dyn Controller>) {
         self.session().replace_controller(controller);
         // The new controller does not know the power switched before.
-        *self
-            .power_switched
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        *lock(&self.power_switched) = None;
         self.publish();
     }
 
@@ -506,6 +631,27 @@ impl Target for App {
     fn changed(&self) {
         self.publish();
     }
+}
+
+/// Locks `mutex`, also after another thread panicked while holding it.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Whether the session waits in setup: no run under way, no start lights
+/// counting down and no interrupted run offered.
+fn in_setup(snapshot: &Snapshot, counting_down: bool) -> bool {
+    snapshot.state == RaceStatus::Setup && !counting_down && snapshot.recovery.is_none()
+}
+
+/// A controller time in ms since its clock began.
+fn millis(at: slotpilot_core::Timestamp) -> u64 {
+    let since = at
+        .since(slotpilot_core::Timestamp::from_millis(0))
+        .unwrap_or_default();
+    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// The least role that may send `message`; `None`: anyone, also without
@@ -600,6 +746,7 @@ pub(crate) mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::protocol::ControllerKind;
 
     /// Race control: may do everything on the WebSocket.
     const STAFF: Option<Role> = Some(Role::RaceControl);
@@ -906,6 +1053,96 @@ pub(crate) mod tests {
             app.handle(r#"{"type":"sim_chaos","lane":0}"#, None),
             Err(ErrorCode::Unauthorized)
         );
+    }
+
+    /// A simulated track with a relay on lane 1 only.
+    const RELAY_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 1, "name": "Relays",
+        "grid": "past_line",
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "power": {"output": 3, "on": "high"}},
+            {"color": "#ef4444", "min_lap_s": 0.05}
+        ]
+    }"##;
+
+    #[test]
+    fn admins_switch_relays_in_setup_to_test_the_wiring() {
+        let (app, _events, folder) = app();
+        fs::write(folder.path().join("tracks/relays.json"), RELAY_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"relays"}"#, STAFF)
+            .unwrap();
+        assert!(app.diagnostics().can_switch);
+        assert_eq!(app.set_lane_power(0, false), Ok(()));
+        assert_eq!(app.sim.power(), vec![false, true]);
+        assert_eq!(app.diagnostics().power, vec![false, true]);
+        assert_eq!(app.set_lane_power(1, false), Err(PowerTestError::NoRelay));
+        assert_eq!(
+            app.set_lane_power(2, false),
+            Err(PowerTestError::UnknownLane)
+        );
+        // Other changes in setup leave the relay as it was switched.
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        assert_eq!(app.sim.power(), vec![false, true]);
+        // The start hands the power back to the race.
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(app.sim.power(), vec![true, true]);
+        assert!(!app.diagnostics().can_switch);
+        assert_eq!(
+            app.set_lane_power(0, false),
+            Err(PowerTestError::NotInSetup)
+        );
+    }
+
+    #[test]
+    fn diagnostics_show_the_track_the_controller_and_its_clock() {
+        let (app, _events, _folder) = app();
+        let diagnostics = app.diagnostics();
+        assert_eq!(diagnostics.track.id, "standard");
+        assert_eq!(diagnostics.controller.kind, ControllerKind::Simulator);
+        assert!(diagnostics.clock_ms.is_some());
+        // The simulator has no inputs or outputs, the track no relays.
+        assert_eq!(diagnostics.io, None);
+        assert_eq!(diagnostics.power, vec![true, true]);
+        assert!(!diagnostics.can_switch);
+    }
+
+    #[test]
+    fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_controller() {
+        let (app, _events, folder) = app();
+        let (opener, boards) = crate::connector::tests::fake_opener();
+        let (_sim, simulator) = Simulator::new(8);
+        let thread_app = app.clone();
+        let thread = std::thread::spawn(move || {
+            crate::connector::run(
+                thread_app.link(),
+                &thread_app,
+                &simulator,
+                opener,
+                Duration::from_millis(50),
+            );
+        });
+        choose_legacy_track(&app, &folder);
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
+        board.lock().unwrap().inputs = slotpilot_cc_legacy::fake::IDLE & !0b10;
+        assert_eq!(app.set_lane_power(1, false), Ok(()));
+        wait_for_board(&board, |b| b.outputs.last() == Some(&0b0100));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let io = loop {
+            let io = app.diagnostics().io.unwrap();
+            if !io.inputs[1] && !io.outputs[3] {
+                break io;
+            }
+            assert!(Instant::now() < deadline, "inputs not shown: {io:?}");
+            std::thread::sleep(Duration::from_millis(2));
+        };
+        assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
+        assert_eq!(io.outputs[..4], [false, false, true, false]);
+        app.link().stop();
+        thread.join().unwrap();
     }
 
     #[test]

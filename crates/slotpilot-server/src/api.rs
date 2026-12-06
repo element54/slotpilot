@@ -235,6 +235,14 @@ pub(crate) enum ErrorCode {
     SpeechUnavailable,
     /// Too many announcements wait to be spoken; try again later.
     SpeechBusy,
+    /// Only in setup, not while a run is under way or offered for recovery.
+    NotInSetup,
+    /// The track controller is not connected.
+    NotConnected,
+    /// The track has no such lane.
+    UnknownLane,
+    /// The lane has no relay in the track profile.
+    NoRelay,
     Internal,
 }
 
@@ -260,13 +268,17 @@ impl ErrorCode {
             | ErrorCode::UnknownCar
             | ErrorCode::UnknownProfile
             | ErrorCode::UnknownPreset
-            | ErrorCode::UnknownResult => StatusCode::NOT_FOUND,
+            | ErrorCode::UnknownResult
+            | ErrorCode::UnknownLane => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin
             | ErrorCode::OwnAccount
             | ErrorCode::ProfileInUse
-            | ErrorCode::LastProfile => StatusCode::CONFLICT,
+            | ErrorCode::LastProfile
+            | ErrorCode::NotInSetup
+            | ErrorCode::NotConnected
+            | ErrorCode::NoRelay => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
