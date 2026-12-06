@@ -1,17 +1,25 @@
-//! The race events of the run under way, kept for the analysis view and
-//! saved with its results: pauses (by race control, a chaos button or a
-//! lost connection) with how long they lasted, best laps, lead changes,
-//! the end of the time, finishes, fuel warnings and refuelling stops, each
-//! with the race clock and the lap it belongs to.
+//! The event log of the run under way, kept for the analysis view and the
+//! log page and saved with its results: every pass at start/finish with
+//! what became of it, race control's commands, pauses (by race control, a
+//! chaos button or a lost connection) with how long they lasted, the start
+//! lights, the track power, the connection to the controller, best laps,
+//! lead changes, the end of the time, finishes, fuel warnings and
+//! refuelling stops, each with the race clock and the lap it belongs to.
+//!
+//! What happens before a run (or heat, or qualifying run) starts, such as
+//! the countdown of the start lights or a run thrown away just before, is
+//! kept apart until the start and then placed before it, at a negative
+//! time on its race clock.
 //!
 //! The session feeds it from the same calls that make the announcements
 //! and apply commands and track events, so replaying a journal after a
-//! crash rebuilds it.
+//! crash rebuilds it; what a replay cannot rebuild, the session journals
+//! as it is logged.
 
 use std::time::Duration;
 
 use slotpilot_core::Timestamp;
-use slotpilot_store::{ResultEvent, ResultEventKind};
+use slotpilot_store::{PassStatus, ResultEvent, ResultEventKind};
 
 use crate::protocol::AnnouncementDto;
 
@@ -27,9 +35,27 @@ pub struct Moment {
     pub laps: Vec<usize>,
     /// The tank of each track lane in percent; `None` without fuel.
     pub fuel: Vec<Option<u8>>,
+    /// Penalty time so far in milliseconds, by track lane.
+    pub penalties: Vec<u64>,
+    /// Before the start of what comes next: placed before it once it
+    /// starts.
+    pub pending: bool,
 }
 
 impl Moment {
+    /// A moment before the start of what comes next.
+    pub fn pending(at: Timestamp) -> Self {
+        Self {
+            at,
+            elapsed_ms: 0,
+            heat: None,
+            laps: Vec::new(),
+            fuel: Vec::new(),
+            penalties: Vec::new(),
+            pending: true,
+        }
+    }
+
     fn laps_of(&self, lane: usize) -> usize {
         self.laps.get(lane).copied().unwrap_or(0)
     }
@@ -58,6 +84,8 @@ struct Entry {
     at: Timestamp,
     /// A pause not yet resumed.
     open: bool,
+    /// Before the start of what comes next; its time is not known yet.
+    pending: bool,
     event: ResultEvent,
 }
 
@@ -66,6 +94,8 @@ pub struct RunLog {
     entries: Vec<Entry>,
     /// By track lane.
     stops: Vec<Option<Stop>>,
+    /// The track power as last logged; `None` until first seen.
+    power: Option<bool>,
 }
 
 fn seconds(duration: Duration) -> f64 {
@@ -87,7 +117,6 @@ impl RunLog {
         Some(match event {
             AnnouncementDto::ChaosCalled { .. } => ResultEventKind::Chaos,
             AnnouncementDto::ConnectionLost => ResultEventKind::ConnectionLost,
-            AnnouncementDto::FalseStart { .. } => ResultEventKind::FalseStart,
             AnnouncementDto::TimeUp => ResultEventKind::TimeUp,
             AnnouncementDto::PersonalBest { .. } => ResultEventKind::PersonalBest,
             AnnouncementDto::FastestLap { .. } => ResultEventKind::FastestLap,
@@ -105,6 +134,7 @@ impl RunLog {
             heat: moment.heat,
             at: moment.at,
             open,
+            pending: moment.pending,
             event,
         });
     }
@@ -113,12 +143,78 @@ impl RunLog {
         ResultEvent {
             kind,
             at_s: millis_to_seconds(moment.elapsed_ms),
-            lap,
+            lap: if moment.pending { 0 } else { lap },
             lane: None,
             time_s: None,
             duration_s: None,
             position: None,
+            pass: None,
         }
+    }
+
+    /// The log for the next run: only what waits for its start, and the
+    /// track power as it is.
+    pub fn next_run(self) -> Self {
+        Self {
+            entries: self
+                .entries
+                .into_iter()
+                .filter(|entry| entry.pending)
+                .collect(),
+            stops: Vec::new(),
+            power: self.power,
+        }
+    }
+
+    /// Something started at `moment` (a run, heat or qualifying run): what
+    /// waited for it is placed before it on its race clock.
+    pub fn started(&mut self, moment: &Moment) {
+        for entry in self.entries.iter_mut().filter(|entry| entry.pending) {
+            let before = moment.at.since(entry.at).unwrap_or(Duration::ZERO);
+            entry.pending = false;
+            entry.heat = moment.heat;
+            entry.event.at_s = millis_to_seconds(moment.elapsed_ms) - seconds(before);
+        }
+    }
+
+    /// Forgets what waits for a start, e.g. when race control changes the
+    /// choices in setup.
+    pub fn drop_pending(&mut self) {
+        self.entries.retain(|entry| !entry.pending);
+    }
+
+    /// Forgets the heat `heat`, which race control threw away to drive it
+    /// again.
+    pub fn drop_heat(&mut self, heat: usize) {
+        self.entries
+            .retain(|entry| entry.pending || entry.heat != Some(heat));
+    }
+
+    /// `kind` happened at `moment`, on `lane` or the whole race. A lane's
+    /// event belongs to the lap it drives, the others to the leader's.
+    pub fn note(&mut self, kind: ResultEventKind, lane: Option<usize>, moment: &Moment) {
+        match kind {
+            ResultEventKind::PowerOn => self.power = Some(true),
+            ResultEventKind::PowerOff => self.power = Some(false),
+            _ => {}
+        }
+        let lap = lane.map_or_else(|| moment.lap_under_way(), |lane| moment.laps_of(lane) + 1);
+        let event = ResultEvent {
+            lane: lane.map(|lane| lane + 1),
+            ..Self::event(kind, moment, lap)
+        };
+        self.push(moment, false, event);
+    }
+
+    /// The track power as last logged; `None` until first seen.
+    pub fn power(&self) -> Option<bool> {
+        self.power
+    }
+
+    /// Takes the track power as it is without logging it, when it was
+    /// not seen yet or changed where it is not worth logging.
+    pub fn see_power(&mut self, on: bool) {
+        self.power = Some(on);
     }
 
     /// A race event was announced at `moment`.
@@ -152,9 +248,7 @@ impl RunLog {
                 Self::event(kind, moment, moment.lap_under_way())
             }
             AnnouncementDto::TimeUp => Self::event(kind, moment, moment.lap_under_way()),
-            AnnouncementDto::FalseStart { lane, .. } | AnnouncementDto::FinalLap { lane } => {
-                lane_event(lane, moment.laps_of(lane) + 1)
-            }
+            AnnouncementDto::FinalLap { lane } => lane_event(lane, moment.laps_of(lane) + 1),
             AnnouncementDto::PersonalBest { lane, time_ms }
             | AnnouncementDto::FastestLap { lane, time_ms } => ResultEvent {
                 time_s: Some(millis_to_seconds(time_ms)),
@@ -172,11 +266,20 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
-    /// The pause just made: the last entry, if it is a pause not yet
-    /// resumed. A chaos button or a lost connection is announced right
-    /// after the pause it makes.
+    /// The pause just made: the last entry but the track power switched
+    /// off with it, if it is a pause not yet resumed. A chaos button or a
+    /// lost connection is announced right after the pause it makes.
     fn pause_just_made(&mut self) -> Option<&mut Entry> {
-        self.entries.last_mut().filter(|entry| entry.open)
+        self.entries
+            .iter_mut()
+            .rev()
+            .find(|entry| {
+                !matches!(
+                    entry.event.kind,
+                    ResultEventKind::PowerOn | ResultEventKind::PowerOff
+                )
+            })
+            .filter(|entry| entry.open)
     }
 
     /// The run was paused at `moment`.
@@ -194,8 +297,22 @@ impl RunLog {
     }
 
     /// A car passed start/finish on track lane `lane` and stands over the
-    /// sensor, where it may refuel.
-    pub fn passed(&mut self, lane: usize, moment: &Moment) {
+    /// sensor, where it may refuel; `pass` is what became of the pass and
+    /// `lap` the lap time it counted, if any.
+    pub fn passed(
+        &mut self,
+        lane: usize,
+        pass: PassStatus,
+        lap: Option<Duration>,
+        moment: &Moment,
+    ) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            time_s: lap.map(seconds),
+            pass: Some(pass),
+            ..Self::event(ResultEventKind::Pass, moment, moment.laps_of(lane))
+        };
+        self.push(moment, false, event);
         if self.stops.len() <= lane {
             self.stops.resize(lane + 1, None);
         }
@@ -230,7 +347,7 @@ impl RunLog {
         let mut events: Vec<ResultEvent> = self
             .entries
             .iter()
-            .filter(|entry| heat.is_none() || entry.heat == heat)
+            .filter(|entry| !entry.pending && (heat.is_none() || entry.heat == heat))
             .map(|entry| entry.event.clone())
             .collect();
         events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
@@ -249,6 +366,8 @@ mod tests {
             heat: None,
             laps: laps.to_vec(),
             fuel: Vec::new(),
+            penalties: Vec::new(),
+            pending: false,
         }
     }
 
@@ -343,21 +462,165 @@ mod tests {
             fuel: vec![Some(fuel)],
             ..moment(at_ms, &[laps])
         };
-        log.passed(0, &with_fuel(20_000, 4, 10));
+        log.passed(0, PassStatus::Lap, None, &with_fuel(20_000, 4, 10));
         log.left(0, &with_fuel(21_800, 4, 30));
         // Through without stopping.
-        log.passed(0, &with_fuel(26_000, 5, 25));
+        log.passed(0, PassStatus::Lap, None, &with_fuel(26_000, 5, 25));
         log.left(0, &with_fuel(26_050, 5, 25));
         // Without fuel nothing is refuelled.
-        log.passed(1, &moment(26_000, &[5, 5]));
+        log.passed(1, PassStatus::Lap, None, &moment(26_000, &[5, 5]));
         log.left(1, &moment(28_000, &[5, 5]));
-        let events = log.events(None);
+        let events: Vec<_> = log
+            .events(None)
+            .into_iter()
+            .filter(|e| e.kind != ResultEventKind::Pass)
+            .collect();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, ResultEventKind::Refuel);
         assert_eq!(events[0].lap, 4);
         assert_eq!(events[0].lane, Some(1));
         assert_eq!(events[0].at_s, 20.0);
         assert_eq!(events[0].duration_s, Some(1.8));
+    }
+
+    #[test]
+    fn every_pass_is_kept_with_what_became_of_it() {
+        let mut log = RunLog::default();
+        log.passed(0, PassStatus::Started, None, &moment(1_000, &[0, 0]));
+        log.passed(
+            0,
+            PassStatus::Lap,
+            Some(Duration::from_millis(4_321)),
+            &moment(5_321, &[1, 0]),
+        );
+        log.passed(1, PassStatus::TooSoon, None, &moment(5_400, &[1, 0]));
+        let events = log.events(None);
+        let passes: Vec<_> = events
+            .iter()
+            .map(|e| (e.kind, e.lane, e.lap, e.pass, e.time_s))
+            .collect();
+        assert_eq!(
+            passes,
+            [
+                (
+                    ResultEventKind::Pass,
+                    Some(1),
+                    0,
+                    Some(PassStatus::Started),
+                    None
+                ),
+                (
+                    ResultEventKind::Pass,
+                    Some(1),
+                    1,
+                    Some(PassStatus::Lap),
+                    Some(4.321)
+                ),
+                (
+                    ResultEventKind::Pass,
+                    Some(2),
+                    0,
+                    Some(PassStatus::TooSoon),
+                    None
+                ),
+            ]
+        );
+        assert_eq!(events[1].at_s, 5.321);
+    }
+
+    #[test]
+    fn what_comes_before_the_start_is_placed_before_it() {
+        let mut log = RunLog::default();
+        // An earlier run that is over.
+        log.note(ResultEventKind::End, None, &moment(60_000, &[10, 9]));
+        log.note(
+            ResultEventKind::Countdown,
+            None,
+            &Moment::pending(Timestamp::from_millis(100_000)),
+        );
+        log.note(
+            ResultEventKind::LightsOut,
+            None,
+            &Moment::pending(Timestamp::from_millis(106_250)),
+        );
+        // Nothing waiting for the start is shown before it.
+        assert_eq!(log.events(None).len(), 1);
+        let mut log = log.next_run();
+        let start = Moment {
+            at: Timestamp::from_millis(106_250),
+            elapsed_ms: 0,
+            heat: Some(2),
+            laps: vec![0, 0],
+            fuel: Vec::new(),
+            penalties: Vec::new(),
+            pending: false,
+        };
+        log.started(&start);
+        log.note(ResultEventKind::Start, None, &start);
+        let events: Vec<_> = log
+            .events(Some(2))
+            .iter()
+            .map(|e| (e.kind, e.at_s, e.lap))
+            .collect();
+        assert_eq!(
+            events,
+            [
+                (ResultEventKind::Countdown, -6.25, 0),
+                (ResultEventKind::LightsOut, 0.0, 0),
+                (ResultEventKind::Start, 0.0, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn what_waits_for_a_start_can_be_dropped() {
+        let mut log = RunLog::default();
+        log.note(
+            ResultEventKind::Discarded,
+            None,
+            &Moment::pending(Timestamp::from_millis(5_000)),
+        );
+        log.drop_pending();
+        let mut log = log.next_run();
+        log.started(&moment(0, &[0]));
+        assert_eq!(log.events(None), []);
+    }
+
+    #[test]
+    fn a_heat_thrown_away_is_forgotten() {
+        let mut log = RunLog::default();
+        let in_heat = |heat: usize, at_ms: u64| Moment {
+            heat: Some(heat),
+            ..moment(at_ms, &[1, 1])
+        };
+        log.note(ResultEventKind::Start, None, &in_heat(0, 0));
+        log.note(ResultEventKind::Start, None, &in_heat(1, 0));
+        log.drop_heat(1);
+        log.note(
+            ResultEventKind::HeatDiscarded,
+            None,
+            &Moment::pending(Timestamp::from_millis(9_000)),
+        );
+        assert_eq!(log.events(Some(1)), []);
+        assert_eq!(log.events(Some(0)).len(), 1);
+        log.started(&Moment {
+            at: Timestamp::from_millis(9_500),
+            elapsed_ms: 0,
+            ..in_heat(1, 0)
+        });
+        assert_eq!(log.events(Some(1))[0].kind, ResultEventKind::HeatDiscarded);
+        assert_eq!(log.events(Some(1))[0].at_s, -0.5);
+    }
+
+    #[test]
+    fn the_track_power_is_kept_as_logged() {
+        let mut log = RunLog::default();
+        assert_eq!(log.power(), None);
+        log.see_power(true);
+        log.note(ResultEventKind::PowerOff, None, &moment(1_000, &[0]));
+        assert_eq!(log.power(), Some(false));
+        let log = log.next_run();
+        assert_eq!(log.power(), Some(false));
     }
 
     #[test]

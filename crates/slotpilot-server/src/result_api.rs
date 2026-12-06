@@ -1,6 +1,7 @@
 //! The HTTP API for saved results under `/api/results`. Everyone may list,
-//! read and export them (as JSON or CSV), e.g. on a phone; race control
-//! and administrators may delete them. `ui/src/lib/api.ts` mirrors it.
+//! read and export them (as JSON or CSV, and the event log of the run as
+//! CSV of its own), e.g. on a phone; race control and administrators may
+//! delete them. `ui/src/lib/api.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 
@@ -31,6 +32,7 @@ pub fn router(state: ResultState) -> Router {
         .route("/api/results/{id}", get(result).delete(delete))
         .route("/api/results/{id}/export.json", get(export_json))
         .route("/api/results/{id}/export.csv", get(export_csv))
+        .route("/api/results/{id}/events.csv", get(events_csv))
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
@@ -145,9 +147,10 @@ async fn result(
     .await
 }
 
-/// A file to download, named after the result.
-fn download(id: i64, extension: &str, content_type: &'static str, body: String) -> Response {
-    let disposition = format!("attachment; filename=\"slotpilot-result-{id}.{extension}\"");
+/// A file to download, named after the result: `slotpilot-result-<id>`
+/// and `suffix`, e.g. `.csv`.
+fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> Response {
+    let disposition = format!("attachment; filename=\"slotpilot-result-{id}{suffix}\"");
     let mut response = body.into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
@@ -164,7 +167,7 @@ async fn export_json(
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
         let json = find(db, id)?.result.to_json();
-        Ok(download(id, "json", "application/json", json))
+        Ok(download(id, ".json", "application/json", json))
     })
     .await
 }
@@ -176,7 +179,19 @@ async fn export_csv(
 ) -> ApiResult<Response> {
     with_db(&state, &headers, false, move |db| {
         let csv = find(db, id)?.result.to_csv();
-        Ok(download(id, "csv", "text/csv; charset=utf-8", csv))
+        Ok(download(id, ".csv", "text/csv; charset=utf-8", csv))
+    })
+    .await
+}
+
+async fn events_csv(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    with_db(&state, &headers, false, move |db| {
+        let csv = find(db, id)?.result.events_csv();
+        Ok(download(id, "-events.csv", "text/csv; charset=utf-8", csv))
     })
     .await
 }
@@ -375,6 +390,29 @@ mod tests {
         assert!(reply.body.contains("1,1,Anna,ANN,GT3,2,8.100"));
         let reply = f
             .call(Method::GET, "/api/results/5/export.csv", false)
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn the_event_log_downloads_as_csv() {
+        let f = fixture();
+        let id = f.save("run");
+        let reply = f
+            .call(Method::GET, &format!("/api/results/{id}/events.csv"), false)
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(
+            reply.headers[header::CONTENT_TYPE],
+            "text/csv; charset=utf-8"
+        );
+        assert_eq!(
+            reply.headers[header::CONTENT_DISPOSITION],
+            format!("attachment; filename=\"slotpilot-result-{id}-events.csv\"")
+        );
+        assert!(reply.body.starts_with("at_s,kind,lane,driver,lap,pass"));
+        let reply = f
+            .call(Method::GET, "/api/results/5/events.csv", false)
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
     }
