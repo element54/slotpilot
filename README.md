@@ -13,13 +13,8 @@
 ---
 
 <p align="center">
-  <img src="assets/screenshots/tv-view.png" alt="TV big screen view during a four-lane race" width="100%">
-  <br><em>The TV big screen during a four-lane race with fuel.</em>
-</p>
-
-<p align="center">
-  <img src="assets/screenshots/race-page.png" alt="Race page with live standings in the browser" width="100%">
-  <br><em>The race page in the browser: live standings, lap times, gaps and fuel, here in the light theme.</em>
+  <img src="assets/screenshots/race-views.png" alt="SlotPilot race views: TV big screen, race page, lap time analysis, analog chronograph and vintage board" width="100%">
+  <br><em>Race views: the TV big screen during a four-lane race with fuel; below, the race page in the browser, the lap time analysis with race events, the analog chronograph and the vintage board.</em>
 </p>
 
 ## What SlotPilot does
