@@ -25,6 +25,7 @@
   } from '../lib/views/phone'
   import { toggleLane, type ViewSettings } from '../lib/views/route'
   import { shownLanes } from '../lib/views/standings'
+  import CockpitView from './CockpitView.svelte'
   import PhoneView from './PhoneView.svelte'
   import TowerView from './TowerView.svelte'
   import TvView from './TvView.svelte'
@@ -212,6 +213,8 @@
   />
 {:else if settings.design === 'tv'}
   <TvView {snapshot} {lanes} {log} {t} />
+{:else if settings.design === 'cockpit'}
+  <CockpitView {snapshot} {lanes} {t} />
 {:else}
   <TowerView {snapshot} {lanes} {log} {t} />
 {/if}

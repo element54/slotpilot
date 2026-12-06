@@ -560,7 +560,16 @@ pub struct StandingDto {
     pub fuel: Option<FuelDto>,
     /// Penalty time added to the driver's total, in ms.
     pub penalty_ms: u64,
+    /// The times of the last laps, oldest first, at most
+    /// `RECENT_LAPS`; the last is lap `laps`.
+    pub recent_laps_ms: Vec<u64>,
+    /// The best lap before the last one, to show how the last lap compares;
+    /// `None` before the second lap.
+    pub previous_best_lap_ms: Option<u64>,
 }
+
+/// How many of each lane's last laps the snapshot carries.
+pub const RECENT_LAPS: usize = 6;
 
 /// A tank as the race views show it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -572,6 +581,9 @@ pub struct FuelDto {
     /// At or below the race profile's low level, but not empty.
     pub low: bool,
     pub empty: bool,
+    /// How many more laps count with this fuel, the lap that empties the
+    /// tank included.
+    pub laps_left: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -679,8 +691,11 @@ mod tests {
                         refuelling: true,
                         low: false,
                         empty: false,
+                        laps_left: 7,
                     }),
                     penalty_ms: 0,
+                    recent_laps_ms: vec![4_000, 4_100],
+                    previous_best_lap_ms: Some(4_000),
                 },
                 StandingDto {
                     lane: 1,
@@ -691,6 +706,8 @@ mod tests {
                     gap: Some(GapDto::Laps { laps: 1 }),
                     fuel: None,
                     penalty_ms: 2_000,
+                    recent_laps_ms: vec![4_500],
+                    previous_best_lap_ms: None,
                 },
             ],
             profiles: ProfileLists {
@@ -751,11 +768,14 @@ mod tests {
                 "standings": [
                     {"lane": 0, "laps": 2, "last_lap_ms": 4100, "best_lap_ms": 4000,
                      "finished": false, "gap": null,
-                     "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false},
-                     "penalty_ms": 0},
+                     "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false,
+                              "laps_left": 7},
+                     "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
+                     "previous_best_lap_ms": 4000},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
-                     "fuel": null, "penalty_ms": 2000},
+                     "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],
+                     "previous_best_lap_ms": null},
                 ],
                 "profiles": {
                     "tracks": [{"id": "home", "name": "Home"}],

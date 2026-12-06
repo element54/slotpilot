@@ -54,6 +54,13 @@ describe('parseRoute', () => {
     })
   })
 
+  it('opens the driver cockpit', () => {
+    expect(parseRoute('?view=cockpit&lanes=2')).toEqual({
+      page: 'view',
+      settings: { design: 'cockpit', lanes: [1], theme: null, language: null, ...quiet },
+    })
+  })
+
   it('reads the sound, voice and announced events', () => {
     expect(parseRoute('?view=tv&sound=on&voice=de_DE-thorsten-medium&say=race_started,finished')).toEqual({
       page: 'view',

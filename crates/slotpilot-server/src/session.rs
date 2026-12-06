@@ -21,8 +21,9 @@ use slotpilot_store::{
 use crate::protocol::{
     AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
     MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RaceStatus, RankingDto, RecoveryDto, RotationDto, RoundDto, RoundStandingsDto,
-    SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartLightsDto, StartOrder, TrackDto,
+    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecoveryDto, RotationDto, RoundDto,
+    RoundStandingsDto, SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartLightsDto,
+    StartOrder, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1462,15 +1463,16 @@ impl Session {
                 practice
                     .standings()
                     .iter()
-                    .map(|s| StandingDto {
-                        lane: s.lane,
-                        laps: s.laps,
-                        last_lap_ms: s.last_lap.map(millis),
-                        best_lap_ms: s.best_lap.map(millis),
-                        finished: s.finished,
-                        gap: None,
-                        fuel: None,
-                        penalty_ms: 0,
+                    .map(|s| {
+                        let standing = StandingDto {
+                            lane: s.lane,
+                            laps: s.laps,
+                            last_lap_ms: s.last_lap.map(millis),
+                            best_lap_ms: s.best_lap.map(millis),
+                            finished: s.finished,
+                            ..empty_standing(s.lane)
+                        };
+                        with_laps(standing, practice.laps(s.lane))
                     })
                     .collect(),
             ),
@@ -1485,15 +1487,15 @@ impl Session {
                 qualifying
                     .standings()
                     .iter()
-                    .map(|s| StandingDto {
-                        lane: s.participant.0 as usize,
-                        laps: s.laps,
-                        last_lap_ms: s.last_lap.map(millis),
-                        best_lap_ms: s.best_lap.map(millis),
-                        finished: false,
-                        gap: None,
-                        fuel: None,
-                        penalty_ms: 0,
+                    .map(|s| {
+                        let lane = s.participant.0 as usize;
+                        let standing = StandingDto {
+                            laps: s.laps,
+                            last_lap_ms: s.last_lap.map(millis),
+                            best_lap_ms: s.best_lap.map(millis),
+                            ..empty_standing(lane)
+                        };
+                        with_laps(standing, qualifying.lap_times(s.participant))
                     })
                     .collect(),
             ),
@@ -1502,7 +1504,10 @@ impl Session {
                 millis(race.elapsed(now)),
                 race.standings()
                     .iter()
-                    .map(|s| with_fuel(standing_dto(s), race.fuel(s.lane, now)))
+                    .map(|s| {
+                        let standing = with_laps(standing_dto(s), race.laps(s.lane));
+                        with_fuel(standing, race.fuel(s.lane, now))
+                    })
                     .collect(),
             ),
             Some(Heat::Meeting { meeting, .. }) => (
@@ -1846,6 +1851,18 @@ fn heat_lane_entries(meeting: &Meeting, entrants: &[EntrantDto]) -> Vec<LaneEntr
     lanes
 }
 
+/// The lap times on track lane `lane` in the heat under way.
+fn heat_laps(meeting: &Meeting, lane: usize) -> &[Duration] {
+    let (Some(race), Some(index)) = (meeting.heat_race(), meeting.current_heat()) else {
+        return &[];
+    };
+    meeting.heats()[index]
+        .seats
+        .iter()
+        .position(|seat| seat.lane == lane)
+        .map_or(&[], |seat| race.laps(seat))
+}
+
 /// The standings of the heat on show, by track lane: live while it runs,
 /// else its result, or nothing driven yet for the next heat.
 fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
@@ -1858,7 +1875,8 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
             .iter()
             .map(|heat| {
                 let lane = heat.standing.lane;
-                with_fuel(standing_dto(&heat.standing), meeting.fuel(lane, now))
+                let standing = with_laps(standing_dto(&heat.standing), heat_laps(meeting, lane));
+                with_fuel(standing, meeting.fuel(lane, now))
             })
             .collect();
     }
@@ -1874,15 +1892,15 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
     results.sort_by_key(|(seat, result)| (Reverse(result.laps), result.last_lap_completed, *seat));
     results
         .into_iter()
-        .map(|(_, result)| StandingDto {
-            lane: result.lane,
-            laps: result.laps,
-            last_lap_ms: result.last_lap.map(millis),
-            best_lap_ms: result.best_lap.map(millis),
-            finished: result.finished,
-            gap: None,
-            fuel: None,
-            penalty_ms: 0,
+        .map(|(_, result)| {
+            let standing = StandingDto {
+                laps: result.laps,
+                last_lap_ms: result.last_lap.map(millis),
+                best_lap_ms: result.best_lap.map(millis),
+                finished: result.finished,
+                ..empty_standing(result.lane)
+            };
+            with_laps(standing, &result.lap_times)
         })
         .collect()
 }
@@ -1957,6 +1975,20 @@ fn empty_standing(lane: usize) -> StandingDto {
         gap: None,
         fuel: None,
         penalty_ms: 0,
+        recent_laps_ms: Vec::new(),
+        previous_best_lap_ms: None,
+    }
+}
+
+/// `standing` with the recent laps and the best lap before the last, from
+/// all of its lap times in order.
+fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
+    let recent = &laps[laps.len().saturating_sub(RECENT_LAPS)..];
+    let before_last = &laps[..laps.len().saturating_sub(1)];
+    StandingDto {
+        recent_laps_ms: recent.iter().copied().map(millis).collect(),
+        previous_best_lap_ms: before_last.iter().copied().min().map(millis),
+        ..standing
     }
 }
 
@@ -1967,6 +1999,7 @@ fn with_fuel(standing: StandingDto, gauge: Option<FuelGauge>) -> StandingDto {
             refuelling: gauge.refuelling,
             low: gauge.low,
             empty: gauge.empty,
+            laps_left: gauge.laps_left,
         }),
         ..standing
     }
@@ -1985,6 +2018,8 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         }),
         fuel: None,
         penalty_ms: millis(standing.penalty),
+        recent_laps_ms: Vec::new(),
+        previous_best_lap_ms: None,
     }
 }
 
@@ -2165,6 +2200,98 @@ mod tests {
         assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
         // Practice has nothing to announce.
         assert_eq!(setup.session.take_announcements(), []);
+    }
+
+    /// Each lane's recent laps and best lap before the last, by lane.
+    fn recent_laps(snapshot: &Snapshot) -> Vec<(usize, Vec<u64>, Option<u64>)> {
+        let mut laps: Vec<_> = snapshot
+            .standings
+            .iter()
+            .map(|s| (s.lane, s.recent_laps_ms.clone(), s.previous_best_lap_ms))
+            .collect();
+        laps.sort_by_key(|(lane, _, _)| *lane);
+        laps
+    }
+
+    #[test]
+    fn standings_carry_the_recent_laps_and_the_best_before_the_last() {
+        let mut setup = Setup::new(RaceMode::Laps(20));
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            recent_laps(&setup.session.snapshot()),
+            [(0, vec![], None), (1, vec![], None)]
+        );
+        // Lane 0 laps 3.0, 2.5, 2.8; lane 1 one lap of 4.0.
+        setup.pass(0, 3_000);
+        setup.pass(1, 4_000);
+        setup.pass(0, 5_500);
+        setup.pass(0, 8_300);
+        assert_eq!(
+            recent_laps(&setup.session.snapshot()),
+            [
+                (0, vec![3_000, 2_500, 2_800], Some(2_500)),
+                (1, vec![4_000], None)
+            ]
+        );
+    }
+
+    #[test]
+    fn only_the_last_six_laps_are_sent() {
+        let mut setup = Setup::new(RaceMode::Laps(20));
+        setup.command_at(0, Command::Start).unwrap();
+        // Laps of 2.0, 2.1, 2.2, … 2.7 s on lane 0.
+        let mut at = 0;
+        for lap in 0..8 {
+            at += 2_000 + lap * 100;
+            setup.pass(0, at);
+        }
+        let laps = recent_laps(&setup.session.snapshot());
+        assert_eq!(
+            laps[0],
+            (
+                0,
+                vec![2_200, 2_300, 2_400, 2_500, 2_600, 2_700],
+                Some(2_000)
+            )
+        );
+    }
+
+    #[test]
+    fn qualifying_standings_carry_the_recent_laps() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 4_000);
+        setup.pass(1, 7_500);
+        assert_eq!(
+            recent_laps(&setup.session.snapshot()),
+            [(0, vec![], None), (1, vec![4_000, 3_500], Some(4_000))]
+        );
+    }
+
+    #[test]
+    fn heats_carry_the_recent_laps_by_track_lane() {
+        let mut setup = meeting(2, 2, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        assert_eq!(
+            recent_laps(&setup.session.snapshot()),
+            [(0, vec![3_500], None), (1, vec![3_000], None)]
+        );
+        setup.pass(1, 5_000);
+        setup.pass(0, 7_500);
+        // Between heats, the result of the last heat.
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::BetweenRuns);
+        assert_eq!(
+            recent_laps(&snapshot),
+            [
+                (0, vec![3_500, 4_000], Some(3_500)),
+                (1, vec![3_000, 2_000], Some(3_000))
+            ]
+        );
     }
 
     #[test]
@@ -2965,6 +3092,8 @@ mod tests {
                 .and_then(|s| s.fuel)
         };
         assert_eq!(tank(&setup, 0).map(|f| f.percent), Some(100));
+        // 45 % a lap: three laps on a full tank, the last empties it.
+        assert_eq!(tank(&setup, 0).map(|f| f.laps_left), Some(3));
         for at in [4_000, 8_000, 12_000] {
             setup.pass(0, at);
             setup.leave(0, at + 10);
@@ -2972,6 +3101,7 @@ mod tests {
         let fuel = tank(&setup, 0).unwrap();
         assert!(fuel.empty);
         assert_eq!(fuel.percent, 0);
+        assert_eq!(fuel.laps_left, 0);
         let events = setup.session.take_announcements();
         assert!(events.contains(&AnnouncementDto::FuelLow { lane: 0 }));
         assert!(events.contains(&AnnouncementDto::FuelEmpty { lane: 0 }));

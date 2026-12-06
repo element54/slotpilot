@@ -1,0 +1,89 @@
+// The driver cockpit: one panel per lane with only that driver's values, a
+// huge last lap and its difference to the best before it, the recent laps,
+// the tank and the car ahead.
+
+import { formatLapTime } from '../format'
+import type { MessageKey } from '../i18n'
+import type { Fuel, Gap, Mode, SessionKind, Standing } from '../protocol'
+import { gapBetween } from './standings'
+
+/** A lap this much slower than the personal best stands out, e.g. a
+ * refuelling stop or a crash. */
+export const SLOW_LAP_FACTOR = 1.15
+
+export interface CockpitLap {
+  /** Counted from 1. */
+  lap: number
+  ms: number
+  /** `fastest`: the fastest lap of all lanes; `personal`: this driver's
+   * best; `slow`: far slower than the personal best. */
+  mark: 'fastest' | 'personal' | 'slow' | null
+}
+
+/** The recent laps of `standing`, oldest first; `fastestMs` is the fastest
+ * lap of all lanes. */
+export function recentLaps(standing: Standing, fastestMs: number | null): CockpitLap[] {
+  const first = standing.laps - standing.recent_laps_ms.length + 1
+  const best = standing.best_lap_ms
+  return standing.recent_laps_ms.map((ms, index) => ({
+    lap: first + index,
+    ms,
+    mark:
+      ms === best
+        ? ms === fastestMs
+          ? 'fastest'
+          : 'personal'
+        : best !== null && ms > best * SLOW_LAP_FACTOR
+          ? 'slow'
+          : null,
+  }))
+}
+
+/** How much slower (positive) or faster (negative) the last lap was than
+ * the best before it; `null` before the second lap. */
+export function lapDelta(standing: Standing): number | null {
+  if (standing.last_lap_ms === null || standing.previous_best_lap_ms === null) return null
+  return standing.last_lap_ms - standing.previous_best_lap_ms
+}
+
+/** A lap delta with its sign: `+0.086`, `−0.061`. */
+export function formatDelta(ms: number): string {
+  const sign = ms > 0 ? '+' : ms < 0 ? '−' : '±'
+  return sign + formatLapTime(Math.abs(ms))
+}
+
+/** The car one place ahead of `lane` and the gap to it; `null` for the
+ * leader. `standings` are in the order of the race. */
+export function carAhead(
+  standings: Standing[],
+  lane: number,
+): { lane: number; gap: Gap | null } | null {
+  const index = standings.findIndex((standing) => standing.lane === lane)
+  if (index <= 0) return null
+  const ahead = standings[index - 1]
+  return { lane: ahead.lane, gap: gapBetween(ahead, standings[index]) }
+}
+
+/** The laps a driver has to drive, if there is a number: a lap race, or a
+ * qualifying run over laps. */
+export function lapTarget(kind: SessionKind, mode: Mode, qualifying: Mode): number | null {
+  const target = kind === 'race' ? mode : kind === 'qualifying' ? qualifying : null
+  return target?.kind === 'laps' ? target.laps : null
+}
+
+/** What the cockpit says below the tank. */
+export function fuelHint(fuel: Fuel): { key: MessageKey; params: { count?: number } } {
+  if (fuel.refuelling) return { key: 'cockpit.fuel_refuelling', params: {} }
+  if (fuel.empty) return { key: 'cockpit.fuel_empty', params: {} }
+  return {
+    key: fuel.low ? 'cockpit.fuel_low' : 'cockpit.fuel_laps',
+    params: { count: fuel.laps_left },
+  }
+}
+
+/** How the panels share the screen: one lane per row up to two lanes,
+ * then two columns. */
+export function cockpitGrid(lanes: number): { columns: number; rows: number } {
+  const columns = lanes <= 2 ? 1 : 2
+  return { columns, rows: Math.max(1, Math.ceil(lanes / columns)) }
+}

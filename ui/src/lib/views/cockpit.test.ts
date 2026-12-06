@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import type { Fuel, Standing } from '../protocol'
+import {
+  carAhead,
+  cockpitGrid,
+  formatDelta,
+  fuelHint,
+  lapDelta,
+  lapTarget,
+  recentLaps,
+} from './cockpit'
+
+function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Standing {
+  return {
+    lane,
+    laps,
+    last_lap_ms: null,
+    best_lap_ms: null,
+    finished: false,
+    gap: null,
+    fuel: null,
+    penalty_ms: 0,
+    recent_laps_ms: [],
+    previous_best_lap_ms: null,
+    ...rest,
+  }
+}
+
+describe('recentLaps', () => {
+  const mine = standing(1, 22, {
+    recent_laps_ms: [6_233, 5_961, 6_102, 7_810, 6_015, 6_047],
+    best_lap_ms: 5_961,
+    last_lap_ms: 6_047,
+  })
+
+  it('numbers the laps, the last being the lap count', () => {
+    expect(recentLaps(mine, null).map((lap) => lap.lap)).toEqual([17, 18, 19, 20, 21, 22])
+  })
+
+  it('marks the personal best and laps far slower than it', () => {
+    expect(recentLaps(mine, 5_874).map((lap) => lap.mark)).toEqual([
+      null,
+      'personal',
+      null,
+      'slow',
+      null,
+      null,
+    ])
+  })
+
+  it('marks the fastest lap of all lanes as such', () => {
+    expect(recentLaps(mine, 5_961)[1].mark).toBe('fastest')
+  })
+
+  it('is empty before the first lap', () => {
+    expect(recentLaps(standing(0, 0), null)).toEqual([])
+  })
+})
+
+describe('lapDelta', () => {
+  it('compares the last lap with the best before it', () => {
+    expect(lapDelta(standing(0, 5, { last_lap_ms: 6_047, previous_best_lap_ms: 5_961 }))).toBe(86)
+    expect(lapDelta(standing(0, 5, { last_lap_ms: 5_900, previous_best_lap_ms: 5_961 }))).toBe(-61)
+  })
+
+  it('has nothing to compare before the second lap', () => {
+    expect(lapDelta(standing(0, 1, { last_lap_ms: 6_000 }))).toBeNull()
+    expect(lapDelta(standing(0, 0))).toBeNull()
+  })
+})
+
+describe('formatDelta', () => {
+  it('writes a sign in front of the time', () => {
+    expect(formatDelta(86)).toBe('+0.086')
+    expect(formatDelta(-1_061)).toBe('−1.061')
+    expect(formatDelta(0)).toBe('±0.000')
+  })
+})
+
+describe('carAhead', () => {
+  const standings = [
+    standing(0, 23),
+    standing(1, 22, { gap: { kind: 'laps', laps: 1 } }),
+    standing(2, 22, { gap: { kind: 'laps', laps: 1 } }),
+  ]
+
+  it('names the car one place ahead and the gap to it', () => {
+    expect(carAhead(standings, 1)).toEqual({ lane: 0, gap: { kind: 'laps', laps: 1 } })
+  })
+
+  it('has no car ahead for the leader or an unknown lane', () => {
+    expect(carAhead(standings, 0)).toBeNull()
+    expect(carAhead(standings, 5)).toBeNull()
+  })
+})
+
+describe('lapTarget', () => {
+  it('is the lap count of a lap race', () => {
+    expect(lapTarget('race', { kind: 'laps', laps: 40 }, { kind: 'laps', laps: 3 })).toBe(40)
+    expect(lapTarget('race', { kind: 'time', duration_ms: 60_000 }, { kind: 'laps', laps: 3 })).toBeNull()
+  })
+
+  it('is the qualifying length in laps', () => {
+    expect(lapTarget('qualifying', { kind: 'laps', laps: 40 }, { kind: 'laps', laps: 3 })).toBe(3)
+    expect(
+      lapTarget('qualifying', { kind: 'laps', laps: 40 }, { kind: 'time', duration_ms: 60_000 }),
+    ).toBeNull()
+  })
+
+  it('is open in practice', () => {
+    expect(lapTarget('practice', { kind: 'laps', laps: 40 }, { kind: 'laps', laps: 3 })).toBeNull()
+  })
+})
+
+describe('fuelHint', () => {
+  const fuel = (rest: Partial<Fuel>): Fuel => ({
+    percent: 50,
+    refuelling: false,
+    low: false,
+    empty: false,
+    laps_left: 5,
+    ...rest,
+  })
+
+  it('says how far the fuel goes', () => {
+    expect(fuelHint(fuel({}))).toEqual({ key: 'cockpit.fuel_laps', params: { count: 5 } })
+  })
+
+  it('asks to refuel when low or empty', () => {
+    expect(fuelHint(fuel({ low: true, laps_left: 2 }))).toEqual({
+      key: 'cockpit.fuel_low',
+      params: { count: 2 },
+    })
+    expect(fuelHint(fuel({ empty: true, percent: 0, laps_left: 0 }))).toEqual({
+      key: 'cockpit.fuel_empty',
+      params: {},
+    })
+  })
+
+  it('says when fuel flows', () => {
+    expect(fuelHint(fuel({ low: true, refuelling: true }))).toEqual({
+      key: 'cockpit.fuel_refuelling',
+      params: {},
+    })
+  })
+})
+
+describe('cockpitGrid', () => {
+  it('gives each lane a whole row up to two lanes, then two columns', () => {
+    expect(cockpitGrid(1)).toEqual({ columns: 1, rows: 1 })
+    expect(cockpitGrid(2)).toEqual({ columns: 1, rows: 2 })
+    expect(cockpitGrid(3)).toEqual({ columns: 2, rows: 2 })
+    expect(cockpitGrid(4)).toEqual({ columns: 2, rows: 2 })
+    expect(cockpitGrid(5)).toEqual({ columns: 2, rows: 3 })
+    expect(cockpitGrid(8)).toEqual({ columns: 2, rows: 4 })
+  })
+})

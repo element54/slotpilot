@@ -34,6 +34,8 @@ const standing = (lane: number, laps: number) => ({
   gap: null,
   fuel: null,
   penalty_ms: 0,
+  recent_laps_ms: [],
+  previous_best_lap_ms: null,
 })
 
 describe('raceClock', () => {

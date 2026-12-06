@@ -21,6 +21,11 @@ export interface Standing {
   fuel: Fuel | null
   /** Penalty time added to the driver's total. */
   penalty_ms: number
+  /** The times of the last laps (at most six), oldest first; the last is
+   * lap `laps`. */
+  recent_laps_ms: number[]
+  /** The best lap before the last one; `null` before the second lap. */
+  previous_best_lap_ms: number | null
 }
 
 /** A tank as the race views show it. */
@@ -32,6 +37,9 @@ export interface Fuel {
   /** At or below the race profile's low level, but not empty. */
   low: boolean
   empty: boolean
+  /** How many more laps count with this fuel, the lap that empties the
+   * tank included. */
+  laps_left: number
 }
 
 export interface DriverRef {
