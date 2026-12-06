@@ -135,6 +135,8 @@ struct Entry {
     last_lap: Option<Duration>,
     /// The best lap so far and when it was first set.
     best: Option<(Duration, Timestamp)>,
+    /// Every lap, in order.
+    lap_times: Vec<Duration>,
 }
 
 /// The run under way.
@@ -209,6 +211,7 @@ impl Qualifying {
                 laps: 0,
                 last_lap: None,
                 best: None,
+                lap_times: Vec::new(),
             })
             .collect();
         let runs = match format {
@@ -370,6 +373,7 @@ impl Qualifying {
         let entry = &mut self.entries[run.entries[seat]];
         entry.laps += 1;
         entry.last_lap = Some(lap);
+        entry.lap_times.push(lap);
         if entry.best.is_none_or(|(best, _)| lap < best) {
             entry.best = Some((lap, at));
         }
@@ -407,6 +411,14 @@ impl Qualifying {
                 }
             })
             .collect()
+    }
+
+    /// The times of the laps `participant` has driven, in order.
+    pub fn lap_times(&self, participant: ParticipantId) -> &[Duration] {
+        self.entries
+            .iter()
+            .find(|entry| entry.participant == participant)
+            .map_or(&[], |entry| entry.lap_times.as_slice())
     }
 
     /// The grid for the following race, pole position first.
@@ -688,6 +700,9 @@ mod tests {
         assert!(q.run_participants().is_empty());
         assert_eq!(q.grid(), [B, A]);
         assert!(q.standings().iter().all(|s| s.lane == 1));
+        assert_eq!(q.lap_times(A), &[ms(4_000), ms(4_000)]);
+        assert_eq!(q.lap_times(B), &[ms(3_800), ms(3_900)]);
+        assert_eq!(q.lap_times(ParticipantId(9)), &[] as &[Duration]);
     }
 
     #[test]

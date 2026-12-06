@@ -1,0 +1,397 @@
+//! The HTTP API for saved results under `/api/results`. Everyone may list,
+//! read and export them (as JSON or CSV), e.g. on a phone; race control
+//! and administrators may delete them. `ui/src/lib/api.ts` mirrors it.
+
+use std::sync::{Arc, Mutex};
+
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::middleware;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Serialize;
+use slotpilot_store::{
+    Database, RaceResult, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
+    ResultProfile, SavedResult,
+};
+
+use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
+use crate::auth::Auth;
+
+#[derive(Clone)]
+pub struct ResultState {
+    pub auth: Auth,
+    pub db: Arc<Mutex<Database>>,
+}
+
+pub fn router(state: ResultState) -> Router {
+    Router::new()
+        .route("/api/results", get(results))
+        .route("/api/results/{id}", get(result).delete(delete))
+        .route("/api/results/{id}/export.json", get(export_json))
+        .route("/api/results/{id}/export.csv", get(export_csv))
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(state)
+}
+
+/// A result as the list shows it.
+#[derive(Debug, Serialize)]
+struct Summary {
+    id: i64,
+    /// Results of the same run share it, e.g. the heats of a race in heats.
+    run: String,
+    kind: ResultKind,
+    heat: Option<ResultHeat>,
+    started_at: String,
+    ended_at: String,
+    track: ResultProfile,
+    race_profile: ResultProfile,
+    length: Option<ResultLength>,
+    /// The driver in first place, if any.
+    winner: Option<ResultDriver>,
+    /// How many entries the result has.
+    entries: usize,
+}
+
+impl From<SavedResult> for Summary {
+    fn from(saved: SavedResult) -> Self {
+        let result = saved.result;
+        Summary {
+            id: saved.id.0,
+            run: saved.run,
+            kind: result.kind,
+            heat: result.heat,
+            started_at: result.started_at,
+            ended_at: result.ended_at,
+            track: result.track,
+            race_profile: result.race_profile,
+            length: result.length,
+            winner: result
+                .entries
+                .first()
+                .and_then(|entry| entry.driver.clone()),
+            entries: result.entries.len(),
+        }
+    }
+}
+
+/// One result with its id and run.
+#[derive(Debug, Serialize)]
+struct Detail {
+    id: i64,
+    run: String,
+    result: RaceResult,
+}
+
+fn internal(error: impl std::fmt::Display) -> ApiError {
+    eprintln!("error: {error}");
+    ApiError::Code(ErrorCode::Internal)
+}
+
+/// Runs `work` on the database where it may block, after checking the
+/// login if `staff_only`.
+async fn with_db<T: Send + 'static>(
+    state: &ResultState,
+    headers: &HeaderMap,
+    staff_only: bool,
+    work: impl FnOnce(&Database) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let auth = state.auth.clone();
+    let db = state.db.clone();
+    let token = session_token(headers);
+    let result = tokio::task::spawn_blocking(move || {
+        if staff_only {
+            auth.require(token.as_deref())?;
+        }
+        let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        work(&db)
+    })
+    .await;
+    result.unwrap_or_else(|error| Err(internal(error)))
+}
+
+/// Reads result `id`, or the error for an unknown one.
+fn find(db: &Database, id: i64) -> Result<SavedResult, ApiError> {
+    db.result(ResultId(id))
+        .map_err(internal)?
+        .ok_or(ApiError::Code(ErrorCode::UnknownResult))
+}
+
+async fn results(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<Summary>>> {
+    with_db(&state, &headers, false, |db| {
+        let results = db.results().map_err(internal)?;
+        Ok(Json(results.into_iter().map(Summary::from).collect()))
+    })
+    .await
+}
+
+async fn result(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Detail>> {
+    with_db(&state, &headers, false, move |db| {
+        let saved = find(db, id)?;
+        Ok(Json(Detail {
+            id: saved.id.0,
+            run: saved.run,
+            result: saved.result,
+        }))
+    })
+    .await
+}
+
+/// A file to download, named after the result.
+fn download(id: i64, extension: &str, content_type: &'static str, body: String) -> Response {
+    let disposition = format!("attachment; filename=\"slotpilot-result-{id}.{extension}\"");
+    let mut response = body.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    response
+}
+
+async fn export_json(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    with_db(&state, &headers, false, move |db| {
+        let json = find(db, id)?.result.to_json();
+        Ok(download(id, "json", "application/json", json))
+    })
+    .await
+}
+
+async fn export_csv(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    with_db(&state, &headers, false, move |db| {
+        let csv = find(db, id)?.result.to_csv();
+        Ok(download(id, "csv", "text/csv; charset=utf-8", csv))
+    })
+    .await
+}
+
+async fn delete(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    with_db(&state, &headers, true, move |db| {
+        if db.delete_result(ResultId(id)).map_err(internal)? {
+            Ok(StatusCode::NO_CONTENT)
+        } else {
+            Err(ApiError::Code(ErrorCode::UnknownResult))
+        }
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::http::Method;
+    use serde_json::{Value, json};
+    use slotpilot_store::{
+        RESULT_FORMAT, RESULT_VERSION, ResultCar, ResultEntry, ResultKind, ResultProfile,
+    };
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::api::SESSION_COOKIE;
+
+    struct Fixture {
+        service: Router,
+        token: String,
+        db: Arc<Mutex<Database>>,
+    }
+
+    fn fixture() -> Fixture {
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let auth = Auth::shared(db.clone());
+        let token = auth.setup("Anna", "anna-password").unwrap().token;
+        Fixture {
+            service: router(ResultState {
+                auth,
+                db: db.clone(),
+            }),
+            token,
+            db,
+        }
+    }
+
+    struct Reply {
+        status: StatusCode,
+        headers: HeaderMap,
+        body: String,
+    }
+
+    impl Reply {
+        fn json(&self) -> Value {
+            serde_json::from_str(&self.body).unwrap()
+        }
+    }
+
+    impl Fixture {
+        async fn call(&self, method: Method, path: &str, logged_in: bool) -> Reply {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::HOST, "track.local:8080");
+            if logged_in {
+                request =
+                    request.header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.token));
+            }
+            let response = self
+                .service
+                .clone()
+                .oneshot(request.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let status = response.status();
+            let headers = response.headers().clone();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            Reply {
+                status,
+                headers,
+                body: String::from_utf8(bytes.to_vec()).unwrap(),
+            }
+        }
+
+        fn save(&self, run: &str) -> i64 {
+            let db = self.db.lock().unwrap();
+            db.save_result(run, &sample()).unwrap().0
+        }
+    }
+
+    fn sample() -> RaceResult {
+        RaceResult {
+            format: RESULT_FORMAT.to_owned(),
+            version: RESULT_VERSION,
+            kind: ResultKind::Race,
+            heat: None,
+            started_at: "2026-12-06T14:00:00Z".to_owned(),
+            ended_at: "2026-12-06T14:05:00Z".to_owned(),
+            track: ResultProfile {
+                id: "home".to_owned(),
+                name: "Home".to_owned(),
+            },
+            race_profile: ResultProfile {
+                id: "laps-2".to_owned(),
+                name: "2 laps".to_owned(),
+            },
+            length: Some(ResultLength::Laps { laps: 2 }),
+            entries: vec![ResultEntry {
+                position: 1,
+                lane: Some(1),
+                driver: Some(ResultDriver {
+                    id: 7,
+                    name: "Anna".to_owned(),
+                    short_name: "ANN".to_owned(),
+                }),
+                car: Some(ResultCar {
+                    id: 3,
+                    name: "GT3".to_owned(),
+                }),
+                laps: 2,
+                time_s: Some(8.1),
+                best_lap_s: Some(4.0),
+                penalty_s: 0.0,
+                finished: true,
+                heats: None,
+                lap_times_s: vec![4.1, 4.0],
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn everyone_lists_and_reads_results() {
+        let f = fixture();
+        let first = f.save("run-a");
+        let second = f.save("run-b");
+        let reply = f.call(Method::GET, "/api/results", false).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let list = reply.json();
+        assert_eq!(list[0]["id"], second);
+        assert_eq!(list[1]["id"], first);
+        assert_eq!(list[0]["run"], "run-b");
+        assert_eq!(list[0]["kind"], "race");
+        assert_eq!(list[0]["winner"]["name"], "Anna");
+        assert_eq!(list[0]["entries"], 1);
+        assert_eq!(list[0]["length"], json!({"kind": "laps", "laps": 2}));
+
+        let reply = f
+            .call(Method::GET, &format!("/api/results/{first}"), false)
+            .await;
+        assert_eq!(
+            reply.json()["result"]["entries"][0]["lap_times_s"],
+            json!([4.1, 4.0])
+        );
+        let reply = f.call(Method::GET, "/api/results/99", false).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_result"}));
+    }
+
+    #[tokio::test]
+    async fn results_download_as_json_and_csv() {
+        let f = fixture();
+        let id = f.save("run");
+        let reply = f
+            .call(
+                Method::GET,
+                &format!("/api/results/{id}/export.json"),
+                false,
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "application/json");
+        assert_eq!(
+            reply.headers[header::CONTENT_DISPOSITION],
+            format!("attachment; filename=\"slotpilot-result-{id}.json\"")
+        );
+        assert_eq!(reply.json()["format"], "slotpilot.result");
+
+        let reply = f
+            .call(Method::GET, &format!("/api/results/{id}/export.csv"), false)
+            .await;
+        assert_eq!(
+            reply.headers[header::CONTENT_TYPE],
+            "text/csv; charset=utf-8"
+        );
+        assert!(reply.body.starts_with("position,lane,driver"));
+        assert!(reply.body.contains("1,1,Anna,ANN,GT3,2,8.100"));
+        let reply = f
+            .call(Method::GET, "/api/results/5/export.csv", false)
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn only_race_control_deletes_results() {
+        let f = fixture();
+        let id = f.save("run");
+        let path = format!("/api/results/{id}");
+        let reply = f.call(Method::DELETE, &path, false).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.call(Method::DELETE, &path, true).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = f.call(Method::DELETE, &path, true).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            f.call(Method::GET, "/api/results", false).await.json(),
+            json!([])
+        );
+    }
+}

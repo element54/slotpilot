@@ -147,6 +147,10 @@ pub struct HeatResult {
     pub best_lap: Option<Duration>,
     /// Whether the participant reached the end of the heat.
     pub finished: bool,
+    /// Every counted lap, in order.
+    pub lap_times: Vec<Duration>,
+    /// Penalty time included in `last_lap_completed`.
+    pub penalty: Duration,
 }
 
 /// One row of the live standings of the heat under way.
@@ -464,7 +468,9 @@ impl Meeting {
         };
         let result = &mut self.results[self.next_heat][seat];
         result.laps += 1;
-        result.last_lap_completed = Some(race.elapsed(at) + race.penalty(seat));
+        result.last_lap_completed = race.total_time(seat);
+        result.penalty = race.penalty(seat);
+        result.lap_times.push(lap);
         result.last_lap = Some(lap);
         result.best_lap = Some(result.best_lap.map_or(lap, |best| best.min(lap)));
         result.finished = finished;
@@ -595,6 +601,8 @@ fn empty_result(seat: &Seat) -> HeatResult {
         last_lap: None,
         best_lap: None,
         finished: false,
+        lap_times: Vec::new(),
+        penalty: Duration::ZERO,
     }
 }
 
@@ -790,6 +798,8 @@ mod tests {
                 last_lap: Some(ms(4_000)),
                 best_lap: Some(ms(4_000)),
                 finished: true,
+                lap_times: vec![ms(4_000), ms(4_000)],
+                penalty: Duration::ZERO,
             }
         );
     }

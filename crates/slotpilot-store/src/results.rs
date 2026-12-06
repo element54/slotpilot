@@ -1,0 +1,457 @@
+//! Results of finished runs: practice, qualifying, races, each heat of a
+//! race in heats and its overall result.
+//!
+//! A result is a self-contained JSON document in its own versioned format
+//! (`slotpilot.result`, described by `schemas/slotpilot.result.v1.schema.json`)
+//! with every lap time, so it can be exported as is. The database keeps
+//! the document and a few columns to list and group results. Results of one
+//! run share a run id: the heats of a race in heats and its overall result
+//! are one run, so throwing the run away removes them together.
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+
+use crate::db::{Database, DbError};
+
+/// Migration 5: results of finished runs.
+pub(crate) const MIGRATION: &str = "
+    CREATE TABLE results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run TEXT NOT NULL,
+        document TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX results_run ON results (run);
+";
+
+pub const RESULT_FORMAT: &str = "slotpilot.result";
+pub const RESULT_VERSION: u32 = 1;
+
+/// A result's id, assigned by the database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ResultId(pub i64);
+
+/// What a result is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultKind {
+    Practice,
+    Qualifying,
+    /// A race with one driver per lane.
+    Race,
+    /// One heat of a race in heats.
+    Heat,
+    /// The overall result of a race in heats.
+    Meeting,
+}
+
+/// The part of a race in heats a heat belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultRound {
+    Heats,
+    Final,
+}
+
+/// Which heat of a race in heats a result is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultHeat {
+    /// Counting from 1, in driving order over all rounds.
+    pub number: usize,
+    pub round: ResultRound,
+}
+
+/// A profile by id and name, as it was when the run was driven.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultProfile {
+    pub id: String,
+    pub name: String,
+}
+
+/// How long the run was meant to last.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ResultLength {
+    Laps { laps: usize },
+    Time { duration_s: f64 },
+}
+
+/// A driver as they were named when the run was driven.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultDriver {
+    pub id: i64,
+    pub name: String,
+    pub short_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResultCar {
+    pub id: i64,
+    pub name: String,
+}
+
+/// One row of a result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultEntry {
+    /// Counting from 1.
+    pub position: usize,
+    /// The lane, counting from 1; `None` in the overall result of a race
+    /// in heats.
+    pub lane: Option<usize>,
+    pub driver: Option<ResultDriver>,
+    pub car: Option<ResultCar>,
+    pub laps: usize,
+    /// Races and heats: the race clock when the last counted lap was
+    /// completed, penalties included; the overall result adds up the
+    /// heats. `None` before the first lap, and in practice and qualifying.
+    pub time_s: Option<f64>,
+    pub best_lap_s: Option<f64>,
+    /// Penalty time included in `time_s`.
+    pub penalty_s: f64,
+    /// Reached the end of the run, rather than being classified when race
+    /// control ended it.
+    pub finished: bool,
+    /// The overall result of a race in heats: how many heats the driver
+    /// drove; `None` otherwise.
+    pub heats: Option<usize>,
+    /// Every counted lap, in order; empty in the overall result of a race
+    /// in heats, whose heats have their own results.
+    pub lap_times_s: Vec<f64>,
+}
+
+/// The result of one finished run, best first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RaceResult {
+    pub format: String,
+    pub version: u32,
+    pub kind: ResultKind,
+    /// For a heat of a race in heats.
+    pub heat: Option<ResultHeat>,
+    /// When the run began and ended, in UTC (host clock, for the record
+    /// only; lap times come from the track controller).
+    pub started_at: String,
+    pub ended_at: String,
+    pub track: ResultProfile,
+    pub race_profile: ResultProfile,
+    /// `None` for open-ended practice.
+    pub length: Option<ResultLength>,
+    pub entries: Vec<ResultEntry>,
+}
+
+/// A saved result, as results are listed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedResult {
+    pub id: ResultId,
+    /// The run the result belongs to.
+    pub run: String,
+    pub result: RaceResult,
+}
+
+impl Database {
+    /// Saves `result` as part of `run`.
+    pub fn save_result(&self, run: &str, result: &RaceResult) -> Result<ResultId, DbError> {
+        let document = serde_json::to_string(result).expect("a result serializes");
+        self.conn().execute(
+            "INSERT INTO results (run, document) VALUES (?1, ?2)",
+            params![run, document],
+        )?;
+        Ok(ResultId(self.conn().last_insert_rowid()))
+    }
+
+    pub fn result(&self, id: ResultId) -> Result<Option<SavedResult>, DbError> {
+        let row = self
+            .conn()
+            .query_row(
+                "SELECT id, run, document FROM results WHERE id = ?1",
+                [id.0],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(saved))
+    }
+
+    /// All results, newest first. Documents that cannot be read are left
+    /// out.
+    pub fn results(&self) -> Result<Vec<SavedResult>, DbError> {
+        let mut statement = self
+            .conn()
+            .prepare("SELECT id, run, document FROM results ORDER BY id DESC")?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.into_iter().filter_map(saved).collect())
+    }
+
+    /// Deletes one result; `false` if there is no such result.
+    pub fn delete_result(&self, id: ResultId) -> Result<bool, DbError> {
+        Ok(self
+            .conn()
+            .execute("DELETE FROM results WHERE id = ?1", [id.0])?
+            > 0)
+    }
+
+    /// Deletes every result of `run`, e.g. when race control throws the
+    /// run away.
+    pub fn delete_run(&self, run: &str) -> Result<usize, DbError> {
+        Ok(self
+            .conn()
+            .execute("DELETE FROM results WHERE run = ?1", [run])?)
+    }
+}
+
+fn saved((id, run, document): (i64, String, String)) -> Option<SavedResult> {
+    let result = serde_json::from_str(&document).ok()?;
+    Some(SavedResult {
+        id: ResultId(id),
+        run,
+        result,
+    })
+}
+
+impl RaceResult {
+    /// The result as a JSON file, as it is exported.
+    pub fn to_json(&self) -> String {
+        let mut json = serde_json::to_string_pretty(self).expect("a result serializes");
+        json.push('\n');
+        json
+    }
+
+    /// The result as CSV for spreadsheets: a header row, then one row per
+    /// entry, best first, with one column per lap. Times in seconds with a
+    /// decimal point; empty cells for values not given.
+    pub fn to_csv(&self) -> String {
+        let laps = self
+            .entries
+            .iter()
+            .map(|entry| entry.lap_times_s.len())
+            .max()
+            .unwrap_or(0);
+        let mut header: Vec<String> = [
+            "position",
+            "lane",
+            "driver",
+            "short_name",
+            "car",
+            "laps",
+            "time_s",
+            "best_lap_s",
+            "penalty_s",
+            "finished",
+            "heats",
+        ]
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+        header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
+        let mut csv = csv_row(&header);
+        for entry in &self.entries {
+            let mut row = vec![
+                entry.position.to_string(),
+                optional(entry.lane),
+                entry
+                    .driver
+                    .as_ref()
+                    .map_or_else(String::new, |d| d.name.clone()),
+                entry
+                    .driver
+                    .as_ref()
+                    .map_or_else(String::new, |d| d.short_name.clone()),
+                entry
+                    .car
+                    .as_ref()
+                    .map_or_else(String::new, |c| c.name.clone()),
+                entry.laps.to_string(),
+                optional(entry.time_s.map(seconds)),
+                optional(entry.best_lap_s.map(seconds)),
+                seconds(entry.penalty_s),
+                entry.finished.to_string(),
+                optional(entry.heats),
+            ];
+            row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
+            row.resize(header.len(), String::new());
+            csv.push_str(&csv_row(&row));
+        }
+        csv
+    }
+}
+
+fn optional(value: Option<impl ToString>) -> String {
+    value.map_or_else(String::new, |value| value.to_string())
+}
+
+/// Seconds with three decimals, as lap times are measured.
+fn seconds(value: f64) -> String {
+    format!("{value:.3}")
+}
+
+/// One CSV line (RFC 4180): fields with a comma, quote or line break are
+/// quoted, quotes doubled.
+fn csv_row(fields: &[String]) -> String {
+    let mut line = fields
+        .iter()
+        .map(|field| {
+            if field.contains([',', '"', '\n', '\r']) {
+                format!("\"{}\"", field.replace('"', "\"\""))
+            } else {
+                field.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    line.push_str("\r\n");
+    line
+}
+
+/// `time` in UTC as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn utc_timestamp(time: SystemTime) -> String {
+    let secs = time
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let days = (secs / 86_400) as i64;
+    let rest = secs % 86_400;
+    // Days to a civil date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3_600,
+        rest % 3_600 / 60,
+        rest % 60
+    )
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    pub(crate) fn sample() -> RaceResult {
+        RaceResult {
+            format: RESULT_FORMAT.to_owned(),
+            version: RESULT_VERSION,
+            kind: ResultKind::Race,
+            heat: None,
+            started_at: "2026-12-06T14:00:00Z".to_owned(),
+            ended_at: "2026-12-06T14:05:00Z".to_owned(),
+            track: ResultProfile {
+                id: "home".to_owned(),
+                name: "Home".to_owned(),
+            },
+            race_profile: ResultProfile {
+                id: "laps-10".to_owned(),
+                name: "10 laps".to_owned(),
+            },
+            length: Some(ResultLength::Laps { laps: 2 }),
+            entries: vec![
+                ResultEntry {
+                    position: 1,
+                    lane: Some(2),
+                    driver: Some(ResultDriver {
+                        id: 7,
+                        name: "Anna, \"the fast\"".to_owned(),
+                        short_name: "ANN".to_owned(),
+                    }),
+                    car: Some(ResultCar {
+                        id: 3,
+                        name: "GT3".to_owned(),
+                    }),
+                    laps: 2,
+                    time_s: Some(8.1),
+                    best_lap_s: Some(4.0),
+                    penalty_s: 0.0,
+                    finished: true,
+                    heats: None,
+                    lap_times_s: vec![4.1, 4.0],
+                },
+                ResultEntry {
+                    position: 2,
+                    lane: Some(1),
+                    driver: None,
+                    car: None,
+                    laps: 1,
+                    time_s: Some(9.5),
+                    best_lap_s: Some(4.5),
+                    penalty_s: 5.0,
+                    finished: false,
+                    heats: None,
+                    lap_times_s: vec![4.5],
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn saved_results_are_listed_newest_first() {
+        let db = Database::open_in_memory().unwrap();
+        let first = db.save_result("run-a", &sample()).unwrap();
+        let mut practice = sample();
+        practice.kind = ResultKind::Practice;
+        let second = db.save_result("run-b", &practice).unwrap();
+        let listed = db.results().unwrap();
+        assert_eq!(
+            listed.iter().map(|r| r.id).collect::<Vec<_>>(),
+            [second, first]
+        );
+        assert_eq!(listed[0].run, "run-b");
+        assert_eq!(listed[0].result, practice);
+        assert_eq!(db.result(first).unwrap().unwrap().result, sample());
+        assert_eq!(db.result(ResultId(99)).unwrap(), None);
+    }
+
+    #[test]
+    fn results_are_deleted_one_by_one_or_by_run() {
+        let db = Database::open_in_memory().unwrap();
+        let heat = db.save_result("meeting", &sample()).unwrap();
+        db.save_result("meeting", &sample()).unwrap();
+        let other = db.save_result("race", &sample()).unwrap();
+        assert!(db.delete_result(heat).unwrap());
+        assert!(!db.delete_result(heat).unwrap());
+        assert_eq!(db.delete_run("meeting").unwrap(), 1);
+        let left: Vec<_> = db.results().unwrap().iter().map(|r| r.id).collect();
+        assert_eq!(left, [other]);
+    }
+
+    #[test]
+    fn a_result_survives_writing_and_reading_json() {
+        let json = sample().to_json();
+        let read: RaceResult = serde_json::from_str(&json).unwrap();
+        assert_eq!(read, sample());
+        assert!(json.contains("\"format\": \"slotpilot.result\""));
+    }
+
+    #[test]
+    fn writes_csv_with_one_column_per_lap() {
+        let csv = sample().to_csv();
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert_eq!(
+            lines[0],
+            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,lap_1,lap_2"
+        );
+        assert_eq!(
+            lines[1],
+            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,4.100,4.000"
+        );
+        assert_eq!(lines[2], "2,1,,,,1,9.500,4.500,5.000,false,,4.500,");
+        assert_eq!(lines[3], "");
+    }
+
+    #[test]
+    fn formats_utc_timestamps() {
+        assert_eq!(utc_timestamp(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+        let time = UNIX_EPOCH + Duration::from_secs(1_796_551_249);
+        assert_eq!(utc_timestamp(time), "2026-12-06T10:00:49Z");
+        let leap = UNIX_EPOCH + Duration::from_secs(951_782_400);
+        assert_eq!(utc_timestamp(leap), "2000-02-29T00:00:00Z");
+    }
+}

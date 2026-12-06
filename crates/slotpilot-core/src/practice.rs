@@ -166,6 +166,11 @@ impl Practice {
             .all(|s| s.finished || !self.lanes[s.lane].driven)
     }
 
+    /// The times of the laps `lane` has completed, in order.
+    pub fn laps(&self, lane: usize) -> &[Duration] {
+        self.race.laps(lane)
+    }
+
     /// Current standings, ordered by the ranking of the rules. Lane order
     /// breaks the remaining ties.
     pub fn standings(&self) -> Vec<PracticeStanding> {
@@ -245,6 +250,15 @@ mod tests {
 
     fn order(practice: &Practice) -> Vec<usize> {
         practice.standings().iter().map(|s| s.lane).collect()
+    }
+
+    #[test]
+    fn keeps_every_lap_time_of_a_lane() {
+        let mut practice = open(2);
+        practice.record(1, t(4_000));
+        practice.record(1, t(7_500));
+        assert_eq!(practice.laps(1), &[ms(4_000), ms(3_500)]);
+        assert!(practice.laps(0).is_empty());
     }
 
     #[test]

@@ -465,3 +465,104 @@ fn schema_and_parser_agree_on_fuel() {
         kind.agree(&invalid, false);
     }
 }
+
+const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
+
+fn result_sample() -> slotpilot_store::RaceResult {
+    use slotpilot_store::{
+        RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry,
+        ResultHeat, ResultKind, ResultLength, ResultProfile, ResultRound,
+    };
+    RaceResult {
+        format: RESULT_FORMAT.to_owned(),
+        version: RESULT_VERSION,
+        kind: ResultKind::Heat,
+        heat: Some(ResultHeat {
+            number: 2,
+            round: ResultRound::Final,
+        }),
+        started_at: "2026-12-06T14:00:00Z".to_owned(),
+        ended_at: "2026-12-06T14:05:00Z".to_owned(),
+        track: ResultProfile {
+            id: "home".to_owned(),
+            name: "Home".to_owned(),
+        },
+        race_profile: ResultProfile {
+            id: "laps-10".to_owned(),
+            name: "10 laps".to_owned(),
+        },
+        length: Some(ResultLength::Time { duration_s: 300.0 }),
+        entries: vec![
+            ResultEntry {
+                position: 1,
+                lane: Some(2),
+                driver: Some(ResultDriver {
+                    id: 7,
+                    name: "Anna".to_owned(),
+                    short_name: "ANN".to_owned(),
+                }),
+                car: Some(ResultCar {
+                    id: 3,
+                    name: "GT3".to_owned(),
+                }),
+                laps: 2,
+                time_s: Some(8.1),
+                best_lap_s: Some(4.0),
+                penalty_s: 0.0,
+                finished: true,
+                heats: None,
+                lap_times_s: vec![4.1, 4.0],
+            },
+            ResultEntry {
+                position: 2,
+                lane: None,
+                driver: None,
+                car: None,
+                laps: 0,
+                time_s: None,
+                best_lap_s: None,
+                penalty_s: 2.5,
+                finished: false,
+                heats: Some(3),
+                lap_times_s: vec![],
+            },
+        ],
+    }
+}
+
+#[test]
+fn written_results_match_the_schema() {
+    let validator = validator(RESULT_SCHEMA);
+    let mut result = result_sample();
+    let check = |result: &slotpilot_store::RaceResult| {
+        let value: Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert!(validator.is_valid(&value), "{value:#}");
+    };
+    check(&result);
+    result.kind = slotpilot_store::ResultKind::Practice;
+    result.heat = None;
+    result.length = None;
+    check(&result);
+    result.length = Some(slotpilot_store::ResultLength::Laps { laps: 10 });
+    check(&result);
+}
+
+#[test]
+fn the_result_schema_refuses_what_the_reader_refuses() {
+    let validator = validator(RESULT_SCHEMA);
+    let base: Value = serde_json::from_str(&result_sample().to_json()).unwrap();
+    let reads = |value: &Value| {
+        serde_json::from_value::<slotpilot_store::RaceResult>(value.clone()).is_ok()
+    };
+    for invalid in [
+        set(&base, "kind", json!("final")),
+        set(&base, "extra", json!(1)),
+        without(&base, "entries"),
+        set(&base, "entries/0/extra", json!(1)),
+        without(&base, "entries/0/laps"),
+        set(&base, "length", json!({"kind": "distance"})),
+    ] {
+        assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
+        assert!(!reads(&invalid), "reader accepts {invalid:#}");
+    }
+}

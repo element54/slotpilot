@@ -52,6 +52,7 @@ export type ApiErrorCode =
   | 'last_profile'
   | 'name_too_long'
   | 'unknown_preset'
+  | 'unknown_result'
   | 'text_too_long'
   | 'speech_unavailable'
   | 'speech_busy'
@@ -83,6 +84,7 @@ const errorCodes: readonly string[] = [
   'last_profile',
   'name_too_long',
   'unknown_preset',
+  'unknown_result',
   'text_too_long',
   'speech_unavailable',
   'speech_busy',
@@ -146,6 +148,85 @@ export function voicesFor(voices: Voice[], language: string): Voice[] {
 /** Where the service draws `text` as a QR code (SVG). */
 export function qrUrl(text: string): string {
   return `/api/qr?${new URLSearchParams({ text })}`
+}
+
+export type ResultKind = 'practice' | 'qualifying' | 'race' | 'heat' | 'meeting'
+
+export interface ResultProfile {
+  id: string
+  name: string
+}
+
+export type ResultLength = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
+
+export interface ResultHeat {
+  /** Counting from 1, over all rounds. */
+  number: number
+  round: 'heats' | 'final'
+}
+
+export interface ResultDriver {
+  id: number
+  name: string
+  short_name: string
+}
+
+/** One row of a result; times in seconds. */
+export interface ResultEntry {
+  position: number
+  /** 1-based; `null` in the overall result of a race in heats. */
+  lane: number | null
+  driver: ResultDriver | null
+  car: { id: number; name: string } | null
+  laps: number
+  time_s: number | null
+  best_lap_s: number | null
+  penalty_s: number
+  finished: boolean
+  heats: number | null
+  lap_times_s: number[]
+}
+
+/** A saved result in the `slotpilot.result` format, best first. */
+export interface RaceResult {
+  format: 'slotpilot.result'
+  version: 1
+  kind: ResultKind
+  heat: ResultHeat | null
+  /** UTC, e.g. `2026-12-06T14:00:00Z`. */
+  started_at: string
+  ended_at: string
+  track: ResultProfile
+  race_profile: ResultProfile
+  length: ResultLength | null
+  entries: ResultEntry[]
+}
+
+/** A result as the list shows it. */
+export interface ResultSummary {
+  id: number
+  /** Shared by the results of one run, e.g. the heats of a race in heats. */
+  run: string
+  kind: ResultKind
+  heat: ResultHeat | null
+  started_at: string
+  ended_at: string
+  track: ResultProfile
+  race_profile: ResultProfile
+  length: ResultLength | null
+  winner: ResultDriver | null
+  entries: number
+}
+
+export interface SavedResult {
+  id: number
+  run: string
+  result: RaceResult
+}
+
+/** Where a result downloads as a file. */
+export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
+  return `/api/results/${id}/export.${format}`
 }
 
 /** A refused request; `network` if the service could not be reached. */
@@ -320,6 +401,21 @@ export class Api {
 
   deletePreset(slug: string): Promise<void> {
     return this.#request('DELETE', `/api/presets/${encodeURIComponent(slug)}`)
+  }
+
+  /** Every saved result, newest first; needs no login. */
+  results(): Promise<ResultSummary[]> {
+    return this.#request('GET', '/api/results')
+  }
+
+  /** One result with every lap time; needs no login. */
+  result(id: number): Promise<SavedResult> {
+    return this.#request('GET', `/api/results/${id}`)
+  }
+
+  /** Race control and administrators only. */
+  deleteResult(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/results/${id}`)
   }
 
   /** The voices that can speak now; needs no login. */

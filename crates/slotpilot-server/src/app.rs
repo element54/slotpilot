@@ -13,7 +13,7 @@ use tokio::sync::broadcast;
 
 use crate::protocol::{ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage};
 use crate::roster::{EntrantError, Roster};
-use crate::session::{Command, Session, SessionError};
+use crate::session::{Command, ResultChange, Session, SessionError};
 
 #[derive(Clone)]
 pub struct App {
@@ -152,10 +152,15 @@ impl App {
     /// Sends the current snapshot to every browser, followed by the race
     /// events since the last one, if any.
     pub fn publish(&self) {
-        let (snapshot, events) = {
+        let (snapshot, events, results) = {
             let mut session = self.session();
-            (session.snapshot(), session.take_announcements())
+            (
+                session.snapshot(),
+                session.take_announcements(),
+                session.take_result_changes(),
+            )
         };
+        self.store_results(results);
         let _ = self
             .updates
             .send(to_json(&ServerMessage::Snapshot(Box::new(snapshot))));
@@ -163,6 +168,23 @@ impl App {
             let _ = self
                 .updates
                 .send(to_json(&ServerMessage::Announcements { events }));
+        }
+    }
+
+    /// Saves finished results and deletes those of runs thrown away.
+    fn store_results(&self, changes: Vec<ResultChange>) {
+        if changes.is_empty() {
+            return;
+        }
+        let db = self.roster.db();
+        for change in changes {
+            let outcome = match &change {
+                ResultChange::Save { run, result } => db.save_result(run, result).map(drop),
+                ResultChange::Forget { run } => db.delete_run(run).map(drop),
+            };
+            if let Err(error) = outcome {
+                eprintln!("error: cannot save a result: {error}");
+            }
         }
     }
 
@@ -408,6 +430,24 @@ pub(crate) mod tests {
         let third: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(third["type"], "snapshot");
         assert!(updates.try_recv().is_err());
+    }
+
+    #[test]
+    fn finished_runs_are_saved_and_discarded_ones_deleted() {
+        let (app, _events, _folder) = app();
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let results = app.roster().db().results().unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0].result.kind,
+            slotpilot_store::ResultKind::Practice
+        );
+        // Discarding the ended practice throws its result away.
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        assert!(app.roster().db().results().unwrap().is_empty());
     }
 
     #[test]

@@ -21,6 +21,8 @@ mod preset_api;
 mod profile_api;
 mod protocol;
 mod qr;
+mod result_api;
+mod results;
 mod roster;
 mod roster_api;
 mod session;
@@ -50,6 +52,7 @@ use crate::auth::{Auth, AuthError};
 use crate::cli::Command;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
+use crate::result_api::ResultState;
 use crate::roster::Roster;
 use crate::roster_api::RosterState;
 use crate::session::Session;
@@ -215,6 +218,10 @@ async fn serve() {
             app: app.clone(),
         }))
         .merge(preset_api::router(PresetState {
+            auth: auth.clone(),
+            db: db.clone(),
+        }))
+        .merge(result_api::router(ResultState {
             auth: auth.clone(),
             db,
         }))
