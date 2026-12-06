@@ -443,7 +443,7 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::photos::tests::PNG;
+    use crate::photos::tests::png;
 
     fn driver(name: &str, short: &str) -> DriverInput {
         DriverInput {
@@ -474,7 +474,7 @@ mod tests {
             })
             .unwrap();
         db.create_driver(&driver("Bert", "BER")).unwrap();
-        photos.save(anna.id, PNG).unwrap();
+        photos.save(anna.id, &png()).unwrap();
         db.create_car(&car("Porsche 911", Some("Carrera"))).unwrap();
         (folder, photos, db)
     }
@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(anna.spoken_name.as_deref(), Some("Anna Schmitt"));
         let photo = anna.photo.as_ref().unwrap();
         assert_eq!(photo.mime, "image/png");
-        assert_eq!(photo.bytes().unwrap(), PNG);
+        assert_eq!(photo.bytes().unwrap(), png());
         assert_eq!(file.drivers[1].photo, None);
         assert_eq!(file.cars[0].maker.as_deref(), Some("Carrera"));
     }
@@ -581,7 +581,7 @@ mod tests {
     fn photos_must_be_images_of_their_type() {
         for photo in [
             serde_json::json!({"type": "image/png", "data": "not base64!"}),
-            serde_json::json!({"type": "image/jpeg", "data": BASE64.encode(PNG)}),
+            serde_json::json!({"type": "image/jpeg", "data": BASE64.encode(png())}),
             serde_json::json!({"type": "image/png", "data": BASE64.encode(b"text")}),
         ] {
             let json = file_json(
@@ -600,7 +600,7 @@ mod tests {
 
     #[test]
     fn photos_larger_than_allowed_are_refused() {
-        let mut big = PNG.to_vec();
+        let mut big = png();
         big.resize(MAX_PHOTO_BYTES + 1, 0);
         let json = file_json(
             serde_json::json!([{"name": "Anna", "short_name": "ANN",
@@ -636,7 +636,7 @@ mod tests {
         assert_eq!(drivers, ["Anna Schmidt", "Bert"]);
         assert_eq!(cars, ["Porsche 911"]);
         let anna = &target.drivers().unwrap()[0];
-        assert_eq!(target_photos.read(anna.id).unwrap().unwrap().bytes, PNG);
+        assert_eq!(target_photos.read(anna.id).unwrap().unwrap().bytes, png());
     }
 
     #[test]

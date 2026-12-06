@@ -477,7 +477,7 @@ mod tests {
         let db = Database::open(&dir.join(db::FILE_NAME)).unwrap();
         db.create_driver(&input(driver, "ABC")).unwrap();
         fs::create_dir_all(dir.join("photos")).unwrap();
-        fs::write(dir.join("photos/1.png"), crate::photos::tests::PNG).unwrap();
+        fs::write(dir.join("photos/1.png"), crate::photos::tests::png()).unwrap();
         fs::create_dir_all(dir.join("voices/de")).unwrap();
         fs::write(dir.join("voices/de/thorsten.onnx"), b"model").unwrap();
         fs::write(dir.join("voices/de/thorsten.onnx.json"), b"{}").unwrap();
@@ -590,7 +590,7 @@ mod tests {
         drop(target_db);
         fs::write(
             target.path().join("photos/9.png"),
-            crate::photos::tests::PNG,
+            crate::photos::tests::png(),
         )
         .unwrap();
 

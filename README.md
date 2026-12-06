@@ -43,7 +43,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 ### Data and safety
 
-- **Drivers and cars** with photos, assigned to lanes before the start.
+- **Drivers and cars** with photos straight from the phone (also HEIC), assigned to lanes before the start.
 - **Track and race profiles** are plain JSON files with JSON Schemas. Edit them in the browser or by hand, and share them with other clubs.
 - **Results** of every finished run with all lap times, viewable by everyone. They can be printed or exported as JSON or CSV.
 - **No lost races.** Every run is journaled. After a crash, race control continues the run where it stopped, paused.
@@ -57,8 +57,22 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 SlotPilot is built with Rust (axum, tokio, SQLite) and a Svelte + TypeScript browser UI that the service serves itself.
 
+## Getting started
+
+Download the archive for your system from the [releases](https://github.com/element54/slotpilot/releases): Linux (x86_64, and aarch64 for a Raspberry Pi with a 64-bit system), Windows (x86_64) or macOS (Apple silicon and Intel). Unpack it, start `slotpilot-server` and open http://localhost:8080, or the machine's address from another device on the network. The browser UI is built into the program. On the first visit the browser asks for the first administrator.
+
+The macOS binaries are not signed: allow the program once under System Settings → Privacy & Security, or remove the quarantine flag with `xattr -d com.apple.quarantine slotpilot-server`.
+
+To build it yourself you need Rust and pnpm:
+
+```sh
+pnpm --dir ui install
+pnpm --dir ui build                          # the UI, built into the binary below
+cargo build --release -p slotpilot-server    # target/release/slotpilot-server
+```
+
 ## License
 
 SlotPilot is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
 
-The fonts shipped with the UI are licensed under the SIL Open Font License.
+The fonts shipped with the UI are licensed under the SIL Open Font License. The HEIC photo decoder in the UI is [libheif](https://github.com/strukturag/libheif) with libde265, built for the browser by [libheif-js](https://github.com/catdad-experiments/libheif-js), licensed under the GNU Lesser General Public License version 3.

@@ -8,9 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::drivers::DriverId;
+use crate::photo_image::prepare;
 
-/// The largest photo accepted: 5 MiB.
-pub const MAX_PHOTO_BYTES: usize = 5 * 1024 * 1024;
+/// The largest photo accepted: 25 MiB, enough for a phone's camera. It is
+/// stored scaled down (see [`crate::photo_image`]).
+pub const MAX_PHOTO_BYTES: usize = 25 * 1024 * 1024;
 
 /// The photo folder in the data folder.
 pub const PHOTOS_FOLDER: &str = "photos";
@@ -48,6 +50,8 @@ pub struct PhotoFile {
 pub enum PhotoError {
     /// Not a JPEG, PNG or WebP image.
     UnsupportedType,
+    /// Looks like one of those, but cannot be decoded.
+    Unreadable,
     /// Larger than [`MAX_PHOTO_BYTES`].
     TooLarge,
     Io(io::Error),
@@ -103,19 +107,20 @@ impl Photos {
     }
 
     /// Saves `bytes` as the photo of `driver`, replacing an older photo of
-    /// any type. The file is written in full before it replaces the old
-    /// one, so a crash never leaves half a photo. Does not check that the
-    /// driver exists.
+    /// any type; large or turned photos are stored scaled down and upright
+    /// ([`prepare`]). The file is written in full before it replaces the
+    /// old one, so a crash never leaves half a photo. Does not check that
+    /// the driver exists.
     pub fn save(&self, driver: DriverId, bytes: &[u8]) -> Result<ImageType, PhotoError> {
         if bytes.len() > MAX_PHOTO_BYTES {
             return Err(PhotoError::TooLarge);
         }
-        let image_type = ImageType::detect(bytes).ok_or(PhotoError::UnsupportedType)?;
+        let (image_type, bytes) = prepare(bytes)?;
         fs::create_dir_all(&self.folder)?;
         let mut temp = tempfile::Builder::new()
             .prefix(".photo-")
             .tempfile_in(&self.folder)?;
-        temp.write_all(bytes)?;
+        temp.write_all(&bytes)?;
         temp.as_file().sync_all()?;
         temp.persist(self.path(driver, image_type))
             .map_err(|error| error.error)?;
@@ -185,6 +190,9 @@ impl fmt::Display for PhotoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             PhotoError::UnsupportedType => write!(f, "a photo must be a JPEG, PNG or WebP image"),
+            PhotoError::Unreadable => {
+                write!(f, "the photo cannot be read; the file may be damaged")
+            }
             PhotoError::TooLarge => write!(
                 f,
                 "a photo must not be larger than {} MiB",
@@ -212,11 +220,27 @@ impl From<io::Error> for PhotoError {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::*;
+    use image::ImageFormat;
 
-    pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    use super::*;
+    use crate::photo_image::tests::image_bytes;
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
     const JPEG: &[u8] = b"\xff\xd8\xff\xe0\0\x10JFIF\0";
     const WEBP: &[u8] = b"RIFF\x24\0\0\0WEBPVP8 ";
+
+    /// Small real images, kept as they are when saved.
+    pub(crate) fn png() -> Vec<u8> {
+        image_bytes(8, 6, ImageFormat::Png)
+    }
+
+    fn jpeg() -> Vec<u8> {
+        image_bytes(8, 6, ImageFormat::Jpeg)
+    }
+
+    fn webp() -> Vec<u8> {
+        image_bytes(8, 6, ImageFormat::WebP)
+    }
 
     fn files(photos: &Photos) -> Vec<String> {
         let mut names: Vec<_> = fs::read_dir(photos.folder())
@@ -244,12 +268,12 @@ pub(crate) mod tests {
     fn a_saved_photo_can_be_read_back() {
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
-        assert_eq!(photos.save(DriverId(3), JPEG).unwrap(), ImageType::Jpeg);
+        assert_eq!(photos.save(DriverId(3), &jpeg()).unwrap(), ImageType::Jpeg);
         assert_eq!(
             photos.read(DriverId(3)).unwrap(),
             Some(Photo {
                 image_type: ImageType::Jpeg,
-                bytes: JPEG.to_vec(),
+                bytes: jpeg(),
             })
         );
         assert_eq!(
@@ -274,31 +298,42 @@ pub(crate) mod tests {
     fn a_new_photo_replaces_one_of_another_type() {
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
-        photos.save(DriverId(1), JPEG).unwrap();
-        photos.save(DriverId(1), WEBP).unwrap();
+        photos.save(DriverId(1), &jpeg()).unwrap();
+        photos.save(DriverId(1), &webp()).unwrap();
         assert_eq!(files(&photos), ["1.webp"]);
         let photo = photos.read(DriverId(1)).unwrap().unwrap();
         assert_eq!(photo.image_type, ImageType::Webp);
-        assert_eq!(photo.bytes, WEBP);
+        assert_eq!(photo.bytes, webp());
     }
 
     #[test]
     fn a_new_photo_replaces_one_of_the_same_type() {
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
-        photos.save(DriverId(1), PNG).unwrap();
-        let mut newer = PNG.to_vec();
-        newer.extend_from_slice(b"newer");
+        photos.save(DriverId(1), &png()).unwrap();
+        let newer = image_bytes(9, 9, ImageFormat::Png);
         photos.save(DriverId(1), &newer).unwrap();
         assert_eq!(files(&photos), ["1.png"]);
         assert_eq!(photos.read(DriverId(1)).unwrap().unwrap().bytes, newer);
     }
 
     #[test]
+    fn large_photos_are_stored_scaled_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        let big = image_bytes(2048, 1536, ImageFormat::Png);
+        assert_eq!(photos.save(DriverId(1), &big).unwrap(), ImageType::Jpeg);
+        assert_eq!(files(&photos), ["1.jpg"]);
+        let photo = photos.read(DriverId(1)).unwrap().unwrap();
+        let image = image::load_from_memory(&photo.bytes).unwrap();
+        assert_eq!((image.width(), image.height()), (1024, 768));
+    }
+
+    #[test]
     fn other_files_are_rejected_and_nothing_is_written() {
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
-        photos.save(DriverId(1), PNG).unwrap();
+        photos.save(DriverId(1), &png()).unwrap();
         let result = photos.save(DriverId(1), b"GIF89a");
         assert!(
             matches!(result, Err(PhotoError::UnsupportedType)),
@@ -308,10 +343,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn photos_over_5_mib_are_rejected() {
+    fn photos_over_25_mib_are_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
-        let mut bytes = PNG.to_vec();
+        // Data after the end of a PNG is ignored by decoders.
+        let mut bytes = png();
         bytes.resize(MAX_PHOTO_BYTES, 0);
         photos.save(DriverId(1), &bytes).unwrap();
         bytes.push(0);
@@ -324,8 +360,8 @@ pub(crate) mod tests {
     fn removing_deletes_only_that_drivers_photo() {
         let dir = tempfile::tempdir().unwrap();
         let photos = Photos::new(dir.path());
-        photos.save(DriverId(1), PNG).unwrap();
-        photos.save(DriverId(11), PNG).unwrap();
+        photos.save(DriverId(1), &png()).unwrap();
+        photos.save(DriverId(11), &png()).unwrap();
         photos.remove(DriverId(1)).unwrap();
         assert_eq!(files(&photos), ["11.png"]);
     }

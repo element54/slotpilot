@@ -22,6 +22,7 @@
     type Clash,
     type ClashChoice,
   } from './lib/transfer'
+  import { preparePhoto, PhotoProblem } from './lib/photo'
 
   interface Props {
     api: Api
@@ -166,15 +167,31 @@
     })
   }
 
-  function uploadPhoto(existing: Driver, input: HTMLInputElement) {
+  /** The driver whose photo is being converted, if any. */
+  let preparingPhoto = $state<number | null>(null)
+
+  async function uploadPhoto(existing: Driver, input: HTMLInputElement) {
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
-    if (file.size > MAX_PHOTO_BYTES) {
-      error = t('api_error.photo_too_large', { mib: MAX_PHOTO_BYTES / 1024 / 1024 })
+    error = null
+    preparingPhoto = existing.id
+    let photo: Blob
+    try {
+      photo = await preparePhoto(file)
+    } catch (reason) {
+      const problem = reason instanceof PhotoProblem ? reason.reason : 'convert_failed'
+      error =
+        problem === 'too_large'
+          ? t('api_error.photo_too_large', { mib: MAX_PHOTO_BYTES / 1024 / 1024 })
+          : problem === 'unsupported'
+            ? t('api_error.unsupported_photo')
+            : t('roster.photo_convert_failed')
       return
+    } finally {
+      preparingPhoto = null
     }
-    void change(() => api.uploadPhoto(existing.id, file))
+    void change(() => api.uploadPhoto(existing.id, photo))
   }
 
   function editCar(existing: Car) {
@@ -283,12 +300,13 @@
             </div>
             <div class="actions">
               <label class="button">
-                {t('roster.photo_choose')}
+                {preparingPhoto === existing.id ? t('roster.photo_preparing') : t('roster.photo_choose')}
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                   hidden
-                  onchange={(event) => uploadPhoto(existing, event.currentTarget)}
+                  disabled={preparingPhoto !== null}
+                  onchange={(event) => void uploadPhoto(existing, event.currentTarget)}
                 />
               </label>
               {#if existing.photo}

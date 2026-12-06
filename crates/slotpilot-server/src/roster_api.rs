@@ -323,7 +323,9 @@ async fn upload_photo(
             .save(driver.id, &body)
             .map_err(|error| {
                 ApiError::Code(match error {
-                    PhotoError::UnsupportedType => ErrorCode::UnsupportedPhoto,
+                    PhotoError::UnsupportedType | PhotoError::Unreadable => {
+                        ErrorCode::UnsupportedPhoto
+                    }
                     PhotoError::TooLarge => ErrorCode::PhotoTooLarge,
                     error => internal(error),
                 })
@@ -523,8 +525,7 @@ mod tests {
     use crate::api::SESSION_COOKIE;
     use crate::app::tests::{app, snapshot};
 
-    /// The smallest PNG header the type check accepts.
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0000";
+    use crate::roster::tests::PNG;
 
     struct Fixture {
         service: Router,
@@ -768,6 +769,31 @@ mod tests {
             .send(Method::GET, "/api/drivers/1/photo", false, "", Vec::new())
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn photos_up_to_25_mib_are_taken_and_damaged_ones_refused() {
+        let f = fixture();
+        f.call(
+            Method::POST,
+            "/api/drivers",
+            Some(json!({"name": "Anna", "short_name": "ANN"})),
+        )
+        .await;
+        let put =
+            |body: Vec<u8>| f.send(Method::PUT, "/api/drivers/1/photo", true, "image/png", body);
+        // Data after the end of a PNG is ignored when it is decoded.
+        let mut largest = PNG.to_vec();
+        largest.resize(MAX_PHOTO_BYTES, 0);
+        assert_eq!(put(largest.clone()).await.status, StatusCode::OK);
+        largest.push(0);
+        let reply = put(largest).await;
+        assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(reply.json(), json!({"error": "photo_too_large"}));
+
+        let reply = put(PNG[..20].to_vec()).await;
+        assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(reply.json(), json!({"error": "unsupported_photo"}));
     }
 
     #[tokio::test]

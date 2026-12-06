@@ -178,8 +178,8 @@ pub mod tests {
             .unwrap()
     }
 
-    /// The smallest valid PNG header, enough for the type check.
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0000";
+    /// A real PNG of one green pixel, small enough to be stored as it is.
+    pub(crate) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90\x77\x53\xde\0\0\0\x0cIDAT\x78\x9c\x63\xf8\xcf\xc0\0\0\x03\x01\x01\0\xc9\xfe\x92\xef\0\0\0\0IEND\xae\x42\x60\x82";
 
     #[test]
     fn race_views_get_how_to_say_the_name() {

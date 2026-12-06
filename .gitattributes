@@ -1,0 +1,3 @@
+# Check out text files with LF on every system, so tests that compare
+# file contents and `cargo fmt --check` behave the same on Windows.
+* text=auto eol=lf
