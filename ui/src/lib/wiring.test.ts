@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import type { TrackFile } from './profiles'
+import { changedInputs, ioLabels, isActive, laneStates } from './wiring'
+
+const track: TrackFile = {
+  format: 'slotpilot.track',
+  version: 1,
+  name: 'Club',
+  grid: 'past_line',
+  controller: { kind: 'legacy', port: '/dev/ttyACM0' },
+  lanes: [
+    {
+      color: '#3b82f6',
+      min_lap_s: 1.5,
+      sensor: { input: 1, active: 'low' },
+      power: { output: 3, on: 'high' },
+      chaos_button: { input: 5, active: 'low' },
+    },
+    { color: '#ef4444', min_lap_s: 1.5, sensor: { input: 2, active: 'high' } },
+  ],
+  chaos_buttons: [{ input: 7, active: 'low' }],
+}
+
+/** All inputs high (open), but those listed low. */
+function inputs(count: number, low: number[] = []): boolean[] {
+  return Array.from({ length: count }, (_, index) => !low.includes(index + 1))
+}
+
+describe('isActive', () => {
+  it('follows the active level', () => {
+    expect(isActive(false, 'low')).toBe(true)
+    expect(isActive(true, 'low')).toBe(false)
+    expect(isActive(true, 'high')).toBe(true)
+  })
+})
+
+describe('laneStates', () => {
+  it('reads sensor, chaos button and relay of each lane', () => {
+    const io = { inputs: inputs(32, [1, 5]), outputs: [false, false, true, false] }
+    expect(laneStates(track, io)).toEqual([
+      { sensor: true, chaos: true, power: true },
+      { sensor: true, chaos: null, power: null },
+    ])
+  })
+
+  it('knows nothing of pins the controller does not have', () => {
+    const io = { inputs: inputs(1), outputs: [] }
+    expect(laneStates(track, io)).toEqual([
+      { sensor: false, chaos: null, power: null },
+      { sensor: null, chaos: null, power: null },
+    ])
+  })
+})
+
+describe('ioLabels', () => {
+  it('names what each input and output is for', () => {
+    const labels = ioLabels(track)
+    expect(labels.inputs.get(1)).toEqual([{ kind: 'sensor', lane: 0 }])
+    expect(labels.inputs.get(5)).toEqual([{ kind: 'chaos', lane: 0 }])
+    expect(labels.inputs.get(7)).toEqual([{ kind: 'chaos', lane: null }])
+    expect(labels.inputs.has(3)).toBe(false)
+    expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }])
+  })
+})
+
+describe('changedInputs', () => {
+  it('lists the inputs whose level changed, counting from 1', () => {
+    expect(changedInputs(inputs(8), inputs(8, [2, 6]))).toEqual([2, 6])
+    expect(changedInputs(inputs(8, [2]), inputs(8, [2]))).toEqual([])
+  })
+
+  it('has nothing to compare at first', () => {
+    expect(changedInputs(null, inputs(8, [2]))).toEqual([])
+  })
+})

@@ -1,10 +1,13 @@
 // The JSON HTTP API of the SlotPilot service, mirroring
 // crates/slotpilot-server/src/api.rs (logins, users and settings), roster_api.rs
 // (drivers and cars), profile_api.rs (track and race profiles),
-// preset_api.rs (view presets), speech_api.rs (voices) and qr.rs.
+// preset_api.rs (view presets), speech_api.rs (voices), qr.rs and
+// diag_api.rs (testing the wiring).
 
 import type { MessageKey, Params } from './i18n'
 import type { Profile, RaceFile, TrackFile } from './profiles'
+import type { ControllerStatus } from './protocol'
+import type { IoLevels } from './wiring'
 
 export type Role = 'admin' | 'race_control'
 
@@ -67,6 +70,10 @@ export type ApiErrorCode =
   | 'text_too_long'
   | 'speech_unavailable'
   | 'speech_busy'
+  | 'not_in_setup'
+  | 'not_connected'
+  | 'unknown_lane'
+  | 'no_relay'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -100,8 +107,28 @@ const errorCodes: readonly string[] = [
   'text_too_long',
   'speech_unavailable',
   'speech_busy',
+  'not_in_setup',
+  'not_connected',
+  'unknown_lane',
+  'no_relay',
   'internal',
 ] satisfies ApiErrorCode[]
+
+/** What the page for testing the track profile shows; mirrors
+ * `Diagnostics` in crates/slotpilot-server/src/app.rs. */
+export interface TrackDiagnostics {
+  track: { id: string; name: string }
+  controller: ControllerStatus
+  /** The controller clock, in ms. */
+  clock_ms: number | null
+  /** `null` for a controller without inputs and outputs, such as the
+   * simulator, or one not connected. */
+  io: IoLevels | null
+  /** The track power per lane, as last switched. */
+  power: boolean[]
+  /** Whether relays may be switched now. */
+  can_switch: boolean
+}
 
 /** The largest photo the service takes, in bytes. */
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
@@ -449,6 +476,16 @@ export class Api {
   /** Sets another user's password (administrators only); their sessions end. */
   setPassword(id: number, password: string): Promise<void> {
     return this.#request('PUT', `/api/users/${id}/password`, { password })
+  }
+
+  trackDiagnostics(): Promise<TrackDiagnostics> {
+    return this.#request('GET', '/api/diagnostics/track')
+  }
+
+  /** Switches a lane's relay (`lane` counting from 0) to test the wiring;
+   * in setup only. */
+  testLanePower(lane: number, on: boolean): Promise<TrackDiagnostics> {
+    return this.#request('POST', '/api/diagnostics/track/power', { lane, on })
   }
 
   #request<T>(method: string, url: string, body?: unknown): Promise<T> {

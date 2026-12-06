@@ -11,6 +11,7 @@ export type Page =
   | 'race_profiles'
   | 'track_profiles'
   | 'users'
+  | 'track_test'
   | 'account'
   | 'login'
 
@@ -32,12 +33,20 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
   users: 'manage_users',
+  track_test: 'test_wiring',
 }
 
 const layout: { section: Section; entries: Entry[] }[] = [
   { section: 'public', entries: [{ page: 'race' }, { page: 'results' }, { href: '?view' }] },
   { section: 'race_control', entries: [{ page: 'roster' }, { page: 'race_profiles' }] },
-  { section: 'admin', entries: [{ page: 'track_profiles' }, { page: 'users' }] },
+  {
+    section: 'admin',
+    entries: [
+      { page: 'track_profiles' },
+      { page: 'users' },
+      { page: 'track_test' },
+    ],
+  },
 ]
 
 /** Whether a user with `role` (`null`: not logged in) may open `page`. */

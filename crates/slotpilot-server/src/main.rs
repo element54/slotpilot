@@ -18,6 +18,7 @@ mod app;
 mod auth;
 mod cli;
 mod connector;
+mod diag_api;
 mod journal;
 mod preset_api;
 mod profile_api;
@@ -52,6 +53,7 @@ use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::cli::Command;
+use crate::diag_api::DiagState;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
 use crate::result_api::ResultState;
@@ -225,6 +227,10 @@ async fn serve() {
             auth: auth.clone(),
         })
         .merge(roster_api::router(RosterState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
+        .merge(diag_api::router(DiagState {
             auth: auth.clone(),
             app: app.clone(),
         }))
