@@ -222,6 +222,41 @@ pub fn heat_result(
     result(info, ResultKind::Heat, heat, length, rows)
 }
 
+/// The heat of `meeting` under way, as its result so far, on track lanes.
+pub fn running_heat_result(
+    info: &RunInfo,
+    meeting: &Meeting,
+    entrants: &[EntrantDto],
+) -> Option<RaceResult> {
+    let index = meeting.current_heat()?;
+    let race = meeting.heat_race()?;
+    let heat = meeting.heats().get(index)?;
+    let rows = race
+        .standings()
+        .into_iter()
+        .map(|s| {
+            let seat = heat.seats.get(s.lane);
+            Row {
+                lane: Some(seat.map_or(s.lane, |seat| seat.lane)),
+                entry: seat.and_then(|seat| entrant_entry(entrants, seat.participant)),
+                laps: s.laps,
+                time: race.total_time(s.lane),
+                best_lap: s.best_lap,
+                penalty: s.penalty,
+                finished: s.finished,
+                heats: None,
+                lap_times: race.laps(s.lane).to_vec(),
+            }
+        })
+        .collect();
+    let number = Some(ResultHeat {
+        number: index + 1,
+        round: round(heat.round),
+    });
+    let length = Some(length_of(meeting.rules().race.mode));
+    Some(result(info, ResultKind::Heat, number, length, rows))
+}
+
 /// The overall result of `meeting`.
 pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]) -> RaceResult {
     let rows = meeting

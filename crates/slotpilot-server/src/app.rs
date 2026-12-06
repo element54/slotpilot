@@ -470,6 +470,12 @@ impl App {
         Ok(())
     }
 
+    /// The run under way, or just over, as its result so far with its race
+    /// events, and the run's id; `None` in setup.
+    pub fn run_result(&self) -> Option<(String, slotpilot_store::RaceResult)> {
+        self.session().run_result()
+    }
+
     /// Saves finished results and deletes those of runs thrown away.
     fn store_results(&self, changes: Vec<ResultChange>) {
         if changes.is_empty() {
