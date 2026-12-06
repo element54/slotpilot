@@ -229,6 +229,8 @@ pub(crate) enum ErrorCode {
     UnknownPreset,
     /// No saved result with that id.
     UnknownResult,
+    /// Nothing runs: no live result.
+    NoRun,
     /// The text to speak is longer than the service accepts.
     TextTooLong,
     /// No speech engine is installed.
@@ -275,6 +277,7 @@ impl ErrorCode {
             | ErrorCode::UnknownProfile
             | ErrorCode::UnknownPreset
             | ErrorCode::UnknownResult
+            | ErrorCode::NoRun
             | ErrorCode::UnknownLane => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
