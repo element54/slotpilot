@@ -1,7 +1,10 @@
 // Messages from the SlotPilot service, mirroring
 // crates/slotpilot-server/src/protocol.rs.
 
-export type RaceStatus = 'setup' | 'running' | 'paused' | 'over'
+export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'over'
+
+/** What runs: practice, qualifying or a race. */
+export type SessionKind = 'practice' | 'qualifying' | 'race'
 
 export type Mode = { kind: 'laps'; laps: number } | { kind: 'time'; duration_ms: number }
 
@@ -47,6 +50,8 @@ export interface ProfileRef {
 
 export interface Snapshot {
   type: 'snapshot'
+  /** What runs, or is chosen for the next start. */
+  kind: SessionKind
   state: RaceStatus
   /** The track profile of the race, or chosen for the next one. */
   track: ProfileRef & { lanes: Lane[] }
@@ -57,6 +62,41 @@ export interface Snapshot {
   standings: Standing[]
   /** The profiles to choose from before the start. */
   profiles: { tracks: ProfileRef[]; races: ProfileRef[] }
+  practice: {
+    ranking: 'best_lap' | 'laps'
+    /** `null`: open-ended. */
+    time_limit_ms: number | null
+  }
+  qualifying: {
+    /** How long each participant drives. */
+    length: Mode
+    /** One at a time: the lane everybody drives on; `null`: all at once. */
+    lane: number | null
+    /** Lanes whose drivers drive in the current or next run. */
+    run: number[]
+  }
+}
+
+/** An event worth announcing; lanes count from 0, times in ms. */
+export type Announcement =
+  | {
+      kind:
+        | 'race_started'
+        | 'race_restarted'
+        | 'race_paused'
+        | 'race_resumed'
+        | 'race_discarded'
+        | 'time_up'
+    }
+  | { kind: 'race_over'; winner: number | null }
+  | { kind: 'lap_completed'; lane: number; lap: number; time_ms: number }
+  | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
+  | { kind: 'lead_change' | 'final_lap'; lane: number }
+  | { kind: 'finished'; lane: number; position: number }
+
+export interface AnnouncementsMessage {
+  type: 'announcements'
+  events: Announcement[]
 }
 
 export type ErrorCode =
@@ -75,15 +115,23 @@ export interface ErrorMessage {
   code: ErrorCode
 }
 
-export type ServerMessage = Snapshot | ErrorMessage
+export type ServerMessage = Snapshot | AnnouncementsMessage | ErrorMessage
 
-export type RaceCommand = 'start' | 'pause' | 'resume' | 'end' | 'discard' | 'restart'
+export type RaceCommand =
+  | 'start'
+  | 'pause'
+  | 'resume'
+  | 'end'
+  | 'end_run'
+  | 'discard'
+  | 'restart'
 
 export type ClientMessage =
   | { type: RaceCommand }
   | { type: 'sim_pass'; lane: number }
   | { type: 'select_track' | 'select_race'; id: string }
   | { type: 'reload_profiles' }
+  | { type: 'select_kind'; kind: SessionKind }
   | { type: 'assign_lane'; lane: number; driver: number | null; car: number | null }
 
 /** Reads a message from the service; `null` if it is not one. */
@@ -96,5 +144,7 @@ export function parseServerMessage(text: string): ServerMessage | null {
   }
   if (typeof value !== 'object' || value === null) return null
   const type = (value as { type?: unknown }).type
-  return type === 'snapshot' || type === 'error' ? (value as ServerMessage) : null
+  return type === 'snapshot' || type === 'announcements' || type === 'error'
+    ? (value as ServerMessage)
+    : null
 }
