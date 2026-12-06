@@ -59,6 +59,8 @@ pub struct FuelGauge {
     /// How many more laps count with this fuel, the lap that empties the
     /// tank included.
     pub laps_left: u32,
+    /// The race profile's low level, in percent, for gauges that mark it.
+    pub low_level: f64,
 }
 
 /// One lane's tank.
@@ -133,6 +135,7 @@ impl Tank {
             laps_left: (level / self.rules.consumption_per_lap - 1e-9)
                 .ceil()
                 .max(0.0) as u32,
+            low_level: self.rules.low_level,
         }
     }
 
@@ -218,6 +221,12 @@ mod tests {
         assert_eq!(tank.level(at(0)), 100.0);
         let gauge = tank.gauge(at(0));
         assert!(!gauge.low && !gauge.empty && !gauge.refuelling);
+    }
+
+    #[test]
+    fn the_gauge_tells_its_low_level() {
+        let tank = Tank::full(rules(RATE));
+        assert_eq!(tank.gauge(at(0)).low_level, tank.rules.low_level);
     }
 
     #[test]

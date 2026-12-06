@@ -40,6 +40,8 @@ export interface Fuel {
   /** How many more laps count with this fuel, the lap that empties the
    * tank included. */
   laps_left: number
+  /** The race profile's low level, in whole percent. */
+  low_level: number
 }
 
 export interface DriverRef {

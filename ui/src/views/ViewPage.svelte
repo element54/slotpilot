@@ -37,6 +37,7 @@
   import { usesKey } from '../lib/shortcuts'
   import CockpitView from './CockpitView.svelte'
   import PhoneView from './PhoneView.svelte'
+  import SportView from './SportView.svelte'
   import TowerView from './TowerView.svelte'
   import TvView from './TvView.svelte'
   import SideMenu from '../SideMenu.svelte'
@@ -298,6 +299,8 @@
   <TvView {snapshot} {lanes} {log} {t} />
 {:else if settings.design === 'cockpit'}
   <CockpitView {snapshot} {lanes} {t} />
+{:else if settings.design === 'sport'}
+  <SportView {snapshot} {lanes} {t} />
 {:else}
   <TowerView {snapshot} {lanes} {log} {t} />
 {/if}

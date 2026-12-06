@@ -1,0 +1,563 @@
+<script lang="ts">
+  // The analog view with sports gauges: per lane a large dial whose needle
+  // shows the last lap time (the personal best marked, good and slow laps
+  // as coloured bands), a fuel gauge and the lap count on flip digits.
+  // Sizes follow the 1600 × 900 draft; the cards scale with their own size,
+  // so that 1 to 8 lanes fit. All dials share one scale, so that their
+  // needles compare.
+  import Logo from '../Logo.svelte'
+  import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
+  import type { MessageKey, Params } from '../lib/i18n'
+  import { laneLabel, laneName } from '../lib/lanes'
+  import { heatLabel } from '../lib/meeting'
+  import type { Snapshot } from '../lib/protocol'
+  import { gapLabel, sessionLabel } from '../lib/session'
+  import { raceClock } from '../lib/views/clock'
+  import { lapTarget } from '../lib/views/cockpit'
+  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
+  import { gridColumns } from '../lib/views/layout'
+  import {
+    DIAL_END,
+    DIAL_START,
+    fuelAngle,
+    goodBand,
+    lapAngle,
+    lapDigits,
+    lapScale,
+    scaleLabels,
+    slowBand,
+    type Band,
+  } from '../lib/views/sport'
+  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
+
+  let {
+    snapshot,
+    lanes,
+    t,
+  }: {
+    snapshot: Snapshot
+    /** The lanes to show, counted from 0. */
+    lanes: number[]
+    t: (key: MessageKey, params?: Params) => string
+  } = $props()
+
+  const laneNumber = (number: number) => t('lane.name', { number })
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
+  const row = (lane: number) => rows.find((entry) => entry.lane === lane)
+  const clock = $derived(raceClock(snapshot))
+  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length))
+  const columns = $derived(gridColumns(lanes.length))
+  const ranked = $derived(snapshot.state !== 'setup')
+
+  // The lap time dial: 460 × 460, centred.
+  const C = 230
+  const scale = $derived(lapScale(fastestLap(snapshot.standings)?.ms ?? null))
+  const labels = $derived(
+    scaleLabels(scale).map((text, index) => {
+      const angle = DIAL_START + ((DIAL_END - DIAL_START) * index) / scale.steps
+      const [x, y] = dialPoint(C, C, 150, angle)
+      return { text, x, y }
+    }),
+  )
+  const minorTicks = ticksPath(C, C, 196, 210, DIAL_START, DIAL_END, 30)
+  const majorTicks = $derived(ticksPath(C, C, 186, 212, DIAL_START, DIAL_END, scale.steps))
+  const bandPath = (band: Band | null) =>
+    band === null ? '' : arcPath(C, C, 202, lapAngle(band.from_ms, scale), lapAngle(band.to_ms, scale))
+
+  // The fuel gauge: 230 × 150, turning about a point near its bottom.
+  const FX = 115
+  const FY = 125
+  const fuelArc = arcPath(FX, FY, 100, -90, 90)
+  const fuelTicks = ticksPath(FX, FY, 84, 96, -90, 90, 4)
+
+  function gapText(entry: ViewRow): string {
+    if (snapshot.kind !== 'race' || entry.laps === 0) return ''
+    if (entry.position === 1) return t('view.leads')
+    return gapLabel(entry.gap, t)
+  }
+</script>
+
+<div class="sport">
+  <header>
+    <div class="title">
+      <Logo height="calc(44 * var(--v))" />
+      <div class="session">
+        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
+    </div>
+    <div class="title">
+      {#if snapshot.state !== 'running'}
+        <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+      {/if}
+      <div class="clock mono">
+        {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
+      </div>
+    </div>
+  </header>
+
+  <div class="cards" style:--columns={columns}>
+    {#each lanes as lane (lane)}
+      {@const entry = row(lane)}
+      {@const info = snapshot.track.lanes[lane]}
+      {@const best = entry?.best_lap_ms ?? null}
+      {@const fuel = entry?.fuel ?? null}
+      <div class="slot">
+        <section class="card" style:--lane-color={info.color}>
+          <div class="top">
+            <div class="who">
+              <span class="swatch"></span>
+              <span class="name">{laneLabel(snapshot.track.lanes, lane, laneNumber)}</span>
+              {#if info.driver}
+                <span class="lane">{laneName(snapshot.track.lanes, lane, laneNumber)}</span>
+              {/if}
+            </div>
+            {#if ranked && entry}
+              <span class="position mono">P{entry.position}</span>
+            {/if}
+          </div>
+
+          <div class="instruments">
+            <svg class="dial" viewBox="0 0 460 460" role="img" aria-label={t('view.last_lap')}>
+              <circle class="face" cx={C} cy={C} r="224" />
+              <path class="good" d={bandPath(goodBand(best))} />
+              <path class="bad" d={bandPath(slowBand(best, scale))} />
+              <path class="minor" d={minorTicks} />
+              <path class="major" d={majorTicks} />
+              {#each labels as label (label.text)}
+                <text class="scale mono" x={label.x} y={label.y}>{label.text}</text>
+              {/each}
+              <text class="caption" x={C} y="296">{t('sport.lap_time')}</text>
+              <text class="readout mono" x={C} y="338">
+                {formatLapTime(entry?.last_lap_ms ?? null)}
+              </text>
+              {#if best !== null}
+                <line
+                  class="best-mark"
+                  x1={C}
+                  y1={C - 178}
+                  x2={C}
+                  y2={C - 212}
+                  style:transform="rotate({lapAngle(best, scale)}deg)"
+                />
+              {/if}
+              <line
+                class="needle"
+                x1={C}
+                y1={C}
+                x2={C}
+                y2={C - 190}
+                style:transform="rotate({lapAngle(entry?.last_lap_ms ?? null, scale)}deg)"
+              />
+              <circle class="hub" cx={C} cy={C} r="22" />
+            </svg>
+
+            <div class="side">
+              {#if fuel}
+                <svg
+                  class="tank"
+                  class:refuelling={fuel.refuelling}
+                  viewBox="0 -14 230 164"
+                  role="meter"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={fuel.percent}
+                  aria-label={t('sport.fuel')}
+                >
+                  <text class="caption" x={FX} y="0">{t('sport.fuel')}</text>
+                  <path class="track" d={fuelArc} />
+                  <path class="reserve" d={arcPath(FX, FY, 100, -90, fuelAngle(fuel.low_level))} />
+                  <path class="fuel-ticks" d={fuelTicks} />
+                  <line
+                    class="fuel-needle"
+                    x1={FX}
+                    y1={FY}
+                    x2={FX}
+                    y2={FY - 88}
+                    style:transform="rotate({fuelAngle(fuel.percent)}deg)"
+                  />
+                  <circle class="hub" cx={FX} cy={FY} r="10" />
+                  <text class="end empty" x="8" y="140">{t('sport.empty')}</text>
+                  <text class="end" x="222" y="140">{t('sport.full')}</text>
+                </svg>
+              {/if}
+
+              <div class="counter">
+                <div class="small-label">{t('sport.lap')}</div>
+                <div class="digits">
+                  {#each lapDigits(entry?.laps ?? 0, target) as digit, index (index)}
+                    <span class="digit mono">{digit}</span>
+                  {/each}
+                  {#if target !== null}
+                    <span class="target mono">/{target}</span>
+                  {/if}
+                </div>
+              </div>
+
+              <div class="foot">
+                <span>
+                  {t('sport.best')}
+                  <b class="mono best">{formatLapTime(best)}</b>
+                </span>
+                <span>{entry ? gapText(entry) : ''}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .sport {
+    /* One pixel of the 1600 × 900 draft. */
+    --v: min(100vw / 1600, 100vh / 900);
+    width: 100vw;
+    height: 100vh;
+    box-sizing: border-box;
+    padding: calc(28 * var(--v)) calc(40 * var(--v));
+    display: flex;
+    flex-direction: column;
+    gap: calc(20 * var(--v));
+    font-family: var(--font-view);
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(24 * var(--v));
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: calc(20 * var(--v));
+    min-width: 0;
+  }
+
+  .session {
+    font-size: calc(20 * var(--v));
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status {
+    padding: calc(6 * var(--v)) calc(14 * var(--v));
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: calc(18 * var(--v));
+    white-space: nowrap;
+    background: var(--surface);
+    color: var(--muted);
+  }
+
+  .status-paused {
+    background: var(--paused-bg);
+    color: var(--paused-fg);
+  }
+
+  .clock {
+    font-size: calc(40 * var(--v));
+    font-weight: 700;
+  }
+
+  .cards {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: calc(24 * var(--v));
+  }
+
+  .slot {
+    container-type: size;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .card {
+    /* One pixel of a lane card in the draft: 748 wide, its content about
+       580 high. */
+    --u: min(100cqw / 748, 100cqh / 580);
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: var(--surface);
+    border-radius: calc(24 * var(--u));
+    padding: calc(24 * var(--u)) calc(28 * var(--u));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(12 * var(--u));
+  }
+
+  /* A wide card keeps the draft's proportions, centred. */
+  .top,
+  .instruments {
+    width: 100%;
+    max-width: calc(692 * var(--u));
+    align-self: center;
+  }
+
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: calc(14 * var(--u));
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: calc(14 * var(--u));
+    min-width: 0;
+  }
+
+  .swatch {
+    flex: none;
+    width: calc(18 * var(--u));
+    height: calc(18 * var(--u));
+    border-radius: 50%;
+    background: var(--lane-color);
+  }
+
+  .name {
+    font-size: calc(36 * var(--u));
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lane {
+    font-size: calc(18 * var(--u));
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .position {
+    font-size: calc(48 * var(--u));
+    font-weight: 800;
+    line-height: 1;
+    color: var(--lane-color);
+  }
+
+  .instruments {
+    display: flex;
+    align-items: center;
+    gap: calc(20 * var(--u));
+  }
+
+  .dial {
+    flex: none;
+    width: calc(460 * var(--u));
+    height: calc(460 * var(--u));
+  }
+
+  .face {
+    fill: var(--gauge-face);
+    stroke: var(--gauge-ring);
+    stroke-width: 6;
+  }
+
+  .good,
+  .bad {
+    fill: none;
+    stroke-width: 14;
+  }
+
+  .good {
+    stroke: var(--gauge-good);
+  }
+
+  .bad {
+    stroke: var(--gauge-bad);
+  }
+
+  .minor {
+    stroke: var(--faint);
+    stroke-width: 2;
+  }
+
+  .major {
+    stroke: var(--fg);
+    stroke-width: 5;
+  }
+
+  text {
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+
+  .scale {
+    font-size: 26px;
+    font-weight: 700;
+    fill: var(--gauge-label);
+  }
+
+  .caption {
+    font-size: 14px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    fill: var(--muted);
+  }
+
+  .readout {
+    font-size: 40px;
+    font-weight: 800;
+    fill: var(--fg);
+  }
+
+  .needle,
+  .best-mark,
+  .fuel-needle {
+    stroke-linecap: round;
+    transform-origin: 230px 230px;
+  }
+
+  .needle {
+    stroke: var(--lane-color);
+    stroke-width: 8;
+    transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.6, 1);
+  }
+
+  .best-mark {
+    stroke: var(--fastest);
+    stroke-width: 8;
+  }
+
+  .hub {
+    fill: var(--gauge-ring);
+  }
+
+  .side {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(20 * var(--u));
+  }
+
+  .tank {
+    align-self: center;
+    width: calc(210 * var(--u));
+    height: calc(150 * var(--u));
+    overflow: visible;
+  }
+
+  .track,
+  .reserve {
+    fill: none;
+    stroke-width: 16;
+  }
+
+  .track {
+    stroke: var(--gauge-ring);
+  }
+
+  .reserve {
+    stroke: var(--gauge-bad);
+  }
+
+  .fuel-ticks {
+    stroke: var(--gauge-label);
+    stroke-width: 3;
+  }
+
+  .fuel-needle {
+    stroke: var(--fg);
+    stroke-width: 5;
+    transform-origin: 115px 125px;
+    transition: transform 0.6s ease-out;
+  }
+
+  .refuelling .fuel-needle {
+    stroke: var(--gauge-good);
+  }
+
+  .end {
+    font-size: 18px;
+    font-weight: 700;
+    fill: var(--fg);
+  }
+
+  .end.empty {
+    fill: var(--gauge-bad);
+  }
+
+  .counter {
+    text-align: center;
+  }
+
+  .small-label {
+    font-size: calc(14 * var(--u));
+    letter-spacing: calc(1 * var(--u));
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: calc(8 * var(--u));
+  }
+
+  .digits {
+    display: flex;
+    justify-content: center;
+    gap: calc(6 * var(--u));
+  }
+
+  .digit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(56 * var(--u));
+    height: calc(76 * var(--u));
+    border-radius: calc(6 * var(--u));
+    background: var(--flip-bg);
+    color: var(--flip-fg);
+    font-size: calc(52 * var(--u));
+    font-weight: 800;
+    /* The darker lower half of a flip card. */
+    box-shadow: inset 0 calc(-38 * var(--u)) 0 rgb(0 0 0 / 8%);
+  }
+
+  .target {
+    align-self: flex-end;
+    margin-left: calc(6 * var(--u));
+    font-size: calc(24 * var(--u));
+    color: var(--faint);
+  }
+
+  .foot {
+    display: flex;
+    justify-content: space-between;
+    gap: calc(8 * var(--u));
+    padding-top: calc(12 * var(--u));
+    border-top: 1px solid var(--gauge-ring);
+    font-size: calc(16 * var(--u));
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* As the mark on the dial. */
+  .best {
+    color: var(--fastest);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .needle,
+    .fuel-needle {
+      transition: none;
+    }
+  }
+</style>

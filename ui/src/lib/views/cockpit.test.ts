@@ -119,6 +119,7 @@ describe('fuelHint', () => {
     low: false,
     empty: false,
     laps_left: 5,
+    low_level: 20,
     ...rest,
   })
 

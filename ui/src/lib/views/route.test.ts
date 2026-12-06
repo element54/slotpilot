@@ -61,6 +61,13 @@ describe('parseRoute', () => {
     })
   })
 
+  it('opens the analog view with sports gauges', () => {
+    expect(parseRoute('?view=sport')).toEqual({
+      page: 'view',
+      settings: { design: 'sport', lanes: null, theme: null, language: null, ...quiet },
+    })
+  })
+
   it('reads the sound, voice and announced events', () => {
     expect(parseRoute('?view=tv&sound=on&voice=de_DE-thorsten-medium&say=race_started,finished')).toEqual({
       page: 'view',

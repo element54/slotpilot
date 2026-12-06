@@ -117,7 +117,7 @@ describe('viewRows', () => {
   })
 
   it('carries tank and penalty in a race', () => {
-    const fuel = { percent: 40, refuelling: false, low: false, empty: false, laps_left: 4 }
+    const fuel = { percent: 40, refuelling: false, low: false, empty: false, laps_left: 4, low_level: 20 }
     const withFuel = [standing(0, 3, { fuel, penalty_ms: 2_000 })]
     expect(viewRows(withFuel, null, 'race')[0]).toMatchObject({ fuel, penalty_ms: 2_000 })
     expect(viewRows(withFuel, null, 'practice')[0]).toMatchObject({ fuel: null, penalty_ms: 0 })
