@@ -50,6 +50,8 @@ export interface TrackFile {
   grid: Grid
   lanes: LaneFile[]
   controller?: ControllerFile
+  /** Chaos buttons that belong to no lane, e.g. a marshal's. */
+  chaos_buttons?: InputFile[]
 }
 
 export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
@@ -158,6 +160,8 @@ export interface TrackForm {
   /** The legacy controller's serial port; kept while the simulator is
    * chosen. */
   port: string
+  /** Chaos buttons without a lane; empty ones are left out. */
+  chaosButtons: PinForm[]
 }
 
 /** A race profile as the form edits it. Fields of choices not taken keep
@@ -272,6 +276,7 @@ export function newTrackForm(): TrackForm {
     lanes: [newLane(0), newLane(1)],
     controller: 'simulator',
     port: '',
+    chaosButtons: [],
   }
 }
 
@@ -292,6 +297,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy' ? file.controller.port : '',
+    chaosButtons: (file.chaos_buttons ?? []).map(inputForm),
   }
 }
 
@@ -323,7 +329,22 @@ export function trackFileFrom(form: TrackForm): TrackFile {
     ...(form.controller === 'legacy'
       ? { controller: { kind: 'legacy' as const, port: form.port.trim() } }
       : {}),
+    ...chaosButtonsFile(form.chaosButtons),
   }
+}
+
+function chaosButtonsFile(buttons: PinForm[]): Pick<TrackFile, 'chaos_buttons'> {
+  const wired = buttons.map(inputFile).filter((pin) => pin !== undefined)
+  return wired.length > 0 ? { chaos_buttons: wired } : {}
+}
+
+/** Adds a chaos button without a lane, not yet wired. */
+export function addChaosButton(form: TrackForm): TrackForm {
+  return { ...form, chaosButtons: [...form.chaosButtons, unwired()] }
+}
+
+export function removeChaosButton(form: TrackForm, index: number): TrackForm {
+  return { ...form, chaosButtons: form.chaosButtons.filter((_, i) => i !== index) }
 }
 
 /** Adds a lane after the last, in a colour no lane has yet; at most 8. */
@@ -370,19 +391,24 @@ function wiringProblems(form: TrackForm): Problem[] {
   const inputs = new Set<number>()
   const outputs = new Set<number>()
   const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
+  /** Takes an input in range; false if it is out of range. */
+  const useInput = (input: number): boolean => {
+    if (!inRange(input, MAX_INPUT)) return false
+    if (inputs.has(input)) {
+      problems.push({ key: 'profiles.problem.input_twice', params: { input } })
+    } else {
+      inputs.add(input)
+    }
+    return true
+  }
   form.lanes.forEach((lane, index) => {
     const number = index + 1
     if (legacy && lane.sensor.number === null) {
       problems.push({ key: 'profiles.problem.sensor', params: { number } })
     }
     for (const pin of [lane.sensor, lane.chaos]) {
-      if (pin.number === null) continue
-      if (!inRange(pin.number, MAX_INPUT)) {
+      if (pin.number !== null && !useInput(pin.number)) {
         problems.push({ key: 'profiles.problem.input', params: { number, max: MAX_INPUT } })
-      } else if (inputs.has(pin.number)) {
-        problems.push({ key: 'profiles.problem.input_twice', params: { input: pin.number } })
-      } else {
-        inputs.add(pin.number)
       }
     }
     const output = lane.power.number
@@ -395,6 +421,11 @@ function wiringProblems(form: TrackForm): Problem[] {
       outputs.add(output)
     }
   })
+  for (const pin of form.chaosButtons) {
+    if (pin.number !== null && !useInput(pin.number)) {
+      problems.push({ key: 'profiles.problem.chaos_input', params: { max: MAX_INPUT } })
+    }
+  }
   return problems
 }
 

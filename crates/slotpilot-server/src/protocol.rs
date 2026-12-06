@@ -44,9 +44,11 @@ pub enum ClientMessage {
     SimLeave {
         lane: usize,
     },
-    /// Simulate the driver of `lane` pressing their chaos button.
+    /// Simulate a chaos button: the one of `lane`, or, without `lane`,
+    /// one that belongs to no lane.
     SimChaos {
-        lane: usize,
+        #[serde(default)]
+        lane: Option<usize>,
     },
     /// Choose the track profile for the next race.
     SelectTrack {
@@ -428,10 +430,10 @@ pub enum AnnouncementDto {
     },
     RaceStarted,
     RaceRestarted,
-    /// The driver of `lane` pressed their chaos button, which paused the
-    /// race.
+    /// A chaos button paused the race: the one of `lane`, or one without
+    /// a lane (`None`), e.g. a marshal's.
     ChaosCalled {
-        lane: usize,
+        lane: Option<usize>,
     },
     RacePaused,
     RaceResumed,

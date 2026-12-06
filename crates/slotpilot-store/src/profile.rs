@@ -35,6 +35,8 @@ pub struct TrackProfile {
     pub lanes: Vec<LaneProfile>,
     /// The track controller the service connects to.
     pub controller: ControllerChoice,
+    /// Chaos buttons that belong to no lane, e.g. a marshal's.
+    pub chaos_buttons: Vec<InputPin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -262,13 +264,14 @@ impl TrackProfile {
                 }
             }
         };
-        check_wiring(&lanes, &controller)?;
+        check_wiring(&lanes, &file.chaos_buttons, &controller)?;
         Ok(TrackProfile {
             id: id.to_owned(),
             name,
             grid: file.grid,
             lanes,
             controller,
+            chaos_buttons: file.chaos_buttons,
         })
     }
 
@@ -283,6 +286,7 @@ impl TrackProfile {
     /// them.
     pub fn has_chaos_buttons(&self) -> bool {
         self.controller == ControllerChoice::Simulator
+            || !self.chaos_buttons.is_empty()
             || self.lanes.iter().any(|lane| lane.chaos_button.is_some())
     }
 
@@ -311,6 +315,7 @@ impl TrackProfile {
                     Some(ControllerFile::Legacy { port: port.clone() })
                 }
             },
+            chaos_buttons: self.chaos_buttons.clone(),
         })
     }
 
@@ -531,6 +536,8 @@ struct TrackFile {
     /// Missing: the simulator.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     controller: Option<ControllerFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    chaos_buttons: Vec<InputPin>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -557,9 +564,23 @@ struct LaneFile {
 
 /// Checks that inputs and outputs are in range and used once each, and
 /// that a real controller has a sensor on every lane.
-fn check_wiring(lanes: &[LaneProfile], controller: &ControllerChoice) -> Result<(), ProfileError> {
+fn check_wiring(
+    lanes: &[LaneProfile],
+    chaos_buttons: &[InputPin],
+    controller: &ControllerChoice,
+) -> Result<(), ProfileError> {
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
+    let mut use_input = |pin: InputPin, what: &str| {
+        if !(1..=MAX_INPUT).contains(&pin.input) {
+            return Err(invalid(format!("{what}: inputs are 1 to {MAX_INPUT}")));
+        }
+        if inputs.contains(&pin.input) {
+            return Err(invalid(format!("input {} is used twice", pin.input)));
+        }
+        inputs.push(pin.input);
+        Ok(())
+    };
     for (index, lane) in lanes.iter().enumerate() {
         let number = index + 1;
         if lane.sensor.is_none() && *controller != ControllerChoice::Simulator {
@@ -567,17 +588,8 @@ fn check_wiring(lanes: &[LaneProfile], controller: &ControllerChoice) -> Result<
                 "lane {number}: the controller needs a sensor"
             )));
         }
-        for (what, pin) in [("sensor", lane.sensor), ("chaos_button", lane.chaos_button)] {
-            let Some(pin) = pin else { continue };
-            if !(1..=MAX_INPUT).contains(&pin.input) {
-                return Err(invalid(format!(
-                    "lane {number}: {what} input must be 1 to {MAX_INPUT}"
-                )));
-            }
-            if inputs.contains(&pin.input) {
-                return Err(invalid(format!("input {} is used twice", pin.input)));
-            }
-            inputs.push(pin.input);
+        for pin in [lane.sensor, lane.chaos_button].into_iter().flatten() {
+            use_input(pin, &format!("lane {number}"))?;
         }
         if let Some(pin) = lane.power {
             if !(1..=MAX_OUTPUT).contains(&pin.output) {
@@ -590,6 +602,9 @@ fn check_wiring(lanes: &[LaneProfile], controller: &ControllerChoice) -> Result<
             }
             outputs.push(pin.output);
         }
+    }
+    for pin in chaos_buttons {
+        use_input(*pin, "chaos_buttons")?;
     }
     Ok(())
 }
@@ -1116,6 +1131,45 @@ mod tests {
         assert!(profile.has_chaos_buttons());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn reads_chaos_buttons_without_a_lane() {
+        let mut value = wired_track_json();
+        for lane in 0..2 {
+            value["lanes"][lane]
+                .as_object_mut()
+                .unwrap()
+                .remove("chaos_button");
+        }
+        assert!(!track(value.clone()).unwrap().has_chaos_buttons());
+        value["chaos_buttons"] =
+            json!([{"input": 5, "active": "low"}, {"input": 6, "active": "high"}]);
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.chaos_buttons,
+            [
+                InputPin {
+                    input: 5,
+                    active: Level::Low
+                },
+                InputPin {
+                    input: 6,
+                    active: Level::High
+                }
+            ]
+        );
+        assert!(profile.has_chaos_buttons());
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        // Their inputs are not shared with the lanes' either.
+        let mut shared = wired_track_json();
+        shared["chaos_buttons"] = json!([{"input": 1, "active": "low"}]);
+        assert!(invalid(track(shared)));
+        let mut out_of_range = wired_track_json();
+        out_of_range["chaos_buttons"] = json!([{"input": 65, "active": "low"}]);
+        assert!(invalid(track(out_of_range)));
     }
 
     #[test]

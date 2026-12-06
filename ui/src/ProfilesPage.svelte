@@ -5,12 +5,14 @@
     MAX_INPUT,
     MAX_LANES,
     MAX_OUTPUT,
+    addChaosButton,
     addLane,
     newRaceForm,
     newTrackForm,
     raceFileFrom,
     raceFormFrom,
     raceProblems,
+    removeChaosButton,
     removeLane,
     trackFileFrom,
     trackFormFrom,
@@ -157,9 +159,9 @@
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
      level at which it is active or on. -->
-{#snippet pin(form: PinForm, label: MessageKey, level: MessageKey, max: number)}
+{#snippet pin(form: PinForm, label: string, level: MessageKey, max: number)}
   <fieldset class="pin">
-    <legend>{t(label)}</legend>
+    <legend>{label}</legend>
     <div class="pin-fields">
       <label>
         <span>{t('profiles.pin_number')}</span>
@@ -284,9 +286,9 @@
               </button>
               {#if track.controller === 'legacy'}
                 <div class="wiring">
-                  {@render pin(lane.sensor, 'profiles.sensor', 'profiles.level.active', MAX_INPUT)}
-                  {@render pin(lane.power, 'profiles.power', 'profiles.level.on', MAX_OUTPUT)}
-                  {@render pin(lane.chaos, 'profiles.chaos', 'profiles.level.active', MAX_INPUT)}
+                  {@render pin(lane.sensor, t('profiles.sensor'), 'profiles.level.active', MAX_INPUT)}
+                  {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', MAX_OUTPUT)}
+                  {@render pin(lane.chaos, t('profiles.chaos'), 'profiles.level.active', MAX_INPUT)}
                 </div>
               {/if}
             </div>
@@ -301,6 +303,30 @@
             </button>
           </div>
         </fieldset>
+        {#if track.controller === 'legacy'}
+          <fieldset>
+            <legend>{t('profiles.chaos_buttons')}</legend>
+            <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
+            {#each track.chaosButtons as button, index (index)}
+              <div class="chaos-button">
+                {@render pin(
+                  button,
+                  t('profiles.chaos_button', { number: index + 1 }),
+                  'profiles.level.active',
+                  MAX_INPUT,
+                )}
+                <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
+                  {t('profiles.remove_chaos_button')}
+                </button>
+              </div>
+            {/each}
+            <div>
+              <button type="button" onclick={() => (track = addChaosButton(track))}>
+                {t('profiles.add_chaos_button')}
+              </button>
+            </div>
+          </fieldset>
+        {/if}
         {#if trackTried && trackIssues.length > 0}
           <ul class="problems" role="alert">
             {#each trackIssues as problem, index (index)}
@@ -851,6 +877,12 @@
   .pair {
     display: flex;
     gap: 12px;
+  }
+
+  .chaos-button {
+    display: flex;
+    gap: 12px;
+    align-items: end;
   }
 
   .wiring {

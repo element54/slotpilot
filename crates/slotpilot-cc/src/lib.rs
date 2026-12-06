@@ -19,8 +19,9 @@ pub enum TrackEvent {
     /// A connector must report it after every pass, at once if it cannot
     /// tell how long the car stood there.
     Leave { lane: usize, at: Timestamp },
-    /// The chaos button of `lane` was pressed: the driver calls a stop.
-    Chaos { lane: usize, at: Timestamp },
+    /// A chaos button was pressed: the driver of `lane` calls a stop, or
+    /// someone without a lane (`None`), e.g. a marshal or race control.
+    Chaos { lane: Option<usize>, at: Timestamp },
 }
 
 impl TrackEvent {

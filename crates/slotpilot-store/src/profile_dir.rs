@@ -407,6 +407,7 @@ fn default_tracks() -> Vec<TrackProfile> {
         grid: Grid::PastLine,
         lanes: vec![lane("#3b82f6"), lane("#ef4444")],
         controller: ControllerChoice::Simulator,
+        chaos_buttons: Vec::new(),
     }]
 }
 

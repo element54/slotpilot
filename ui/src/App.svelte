@@ -618,6 +618,8 @@
                 <dd>{t('shortcuts.simulate')}</dd>
                 <dt><kbd>{t('key.shift')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
                 <dd>{t('shortcuts.simulate_chaos')}</dd>
+                <dt><kbd>{t('key.shift')}</kbd>+<kbd>0</kbd></dt>
+                <dd>{t('shortcuts.simulate_chaos_general')}</dd>
               {/if}
               <dt><kbd>?</kbd></dt>
               <dd>{t('shortcuts.help')}</dd>

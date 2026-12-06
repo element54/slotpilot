@@ -179,7 +179,11 @@ fn main() -> ExitCode {
         match event {
             TrackEvent::Pass { lane, at } => println!("{at:?}  PASS lane {}", lane + 1),
             TrackEvent::Leave { lane, at } => println!("{at:?}  FREE lane {}", lane + 1),
-            TrackEvent::Chaos { lane, at } => println!("{at:?}  CHAOS lane {}", lane + 1),
+            TrackEvent::Chaos {
+                lane: Some(lane),
+                at,
+            } => println!("{at:?}  CHAOS lane {}", lane + 1),
+            TrackEvent::Chaos { lane: None, at } => println!("{at:?}  CHAOS"),
         }
     }
     eprintln!("controller disconnected");

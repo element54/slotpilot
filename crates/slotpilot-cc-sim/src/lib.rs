@@ -88,9 +88,21 @@ impl Simulator {
         self.send(lane, |lane, at| TrackEvent::Leave { lane, at })
     }
 
-    /// Simulates the driver of `lane` pressing their chaos button now.
-    pub fn chaos(&self, lane: usize) -> Result<(), SimError> {
-        self.send(lane, |lane, at| TrackEvent::Chaos { lane, at })
+    /// Simulates a chaos button pressed now: the one of `lane`, or one
+    /// without a lane (`None`).
+    pub fn chaos(&self, lane: Option<usize>) -> Result<(), SimError> {
+        match lane {
+            Some(lane) => self.send(lane, |lane, at| TrackEvent::Chaos {
+                lane: Some(lane),
+                at,
+            }),
+            None => {
+                let at = Timestamp::from_duration((self.clock)());
+                self.events
+                    .send(TrackEvent::Chaos { lane: None, at })
+                    .map_err(|_| SimError::Disconnected)
+            }
+        }
     }
 
     /// The track power as last switched, by lane; empty before the first
@@ -171,15 +183,23 @@ mod tests {
         let (clock, time) = manual_clock();
         let (sim, connection) = Simulator::with_clock(2, clock);
         *time.lock().unwrap() = Duration::from_millis(7_000);
-        assert_eq!(sim.chaos(1), Ok(()));
+        assert_eq!(sim.chaos(Some(1)), Ok(()));
         assert_eq!(
             connection.events.try_recv(),
             Ok(TrackEvent::Chaos {
-                lane: 1,
+                lane: Some(1),
                 at: Timestamp::from_millis(7_000)
             })
         );
-        assert_eq!(sim.chaos(2), Err(SimError::UnknownLane));
+        assert_eq!(sim.chaos(None), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::Chaos {
+                lane: None,
+                at: Timestamp::from_millis(7_000)
+            })
+        );
+        assert_eq!(sim.chaos(Some(2)), Err(SimError::UnknownLane));
     }
 
     #[test]
