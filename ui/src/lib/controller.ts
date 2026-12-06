@@ -1,0 +1,40 @@
+// The track controller in race control: whether the simulator is it, and
+// what to show while the connection to a real one is not up.
+
+import type { MessageKey, Params } from './i18n'
+import type { ControllerStatus } from './protocol'
+
+type Translate = (key: MessageKey, params?: Params) => string
+
+/** Whether the simulator is the controller, so simulated passes and chaos
+ * buttons work. */
+export function simulated(controller: ControllerStatus | null): boolean {
+  return controller === null || controller.kind === 'simulator'
+}
+
+export interface ControllerNotice {
+  /** A failure, rather than connecting. */
+  alert: boolean
+  text: string
+  /** The system's own words about the failure, for finding the cause. */
+  detail: string | null
+}
+
+/** What race control is told while the controller is not connected;
+ * `null` when it is. */
+export function controllerNotice(
+  controller: ControllerStatus | null,
+  t: Translate,
+): ControllerNotice | null {
+  if (controller === null || controller.state === 'connected') return null
+  const port = controller.port ?? ''
+  if (controller.state === 'connecting') {
+    return { alert: false, text: t('controller.connecting', { port }), detail: null }
+  }
+  const reason = t(`controller.error.${controller.error ?? 'io'}`)
+  return {
+    alert: true,
+    text: t('controller.failed', { port, reason }),
+    detail: controller.detail,
+  }
+}

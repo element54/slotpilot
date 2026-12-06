@@ -17,6 +17,7 @@ mod api;
 mod app;
 mod auth;
 mod cli;
+mod connector;
 mod journal;
 mod preset_api;
 mod profile_api;
@@ -174,24 +175,37 @@ async fn serve() {
     println!("profiles: {}", profile_dir.root().display());
 
     // The simulator offers every lane a track can have; the race ignores
-    // lanes its track does not have.
+    // lanes its track does not have. It is the controller until the one
+    // the chosen track names is connected.
     let (sim, connection) = Simulator::new(MAX_LANES);
-    let session = Session::new(connection.controller, profiles.tracks, profiles.races)
-        .unwrap_or_else(|_| {
-            fail(format!(
-                "no usable track and race profile in {}",
-                profile_dir.root().display()
-            ))
-        });
+    let session = Session::new(
+        connection.controller.clone(),
+        profiles.tracks,
+        profiles.races,
+    )
+    .unwrap_or_else(|_| {
+        fail(format!(
+            "no usable track and race profile in {}",
+            profile_dir.root().display()
+        ))
+    });
     let app = App::new(session, sim, profile_dir, roster);
 
-    // Track events arrive on a blocking channel: read them on their own thread.
-    let events_app = app.clone();
-    std::thread::spawn(move || {
-        for event in connection.events {
-            events_app.track_event(event);
-        }
-    });
+    // The controller the chosen track names is opened, and its blocking
+    // event channel read, on a thread of its own.
+    let link_app = app.clone();
+    std::thread::Builder::new()
+        .name("controller".into())
+        .spawn(move || {
+            connector::run(
+                link_app.link(),
+                &link_app,
+                &connection,
+                connector::serial_opener(),
+                connector::RETRY,
+            );
+        })
+        .expect("the controller thread starts");
 
     let live_app = app.clone();
     tokio::spawn(async move {

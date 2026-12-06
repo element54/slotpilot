@@ -14,6 +14,7 @@ export const sayKinds = [
   'race_started',
   'race_restarted',
   'chaos_called',
+  'connection_lost',
   'race_paused',
   'race_resumed',
   'race_discarded',

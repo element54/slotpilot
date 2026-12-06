@@ -116,7 +116,24 @@ export interface Snapshot {
    * lights count down, during a pause, after the end and while an
    * interrupted run is offered. */
   track_power: boolean
+  /** The track controller and how the connection to it stands. */
+  controller: ControllerStatus | null
 }
+
+/** The track controller and how the connection to it stands. */
+export interface ControllerStatus {
+  kind: 'simulator' | 'legacy'
+  /** The serial port of a controller that has one. */
+  port: string | null
+  /** `failed` is tried again every few seconds. */
+  state: 'connecting' | 'connected' | 'failed'
+  /** Why it is not connected, if it failed. */
+  error: ControllerError | null
+  /** The system's own words about the failure, for finding the cause. */
+  detail: string | null
+}
+
+export type ControllerError = 'port' | 'io' | 'no_answer' | 'unknown_board' | 'wiring' | 'lost'
 
 /** Which start lights are on. */
 export interface StartLights {
@@ -223,6 +240,8 @@ export type Announcement =
   /** A chaos button paused the race: the one of `lane`, or one without a
    * lane (`null`), e.g. a marshal's. */
   | { kind: 'chaos_called'; lane: number | null }
+  /** The connection to the track controller broke, which paused the race. */
+  | { kind: 'connection_lost' }
   /** A car passed start/finish while the start lights were red;
    * `aborted`: the countdown stopped, else the start goes ahead. */
   | { kind: 'false_start'; lane: number; aborted: boolean }
@@ -244,6 +263,10 @@ export type ErrorCode =
   | 'no_entrants'
   /** The message needs a login with a suitable role. */
   | 'unauthorized'
+  /** The track controller is not connected, so nothing can start. */
+  | 'not_connected'
+  /** The simulator is not the track's controller. */
+  | 'not_simulated'
 
 export interface ErrorMessage {
   type: 'error'
