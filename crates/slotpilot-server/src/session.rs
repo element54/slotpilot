@@ -312,6 +312,8 @@ mod tests {
         RaceProfile {
             id: id.into(),
             name: format!("Race {id}"),
+            practice: Default::default(),
+            qualifying: Default::default(),
             rules: RaceRules {
                 mode,
                 finish_rule: FinishRule::EachDriver,

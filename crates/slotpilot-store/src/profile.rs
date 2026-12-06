@@ -9,8 +9,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{
-    FinishRule, FirstPass, LaneSettings, PauseRules, RaceClockOnPause, RaceMode, RaceRules,
-    RunningLapOnPause, TrackSettings,
+    FinishRule, FirstPass, LaneSettings, PauseRules, PracticeEnd, PracticeRanking, PracticeRules,
+    QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
+    TrackSettings,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -46,12 +47,56 @@ pub enum Grid {
     PastLine,
 }
 
-/// A race profile, checked and ready to use.
+/// A race profile, checked and ready to use. Besides the race, it says how
+/// practice and qualifying run; they use the race's pause rules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RaceProfile {
     pub id: String,
     pub name: String,
     pub rules: RaceRules,
+    pub practice: PracticeSettings,
+    pub qualifying: QualifyingSettings,
+}
+
+/// How practice runs. Default: ranked by best lap, open-ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PracticeSettings {
+    pub ranking: PracticeRanking,
+    pub end: PracticeEnd,
+}
+
+impl Default for PracticeSettings {
+    fn default() -> Self {
+        Self {
+            ranking: PracticeRanking::BestLap,
+            end: PracticeEnd::Open,
+        }
+    }
+}
+
+/// How qualifying runs. Default: 2 minutes, everyone at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QualifyingSettings {
+    pub length: QualifyingLength,
+    pub style: QualifyingStyle,
+}
+
+impl Default for QualifyingSettings {
+    fn default() -> Self {
+        Self {
+            length: QualifyingLength::Time(Duration::from_secs(120)),
+            style: QualifyingStyle::Simultaneous,
+        }
+    }
+}
+
+/// Who drives when in qualifying; the participants come from the lanes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QualifyingStyle {
+    /// Everyone at once, each on their own lane.
+    Simultaneous,
+    /// One after another, all on `lane` (counting from 0).
+    OneAtATime { lane: usize },
 }
 
 /// Why a profile file was not accepted. The messages are for the log.
@@ -177,9 +222,50 @@ impl RaceProfile {
                     .ok_or_else(|| invalid("duration_s must be above 0"))?,
             ),
         };
+        let practice = PracticeSettings {
+            ranking: match file.practice.ranking {
+                RankingFile::BestLap => PracticeRanking::BestLap,
+                RankingFile::Laps => PracticeRanking::Laps,
+            },
+            end: match file.practice.time_limit_s {
+                None => PracticeEnd::Open,
+                Some(seconds) => PracticeEnd::TimeLimit(
+                    positive_seconds(seconds)
+                        .ok_or_else(|| invalid("practice: time_limit_s must be above 0"))?,
+                ),
+            },
+        };
+        let qualifying = QualifyingSettings {
+            length: match file.qualifying.length {
+                ModeFile::Laps { laps: 0 } => {
+                    return Err(invalid("qualifying: laps must be at least 1"));
+                }
+                ModeFile::Laps { laps } => QualifyingLength::Laps(laps),
+                ModeFile::Time { duration_s } => QualifyingLength::Time(
+                    positive_seconds(duration_s)
+                        .ok_or_else(|| invalid("qualifying: duration_s must be above 0"))?,
+                ),
+            },
+            style: match (file.qualifying.format, file.qualifying.lane) {
+                (StyleFile::Simultaneous, None) => QualifyingStyle::Simultaneous,
+                (StyleFile::OneAtATime, Some(lane)) if (1..=MAX_LANES).contains(&lane) => {
+                    QualifyingStyle::OneAtATime { lane: lane - 1 }
+                }
+                (StyleFile::OneAtATime, _) => {
+                    return Err(invalid(format!(
+                        "qualifying: one_at_a_time needs a lane from 1 to {MAX_LANES}"
+                    )));
+                }
+                (StyleFile::Simultaneous, Some(_)) => {
+                    return Err(invalid("qualifying: lane is only for one_at_a_time"));
+                }
+            },
+        };
         Ok(RaceProfile {
             id: id.to_owned(),
             name,
+            practice,
+            qualifying,
             rules: RaceRules {
                 mode,
                 finish_rule: match file.finish {
@@ -198,6 +284,24 @@ impl RaceProfile {
                 },
             },
         })
+    }
+
+    /// The rules for practice under this profile.
+    pub fn practice_rules(&self) -> PracticeRules {
+        PracticeRules {
+            ranking: self.practice.ranking,
+            end: self.practice.end,
+            pause: self.rules.pause,
+        }
+    }
+
+    /// The rules for qualifying under this profile; who drives comes from
+    /// [`QualifyingSettings::style`] and the lanes.
+    pub fn qualifying_rules(&self) -> QualifyingRules {
+        QualifyingRules {
+            length: self.qualifying.length,
+            pause: self.rules.pause,
+        }
     }
 
     /// The profile as a JSON file.
@@ -225,6 +329,32 @@ impl RaceProfile {
                 race_clock: match rules.pause.race_clock {
                     RaceClockOnPause::Runs => RaceClockFile::Runs,
                     RaceClockOnPause::Stops => RaceClockFile::Stops,
+                },
+            },
+            practice: PracticeFile {
+                ranking: match self.practice.ranking {
+                    PracticeRanking::BestLap => RankingFile::BestLap,
+                    PracticeRanking::Laps => RankingFile::Laps,
+                },
+                time_limit_s: match self.practice.end {
+                    PracticeEnd::Open => None,
+                    PracticeEnd::TimeLimit(limit) => Some(limit.as_secs_f64()),
+                },
+            },
+            qualifying: QualifyingFile {
+                length: match self.qualifying.length {
+                    QualifyingLength::Laps(laps) => ModeFile::Laps { laps },
+                    QualifyingLength::Time(duration) => ModeFile::Time {
+                        duration_s: duration.as_secs_f64(),
+                    },
+                },
+                format: match self.qualifying.style {
+                    QualifyingStyle::Simultaneous => StyleFile::Simultaneous,
+                    QualifyingStyle::OneAtATime { .. } => StyleFile::OneAtATime,
+                },
+                lane: match self.qualifying.style {
+                    QualifyingStyle::Simultaneous => None,
+                    QualifyingStyle::OneAtATime { lane } => Some(lane + 1),
                 },
             },
         })
@@ -268,6 +398,77 @@ struct RaceFile {
     mode: ModeFile,
     finish: FinishFile,
     pause: PauseFile,
+    #[serde(default)]
+    practice: PracticeFile,
+    #[serde(default)]
+    qualifying: QualifyingFile,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PracticeFile {
+    #[serde(default = "best_lap")]
+    ranking: RankingFile,
+    /// Seconds; without it, practice is open-ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    time_limit_s: Option<f64>,
+}
+
+impl Default for PracticeFile {
+    fn default() -> Self {
+        Self {
+            ranking: RankingFile::BestLap,
+            time_limit_s: None,
+        }
+    }
+}
+
+fn best_lap() -> RankingFile {
+    RankingFile::BestLap
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RankingFile {
+    BestLap,
+    Laps,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct QualifyingFile {
+    #[serde(default = "two_minutes")]
+    length: ModeFile,
+    #[serde(default = "simultaneous")]
+    format: StyleFile,
+    /// The lane of one-at-a-time qualifying, counting from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lane: Option<usize>,
+}
+
+impl Default for QualifyingFile {
+    fn default() -> Self {
+        Self {
+            length: two_minutes(),
+            format: StyleFile::Simultaneous,
+            lane: None,
+        }
+    }
+}
+
+fn two_minutes() -> ModeFile {
+    ModeFile::Time { duration_s: 120.0 }
+}
+
+fn simultaneous() -> StyleFile {
+    StyleFile::Simultaneous
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StyleFile {
+    Simultaneous,
+    OneAtATime,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -543,12 +744,86 @@ mod tests {
     }
 
     #[test]
+    fn practice_and_qualifying_have_defaults() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.practice, PracticeSettings::default());
+        assert_eq!(profile.practice.ranking, PracticeRanking::BestLap);
+        assert_eq!(profile.practice.end, PracticeEnd::Open);
+        assert_eq!(
+            profile.qualifying.length,
+            QualifyingLength::Time(Duration::from_secs(120))
+        );
+        assert_eq!(profile.qualifying.style, QualifyingStyle::Simultaneous);
+    }
+
+    #[test]
+    fn reads_practice_and_qualifying_settings() {
+        let mut value = race_json();
+        value["practice"] = json!({"ranking": "laps", "time_limit_s": 600});
+        value["qualifying"] = json!({
+            "length": {"kind": "laps", "laps": 5},
+            "format": "one_at_a_time",
+            "lane": 2,
+        });
+        let profile = race(value).unwrap();
+        assert_eq!(profile.practice.ranking, PracticeRanking::Laps);
+        assert_eq!(
+            profile.practice.end,
+            PracticeEnd::TimeLimit(Duration::from_secs(600))
+        );
+        assert_eq!(profile.qualifying.length, QualifyingLength::Laps(5));
+        // Lanes count from 1 in the file, from 0 in the program.
+        assert_eq!(
+            profile.qualifying.style,
+            QualifyingStyle::OneAtATime { lane: 1 }
+        );
+        // The race's pause rules apply to practice and qualifying too.
+        assert_eq!(profile.practice_rules().pause, profile.rules.pause);
+        assert_eq!(profile.qualifying_rules().pause, profile.rules.pause);
+        assert_eq!(profile.qualifying_rules().length, QualifyingLength::Laps(5));
+    }
+
+    #[test]
+    fn rejects_invalid_practice_and_qualifying_settings() {
+        for (section, value) in [
+            (
+                "practice",
+                json!({"ranking": "best_lap", "time_limit_s": 0}),
+            ),
+            ("qualifying", json!({"length": {"kind": "laps", "laps": 0}})),
+            (
+                "qualifying",
+                json!({"length": {"kind": "time", "duration_s": -1}}),
+            ),
+            ("qualifying", json!({"format": "one_at_a_time"})),
+            ("qualifying", json!({"format": "one_at_a_time", "lane": 0})),
+            ("qualifying", json!({"format": "one_at_a_time", "lane": 9})),
+            ("qualifying", json!({"format": "simultaneous", "lane": 1})),
+        ] {
+            let mut file = race_json();
+            file[section] = value.clone();
+            assert!(invalid(race(file)), "{section}: {value}");
+        }
+    }
+
+    #[test]
     fn profiles_survive_writing_and_reading() {
         let track_profile = track(track_json()).unwrap();
         let written = track_profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(track_profile));
 
         let race_profile = race(race_json()).unwrap();
+        let written = race_profile.to_json();
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(race_profile));
+
+        let mut value = race_json();
+        value["practice"] = json!({"ranking": "laps", "time_limit_s": 90});
+        value["qualifying"] = json!({
+            "length": {"kind": "time", "duration_s": 60},
+            "format": "one_at_a_time",
+            "lane": 3,
+        });
+        let race_profile = race(value).unwrap();
         let written = race_profile.to_json();
         assert_eq!(RaceProfile::from_json("short", &written), Ok(race_profile));
     }

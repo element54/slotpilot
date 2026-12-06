@@ -24,7 +24,10 @@ pub use db::{Database, DbError};
 pub use drivers::{Driver, DriverId, DriverInput, suggest_short_name};
 pub use lanes::LaneAssignment;
 pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
-pub use profile::{Grid, LaneProfile, ProfileError, RaceProfile, TrackProfile};
+pub use profile::{
+    Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle,
+    RaceProfile, TrackProfile,
+};
 pub use profile_dir::{Problem, ProfileDir, Profiles};
 pub use record::{Invalid, RecordError};
 pub use users::{Role, User, UserError};
