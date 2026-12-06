@@ -1,0 +1,50 @@
+import type { Snapshot } from '../protocol'
+
+/** The clock a race view shows. */
+export interface RaceClock {
+  /** Whether `ms` is the time left or the time driven so far. */
+  counts: 'remaining' | 'elapsed'
+  ms: number
+  /** How much of the session is done, 0 to 1; `null` if open-ended. */
+  progress: number | null
+  /** The leader's lap and the laps to drive, in a lap race. */
+  laps: { lap: number; total: number } | null
+}
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+function countdown(elapsed: number, limit: number): RaceClock {
+  return {
+    counts: 'remaining',
+    ms: Math.max(0, limit - elapsed),
+    progress: limit > 0 ? clamp(elapsed / limit) : 1,
+    laps: null,
+  }
+}
+
+/** The clock of the session in `snapshot`: time left if it has a time
+ * limit, else the time so far. */
+export function raceClock(snapshot: Snapshot): RaceClock {
+  const elapsed = snapshot.elapsed_ms
+  const open: RaceClock = { counts: 'elapsed', ms: elapsed, progress: null, laps: null }
+  switch (snapshot.kind) {
+    case 'race': {
+      const mode = snapshot.mode
+      if (mode.kind === 'time') return countdown(elapsed, mode.duration_ms)
+      const lap = Math.max(0, ...snapshot.standings.map((standing) => standing.laps))
+      return {
+        ...open,
+        progress: mode.laps > 0 ? clamp(lap / mode.laps) : null,
+        laps: { lap, total: mode.laps },
+      }
+    }
+    case 'practice': {
+      const limit = snapshot.practice.time_limit_ms
+      return limit === null ? open : countdown(elapsed, limit)
+    }
+    case 'qualifying': {
+      const length = snapshot.qualifying.length
+      return length.kind === 'time' ? countdown(elapsed, length.duration_ms) : open
+    }
+  }
+}

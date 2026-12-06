@@ -1,0 +1,432 @@
+<script lang="ts">
+  // The big-screen view: one large card per lane, in lane order. Sizes
+  // follow the 1600 × 900 draft and scale with the screen; the cards scale
+  // with their own size, so that 1 to 8 lanes fit.
+  import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
+  import type { MessageKey, Params } from '../lib/i18n'
+  import { laneLabel, laneName } from '../lib/lanes'
+  import type { Snapshot } from '../lib/protocol'
+  import { gapLabel, sessionLabel } from '../lib/session'
+  import { raceClock } from '../lib/views/clock'
+  import type { LogEntry } from '../lib/views/events'
+  import { gridColumns } from '../lib/views/layout'
+  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
+
+  let {
+    snapshot,
+    lanes,
+    log,
+    t,
+  }: {
+    snapshot: Snapshot
+    /** The lanes to show, counted from 0. */
+    lanes: number[]
+    /** Race events, newest first. */
+    log: LogEntry[]
+    t: (key: MessageKey, params?: Params) => string
+  } = $props()
+
+  const laneNumber = (number: number) => t('lane.name', { number })
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
+  const row = (lane: number) => rows.find((entry) => entry.lane === lane)
+  const clock = $derived(raceClock(snapshot))
+  const fastest = $derived(fastestLap(snapshot.standings))
+  const totalLaps = $derived(
+    snapshot.kind === 'race' && snapshot.mode.kind === 'laps' ? snapshot.mode.laps : null,
+  )
+  const columns = $derived(gridColumns(lanes.length))
+  const ranked = $derived(snapshot.state !== 'setup')
+
+  /** The newest race event, shown for a while. */
+  const EVENT_SHOWN_MS = 10_000
+  let latest = $state<LogEntry | null>(null)
+  $effect(() => {
+    const entry = log[0] ?? null
+    latest = entry
+    if (entry === null) return
+    const timer = setTimeout(() => (latest = null), EVENT_SHOWN_MS)
+    return () => clearTimeout(timer)
+  })
+
+  function gapText(entry: ViewRow): string {
+    if (snapshot.kind !== 'race' || entry.laps === 0) return '–'
+    if (entry.position === 1) return t('view.leads')
+    return gapLabel(entry.gap, t) || '–'
+  }
+</script>
+
+<div class="tv">
+  <header>
+    <div class="title">
+      <div class="brand">Slot<span>Pilot</span></div>
+      <div class="session">{sessionLabel(snapshot, t)}</div>
+    </div>
+    <div class="title">
+      <div class="status status-{snapshot.state}">
+        <span class="dot"></span>{t(`status.${snapshot.state}`)}
+      </div>
+      <div class="clock mono">
+        {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
+      </div>
+    </div>
+  </header>
+
+  <div class="cards" style:--columns={columns}>
+    {#each lanes as lane (lane)}
+      {@const entry = row(lane)}
+      {@const info = snapshot.track.lanes[lane]}
+      <div class="slot">
+        <section class="card" style:--lane-color={info.color}>
+          <div class="top">
+            <div class="who">
+              {#if info.driver?.photo}
+                <img class="photo" src={info.driver.photo} alt="" />
+              {/if}
+              <div class="names">
+                <!-- Lines stay when empty, so that all cards line up. -->
+                <div class="label">
+                  {info.driver ? laneName(snapshot.track.lanes, lane, laneNumber) : ' '}
+                </div>
+                <div class="name">{laneLabel(snapshot.track.lanes, lane, laneNumber)}</div>
+                <div class="car">
+                  {#if entry?.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+                  {info.car?.name ?? ' '}
+                </div>
+              </div>
+            </div>
+            {#if ranked && entry}
+              <div class="position mono">P{entry.position}</div>
+            {/if}
+          </div>
+
+          <div class="numbers">
+            <div>
+              <div class="label">{t('view.lap')}</div>
+              <div class="lap mono">
+                {entry?.laps ?? 0}{#if totalLaps !== null}<span class="total">/ {totalLaps}</span>{/if}
+              </div>
+            </div>
+            <div>
+              <div class="label">{t('view.last_lap')}</div>
+              <div class="last mono">{formatLapTime(entry?.last_lap_ms ?? null)}</div>
+            </div>
+          </div>
+
+          <div class="tiles">
+            <div class="tile">
+              <div class="label">{t('view.best_lap')}</div>
+              <div
+                class="value mono"
+                class:fastest={entry?.fastest}
+                class:personal={entry && !entry.fastest && entry.best_lap_ms !== null}
+              >
+                {formatLapTime(entry?.best_lap_ms ?? null)}
+              </div>
+            </div>
+            <div class="tile">
+              <div class="label">{t('view.gap')}</div>
+              <div class="value mono">{entry ? gapText(entry) : '–'}</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    {/each}
+  </div>
+
+  <footer>
+    {#if fastest}
+      <span>
+        {t('view.fastest_lap')}:
+        <b>{laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)} · {formatLapTime(fastest.ms)} s</b>
+      </span>
+    {/if}
+    {#if latest}
+      <span class="event">{latest.text}</span>
+    {/if}
+    <span class="track">{snapshot.track.name}</span>
+  </footer>
+</div>
+
+<style>
+  .tv {
+    /* One pixel of the 1600 × 900 draft. */
+    --v: min(100vw / 1600, 100vh / 900);
+    width: 100vw;
+    height: 100vh;
+    box-sizing: border-box;
+    padding: calc(32 * var(--v)) calc(40 * var(--v));
+    display: flex;
+    flex-direction: column;
+    gap: calc(24 * var(--v));
+    font-family: var(--font-view);
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(24 * var(--v));
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: calc(22 * var(--v));
+    min-width: 0;
+  }
+
+  .brand {
+    font-weight: 800;
+    font-size: calc(28 * var(--v));
+    letter-spacing: -0.5px;
+  }
+
+  .brand span {
+    color: var(--accent);
+  }
+
+  .session {
+    font-size: calc(20 * var(--v));
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: calc(10 * var(--v));
+    padding: calc(8 * var(--v)) calc(16 * var(--v));
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: calc(18 * var(--v));
+    white-space: nowrap;
+    background: var(--surface);
+    color: var(--muted);
+  }
+
+  .dot {
+    width: calc(12 * var(--v));
+    height: calc(12 * var(--v));
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .status-running {
+    background: var(--running-bg);
+    color: var(--running-fg);
+  }
+
+  .status-running .dot {
+    background: var(--running-dot);
+  }
+
+  .status-paused {
+    background: var(--paused-bg);
+    color: var(--paused-fg);
+  }
+
+  .clock {
+    font-size: calc(40 * var(--v));
+    font-weight: 700;
+  }
+
+  .cards {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: calc(24 * var(--v));
+  }
+
+  .slot {
+    container-type: size;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .card {
+    /* One pixel of a lane card in the draft: 748 wide, but its content
+       needs only about 640; the height leaves out the tank gauge, which
+       needs data the service does not send yet. */
+    --u: min(100cqw / 640, 100cqh / 470);
+    height: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: var(--surface);
+    border-radius: calc(20 * var(--u));
+    border-top: calc(10 * var(--u)) solid var(--lane-color);
+    padding: calc(32 * var(--u)) calc(36 * var(--u));
+    display: flex;
+    flex-direction: column;
+    gap: calc(24 * var(--u));
+  }
+
+  .top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: calc(16 * var(--u));
+  }
+
+  .who {
+    display: flex;
+    align-items: center;
+    gap: calc(20 * var(--u));
+    min-width: 0;
+  }
+
+  .photo {
+    width: calc(96 * var(--u));
+    height: calc(96 * var(--u));
+    flex: none;
+    border-radius: 50%;
+    object-fit: cover;
+    border: calc(3 * var(--u)) solid var(--lane-color);
+  }
+
+  .names {
+    min-width: 0;
+  }
+
+  .label {
+    font-size: calc(19 * var(--u));
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .name {
+    font-size: calc(52 * var(--u));
+    font-weight: 800;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .car {
+    margin-top: calc(4 * var(--u));
+    font-size: calc(19 * var(--u));
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .finished {
+    margin-right: calc(8 * var(--u));
+    padding: calc(2 * var(--u)) calc(10 * var(--u));
+    border-radius: 999px;
+    background: var(--running-bg);
+    color: var(--running-fg);
+    font-weight: 600;
+  }
+
+  .position {
+    font-size: calc(110 * var(--u));
+    font-weight: 800;
+    line-height: 0.9;
+    color: var(--lane-color);
+  }
+
+  .numbers {
+    display: flex;
+    gap: calc(40 * var(--u));
+    align-items: flex-end;
+  }
+
+  .numbers .label {
+    font-size: calc(18 * var(--u));
+    font-weight: 400;
+  }
+
+  .lap {
+    font-size: calc(88 * var(--u));
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .total {
+    margin-left: 0.4em;
+    font-size: calc(40 * var(--u));
+    color: var(--faint);
+  }
+
+  .last {
+    font-size: calc(64 * var(--u));
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(16 * var(--u));
+  }
+
+  .tile {
+    background: var(--bg);
+    border-radius: calc(12 * var(--u));
+    padding: calc(14 * var(--u)) calc(18 * var(--u));
+    min-width: 0;
+  }
+
+  .tile .label {
+    font-size: calc(15 * var(--u));
+    font-weight: 400;
+  }
+
+  .value {
+    font-size: calc(32 * var(--u));
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fastest {
+    color: var(--fastest);
+  }
+
+  .personal {
+    color: var(--personal-best);
+  }
+
+  footer {
+    display: flex;
+    gap: calc(32 * var(--v));
+    min-height: calc(26 * var(--v));
+    font-size: calc(20 * var(--v));
+    color: var(--muted);
+    background: var(--surface);
+    border-radius: calc(12 * var(--v));
+    padding: calc(14 * var(--v)) calc(24 * var(--v));
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  footer b {
+    color: var(--fg);
+  }
+
+  .event {
+    color: var(--highlight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .track {
+    margin-left: auto;
+  }
+</style>

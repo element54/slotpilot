@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import type { Snapshot } from '../protocol'
+import { raceClock } from './clock'
+
+function snapshot(change: Partial<Snapshot>): Snapshot {
+  return {
+    type: 'snapshot',
+    kind: 'race',
+    state: 'running',
+    track: { id: 't', name: 'Track', lanes: [] },
+    race_profile: { id: 'r', name: 'Race' },
+    mode: { kind: 'laps', laps: 40 },
+    elapsed_ms: 0,
+    standings: [],
+    profiles: { tracks: [], races: [] },
+    practice: { ranking: 'best_lap', time_limit_ms: null },
+    qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },
+    ...change,
+  }
+}
+
+const standing = (lane: number, laps: number) => ({
+  lane,
+  laps,
+  last_lap_ms: null,
+  best_lap_ms: null,
+  finished: false,
+  gap: null,
+})
+
+describe('raceClock', () => {
+  it('counts down a time race', () => {
+    const clock = raceClock(
+      snapshot({ mode: { kind: 'time', duration_ms: 600_000 }, elapsed_ms: 150_000 }),
+    )
+    expect(clock).toEqual({ counts: 'remaining', ms: 450_000, progress: 0.25, laps: null })
+  })
+
+  it('never shows less than nothing left', () => {
+    const clock = raceClock(
+      snapshot({ mode: { kind: 'time', duration_ms: 60_000 }, elapsed_ms: 61_000 }),
+    )
+    expect(clock.ms).toBe(0)
+    expect(clock.progress).toBe(1)
+  })
+
+  it('counts up a lap race, with the progress of the leader', () => {
+    const clock = raceClock(
+      snapshot({ elapsed_ms: 141_400, standings: [standing(1, 10), standing(0, 9)] }),
+    )
+    expect(clock).toEqual({
+      counts: 'elapsed',
+      ms: 141_400,
+      progress: 0.25,
+      laps: { lap: 10, total: 40 },
+    })
+  })
+
+  it('counts down practice with a time limit, and up without', () => {
+    const limited = raceClock(
+      snapshot({
+        kind: 'practice',
+        practice: { ranking: 'laps', time_limit_ms: 300_000 },
+        elapsed_ms: 60_000,
+      }),
+    )
+    expect(limited).toEqual({ counts: 'remaining', ms: 240_000, progress: 0.2, laps: null })
+    const open = raceClock(snapshot({ kind: 'practice', elapsed_ms: 60_000 }))
+    expect(open).toEqual({ counts: 'elapsed', ms: 60_000, progress: null, laps: null })
+  })
+
+  it('counts down a qualifying run by time, and up by laps', () => {
+    const timed = raceClock(snapshot({ kind: 'qualifying', elapsed_ms: 30_000 }))
+    expect(timed).toEqual({ counts: 'remaining', ms: 90_000, progress: 0.25, laps: null })
+    const byLaps = raceClock(
+      snapshot({
+        kind: 'qualifying',
+        qualifying: { length: { kind: 'laps', laps: 5 }, lane: null, run: [] },
+        elapsed_ms: 30_000,
+      }),
+    )
+    expect(byLaps).toEqual({ counts: 'elapsed', ms: 30_000, progress: null, laps: null })
+  })
+})

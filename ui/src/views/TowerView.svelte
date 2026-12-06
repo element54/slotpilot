@@ -1,0 +1,364 @@
+<script lang="ts">
+  // The timing tower: the standings as a table, leader first, with the
+  // clock, the fastest lap and the race events beside it. Sizes follow the
+  // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes.
+  import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
+  import type { MessageKey, Params } from '../lib/i18n'
+  import { laneLabel, laneName } from '../lib/lanes'
+  import type { Snapshot } from '../lib/protocol'
+  import { gapLabel, sessionLabel } from '../lib/session'
+  import { raceClock } from '../lib/views/clock'
+  import type { LogEntry } from '../lib/views/events'
+  import { fastestLap, viewRows } from '../lib/views/standings'
+
+  let {
+    snapshot,
+    lanes,
+    log,
+    t,
+  }: {
+    snapshot: Snapshot
+    /** The lanes to show, counted from 0. */
+    lanes: number[]
+    /** Race events, newest first. */
+    log: LogEntry[]
+    t: (key: MessageKey, params?: Params) => string
+  } = $props()
+
+  const laneNumber = (number: number) => t('lane.name', { number })
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
+  const clock = $derived(raceClock(snapshot))
+  const fastest = $derived(fastestLap(snapshot.standings))
+  const race = $derived(snapshot.kind === 'race')
+  const ranked = $derived(snapshot.state !== 'setup')
+</script>
+
+<div class="tower">
+  <div class="board">
+    <div class="heading">
+      <div class="session">{sessionLabel(snapshot, t)}</div>
+      <div class="track">
+        {snapshot.track.name}
+        <span class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</span>
+      </div>
+    </div>
+
+    <div class="row head" class:race>
+      <span>{t('column.position')}</span>
+      <span>{t('column.lane')}</span>
+      <span>{t('view.driver')}</span>
+      <span>{t('view.laps_short')}</span>
+      <span>{t('column.last')}</span>
+      <span>{t('column.best')}</span>
+      {#if race}
+        <span>{t('view.gap')}</span>
+        <span>{t('view.interval')}</span>
+      {/if}
+    </div>
+
+    <div class="rows">
+      {#each rows as entry (entry.lane)}
+        {@const info = snapshot.track.lanes[entry.lane]}
+        <div class="row" class:race>
+          <span class="position mono">{ranked ? entry.position : ''}</span>
+          <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
+          <span class="name">
+            {laneLabel(snapshot.track.lanes, entry.lane, laneNumber)}
+            {#if entry.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+          </span>
+          <span class="mono">{entry.laps}</span>
+          <span
+            class="mono"
+            class:fastest={entry.newBest && entry.fastest}
+            class:personal={entry.newBest && !entry.fastest}
+          >
+            {formatLapTime(entry.last_lap_ms)}
+          </span>
+          <span
+            class="mono"
+            class:fastest={entry.fastest}
+            class:personal={entry.newBest && !entry.fastest}
+          >
+            {formatLapTime(entry.best_lap_ms)}
+          </span>
+          {#if race}
+            <span class="mono muted">{gapLabel(entry.gap, t) || '–'}</span>
+            <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>
+          {/if}
+        </div>
+      {/each}
+    </div>
+
+    <div class="legend">
+      <span><span class="fastest">■</span> {t('view.legend.fastest')}</span>
+      <span><span class="personal">■</span> {t('view.legend.personal_best')}</span>
+    </div>
+  </div>
+
+  <aside>
+    <div class="box">
+      <div class="caption">{t(clock.counts === 'remaining' ? 'view.remaining' : 'view.elapsed')}</div>
+      <div class="clock mono">
+        {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
+      </div>
+      {#if clock.progress !== null}
+        <div class="progress"><div style:width="{clock.progress * 100}%"></div></div>
+      {/if}
+      {#if clock.laps}
+        <div class="detail">{t('view.leader_lap', { lap: clock.laps.lap, total: clock.laps.total })}</div>
+      {/if}
+    </div>
+
+    <div class="box">
+      <div class="caption">{t('view.fastest_lap')}</div>
+      <div class="fastest-time mono">{formatLapTime(fastest?.ms ?? null)}</div>
+      {#if fastest}
+        <div class="detail">
+          {laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)}
+          {#if snapshot.track.lanes[fastest.lane]?.driver}
+            · {laneName(snapshot.track.lanes, fastest.lane, laneNumber)}
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    <div class="box events">
+      <div class="caption">{t('view.events')}</div>
+      {#each log as entry (entry.id)}
+        <div class="event"><span class="mono muted">{formatClock(entry.at_ms, 'down')}</span> {entry.text}</div>
+      {:else}
+        <div class="event muted">{t('view.no_events')}</div>
+      {/each}
+    </div>
+  </aside>
+</div>
+
+<style>
+  .tower {
+    /* One pixel of the 1280 × 800 draft. */
+    --v: min(100vw / 1280, 100vh / 800);
+    width: 100vw;
+    height: 100vh;
+    box-sizing: border-box;
+    padding: calc(28 * var(--v));
+    display: flex;
+    gap: calc(24 * var(--v));
+    font-family: var(--font-view);
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+
+  .board {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(12 * var(--v));
+  }
+
+  .heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: calc(16 * var(--v));
+  }
+
+  .session {
+    font-size: calc(26 * var(--v));
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .track {
+    display: flex;
+    align-items: baseline;
+    gap: calc(12 * var(--v));
+    font-size: calc(15 * var(--v));
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .status {
+    padding: calc(4 * var(--v)) calc(12 * var(--v));
+    border-radius: 999px;
+    font-weight: 600;
+    background: var(--surface);
+  }
+
+  .status-running {
+    background: var(--running-bg);
+    color: var(--running-fg);
+  }
+
+  .status-paused {
+    background: var(--paused-bg);
+    color: var(--paused-fg);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns:
+      calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
+      calc(120 * var(--v)) calc(120 * var(--v));
+    gap: calc(8 * var(--v));
+    align-items: center;
+    padding: 0 calc(16 * var(--v));
+  }
+
+  .row.race {
+    grid-template-columns:
+      calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
+      calc(112 * var(--v)) calc(112 * var(--v)) calc(136 * var(--v)) calc(136 * var(--v));
+  }
+
+  .head {
+    font-size: calc(13 * var(--v));
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: calc(12 * var(--v));
+    min-height: 0;
+    flex-shrink: 1;
+  }
+
+  .rows .row {
+    flex: 0 1 calc(72 * var(--v));
+    min-height: calc(40 * var(--v));
+    background: var(--surface);
+    border-radius: calc(10 * var(--v));
+    font-size: calc(20 * var(--v));
+  }
+
+  .position {
+    font-size: calc(28 * var(--v));
+    font-weight: 700;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(36 * var(--v));
+    height: calc(36 * var(--v));
+    border-radius: calc(8 * var(--v));
+    background: var(--lane-color);
+    color: var(--on-lane);
+    font-weight: 800;
+  }
+
+  .name {
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .finished {
+    margin-left: calc(8 * var(--v));
+    padding: calc(2 * var(--v)) calc(10 * var(--v));
+    border-radius: 999px;
+    font-size: calc(14 * var(--v));
+    background: var(--running-bg);
+    color: var(--running-fg);
+  }
+
+  .fastest {
+    color: var(--fastest);
+  }
+
+  .personal {
+    color: var(--personal-best);
+  }
+
+  .legend {
+    display: flex;
+    gap: calc(20 * var(--v));
+    margin-top: calc(4 * var(--v));
+    font-size: calc(14 * var(--v));
+    color: var(--muted);
+  }
+
+  aside {
+    width: calc(300 * var(--v));
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(16 * var(--v));
+  }
+
+  .box {
+    background: var(--surface);
+    border-radius: calc(12 * var(--v));
+    padding: calc(20 * var(--v));
+    display: flex;
+    flex-direction: column;
+    gap: calc(6 * var(--v));
+  }
+
+  .caption {
+    font-size: calc(13 * var(--v));
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .clock {
+    font-size: calc(56 * var(--v));
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  .progress {
+    height: calc(6 * var(--v));
+    margin-top: calc(4 * var(--v));
+    background: var(--bg);
+    border-radius: calc(3 * var(--v));
+    overflow: hidden;
+  }
+
+  .progress div {
+    height: 100%;
+    background: var(--accent);
+    border-radius: calc(3 * var(--v));
+  }
+
+  .detail {
+    font-size: calc(15 * var(--v));
+    color: var(--muted);
+  }
+
+  .fastest-time {
+    font-size: calc(32 * var(--v));
+    font-weight: 700;
+    color: var(--fastest);
+  }
+
+  .events {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    gap: calc(12 * var(--v));
+  }
+
+  .event {
+    font-size: calc(15 * var(--v));
+    line-height: 1.4;
+  }
+</style>

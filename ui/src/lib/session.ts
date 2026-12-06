@@ -1,0 +1,41 @@
+// Texts about the running session, shared by race control and the views.
+
+import { formatLapTime } from './format'
+import type { MessageKey, Params } from './i18n'
+import type { Gap, Mode, Snapshot } from './protocol'
+
+type Translate = (key: MessageKey, params?: Params) => string
+
+const minutes = (ms: number) => Math.round(ms / 60_000)
+
+function modeLabel(mode: Mode, t: Translate): string {
+  return mode.kind === 'laps'
+    ? t('mode.laps', { count: mode.laps })
+    : t('mode.time', { minutes: minutes(mode.duration_ms) })
+}
+
+/** What runs: the kind with its length, from the race profile. */
+export function sessionLabel(current: Snapshot, t: Translate): string {
+  switch (current.kind) {
+    case 'race':
+      return modeLabel(current.mode, t)
+    case 'practice':
+      return current.practice.time_limit_ms === null
+        ? t('practice.open')
+        : t('practice.limit', { minutes: minutes(current.practice.time_limit_ms) })
+    case 'qualifying': {
+      const { length, lane: on } = current.qualifying
+      const label =
+        length.kind === 'laps'
+          ? t('qualifying.laps', { count: length.laps })
+          : t('qualifying.time', { minutes: minutes(length.duration_ms) })
+      return on === null ? label : `${label} · ${t('qualifying.one_at_a_time', { lane: on + 1 })}`
+    }
+  }
+}
+
+/** A gap as shown in the standings; empty for none. */
+export function gapLabel(gap: Gap | null, t: Translate): string {
+  if (gap === null) return ''
+  return gap.kind === 'laps' ? t('gap.laps', { count: gap.laps }) : `+${formatLapTime(gap.ms)}`
+}
