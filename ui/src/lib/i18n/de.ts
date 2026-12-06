@@ -28,7 +28,7 @@ const de = {
   'action.restart': 'Neustart',
   'confirm.end': '{kind} jetzt beenden und werten?',
   'confirm.discard': '{kind} verwerfen? Es gibt kein Ergebnis.',
-  'confirm.restart': '{kind} von vorn beginnen? Der bisherige Stand geht verloren.',
+  'confirm.restart': '{kind} von vorn beginnen? Der bisherige Stand geht verloren; danach geht es mit „Start“ los.',
   'error.bad_message': 'Die Nachricht wurde nicht verstanden.',
   'error.not_allowed': 'Das geht im Moment nicht.',
   'error.unknown_lane': 'Diese Spur gibt es nicht.',

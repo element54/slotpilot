@@ -29,7 +29,7 @@ const en: Record<keyof typeof de, Message> = {
   'action.restart': 'Restart',
   'confirm.end': 'End the {kind} now with a result?',
   'confirm.discard': 'Discard the {kind}? There will be no result.',
-  'confirm.restart': 'Start the {kind} again from scratch? The current standings are lost.',
+  'confirm.restart': 'Start the {kind} again from scratch? The current standings are lost; it begins when you press Start.',
   'error.bad_message': 'The message was not understood.',
   'error.not_allowed': 'Not possible right now.',
   'error.unknown_lane': 'There is no such lane.',
