@@ -48,3 +48,10 @@ export function commandLabel(
   if (command === 'end_run' && heats) return 'action.end_heat'
   return `action.${command}`
 }
+
+/** Whether a command needs the controller connected: the service refuses
+ * to start or resume without it (e.g. while it reconnects or a connector
+ * test has the port), while pausing, ending and discarding always work. */
+export function needsController(command: RaceCommand): boolean {
+  return command === 'start' || command === 'resume'
+}

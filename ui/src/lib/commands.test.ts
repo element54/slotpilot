@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandLabel, commandsFor } from './commands'
+import { commandLabel, commandsFor, needsController } from './commands'
 
 describe('commandsFor', () => {
   it('offers the race commands that fit the state', () => {
@@ -99,5 +99,18 @@ describe('while the start lights count down', () => {
   it('call the pause button calling the start off', () => {
     expect(commandLabel('pause', 'setup', false, true)).toBe('action.cancel_start')
     expect(commandLabel('pause', 'running', false)).toBe('action.pause')
+  })
+})
+
+describe('needsController', () => {
+  it('holds back starting and resuming without a connected controller', () => {
+    expect(needsController('start')).toBe(true)
+    expect(needsController('resume')).toBe(true)
+  })
+
+  it('lets race control pause, end and discard at any time', () => {
+    for (const command of ['pause', 'end', 'end_run', 'restart', 'discard', 'back_to_setup'] as const) {
+      expect(needsController(command)).toBe(false)
+    }
   })
 })
