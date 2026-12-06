@@ -1,0 +1,266 @@
+//! Turns finished runs into results to save: practice, qualifying, races,
+//! each heat of a race in heats and its overall result.
+
+use std::cmp::Reverse;
+use std::time::{Duration, SystemTime};
+
+use slotpilot_core::{Meeting, ParticipantId, Practice, Qualifying, Race, RaceMode, Round};
+use slotpilot_store::{
+    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
+    ResultKind, ResultLength, ResultProfile, ResultRound, utc_timestamp,
+};
+
+use crate::protocol::{EntrantDto, LaneEntry};
+
+/// What every result of a run shares.
+#[derive(Debug, Clone)]
+pub struct RunInfo {
+    /// When the run (or the heat) began, in UTC.
+    pub started_at: String,
+    pub track: ResultProfile,
+    pub race_profile: ResultProfile,
+}
+
+/// The current time in UTC, as results record it.
+pub fn now_utc() -> String {
+    utc_timestamp(SystemTime::now())
+}
+
+pub fn length_of(mode: RaceMode) -> ResultLength {
+    match mode {
+        RaceMode::Laps(laps) => ResultLength::Laps { laps },
+        RaceMode::Time(duration) => ResultLength::Time {
+            duration_s: seconds(duration),
+        },
+    }
+}
+
+/// A row before it gets its position.
+struct Row {
+    lane: Option<usize>,
+    entry: Option<LaneEntry>,
+    laps: usize,
+    time: Option<Duration>,
+    best_lap: Option<Duration>,
+    penalty: Duration,
+    finished: bool,
+    heats: Option<usize>,
+    lap_times: Vec<Duration>,
+}
+
+fn result(
+    info: &RunInfo,
+    kind: ResultKind,
+    heat: Option<ResultHeat>,
+    length: Option<ResultLength>,
+    rows: Vec<Row>,
+) -> RaceResult {
+    RaceResult {
+        format: RESULT_FORMAT.to_owned(),
+        version: RESULT_VERSION,
+        kind,
+        heat,
+        started_at: info.started_at.clone(),
+        ended_at: now_utc(),
+        track: info.track.clone(),
+        race_profile: info.race_profile.clone(),
+        length,
+        entries: rows
+            .into_iter()
+            // A lane nobody was put on and nobody drove is not a result.
+            .filter(|row| row.laps > 0 || row.entry.as_ref().is_some_and(|e| e.driver.is_some()))
+            .enumerate()
+            .map(|(index, row)| {
+                let entry = row.entry.unwrap_or_default();
+                ResultEntry {
+                    position: index + 1,
+                    lane: row.lane.map(|lane| lane + 1),
+                    driver: entry.driver.map(|driver| ResultDriver {
+                        id: driver.id,
+                        name: driver.name,
+                        short_name: driver.short_name,
+                    }),
+                    car: entry.car.map(|car| ResultCar {
+                        id: car.id,
+                        name: car.name,
+                    }),
+                    laps: row.laps,
+                    time_s: row.time.map(seconds),
+                    best_lap_s: row.best_lap.map(seconds),
+                    penalty_s: seconds(row.penalty),
+                    finished: row.finished,
+                    heats: row.heats,
+                    lap_times_s: row.lap_times.into_iter().map(seconds).collect(),
+                }
+            })
+            .collect(),
+    }
+}
+
+fn seconds(duration: Duration) -> f64 {
+    duration.as_millis() as f64 / 1_000.0
+}
+
+fn lane_entry(lanes: &[LaneEntry], lane: usize) -> Option<LaneEntry> {
+    lanes.get(lane).cloned()
+}
+
+fn entrant_entry(entrants: &[EntrantDto], participant: ParticipantId) -> Option<LaneEntry> {
+    entrants
+        .get(participant.0 as usize)
+        .map(|entrant| LaneEntry {
+            driver: Some(entrant.driver.clone()),
+            car: entrant.car.clone(),
+        })
+}
+
+pub fn practice_result(
+    info: &RunInfo,
+    practice: &Practice,
+    lanes: &[LaneEntry],
+    length: Option<ResultLength>,
+) -> RaceResult {
+    let rows = practice
+        .standings()
+        .into_iter()
+        .map(|s| Row {
+            lane: Some(s.lane),
+            entry: lane_entry(lanes, s.lane),
+            laps: s.laps,
+            time: None,
+            best_lap: s.best_lap,
+            penalty: Duration::ZERO,
+            finished: s.finished,
+            heats: None,
+            lap_times: practice.laps(s.lane).to_vec(),
+        })
+        .collect();
+    result(info, ResultKind::Practice, None, length, rows)
+}
+
+/// Participants of a qualifying are named by the lane whose driver they
+/// are; `lanes` are the drivers when it began.
+pub fn qualifying_result(
+    info: &RunInfo,
+    qualifying: &Qualifying,
+    lanes: &[LaneEntry],
+    length: ResultLength,
+) -> RaceResult {
+    let rows = qualifying
+        .standings()
+        .into_iter()
+        .map(|s| Row {
+            lane: Some(s.lane),
+            entry: lane_entry(lanes, s.participant.0 as usize),
+            laps: s.laps,
+            time: None,
+            best_lap: s.best_lap,
+            penalty: Duration::ZERO,
+            finished: false,
+            heats: None,
+            lap_times: qualifying.lap_times(s.participant).to_vec(),
+        })
+        .collect();
+    result(info, ResultKind::Qualifying, None, Some(length), rows)
+}
+
+pub fn race_result(info: &RunInfo, race: &Race, lanes: &[LaneEntry]) -> RaceResult {
+    let rows = race
+        .standings()
+        .into_iter()
+        .map(|s| Row {
+            lane: Some(s.lane),
+            entry: lane_entry(lanes, s.lane),
+            laps: s.laps,
+            time: race.total_time(s.lane),
+            best_lap: s.best_lap,
+            penalty: s.penalty,
+            finished: s.finished,
+            heats: None,
+            lap_times: race.laps(s.lane).to_vec(),
+        })
+        .collect();
+    let length = Some(length_of(race.rules().mode));
+    result(info, ResultKind::Race, None, length, rows)
+}
+
+/// The result of heat `index` of `meeting`, which has been driven.
+pub fn heat_result(
+    info: &RunInfo,
+    meeting: &Meeting,
+    index: usize,
+    entrants: &[EntrantDto],
+) -> RaceResult {
+    let mut results: Vec<_> = meeting
+        .heat_results(index)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .collect();
+    // As the race ranks: more laps, then who got there first.
+    results.sort_by_key(|(seat, r)| (Reverse(r.laps), r.last_lap_completed, *seat));
+    let rows = results
+        .into_iter()
+        .map(|(_, r)| Row {
+            lane: Some(r.lane),
+            entry: entrant_entry(entrants, r.participant),
+            laps: r.laps,
+            time: r.last_lap_completed,
+            best_lap: r.best_lap,
+            penalty: r.penalty,
+            finished: r.finished,
+            heats: None,
+            lap_times: r.lap_times.clone(),
+        })
+        .collect();
+    let heat = meeting.heats().get(index).map(|heat| ResultHeat {
+        number: index + 1,
+        round: round(heat.round),
+    });
+    let length = Some(length_of(meeting.rules().race.mode));
+    result(info, ResultKind::Heat, heat, length, rows)
+}
+
+/// The overall result of `meeting`.
+pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]) -> RaceResult {
+    let rows = meeting
+        .standings()
+        .into_iter()
+        .map(|s| {
+            // A finalist's figures are those of the final, everyone
+            // else's those of the heats.
+            let counted = if s.finalist {
+                Round::Final
+            } else {
+                Round::Heats
+            };
+            let penalty = (0..meeting.heats().len())
+                .filter(|&i| meeting.heats()[i].round == counted)
+                .filter_map(|i| meeting.heat_results(i))
+                .flatten()
+                .filter(|r| r.participant == s.participant)
+                .map(|r| r.penalty)
+                .sum();
+            Row {
+                lane: None,
+                entry: entrant_entry(entrants, s.participant),
+                laps: s.laps,
+                time: (s.laps > 0).then_some(s.time),
+                best_lap: s.best_lap,
+                penalty,
+                finished: s.heats > 0,
+                heats: Some(s.heats),
+                lap_times: Vec::new(),
+            }
+        })
+        .collect();
+    let length = Some(length_of(meeting.rules().race.mode));
+    result(info, ResultKind::Meeting, None, length, rows)
+}
+
+fn round(round: Round) -> ResultRound {
+    match round {
+        Round::Heats => ResultRound::Heats,
+        Round::Final => ResultRound::Final,
+    }
+}

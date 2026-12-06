@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot result, format version 1",
+  "description": "The result of one finished run: practice, qualifying, a race, one heat of a race in heats, or the overall result of a race in heats. Entries are best first. Times are in seconds, measured by the track controller to the millisecond.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "kind",
+    "heat",
+    "started_at",
+    "ended_at",
+    "track",
+    "race_profile",
+    "length",
+    "entries"
+  ],
+  "properties": {
+    "format": { "const": "slotpilot.result" },
+    "version": { "const": 1 },
+    "kind": {
+      "description": "race: one driver per lane. heat: one heat of a race in heats. meeting: the overall result of a race in heats.",
+      "enum": ["practice", "qualifying", "race", "heat", "meeting"]
+    },
+    "heat": {
+      "description": "For a heat: which one. null otherwise.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["number", "round"],
+          "properties": {
+            "number": {
+              "description": "Counting from 1, in driving order over all rounds.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "round": { "enum": ["heats", "final"] }
+          }
+        }
+      ]
+    },
+    "started_at": { "$ref": "#/$defs/utc" },
+    "ended_at": { "$ref": "#/$defs/utc" },
+    "track": { "$ref": "#/$defs/profile" },
+    "race_profile": { "$ref": "#/$defs/profile" },
+    "length": {
+      "description": "How long the run was meant to last; null for open-ended practice.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "laps"],
+          "properties": {
+            "kind": { "const": "laps" },
+            "laps": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "duration_s"],
+          "properties": {
+            "kind": { "const": "time" },
+            "duration_s": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      ]
+    },
+    "entries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "utc": {
+      "description": "UTC, from the clock of the machine running the service; for the record only.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "profile": {
+      "description": "A profile as it was named when the run was driven.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" }
+      }
+    },
+    "seconds": { "type": "number", "minimum": 0 },
+    "optionalSeconds": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/seconds" }] },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "lane",
+        "driver",
+        "car",
+        "laps",
+        "time_s",
+        "best_lap_s",
+        "penalty_s",
+        "finished",
+        "heats",
+        "lap_times_s"
+      ],
+      "properties": {
+        "position": { "type": "integer", "minimum": 1 },
+        "lane": {
+          "description": "Counting from 1; null in the overall result of a race in heats.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 8
+        },
+        "driver": {
+          "description": "As named when the run was driven; null for a lane nobody was assigned to.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "short_name"],
+              "properties": {
+                "id": { "type": "integer" },
+                "name": { "type": "string" },
+                "short_name": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "car": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name"],
+              "properties": {
+                "id": { "type": "integer" },
+                "name": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "laps": { "description": "Counted laps.", "type": "integer", "minimum": 0 },
+        "time_s": {
+          "description": "Races and heats: the race clock when the last counted lap was completed, penalties included. The overall result of a race in heats adds up the heats. null before the first lap, and in practice and qualifying.",
+          "$ref": "#/$defs/optionalSeconds"
+        },
+        "best_lap_s": { "$ref": "#/$defs/optionalSeconds" },
+        "penalty_s": {
+          "description": "Penalty time included in time_s, e.g. for laps on an empty tank.",
+          "$ref": "#/$defs/seconds"
+        },
+        "finished": {
+          "description": "Reached the end of the run, rather than being classified when race control ended it.",
+          "type": "boolean"
+        },
+        "heats": {
+          "description": "The overall result of a race in heats: how many heats the driver drove; null otherwise.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "lap_times_s": {
+          "description": "Every counted lap, in order; empty in the overall result of a race in heats.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/seconds" }
+        }
+      }
+    }
+  }
+}

@@ -13,7 +13,9 @@ use slotpilot_core::{
     Qualifying, QualifyingFormat, QualifyingLength, QualifyingState, Race, RaceMode, RaceState,
     Round, Seat, Standing, Timestamp,
 };
-use slotpilot_store::{QualifyingStyle, RaceProfile, TrackProfile};
+use slotpilot_store::{
+    QualifyingStyle, RaceProfile, RaceResult, ResultLength, ResultProfile, TrackProfile,
+};
 
 use crate::protocol::{
     AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
@@ -21,6 +23,7 @@ use crate::protocol::{
     QualifyingDto, RaceStatus, RankingDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto,
     SeedingDto, SessionKind, Snapshot, StandingDto, StartOrder, TrackDto,
 };
+use crate::results::{self, RunInfo};
 
 /// A race control command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +45,33 @@ pub enum Command {
     Restart,
     /// Leave a race that is over and go back to setup for the next one.
     BackToSetup,
+}
+
+/// A change to the saved results that the session asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResultChange {
+    /// A run, or a heat of it, is over: save its result as part of `run`.
+    Save {
+        run: String,
+        result: Box<RaceResult>,
+    },
+    /// Race control threw the run away: delete everything saved of it.
+    Forget { run: String },
+}
+
+/// What the session remembers of the run under way to save its results.
+struct RunRecord {
+    id: String,
+    info: RunInfo,
+    /// Who drove on each lane when the run began.
+    lanes: Vec<LaneEntry>,
+    length: Option<ResultLength>,
+    /// The result of the whole run is saved.
+    saved: bool,
+    /// The heats of a race in heats whose results are saved.
+    heats_saved: Vec<usize>,
+    /// When each heat began, by heat index.
+    heat_started: Vec<(usize, String)>,
 }
 
 /// Why the session refused a request.
@@ -112,6 +142,10 @@ pub struct Session {
     qualifying_drivers: Vec<Option<i64>>,
     /// Race events not yet sent to the browsers.
     announcements: Vec<AnnouncementDto>,
+    /// The run under way, for its results; `None` in setup.
+    run: Option<RunRecord>,
+    /// Results to save or delete, not yet taken.
+    result_changes: Vec<ResultChange>,
 }
 
 impl Session {
@@ -139,7 +173,139 @@ impl Session {
             qualifying_result: None,
             qualifying_drivers: Vec::new(),
             announcements: Vec::new(),
+            run: None,
+            result_changes: Vec::new(),
         })
+    }
+
+    /// The results to save or delete since the last call, oldest first.
+    /// Every run, and every heat of a race in heats, is saved once, when
+    /// it is over.
+    pub fn take_result_changes(&mut self) -> Vec<ResultChange> {
+        self.collect_results();
+        std::mem::take(&mut self.result_changes)
+    }
+
+    fn collect_results(&mut self) {
+        let (Some(run), Some(heat)) = (&mut self.run, &self.heat) else {
+            return;
+        };
+        let mut save = |result: RaceResult| {
+            self.result_changes.push(ResultChange::Save {
+                run: run.id.clone(),
+                result: Box::new(result),
+            });
+        };
+        match heat {
+            Heat::Practice(practice) if practice.is_over() && !run.saved => {
+                save(results::practice_result(
+                    &run.info, practice, &run.lanes, run.length,
+                ));
+                run.saved = true;
+            }
+            Heat::Qualifying(qualifying) if qualifying.is_over() && !run.saved => {
+                if let Some(length) = run.length {
+                    save(results::qualifying_result(
+                        &run.info, qualifying, &run.lanes, length,
+                    ));
+                }
+                run.saved = true;
+            }
+            Heat::Race { race, .. } if race.is_over() && !run.saved => {
+                save(results::race_result(&run.info, race, &run.lanes));
+                run.saved = true;
+            }
+            Heat::Meeting {
+                meeting, entrants, ..
+            } => {
+                for index in 0..meeting.heats().len() {
+                    if !meeting.heat_driven(index) || run.heats_saved.contains(&index) {
+                        continue;
+                    }
+                    let mut info = run.info.clone();
+                    if let Some((_, started)) =
+                        run.heat_started.iter().rev().find(|(i, _)| *i == index)
+                    {
+                        info.started_at = started.clone();
+                    }
+                    save(results::heat_result(&info, meeting, index, entrants));
+                    run.heats_saved.push(index);
+                }
+                if meeting.is_over() && !run.saved {
+                    save(results::meeting_result(&run.info, meeting, entrants));
+                    run.saved = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Asks to delete what was saved of the run under way, unless it is
+    /// over; `always` also when it is over (race control discards it).
+    fn forget_run(&mut self, always: bool) {
+        let over = self.is_over();
+        if let Some(run) = self.run.take()
+            && (always || !over)
+        {
+            self.result_changes
+                .push(ResultChange::Forget { run: run.id });
+        }
+    }
+
+    fn is_over(&self) -> bool {
+        match &self.heat {
+            None => false,
+            Some(Heat::Practice(practice)) => practice.is_over(),
+            Some(Heat::Qualifying(qualifying)) => qualifying.is_over(),
+            Some(Heat::Race { race, .. }) => race.is_over(),
+            Some(Heat::Meeting { meeting, .. }) => meeting.is_over(),
+        }
+    }
+
+    /// Remembers that the heat `index` of the run begins now.
+    fn heat_begins(&mut self, index: Option<usize>) {
+        if let (Some(run), Some(index)) = (&mut self.run, index) {
+            run.heat_started.push((index, results::now_utc()));
+        }
+    }
+
+    /// A new run record for `kind`, beginning now with the chosen profiles.
+    fn new_run(&self, kind: SessionKind) -> RunRecord {
+        let profile = &self.race_profile;
+        let length = match kind {
+            SessionKind::Practice => match profile.practice.end {
+                PracticeEnd::Open => None,
+                PracticeEnd::TimeLimit(limit) => Some(ResultLength::Time {
+                    duration_s: limit.as_millis() as f64 / 1_000.0,
+                }),
+            },
+            SessionKind::Qualifying => Some(match profile.qualifying.length {
+                QualifyingLength::Laps(laps) => ResultLength::Laps { laps },
+                QualifyingLength::Time(duration) => ResultLength::Time {
+                    duration_s: duration.as_millis() as f64 / 1_000.0,
+                },
+            }),
+            SessionKind::Race => Some(results::length_of(profile.rules.mode)),
+        };
+        RunRecord {
+            id: run_id(),
+            info: RunInfo {
+                started_at: results::now_utc(),
+                track: ResultProfile {
+                    id: self.track.id.clone(),
+                    name: self.track.name.clone(),
+                },
+                race_profile: ResultProfile {
+                    id: profile.id.clone(),
+                    name: profile.name.clone(),
+                },
+            },
+            lanes: self.lane_entries.clone(),
+            length,
+            saved: false,
+            heats_saved: Vec::new(),
+            heat_started: Vec::new(),
+        }
     }
 
     /// Chooses what the next start begins. Only in setup.
@@ -356,6 +522,8 @@ impl Session {
     /// Applies a race control command at the controller's current time.
     pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
         let now = self.controller.now();
+        // A run that just ended is saved before anything replaces it.
+        self.collect_results();
         let Some(heat) = &mut self.heat else {
             return match command {
                 Command::Start => {
@@ -371,16 +539,19 @@ impl Session {
                 return Err(SessionError::NotAllowed);
             }
             self.heat = None;
+            self.run = None;
             return Ok(());
         }
         match (command, heat) {
             (command, Heat::Meeting { .. }) => self.meeting_command(command, now)?,
             (Command::Restart, heat) => {
                 let kind = heat.kind();
+                self.forget_run(false);
                 self.heat = Some(self.begin(kind, now, true)?);
                 return Ok(());
             }
             (Command::Discard, _) => {
+                self.forget_run(true);
                 if let Some(Heat::Race { announcer, .. }) = self.heat.take() {
                     self.announce(announcer.discard(), &[]);
                 }
@@ -421,20 +592,25 @@ impl Session {
         let events = match command {
             Command::Restart => {
                 let entrants = entrants.clone();
+                self.forget_run(false);
+                self.run = Some(self.new_run(SessionKind::Race));
                 self.heat = Some(self.begin_meeting(entrants, now, true)?);
                 return Ok(());
             }
             Command::Discard => {
                 let events = announcer.take().map(Announcer::discard);
+                self.forget_run(true);
                 self.heat = None;
                 events.unwrap_or_default()
             }
             Command::Start => {
                 // `seats` are those of the heat that starts now.
                 meeting.start_heat(now).map_err(refused)?;
+                let heat = meeting.current_heat();
                 let race = meeting.heat_race().ok_or(SessionError::NotAllowed)?;
                 let (heat_announcer, events) = Announcer::start(race);
                 *announcer = Some(heat_announcer);
+                self.heat_begins(heat);
                 events
             }
             Command::Pause => {
@@ -482,6 +658,7 @@ impl Session {
         now: Timestamp,
         restart: bool,
     ) -> Result<Heat, SessionError> {
+        self.run = Some(self.new_run(kind));
         let track = self.track.settings();
         Ok(match kind {
             SessionKind::Practice => Heat::Practice(Practice::start(
@@ -535,6 +712,7 @@ impl Session {
         }
         let mut meeting = self.plan_meeting(entrants.len())?;
         meeting.start_heat(now).map_err(refused)?;
+        self.heat_begins(meeting.current_heat());
         let race = meeting.heat_race().ok_or(SessionError::NotAllowed)?;
         let (announcer, events) = if restart {
             Announcer::restart(race)
@@ -902,6 +1080,13 @@ impl Session {
             rounds,
         })
     }
+}
+
+/// A new random id for a run.
+fn run_id() -> String {
+    let mut bytes = [0; 8];
+    getrandom::fill(&mut bytes).expect("the OS random number generator works");
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Shuffles `items` with the operating system's random numbers.
@@ -2339,5 +2524,161 @@ mod tests {
         let snapshot = setup.session.snapshot();
         assert!(snapshot.standings[0].finished);
         assert_eq!(snapshot.state, RaceStatus::Running);
+    }
+
+    /// The results saved since the last look, as (kind, entries by lane
+    /// and laps), and the runs forgotten.
+    fn results(setup: &mut Setup) -> (Vec<RaceResult>, Vec<String>) {
+        let mut saved = Vec::new();
+        let mut forgotten = Vec::new();
+        for change in setup.session.take_result_changes() {
+            match change {
+                ResultChange::Save { result, .. } => saved.push(*result),
+                ResultChange::Forget { run } => forgotten.push(run),
+            }
+        }
+        (saved, forgotten)
+    }
+
+    #[test]
+    fn a_finished_race_is_saved_once_with_every_lap() {
+        let mut setup = Setup::new(RaceMode::Laps(2));
+        setup.session.set_lane_entries(vec![driver(0)]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 4_500);
+        assert_eq!(results(&mut setup), (vec![], vec![]));
+        setup.pass(0, 7_900);
+        setup.pass(1, 9_000);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        let result = &saved[0];
+        assert_eq!(result.kind, slotpilot_store::ResultKind::Race);
+        assert_eq!(result.length, Some(ResultLength::Laps { laps: 2 }));
+        assert_eq!(result.track.id, "a");
+        let entries: Vec<_> = result
+            .entries
+            .iter()
+            .map(|e| (e.position, e.lane, e.laps, e.time_s, e.lap_times_s.clone()))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                (1, Some(1), 2, Some(7.9), vec![4.0, 3.9]),
+                (2, Some(2), 2, Some(9.0), vec![4.5, 4.5]),
+            ]
+        );
+        assert_eq!(
+            result.entries[0].driver.as_ref().map(|d| d.name.as_str()),
+            Some("Driver 0")
+        );
+        assert!(result.entries[1].driver.is_none());
+        // Nothing more once it is saved, also not when going back to setup.
+        setup.command_at(10_000, Command::BackToSetup).unwrap();
+        assert_eq!(results(&mut setup), (vec![], vec![]));
+    }
+
+    #[test]
+    fn lanes_nobody_drove_or_was_put_on_are_left_out() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 4_000);
+        setup.command_at(5_000, Command::End).unwrap();
+        let (saved, _) = results(&mut setup);
+        let lanes: Vec<_> = saved[0].entries.iter().map(|e| e.lane).collect();
+        assert_eq!(lanes, [Some(2)]);
+    }
+
+    #[test]
+    fn a_discarded_or_restarted_run_is_forgotten() {
+        let mut setup = Setup::new(RaceMode::Laps(5));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(1_000, Command::Restart).unwrap();
+        let (saved, forgotten) = results(&mut setup);
+        assert!(saved.is_empty());
+        assert_eq!(forgotten.len(), 1);
+        setup.command_at(2_000, Command::Discard).unwrap();
+        let (_, again) = results(&mut setup);
+        assert_eq!(again.len(), 1);
+        assert_ne!(again[0], forgotten[0]);
+    }
+
+    #[test]
+    fn restarting_a_race_that_is_over_keeps_its_result() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 4_100);
+        setup.command_at(5_000, Command::Restart).unwrap();
+        let (saved, forgotten) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert!(forgotten.is_empty());
+    }
+
+    #[test]
+    fn practice_and_qualifying_are_saved_when_over() {
+        let mut setup = Setup::new(RaceMode::Laps(5));
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(0, 8_000);
+        setup.command_at(9_000, Command::End).unwrap();
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved[0].kind, slotpilot_store::ResultKind::Practice);
+        assert_eq!(saved[0].length, None);
+        assert_eq!(saved[0].entries[0].lap_times_s, [4.0, 4.0]);
+        assert_eq!(saved[0].entries[0].time_s, None);
+
+        setup.command_at(10_000, Command::BackToSetup).unwrap();
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(11_000, Command::Start).unwrap();
+        setup.pass(1, 15_000);
+        setup.command_at(20_000, Command::End).unwrap();
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved[0].kind, slotpilot_store::ResultKind::Qualifying);
+        assert_eq!(saved[0].entries[0].lane, Some(2));
+        assert_eq!(saved[0].entries[0].best_lap_s, Some(4.0));
+    }
+
+    #[test]
+    fn each_heat_and_the_overall_result_are_saved() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 5_000);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].kind, slotpilot_store::ResultKind::Heat);
+        assert_eq!(
+            saved[0].heat,
+            Some(slotpilot_store::ResultHeat {
+                number: 1,
+                round: slotpilot_store::ResultRound::Heats
+            })
+        );
+        let drivers: Vec<_> = saved[0]
+            .entries
+            .iter()
+            .map(|e| e.driver.as_ref().unwrap().id)
+            .collect();
+        assert_eq!(drivers, [1, 2]);
+        for heat in 1..3 {
+            let at = 10_000 * heat;
+            setup.command_at(at, Command::Start).unwrap();
+            setup.pass(0, at + 4_000);
+            setup.pass(1, at + 5_000);
+        }
+        let (saved, _) = results(&mut setup);
+        let kinds: Vec<_> = saved.iter().map(|r| r.kind).collect();
+        use slotpilot_store::ResultKind::{Heat, Meeting};
+        assert_eq!(kinds, [Heat, Heat, Meeting]);
+        let overall = &saved[2];
+        assert!(
+            overall
+                .entries
+                .iter()
+                .all(|e| e.lane.is_none() && e.heats == Some(2))
+        );
+        assert_eq!(overall.entries.len(), 3);
     }
 }

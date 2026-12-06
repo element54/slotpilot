@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Api, ApiError, apiErrorText, qrUrl, voicesFor, type Voice } from './api'
+import { Api, ApiError, apiErrorText, qrUrl, resultExportUrl, voicesFor, type Voice } from './api'
 import { translate } from './i18n'
 
 interface Call {
@@ -38,6 +38,25 @@ describe('Api', () => {
       'GET /api/presets',
     ])
     expect(calls[2].init.body).toBe(JSON.stringify({ name: 'TV', settings: { design: 'tower' } }))
+  })
+
+  it('uses the result endpoints', async () => {
+    const { api, calls } = fakeApi(() => json(200, []))
+    await api.results()
+    await api.result(4)
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/results',
+      'GET /api/results/4',
+    ])
+    const { api: deleting, calls: deletes } = fakeApi(() => new Response(null, { status: 204 }))
+    await deleting.deleteResult(4)
+    expect(`${deletes[0].init.method} ${deletes[0].url}`).toBe('DELETE /api/results/4')
+    expect(resultExportUrl(4, 'csv')).toBe('/api/results/4/export.csv')
+  })
+
+  it('knows unknown results', async () => {
+    const { api } = fakeApi(() => json(404, { error: 'unknown_result' }))
+    await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' })
   })
 
   it('reads the voices of the speech output', async () => {

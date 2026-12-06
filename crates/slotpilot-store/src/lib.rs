@@ -6,9 +6,9 @@
 //! - the SQLite database `slotpilot.db` ([`Database`]) with users and their
 //!   sessions, settings, drivers, cars and which of them are on which lane;
 //! - presets of race views in the database ([`Preset`]);
-//! - driver photos as files in `photos/` ([`Photos`]).
-//!
-//! Later: results in the database, and JSON and CSV export.
+//! - driver photos as files in `photos/` ([`Photos`]);
+//! - results of finished runs in the database, exported as JSON and CSV
+//!   ([`RaceResult`]).
 
 pub mod cars;
 pub mod db;
@@ -19,6 +19,7 @@ pub mod presets;
 pub mod profile;
 pub mod profile_dir;
 pub mod record;
+pub mod results;
 pub mod settings;
 pub mod users;
 
@@ -34,4 +35,8 @@ pub use profile::{
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
+pub use results::{
+    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
+    ResultId, ResultKind, ResultLength, ResultProfile, ResultRound, SavedResult, utc_timestamp,
+};
 pub use users::{Role, User, UserError};

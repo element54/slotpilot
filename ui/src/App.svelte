@@ -5,6 +5,7 @@
   import MeetingPanel from './MeetingPanel.svelte'
   import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
+  import ResultsPage from './ResultsPage.svelte'
   import RosterPage from './RosterPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
@@ -39,7 +40,7 @@
   let me = $state<Me | null>(null)
   /** What the page shows: the race, the login form, the account page, or
    * drivers and cars, or the profiles. */
-  let view = $state<'race' | 'login' | 'account' | 'roster' | 'profiles'>('race')
+  let view = $state<'race' | 'login' | 'account' | 'roster' | 'profiles' | 'results'>('race')
   const role = $derived(roleOf(me))
 
   async function refreshLogin() {
@@ -235,6 +236,9 @@
       <button onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
         {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
       </button>
+      <button onclick={() => (view = view === 'results' ? 'race' : 'results')}>
+        {t('results.title')}
+      </button>
       {#if me?.state === 'logged_in' && can(role, 'manage_roster')}
         <button onclick={() => (view = view === 'roster' ? 'race' : 'roster')}>
           {t('roster.title')}
@@ -277,6 +281,9 @@
   {:else if view === 'roster' && me?.state === 'logged_in'}
     <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
     <RosterPage {api} {t} onloginchange={recheckLogin} />
+  {:else if view === 'results'}
+    <div class="no-print"><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
+    <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
   {:else if view === 'profiles' && me?.state === 'logged_in'}
     <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
     <ProfilesPage {api} {t} {role} onloginchange={recheckLogin} />

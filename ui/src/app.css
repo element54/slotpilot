@@ -147,3 +147,12 @@ a.button.primary {
   background: var(--running-bg);
   color: var(--running-fg);
 }
+
+/* Printing (results): only the page content, no controls. */
+@media print {
+  header,
+  .notice,
+  .no-print {
+    display: none !important;
+  }
+}

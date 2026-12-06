@@ -215,6 +215,8 @@ pub(crate) enum ErrorCode {
     NameTooLong,
     /// No view preset with that slug.
     UnknownPreset,
+    /// No saved result with that id.
+    UnknownResult,
     /// The text to speak is longer than the service accepts.
     TextTooLong,
     /// No speech engine is installed.
@@ -244,7 +246,8 @@ impl ErrorCode {
             | ErrorCode::UnknownDriver
             | ErrorCode::UnknownCar
             | ErrorCode::UnknownProfile
-            | ErrorCode::UnknownPreset => StatusCode::NOT_FOUND,
+            | ErrorCode::UnknownPreset
+            | ErrorCode::UnknownResult => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin

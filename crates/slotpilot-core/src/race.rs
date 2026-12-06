@@ -157,6 +157,8 @@ struct Lane {
     /// `None` in a race without fuel.
     tank: Option<Tank>,
     penalty: Duration,
+    /// The race clock when the last counted lap was completed.
+    last_lap_clock: Option<Duration>,
 }
 
 #[derive(Debug, Clone)]
@@ -186,6 +188,7 @@ impl Race {
                 finished: false,
                 tank: rules.fuel.map(Tank::full),
                 penalty: Duration::ZERO,
+                last_lap_clock: None,
             })
             .collect();
         Self {
@@ -337,6 +340,8 @@ impl Race {
                 }
             }
         }
+        let clock = self.elapsed(at);
+        self.lanes[lane].last_lap_clock = Some(clock);
         if !self.finishes(lane, at) {
             return RacePass::Lap(lap);
         }
@@ -354,6 +359,19 @@ impl Race {
         if let Some(tank) = self.lanes.get_mut(lane).and_then(|lane| lane.tank.as_mut()) {
             tank.leave(at);
         }
+    }
+
+    /// The times of the laps `lane` has completed, in order.
+    pub fn laps(&self, lane: usize) -> &[Duration] {
+        self.lanes.get(lane).map_or(&[], |lane| lane.timer.laps())
+    }
+
+    /// `lane`'s total so far: the race clock when its last counted lap was
+    /// completed (from the start signal, without pauses if the clock stops
+    /// during them), plus its penalties. `None` before its first lap.
+    pub fn total_time(&self, lane: usize) -> Option<Duration> {
+        let lane = self.lanes.get(lane)?;
+        lane.last_lap_clock.map(|clock| clock + lane.penalty)
     }
 
     /// Penalty time added to `lane`'s total so far.
@@ -928,5 +946,40 @@ mod tests {
         race.record(0, t(4_000));
         let restarted = race.restart(t(60_000));
         assert_eq!(restarted.fuel(0, t(60_000)).unwrap().level, 100.0);
+    }
+
+    #[test]
+    fn keeps_every_lap_time_and_the_total() {
+        let mut race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(7_800));
+        assert_eq!(race.laps(0), &[ms(4_000), ms(3_800)]);
+        assert_eq!(race.laps(1), &[] as &[Duration]);
+        assert_eq!(race.laps(5), &[] as &[Duration]);
+        assert_eq!(race.total_time(0), Some(ms(7_800)));
+        assert_eq!(race.total_time(1), None);
+    }
+
+    #[test]
+    fn the_total_leaves_out_pauses_when_the_clock_stops() {
+        let pause = PauseRules {
+            race_clock: RaceClockOnPause::Stops,
+            ..CONTINUE
+        };
+        let mut race = race_with(1, RaceMode::Laps(10), pause);
+        race.pause(t(1_000)).unwrap();
+        race.resume(t(6_000)).unwrap();
+        race.record(0, t(9_000));
+        assert_eq!(race.total_time(0), Some(ms(4_000)));
+    }
+
+    #[test]
+    fn the_total_includes_penalties() {
+        let mut race = fuel_race(1, EmptyTank::Penalty(ms(5_000)));
+        for at in [4_000, 8_000, 12_000, 16_000] {
+            race.record(0, t(at));
+            race.leave(0, t(at + 10));
+        }
+        assert_eq!(race.total_time(0), Some(ms(21_000)));
     }
 }
