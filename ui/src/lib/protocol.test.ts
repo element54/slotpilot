@@ -11,7 +11,7 @@ const snapshot = {
       {
         name: null,
         color: '#3b82f6',
-        driver: { id: 7, name: 'Anna', short_name: 'ANN', photo: null },
+        driver: { id: 7, name: 'Anna', short_name: 'ANN', spoken_name: null, photo: null },
         car: { id: 3, name: 'GT3' },
       },
     ],

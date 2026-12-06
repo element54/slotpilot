@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Api, ApiError, apiErrorText } from './api'
+import { Api, ApiError, apiErrorText, qrUrl, voicesFor, type Voice } from './api'
 import { translate } from './i18n'
 
 interface Call {
@@ -24,6 +24,34 @@ const json = (status: number, body: unknown) =>
   })
 
 describe('Api', () => {
+  it('uses the preset endpoints', async () => {
+    const preset = { slug: 'tv', name: 'TV', settings: { design: 'tv' } }
+    const { api, calls } = fakeApi(() => json(200, preset))
+    expect(await api.preset('tv')).toEqual(preset)
+    await api.createPreset('TV', { design: 'tv' })
+    await api.updatePreset('a b', 'TV', { design: 'tower' })
+    await api.presets()
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/presets/tv',
+      'POST /api/presets',
+      'PUT /api/presets/a%20b',
+      'GET /api/presets',
+    ])
+    expect(calls[2].init.body).toBe(JSON.stringify({ name: 'TV', settings: { design: 'tower' } }))
+  })
+
+  it('reads the voices of the speech output', async () => {
+    const voices: Voice[] = [{ id: 'espeak-ng', language: null, engine: 'espeak-ng' }]
+    const { api, calls } = fakeApi(() => json(200, { voices }))
+    expect(await api.voices()).toEqual(voices)
+    expect(calls[0].url).toBe('/api/speech/voices')
+  })
+
+  it('knows the preset and speech errors', async () => {
+    const { api } = fakeApi(() => json(404, { error: 'unknown_preset' }))
+    await expect(api.preset('gone')).rejects.toMatchObject({ code: 'unknown_preset' })
+  })
+
   it('reads where the browser stands', async () => {
     const { api, calls } = fakeApi(() => json(200, { state: 'setup' }))
     expect(await api.me()).toEqual({ state: 'setup' })
@@ -195,5 +223,24 @@ describe('apiErrorText', () => {
       'The password needs at least 8 characters.',
     )
     expect(apiErrorText(new Error('boom'), t)).toBe('Something went wrong in the service.')
+  })
+})
+
+describe('voicesFor', () => {
+  it('offers the voices of the language and those that speak every language', () => {
+    const voices: Voice[] = [
+      { id: 'de_DE-a', language: 'de', engine: 'piper' },
+      { id: 'en_GB-b', language: 'en', engine: 'piper' },
+      { id: 'espeak-ng', language: null, engine: 'espeak-ng' },
+    ]
+    expect(voicesFor(voices, 'de').map((v) => v.id)).toEqual(['de_DE-a', 'espeak-ng'])
+  })
+})
+
+describe('qrUrl', () => {
+  it('asks the service for the QR code of a link', () => {
+    expect(qrUrl('http://track.local:8080/?preset=tv')).toBe(
+      '/api/qr?text=http%3A%2F%2Ftrack.local%3A8080%2F%3Fpreset%3Dtv',
+    )
   })
 })

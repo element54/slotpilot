@@ -5,6 +5,7 @@
 //!   top of the repository;
 //! - the SQLite database `slotpilot.db` ([`Database`]) with users and their
 //!   sessions, settings, drivers, cars and which of them are on which lane;
+//! - presets of race views in the database ([`Preset`]);
 //! - driver photos as files in `photos/` ([`Photos`]).
 //!
 //! Later: results in the database, and JSON and CSV export.
@@ -14,6 +15,7 @@ pub mod db;
 pub mod drivers;
 pub mod lanes;
 pub mod photos;
+pub mod presets;
 pub mod profile;
 pub mod profile_dir;
 pub mod record;
@@ -25,6 +27,7 @@ pub use db::{Database, DbError};
 pub use drivers::{Driver, DriverId, DriverInput, suggest_short_name};
 pub use lanes::LaneAssignment;
 pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
+pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
     Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle,
     RaceProfile, TrackProfile,

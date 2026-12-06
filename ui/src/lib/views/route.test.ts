@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { formatLanes, parseLanes, parseRoute, toggleLane, viewSearch, type ViewSettings } from './route'
+import {
+  formatLanes,
+  parseLanes,
+  parseRoute,
+  presetSearch,
+  presetSettings,
+  toggleLane,
+  viewFromPreset,
+  viewSearch,
+  type ViewSettings,
+} from './route'
+import { defaultSay } from './say'
+
+/** What a link sets about sound when it says nothing about it. */
+const quiet = { sound: false, voice: null, say: [...defaultSay] }
 
 describe('parseLanes', () => {
   it('reads lanes counted from 1 as indices counted from 0', () => {
@@ -36,25 +50,45 @@ describe('parseRoute', () => {
   it('opens a design with its lanes, theme and language', () => {
     expect(parseRoute('?view=tv&lanes=1,3&theme=dark&lang=de')).toEqual({
       page: 'view',
-      settings: { design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de' },
+      settings: { design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet },
     })
+  })
+
+  it('reads the sound, voice and announced events', () => {
+    expect(parseRoute('?view=tv&sound=on&voice=de_DE-thorsten-medium&say=race_started,finished')).toEqual({
+      page: 'view',
+      settings: {
+        design: 'tv',
+        lanes: null,
+        theme: null,
+        language: null,
+        sound: true,
+        voice: 'de_DE-thorsten-medium',
+        say: ['race_started', 'finished'],
+      },
+    })
+  })
+
+  it('opens a preset by its slug', () => {
+    expect(parseRoute('?preset=tv-wohnzimmer')).toEqual({ page: 'preset', slug: 'tv-wohnzimmer' })
+    expect(parseRoute('?preset=')).toEqual({ page: 'control' })
   })
 
   it('leaves out what is not given or not valid', () => {
     expect(parseRoute('?view=tower&theme=pink&lang=xx')).toEqual({
       page: 'view',
-      settings: { design: 'tower', lanes: null, theme: null, language: null },
+      settings: { design: 'tower', lanes: null, theme: null, language: null, ...quiet },
     })
   })
 
   it('opens the chooser for an empty or unknown design, keeping the rest', () => {
     expect(parseRoute('?view')).toEqual({
       page: 'chooser',
-      settings: { design: null, lanes: null, theme: null, language: null },
+      settings: { design: null, lanes: null, theme: null, language: null, ...quiet },
     })
     expect(parseRoute('?view=gauges&lanes=2&lang=en')).toEqual({
       page: 'chooser',
-      settings: { design: null, lanes: [1], theme: null, language: 'en' },
+      settings: { design: null, lanes: [1], theme: null, language: 'en', ...quiet },
     })
   })
 })
@@ -79,19 +113,88 @@ describe('toggleLane', () => {
 
 describe('viewSearch', () => {
   it('builds the link of a view', () => {
-    expect(viewSearch({ design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de' })).toBe(
-      '?view=tv&lanes=1,3&theme=dark&lang=de',
-    )
+    expect(
+      viewSearch({ design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet }),
+    ).toBe('?view=tv&lanes=1,3&theme=dark&lang=de')
   })
 
   it('leaves out lanes, theme and language that follow the defaults', () => {
-    expect(viewSearch({ design: 'tower', lanes: null, theme: null, language: null })).toBe(
-      '?view=tower',
-    )
+    expect(
+      viewSearch({ design: 'tower', lanes: null, theme: null, language: null, ...quiet }),
+    ).toBe('?view=tower')
   })
 
   it('reads back what it builds', () => {
-    const settings: ViewSettings = { design: 'tower', lanes: [1, 4, 7], theme: 'light', language: 'en' }
+    const settings: ViewSettings = {
+      design: 'tower',
+      lanes: [1, 4, 7],
+      theme: 'light',
+      language: 'en',
+      sound: true,
+      voice: 'en GB/alan',
+      say: ['lap_completed', 'final_lap'],
+    }
     expect(parseRoute(viewSearch(settings))).toEqual({ page: 'view', settings })
+  })
+
+  it('writes sound settings only when they differ from the defaults', () => {
+    const base = { design: 'tv', lanes: null, theme: null, language: null } as const
+    expect(viewSearch({ ...base, sound: true, voice: null, say: [...defaultSay] })).toBe(
+      '?view=tv&sound=on',
+    )
+    expect(viewSearch({ ...base, sound: true, voice: null, say: [] })).toBe('?view=tv&sound=on&say=')
+  })
+})
+
+describe('presets', () => {
+  const settings: ViewSettings = {
+    design: 'tower',
+    lanes: [0, 3],
+    theme: 'dark',
+    language: 'de',
+    sound: true,
+    voice: 'espeak-ng',
+    say: ['race_started', 'lap_completed'],
+  }
+
+  it('links to a preset by its slug', () => {
+    expect(presetSearch('tv')).toBe('?preset=tv')
+    expect(presetSearch('a b')).toBe('?preset=a%20b')
+  })
+
+  it('stores the view settings and reads them back', () => {
+    const stored = JSON.parse(JSON.stringify(presetSettings(settings)))
+    expect(viewFromPreset(stored)).toEqual(settings)
+  })
+
+  it('gives missing or broken values their defaults and ignores unknown fields', () => {
+    expect(viewFromPreset({})).toEqual({
+      design: 'tv',
+      lanes: null,
+      theme: null,
+      language: null,
+      ...quiet,
+    })
+    expect(
+      viewFromPreset({
+        design: 'gauges',
+        lanes: [3, 'x', 9, -1, 3, 1.5, 0],
+        theme: 'pink',
+        language: 'xx',
+        sound: 'yes',
+        voice: 7,
+        say: ['finished', 'bogus'],
+        later: { anything: true },
+      }),
+    ).toEqual({
+      design: 'tv',
+      lanes: [0, 3],
+      theme: null,
+      language: null,
+      sound: false,
+      voice: null,
+      say: ['finished'],
+    })
+    expect(viewFromPreset(null).design).toBe('tv')
   })
 })

@@ -1,12 +1,16 @@
 <script lang="ts">
   // A read-only race view for a display: no login, no controls. Theme and
   // language come from the link, else from this browser; neither is saved,
-  // so a view does not change the settings of race control.
+  // so a view does not change the settings of race control. With sound, the
+  // view asks for a click first (browsers block audio until then) and then
+  // speaks the chosen events of its lanes and of the race.
+  import { untrack } from 'svelte'
   import { announcementText } from '../lib/announcements'
   import { Connection, serviceUrl } from '../lib/connection.svelte'
   import { detectLanguage, translate, type MessageKey, type Params } from '../lib/i18n'
-  import { laneLabel } from '../lib/lanes'
+  import { laneLabel, laneSpokenLabel } from '../lib/lanes'
   import type { Announcement } from '../lib/protocol'
+  import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
   import { initialTheme } from '../lib/theme'
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
   import type { ViewSettings } from '../lib/views/route'
@@ -41,6 +45,25 @@
   const name = (lane: number) =>
     laneLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }))
 
+  /** How announcements say a lane: its driver's spoken name, else as shown. */
+  const spokenName = (lane: number) =>
+    laneSpokenLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }))
+
+  /** Whether announcements are spoken; `null`: not asked yet. */
+  let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)))
+  const speech = new SpeechQueue(audioClip)
+
+  function setSound(on: boolean) {
+    soundOn = on
+    if (!on) speech.clear()
+  }
+
+  function speak(event: Announcement) {
+    if (soundOn !== true || !settings.say.includes(event.kind)) return
+    const text = spokenText(event, spokenName, t, language)
+    if (text !== null) speech.push(speechUrl(language, settings.voice, text))
+  }
+
   /** The race events of the shown lanes and of the race, newest first. */
   const LOG_LENGTH = 12
   let log = $state<LogEntry[]>([])
@@ -54,7 +77,9 @@
       if (startsAnew(event)) {
         log = []
         entries.length = 0
+        speech.clear()
       }
+      speak(event)
       const text = announcementText(event, name, t)
       if (text !== null) entries.push({ id: nextEntry++, at_ms, text })
     }
@@ -74,6 +99,22 @@
   <TvView {snapshot} {lanes} {log} {t} />
 {:else}
   <TowerView {snapshot} {lanes} {log} {t} />
+{/if}
+
+{#if settings.sound && soundOn === null}
+  <div class="sound-prompt">
+    <div class="card" role="dialog" aria-labelledby="sound-prompt-text">
+      <p id="sound-prompt-text">{t('view.sound_prompt')}</p>
+      <div class="actions">
+        <button class="primary" onclick={() => setSound(true)}>{t('view.sound_enable')}</button>
+        <button onclick={() => setSound(false)}>{t('view.sound_skip')}</button>
+      </div>
+    </div>
+  </div>
+{:else if settings.sound}
+  <button class="sound-toggle" onclick={() => setSound(!soundOn)}>
+    {soundOn ? t('view.sound_mute') : t('view.sound_unmute')}
+  </button>
 {/if}
 
 {#if snapshot && !connection.connected}
@@ -96,6 +137,53 @@
     font-family: var(--font-view);
     font-size: 28px;
     color: var(--muted);
+  }
+
+  .sound-prompt {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+    z-index: 10;
+  }
+
+  .sound-prompt .card {
+    max-width: 480px;
+    padding: 24px 28px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    font-family: var(--font-view);
+    font-size: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .sound-prompt p {
+    margin: 0;
+  }
+
+  .sound-prompt .actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .sound-toggle {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    opacity: 0.35;
+    font-size: 13px;
+    z-index: 5;
+  }
+
+  .sound-toggle:hover,
+  .sound-toggle:focus-visible {
+    opacity: 1;
   }
 
   .offline {

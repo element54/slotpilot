@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { laneLabel, laneName, suggestShortName } from './lanes'
+import { laneLabel, laneName, laneSpokenLabel, suggestShortName } from './lanes'
 import type { Lane } from './protocol'
 
 const lanes: Lane[] = [
@@ -24,12 +24,25 @@ describe('laneLabel', () => {
     const withDriver: Lane[] = [
       {
         ...lanes[0],
-        driver: { id: 7, name: 'Anna Berg', short_name: 'BER', photo: null },
+        driver: { id: 7, name: 'Anna Berg', short_name: 'BER', spoken_name: null, photo: null },
       },
       lanes[1],
     ]
     expect(laneLabel(withDriver, 0, fallback)).toBe('Anna Berg')
     expect(laneLabel(withDriver, 1, fallback)).toBe('Lane 2')
+  })
+})
+
+describe('laneSpokenLabel', () => {
+  it('says the spoken name of the driver, else the name, else the lane', () => {
+    const driver = { id: 7, name: 'Jörg Öztürk', short_name: 'OEZ', photo: null }
+    const withDrivers: Lane[] = [
+      { ...lanes[0], driver: { ...driver, spoken_name: 'Jörg Östürk' } },
+      { ...lanes[1], driver: { ...driver, spoken_name: null } },
+    ]
+    expect(laneSpokenLabel(withDrivers, 0, fallback)).toBe('Jörg Östürk')
+    expect(laneSpokenLabel(withDrivers, 1, fallback)).toBe('Jörg Öztürk')
+    expect(laneSpokenLabel(lanes, 1, fallback)).toBe('Lane 2')
   })
 })
 

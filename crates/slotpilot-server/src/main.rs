@@ -5,7 +5,10 @@
 //! `0.0.0.0:8080`, reachable from the local network). Track and race
 //! profiles are JSON files in `SLOTPILOT_DATA_DIR` (default: the system's
 //! configuration folder, e.g. `~/.config/slotpilot`), next to the
-//! database `slotpilot.db` with the users.
+//! database `slotpilot.db` with the users. Announcements are spoken with
+//! Piper (`SLOTPILOT_PIPER`, voices in `voices/<language>/` of the data
+//! folder) or eSpeak NG (`SLOTPILOT_ESPEAK`), found in the `PATH` if not
+//! set; see `speech.rs`.
 //!
 //! `slotpilot-server reset-password <username>` gives a user a new random
 //! password without starting the service.
@@ -14,11 +17,15 @@ mod api;
 mod app;
 mod auth;
 mod cli;
+mod preset_api;
 mod profile_api;
 mod protocol;
+mod qr;
 mod roster;
 mod roster_api;
 mod session;
+mod speech;
+mod speech_api;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -41,10 +48,12 @@ use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::cli::Command;
+use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
 use crate::roster::Roster;
 use crate::roster_api::RosterState;
 use crate::session::Session;
+use crate::speech::Speech;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_UI_DIR: &str = "ui/dist";
@@ -146,7 +155,9 @@ async fn serve() {
     let data_dir = data_dir();
     let db = Arc::new(Mutex::new(open_database(&data_dir)));
     let auth = Auth::shared(db.clone());
-    let roster = Roster::new(db, Photos::new(&data_dir));
+    let roster = Roster::new(db.clone(), Photos::new(&data_dir));
+    let speech = Speech::detect(&data_dir);
+    println!("speech: {}", speech.describe());
     let profile_dir = ProfileDir::new(data_dir);
     if let Err(error) = profile_dir.create_defaults() {
         fail(format!(
@@ -203,6 +214,12 @@ async fn serve() {
             auth: auth.clone(),
             app: app.clone(),
         }))
+        .merge(preset_api::router(PresetState {
+            auth: auth.clone(),
+            db,
+        }))
+        .merge(speech_api::router(speech))
+        .merge(qr::router())
         .merge(api::router(auth))
         .fallback_service(ServeDir::new(ui_dir));
     let listener = tokio::net::TcpListener::bind(addr)

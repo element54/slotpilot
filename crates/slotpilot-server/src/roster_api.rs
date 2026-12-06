@@ -146,12 +146,13 @@ fn record_error(error: RecordError, unknown: ErrorCode) -> ApiError {
         RecordError::NotFound => unknown,
         RecordError::Invalid(invalid) => match invalid {
             Invalid::EmptyName => ErrorCode::EmptyName,
+            Invalid::NameTooLong => ErrorCode::NameTooLong,
             Invalid::ShortName => ErrorCode::InvalidShortName,
             Invalid::TankCapacity => ErrorCode::InvalidTankCapacity,
             Invalid::ConsumptionPerLap => ErrorCode::InvalidConsumption,
             Invalid::UnknownDriver(_) => ErrorCode::UnknownDriver,
             Invalid::UnknownCar(_) => ErrorCode::UnknownCar,
-            Invalid::Lane(_) => ErrorCode::BadRequest,
+            Invalid::Lane(_) | Invalid::PresetSettings => ErrorCode::BadRequest,
         },
         error => internal(error),
     };

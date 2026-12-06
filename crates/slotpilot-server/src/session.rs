@@ -605,6 +605,7 @@ mod tests {
                 id: lane as i64 + 1,
                 name: format!("Driver {lane}"),
                 short_name: "DRV".into(),
+                spoken_name: None,
                 photo: None,
             }),
             car: None,
@@ -868,6 +869,7 @@ mod tests {
             id: 7,
             name: "Anna".into(),
             short_name: "ANN".into(),
+            spoken_name: None,
             photo: Some("/api/drivers/7/photo?v=1".into()),
         };
         let car = CarRef {

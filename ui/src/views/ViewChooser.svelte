@@ -1,7 +1,17 @@
 <script lang="ts">
-  // Builds the link of a race view: lanes first, then the design, theme
-  // and language. The link opens the view on any display without a login.
+  // Builds the link of a race view: lanes first, then the design, theme,
+  // language and speech output. The link, or a preset saved in the service,
+  // opens the view on any display without a login; both come with a QR code.
   import { untrack } from 'svelte'
+  import {
+    Api,
+    apiErrorText,
+    qrUrl,
+    voicesFor,
+    type Me,
+    type Preset,
+    type Voice,
+  } from '../lib/api'
   import { Connection, serviceUrl } from '../lib/connection.svelte'
   import {
     detectLanguage,
@@ -16,11 +26,16 @@
   import {
     designs,
     MAX_LANES,
+    presetSearch,
+    presetSettings,
     toggleLane,
+    viewFromPreset,
     viewSearch,
     type Design,
     type ViewDraft,
+    type ViewSettings,
   } from '../lib/views/route'
+  import { sayKinds, toggleSay, type SayKind } from '../lib/views/say'
 
   let { initial }: { initial: ViewDraft } = $props()
 
@@ -45,11 +60,100 @@
   let design = $state<Design>(start.design ?? 'tv')
   let theme = $state<Theme | null>(start.theme)
   let language = $state<Language | null>(start.language)
+  let sound = $state(start.sound)
+  let voice = $state<string | null>(start.voice)
+  let say = $state<SayKind[]>(start.say)
 
+  const settings: ViewSettings = $derived({ design, lanes, theme, language, sound, voice, say })
   const chosen = (lane: number) => lanes === null || lanes.includes(lane)
-  const search = $derived(viewSearch({ design, lanes, theme, language }))
-  const link = $derived(`${window.location.origin}${window.location.pathname}${search}`)
+  const search = $derived(viewSearch(settings))
+  const base = `${window.location.origin}${window.location.pathname}`
+  const link = $derived(`${base}${search}`)
   const empty = $derived(lanes !== null && lanes.length === 0)
+
+  const api = new Api()
+
+  /** The voices of the service; `null` while loading. */
+  let voices = $state<Voice[] | null>(null)
+  api.voices().then(
+    (list) => (voices = list),
+    () => (voices = []),
+  )
+  /** Voices for the view's language; a display that follows its browser
+   * probably speaks the language of this page. */
+  const offeredVoices = $derived(voicesFor(voices ?? [], language ?? uiLanguage))
+
+  // Presets: displays open them without a login; race control and
+  // administrators save them.
+  let me = $state<Me | null>(null)
+  let presets = $state<Preset[]>([])
+  /** The preset loaded or saved last; its link and QR code are shown. */
+  let current = $state<Preset | null>(null)
+  let presetName = $state('')
+  let presetError = $state<string | null>(null)
+  let presetSaved = $state(false)
+  const loggedIn = $derived(me?.state === 'logged_in')
+  const presetLink = $derived(current ? `${base}${presetSearch(current.slug)}` : null)
+
+  api.me().then(
+    async (answer) => {
+      me = answer
+      if (answer.state === 'logged_in') await refreshPresets()
+    },
+    () => (me = null),
+  )
+
+  async function refreshPresets() {
+    try {
+      presets = await api.presets()
+    } catch (error) {
+      presetError = apiErrorText(error, t)
+    }
+  }
+
+  function loadPreset(preset: Preset) {
+    const loaded = viewFromPreset(preset.settings)
+    lanes = loaded.lanes
+    design = loaded.design
+    theme = loaded.theme
+    language = loaded.language
+    sound = loaded.sound
+    voice = loaded.voice
+    say = loaded.say
+    current = preset
+    presetName = preset.name
+    presetError = null
+  }
+
+  async function savePreset(update: boolean) {
+    presetError = null
+    try {
+      const values = presetSettings(settings)
+      const saved =
+        update && current
+          ? await api.updatePreset(current.slug, presetName, values)
+          : await api.createPreset(presetName, values)
+      current = saved
+      presetName = saved.name
+      presetSaved = true
+      setTimeout(() => (presetSaved = false), 2_000)
+      await refreshPresets()
+    } catch (error) {
+      presetError = apiErrorText(error, t)
+    }
+  }
+
+  async function deletePreset(preset: Preset) {
+    if (!confirm(t('view.preset_confirm_delete', { name: preset.name }))) return
+    presetError = null
+    try {
+      await api.deletePreset(preset.slug)
+      if (current?.slug === preset.slug) current = null
+      await refreshPresets()
+    } catch (error) {
+      presetError = apiErrorText(error, t)
+    }
+  }
 
   let copied = $state(false)
   let linkField: HTMLInputElement | undefined = $state()
@@ -130,6 +234,48 @@
     </label>
   </div>
 
+  <fieldset>
+    <legend>{t('view.sound')}</legend>
+    <label class="choice">
+      <input type="checkbox" bind:checked={sound} />
+      {t('view.sound_on_display')}
+    </label>
+    {#if sound}
+      {#if voices !== null && voices.length === 0}
+        <p class="hint">{t('view.voice.none')}</p>
+      {/if}
+      <div class="selects">
+        <label>
+          <span>{t('view.voice')}</span>
+          <select bind:value={voice}>
+            <option value={null}>{t('view.voice.default')}</option>
+            {#each offeredVoices as option (option.id)}
+              <option value={option.id}>{option.id}</option>
+            {/each}
+            {#if voice !== null && !offeredVoices.some((option) => option.id === voice)}
+              <option value={voice}>{voice}</option>
+            {/if}
+          </select>
+        </label>
+      </div>
+      <div class="say">
+        <span>{t('view.say')}</span>
+        <div class="options">
+          {#each sayKinds as kind (kind)}
+            <label class="choice">
+              <input
+                type="checkbox"
+                checked={say.includes(kind)}
+                onchange={() => (say = toggleSay(say, kind))}
+              />
+              {t(`view.say.${kind}`)}
+            </label>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  </fieldset>
+
   <div class="link">
     <label>
       <span>{t('view.link')}</span>
@@ -143,7 +289,77 @@
         <a class="button primary" href={search}>{t('view.open')}</a>
       {/if}
     </div>
+    {#if !empty}
+      <img class="qr" src={qrUrl(link)} alt={t('view.qr_alt', { link })} width="180" height="180" />
+    {/if}
   </div>
+
+  <fieldset>
+    <legend>{t('view.presets')}</legend>
+    <p class="hint">{t('view.presets_hint')}</p>
+    {#if !loggedIn}
+      <p class="hint">
+        {t('view.presets_login')}
+        <a href={window.location.pathname}>{t('auth.back')}</a>
+      </p>
+    {:else}
+      {#if presets.length === 0}
+        <p class="hint">{t('view.presets_none')}</p>
+      {:else}
+        <ul class="presets">
+          {#each presets as preset (preset.slug)}
+            <li class:current={current?.slug === preset.slug}>
+              <span class="name">{preset.name}</span>
+              <button onclick={() => loadPreset(preset)}>{t('view.preset_load')}</button>
+              <a class="button" href={presetSearch(preset.slug)}>{t('view.preset_open')}</a>
+              <button onclick={() => deletePreset(preset)}>{t('view.preset_delete')}</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="save">
+        <label>
+          <span>{t('view.preset_name')}</span>
+          <input bind:value={presetName} maxlength="60" />
+        </label>
+        <div class="actions">
+          <button
+            class="primary"
+            onclick={() => savePreset(false)}
+            disabled={empty || presetName.trim() === ''}
+          >
+            {t('view.preset_save')}
+          </button>
+          {#if current}
+            <button onclick={() => savePreset(true)} disabled={empty || presetName.trim() === ''}>
+              {t('view.preset_update', { name: current.name })}
+            </button>
+          {/if}
+          {#if presetSaved}
+            <span class="saved">{t('view.preset_saved')}</span>
+          {/if}
+        </div>
+      </div>
+      {#if presetError}
+        <p class="error">{presetError}</p>
+      {/if}
+    {/if}
+    {#if current && presetLink}
+      <div class="link">
+        <label>
+          <span>{t('view.preset_link', { name: current.name })}</span>
+          <input readonly value={presetLink} onfocus={(event) => event.currentTarget.select()} />
+        </label>
+        <img
+          class="qr"
+          src={qrUrl(presetLink)}
+          alt={t('view.qr_alt', { link: presetLink })}
+          width="180"
+          height="180"
+        />
+      </div>
+    {/if}
+  </fieldset>
 </main>
 
 <style>
@@ -264,5 +480,70 @@
   .actions {
     display: flex;
     gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .say {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .say > span,
+  .save label {
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .qr {
+    align-self: flex-start;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .presets {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .presets li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+  }
+
+  .presets li.current {
+    border-color: var(--accent);
+  }
+
+  .presets .name {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  .save {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .save label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .saved {
+    color: var(--running-fg);
   }
 </style>

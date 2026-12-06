@@ -215,6 +215,16 @@ pub(crate) enum ErrorCode {
     ProfileInUse,
     /// The last track or race profile cannot be deleted.
     LastProfile,
+    /// A name is longer than allowed.
+    NameTooLong,
+    /// No view preset with that slug.
+    UnknownPreset,
+    /// The text to speak is longer than the service accepts.
+    TextTooLong,
+    /// No speech engine is installed.
+    SpeechUnavailable,
+    /// Too many announcements wait to be spoken; try again later.
+    SpeechBusy,
     Internal,
 }
 
@@ -229,7 +239,9 @@ impl ErrorCode {
             | ErrorCode::InvalidShortName
             | ErrorCode::InvalidTankCapacity
             | ErrorCode::InvalidConsumption
-            | ErrorCode::InvalidProfile => StatusCode::BAD_REQUEST,
+            | ErrorCode::InvalidProfile
+            | ErrorCode::NameTooLong
+            | ErrorCode::TextTooLong => StatusCode::BAD_REQUEST,
             ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ErrorCode::PhotoTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
@@ -237,7 +249,8 @@ impl ErrorCode {
             ErrorCode::UnknownUser
             | ErrorCode::UnknownDriver
             | ErrorCode::UnknownCar
-            | ErrorCode::UnknownProfile => StatusCode::NOT_FOUND,
+            | ErrorCode::UnknownProfile
+            | ErrorCode::UnknownPreset => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin
@@ -245,6 +258,7 @@ impl ErrorCode {
             | ErrorCode::ProfileInUse
             | ErrorCode::LastProfile => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

@@ -11,6 +11,17 @@ export function laneLabel(lanes: Lane[], index: number, fallback: (number: numbe
   return lanes[index]?.driver?.name ?? laneName(lanes, index, fallback)
 }
 
+/** How announcements say a lane: its driver's spoken name, else as
+ * written, else the lane's name. */
+export function laneSpokenLabel(
+  lanes: Lane[],
+  index: number,
+  fallback: (number: number) => string,
+): string {
+  const driver = lanes[index]?.driver
+  return driver?.spoken_name ?? laneLabel(lanes, index, fallback)
+}
+
 /** Letters and digits of `text`, uppercased ("ß" becomes "SS"). */
 function letters(text: string): string[] {
   return [...text]
