@@ -1,25 +1,29 @@
-// The side menu of race control: pages grouped by who may open them.
+// The side menu of race control and the race views: pages grouped by who
+// may open them, and the race views.
 
 import type { Role } from './api'
 import { can, type Action } from './permissions'
+import { designs, type Design } from './views/route'
 
-/** A page of the race control app. */
-export type Page =
-  | 'race'
-  | 'results'
-  | 'roster'
-  | 'race_profiles'
-  | 'track_profiles'
-  | 'users'
-  | 'track_test'
-  | 'connector_test'
-  | 'account'
-  | 'login'
+/** The pages of the race control app. */
+export const pages = [
+  'race',
+  'results',
+  'roster',
+  'race_profiles',
+  'track_profiles',
+  'users',
+  'track_test',
+  'connector_test',
+  'account',
+  'login',
+] as const
+export type Page = (typeof pages)[number]
 
-export type Section = 'public' | 'race_control' | 'admin'
+export type Section = 'public' | 'views' | 'race_control' | 'admin'
 
-/** A menu entry: a page of this app, or a link to another one. */
-export type Entry = { page: Page } | { href: string }
+/** A menu entry: a page of race control, a race view, or another link. */
+export type Entry = { page: Page } | { view: Design } | { href: string }
 
 export interface MenuSection {
   section: Section
@@ -39,7 +43,8 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
 }
 
 const layout: { section: Section; entries: Entry[] }[] = [
-  { section: 'public', entries: [{ page: 'race' }, { page: 'results' }, { href: '?view' }] },
+  { section: 'public', entries: [{ page: 'race' }, { page: 'results' }] },
+  { section: 'views', entries: [{ href: '?view' }, ...designs.map((view) => ({ view }))] },
   { section: 'race_control', entries: [{ page: 'roster' }, { page: 'race_profiles' }] },
   {
     section: 'admin',
@@ -60,7 +65,7 @@ export function pageAllowed(page: Page, role: Role | null): boolean {
   return need === null || can(role, need)
 }
 
-/** The menu for `role`: public, race control, admin, each only with the
+/** The menu for `role`: public, views, race control, admin, each only with the
  * entries the role may open, and without empty sections. */
 export function menuFor(role: Role | null): MenuSection[] {
   return layout
@@ -77,4 +82,15 @@ export function initialMenuOpen(stored: string | null, wide: boolean): boolean {
   if (stored === 'open') return true
   if (stored === 'closed') return false
   return wide
+}
+
+/** The address of a page of race control, relative to the current one. */
+export function pageUrl(page: Page): string {
+  return page === 'race' ? './' : `?page=${page}`
+}
+
+/** The page of race control that the query string `search` opens. */
+export function pageFromSearch(search: string): Page {
+  const page = new URLSearchParams(search).get('page')
+  return (pages as readonly (string | null)[]).includes(page) ? (page as Page) : 'race'
 }

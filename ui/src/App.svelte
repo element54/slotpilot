@@ -8,6 +8,7 @@
   import ProfilesPage from './ProfilesPage.svelte'
   import ResultsPage from './ResultsPage.svelte'
   import RosterPage from './RosterPage.svelte'
+  import SideMenu from './SideMenu.svelte'
   import TrackTestPage from './TrackTestPage.svelte'
   import ConnectorTestPage from './ConnectorTestPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
@@ -20,14 +21,13 @@
   import { formatWhen } from './lib/results'
   import {
     detectLanguage,
-    languages,
     translate,
     type Language,
     type MessageKey,
     type Params,
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
-  import { initialMenuOpen, menuFor, pageAllowed, type Entry, type Page } from './lib/menu'
+  import { initialMenuOpen, pageAllowed, pageFromSearch, pageUrl, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { chaosKey, SimKeys } from './lib/simkeys'
   import { connected, controllerNotice, simulated } from './lib/controller'
@@ -47,13 +47,19 @@
 
   /** The login of this browser; `null` until the service answered. */
   let me = $state<Me | null>(null)
-  /** The page shown, chosen in the side menu. */
-  let page = $state<Page>('race')
+  /** The page shown, chosen in the side menu; links name it (`?page=…`). */
+  let page = $state<Page>(pageFromSearch(window.location.search))
   const role = $derived(roleOf(me))
 
   $effect(() => {
     // After a logout or a change of role, leave pages no longer allowed.
     if (me !== null && !pageAllowed(page, role)) page = 'race'
+  })
+
+  $effect(() => {
+    // The address names the page, so a reload or a link opens it again.
+    const url = new URL(pageUrl(page), window.location.href)
+    if (url.search !== window.location.search) history.replaceState(null, '', url)
   })
 
   async function refreshLogin() {
@@ -79,23 +85,6 @@
     page = next
     // On a narrow screen the menu covers the page: get it out of the way.
     if (narrow.matches) menuOpen = false
-  }
-
-  const pageLabels: Record<Page, MessageKey> = {
-    race: 'nav.race',
-    results: 'results.title',
-    roster: 'roster.title',
-    race_profiles: 'profiles.races',
-    track_profiles: 'profiles.tracks',
-    users: 'users.title',
-    track_test: 'wiring.page',
-    connector_test: 'connector_test.page',
-    account: 'password.title',
-    login: 'auth.login',
-  }
-
-  function entryLabel(entry: Entry): string {
-    return 'page' in entry ? t(pageLabels[entry.page]) : t('nav.views')
   }
 
   /** The login changed: the live connection carries the login it was
@@ -284,75 +273,22 @@
 />
 
 <div class="shell" class:menu-open={menuOpen}>
-  <aside class="menu no-print" id="menu" aria-label={t('nav.menu')} hidden={!menuOpen}>
-    <div class="menu-head">
-      <span>{t('nav.menu')}</span>
-      <button class="menu-toggle" title={t('nav.menu.close')} onclick={toggleMenu}>
-        <span aria-hidden="true">«</span>
-        <span class="visually-hidden">{t('nav.menu.close')}</span>
-      </button>
-    </div>
-    <nav>
-      {#each menuFor(role) as group (group.section)}
-        <section>
-          <h2>{t(`nav.section.${group.section}`)}</h2>
-          <ul>
-            {#each group.entries as entry ('page' in entry ? entry.page : entry.href)}
-              <li>
-                {#if 'page' in entry}
-                  {@const target = entry.page}
-                  <button
-                    class="entry"
-                    aria-current={page === target ? 'page' : undefined}
-                    onclick={() => open(target)}
-                  >
-                    {entryLabel(entry)}
-                  </button>
-                {:else}
-                  <a class="entry" href={entry.href}>{entryLabel(entry)}</a>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/each}
-    </nav>
-
-    <div class="menu-foot">
-      {#if me?.state === 'logged_in'}
-        <button
-          class="entry"
-          aria-current={page === 'account' ? 'page' : undefined}
-          onclick={() => open('account')}
-        >
-          {me.user.name}
-          <span class="role">{t(`role.${me.user.role}`)}</span>
-        </button>
-        <button onclick={logout}>{t('auth.logout')}</button>
-      {:else if me?.state === 'logged_out'}
-        <button
-          class="entry"
-          aria-current={page === 'login' ? 'page' : undefined}
-          onclick={() => open('login')}
-        >
-          {t('auth.login')}
-        </button>
-      {/if}
-      <div class="menu-settings">
-        <label>
-          <span class="visually-hidden">{t('settings.language')}</span>
-          <select bind:value={language}>
-            {#each languages as code (code)}
-              <option value={code}>{code.toUpperCase()}</option>
-            {/each}
-          </select>
-        </label>
-        <button onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
-          {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
-        </button>
-      </div>
-    </div>
-  </aside>
+  {#if menuOpen}
+    <SideMenu
+      {t}
+      {me}
+      {role}
+      current={{ page }}
+      viewHref={(view) => `?view=${view}`}
+      onpage={open}
+      onclose={toggleMenu}
+      onlogout={logout}
+      {language}
+      {theme}
+      onlanguage={(next) => (language = next)}
+      ontheme={(next) => (theme = next)}
+    />
+  {/if}
 
   <main>
     <header>
@@ -692,117 +628,10 @@
     min-height: 100vh;
   }
 
-  .menu {
-    position: sticky;
-    top: 0;
-    flex: none;
-    width: 240px;
-    height: 100vh;
-    box-sizing: border-box;
-    overflow-y: auto;
-    padding: 20px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    background: var(--surface);
-    border-right: 1px solid var(--border);
-  }
-
-  .menu[hidden] {
-    display: none;
-  }
-
-  .menu-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-left: 10px;
-    font-weight: 700;
-  }
-
-  .menu nav {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
-
-  .menu h2 {
-    margin: 0 0 6px 10px;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-
-  .menu ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .entry {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    box-sizing: border-box;
-    text-align: left;
-    text-decoration: none;
-    color: var(--fg);
-    background: none;
-    border: none;
-    border-left: 4px solid transparent;
-    border-radius: 8px;
-    padding: 8px 10px;
-    cursor: pointer;
-  }
-
-  .entry:hover {
-    background: var(--bg);
-  }
-
-  .entry[aria-current='page'] {
-    background: var(--bg);
-    border-left-color: var(--accent);
-    font-weight: 700;
-  }
-
-  .role {
-    font-size: 13px;
-    font-weight: 400;
-    color: var(--muted);
-  }
-
-  .menu-foot {
-    margin-top: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-  }
-
-  .menu-settings {
-    display: flex;
-    gap: 8px;
-  }
-
   .menu-toggle {
     font-size: 20px;
     line-height: 1;
     padding: 8px 12px;
-  }
-
-  @media (max-width: 800px) {
-    .menu {
-      position: fixed;
-      left: 0;
-      z-index: 10;
-      box-shadow: 0 0 24px rgb(0 0 0 / 0.3);
-    }
   }
 
   main {

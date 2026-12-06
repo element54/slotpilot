@@ -3,19 +3,27 @@
   // language come from the link, else from this browser; neither is saved,
   // so a view does not change the settings of race control. With sound, the
   // view asks for a click first (browsers block audio until then) and then
-  // speaks the chosen events of its lanes and of the race.
+  // speaks the chosen events of its lanes and of the race. The side menu is
+  // there but closed, its button showing only while the mouse moves or the
+  // screen is touched; arrow keys and swipes move on to the next design.
   import { untrack } from 'svelte'
   import { announcementText } from '../lib/announcements'
-  import { Api, type Role } from '../lib/api'
+  import { Api, type Me } from '../lib/api'
   import { Connection, serviceUrl } from '../lib/connection.svelte'
-  import { detectLanguage, translate, type MessageKey, type Params } from '../lib/i18n'
+  import {
+    detectLanguage,
+    translate,
+    type Language,
+    type MessageKey,
+    type Params,
+  } from '../lib/i18n'
   import { laneLabel, laneSpokenLabel } from '../lib/lanes'
   import { roleOf } from '../lib/permissions'
   import type { Announcement, StartLights } from '../lib/protocol'
   import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
   import { isCountingDown, lightsTone } from '../lib/startLights'
   import { lightsBeep } from '../lib/tones'
-  import { initialTheme } from '../lib/theme'
+  import { initialTheme, type Theme } from '../lib/theme'
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
   import {
     PHONE_LANES_KEY,
@@ -23,15 +31,32 @@
     phoneLanes,
     rememberedLanes,
   } from '../lib/views/phone'
-  import { toggleLane, type ViewSettings } from '../lib/views/route'
+  import { toggleLane, viewSearch, type Design, type ViewSettings } from '../lib/views/route'
   import { shownLanes } from '../lib/views/standings'
+  import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
+  import { usesKey } from '../lib/shortcuts'
   import CockpitView from './CockpitView.svelte'
   import PhoneView from './PhoneView.svelte'
   import TowerView from './TowerView.svelte'
   import TvView from './TvView.svelte'
+  import SideMenu from '../SideMenu.svelte'
   import StartLightsPanel from '../StartLightsPanel.svelte'
 
-  let { settings }: { settings: ViewSettings } = $props()
+  let { settings: initial }: { settings: ViewSettings } = $props()
+
+  /** The settings shown: those of the link, until the design, language or
+   * theme is changed here; the address follows them. */
+  let settings = $state(untrack(() => $state.snapshot(initial)))
+
+  function change(next: Partial<ViewSettings>) {
+    settings = { ...settings, ...next }
+    history.replaceState(null, '', viewSearch($state.snapshot(settings)))
+  }
+
+  function showDesign(design: Design) {
+    menuOpen = false
+    if (design !== settings.design) change({ design })
+  }
 
   const language = $derived(
     settings.language ?? detectLanguage(localStorage.getItem('language'), navigator.languages),
@@ -76,16 +101,65 @@
     picking = false
   }
 
-  // Race control logged in on the phone may pause and resume; chaos is for
-  // everyone.
-  let role = $state<Role | null>(null)
-  $effect(() => {
-    if (!phone) return
-    new Api()
-      .me()
-      .then((me) => (role = roleOf(me)))
-      .catch(() => (role = null))
-  })
+  // The menu shows what the login may open; race control logged in on the
+  // phone may pause and resume; chaos is for everyone.
+  const api = new Api()
+  let me = $state<Me | null>(null)
+  const role = $derived(roleOf(me))
+  function refreshLogin() {
+    api.me().then(
+      (next) => (me = next),
+      () => (me = null),
+    )
+  }
+  refreshLogin()
+
+  async function logout() {
+    try {
+      await api.logout()
+    } finally {
+      refreshLogin()
+      connection.reconnect()
+    }
+  }
+
+  /** Whether the side menu is open; a display starts with it closed. */
+  let menuOpen = $state(false)
+  /** Whether the menu button shows: for a while after the mouse moved or
+   * the screen was touched. */
+  const BUTTON_SHOWN_MS = 3_000
+  let awake = $state(false)
+  let sleepTimer: ReturnType<typeof setTimeout> | undefined
+  function wake() {
+    awake = true
+    clearTimeout(sleepTimer)
+    sleepTimer = setTimeout(() => (awake = false), BUTTON_SHOWN_MS)
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (usesKey(event.target as HTMLElement | null, event.key)) return
+    const step = arrowStep(event.key)
+    if (step === null) return
+    event.preventDefault()
+    showDesign(stepDesign(settings.design, step))
+  }
+
+  /** Where a touch of one finger began; `null`: none, or more fingers. */
+  let touchStart: { x: number; y: number } | null = null
+  function ontouchstart(event: TouchEvent) {
+    wake()
+    const touch = event.touches[0]
+    touchStart = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null
+  }
+  function ontouchend(event: TouchEvent) {
+    const start = touchStart
+    touchStart = null
+    const touch = event.changedTouches[0]
+    if (start === null || menuOpen || !touch) return
+    const step = swipeStep(touch.clientX - start.x, touch.clientY - start.y)
+    if (step !== null) showDesign(stepDesign(settings.design, step))
+  }
   const buttons = $derived(
     phoneButtons(
       snapshot?.state ?? 'setup',
@@ -156,6 +230,15 @@
     if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH)
   }
 </script>
+
+<svelte:window
+  {onkeydown}
+  onpointermove={wake}
+  onpointerdown={wake}
+  {ontouchstart}
+  {ontouchend}
+  ontouchcancel={() => (touchStart = null)}
+/>
 
 <svelte:head>
   <title>SlotPilot · {t(`view.design.${settings.design}`)}</title>
@@ -239,6 +322,36 @@
 {:else if settings.sound}
   <button class="sound-toggle" onclick={() => setSound(!soundOn)}>
     {soundOn ? t('view.sound_mute') : t('view.sound_unmute')}
+  </button>
+{/if}
+
+{#if menuOpen}
+  <SideMenu
+    {t}
+    {me}
+    {role}
+    current={{ view: settings.design }}
+    overlay
+    viewHref={(design) => viewSearch({ ...$state.snapshot(settings), design })}
+    onview={showDesign}
+    onclose={() => (menuOpen = false)}
+    onlogout={logout}
+    {language}
+    {theme}
+    onlanguage={(next: Language) => change({ language: next })}
+    ontheme={(next: Theme) => change({ theme: next })}
+  />
+{:else}
+  <button
+    class="menu-button"
+    class:awake
+    aria-controls="menu"
+    aria-expanded="false"
+    title={t('nav.menu.open')}
+    onclick={() => (menuOpen = true)}
+  >
+    <span aria-hidden="true">☰</span>
+    <span class="visually-hidden">{t('nav.menu.open')}</span>
   </button>
 {/if}
 
@@ -377,6 +490,33 @@
   .sound-toggle:hover,
   .sound-toggle:focus-visible {
     opacity: 1;
+  }
+
+  .menu-button {
+    position: fixed;
+    left: 12px;
+    top: 12px;
+    z-index: 15;
+    font-size: 20px;
+    line-height: 1;
+    padding: 8px 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  .menu-button.awake,
+  .menu-button:focus-visible {
+    opacity: 0.85;
+    pointer-events: auto;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .offline {
