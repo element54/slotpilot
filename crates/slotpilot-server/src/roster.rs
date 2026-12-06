@@ -41,6 +41,7 @@ impl Roster {
             id: driver.id.0,
             name: driver.name.clone(),
             short_name: driver.short_name.clone(),
+            spoken_name: driver.spoken_name.clone(),
             photo: self
                 .photo_version(driver)
                 .map(|v| photo_url(driver.id.0, v)),
@@ -133,6 +134,23 @@ pub mod tests {
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0000";
 
     #[test]
+    fn race_views_get_how_to_say_the_name() {
+        let (roster, _folder) = roster();
+        let driver = roster
+            .db()
+            .create_driver(&DriverInput {
+                name: "Jörg Öztürk".into(),
+                short_name: "OEZ".into(),
+                spoken_name: Some("Jörg Östürk".into()),
+            })
+            .unwrap();
+        assert_eq!(
+            roster.driver_ref(&driver).spoken_name.as_deref(),
+            Some("Jörg Östürk")
+        );
+    }
+
+    #[test]
     fn drivers_without_a_photo_have_no_photo_address() {
         let (roster, _folder) = roster();
         let anna = anna(&roster);
@@ -142,6 +160,7 @@ pub mod tests {
                 id: anna.id.0,
                 name: "Anna Berg".into(),
                 short_name: "BER".into(),
+                spoken_name: None,
                 photo: None,
             }
         );

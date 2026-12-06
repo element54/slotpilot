@@ -17,7 +17,11 @@ pub const FILE_NAME: &str = "slotpilot.db";
 
 /// Schema changes in order, one SQL batch each. Each is applied once and
 /// counted in `PRAGMA user_version`. Only ever append to this list.
-const MIGRATIONS: &[&str] = &[crate::users::MIGRATION, crate::drivers::MIGRATION];
+const MIGRATIONS: &[&str] = &[
+    crate::users::MIGRATION,
+    crate::drivers::MIGRATION,
+    crate::presets::MIGRATION,
+];
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.

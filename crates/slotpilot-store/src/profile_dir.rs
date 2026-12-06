@@ -121,6 +121,32 @@ pub fn is_safe_id(id: &str) -> bool {
         && !id.chars().any(forbidden)
 }
 
+/// `name` as an id: lower-case letters and digits joined by `-`, with
+/// German umlauts spelled out; empty if nothing is left.
+pub(crate) fn name_slug(name: &str) -> String {
+    let mut base = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if base.len() >= MAX_SUGGESTED_ID_CHARS {
+            break;
+        }
+        let spelled = match c {
+            'ä' => "ae",
+            'ö' => "oe",
+            'ü' => "ue",
+            'ß' => "ss",
+            _ => "",
+        };
+        if c.is_ascii_alphanumeric() {
+            base.push(c);
+        } else if !spelled.is_empty() {
+            base.push_str(spelled);
+        } else if !base.is_empty() && !base.ends_with('-') {
+            base.push('-');
+        }
+    }
+    base.trim_end_matches('-').to_owned()
+}
+
 impl ProfileDir {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
@@ -206,29 +232,11 @@ impl ProfileDir {
     /// yet: the name in lower-case letters and digits joined by `-`, with a
     /// number added if needed.
     pub fn free_id(&self, kind: ProfileKind, name: &str) -> String {
-        let mut base = String::new();
-        for c in name.chars().flat_map(char::to_lowercase) {
-            if base.len() >= MAX_SUGGESTED_ID_CHARS {
-                break;
-            }
-            let spelled = match c {
-                'ä' => "ae",
-                'ö' => "oe",
-                'ü' => "ue",
-                'ß' => "ss",
-                _ => "",
-            };
-            if c.is_ascii_alphanumeric() {
-                base.push(c);
-            } else if !spelled.is_empty() {
-                base.push_str(spelled);
-            } else if !base.is_empty() && !base.ends_with('-') {
-                base.push('-');
-            }
-        }
-        let base = match base.trim_end_matches('-') {
-            "" => kind.fallback_id(),
-            base => base,
+        let base = name_slug(name);
+        let base = if base.is_empty() {
+            kind.fallback_id()
+        } else {
+            &base
         };
         let folder = self.root.join(kind.folder());
         let free = |id: &str| !folder.join(format!("{id}.json")).exists();

@@ -1,6 +1,7 @@
 // The JSON HTTP API of the SlotPilot service, mirroring
 // crates/slotpilot-server/src/api.rs (logins and users), roster_api.rs
-// (drivers and cars) and profile_api.rs (track and race profiles).
+// (drivers and cars), profile_api.rs (track and race profiles),
+// preset_api.rs (view presets), speech_api.rs (voices) and qr.rs.
 
 import type { MessageKey, Params } from './i18n'
 import type { Profile, RaceFile, TrackFile } from './profiles'
@@ -51,6 +52,11 @@ export type ApiErrorCode =
   | 'invalid_profile'
   | 'profile_in_use'
   | 'last_profile'
+  | 'name_too_long'
+  | 'unknown_preset'
+  | 'text_too_long'
+  | 'speech_unavailable'
+  | 'speech_busy'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -79,6 +85,11 @@ const errorCodes: readonly string[] = [
   'invalid_profile',
   'profile_in_use',
   'last_profile',
+  'name_too_long',
+  'unknown_preset',
+  'text_too_long',
+  'speech_unavailable',
+  'speech_busy',
   'internal',
 ] satisfies ApiErrorCode[]
 
@@ -114,6 +125,34 @@ export interface CarInput {
 
 export interface Car extends CarInput {
   id: number
+}
+
+/** A saved race view: `settings` as `presetSettings` in views/route.ts
+ * writes them. */
+export interface Preset {
+  slug: string
+  name: string
+  settings: Record<string, unknown>
+}
+
+export type SpeechEngine = 'piper' | 'espeak-ng'
+
+/** A voice of the service's speech output. */
+export interface Voice {
+  id: string
+  /** The language it speaks; `null`: every language. */
+  language: string | null
+  engine: SpeechEngine
+}
+
+/** The voices that speak `language`, the default first. */
+export function voicesFor(voices: Voice[], language: string): Voice[] {
+  return voices.filter((voice) => voice.language === null || voice.language === language)
+}
+
+/** Where the service draws `text` as a QR code (SVG). */
+export function qrUrl(text: string): string {
+  return `/api/qr?${new URLSearchParams({ text })}`
 }
 
 /** A refused request; `network` if the service could not be reached. */
@@ -264,6 +303,36 @@ export class Api {
 
   deleteRace(id: string): Promise<void> {
     return this.#request('DELETE', `/api/races/${encodeURIComponent(id)}`)
+  }
+
+  /** Every preset, sorted by name (race control and administrators). */
+  presets(): Promise<Preset[]> {
+    return this.#request('GET', '/api/presets')
+  }
+
+  /** One preset; needs no login, for displays. */
+  preset(slug: string): Promise<Preset> {
+    return this.#request('GET', `/api/presets/${encodeURIComponent(slug)}`)
+  }
+
+  /** Saves a new preset; its slug comes from the name. */
+  createPreset(name: string, settings: Record<string, unknown>): Promise<Preset> {
+    return this.#request('POST', '/api/presets', { name, settings })
+  }
+
+  /** Changes name and settings; the slug, and so the link, stays. */
+  updatePreset(slug: string, name: string, settings: Record<string, unknown>): Promise<Preset> {
+    return this.#request('PUT', `/api/presets/${encodeURIComponent(slug)}`, { name, settings })
+  }
+
+  deletePreset(slug: string): Promise<void> {
+    return this.#request('DELETE', `/api/presets/${encodeURIComponent(slug)}`)
+  }
+
+  /** The voices that can speak now; needs no login. */
+  async voices(): Promise<Voice[]> {
+    const reply: { voices: Voice[] } = await this.#request('GET', '/api/speech/voices')
+    return reply.voices
   }
 
   /** Sets another user's password (administrators only); their sessions end. */

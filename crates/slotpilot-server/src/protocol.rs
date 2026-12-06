@@ -128,6 +128,8 @@ pub struct DriverRef {
     pub name: String,
     /// Three characters, for narrow views.
     pub short_name: String,
+    /// How announcements say the name; `None`: as written.
+    pub spoken_name: Option<String>,
     /// Where the photo is served, with a version so browsers reload a new
     /// one; `None` without a photo.
     pub photo: Option<String>,
@@ -332,6 +334,7 @@ mod tests {
                             id: 7,
                             name: "Anna".into(),
                             short_name: "ANN".into(),
+                            spoken_name: Some("Anna".into()),
                             photo: None,
                         }),
                         car: Some(CarRef {
@@ -402,7 +405,8 @@ mod tests {
                 "state": "running",
                 "track": {"id": "home", "name": "Home", "lanes": [
                     {"name": "Left", "color": "#3b82f6",
-                     "driver": {"id": 7, "name": "Anna", "short_name": "ANN", "photo": null},
+                     "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
+                                "spoken_name": "Anna", "photo": null},
                      "car": {"id": 3, "name": "GT3"}},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null},
                 ]},

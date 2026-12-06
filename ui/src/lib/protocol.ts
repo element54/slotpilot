@@ -24,6 +24,8 @@ export interface DriverRef {
   name: string
   /** Three characters, for narrow views. */
   short_name: string
+  /** How announcements say the name; `null`: as written. */
+  spoken_name: string | null
   /** Where the photo is served; `null` without one. */
   photo: string | null
 }

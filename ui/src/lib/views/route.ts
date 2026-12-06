@@ -1,9 +1,11 @@
 // Which page a link opens. A race view is a set of plain URL parameters,
-// e.g. `?view=tv&lanes=1,3&theme=dark&lang=de`, so that a saved preset can
-// later be the same set of parameters.
+// e.g. `?view=tv&lanes=1,3&theme=dark&lang=de&sound=on`; a preset saved in
+// the service holds the same settings as a JSON object and opens with
+// `?preset=<slug>`.
 
 import { languages, type Language } from '../i18n'
 import type { Theme } from '../theme'
+import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say'
 
 /** The designs a race view can show. */
 export const designs = ['tv', 'tower'] as const
@@ -20,6 +22,12 @@ export interface ViewSettings {
   theme: Theme | null
   /** `null`: the language saved in the browser, else the browser's. */
   language: Language | null
+  /** Whether the display speaks; it asks for a click first. */
+  sound: boolean
+  /** The voice's id from the service; `null`: the language's default. */
+  voice: string | null
+  /** The race events announced. */
+  say: SayKind[]
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -29,6 +37,7 @@ export type Route =
   | { page: 'control' }
   | { page: 'view'; settings: ViewSettings }
   | { page: 'chooser'; settings: ViewDraft }
+  | { page: 'preset'; slug: string }
 
 /** Lanes counted from 1, separated by commas, as lane indices counted from
  * 0; `null` (all lanes) if none is valid. */
@@ -57,9 +66,16 @@ const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value)
 const isTheme = (value: string | null): value is Theme => value === 'light' || value === 'dark'
 
+/** The longest voice id taken from a link or preset. */
+const MAX_VOICE_CHARS = 100
+const voiceOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' && value.length <= MAX_VOICE_CHARS ? value : null
+
 /** The page that the query string `search` of a link opens. */
 export function parseRoute(search: string): Route {
   const params = new URLSearchParams(search)
+  const slug = params.get('preset')
+  if (slug) return { page: 'preset', slug }
   if (!params.has('view')) return { page: 'control' }
   const design = params.get('view')
   const theme = params.get('theme')
@@ -68,6 +84,9 @@ export function parseRoute(search: string): Route {
     lanes: parseLanes(params.get('lanes')),
     theme: isTheme(theme) ? theme : null,
     language: isLanguage(language) ? language : null,
+    sound: params.get('sound') === 'on',
+    voice: voiceOrNull(params.get('voice')),
+    say: parseSay(params.get('say')),
   }
   return isDesign(design)
     ? { page: 'view', settings: { design, ...rest } }
@@ -93,5 +112,60 @@ export function viewSearch(settings: ViewSettings): string {
   }
   if (settings.theme !== null) parts.push(`theme=${settings.theme}`)
   if (settings.language !== null) parts.push(`lang=${settings.language}`)
+  if (settings.sound) parts.push('sound=on')
+  if (settings.voice !== null) parts.push(`voice=${encodeURIComponent(settings.voice)}`)
+  const say = formatSay(settings.say)
+  if (say !== null) parts.push(`say=${say}`)
   return `?${parts.join('&')}`
+}
+
+/** The query string of the link that opens a saved preset. */
+export function presetSearch(slug: string): string {
+  return `?preset=${encodeURIComponent(slug)}`
+}
+
+/** View settings as a preset stores them: a JSON object, lanes counted
+ * from 0. */
+export function presetSettings(settings: ViewSettings): Record<string, unknown> {
+  return {
+    design: settings.design,
+    lanes: settings.lanes,
+    theme: settings.theme,
+    language: settings.language,
+    sound: settings.sound,
+    voice: settings.voice,
+    say: [...settings.say],
+  }
+}
+
+/** The view settings of a stored preset. Presets may come from an older or
+ * newer SlotPilot: missing or unknown values get their defaults, unknown
+ * fields are ignored. */
+export function viewFromPreset(stored: unknown): ViewSettings {
+  const value = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<
+    string,
+    unknown
+  >
+  const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null)
+  const design = text('design')
+  const theme = text('theme')
+  const language = text('language')
+  const lanes = Array.isArray(value.lanes)
+    ? [
+        ...new Set(
+          value.lanes.filter(
+            (lane): lane is number => Number.isInteger(lane) && lane >= 0 && lane < MAX_LANES,
+          ),
+        ),
+      ].sort((a, b) => a - b)
+    : null
+  return {
+    design: isDesign(design) ? design : designs[0],
+    lanes,
+    theme: isTheme(theme) ? theme : null,
+    language: isLanguage(language) ? language : null,
+    sound: value.sound === true,
+    voice: voiceOrNull(value.voice),
+    say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],
+  }
 }

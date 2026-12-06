@@ -3,12 +3,13 @@ import type { MessageKey, Params } from './i18n'
 import type { Announcement } from './protocol'
 
 /** The text shown for a race event, or `null` for events not shown (every
- * lap time; a display setting for it comes with the speech output).
- * `name(lane)` is what the views call a lane, e.g. its driver. */
+ * lap time, which only speech output announces). `name(lane)` is what the
+ * views call a lane, e.g. its driver; `time` writes a lap time. */
 export function announcementText(
   event: Announcement,
   name: (lane: number) => string,
   t: (key: MessageKey, params?: Params) => string,
+  time: (ms: number) => string = formatLapTime,
 ): string | null {
   switch (event.kind) {
     case 'lap_completed':
@@ -21,7 +22,7 @@ export function announcementText(
     case 'fastest_lap':
       return t(`announce.${event.kind}`, {
         name: name(event.lane),
-        time: formatLapTime(event.time_ms),
+        time: time(event.time_ms),
       })
     case 'lead_change':
     case 'final_lap':

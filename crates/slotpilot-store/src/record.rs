@@ -1,4 +1,5 @@
-//! Errors and text rules shared by drivers, cars and lane assignments.
+//! Errors and text rules shared by drivers, cars, lane assignments and
+//! view presets.
 
 use std::fmt;
 use std::io;
@@ -26,6 +27,10 @@ pub enum RecordError {
 pub enum Invalid {
     /// The name is empty or only whitespace.
     EmptyName,
+    /// The name is longer than allowed.
+    NameTooLong,
+    /// The settings of a view preset are too large.
+    PresetSettings,
     /// A short name is exactly 3 characters, without whitespace.
     ShortName,
     /// The tank capacity must be a number above 0.
@@ -64,6 +69,8 @@ impl fmt::Display for Invalid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Invalid::EmptyName => write!(f, "the name must not be empty"),
+            Invalid::NameTooLong => write!(f, "the name is too long"),
+            Invalid::PresetSettings => write!(f, "the preset settings are too large"),
             Invalid::ShortName => {
                 write!(f, "the short name must be 3 characters without spaces")
             }
