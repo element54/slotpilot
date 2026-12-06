@@ -40,7 +40,8 @@ pub use profile::{
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
 pub use results::{
-    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
-    ResultId, ResultKind, ResultLength, ResultProfile, ResultRound, SavedResult, utc_timestamp,
+    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultEvent,
+    ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLength, ResultProfile, ResultRound,
+    SavedResult, utc_timestamp,
 };
 pub use users::{Role, User, UserError};
