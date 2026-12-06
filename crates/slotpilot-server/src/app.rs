@@ -15,7 +15,7 @@ use tokio::sync::broadcast;
 use crate::journal::{JournalChange, JournalEntry};
 use crate::protocol::{ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage};
 use crate::roster::{EntrantError, Roster};
-use crate::session::{Command, ResultChange, Session, SessionError};
+use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
 
 #[derive(Clone)]
 pub struct App {
@@ -29,6 +29,8 @@ pub struct App {
     profiles_changed: Arc<AtomicBool>,
     /// When the race clock was last written to the journal.
     clock_written: Arc<Mutex<Option<Instant>>>,
+    /// The setup choices last written to the database.
+    choices_written: Arc<Mutex<Option<SetupChoices>>>,
 }
 
 /// How often the race clock of a run under way is written to the journal.
@@ -52,10 +54,58 @@ impl App {
             updates,
             profiles_changed: Arc::default(),
             clock_written: Arc::default(),
+            choices_written: Arc::default(),
         };
+        app.restore_choices();
         app.refresh_lanes();
         app.find_interrupted_run();
         app
+    }
+
+    /// Takes the setup choices kept from the last run of the service.
+    fn restore_choices(&self) {
+        let stored = match self.roster.db().setup_choices() {
+            Ok(Some(stored)) => stored,
+            Ok(None) => return,
+            Err(error) => {
+                eprintln!("error: cannot read the setup choices: {error}");
+                return;
+            }
+        };
+        let choices: SetupChoices = match serde_json::from_str(&stored) {
+            Ok(choices) => choices,
+            Err(error) => {
+                eprintln!("error: the setup choices are broken, ignored: {error}");
+                return;
+            }
+        };
+        let entrants = match self.roster.entrants(&choices.entrants, true) {
+            Ok(entrants) => entrants,
+            Err(error) => {
+                eprintln!("error: cannot read the chosen drivers: {error:?}");
+                Vec::new()
+            }
+        };
+        if let Err(error) = self.session().restore_choices(&choices, entrants) {
+            eprintln!("error: cannot restore the setup choices: {error:?}");
+        }
+    }
+
+    /// Writes the setup choices if they changed since they were last
+    /// written.
+    fn store_choices(&self, choices: SetupChoices) {
+        let mut written = self
+            .choices_written
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if written.as_ref() == Some(&choices) {
+            return;
+        }
+        let json = serde_json::to_string(&choices).expect("choices serialize");
+        match self.roster.db().set_setup_choices(&json) {
+            Ok(()) => *written = Some(choices),
+            Err(error) => eprintln!("error: cannot write the setup choices: {error}"),
+        }
     }
 
     /// Reads the journal left behind by the last run of the service: a run
@@ -218,20 +268,21 @@ impl App {
         )))
     }
 
-    /// Sends the current snapshot to every browser.
     /// Sends the current snapshot to every browser, followed by the race
     /// events since the last one, if any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal) = {
+        let (snapshot, events, results, journal, choices) = {
             let mut session = self.session();
             (
                 session.snapshot(),
                 session.take_announcements(),
                 session.take_result_changes(),
                 session.take_journal_changes(),
+                session.setup_choices(),
             )
         };
         self.store_journal(journal);
+        self.store_choices(choices);
         self.store_results(results);
         let _ = self
             .updates
@@ -573,6 +624,44 @@ pub(crate) mod tests {
         // Nothing to continue: no question.
         let (app, _events) = app_on(&folder, db);
         assert_eq!(snapshot(&app)["recovery"], Value::Null);
+    }
+
+    #[test]
+    fn setup_choices_survive_a_restart_of_the_service() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
+        choose_heats(&app, &folder);
+        let anna = add_driver(&app, "Anna");
+        let bert = add_driver(&app, "Bert");
+        let carl = add_driver(&app, "Carl");
+        let set = json!({"type": "set_entrants", "entrants": [
+            {"driver": carl, "car": null},
+            {"driver": anna, "car": null},
+            {"driver": bert, "car": null},
+        ]});
+        app.handle(&set.to_string(), STAFF).unwrap();
+        app.handle(r#"{"type":"set_start_order","order":"manual"}"#, STAFF)
+            .unwrap();
+        drop(app);
+
+        // Bert was deleted while the service was down.
+        let photos = Photos::new(folder.path());
+        db.lock()
+            .unwrap()
+            .delete_driver(DriverId(bert), &photos)
+            .unwrap();
+        let (app, _events) = app_on(&folder, db.clone());
+        let state = snapshot(&app);
+        assert_eq!(state["race_profile"]["id"], "heats");
+        assert_eq!(state["meeting"]["order"], "manual");
+        assert_eq!(entrant_names(&app), ["Carl", "Anna"]);
+
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        drop(app);
+        let (app, _events) = app_on(&folder, db);
+        assert_eq!(snapshot(&app)["kind"], "practice");
     }
 
     #[test]
