@@ -1,35 +1,64 @@
-# SlotPilot – Requirements and Drafts
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+    <img src="assets/logo-light.png" alt="SlotPilot – Race Control" width="560">
+  </picture>
+</p>
 
-Originally exported from the Claude project documents on 5 December 2026. Since then the files here are the original; the Claude project documents are no longer maintained.
+<p align="center">
+  <strong>Open-source race management for slot-car tracks.</strong><br>
+  Lap counting, race control and live race views in the browser – on Windows, macOS, Linux and Raspberry Pi, fully offline.
+</p>
 
-## Contents
+---
 
-```
-docs/
-  anforderungen.md              Requirements document, in German
-  entwuerfe/
-    index.html                  Overview of all 8 race views with previews
-    1-tv-grossbild.html         1  TV big screen (1600 × 900)
-    2-timing-tower.html         2  Timing tower (1280 × 800)
-    3-fahrer-cockpit.html       3  Driver cockpit (1280 × 800)
-    4-analyse.html              4  Analysis view (1280 × 800)
-    5-handy.html                5  Phone view (390 × 844)
-    A1-analog-sportinstrumente.html   A1 Analog: sports gauges (1600 × 900)
-    A2-analog-chronograph.html        A2 Analog: chronograph (1600 × 900)
-    A3-analog-vintage-tafel.html      A3 Analog: vintage board (1600 × 900)
-    screenshots/*.png           PNG of each view at its native size
-    quelle/*.dc.html, canvas.json   Original templates with placeholders ({{…}}, <sc-for>) and demo data
-private/                        CONFIDENTIAL: material on the legacy controller
-```
+<p align="center">
+  <img src="assets/screenshots/tv-view.png" alt="TV big screen view during a four-lane race" width="100%">
+  <br><em>The TV big screen during a four-lane race with fuel.</em>
+</p>
 
-The HTML files under `docs/entwuerfe/` are fully rendered and static, and open offline in any browser. The fonts (Inter, JetBrains Mono, Oswald, SIL Open Font License) are embedded. The drafts are in German, like the UI.
+<p align="center">
+  <img src="assets/screenshots/race-page.png" alt="Race page with live standings in the browser" width="100%">
+  <br><em>The race page in the browser: live standings, lap times, gaps and fuel, here in the light theme.</em>
+</p>
 
-## Important: `docs/` and `private/` stay local
+## What SlotPilot does
 
-Both folders are listed in `.gitignore` and are not checked in. `private/` is confidential.
+SlotPilot is a single local service that runs on the machine wired to your track controller. Any number of browsers on the same network connect to it: one for race control, a TV for the audience, phones for the drivers. There is no cloud and nothing is loaded from the internet.
 
-Notes for Claude Code are in `CLAUDE.md`.
+### Racing
+
+- **Practice, qualifying and races.** Lap races and time races. Qualifying runs with all cars at once or one at a time on a single lane.
+- **More drivers than lanes.** Lane rotation, or heats and a final, with chosen drivers and start order.
+- **Fuel.** Consumption per lap and refuelling while the car stands over the start/finish sensor. Laps on an empty tank are either not counted or penalised.
+- **Start lights as in Formula 1.** Five red lights and a random hold before lights out, with tones on every display. False starts are detected, and the lights show yellow during a pause.
+- **Race control.** Start, pause, resume, restart and abort, either discarding the run or ending it with a result. Anyone can call chaos from their phone, which pauses all lanes. Only race control can resume.
+- **Exact timing.** Lap times come from the controller's hardware timestamps (1 ms), never from a PC or browser clock. Each lane has its own minimum lap time against bounces.
+
+### Race views
+
+- **TV big screen and timing tower** for displays, and a **phone view** for each driver's own lanes. Views open by link without a login.
+- **Any lane selection, light or dark theme, German or English.** A combination can be saved as a view preset and opened by link or QR code.
+- **Spoken announcements** for fastest laps, lead changes, the final lap, low fuel and more. The voices are generated offline with Piper or eSpeak NG. Each display picks the events it announces and plays them on its own speaker.
+
+### Data and safety
+
+- **Drivers and cars** with photos, assigned to lanes before the start.
+- **Track and race profiles** are plain JSON files with JSON Schemas. Edit them in the browser or by hand, and share them with other clubs.
+- **Results** of every finished run with all lap times, viewable by everyone. They can be printed or exported as JSON or CSV.
+- **No lost races.** Every run is journaled. After a crash, race control continues the run where it stopped, paused.
+- **Users and roles.** Administrators and race control log in. Spectators and drivers need no account. Passwords are hashed with Argon2id, and a forgotten password can be reset from the command line.
+
+### Hardware
+
+- **Simulator** built in: the whole system works without any track hardware, with keys 1–8 standing in for the sensors.
+- **Legacy controller** (Arduino Due, 32 inputs / 15 outputs) over USB: the connector is in progress and not yet wired into the service.
+- 1 to 8 lanes.
+
+SlotPilot is built with Rust (axum, tokio, SQLite) and a Svelte + TypeScript browser UI that the service serves itself.
 
 ## License
 
-SlotPilot is licensed under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See `LICENSE`.
+SlotPilot is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
+
+The fonts shipped with the UI are licensed under the SIL Open Font License.
