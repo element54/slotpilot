@@ -6,7 +6,7 @@ describe('commandsFor', () => {
     expect(commandsFor('race', 'setup')).toEqual(['start'])
     expect(commandsFor('race', 'running')).toEqual(['pause', 'end', 'restart', 'discard'])
     expect(commandsFor('race', 'paused')).toEqual(['resume', 'end', 'restart', 'discard'])
-    expect(commandsFor('race', 'over')).toEqual(['restart', 'discard'])
+    expect(commandsFor('race', 'over')).toEqual(['back_to_setup', 'restart', 'discard'])
   })
 
   it('lets practice run like a race', () => {
@@ -55,7 +55,7 @@ describe('commandsFor', () => {
       'discard',
     ])
     expect(commandsFor('race', 'between_runs', true)).toEqual(['start', 'end', 'restart', 'discard'])
-    expect(commandsFor('race', 'over', true)).toEqual(['restart', 'discard'])
+    expect(commandsFor('race', 'over', true)).toEqual(['back_to_setup', 'restart', 'discard'])
   })
 
   it('ignores heats outside a race', () => {

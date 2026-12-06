@@ -16,6 +16,8 @@ pub enum ClientMessage {
     EndRun,
     /// Drop the heat under way without a result; it is driven again next.
     DiscardHeat,
+    /// Leave a race that is over and set up the next one.
+    BackToSetup,
     /// Choose practice, qualifying or race for the next start.
     SelectKind {
         kind: SessionKind,
@@ -373,6 +375,10 @@ pub enum AnnouncementDto {
     HeatOver {
         heat: usize,
     },
+    /// A heat was dropped without a result and is driven again.
+    HeatDiscarded {
+        heat: usize,
+    },
     /// A race in heats is over; `winner` leads the overall standings.
     MeetingOver {
         winner: Option<DriverRef>,
@@ -621,6 +627,7 @@ mod tests {
         for (text, message) in [
             ("draw_start_order", ClientMessage::DrawStartOrder),
             ("discard_heat", ClientMessage::DiscardHeat),
+            ("back_to_setup", ClientMessage::BackToSetup),
         ] {
             assert_eq!(
                 serde_json::from_value::<ClientMessage>(json!({"type": text})).unwrap(),

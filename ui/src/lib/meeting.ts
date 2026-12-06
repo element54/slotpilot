@@ -50,6 +50,26 @@ export function heatTitle(heats: Heat[], index: number): { key: MessageKey; para
     : { key: 'meeting.final_number', params: { number } }
 }
 
+/** The heat the race views name next to the race: the one under way, or
+ * the next one between heats; `null` outside a race in heats or when none
+ * is due. */
+export function heatLabel(
+  meeting: Meeting | null,
+  state: RaceStatus,
+  t: (key: MessageKey, params?: Params) => string,
+): string | null {
+  const index = meeting?.current_heat ?? null
+  if (meeting === null || index === null) return null
+  if (state !== 'running' && state !== 'paused' && state !== 'between_runs') return null
+  const { key, params } = heatTitle(meeting.heats, index)
+  let label = t(key, params)
+  if (meeting.heats[index]?.round === 'heats') {
+    const total = meeting.heats.filter((heat) => heat.round === 'heats').length
+    label = t('meeting.heat_of', { heat: label, total })
+  }
+  return state === 'between_runs' ? t('meeting.next', { heat: label }) : label
+}
+
 export type HeatStatus = 'driven' | 'driving' | 'next' | 'planned'
 
 /** Where heat `index` stands while the race is in `state`. */

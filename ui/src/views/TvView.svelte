@@ -6,6 +6,7 @@
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
   import type { Snapshot } from '../lib/protocol'
+  import { heatLabel } from '../lib/meeting'
   import { gapLabel, sessionLabel } from '../lib/session'
   import { raceClock } from '../lib/views/clock'
   import type { LogEntry } from '../lib/views/events'
@@ -59,7 +60,11 @@
   <header>
     <div class="title">
       <div class="brand">Slot<span>Pilot</span></div>
-      <div class="session">{sessionLabel(snapshot, t)}</div>
+      <div class="session">
+        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
     </div>
     <div class="title">
       <div class="status status-{snapshot.state}">

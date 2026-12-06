@@ -5,11 +5,13 @@ import {
   entrantInputs,
   entrantOf,
   heatStatus,
+  heatLabel,
   heatTitle,
   moveEntrant,
   removeEntrant,
   setCar,
 } from './meeting'
+import { translate } from './i18n'
 import type { Entrant, Heat, Meeting } from './protocol'
 
 const entrant = (id: number, car: number | null = null): Entrant => ({
@@ -78,6 +80,19 @@ describe('heats', () => {
     expect(heatTitle(heats, 1)).toEqual({ key: 'meeting.heat', params: { number: 2 } })
     expect(heatTitle(heats, 3)).toEqual({ key: 'meeting.final_number', params: { number: 2 } })
     expect(heatTitle([heat('heats'), heat('final')], 1)).toEqual({ key: 'meeting.final', params: {} })
+  })
+
+  it('labels the heat for the race views', () => {
+    const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+      translate('de', key, params)
+    const plan = [heat('heats', true), heat('heats'), heat('heats'), heat('final')]
+    expect(heatLabel(meeting(plan, 1), 'running', t)).toBe('Lauf 2 von 3')
+    expect(heatLabel(meeting(plan, 1), 'paused', t)).toBe('Lauf 2 von 3')
+    expect(heatLabel(meeting(plan, 1), 'between_runs', t)).toBe('Als Nächstes: Lauf 2 von 3')
+    expect(heatLabel(meeting(plan, 3), 'running', t)).toBe('Finale')
+    expect(heatLabel(meeting(plan, null), 'over', t)).toBeNull()
+    expect(heatLabel(meeting(plan, null), 'setup', t)).toBeNull()
+    expect(heatLabel(null, 'running', t)).toBeNull()
   })
 
   it('tells which heat is driven, under way or next', () => {

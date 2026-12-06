@@ -40,6 +40,8 @@ pub enum Command {
     Discard,
     /// Begin the same race from scratch.
     Restart,
+    /// Leave a race that is over and go back to setup for the next one.
+    BackToSetup,
 }
 
 /// Why the session refused a request.
@@ -363,6 +365,14 @@ impl Session {
                 _ => Err(SessionError::NotAllowed),
             };
         };
+        if matches!(command, Command::BackToSetup) {
+            // Only a race that is over; one under way is ended or discarded.
+            if self.snapshot().state != RaceStatus::Over {
+                return Err(SessionError::NotAllowed);
+            }
+            self.heat = None;
+            return Ok(());
+        }
         match (command, heat) {
             (command, Heat::Meeting { .. }) => self.meeting_command(command, now)?,
             (Command::Restart, heat) => {
@@ -387,7 +397,7 @@ impl Session {
             (Command::Pause, Heat::Race { race, .. }) => race.pause(now).map_err(refused)?,
             (Command::Resume, Heat::Race { race, .. }) => race.resume(now).map_err(refused)?,
             (Command::End, Heat::Race { race, .. }) => race.end(now).map_err(refused)?,
-            (Command::Start | Command::EndRun | Command::DiscardHeat, _) => {
+            (Command::Start | Command::EndRun | Command::DiscardHeat | Command::BackToSetup, _) => {
                 return Err(SessionError::NotAllowed);
             }
         }
@@ -452,9 +462,13 @@ impl Session {
                 events
             }
             Command::DiscardHeat => {
+                let heat = meeting.current_heat();
                 meeting.discard_heat().map_err(refused)?;
-                announcer.take().map(Announcer::discard).unwrap_or_default()
+                announcer.take();
+                end = heat.map(|heat| AnnouncementDto::HeatDiscarded { heat: heat + 1 });
+                Vec::new()
             }
+            Command::BackToSetup => return Err(SessionError::NotAllowed),
         };
         self.announce_heat(events, &seats, end);
         Ok(())
@@ -1359,6 +1373,60 @@ mod tests {
     }
 
     #[test]
+    fn race_control_sets_up_the_next_race_once_one_is_over() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        assert_eq!(
+            setup.session.command(Command::BackToSetup),
+            Err(SessionError::NotAllowed),
+            "nothing to leave in setup"
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.command_at(1_000, Command::BackToSetup),
+            Err(SessionError::NotAllowed),
+            "a running race is ended or discarded first"
+        );
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        setup.session.take_announcements();
+
+        setup.command_at(5_000, Command::BackToSetup).unwrap();
+        assert!(setup.session.in_setup());
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [],
+            "the race was not abandoned"
+        );
+    }
+
+    #[test]
+    fn practice_and_qualifying_also_go_back_to_setup_once_over() {
+        for kind in [SessionKind::Practice, SessionKind::Qualifying] {
+            let mut setup = Setup::new(RaceMode::Laps(1));
+            setup.session.select_kind(kind).unwrap();
+            setup.command_at(0, Command::Start).unwrap();
+            setup.command_at(1_000, Command::End).unwrap();
+            setup.command_at(2_000, Command::BackToSetup).unwrap();
+            assert!(setup.session.in_setup(), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_race_in_heats_goes_back_to_setup_once_over() {
+        let mut setup = meeting(2, 5, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.command_at(1_000, Command::BackToSetup),
+            Err(SessionError::NotAllowed)
+        );
+        setup.command_at(2_000, Command::End).unwrap();
+        setup.command_at(3_000, Command::BackToSetup).unwrap();
+        assert!(setup.session.in_setup());
+    }
+
+    #[test]
     fn the_end_of_a_time_race_is_announced_as_time_passes() {
         let mut setup = Setup::new(RaceMode::Time(Duration::from_secs(60)));
         setup.command_at(0, Command::Start).unwrap();
@@ -1803,7 +1871,7 @@ mod tests {
         setup.command_at(14_000, Command::DiscardHeat).unwrap();
         assert_eq!(
             setup.session.take_announcements(),
-            [AnnouncementDto::RaceDiscarded]
+            [AnnouncementDto::HeatDiscarded { heat: 2 }]
         );
     }
 

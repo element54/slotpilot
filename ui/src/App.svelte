@@ -20,6 +20,7 @@
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
   import { can, roleOf } from './lib/permissions'
+  import { heatLabel } from './lib/meeting'
   import { gapLabel, sessionLabel } from './lib/session'
   import type {
     Announcement,
@@ -146,7 +147,7 @@
 
   function announce(events: Announcement[]) {
     for (const event of events) {
-      const text = announcementText(event, lane, t)
+      const text = announcementText(event, lane, t, undefined, snapshot?.kind)
       if (text === null) continue
       const id = nextNotice++
       notices = [...notices, { id, text }].slice(-ANNOUNCEMENTS_SHOWN)
@@ -165,7 +166,8 @@
 
   function give(command: Command) {
     const question = confirmations[command]
-    if (question && !window.confirm(t(question))) return
+    const kind = t(`kind.noun.${snapshot?.kind ?? 'race'}`)
+    if (question && !window.confirm(t(question, { kind }))) return
     connection.send({ type: command })
   }
 
@@ -198,7 +200,11 @@
   <header>
     <div class="brand">Slot<span>Pilot</span></div>
     {#if snapshot}
-      <div class="mode">{snapshot.track.name} · {sessionLabel(snapshot, t)}</div>
+      <div class="mode">
+        {[snapshot.track.name, sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
       <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
       <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
     {/if}

@@ -20,6 +20,22 @@ describe('announcementText', () => {
     expect(de({ kind: 'finished', lane: 0, position: 1 })).toBe('Anna im Ziel, Platz 1')
   })
 
+  it('says practice or qualifying instead of race outside a race', () => {
+    const say = (event: Parameters<typeof announcementText>[0], kind: 'practice' | 'qualifying') =>
+      announcementText(event, name, (key, params) => translate('de', key, params), undefined, kind)
+    expect(say({ kind: 'race_paused' }, 'practice')).toBe('Training unterbrochen')
+    expect(say({ kind: 'race_discarded' }, 'qualifying')).toBe('Qualifying abgebrochen')
+    expect(say({ kind: 'race_over', winner: null }, 'practice')).toBe('Training beendet')
+    expect(say({ kind: 'race_over', winner: 1 }, 'qualifying')).toBe(
+      'Qualifying beendet. Platz 1: Max',
+    )
+    expect(say({ kind: 'race_started' }, 'practice')).toBe('Start!')
+  })
+
+  it('announces a discarded heat', () => {
+    expect(de({ kind: 'heat_discarded', heat: 2 })).toBe('Lauf 2 verworfen')
+  })
+
   it('announces the race itself', () => {
     expect(de({ kind: 'race_started' })).toBe('Start!')
     expect(de({ kind: 'time_up' })).toBe('Die Zeit ist abgelaufen')
