@@ -243,6 +243,7 @@ impl App {
                 return self.change(Session::draw_start_order);
             }
             ClientMessage::DiscardHeat => Command::DiscardHeat,
+            ClientMessage::BackToSetup => Command::BackToSetup,
             ClientMessage::EndRun => Command::EndRun,
             ClientMessage::Start => Command::Start,
             ClientMessage::Pause => Command::Pause,
@@ -288,6 +289,7 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::SelectKind { .. }
         | ClientMessage::EndRun
         | ClientMessage::DiscardHeat
+        | ClientMessage::BackToSetup
         | ClientMessage::SetEntrants { .. }
         | ClientMessage::SetStartOrder { .. }
         | ClientMessage::DrawStartOrder => Role::RaceControl,

@@ -1,6 +1,6 @@
 import { formatLapTime } from './format'
 import type { MessageKey, Params } from './i18n'
-import type { Announcement } from './protocol'
+import type { Announcement, SessionKind } from './protocol'
 
 /** The text shown for a race event, or `null` for events not shown (every
  * lap time, which only speech output announces). `name(lane)` is what the
@@ -10,7 +10,22 @@ export function announcementText(
   name: (lane: number) => string,
   t: (key: MessageKey, params?: Params) => string,
   time: (ms: number) => string = formatLapTime,
+  session: SessionKind = 'race',
 ): string | null {
+  // Practice and qualifying are not called a race.
+  if (session !== 'race') {
+    const kind = t(`kind.${session}`)
+    switch (event.kind) {
+      case 'race_paused':
+        return t('announce.session_paused', { kind })
+      case 'race_discarded':
+        return t('announce.session_discarded', { kind })
+      case 'race_over':
+        return event.winner === null
+          ? t('announce.session_over', { kind })
+          : t('announce.session_over_first', { kind, name: name(event.winner) })
+    }
+  }
   switch (event.kind) {
     case 'lap_completed':
       return null
@@ -19,7 +34,8 @@ export function announcementText(
         ? t('announce.race_over')
         : t('announce.race_over_winner', { name: name(event.winner) })
     case 'heat_over':
-      return t('announce.heat_over', { heat: event.heat })
+    case 'heat_discarded':
+      return t(`announce.${event.kind}`, { heat: event.heat })
     case 'meeting_over':
       return event.winner === null
         ? t('announce.race_over')

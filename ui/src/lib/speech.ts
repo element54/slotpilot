@@ -4,7 +4,7 @@
 
 import { announcementText } from './announcements'
 import type { Language, MessageKey, Params } from './i18n'
-import type { Announcement } from './protocol'
+import type { Announcement, SessionKind } from './protocol'
 
 /** A lap time as spoken: seconds with two decimals in the language's
  * notation, e.g. `4,32` in German. */
@@ -23,6 +23,7 @@ export function spokenText(
   name: (lane: number) => string,
   t: (key: MessageKey, params?: Params) => string,
   language: Language,
+  session: SessionKind = 'race',
 ): string | null {
   const time = (ms: number) => spokenTime(ms, language)
   if (event.kind === 'lap_completed') {
@@ -32,7 +33,7 @@ export function spokenText(
     const winner = event.winner.spoken_name ?? event.winner.name
     return t('announce.race_over_winner', { name: winner })
   }
-  return announcementText(event, name, t, time)
+  return announcementText(event, name, t, time, session)
 }
 
 /** Where the service speaks `text`; `voice` `null`: the language's default. */

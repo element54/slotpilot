@@ -60,7 +60,7 @@
 
   function speak(event: Announcement) {
     if (soundOn !== true || !settings.say.includes(event.kind)) return
-    const text = spokenText(event, spokenName, t, language)
+    const text = spokenText(event, spokenName, t, language, snapshot?.kind)
     if (text !== null) speech.push(speechUrl(language, settings.voice, text))
   }
 
@@ -80,7 +80,7 @@
         speech.clear()
       }
       speak(event)
-      const text = announcementText(event, name, t)
+      const text = announcementText(event, name, t, undefined, snapshot?.kind)
       if (text !== null) entries.push({ id: nextEntry++, at_ms, text })
     }
     if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH)

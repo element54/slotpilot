@@ -18,7 +18,7 @@ export function commandsFor(kind: SessionKind, state: RaceStatus, heats = false)
     case 'between_runs':
       return ['start', 'end', 'restart', 'discard']
     case 'over':
-      return ['restart', 'discard']
+      return ['back_to_setup', 'restart', 'discard']
   }
 }
 

@@ -158,6 +158,8 @@ export type Announcement =
   | { kind: 'race_over'; winner: number | null }
   /** A heat of a race in heats is over; `heat` counts from 1. */
   | { kind: 'heat_over'; heat: number }
+  /** A heat was dropped without a result and is driven again. */
+  | { kind: 'heat_discarded'; heat: number }
   /** A race in heats is over; `winner` leads the overall standings. */
   | { kind: 'meeting_over'; winner: DriverRef | null }
   | { kind: 'lap_completed'; lane: number; lap: number; time_ms: number }
@@ -197,6 +199,7 @@ export type RaceCommand =
   | 'end'
   | 'end_run'
   | 'discard_heat'
+  | 'back_to_setup'
   | 'discard'
   | 'restart'
 
