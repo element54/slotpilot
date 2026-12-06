@@ -57,6 +57,20 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 SlotPilot is built with Rust (axum, tokio, SQLite) and a Svelte + TypeScript browser UI that the service serves itself.
 
+## Getting started
+
+Download the archive for your system from the [releases](https://github.com/element54/slotpilot/releases): Linux (x86_64, and aarch64 for a Raspberry Pi with a 64-bit system), Windows (x86_64) or macOS (Apple silicon and Intel). Unpack it, start `slotpilot-server` and open http://localhost:8080, or the machine's address from another device on the network. The browser UI is built into the program. On the first visit the browser asks for the first administrator.
+
+The macOS binaries are not signed: allow the program once under System Settings → Privacy & Security, or remove the quarantine flag with `xattr -d com.apple.quarantine slotpilot-server`.
+
+To build it yourself you need Rust and pnpm:
+
+```sh
+pnpm --dir ui install
+pnpm --dir ui build                          # the UI, built into the binary below
+cargo build --release -p slotpilot-server    # target/release/slotpilot-server
+```
+
 ## License
 
 SlotPilot is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
