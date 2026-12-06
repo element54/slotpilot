@@ -573,9 +573,9 @@ const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.s
 
 fn result_sample() -> slotpilot_store::RaceResult {
     use slotpilot_store::{
-        RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry,
-        ResultEvent, ResultEventKind, ResultHeat, ResultKind, ResultLength, ResultProfile,
-        ResultRound,
+        PassStatus, RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver,
+        ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultKind, ResultLength,
+        ResultProfile, ResultRound,
     };
     RaceResult {
         format: RESULT_FORMAT.to_owned(),
@@ -640,6 +640,27 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 time_s: None,
                 duration_s: None,
                 position: None,
+                pass: None,
+            },
+            ResultEvent {
+                kind: ResultEventKind::Countdown,
+                at_s: -5.9,
+                lap: 0,
+                lane: None,
+                time_s: None,
+                duration_s: None,
+                position: None,
+                pass: None,
+            },
+            ResultEvent {
+                kind: ResultEventKind::Pass,
+                at_s: 4.1,
+                lap: 1,
+                lane: Some(2),
+                time_s: Some(4.1),
+                duration_s: None,
+                position: None,
+                pass: Some(PassStatus::Lap),
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -649,6 +670,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 time_s: Some(4.0),
                 duration_s: Some(1.5),
                 position: Some(1),
+                pass: None,
             },
         ],
     }
@@ -692,6 +714,7 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "events/0/kind", json!("coffee_break")),
         set(&base, "events/0/extra", json!(1)),
         without(&base, "events/0/lap"),
+        set(&base, "events/2/pass", json!("wheelspin")),
     ] {
         assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
         assert!(!reads(&invalid), "reader accepts {invalid:#}");

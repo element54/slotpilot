@@ -7,6 +7,7 @@
 //! on nothing else. The database keeps each entry as JSON.
 
 use serde::{Deserialize, Serialize};
+use slotpilot_store::ResultEventKind;
 
 use crate::protocol::{EntrantDto, LaneEntry, SessionKind, StartOrder};
 use crate::session::Command;
@@ -58,6 +59,14 @@ pub enum JournalEntry {
     /// The pause just before was made by a lost connection to the track
     /// controller.
     ConnectionLost {
+        at_ms: u64,
+    },
+    /// `kind` was logged for the run's event log on `lane` (from 0) or the
+    /// whole race: what replaying the other entries does not rebuild, such
+    /// as the start lights.
+    Logged {
+        kind: ResultEventKind,
+        lane: Option<usize>,
         at_ms: u64,
     },
 }
