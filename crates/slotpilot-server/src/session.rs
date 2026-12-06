@@ -161,6 +161,9 @@ pub struct Session {
     clock: Option<ClockShift>,
     /// A run interrupted by a crash, until race control decides.
     recovery: Option<Recovery>,
+    /// Race control restarted the run: the next start begins it again,
+    /// unless other choices are made in setup meanwhile.
+    restart_next: bool,
 }
 
 /// What a replayed journal recorded beyond commands and track events.
@@ -221,6 +224,7 @@ impl Session {
             replay: None,
             clock: None,
             recovery: None,
+            restart_next: false,
         })
     }
 
@@ -602,6 +606,7 @@ impl Session {
     /// Chooses what the next start begins. Only in setup.
     pub fn select_kind(&mut self, kind: SessionKind) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        self.restart_next &= kind == self.kind;
         self.kind = kind;
         Ok(())
     }
@@ -759,6 +764,7 @@ impl Session {
     /// Chooses the track profile for the next race. Only in setup.
     pub fn select_track(&mut self, id: &str) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        self.restart_next &= id == self.track.id;
         self.track = find(&self.tracks, id, |p| &p.id)?.clone();
         Ok(())
     }
@@ -766,6 +772,7 @@ impl Session {
     /// Chooses the race profile for the next race. Only in setup.
     pub fn select_race(&mut self, id: &str) -> Result<(), SessionError> {
         self.ensure_setup()?;
+        self.restart_next &= id == self.race_profile.id;
         self.race_profile = find(&self.races, id, |p| &p.id)?.clone();
         Ok(())
     }
@@ -848,7 +855,9 @@ impl Session {
         let Some(heat) = &mut self.heat else {
             return match command {
                 Command::Start => {
-                    self.heat = Some(self.begin(self.kind, now, false)?);
+                    let restart = self.restart_next;
+                    self.heat = Some(self.begin(self.kind, now, restart)?);
+                    self.restart_next = false;
                     Ok(())
                 }
                 _ => Err(SessionError::NotAllowed),
@@ -865,10 +874,8 @@ impl Session {
         }
         match (command, heat) {
             (command, Heat::Meeting { .. }) => self.meeting_command(command, now)?,
-            (Command::Restart, heat) => {
-                let kind = heat.kind();
-                self.forget_run(false);
-                self.heat = Some(self.begin(kind, now, true)?);
+            (Command::Restart, _) => {
+                self.restart();
                 return Ok(());
             }
             (Command::Discard, _) => {
@@ -897,6 +904,16 @@ impl Session {
         Ok(())
     }
 
+    /// Throws the run away and goes back to setup with the same choices;
+    /// it begins again when race control starts it. A run that was over
+    /// keeps its result.
+    fn restart(&mut self) {
+        self.forget_run(false);
+        self.heat = None;
+        self.run = None;
+        self.restart_next = true;
+    }
+
     /// Applies a race control command to the race in heats under way.
     fn meeting_command(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
         let Some(Heat::Meeting {
@@ -912,10 +929,7 @@ impl Session {
         let mut end = None;
         let events = match command {
             Command::Restart => {
-                let entrants = entrants.clone();
-                self.forget_run(false);
-                self.run = Some(self.new_run(SessionKind::Race));
-                self.heat = Some(self.begin_meeting(entrants, now, true)?);
+                self.restart();
                 return Ok(());
             }
             Command::Discard => {
@@ -2360,6 +2374,11 @@ mod tests {
         setup.pass(0, 3_000);
         setup.pass(1, 3_000);
         setup.command_at(5_000, Command::Restart).unwrap();
+        // Back to setup with the same drivers; race control starts again.
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert_eq!(start_order(&setup), [1, 2, 3]);
+        setup.session.take_announcements();
+        setup.command_at(6_000, Command::Start).unwrap();
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::Running);
         assert_eq!(snapshot.meeting.unwrap().current_heat, Some(0));
@@ -2865,16 +2884,45 @@ mod tests {
     }
 
     #[test]
-    fn restart_begins_again_at_the_controller_time() {
+    fn restart_waits_for_the_next_start() {
         let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_lane_entries(vec![driver(0)]);
         setup.command_at(0, Command::Start).unwrap();
         setup.pass(0, 4_000);
         setup.command_at(5_000, Command::Restart).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Setup);
         assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
-        setup.pass(1, 9_200);
+        assert_eq!(snapshot.track.lanes[0].driver, driver(0).driver);
+        // Passes before the start count for nothing.
+        setup.pass(1, 6_000);
+        assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
+        setup.session.take_announcements();
+        setup.command_at(7_000, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::RaceRestarted]
+        );
+        setup.pass(1, 11_200);
         assert_eq!(
             setup.session.snapshot().standings[0].last_lap_ms,
             Some(4_200)
+        );
+    }
+
+    #[test]
+    fn a_start_after_new_choices_is_a_new_race() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(1_000, Command::Restart).unwrap();
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.session.take_announcements();
+        setup.command_at(2_000, Command::Start).unwrap();
+        assert!(
+            !setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::RaceRestarted)
         );
     }
 
@@ -2959,6 +3007,7 @@ mod tests {
         let (saved, forgotten) = results(&mut setup);
         assert!(saved.is_empty());
         assert_eq!(forgotten.len(), 1);
+        setup.command_at(1_500, Command::Start).unwrap();
         setup.command_at(2_000, Command::Discard).unwrap();
         let (_, again) = results(&mut setup);
         assert_eq!(again.len(), 1);
