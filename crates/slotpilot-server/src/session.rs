@@ -2000,6 +2000,7 @@ fn with_fuel(standing: StandingDto, gauge: Option<FuelGauge>) -> StandingDto {
             low: gauge.low,
             empty: gauge.empty,
             laps_left: gauge.laps_left,
+            low_level: gauge.low_level.clamp(0.0, 100.0).round() as u8,
         }),
         ..standing
     }

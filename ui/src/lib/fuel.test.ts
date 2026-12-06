@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fuelState } from './fuel'
 
-const tank = { percent: 60, refuelling: false, low: false, empty: false, laps_left: 6 }
+const tank = { percent: 60, refuelling: false, low: false, empty: false, laps_left: 6, low_level: 20 }
 
 describe('fuelState', () => {
   it('shows a normal tank without a note', () => {

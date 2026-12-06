@@ -587,6 +587,8 @@ pub struct FuelDto {
     /// How many more laps count with this fuel, the lap that empties the
     /// tank included.
     pub laps_left: u32,
+    /// The race profile's low level, in whole percent.
+    pub low_level: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -695,6 +697,7 @@ mod tests {
                         low: false,
                         empty: false,
                         laps_left: 7,
+                        low_level: 20,
                     }),
                     penalty_ms: 0,
                     recent_laps_ms: vec![4_000, 4_100],
@@ -772,7 +775,7 @@ mod tests {
                     {"lane": 0, "laps": 2, "last_lap_ms": 4100, "best_lap_ms": 4000,
                      "finished": false, "gap": null,
                      "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false,
-                              "laps_left": 7},
+                              "laps_left": 7, "low_level": 20},
                      "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
                      "previous_best_lap_ms": 4000},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,

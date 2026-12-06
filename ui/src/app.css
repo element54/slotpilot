@@ -35,6 +35,13 @@
   --lamp-yellow: #facc15;
   --lamp-green: #22c55e;
   --backdrop: rgb(15 23 42 / 45%);
+  --gauge-face: #f8fafc;
+  --gauge-ring: #cbd5e1;
+  --gauge-label: #334155;
+  --gauge-good: #16a34a;
+  --gauge-bad: #dc2626;
+  --flip-bg: #1e293b;
+  --flip-fg: #f8fafc;
 }
 
 :root[data-theme='dark'] {
@@ -71,6 +78,13 @@
   --lamp-yellow: #facc15;
   --lamp-green: #22c55e;
   --backdrop: rgb(0 0 0 / 60%);
+  --gauge-face: #0b0d10;
+  --gauge-ring: #2a2f38;
+  --gauge-label: #cbd5e1;
+  --gauge-good: #16a34a;
+  --gauge-bad: #dc2626;
+  --flip-bg: #f1f5f9;
+  --flip-fg: #0b0d10;
 }
 
 :root {

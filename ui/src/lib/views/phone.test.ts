@@ -26,6 +26,7 @@ const fuel = (percent: number, extra: Partial<Fuel> = {}): Fuel => ({
   low: percent <= 20,
   empty: percent === 0,
   laps_left: Math.ceil(percent / 10),
+  low_level: 20,
   ...extra,
 })
 
