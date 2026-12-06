@@ -33,6 +33,7 @@
   --lamp-red: #ef4444;
   --lamp-yellow: #facc15;
   --lamp-green: #22c55e;
+  --backdrop: rgb(15 23 42 / 45%);
 }
 
 :root[data-theme='dark'] {
@@ -67,6 +68,7 @@
   --lamp-red: #ef4444;
   --lamp-yellow: #facc15;
   --lamp-green: #22c55e;
+  --backdrop: rgb(0 0 0 / 60%);
 }
 
 :root {

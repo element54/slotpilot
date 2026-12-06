@@ -1,0 +1,58 @@
+// Keyboard shortcuts of race control. Only commands that cannot lose a
+// race have one: Enter starts (also the next run or heat), Escape pauses
+// (as chaos does, and calls a countdown off), the space bar pauses and
+// resumes. Ending, discarding and restarting stay on their buttons.
+
+import type { RaceCommand } from './protocol'
+
+/** What a shortcut does: a command, or show the list of shortcuts. */
+export type Shortcut = RaceCommand | 'help'
+
+/** A key as the help and the buttons name it. */
+export type ShortcutKey = 'enter' | 'escape' | 'space'
+
+/** The shortcut of `key` while `offered` commands are on the buttons. */
+export function shortcutFor(key: string, offered: readonly RaceCommand[]): Shortcut | null {
+  const ifOffered = (command: RaceCommand) => (offered.includes(command) ? command : null)
+  switch (key) {
+    case '?':
+      return 'help'
+    case 'Enter':
+      return ifOffered('start')
+    case 'Escape':
+      return ifOffered('pause')
+    case ' ':
+      return ifOffered('pause') ?? ifOffered('resume')
+    default:
+      return null
+  }
+}
+
+/** The keys that give `command`, to show on its button. */
+export function keysOf(command: RaceCommand): ShortcutKey[] {
+  switch (command) {
+    case 'start':
+      return ['enter']
+    case 'pause':
+      return ['space', 'escape']
+    case 'resume':
+      return ['space']
+    default:
+      return []
+  }
+}
+
+/** The element a key goes to, as far as shortcuts care. */
+export interface KeyTarget {
+  tagName?: string
+  isContentEditable?: boolean
+}
+
+/** Whether `target` uses `key` itself, so it is no shortcut: fields take
+ * every key, and focused buttons and links click on Enter and space. */
+export function usesKey(target: KeyTarget | null, key: string): boolean {
+  if (!target) return false
+  const tag = target.tagName ?? ''
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || target.isContentEditable) return true
+  return (key === 'Enter' || key === ' ') && ['BUTTON', 'A'].includes(tag)
+}
