@@ -1,7 +1,8 @@
 //! Circuit Connector that simulates a track without hardware.
 //!
 //! Passes are triggered by calling [`Simulator::pass`], e.g. from key
-//! presses, and stamped with the simulator's own clock.
+//! presses, and stamped with the simulator's own clock. A car stays on the
+//! sensor (to refuel) until [`Simulator::leave`].
 
 use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
@@ -76,6 +77,17 @@ impl Simulator {
             .send(TrackEvent::Pass { lane, at })
             .map_err(|_| SimError::Disconnected)
     }
+
+    /// Simulates the car on `lane` leaving the start/finish sensor now.
+    pub fn leave(&self, lane: usize) -> Result<(), SimError> {
+        if lane >= self.lanes {
+            return Err(SimError::UnknownLane);
+        }
+        let at = Timestamp::from_duration((self.clock)());
+        self.events
+            .send(TrackEvent::Leave { lane, at })
+            .map_err(|_| SimError::Disconnected)
+    }
 }
 
 #[cfg(test)]
@@ -112,6 +124,22 @@ mod tests {
                 at: Timestamp::from_millis(4_321)
             })
         );
+    }
+
+    #[test]
+    fn leaving_the_sensor_is_reported_with_the_current_time() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(5_000);
+        assert_eq!(sim.leave(0), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::Leave {
+                lane: 0,
+                at: Timestamp::from_millis(5_000)
+            })
+        );
+        assert_eq!(sim.leave(2), Err(SimError::UnknownLane));
     }
 
     #[test]

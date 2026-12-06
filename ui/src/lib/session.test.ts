@@ -13,6 +13,7 @@ const base: Snapshot = {
   track: { id: 't', name: 'Track', lanes: [] },
   race_profile: { id: 'r', name: 'Race' },
   mode: { kind: 'laps', laps: 40 },
+  fuel: false,
   elapsed_ms: 0,
   standings: [],
   profiles: { tracks: [], races: [] },

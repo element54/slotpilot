@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_core::{
-    Announcement, Announcer, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
+    Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
     MeetingStanding, MeetingState, ParticipantId, Practice, PracticeEnd, PracticeRanking,
     Qualifying, QualifyingFormat, QualifyingLength, QualifyingState, Race, RaceMode, RaceState,
     Round, Seat, Standing, Timestamp,
@@ -16,8 +16,8 @@ use slotpilot_core::{
 use slotpilot_store::{QualifyingStyle, RaceProfile, TrackProfile};
 
 use crate::protocol::{
-    AnnouncementDto, EntrantDto, EntrantInput, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
-    MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
+    AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
+    MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
     QualifyingDto, RaceStatus, RankingDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto,
     SeedingDto, SessionKind, Snapshot, StandingDto, StartOrder, TrackDto,
 };
@@ -641,6 +641,14 @@ impl Session {
                 }
                 self.observe(at);
             }
+            TrackEvent::Leave { lane, at } => {
+                match &mut self.heat {
+                    Some(Heat::Race { race, .. }) => race.leave(lane, at),
+                    Some(Heat::Meeting { meeting, .. }) => meeting.leave(lane, at),
+                    _ => return,
+                }
+                self.observe(at);
+            }
         }
     }
 
@@ -666,6 +674,8 @@ impl Session {
                         best_lap_ms: s.best_lap.map(millis),
                         finished: s.finished,
                         gap: None,
+                        fuel: None,
+                        penalty_ms: 0,
                     })
                     .collect(),
             ),
@@ -687,13 +697,18 @@ impl Session {
                         best_lap_ms: s.best_lap.map(millis),
                         finished: false,
                         gap: None,
+                        fuel: None,
+                        penalty_ms: 0,
                     })
                     .collect(),
             ),
             Some(Heat::Race { race, .. }) => (
                 status(race.state()),
                 millis(race.elapsed(now)),
-                race.standings().iter().map(standing_dto).collect(),
+                race.standings()
+                    .iter()
+                    .map(|s| with_fuel(standing_dto(s), race.fuel(s.lane, now)))
+                    .collect(),
             ),
             Some(Heat::Meeting { meeting, .. }) => (
                 match meeting.state() {
@@ -703,7 +718,7 @@ impl Session {
                     MeetingState::Over => RaceStatus::Over,
                 },
                 millis(meeting.heat_elapsed(now)),
-                shown_standings(meeting),
+                shown_standings(meeting, now),
             ),
         };
         let profile = &self.race_profile;
@@ -732,6 +747,7 @@ impl Session {
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
             mode: mode(self.race_profile.rules.mode),
+            fuel: self.race_profile.rules.fuel.is_some(),
             elapsed_ms,
             standings,
             profiles: ProfileLists {
@@ -978,7 +994,7 @@ fn heat_lane_entries(meeting: &Meeting, entrants: &[EntrantDto]) -> Vec<LaneEntr
 
 /// The standings of the heat on show, by track lane: live while it runs,
 /// else its result, or nothing driven yet for the next heat.
-fn shown_standings(meeting: &Meeting) -> Vec<StandingDto> {
+fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
     if matches!(
         meeting.state(),
         MeetingState::Running | MeetingState::Paused
@@ -986,7 +1002,10 @@ fn shown_standings(meeting: &Meeting) -> Vec<StandingDto> {
         return meeting
             .heat_standings()
             .iter()
-            .map(|heat| standing_dto(&heat.standing))
+            .map(|heat| {
+                let lane = heat.standing.lane;
+                with_fuel(standing_dto(&heat.standing), meeting.fuel(lane, now))
+            })
             .collect();
     }
     let Some(index) = shown_heat(meeting) else {
@@ -1008,6 +1027,8 @@ fn shown_standings(meeting: &Meeting) -> Vec<StandingDto> {
             best_lap_ms: result.best_lap.map(millis),
             finished: result.finished,
             gap: None,
+            fuel: None,
+            penalty_ms: 0,
         })
         .collect()
 }
@@ -1080,6 +1101,20 @@ fn empty_standing(lane: usize) -> StandingDto {
         best_lap_ms: None,
         finished: false,
         gap: None,
+        fuel: None,
+        penalty_ms: 0,
+    }
+}
+
+fn with_fuel(standing: StandingDto, gauge: Option<FuelGauge>) -> StandingDto {
+    StandingDto {
+        fuel: gauge.map(|gauge| FuelDto {
+            percent: gauge.level.clamp(0.0, 100.0).ceil() as u8,
+            refuelling: gauge.refuelling,
+            low: gauge.low,
+            empty: gauge.empty,
+        }),
+        ..standing
     }
 }
 
@@ -1094,6 +1129,8 @@ fn standing_dto(standing: &Standing) -> StandingDto {
             Gap::Laps(laps) => GapDto::Laps { laps },
             Gap::Time(time) => GapDto::Time { ms: millis(time) },
         }),
+        fuel: None,
+        penalty_ms: millis(standing.penalty),
     }
 }
 
@@ -1138,6 +1175,8 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Annou
             lane: lane(l),
             position,
         },
+        Announcement::FuelLow { lane: l } => AnnouncementDto::FuelLow { lane: lane(l) },
+        Announcement::FuelEmpty { lane: l } => AnnouncementDto::FuelEmpty { lane: lane(l) },
     }
 }
 
@@ -1194,6 +1233,7 @@ mod tests {
                     running_lap: RunningLapOnPause::Continue,
                     race_clock: RaceClockOnPause::Runs,
                 },
+                fuel: None,
             },
             practice: PracticeSettings::default(),
             qualifying: QualifyingSettings::default(),
@@ -1915,6 +1955,14 @@ mod tests {
             self.session.track_event(event);
         }
 
+        /// The car on `lane` leaves the sensor at `millis`.
+        fn leave(&mut self, lane: usize, millis: u64) {
+            self.at(millis);
+            self.sim.leave(lane).unwrap();
+            let event = self.events.try_recv().unwrap();
+            self.session.track_event(event);
+        }
+
         fn command_at(&mut self, millis: u64, command: Command) -> Result<(), SessionError> {
             self.at(millis);
             self.session.command(command)
@@ -1928,6 +1976,52 @@ mod tests {
                 .map(|s| (s.lane, s.laps))
                 .collect()
         }
+    }
+
+    fn fuel_profile() -> RaceProfile {
+        let mut profile = race_profile("fuel", RaceMode::Laps(50));
+        profile.rules.fuel = Some(slotpilot_core::FuelRules {
+            consumption_per_lap: 45.0,
+            low_level: 20.0,
+            refuelling: slotpilot_core::Refuelling::Rate { per_second: 10.0 },
+            delay: Duration::from_secs(1),
+            empty_tank: slotpilot_core::EmptyTank::LapsDoNotCount,
+        });
+        profile
+    }
+
+    #[test]
+    fn a_race_with_fuel_shows_the_tanks_and_announces_an_empty_one() {
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![fuel_profile()]);
+        assert!(setup.session.snapshot().fuel);
+        setup.command_at(0, Command::Start).unwrap();
+        let tank = |setup: &Setup, lane: usize| {
+            let snapshot = setup.session.snapshot();
+            snapshot
+                .standings
+                .iter()
+                .find(|s| s.lane == lane)
+                .and_then(|s| s.fuel)
+        };
+        assert_eq!(tank(&setup, 0).map(|f| f.percent), Some(100));
+        for at in [4_000, 8_000, 12_000] {
+            setup.pass(0, at);
+            setup.leave(0, at + 10);
+        }
+        let fuel = tank(&setup, 0).unwrap();
+        assert!(fuel.empty);
+        assert_eq!(fuel.percent, 0);
+        let events = setup.session.take_announcements();
+        assert!(events.contains(&AnnouncementDto::FuelLow { lane: 0 }));
+        assert!(events.contains(&AnnouncementDto::FuelEmpty { lane: 0 }));
+        // The fourth lap was driven on an empty tank and does not count;
+        // the car stays on the sensor and refuels.
+        setup.pass(0, 16_000);
+        assert_eq!(setup.laps()[0], (0, 3));
+        setup.at(18_000);
+        let fuel = tank(&setup, 0).unwrap();
+        assert!(fuel.refuelling);
+        assert_eq!(fuel.percent, 10);
     }
 
     #[test]

@@ -10,6 +10,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     track: { id: 't', name: 'Track', lanes: [] },
     race_profile: { id: 'r', name: 'Race' },
     mode: { kind: 'laps', laps: 40 },
+    fuel: false,
     elapsed_ms: 0,
     standings: [],
     profiles: { tracks: [], races: [] },
@@ -27,6 +28,8 @@ const standing = (lane: number, laps: number) => ({
   best_lap_ms: null,
   finished: false,
   gap: null,
+  fuel: null,
+  penalty_ms: 0,
 })
 
 describe('raceClock', () => {

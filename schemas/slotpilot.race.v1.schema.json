@@ -82,6 +82,82 @@
         "properties": { "lane": { "type": "null" } }
       }
     },
+    "fuel": {
+      "description": "Optional: races with fuel (not practice or qualifying). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing over the start/finish sensor: the pass that brings it there counts as usual, and after delay_s the tank fills until the car leaves.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["consumption_per_lap"],
+          "properties": {
+            "consumption_per_lap": {
+              "description": "Percent of a full tank used per lap. The lap that empties the tank counts as usual; empty_tank decides about the laps after it.",
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100
+            },
+            "low_level": {
+              "description": "At or below this percentage the tank counts as low and is announced. Default: 20.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "refuel": {
+              "description": "How a stop fills the tank. rate: per_second percent per second while the car stands. amount: amount percent once per stop. full: a full tank. Default: rate, 10 per second.",
+              "type": "object",
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "required": ["mode", "per_second"],
+                  "properties": {
+                    "mode": { "const": "rate" },
+                    "per_second": { "type": "number", "exclusiveMinimum": 0 }
+                  }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["mode", "amount"],
+                  "properties": {
+                    "mode": { "const": "amount" },
+                    "amount": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+                  }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["mode"],
+                  "properties": { "mode": { "const": "full" } }
+                }
+              ]
+            },
+            "delay_s": {
+              "description": "How long a car must stand over the sensor before fuel flows. Default: 1.",
+              "type": "number",
+              "minimum": 0
+            },
+            "empty_tank": {
+              "description": "What a lap driven on an empty tank means. laps_do_not_count: it does not count. penalty: it counts, and penalty_s is added to the driver's total time. Default: laps_do_not_count.",
+              "type": "object",
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "required": ["mode"],
+                  "properties": { "mode": { "const": "laps_do_not_count" } }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["mode", "penalty_s"],
+                  "properties": {
+                    "mode": { "const": "penalty" },
+                    "penalty_s": { "type": "number", "exclusiveMinimum": 0 }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
     "meeting": {
       "description": "Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed.",
       "oneOf": [

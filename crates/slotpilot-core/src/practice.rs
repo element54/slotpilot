@@ -90,6 +90,7 @@ impl Practice {
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: rules.pause,
+            fuel: None,
         };
         let lanes = vec![LaneLog::default(); track.lanes.len()];
         Self {

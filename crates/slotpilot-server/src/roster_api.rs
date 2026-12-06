@@ -93,10 +93,6 @@ struct CarBody {
     scale: Option<String>,
     #[serde(default)]
     class: Option<String>,
-    #[serde(default)]
-    tank_capacity: Option<f64>,
-    #[serde(default)]
-    consumption_per_lap: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -115,8 +111,6 @@ impl From<CarBody> for CarInput {
                 model: body.model,
                 scale: body.scale,
                 class: body.class,
-                tank_capacity: body.tank_capacity,
-                consumption_per_lap: body.consumption_per_lap,
             },
         }
     }
@@ -133,8 +127,6 @@ impl From<Car> for CarDto {
                 model: details.model,
                 scale: details.scale,
                 class: details.class,
-                tank_capacity: details.tank_capacity,
-                consumption_per_lap: details.consumption_per_lap,
             },
         }
     }
@@ -148,8 +140,6 @@ fn record_error(error: RecordError, unknown: ErrorCode) -> ApiError {
             Invalid::EmptyName => ErrorCode::EmptyName,
             Invalid::NameTooLong => ErrorCode::NameTooLong,
             Invalid::ShortName => ErrorCode::InvalidShortName,
-            Invalid::TankCapacity => ErrorCode::InvalidTankCapacity,
-            Invalid::ConsumptionPerLap => ErrorCode::InvalidConsumption,
             Invalid::UnknownDriver(_) => ErrorCode::UnknownDriver,
             Invalid::UnknownCar(_) => ErrorCode::UnknownCar,
             Invalid::Lane(_) | Invalid::PresetSettings => ErrorCode::BadRequest,
@@ -576,15 +566,7 @@ mod tests {
             .call(
                 Method::POST,
                 "/api/cars",
-                Some(json!({"name": "GT3", "tank_capacity": -1.0})),
-            )
-            .await;
-        assert_eq!(reply.json(), json!({"error": "invalid_tank_capacity"}));
-        let reply = f
-            .call(
-                Method::POST,
-                "/api/cars",
-                Some(json!({"name": "GT3", "colour": "red"})),
+                Some(json!({"name": "GT3", "tank_capacity": 100.0})),
             )
             .await;
         assert_eq!(reply.json(), json!({"error": "bad_request"}));
@@ -594,8 +576,7 @@ mod tests {
     async fn cars_are_created_listed_changed_and_deleted() {
         let f = fixture();
         let car = json!({"name": "BMW M4", "maker": "Carrera", "model": "M4 GT3",
-                         "scale": "1:32", "class": "GT3", "tank_capacity": 100.0,
-                         "consumption_per_lap": 2.5});
+                         "scale": "1:32", "class": "GT3"});
         let reply = f.call(Method::POST, "/api/cars", Some(car.clone())).await;
         assert_eq!(reply.status, StatusCode::CREATED);
         let mut expected = car.clone();
@@ -608,7 +589,7 @@ mod tests {
         assert_eq!(
             reply.json(),
             json!({"id": 1, "name": "BMW", "maker": null, "model": null, "scale": null,
-                   "class": null, "tank_capacity": null, "consumption_per_lap": null})
+                   "class": null})
         );
         assert_eq!(
             f.call(Method::GET, "/api/cars", None).await.json()[0]["name"],

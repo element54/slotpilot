@@ -514,6 +514,108 @@
         {/if}
       </fieldset>
 
+      <fieldset>
+        <legend>{t('profiles.fuel')}</legend>
+        <label class="check">
+          <input type="checkbox" bind:checked={race.fuel} />
+          <span>{t('profiles.fuel_on')}</span>
+        </label>
+        {#if race.fuel}
+          <p class="hint">{t('profiles.fuel_hint')}</p>
+          <div class="pair">
+              <label>
+                <span>{t('profiles.fuel_consumption')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={race.fuelConsumption ?? ''}
+                  oninput={(e) => (race.fuelConsumption = numberOf(e.currentTarget))}
+                />
+              </label>
+              <label>
+                <span>{t('profiles.fuel_low')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={race.fuelLow ?? ''}
+                  oninput={(e) => (race.fuelLow = numberOf(e.currentTarget))}
+                />
+              </label>
+          </div>
+          <div class="pair">
+            <label>
+              <span>{t('profiles.fuel_refuel')}</span>
+              <select bind:value={race.fuelRefuel}>
+                <option value="rate">{t('profiles.fuel_refuel.rate')}</option>
+                <option value="amount">{t('profiles.fuel_refuel.amount')}</option>
+                <option value="full">{t('profiles.fuel_refuel.full')}</option>
+              </select>
+            </label>
+            {#if race.fuelRefuel === 'rate'}
+              <label>
+                <span>{t('profiles.fuel_rate')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={race.fuelRate ?? ''}
+                  oninput={(e) => (race.fuelRate = numberOf(e.currentTarget))}
+                />
+              </label>
+            {:else if race.fuelRefuel === 'amount'}
+              <label>
+                <span>{t('profiles.fuel_amount')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  value={race.fuelAmount ?? ''}
+                  oninput={(e) => (race.fuelAmount = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
+          </div>
+          <div class="pair">
+              <label>
+                <span>{t('profiles.fuel_delay')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={race.fuelDelayS ?? ''}
+                  oninput={(e) => (race.fuelDelayS = numberOf(e.currentTarget))}
+                />
+              </label>
+            <label>
+              <span>{t('profiles.fuel_empty')}</span>
+              <select bind:value={race.fuelEmpty}>
+                <option value="laps_do_not_count">{t('profiles.fuel_empty.laps_do_not_count')}</option>
+                <option value="penalty">{t('profiles.fuel_empty.penalty')}</option>
+              </select>
+            </label>
+          </div>
+          {#if race.fuelEmpty === 'penalty'}
+            <div class="pair">
+              <label>
+                <span>{t('profiles.fuel_penalty')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={race.fuelPenaltyS ?? ''}
+                  oninput={(e) => (race.fuelPenaltyS = numberOf(e.currentTarget))}
+                />
+              </label>
+            </div>
+          {/if}
+        {/if}
+      </fieldset>
+
       {#if raceTried && raceIssues.length > 0}
         <ul class="problems" role="alert">
           {#each raceIssues as problem, index (index)}
@@ -532,6 +634,12 @@
 </section>
 
 <style>
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9em;
+  }
+
   .profiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));

@@ -281,6 +281,7 @@ impl Qualifying {
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: self.rules.pause,
+            fuel: None,
         };
         self.current = Some(Run {
             entries,
@@ -427,7 +428,8 @@ fn map_rejection(rejection: RaceRejection) -> QualifyingRejection {
         RaceRejection::Lane(why) => QualifyingRejection::Lane(why),
         RaceRejection::AlreadyFinished => QualifyingRejection::AlreadyFinished,
         RaceRejection::Paused => QualifyingRejection::Paused,
-        RaceRejection::Over => QualifyingRejection::Over,
+        // Qualifying runs without fuel, so no tank is ever empty.
+        RaceRejection::Over | RaceRejection::EmptyTank => QualifyingRejection::Over,
         RaceRejection::UnknownLane => QualifyingRejection::LaneNotInRun,
     }
 }

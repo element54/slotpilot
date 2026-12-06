@@ -26,8 +26,14 @@ pub enum ClientMessage {
     Discard,
     /// Begin the same race from scratch.
     Restart,
-    /// Simulate a pass on `lane` (counting from 0). Only with the simulator.
+    /// Simulate a car reaching start/finish on `lane` (counting from 0).
+    /// Only with the simulator. The car stays on the sensor, e.g. to
+    /// refuel, until `sim_leave`.
     SimPass {
+        lane: usize,
+    },
+    /// Simulate the car on `lane` leaving the start/finish sensor.
+    SimLeave {
         lane: usize,
     },
     /// Choose the track profile for the next race.
@@ -131,6 +137,8 @@ pub struct Snapshot {
     /// The race profile of the race, or chosen for the next one.
     pub race_profile: ProfileRef,
     pub mode: Mode,
+    /// Whether races under the race profile use fuel.
+    pub fuel: bool,
     /// Race time in milliseconds.
     pub elapsed_ms: u64,
     /// Leader first. Before the start, every lane in lane order.
@@ -406,6 +414,12 @@ pub enum AnnouncementDto {
         lane: usize,
         position: usize,
     },
+    FuelLow {
+        lane: usize,
+    },
+    FuelEmpty {
+        lane: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -423,6 +437,22 @@ pub struct StandingDto {
     pub best_lap_ms: Option<u64>,
     pub finished: bool,
     pub gap: Option<GapDto>,
+    /// The tank, in a race with fuel.
+    pub fuel: Option<FuelDto>,
+    /// Penalty time added to the driver's total, in ms.
+    pub penalty_ms: u64,
+}
+
+/// A tank as the race views show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct FuelDto {
+    /// Percent of a full tank, rounded up: 0 only when empty.
+    pub percent: u8,
+    /// Fuel is flowing in right now.
+    pub refuelling: bool,
+    /// At or below the race profile's low level, but not empty.
+    pub low: bool,
+    pub empty: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -513,6 +543,7 @@ mod tests {
                 name: "10 laps".into(),
             },
             mode: Mode::Laps { laps: 10 },
+            fuel: true,
             elapsed_ms: 8_100,
             standings: vec![
                 StandingDto {
@@ -522,6 +553,13 @@ mod tests {
                     best_lap_ms: Some(4_000),
                     finished: false,
                     gap: None,
+                    fuel: Some(FuelDto {
+                        percent: 64,
+                        refuelling: true,
+                        low: false,
+                        empty: false,
+                    }),
+                    penalty_ms: 0,
                 },
                 StandingDto {
                     lane: 1,
@@ -530,6 +568,8 @@ mod tests {
                     best_lap_ms: Some(4_500),
                     finished: false,
                     gap: Some(GapDto::Laps { laps: 1 }),
+                    fuel: None,
+                    penalty_ms: 2_000,
                 },
             ],
             profiles: ProfileLists {
@@ -571,12 +611,16 @@ mod tests {
                 ]},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},
+                "fuel": true,
                 "elapsed_ms": 8100,
                 "standings": [
                     {"lane": 0, "laps": 2, "last_lap_ms": 4100, "best_lap_ms": 4000,
-                     "finished": false, "gap": null},
+                     "finished": false, "gap": null,
+                     "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false},
+                     "penalty_ms": 0},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
-                     "finished": false, "gap": {"kind": "laps", "laps": 1}},
+                     "finished": false, "gap": {"kind": "laps", "laps": 1},
+                     "fuel": null, "penalty_ms": 2000},
                 ],
                 "profiles": {
                     "tracks": [{"id": "home", "name": "Home"}],

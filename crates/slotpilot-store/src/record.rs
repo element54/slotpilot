@@ -33,10 +33,6 @@ pub enum Invalid {
     PresetSettings,
     /// A short name is exactly 3 characters, without whitespace.
     ShortName,
-    /// The tank capacity must be a number above 0.
-    TankCapacity,
-    /// The consumption per lap must be a number above 0.
-    ConsumptionPerLap,
     /// Lanes are numbered from 0 to 7.
     Lane(usize),
     UnknownDriver(DriverId),
@@ -74,8 +70,6 @@ impl fmt::Display for Invalid {
             Invalid::ShortName => {
                 write!(f, "the short name must be 3 characters without spaces")
             }
-            Invalid::TankCapacity => write!(f, "the tank capacity must be above 0"),
-            Invalid::ConsumptionPerLap => write!(f, "the consumption per lap must be above 0"),
             Invalid::Lane(lane) => write!(f, "there is no lane {lane}"),
             Invalid::UnknownDriver(id) => write!(f, "there is no driver {}", id.0),
             Invalid::UnknownCar(id) => write!(f, "there is no car {}", id.0),

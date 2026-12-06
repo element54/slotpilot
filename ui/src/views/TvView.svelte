@@ -2,6 +2,7 @@
   // The big-screen view: one large card per lane, in lane order. Sizes
   // follow the 1600 × 900 draft and scale with the screen; the cards scale
   // with their own size, so that 1 to 8 lanes fit.
+  import FuelBar from '../FuelBar.svelte'
   import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
@@ -131,8 +132,16 @@
             <div class="tile">
               <div class="label">{t('view.gap')}</div>
               <div class="value mono">{entry ? gapText(entry) : '–'}</div>
+              {#if entry && entry.penalty_ms > 0}
+                <div class="penalty">
+                  {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
+                </div>
+              {/if}
             </div>
           </div>
+          {#if entry?.fuel}
+            <div class="fuel"><FuelBar fuel={entry.fuel} {t} label /></div>
+          {/if}
         </section>
       </div>
     {/each}
@@ -385,6 +394,16 @@
     border-radius: calc(12 * var(--u));
     padding: calc(14 * var(--u)) calc(18 * var(--u));
     min-width: 0;
+  }
+
+  .fuel {
+    font-size: calc(18 * var(--u));
+    --fuel-bar-height: calc(22 * var(--u));
+  }
+
+  .penalty {
+    font-size: calc(15 * var(--u));
+    color: var(--highlight);
   }
 
   .tile .label {

@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::fuel::FuelGauge;
 use crate::heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 use crate::lap::Rejection;
 use crate::qualifying::ParticipantId;
@@ -33,7 +34,7 @@ pub enum MeetingFormat {
 }
 
 /// The rules of a meeting, from the race profile.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MeetingRules {
     /// How each heat is raced.
     pub race: RaceRules,
@@ -127,6 +128,8 @@ pub enum MeetingRejection {
     LaneNotInHeat,
     /// The meeting is over.
     Over,
+    /// The lap was driven on an empty tank and does not count.
+    EmptyTank,
 }
 
 /// What one participant drove in one heat.
@@ -421,6 +424,26 @@ impl Meeting {
             .collect()
     }
 
+    /// The tank on track lane `lane` in the heat under way, at `now`;
+    /// `None` without fuel, between heats, or if nobody drives there.
+    pub fn fuel(&self, lane: usize, now: Timestamp) -> Option<FuelGauge> {
+        let race = self.current.as_ref()?;
+        let seats = &self.heats[self.next_heat].seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        race.fuel(seat, now)
+    }
+
+    /// The car on track lane `lane` left the start/finish sensor at `at`.
+    pub fn leave(&mut self, lane: usize, at: Timestamp) {
+        let Some(race) = &mut self.current else {
+            return;
+        };
+        let seats = &self.heats[self.next_heat].seats;
+        if let Some(seat) = seats.iter().position(|seat| seat.lane == lane) {
+            race.leave(seat, at);
+        }
+    }
+
     /// Records a pass at start/finish on track lane `lane` (counting from 0).
     pub fn record(&mut self, lane: usize, at: Timestamp) -> MeetingPass {
         if self.is_over() {
@@ -441,7 +464,7 @@ impl Meeting {
         };
         let result = &mut self.results[self.next_heat][seat];
         result.laps += 1;
-        result.last_lap_completed = Some(race.elapsed(at));
+        result.last_lap_completed = Some(race.elapsed(at) + race.penalty(seat));
         result.last_lap = Some(lap);
         result.best_lap = Some(result.best_lap.map_or(lap, |best| best.min(lap)));
         result.finished = finished;
@@ -590,6 +613,7 @@ fn map_rejection(rejection: RaceRejection) -> MeetingRejection {
         RaceRejection::Paused => MeetingRejection::Paused,
         RaceRejection::Over => MeetingRejection::Over,
         RaceRejection::UnknownLane => MeetingRejection::LaneNotInHeat,
+        RaceRejection::EmptyTank => MeetingRejection::EmptyTank,
     }
 }
 
@@ -635,6 +659,7 @@ mod tests {
                     running_lap: RunningLapOnPause::Continue,
                     race_clock: RaceClockOnPause::Runs,
                 },
+                fuel: None,
             },
             format,
         }

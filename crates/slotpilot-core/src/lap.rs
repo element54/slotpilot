@@ -103,6 +103,13 @@ impl LaneTimer {
         PassOutcome::Lap(lap)
     }
 
+    /// Takes back the lap just completed, e.g. one driven on an empty tank.
+    /// The pass that completed it still times the next lap.
+    pub fn uncount_last_lap(&mut self) {
+        self.laps.pop();
+        self.lap_ends.pop();
+    }
+
     /// Times of all completed laps, in order.
     pub fn laps(&self) -> &[Duration] {
         &self.laps
@@ -203,6 +210,19 @@ mod tests {
         assert_eq!(timer.record(at(9_000)), PassOutcome::Started);
         assert_eq!(timer.record(at(13_000)), PassOutcome::Lap(ms(4_000)));
         assert_eq!(timer.laps(), &[ms(4_000), ms(4_000)]);
+    }
+
+    #[test]
+    fn an_uncounted_lap_still_times_the_next_one() {
+        let mut timer = LaneTimer::new(MIN_LAP);
+        timer.record(at(0));
+        timer.record(at(4_000));
+        timer.record(at(8_000));
+        timer.uncount_last_lap();
+        assert_eq!(timer.laps(), &[ms(4_000)]);
+        assert_eq!(timer.lap_completed_at(2), None);
+        assert_eq!(timer.record(at(11_000)), PassOutcome::Lap(ms(3_000)));
+        assert_eq!(timer.lap_completed_at(2), Some(at(11_000)));
     }
 
     #[test]

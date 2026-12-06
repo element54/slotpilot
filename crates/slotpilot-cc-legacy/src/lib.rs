@@ -43,13 +43,14 @@ const MAX_STALE_RECORDS: usize = 64;
 
 /// An open connection to the legacy controller.
 pub struct Legacy {
-    /// Passes on the controller clock, as every connector delivers them.
+    /// Passes and freed sensors on the controller clock, as every connector
+    /// delivers them.
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
     pub controller: Arc<LegacyController>,
     /// Everything else the controller reports: sensors freed, chaos
     /// buttons, raw input changes and lost events. Passes are only in
-    /// `connection`. Nobody has to read this; it may be dropped.
+    /// `connection`; freed sensors are in both. Nobody has to read this; it may be dropped.
     pub inputs: Receiver<LegacyEvent>,
 }
 
@@ -337,11 +338,17 @@ impl<P: Read + Write> Worker<P> {
         }
         self.shared.inputs.store(record.inputs, Ordering::Relaxed);
         for event in events {
-            if let LegacyEvent::Pass { lane, at } = event {
-                if passes.send(TrackEvent::Pass { lane, at }).is_err() {
-                    return Ok(Poll::Closed);
-                }
-            } else {
+            let track_event = match event {
+                LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
+                LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
+                _ => None,
+            };
+            if let Some(track_event) = track_event
+                && passes.send(track_event).is_err()
+            {
+                return Ok(Poll::Closed);
+            }
+            if !matches!(event, LegacyEvent::Pass { .. }) {
                 // The extra stream is optional; nobody may be listening.
                 let _ = inputs.send(event);
             }
@@ -507,6 +514,29 @@ mod tests {
     }
 
     #[test]
+    fn reports_a_car_leaving_the_sensor() {
+        let (board, state) = fake();
+        let legacy = start(board, config(), timing()).unwrap();
+        lock(&state).event(IDLE & !0b10);
+        assert!(matches!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 1, .. })
+        ));
+        let at = {
+            let mut state = lock(&state);
+            state.event(IDLE);
+            state.now
+        };
+        assert_eq!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Leave {
+                lane: 1,
+                at: Timestamp::from_millis(u64::from(at))
+            })
+        );
+    }
+
+    #[test]
     fn survives_noise_and_small_chunks() {
         let (board, state) = fake();
         {
@@ -540,6 +570,11 @@ mod tests {
                 .map(|e| matches!(e, LegacyEvent::SensorFree { lane: 1, .. })),
             Ok(true)
         );
+        // No stale pass, only the sensor coming free.
+        assert!(matches!(
+            legacy.connection.events.try_recv(),
+            Ok(TrackEvent::Leave { lane: 1, .. })
+        ));
         assert!(legacy.connection.events.try_recv().is_err());
     }
 

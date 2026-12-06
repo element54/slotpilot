@@ -199,10 +199,6 @@ pub(crate) enum ErrorCode {
     EmptyName,
     /// A short name has exactly 3 characters, without spaces.
     InvalidShortName,
-    /// The tank capacity must be a number above 0.
-    InvalidTankCapacity,
-    /// The consumption per lap must be a number above 0.
-    InvalidConsumption,
     /// Photos must be JPEG, PNG or WebP.
     UnsupportedPhoto,
     /// The photo is larger than the service accepts.
@@ -237,8 +233,6 @@ impl ErrorCode {
             | ErrorCode::PasswordTooLong
             | ErrorCode::EmptyName
             | ErrorCode::InvalidShortName
-            | ErrorCode::InvalidTankCapacity
-            | ErrorCode::InvalidConsumption
             | ErrorCode::InvalidProfile
             | ErrorCode::NameTooLong
             | ErrorCode::TextTooLong => StatusCode::BAD_REQUEST,

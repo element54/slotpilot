@@ -197,10 +197,10 @@ impl App {
         let command = match message {
             ClientMessage::SimPass { lane } => {
                 // The pass comes back as a track event, which publishes it.
-                return self.sim.pass(lane).map_err(|error| match error {
-                    SimError::UnknownLane => ErrorCode::UnknownLane,
-                    SimError::Disconnected => ErrorCode::NotAllowed,
-                });
+                return self.sim.pass(lane).map_err(sim_error);
+            }
+            ClientMessage::SimLeave { lane } => {
+                return self.sim.leave(lane).map_err(sim_error);
             }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
@@ -282,6 +282,7 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::Discard
         | ClientMessage::Restart
         | ClientMessage::SimPass { .. }
+        | ClientMessage::SimLeave { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
         | ClientMessage::ReloadProfiles
@@ -293,6 +294,13 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::SetEntrants { .. }
         | ClientMessage::SetStartOrder { .. }
         | ClientMessage::DrawStartOrder => Role::RaceControl,
+    }
+}
+
+fn sim_error(error: SimError) -> ErrorCode {
+    match error {
+        SimError::UnknownLane => ErrorCode::UnknownLane,
+        SimError::Disconnected => ErrorCode::NotAllowed,
     }
 }
 
@@ -644,6 +652,18 @@ pub(crate) mod tests {
         assert_eq!(
             app.handle(r#"{"type":"sim_pass","lane":8}"#, STAFF),
             Err(ErrorCode::UnknownLane)
+        );
+        assert_eq!(
+            app.handle(r#"{"type":"sim_leave","lane":1}"#, STAFF),
+            Ok(())
+        );
+        assert!(matches!(
+            events.try_recv(),
+            Ok(TrackEvent::Leave { lane: 1, .. })
+        ));
+        assert_eq!(
+            app.handle(r#"{"type":"sim_leave","lane":0}"#, None),
+            Err(ErrorCode::Unauthorized)
         );
     }
 

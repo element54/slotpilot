@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{
-    FinishRule, FirstPass, GroupSeeding, LaneRotation, LaneSettings, MeetingFormat, MeetingRules,
-    PauseRules, PracticeEnd, PracticeRanking, PracticeRules, QualifyingLength, QualifyingRules,
-    RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause, TrackSettings,
+    EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
+    LaneSettings, MeetingFormat, MeetingRules, PauseRules, PracticeEnd, PracticeRanking,
+    PracticeRules, QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules,
+    Refuelling, RunningLapOnPause, TrackSettings,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -265,6 +266,7 @@ impl RaceProfile {
             },
         };
         let meeting = file.meeting.map(meeting_format).transpose()?;
+        let fuel = file.fuel.map(fuel_rules).transpose()?;
         Ok(RaceProfile {
             id: id.to_owned(),
             name,
@@ -287,6 +289,7 @@ impl RaceProfile {
                         RaceClockFile::Stops => RaceClockOnPause::Stops,
                     },
                 },
+                fuel,
             },
         })
     }
@@ -372,6 +375,7 @@ impl RaceProfile {
                 },
             },
             meeting: self.meeting.map(meeting_file),
+            fuel: rules.fuel.map(fuel_file),
         })
     }
 }
@@ -419,6 +423,120 @@ struct RaceFile {
     qualifying: QualifyingFile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     meeting: Option<MeetingFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fuel: Option<FuelFile>,
+}
+
+/// Fuel for races; amounts in percent of a full tank.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FuelFile {
+    consumption_per_lap: f64,
+    #[serde(default = "default_low_level")]
+    low_level: f64,
+    #[serde(default = "default_refuel")]
+    refuel: RefuelFile,
+    #[serde(default = "default_refuel_delay")]
+    delay_s: f64,
+    #[serde(default = "default_empty_tank")]
+    empty_tank: EmptyTankFile,
+}
+
+#[derive(Serialize, Deserialize)]
+// Struct variants, so that unknown fields are refused for every mode.
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+enum RefuelFile {
+    Rate { per_second: f64 },
+    Amount { amount: f64 },
+    Full {},
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+enum EmptyTankFile {
+    LapsDoNotCount {},
+    Penalty { penalty_s: f64 },
+}
+
+fn default_low_level() -> f64 {
+    20.0
+}
+
+fn default_refuel() -> RefuelFile {
+    RefuelFile::Rate { per_second: 10.0 }
+}
+
+fn default_refuel_delay() -> f64 {
+    1.0
+}
+
+fn default_empty_tank() -> EmptyTankFile {
+    EmptyTankFile::LapsDoNotCount {}
+}
+
+/// A percentage above 0 and at most a full tank.
+fn percent(value: f64) -> bool {
+    value.is_finite() && value > 0.0 && value <= FULL_TANK
+}
+
+fn fuel_rules(file: FuelFile) -> Result<FuelRules, ProfileError> {
+    if !percent(file.consumption_per_lap) {
+        return Err(invalid(
+            "fuel: consumption_per_lap must be above 0 and at most 100",
+        ));
+    }
+    if !(file.low_level.is_finite() && (0.0..=FULL_TANK).contains(&file.low_level)) {
+        return Err(invalid("fuel: low_level must be from 0 to 100"));
+    }
+    let refuelling = match file.refuel {
+        RefuelFile::Rate { per_second } if per_second.is_finite() && per_second > 0.0 => {
+            Refuelling::Rate { per_second }
+        }
+        RefuelFile::Rate { .. } => return Err(invalid("fuel: per_second must be above 0")),
+        RefuelFile::Amount { amount } if percent(amount) => Refuelling::Amount(amount),
+        RefuelFile::Amount { .. } => {
+            return Err(invalid("fuel: amount must be above 0 and at most 100"));
+        }
+        RefuelFile::Full {} => Refuelling::Full,
+    };
+    let delay = if file.delay_s == 0.0 {
+        Duration::ZERO
+    } else {
+        positive_seconds(file.delay_s).ok_or_else(|| invalid("fuel: delay_s must be 0 or more"))?
+    };
+    let empty_tank = match file.empty_tank {
+        EmptyTankFile::LapsDoNotCount {} => EmptyTank::LapsDoNotCount,
+        EmptyTankFile::Penalty { penalty_s } => EmptyTank::Penalty(
+            positive_seconds(penalty_s)
+                .ok_or_else(|| invalid("fuel: penalty_s must be above 0"))?,
+        ),
+    };
+    Ok(FuelRules {
+        consumption_per_lap: file.consumption_per_lap,
+        low_level: file.low_level,
+        refuelling,
+        delay,
+        empty_tank,
+    })
+}
+
+fn fuel_file(rules: FuelRules) -> FuelFile {
+    FuelFile {
+        consumption_per_lap: rules.consumption_per_lap,
+        low_level: rules.low_level,
+        refuel: match rules.refuelling {
+            Refuelling::Rate { per_second } => RefuelFile::Rate { per_second },
+            Refuelling::Amount(amount) => RefuelFile::Amount { amount },
+            Refuelling::Full => RefuelFile::Full {},
+        },
+        delay_s: rules.delay.as_secs_f64(),
+        empty_tank: match rules.empty_tank {
+            EmptyTank::LapsDoNotCount => EmptyTankFile::LapsDoNotCount {},
+            EmptyTank::Penalty(penalty) => EmptyTankFile::Penalty {
+                penalty_s: penalty.as_secs_f64(),
+            },
+        },
+    }
 }
 
 /// How a race with more drivers than lanes is driven in heats.
@@ -821,6 +939,7 @@ mod tests {
                     running_lap: RunningLapOnPause::Restart,
                     race_clock: RaceClockOnPause::Stops,
                 },
+                fuel: None,
             }
         );
     }
@@ -990,6 +1109,99 @@ mod tests {
             let mut value = race_json();
             value["meeting"] = meeting.clone();
             assert!(race(value).is_err(), "{meeting}");
+        }
+    }
+
+    #[test]
+    fn reads_fuel_with_defaults() {
+        let mut value = race_json();
+        value["fuel"] = json!({"consumption_per_lap": 4.5});
+        assert_eq!(
+            race(value).unwrap().rules.fuel,
+            Some(FuelRules {
+                consumption_per_lap: 4.5,
+                low_level: 20.0,
+                refuelling: Refuelling::Rate { per_second: 10.0 },
+                delay: Duration::from_secs(1),
+                empty_tank: EmptyTank::LapsDoNotCount,
+            })
+        );
+        assert_eq!(race(race_json()).unwrap().rules.fuel, None);
+    }
+
+    #[test]
+    fn reads_every_fuel_setting() {
+        let mut value = race_json();
+        value["fuel"] = json!({
+            "consumption_per_lap": 10,
+            "low_level": 0,
+            "refuel": {"mode": "amount", "amount": 40},
+            "delay_s": 0,
+            "empty_tank": {"mode": "penalty", "penalty_s": 2.5},
+        });
+        assert_eq!(
+            race(value.clone()).unwrap().rules.fuel,
+            Some(FuelRules {
+                consumption_per_lap: 10.0,
+                low_level: 0.0,
+                refuelling: Refuelling::Amount(40.0),
+                delay: Duration::ZERO,
+                empty_tank: EmptyTank::Penalty(Duration::from_millis(2_500)),
+            })
+        );
+        value["fuel"]["refuel"] = json!({"mode": "full"});
+        assert_eq!(
+            race(value).unwrap().rules.fuel.unwrap().refuelling,
+            Refuelling::Full
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_fuel() {
+        let ok = json!({"consumption_per_lap": 5});
+        let with = |key: &str, v: Value| {
+            let mut fuel = ok.clone();
+            fuel[key] = v;
+            fuel
+        };
+        for fuel in [
+            json!({}),
+            with("consumption_per_lap", json!(0)),
+            with("consumption_per_lap", json!(101)),
+            with("low_level", json!(-1)),
+            with("low_level", json!(100.5)),
+            with("refuel", json!({"mode": "rate", "per_second": 0})),
+            with("refuel", json!({"mode": "rate"})),
+            with("refuel", json!({"mode": "amount", "amount": 0})),
+            with("refuel", json!({"mode": "pump"})),
+            with("delay_s", json!(-1)),
+            with("empty_tank", json!({"mode": "penalty", "penalty_s": 0})),
+            with("empty_tank", json!({"mode": "stop"})),
+            with("capacity", json!(50)),
+        ] {
+            let mut value = race_json();
+            value["fuel"] = fuel.clone();
+            assert!(race(value).is_err(), "{fuel}");
+        }
+    }
+
+    #[test]
+    fn fuel_survives_writing_and_reading() {
+        for fuel in [
+            json!({"consumption_per_lap": 3}),
+            json!({
+                "consumption_per_lap": 7.5,
+                "low_level": 15,
+                "refuel": {"mode": "full"},
+                "delay_s": 2,
+                "empty_tank": {"mode": "penalty", "penalty_s": 3},
+            }),
+        ] {
+            let mut value = race_json();
+            value["fuel"] = fuel;
+            let profile = race(value).unwrap();
+            let written = profile.to_json();
+            assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
         }
     }
 

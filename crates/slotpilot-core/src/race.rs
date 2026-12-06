@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::fuel::{EmptyTank, FuelGauge, FuelRules, Tank};
 use crate::lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 use crate::time::Timestamp;
 
@@ -49,11 +50,13 @@ pub struct PauseRules {
 }
 
 /// The rules of a race, from the race profile.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RaceRules {
     pub mode: RaceMode,
     pub finish_rule: FinishRule,
     pub pause: PauseRules,
+    /// `None` for a race without fuel.
+    pub fuel: Option<FuelRules>,
 }
 
 /// Per-lane settings, from the track profile.
@@ -117,6 +120,9 @@ pub enum RaceRejection {
     Over,
     /// There is no such lane in this race.
     UnknownLane,
+    /// The lap was driven on an empty tank and does not count. The pass
+    /// still times the next lap.
+    EmptyTank,
 }
 
 /// How far a driver is behind the leader.
@@ -139,12 +145,18 @@ pub struct Standing {
     pub finished: bool,
     /// `None` for the leader, and for everyone while no lap is completed.
     pub gap: Option<Gap>,
+    /// Penalty time added to this driver's total, e.g. for laps on an
+    /// empty tank.
+    pub penalty: Duration,
 }
 
 #[derive(Debug, Clone)]
 struct Lane {
     timer: LaneTimer,
     finished: bool,
+    /// `None` in a race without fuel.
+    tank: Option<Tank>,
+    penalty: Duration,
 }
 
 #[derive(Debug, Clone)]
@@ -172,6 +184,8 @@ impl Race {
             .map(|lane| Lane {
                 timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
                 finished: false,
+                tank: rules.fuel.map(Tank::full),
+                penalty: Duration::ZERO,
             })
             .collect();
         Self {
@@ -215,6 +229,9 @@ impl Race {
             RaceState::Paused => Err(ControlError::NotRunning),
             RaceState::Running => {
                 self.paused_since = Some(at);
+                for tank in self.lanes.iter_mut().filter_map(|lane| lane.tank.as_mut()) {
+                    tank.pause(at);
+                }
                 Ok(())
             }
         }
@@ -226,6 +243,9 @@ impl Race {
             RaceState::Running => Err(ControlError::NotPaused),
             RaceState::Paused => {
                 self.close_pause(at);
+                for tank in self.lanes.iter_mut().filter_map(|lane| lane.tank.as_mut()) {
+                    tank.resume(at);
+                }
                 if self.rules.pause.running_lap == RunningLapOnPause::Restart {
                     for lane in self.lanes.iter_mut().filter(|lane| !lane.finished) {
                         lane.timer.restart_timing(at);
@@ -291,11 +311,32 @@ impl Race {
         if state.finished {
             return RacePass::Rejected(RaceRejection::AlreadyFinished);
         }
-        let lap = match state.timer.record(at) {
-            PassOutcome::Started => return RacePass::Started,
-            PassOutcome::Rejected(why) => return RacePass::Rejected(RaceRejection::Lane(why)),
+        let outcome = state.timer.record(at);
+        let lap = match outcome {
             PassOutcome::Lap(lap) => lap,
+            _ => {
+                if let Some(tank) = &mut state.tank {
+                    tank.arrive(at);
+                }
+                return match outcome {
+                    PassOutcome::Rejected(why) => RacePass::Rejected(RaceRejection::Lane(why)),
+                    _ => RacePass::Started,
+                };
+            }
         };
+        if let Some(tank) = &mut state.tank {
+            let had_fuel = tank.complete_lap();
+            tank.arrive(at);
+            if !had_fuel {
+                match self.rules.fuel.map(|fuel| fuel.empty_tank) {
+                    Some(EmptyTank::Penalty(penalty)) => state.penalty += penalty,
+                    _ => {
+                        state.timer.uncount_last_lap();
+                        return RacePass::Rejected(RaceRejection::EmptyTank);
+                    }
+                }
+            }
+        }
         if !self.finishes(lane, at) {
             return RacePass::Lap(lap);
         }
@@ -305,6 +346,27 @@ impl Race {
             self.ended_at = Some(at);
         }
         RacePass::Finished(lap)
+    }
+
+    /// The car on `lane` left the start/finish sensor at `at`, ending a
+    /// refuelling stop. Only matters in a race with fuel.
+    pub fn leave(&mut self, lane: usize, at: Timestamp) {
+        if let Some(tank) = self.lanes.get_mut(lane).and_then(|lane| lane.tank.as_mut()) {
+            tank.leave(at);
+        }
+    }
+
+    /// Penalty time added to `lane`'s total so far.
+    pub fn penalty(&self, lane: usize) -> Duration {
+        self.lanes
+            .get(lane)
+            .map_or(Duration::ZERO, |lane| lane.penalty)
+    }
+
+    /// The tank of `lane` at `now`; `None` in a race without fuel.
+    pub fn fuel(&self, lane: usize, now: Timestamp) -> Option<FuelGauge> {
+        let lane = self.lanes.get(lane)?;
+        lane.tank.as_ref().map(|tank| tank.gauge(now))
     }
 
     /// Whether the lap `lane` just completed at `at` ends its race.
@@ -330,15 +392,26 @@ impl Race {
     }
 
     /// Lane indices, leader first: most laps, then who completed that many
-    /// laps first, then lane order.
+    /// laps first (penalties added), then lane order.
     fn ranking(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.lanes.len()).collect();
         order.sort_by_key(|&lane| {
-            let timer = &self.lanes[lane].timer;
-            let laps = timer.lap_count();
-            (Reverse(laps), timer.lap_completed_at(laps), lane)
+            (
+                Reverse(self.lanes[lane].timer.lap_count()),
+                self.crossed(lane),
+                lane,
+            )
         });
         order
+    }
+
+    /// When `lane` completed its last counted lap, with its penalties added.
+    fn crossed(&self, lane: usize) -> Option<Timestamp> {
+        let lane = &self.lanes[lane];
+        let laps = lane.timer.lap_count();
+        lane.timer
+            .lap_completed_at(laps)
+            .map(|at| at + lane.penalty)
     }
 
     /// Current standings, leader first.
@@ -347,6 +420,7 @@ impl Race {
         let Some(&leader) = ranking.first() else {
             return Vec::new();
         };
+        let leader_crossed = self.crossed(leader);
         let leader = &self.lanes[leader].timer;
         ranking
             .iter()
@@ -360,9 +434,8 @@ impl Race {
                 } else if laps < leader.lap_count() {
                     Some(Gap::Laps(leader.lap_count() - laps))
                 } else {
-                    timer
-                        .lap_completed_at(laps)
-                        .zip(leader.lap_completed_at(laps))
+                    self.crossed(lane)
+                        .zip(leader_crossed)
                         .and_then(|(own, leaders)| own.since(leaders))
                         .map(Gap::Time)
                 };
@@ -373,6 +446,7 @@ impl Race {
                     best_lap: timer.best_lap(),
                     finished: state.finished,
                     gap,
+                    penalty: state.penalty,
                 }
             })
             .collect()
@@ -417,6 +491,7 @@ mod tests {
             mode,
             finish_rule: FinishRule::EachDriver,
             pause,
+            fuel: None,
         };
         Race::start(track(lanes), rules, START)
     }
@@ -426,6 +501,7 @@ mod tests {
             mode,
             finish_rule,
             pause: CONTINUE,
+            fuel: None,
         };
         Race::start(track(lanes), rules, START)
     }
@@ -738,5 +814,119 @@ mod tests {
             restarted.record(0, t(64_000)),
             RacePass::Finished(ms(4_000))
         );
+    }
+
+    fn fuel_race(lanes: usize, empty_tank: EmptyTank) -> Race {
+        let rules = RaceRules {
+            mode: RaceMode::Laps(100),
+            finish_rule: FinishRule::EachDriver,
+            pause: CONTINUE,
+            fuel: Some(FuelRules {
+                consumption_per_lap: 40.0,
+                low_level: 20.0,
+                refuelling: crate::fuel::Refuelling::Rate { per_second: 10.0 },
+                delay: ms(1_000),
+                empty_tank,
+            }),
+        };
+        Race::start(track(lanes), rules, START)
+    }
+
+    #[test]
+    fn a_race_without_fuel_has_no_tanks() {
+        let race = race(1, RaceMode::Laps(3), FinishRule::EachDriver);
+        assert_eq!(race.fuel(0, t(0)), None);
+    }
+
+    #[test]
+    fn laps_use_fuel() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        assert_eq!(race.fuel(0, t(0)).map(|g| g.level), Some(100.0));
+        race.record(0, t(4_000));
+        race.leave(0, t(4_010));
+        assert_eq!(race.fuel(0, t(5_000)).map(|g| g.level), Some(60.0));
+    }
+
+    #[test]
+    fn laps_on_an_empty_tank_can_be_left_uncounted() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        for at in [4_000, 8_000, 12_000] {
+            assert!(matches!(race.record(0, t(at)), RacePass::Lap(_)));
+            race.leave(0, t(at + 10));
+        }
+        assert!(race.fuel(0, t(12_100)).unwrap().empty);
+        assert_eq!(
+            race.record(0, t(16_000)),
+            RacePass::Rejected(RaceRejection::EmptyTank)
+        );
+        assert_eq!(race.standings()[0].laps, 3);
+        // The uncounted pass still times the next lap.
+        race.leave(0, t(16_010));
+        assert_eq!(
+            race.record(0, t(19_000)),
+            RacePass::Rejected(RaceRejection::EmptyTank)
+        );
+    }
+
+    #[test]
+    fn laps_on_an_empty_tank_can_cost_a_penalty() {
+        let mut race = fuel_race(2, EmptyTank::Penalty(ms(5_000)));
+        for at in [4_000, 8_000, 12_000, 16_000] {
+            race.record(0, t(at));
+            race.leave(0, t(at + 10));
+            race.record(1, t(at + 1_000));
+            // Lane 1 stops for 1 s of fuel after lap 3.
+            let stop = if at == 12_000 { 2_000 } else { 10 };
+            race.leave(1, t(at + 1_000 + stop));
+        }
+        // Lane 0 drove lap 4 on an empty tank: 16 s + 5 s penalty is
+        // behind lane 1 at 17 s.
+        let standings = race.standings();
+        let order: Vec<_> = standings.iter().map(|s| (s.lane, s.laps)).collect();
+        assert_eq!(order, [(1, 4), (0, 4)]);
+        assert_eq!(standings[1].penalty, ms(5_000));
+        assert_eq!(standings[1].gap, Some(Gap::Time(ms(4_000))));
+    }
+
+    #[test]
+    fn standing_over_the_sensor_refuels() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.record(0, t(4_000)); // 60 left
+        let gauge = race.fuel(0, t(7_000)).unwrap();
+        assert_eq!(gauge.level, 80.0);
+        assert!(gauge.refuelling);
+        race.leave(0, t(8_000));
+        assert_eq!(race.fuel(0, t(9_000)).unwrap().level, 90.0);
+    }
+
+    #[test]
+    fn an_empty_car_refuels_after_its_uncounted_pass() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        for at in [4_000, 8_000, 12_000] {
+            race.record(0, t(at));
+            race.leave(0, t(at + 10));
+        }
+        race.record(0, t(16_000)); // empty, not counted
+        race.leave(0, t(21_000)); // 4 s of filling
+        assert_eq!(race.fuel(0, t(22_000)).unwrap().level, 40.0);
+        assert!(matches!(race.record(0, t(25_000)), RacePass::Lap(_)));
+    }
+
+    #[test]
+    fn no_fuel_flows_during_a_pause() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.record(0, t(4_000)); // 60 left, on the sensor
+        race.pause(t(6_000)).unwrap(); // 1 s of filling
+        assert_eq!(race.fuel(0, t(20_000)).unwrap().level, 70.0);
+        race.resume(t(20_000)).unwrap();
+        assert_eq!(race.fuel(0, t(22_000)).unwrap().level, 80.0);
+    }
+
+    #[test]
+    fn a_restart_fills_every_tank() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.record(0, t(4_000));
+        let restarted = race.restart(t(60_000));
+        assert_eq!(restarted.fuel(0, t(60_000)).unwrap().level, 100.0);
     }
 }

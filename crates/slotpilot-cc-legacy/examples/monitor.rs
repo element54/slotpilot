@@ -176,8 +176,10 @@ fn main() -> ExitCode {
     });
 
     for event in legacy.connection.events {
-        let TrackEvent::Pass { lane, at } = event;
-        println!("{at:?}  PASS lane {}", lane + 1);
+        match event {
+            TrackEvent::Pass { lane, at } => println!("{at:?}  PASS lane {}", lane + 1),
+            TrackEvent::Leave { lane, at } => println!("{at:?}  FREE lane {}", lane + 1),
+        }
     }
     eprintln!("controller disconnected");
     ExitCode::FAILURE

@@ -12,8 +12,13 @@ use slotpilot_core::Timestamp;
 /// Something that happened on the track, as reported by the controller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackEvent {
-    /// A car passed start/finish on `lane` (counting from 0).
+    /// A car reached start/finish on `lane` (counting from 0).
     Pass { lane: usize, at: Timestamp },
+    /// The start/finish sensor of `lane` is free again. Between a pass and
+    /// this, a car stands on the sensor, which is also where it refuels.
+    /// A connector must report it after every pass, at once if it cannot
+    /// tell how long the car stood there.
+    Leave { lane: usize, at: Timestamp },
 }
 
 /// Control over a track controller.

@@ -5,6 +5,13 @@ use rusqlite::{OptionalExtension, Row, params};
 use crate::db::{Database, DbError};
 use crate::record::{Invalid, RecordError, optional_text, required_name};
 
+/// Migration 4: fuel is set in the race profile, the same for every car,
+/// so cars no longer have a tank or a consumption of their own.
+pub(crate) const MIGRATION_DROP_FUEL: &str = "
+    ALTER TABLE cars DROP COLUMN tank_capacity;
+    ALTER TABLE cars DROP COLUMN consumption_per_lap;
+";
+
 /// A car's id, assigned by the database. Ids of deleted cars are not
 /// reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -18,8 +25,7 @@ pub struct Car {
     pub details: CarDetails,
 }
 
-/// Everything about a car but its id and name. Fuel amounts are in
-/// abstract fuel units; the fuel feature defines what one unit is.
+/// Everything about a car but its id and name.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CarDetails {
     pub maker: Option<String>,
@@ -28,10 +34,6 @@ pub struct CarDetails {
     pub scale: Option<String>,
     /// Free text, e.g. "GT3".
     pub class: Option<String>,
-    /// Fuel units in a full tank; above 0.
-    pub tank_capacity: Option<f64>,
-    /// Fuel units used per lap; above 0.
-    pub consumption_per_lap: Option<f64>,
 }
 
 /// What the user enters to create or change a car. Texts are trimmed;
@@ -53,11 +55,6 @@ impl CarInput {
                 model: optional_text(details.model.as_deref()),
                 scale: optional_text(details.scale.as_deref()),
                 class: optional_text(details.class.as_deref()),
-                tank_capacity: positive(details.tank_capacity, Invalid::TankCapacity)?,
-                consumption_per_lap: positive(
-                    details.consumption_per_lap,
-                    Invalid::ConsumptionPerLap,
-                )?,
             },
         })
     }
@@ -71,15 +68,7 @@ impl CarInput {
     }
 }
 
-/// `value` if it is not given or a finite number above 0.
-fn positive(value: Option<f64>, invalid: Invalid) -> Result<Option<f64>, Invalid> {
-    match value {
-        Some(number) if !(number.is_finite() && number > 0.0) => Err(invalid),
-        _ => Ok(value),
-    }
-}
-
-const COLUMNS: &str = "id, name, maker, model, scale, class, tank_capacity, consumption_per_lap";
+const COLUMNS: &str = "id, name, maker, model, scale, class";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Car> {
     Ok(Car {
@@ -90,8 +79,6 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Car> {
             model: row.get(3)?,
             scale: row.get(4)?,
             class: row.get(5)?,
-            tank_capacity: row.get(6)?,
-            consumption_per_lap: row.get(7)?,
         },
     })
 }
@@ -102,17 +89,9 @@ impl Database {
         let d = &input.details;
         self.conn().execute(
             "INSERT INTO cars
-                (name, maker, model, scale, class, tank_capacity, consumption_per_lap)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                input.name,
-                d.maker,
-                d.model,
-                d.scale,
-                d.class,
-                d.tank_capacity,
-                d.consumption_per_lap
-            ],
+                (name, maker, model, scale, class)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![input.name, d.maker, d.model, d.scale, d.class],
         )?;
         Ok(input.with_id(CarId(self.conn().last_insert_rowid())))
     }
@@ -144,19 +123,9 @@ impl Database {
         let input = input.checked()?;
         let d = &input.details;
         let changed = self.conn().execute(
-            "UPDATE cars SET name = ?2, maker = ?3, model = ?4, scale = ?5, class = ?6,
-                tank_capacity = ?7, consumption_per_lap = ?8
+            "UPDATE cars SET name = ?2, maker = ?3, model = ?4, scale = ?5, class = ?6
              WHERE id = ?1",
-            params![
-                id.0,
-                input.name,
-                d.maker,
-                d.model,
-                d.scale,
-                d.class,
-                d.tank_capacity,
-                d.consumption_per_lap
-            ],
+            params![id.0, input.name, d.maker, d.model, d.scale, d.class],
         )?;
         if changed == 0 {
             return Err(RecordError::NotFound);
@@ -196,8 +165,6 @@ mod tests {
                 model: Some("GT 3 RS".to_owned()),
                 scale: Some("1:32".to_owned()),
                 class: Some("GT3".to_owned()),
-                tank_capacity: Some(100.0),
-                consumption_per_lap: Some(2.5),
             },
         }
     }
@@ -238,7 +205,6 @@ mod tests {
                     model: Some(" RS ".to_owned()),
                     scale: Some("".to_owned()),
                     class: Some(" GT3".to_owned()),
-                    ..CarDetails::default()
                 },
             })
             .unwrap();
@@ -247,20 +213,6 @@ mod tests {
         assert_eq!(car.details.model.as_deref(), Some("RS"));
         assert_eq!(car.details.scale, None);
         assert_eq!(car.details.class.as_deref(), Some("GT3"));
-    }
-
-    #[test]
-    fn fuel_amounts_must_be_above_0() {
-        let db = Database::open_in_memory().unwrap();
-        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-            let mut input = full();
-            input.details.tank_capacity = Some(bad);
-            assert_eq!(invalid(db.create_car(&input)), Invalid::TankCapacity);
-            let mut input = full();
-            input.details.consumption_per_lap = Some(bad);
-            assert_eq!(invalid(db.create_car(&input)), Invalid::ConsumptionPerLap);
-        }
-        assert!(db.cars().unwrap().is_empty());
     }
 
     #[test]
@@ -294,11 +246,8 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let car = db.create_car(&full()).unwrap();
         let mut input = full();
-        input.details.consumption_per_lap = Some(0.0);
-        assert_eq!(
-            invalid(db.update_car(car.id, &input)),
-            Invalid::ConsumptionPerLap
-        );
+        input.name = " ".to_owned();
+        assert_eq!(invalid(db.update_car(car.id, &input)), Invalid::EmptyName);
         assert_eq!(db.car(car.id).unwrap(), Some(car));
     }
 
