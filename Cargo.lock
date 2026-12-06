@@ -1341,6 +1341,7 @@ dependencies = [
  "argon2",
  "axum",
  "dirs",
+ "futures-util",
  "getrandom 0.4.3",
  "qrcode",
  "serde",
@@ -1354,8 +1355,10 @@ dependencies = [
  "slotpilot-store",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tower",
  "tower-http",
+ "zip",
 ]
 
 [[package]]
