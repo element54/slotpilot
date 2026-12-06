@@ -22,6 +22,7 @@ const base: Snapshot = {
   meeting: null,
   recovery: null,
   start_lights: null,
+  track_power: true,
 }
 
 describe('sessionLabel', () => {

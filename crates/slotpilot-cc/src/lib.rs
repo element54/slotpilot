@@ -19,12 +19,31 @@ pub enum TrackEvent {
     /// A connector must report it after every pass, at once if it cannot
     /// tell how long the car stood there.
     Leave { lane: usize, at: Timestamp },
+    /// The chaos button of `lane` was pressed: the driver calls a stop.
+    Chaos { lane: usize, at: Timestamp },
+}
+
+impl TrackEvent {
+    /// When it happened, on the controller's clock.
+    pub fn at(self) -> Timestamp {
+        match self {
+            TrackEvent::Pass { at, .. }
+            | TrackEvent::Leave { at, .. }
+            | TrackEvent::Chaos { at, .. } => at,
+        }
+    }
 }
 
 /// Control over a track controller.
 pub trait Controller: Send + Sync {
     /// The current time on the controller's clock.
     fn now(&self) -> Timestamp;
+
+    /// Switches the track power of every lane: `power[lane]` on or off.
+    /// Lanes without a relay, and controllers without relays, ignore it.
+    fn set_power(&self, power: &[bool]) {
+        let _ = power;
+    }
 }
 
 /// An open connection to a track controller.

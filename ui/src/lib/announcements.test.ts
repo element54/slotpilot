@@ -57,6 +57,10 @@ describe('announcementText', () => {
     expect(de({ kind: 'false_start', lane: 0, aborted: false })).toBe('Fehlstart: Anna')
   })
 
+  it('names who pressed their chaos button', () => {
+    expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max')
+  })
+
   it('does not show every lap', () => {
     expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull()
   })

@@ -19,6 +19,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     meeting: null,
   recovery: null,
   start_lights: null,
+  track_power: true,
     ...change,
   }
 }

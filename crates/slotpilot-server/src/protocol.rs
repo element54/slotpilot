@@ -44,6 +44,10 @@ pub enum ClientMessage {
     SimLeave {
         lane: usize,
     },
+    /// Simulate the driver of `lane` pressing their chaos button.
+    SimChaos {
+        lane: usize,
+    },
     /// Choose the track profile for the next race.
     SelectTrack {
         id: String,
@@ -166,6 +170,11 @@ pub struct Snapshot {
     /// anything: red while they count down to a start or resume, green
     /// for a few seconds after the start, yellow during a pause.
     pub start_lights: Option<StartLightsDto>,
+    /// Whether the track power should be on: in setup and between runs,
+    /// so cars can drive to the grid, and while a run runs; off while the
+    /// start lights count down, during a pause, after the end and while an
+    /// interrupted run is offered.
+    pub track_power: bool,
 }
 
 /// Which start lights are on.
@@ -414,6 +423,11 @@ pub enum AnnouncementDto {
     },
     RaceStarted,
     RaceRestarted,
+    /// The driver of `lane` pressed their chaos button, which paused the
+    /// race.
+    ChaosCalled {
+        lane: usize,
+    },
     RacePaused,
     RaceResumed,
     RaceDiscarded,
@@ -642,6 +656,7 @@ mod tests {
                 green: false,
                 yellow: false,
             }),
+            track_power: false,
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -683,6 +698,7 @@ mod tests {
                 "meeting": null,
                 "recovery": null,
                 "start_lights": {"red": 3, "green": false, "yellow": false},
+                "track_power": false,
             })
         );
     }

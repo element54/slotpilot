@@ -27,7 +27,7 @@
   import { laneLabel, laneName } from './lib/lanes'
   import { initialMenuOpen, menuFor, pageAllowed, type Entry, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
-  import { SimKeys } from './lib/simkeys'
+  import { chaosKey, SimKeys } from './lib/simkeys'
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
   import { heatLabel } from './lib/meeting'
   import { gapLabel, sessionLabel } from './lib/session'
@@ -233,6 +233,11 @@
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
     if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return
+    const chaos = can(role, 'simulate') ? chaosKey(event.code, event.shiftKey, laneCount) : null
+    if (chaos) {
+      if (!event.repeat) connection.send(chaos)
+      return
+    }
     const digit = Number(event.key)
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
       const message = can(role, 'simulate') ? simKeys.down(event.key, laneCount) : null
@@ -357,6 +362,12 @@
             .join(' · ')}
         </div>
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+        {#if can(role, 'control_race')}
+          <div class="power" class:power-on={snapshot.track_power}>
+            <span class="power-dot" aria-hidden="true"></span>
+            {t(snapshot.track_power ? 'power.on' : 'power.off')}
+          </div>
+        {/if}
         <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
       {/if}
     </header>
@@ -605,6 +616,8 @@
               {#if can(role, 'simulate')}
                 <dt><kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
                 <dd>{t('shortcuts.simulate')}</dd>
+                <dt><kbd>{t('key.shift')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
+                <dd>{t('shortcuts.simulate_chaos')}</dd>
               {/if}
               <dt><kbd>?</kbd></dt>
               <dd>{t('shortcuts.help')}</dd>
@@ -792,6 +805,29 @@
   .status-running {
     background: var(--running-bg);
     color: var(--running-fg);
+  }
+
+  .power {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .power-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+
+  .power-on {
+    color: var(--running-fg);
+  }
+
+  .power-on .power-dot {
+    background: var(--running-dot);
   }
 
   .status-paused {

@@ -50,6 +50,7 @@ export function announcementText(
     case 'final_lap':
     case 'fuel_low':
     case 'fuel_empty':
+    case 'chaos_called':
       return t(`announce.${event.kind}`, { name: name(event.lane) })
     case 'finished':
       return t('announce.finished', { name: name(event.lane), position: event.position })
