@@ -44,6 +44,11 @@ describe('chaosKey', () => {
     expect(chaosKey('Numpad2', true, 2)).toEqual({ type: 'sim_chaos', lane: 1 })
   })
 
+  it('presses a chaos button without a lane with Shift and 0', () => {
+    expect(chaosKey('Digit0', true, 2)).toEqual({ type: 'sim_chaos' })
+    expect(chaosKey('Numpad0', true, 2)).toEqual({ type: 'sim_chaos' })
+  })
+
   it('ignores digits without Shift and lanes the track lacks', () => {
     expect(chaosKey('Digit1', false, 2)).toBeNull()
     expect(chaosKey('Digit3', true, 2)).toBeNull()

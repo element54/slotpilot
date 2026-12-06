@@ -220,8 +220,9 @@ export type Announcement =
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
-  /** The driver of `lane` pressed their chaos button, which paused the race. */
-  | { kind: 'chaos_called'; lane: number }
+  /** A chaos button paused the race: the one of `lane`, or one without a
+   * lane (`null`), e.g. a marshal's. */
+  | { kind: 'chaos_called'; lane: number | null }
   /** A car passed start/finish while the start lights were red;
    * `aborted`: the countdown stopped, else the start goes ahead. */
   | { kind: 'false_start'; lane: number; aborted: boolean }
@@ -268,8 +269,9 @@ export type ClientMessage =
   | { type: 'chaos' }
   /** The car stays on the sensor (e.g. to refuel) until `sim_leave`. */
   | { type: 'sim_pass' | 'sim_leave'; lane: number }
-  /** Simulates the driver of `lane` pressing their chaos button. */
-  | { type: 'sim_chaos'; lane: number }
+  /** Simulates a chaos button: the one of `lane`, or without `lane` one
+   * that belongs to no lane. */
+  | { type: 'sim_chaos'; lane?: number }
   | { type: 'select_track' | 'select_race'; id: string }
   | { type: 'reload_profiles' }
   /** Continue the run interrupted by a crash, paused; or throw it away. */

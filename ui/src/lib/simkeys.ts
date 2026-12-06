@@ -1,7 +1,7 @@
 // Keys 1–8 simulate cars on the start/finish sensor: pressing a key is a
 // car reaching it, releasing the key the car leaving it. Holding a key
 // keeps the car there, e.g. to refuel. Shift with a digit presses the
-// chaos button of that lane.
+// chaos button of that lane, Shift with 0 one that belongs to no lane.
 
 import type { ClientMessage } from './protocol'
 
@@ -40,11 +40,13 @@ function laneOf(key: string, lanes: number): number | null {
 }
 
 /** The message for a key going down with Shift: the chaos button of the
- * lane whose digit it is. Reads the key code, since Shift turns a digit
- * into another character that differs between keyboard layouts. */
+ * lane whose digit it is, or with 0 one without a lane. Reads the key
+ * code, since Shift turns a digit into another character that differs
+ * between keyboard layouts. */
 export function chaosKey(code: string, shift: boolean, lanes: number): ClientMessage | null {
-  const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code)?.[1]
+  const digit = /^(?:Digit|Numpad)([0-8])$/.exec(code)?.[1]
   if (!shift || digit === undefined) return null
+  if (digit === '0') return { type: 'sim_chaos' }
   const lane = laneOf(digit, lanes)
   return lane === null ? null : { type: 'sim_chaos', lane }
 }

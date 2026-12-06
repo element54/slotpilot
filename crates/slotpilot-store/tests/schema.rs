@@ -189,6 +189,12 @@ fn schema_and_parser_agree_on_track_profiles() {
             "controller",
             json!({"kind": "simulator"}),
         ),
+        set(
+            &wired,
+            "chaos_buttons",
+            json!([{"input": 5, "active": "low"}]),
+        ),
+        set(&wired, "chaos_buttons", json!([])),
     ] {
         kind.agree(&valid, true);
     }
@@ -238,6 +244,17 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "lanes/0/power/on", json!("off")),
         set(&wired, "lanes/0/power/pin", json!(1)),
         set(&wired, "lanes/0/chaos_button/input", json!(1.5)),
+        set(
+            &wired,
+            "chaos_buttons",
+            json!({"input": 5, "active": "low"}),
+        ),
+        set(
+            &wired,
+            "chaos_buttons",
+            json!([{"input": 0, "active": "low"}]),
+        ),
+        set(&wired, "chaos_buttons", json!([{"input": 5}])),
     ] {
         kind.agree(&invalid, false);
     }
@@ -252,6 +269,7 @@ fn wired_sample() -> Value {
         value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
         value["lanes"][lane]["chaos_button"] = json!({"input": lane + 3, "active": "low"});
     }
+    value["chaos_buttons"] = json!([{"input": 7, "active": "low"}]);
     value
 }
 

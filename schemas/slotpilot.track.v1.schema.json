@@ -49,6 +49,11 @@
           }
         }
       ]
+    },
+    "chaos_buttons": {
+      "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/input" }
     }
   },
   "$defs": {

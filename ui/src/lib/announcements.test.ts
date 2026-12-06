@@ -59,6 +59,7 @@ describe('announcementText', () => {
 
   it('names who pressed their chaos button', () => {
     expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max')
+    expect(de({ kind: 'chaos_called', lane: null })).toBe('Chaos!')
   })
 
   it('does not show every lap', () => {

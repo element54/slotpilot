@@ -1348,10 +1348,10 @@ impl Session {
         self.apply_event(event);
     }
 
-    /// The driver of `lane` pressed their chaos button: a pause, as race
+    /// A chaos button was pressed, of `lane` or of none: a pause, as race
     /// control gives it, announced with the lane. Nothing while nothing
     /// runs or counts down.
-    fn chaos_button(&mut self, lane: usize) {
+    fn chaos_button(&mut self, lane: Option<usize>) {
         let running = self.counting_down()
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         if running && self.command(Command::Pause).is_ok() {
@@ -2049,6 +2049,7 @@ mod tests {
                 })
                 .collect(),
             controller: slotpilot_store::ControllerChoice::Simulator,
+            chaos_buttons: Vec::new(),
         }
     }
 
@@ -3745,9 +3746,9 @@ mod tests {
         assert!(power(&after));
     }
 
-    fn chaos(setup: &mut Setup, lane: usize, millis: u64) {
+    fn chaos(setup: &mut Setup, lane: impl Into<Option<usize>>, millis: u64) {
         setup.at(millis);
-        setup.sim.chaos(lane).unwrap();
+        setup.sim.chaos(lane.into()).unwrap();
         let event = setup.events.try_recv().unwrap();
         setup.session.track_event(event);
     }
@@ -3762,7 +3763,7 @@ mod tests {
         assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
         let events = setup.session.take_announcements();
         assert!(
-            events.contains(&AnnouncementDto::ChaosCalled { lane: 1 }),
+            events.contains(&AnnouncementDto::ChaosCalled { lane: Some(1) }),
             "{events:?}"
         );
         // Journaled as the pause it is.
@@ -3777,6 +3778,21 @@ mod tests {
         assert_eq!(setup.session.take_announcements(), []);
         // Only race control resumes.
         assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    #[test]
+    fn a_chaos_button_without_a_lane_pauses_too() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        chaos(&mut setup, None, 3_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::ChaosCalled { lane: None })
+        );
     }
 
     #[test]
@@ -3806,7 +3822,7 @@ mod tests {
             setup
                 .session
                 .take_announcements()
-                .contains(&AnnouncementDto::ChaosCalled { lane: 0 })
+                .contains(&AnnouncementDto::ChaosCalled { lane: Some(0) })
         );
     }
 

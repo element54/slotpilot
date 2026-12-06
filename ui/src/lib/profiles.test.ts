@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_LANES,
+  addChaosButton,
   addLane,
   newRaceForm,
   newTrackForm,
   raceFormFrom,
   raceFileFrom,
   raceProblems,
+  removeChaosButton,
   removeLane,
   trackFileFrom,
   trackFormFrom,
@@ -111,6 +113,7 @@ const wiredFile: TrackFile = {
     },
     { ...trackFile.lanes[1], sensor: { input: 2, active: 'high' } },
   ],
+  chaos_buttons: [{ input: 7, active: 'low' }],
 }
 
 describe('track wiring', () => {
@@ -143,6 +146,30 @@ describe('track wiring', () => {
     ])
     form.controller = 'simulator'
     expect(trackProblems(form)).toEqual([])
+  })
+
+  it('adds and removes chaos buttons without a lane, leaving empty ones out', () => {
+    let form = trackFormFrom(trackFile)
+    expect(form.chaosButtons).toEqual([])
+    form = addChaosButton(form)
+    form = addChaosButton(form)
+    form.chaosButtons[0].number = 5
+    expect(trackFileFrom(form).chaos_buttons).toEqual([{ input: 5, active: 'low' }])
+    form = removeChaosButton(form, 0)
+    form = removeChaosButton(form, 0)
+    expect(trackFileFrom(form).chaos_buttons).toBeUndefined()
+  })
+
+  it('checks the inputs of chaos buttons without a lane too', () => {
+    const form = trackFormFrom(wiredFile)
+    form.chaosButtons[0].number = 2
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.input_twice', params: { input: 2 } },
+    ])
+    form.chaosButtons[0].number = 99
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.chaos_input', params: { max: 64 } },
+    ])
   })
 
   it('checks the numbers and that none is used twice', () => {
