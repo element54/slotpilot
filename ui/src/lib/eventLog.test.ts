@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import type { PassStatus, ResultEvent } from './api'
+import {
+  LOG_GROUPS,
+  filterLog,
+  formatLogClock,
+  isCounted,
+  logGroup,
+  logLanes,
+  logResultFromSearch,
+  logSearch,
+  passDetail,
+  printedEvents,
+} from './eventLog'
+import { translate } from './i18n'
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params)
+
+function event(kind: ResultEvent['kind'], at_s: number, lane: number | null = null): ResultEvent {
+  return { kind, at_s, lap: 1, lane, time_s: null, duration_s: null, position: null }
+}
+
+function pass(at_s: number, lane: number, status: PassStatus, time_s: number | null = null): ResultEvent {
+  return { ...event('pass', at_s, lane), pass: status, time_s }
+}
+
+describe('logGroup', () => {
+  it('puts every kind in a group of the filter', () => {
+    expect(logGroup('pass')).toBe('passes')
+    expect(logGroup('start')).toBe('control')
+    expect(logGroup('pause')).toBe('control')
+    expect(logGroup('chaos')).toBe('chaos')
+    expect(logGroup('connection_restored')).toBe('chaos')
+    expect(logGroup('countdown')).toBe('lights')
+    expect(logGroup('false_start')).toBe('lights')
+    expect(logGroup('power_off')).toBe('power')
+    expect(logGroup('refuel')).toBe('fuel')
+    expect(logGroup('fastest_lap')).toBe('race')
+  })
+
+  it('lists the groups in the order of the filter', () => {
+    expect(LOG_GROUPS).toEqual(['passes', 'control', 'chaos', 'lights', 'power', 'fuel', 'race'])
+  })
+})
+
+describe('isCounted', () => {
+  it('tells counted passes from the others', () => {
+    expect(['started', 'lap', 'finished', 'penalty'].every((s) => isCounted(s as PassStatus))).toBe(true)
+    expect(isCounted('too_soon')).toBe(false)
+    expect(isCounted('paused')).toBe(false)
+  })
+})
+
+describe('filterLog', () => {
+  const log = [
+    event('countdown', -4.2),
+    pass(4, 1, 'lap', 4),
+    pass(4.1, 1, 'too_soon'),
+    pass(4.5, 2, 'lap', 4.5),
+    event('chaos', 6, 2),
+    event('power_off', 6),
+    event('fastest_lap', 8, 2),
+  ]
+  const all = { groups: [...LOG_GROUPS], lane: null, uncountedOnly: false }
+
+  it('keeps the chosen groups', () => {
+    expect(filterLog(log, { ...all, groups: ['lights', 'power'] }).map((e) => e.kind)).toEqual([
+      'countdown',
+      'power_off',
+    ])
+  })
+
+  it('keeps a lane and the whole race; a chaos button stops every lane', () => {
+    expect(filterLog(log, { ...all, lane: 0 }).map((e) => e.at_s)).toEqual([-4.2, 4, 4.1, 6, 6])
+  })
+
+  it('may keep only the passes that were not counted', () => {
+    expect(filterLog(log, { ...all, uncountedOnly: true }).filter((e) => e.kind === 'pass')).toEqual([
+      pass(4.1, 1, 'too_soon'),
+    ])
+  })
+})
+
+describe('logLanes', () => {
+  it('lists the lanes in the log, counted from 0', () => {
+    expect(logLanes([pass(1, 3, 'lap'), event('start', 0), pass(2, 1, 'lap'), pass(3, 3, 'lap')])).toEqual([0, 2])
+  })
+})
+
+describe('formatLogClock', () => {
+  it('shows the race clock to the millisecond, before the start with a minus', () => {
+    expect(formatLogClock(4.321)).toBe('00:04.321')
+    expect(formatLogClock(65.1)).toBe('01:05.100')
+    expect(formatLogClock(-4.2)).toBe('−00:04.200')
+    expect(formatLogClock(3_725)).toBe('1:02:05.000')
+  })
+})
+
+describe('passDetail', () => {
+  it('says what became of a pass, with the lap time it counted', () => {
+    expect(passDetail(pass(4, 1, 'lap', 4.321), t)).toBe('counted · 4.321')
+    expect(passDetail(pass(4.1, 1, 'too_soon'), t)).toBe('not counted: under the minimum lap time')
+    expect(passDetail(event('start', 0), t)).toBe('')
+  })
+})
+
+describe('printedEvents', () => {
+  it('leaves the passes out', () => {
+    expect(printedEvents([pass(4, 1, 'lap'), event('pause', 5)]).map((e) => e.kind)).toEqual(['pause'])
+  })
+})
+
+describe('logSearch', () => {
+  it('opens the run under way or a saved result', () => {
+    expect(logSearch(null)).toBe('?page=log')
+    expect(logSearch(12)).toBe('?page=log&result=12')
+    expect(logResultFromSearch('?page=log&result=12')).toBe(12)
+    expect(logResultFromSearch('?page=log')).toBeNull()
+    expect(logResultFromSearch('?page=log&result=x')).toBeNull()
+  })
+})

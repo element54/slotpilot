@@ -319,11 +319,42 @@ export type ResultEventKind =
   | 'fuel_low'
   | 'fuel_empty'
   | 'refuel'
+  | 'pass'
+  | 'start'
+  | 'resume'
+  | 'end'
+  | 'discarded'
+  | 'restarted'
+  | 'heat_discarded'
+  | 'countdown'
+  | 'lights_out'
+  | 'countdown_aborted'
+  | 'power_on'
+  | 'power_off'
+  | 'connection_restored'
+
+/** What became of a pass at start/finish. Counted: `started` (timing
+ * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
+ * the others are not counted. */
+export type PassStatus =
+  | 'started'
+  | 'lap'
+  | 'finished'
+  | 'penalty'
+  | 'too_soon'
+  | 'out_of_order'
+  | 'paused'
+  | 'after_finish'
+  | 'over'
+  | 'empty_tank'
+  | 'not_in_run'
+  | 'between_runs'
 
 /** Something that happened during a run; times in seconds. */
 export interface ResultEvent {
   kind: ResultEventKind
-  /** The race clock of the run (of the heat, of the qualifying run). */
+  /** The race clock of the run (of the heat, of the qualifying run);
+   * negative before its start, e.g. while the start lights count down. */
   at_s: number
   /** Counting from 1: a lane's laps so far (the lap under way for its
    * final lap and a false start); for a pause and the end of the time
@@ -332,13 +363,15 @@ export interface ResultEvent {
   /** 1-based; `null` for an event of the whole race. A chaos button's
    * lane is the button's. */
   lane: number | null
-  /** A personal best's or fastest lap's time. */
+  /** A personal best's or fastest lap's time; a counted pass's lap time. */
   time_s: number | null
   /** How long a pause lasted or a car stood to refuel; `null` while it
    * lasts. */
   duration_s: number | null
   /** The position a lane finished in. */
   position: number | null
+  /** Only for a pass: what became of it. */
+  pass?: PassStatus
 }
 
 /** A saved result in the `slotpilot.result` format, best first. */
@@ -389,6 +422,11 @@ export interface SavedResult {
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
   return `/api/results/${id}/export.${format}`
+}
+
+/** Where a saved result's event log downloads as CSV. */
+export function resultEventsUrl(id: number): string {
+  return `/api/results/${id}/events.csv`
 }
 
 /** Where administrators download a backup of the whole data folder. */
