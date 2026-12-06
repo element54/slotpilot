@@ -10,7 +10,10 @@ use slotpilot_core::{
     FinishRule, PauseRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
 };
 
-use crate::profile::{Grid, LaneProfile, ProfileError, RaceProfile, TrackProfile};
+use crate::profile::{
+    Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings, RaceProfile,
+    TrackProfile,
+};
 
 /// All profiles found in the folder, each list sorted by name.
 #[derive(Debug, Default)]
@@ -174,6 +177,8 @@ fn default_races() -> Vec<RaceProfile> {
                 race_clock: RaceClockOnPause::Runs,
             },
         },
+        practice: PracticeSettings::default(),
+        qualifying: QualifyingSettings::default(),
     };
     vec![
         race("laps-10", "10 laps", RaceMode::Laps(10)),
