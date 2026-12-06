@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use slotpilot_cc::TrackEvent;
 use slotpilot_cc_sim::{SimError, Simulator};
@@ -11,6 +12,7 @@ use slotpilot_store::{
 };
 use tokio::sync::broadcast;
 
+use crate::journal::{JournalChange, JournalEntry};
 use crate::protocol::{ClientMessage, EntrantInput, ErrorCode, RaceStatus, ServerMessage};
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError};
@@ -25,7 +27,12 @@ pub struct App {
     /// Whether profile files changed while something ran; the session gets
     /// them at the next return to setup.
     profiles_changed: Arc<AtomicBool>,
+    /// When the race clock was last written to the journal.
+    clock_written: Arc<Mutex<Option<Instant>>>,
 }
+
+/// How often the race clock of a run under way is written to the journal.
+const JOURNAL_CLOCK_EVERY: Duration = Duration::from_secs(1);
 
 /// The ids of the chosen track and race profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,9 +51,72 @@ impl App {
             roster,
             updates,
             profiles_changed: Arc::default(),
+            clock_written: Arc::default(),
         };
         app.refresh_lanes();
+        app.find_interrupted_run();
         app
+    }
+
+    /// Reads the journal left behind by the last run of the service: a run
+    /// that was under way is offered to race control to continue.
+    fn find_interrupted_run(&self) {
+        let (entries, clock) = {
+            let db = self.roster.db();
+            (db.journal(), db.journal_clock())
+        };
+        let (Ok(entries), Ok(clock)) = (entries, clock) else {
+            eprintln!("error: cannot read the journal of the last run");
+            return;
+        };
+        let parsed: Result<Vec<JournalEntry>, _> = entries
+            .iter()
+            .map(|entry| serde_json::from_str(entry))
+            .collect();
+        match parsed {
+            Ok(entries) => self.session().offer_recovery(entries, clock),
+            Err(error) => {
+                eprintln!("error: the journal of the last run is broken, ignored: {error}");
+                self.store_journal(vec![JournalChange::Clear]);
+            }
+        }
+        self.publish();
+    }
+
+    /// Writes the journal of the run under way.
+    fn store_journal(&self, changes: Vec<JournalChange>) {
+        if changes.is_empty() {
+            return;
+        }
+        let db = self.roster.db();
+        for change in changes {
+            let outcome = match change {
+                JournalChange::Append(entry) => {
+                    db.append_journal(&serde_json::to_string(&entry).expect("entries serialize"))
+                }
+                JournalChange::Clear => db.clear_journal(),
+            };
+            if let Err(error) = outcome {
+                eprintln!("error: cannot write the journal: {error}");
+            }
+        }
+    }
+
+    /// Writes the race clock to the journal, at most once a second, so a
+    /// run continues from there after a crash.
+    fn store_journal_clock(&self, clock_ms: Option<u64>) {
+        let Some(clock_ms) = clock_ms else { return };
+        let mut written = self
+            .clock_written
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if written.is_some_and(|at| at.elapsed() < JOURNAL_CLOCK_EVERY) {
+            return;
+        }
+        *written = Some(Instant::now());
+        if let Err(error) = self.roster.db().set_journal_clock(clock_ms) {
+            eprintln!("error: cannot write the journal: {error}");
+        }
     }
 
     /// The profile files, for reading.
@@ -152,14 +222,16 @@ impl App {
     /// Sends the current snapshot to every browser, followed by the race
     /// events since the last one, if any.
     pub fn publish(&self) {
-        let (snapshot, events, results) = {
+        let (snapshot, events, results, journal) = {
             let mut session = self.session();
             (
                 session.snapshot(),
                 session.take_announcements(),
                 session.take_result_changes(),
+                session.take_journal_changes(),
             )
         };
+        self.store_journal(journal);
         self.store_results(results);
         let _ = self
             .updates
@@ -191,7 +263,12 @@ impl App {
     /// Lets time pass, e.g. for the end of a time race, and publishes the
     /// result; called regularly while something runs.
     pub fn tick(&self) {
-        self.session().tick();
+        let clock = {
+            let mut session = self.session();
+            session.tick();
+            session.journal_clock()
+        };
+        self.store_journal_clock(clock);
         self.publish();
     }
 
@@ -264,6 +341,8 @@ impl App {
             ClientMessage::DrawStartOrder => {
                 return self.change(Session::draw_start_order);
             }
+            ClientMessage::RecoverRun => return self.change(Session::recover),
+            ClientMessage::DiscardRecovery => return self.change(Session::discard_recovery),
             ClientMessage::DiscardHeat => Command::DiscardHeat,
             ClientMessage::BackToSetup => Command::BackToSetup,
             ClientMessage::EndRun => Command::EndRun,
@@ -315,7 +394,9 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::BackToSetup
         | ClientMessage::SetEntrants { .. }
         | ClientMessage::SetStartOrder { .. }
-        | ClientMessage::DrawStartOrder => Role::RaceControl,
+        | ClientMessage::DrawStartOrder
+        | ClientMessage::RecoverRun
+        | ClientMessage::DiscardRecovery => Role::RaceControl,
     }
 }
 
@@ -388,19 +469,25 @@ pub(crate) mod tests {
     /// empty database.
     pub(crate) fn app() -> (App, std::sync::mpsc::Receiver<TrackEvent>, TempDir) {
         let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, events) = app_on(&folder, db);
+        (app, events, folder)
+    }
+
+    /// An app on `folder` and `db`, as the service starts on them.
+    fn app_on(
+        folder: &TempDir,
+        db: Arc<Mutex<Database>>,
+    ) -> (App, std::sync::mpsc::Receiver<TrackEvent>) {
         let profile_dir = ProfileDir::new(folder.path());
         profile_dir.create_defaults().unwrap();
         let profiles = profile_dir.load();
         let (sim, connection) = Simulator::new(8);
         let session = Session::new(connection.controller, profiles.tracks, profiles.races).unwrap();
-        let roster = Roster::new(
-            Arc::new(Mutex::new(Database::open_in_memory().unwrap())),
-            Photos::new(folder.path()),
-        );
+        let roster = Roster::new(db, Photos::new(folder.path()));
         (
             App::new(session, sim, profile_dir, roster),
             connection.events,
-            folder,
         )
     }
 
@@ -448,6 +535,39 @@ pub(crate) mod tests {
         // Discarding the ended practice throws its result away.
         app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
         assert!(app.roster().db().results().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_race_survives_a_restart_of_the_service() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, events) = app_on(&folder, db.clone());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_pass","lane":1}"#, STAFF)
+            .unwrap();
+        app.track_event(events.try_recv().unwrap());
+        app.tick();
+        assert!(db.lock().unwrap().journal().unwrap().len() >= 4);
+        assert!(db.lock().unwrap().journal_clock().unwrap().is_some());
+        drop(app);
+
+        let (app, _events) = app_on(&folder, db.clone());
+        let offer = &snapshot(&app)["recovery"];
+        assert_eq!(offer["kind"], "race");
+        assert_eq!(
+            app.handle(r#"{"type":"recover_run"}"#, None),
+            Err(ErrorCode::Unauthorized)
+        );
+        app.handle(r#"{"type":"recover_run"}"#, STAFF).unwrap();
+        let state = snapshot(&app);
+        assert_eq!(state["state"], "paused");
+        assert_eq!(state["recovery"], Value::Null);
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        assert!(db.lock().unwrap().journal().unwrap().is_empty());
+
+        // Nothing to continue: no question.
+        let (app, _events) = app_on(&folder, db);
+        assert_eq!(snapshot(&app)["recovery"], Value::Null);
     }
 
     #[test]

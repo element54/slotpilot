@@ -17,6 +17,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     practice: { ranking: 'best_lap', time_limit_ms: null },
     qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },
     meeting: null,
+  recovery: null,
     ...change,
   }
 }

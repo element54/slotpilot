@@ -12,6 +12,7 @@
   import { commandLabel, commandsFor } from './lib/commands'
   import { Connection, serviceUrl } from './lib/connection.svelte'
   import { formatLapTime, formatRaceClock } from './lib/format'
+  import { formatWhen } from './lib/results'
   import {
     detectLanguage,
     languages,
@@ -267,6 +268,33 @@
   {/if}
   {#if connection.error}
     <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
+  {/if}
+  {#if snapshot?.recovery && can(role, 'control_race')}
+    {@const recovery = snapshot.recovery}
+    <section class="recovery" role="alert">
+      <strong>{t('recovery.title')}</strong>
+      <p>
+        {t('recovery.text', {
+          kind: t(`kind.${recovery.kind}`),
+          track: recovery.track,
+          race: recovery.race_profile,
+          when: formatWhen(recovery.started_at, language),
+          clock: formatRaceClock(recovery.elapsed_ms),
+        })}
+      </p>
+      <div class="recovery-actions">
+        <button onclick={() => connection.send({ type: 'recover_run' })}>
+          {t('recovery.continue')}
+        </button>
+        <button
+          onclick={() => {
+            if (confirm(t('recovery.confirm_discard'))) connection.send({ type: 'discard_recovery' })
+          }}
+        >
+          {t('recovery.discard')}
+        </button>
+      </div>
+    </section>
   {/if}
 
   {#if me?.state === 'setup'}
@@ -728,5 +756,22 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .recovery {
+    padding: 0.75rem 1rem;
+    border: 2px solid var(--paused-fg);
+    border-radius: 6px;
+    background: var(--paused-bg);
+    color: var(--paused-fg);
+  }
+
+  .recovery p {
+    margin: 0.4rem 0;
+  }
+
+  .recovery-actions {
+    display: flex;
+    gap: 0.5rem;
   }
 </style>
