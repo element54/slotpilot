@@ -134,7 +134,7 @@ impl RunLog {
             AnnouncementDto::ChaosCalled { lane } => {
                 // The pause it made, if it made one, becomes the chaos.
                 let lane = lane.map(|lane| lane + 1);
-                if let Some(entry) = self.last_open_pause_at(moment.at) {
+                if let Some(entry) = self.pause_just_made() {
                     entry.event.kind = kind;
                     entry.event.lane = lane;
                     return;
@@ -145,7 +145,7 @@ impl RunLog {
                 }
             }
             AnnouncementDto::ConnectionLost => {
-                if let Some(entry) = self.last_open_pause_at(moment.at) {
+                if let Some(entry) = self.pause_just_made() {
                     entry.event.kind = kind;
                     return;
                 }
@@ -172,12 +172,11 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
-    fn last_open_pause_at(&mut self, at: Timestamp) -> Option<&mut Entry> {
-        self.entries
-            .iter_mut()
-            .rev()
-            .find(|entry| entry.open)
-            .filter(|entry| entry.at == at)
+    /// The pause just made: the last entry, if it is a pause not yet
+    /// resumed. A chaos button or a lost connection is announced right
+    /// after the pause it makes.
+    fn pause_just_made(&mut self) -> Option<&mut Entry> {
+        self.entries.last_mut().filter(|entry| entry.open)
     }
 
     /// The run was paused at `moment`.
@@ -300,9 +299,12 @@ mod tests {
         let mut log = RunLog::default();
         log.paused(&moment(10_000, &[1, 2]));
         log.resumed(&moment(14_000, &[1, 2]));
-        let chaos = moment(20_000, &[3, 3]);
-        log.paused(&chaos);
-        log.announced(&AnnouncementDto::ChaosCalled { lane: Some(1) }, &chaos);
+        log.paused(&moment(20_000, &[3, 3]));
+        // A moment later on the controller clock.
+        log.announced(
+            &AnnouncementDto::ChaosCalled { lane: Some(1) },
+            &moment(20_001, &[3, 3]),
+        );
         assert_eq!(
             kinds(&log),
             [
