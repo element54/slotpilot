@@ -16,6 +16,7 @@ pub mod config;
 pub mod fake;
 mod link;
 pub mod protocol;
+pub mod tap;
 pub mod tracker;
 
 use std::io::{self, Read, Write};
@@ -25,12 +26,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc::{Connection, Controller, Io, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use config::{ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output};
 pub use link::Timing;
 pub use protocol::Board;
+pub use tap::{Tap, Traffic};
 pub use tracker::LegacyEvent;
 
 use link::{Link, is_timeout};
@@ -112,15 +114,20 @@ pub fn available_ports() -> Vec<String> {
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`). Blocks for a few seconds while the board starts up.
 pub fn open(path: &str, config: LegacyConfig) -> Result<Legacy, OpenError> {
-    let port = serialport::new(path, protocol::BAUD_RATE)
+    start(open_port(path)?, config, Timing::default())
+}
+
+/// Opens the serial port `path` with the controller's settings, e.g. to
+/// wrap it in a [`Tap`] before handing it to [`start`].
+pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
+    serialport::new(path, protocol::BAUD_RATE)
         .data_bits(serialport::DataBits::Eight)
         .parity(serialport::Parity::None)
         .stop_bits(serialport::StopBits::One)
         .flow_control(serialport::FlowControl::None)
         .timeout(Duration::from_millis(20))
         .open()
-        .map_err(OpenError::Port)?;
-    start(port, config, Timing::default())
+        .map_err(OpenError::Port)
 }
 
 /// Sets up the controller on an already open byte stream and starts
@@ -151,7 +158,9 @@ where
     let shared = Arc::new(Shared {
         now_nanos: AtomicU64::new(0),
         inputs: AtomicU64::new(tracker.inputs().unwrap_or(0)),
+        outputs: AtomicU64::new(0),
         power: Mutex::new(vec![true; config.lanes.len()]),
+        direct_outputs: Mutex::new(None),
     });
     let controller = Arc::new(LegacyController {
         shared: shared.clone(),
@@ -221,8 +230,12 @@ struct Shared {
     now_nanos: AtomicU64,
     /// Latest input state.
     inputs: AtomicU64,
+    /// The output mask last sent.
+    outputs: AtomicU64,
     /// Requested power per lane.
     power: Mutex<Vec<bool>>,
+    /// An output mask set directly, which wins over the lane power.
+    direct_outputs: Mutex<Option<u16>>,
 }
 
 impl Shared {
@@ -256,6 +269,14 @@ impl Controller for LegacyController {
             *requested = *on;
         }
     }
+
+    fn io(&self) -> Option<Io> {
+        let levels = |mask: u64, count: u8| (0..count).map(|bit| mask >> bit & 1 == 1).collect();
+        Some(Io {
+            inputs: levels(self.inputs(), self.board.inputs()),
+            outputs: levels(u64::from(self.outputs()), self.board.outputs()),
+        })
+    }
 }
 
 impl LegacyController {
@@ -284,6 +305,18 @@ impl LegacyController {
     /// Switches the track power of all lanes with a relay on or off.
     pub fn set_all_power(&self, on: bool) {
         self.shared.power.lock().unwrap().fill(on);
+    }
+
+    /// The output mask last sent: output `n` is bit `n - 1`, set for high.
+    pub fn outputs(&self) -> u16 {
+        self.shared.outputs.load(Ordering::Relaxed) as u16
+    }
+
+    /// Sets every output directly to `mask` (output `n` is bit `n - 1`,
+    /// set for high), e.g. to find out where a relay or light is wired,
+    /// until `None` hands the outputs back to the lane power.
+    pub fn set_outputs(&self, mask: Option<u16>) {
+        *self.shared.direct_outputs.lock().unwrap() = mask;
     }
 
     /// Whether the power of `lane` is requested on.
@@ -384,7 +417,9 @@ impl<P: Read + Write> Worker<P> {
         if self.board.outputs() == 0 {
             return Ok(());
         }
-        let mask = self.config.output_mask(&self.shared.power.lock().unwrap());
+        let direct = *self.shared.direct_outputs.lock().unwrap();
+        let mask =
+            direct.unwrap_or_else(|| self.config.output_mask(&self.shared.power.lock().unwrap()));
         let due = match self.last_outputs {
             None => true,
             Some((last, at)) => last != mask || at.elapsed() >= self.timing.output_refresh,
@@ -392,6 +427,9 @@ impl<P: Read + Write> Worker<P> {
         if due {
             self.link.command(Command::SetOutputs(mask))?;
             self.last_outputs = Some((mask, Instant::now()));
+            self.shared
+                .outputs
+                .store(u64::from(mask), Ordering::Relaxed);
         }
         Ok(())
     }
@@ -709,6 +747,57 @@ mod tests {
         wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
         legacy.controller.set_all_power(false);
         wait_for(&state, |s| s.outputs.last() == Some(&0));
+    }
+
+    #[test]
+    fn shows_inputs_and_outputs_as_every_controller_does() {
+        let (board, state) = fake();
+        lock(&state).inputs = IDLE & !0b1;
+        let legacy = start(board, config(), timing()).unwrap();
+        let io = legacy.connection.controller.io().unwrap();
+        assert_eq!(io.inputs.len(), 32);
+        assert_eq!(io.inputs[..3], [false, true, true]);
+        assert_eq!(io.outputs.len(), 15);
+        assert_eq!(io.outputs[..5], [false, false, true, true, false]);
+    }
+
+    #[test]
+    fn a_board_without_outputs_shows_none() {
+        let (board, state) = fake();
+        lock(&state).board = [0x0E, 0x0E];
+        let mut config = config();
+        config.lanes[0].power = None;
+        config.lanes[1].power = None;
+        let legacy = start(board, config, timing()).unwrap();
+        let io = legacy.connection.controller.io().unwrap();
+        assert_eq!((io.inputs.len(), io.outputs.len()), (47, 0));
+    }
+
+    #[test]
+    fn outputs_can_be_set_directly() {
+        let (board, state) = fake();
+        let legacy = start(board, config(), timing()).unwrap();
+        legacy.controller.set_outputs(Some(0x100));
+        wait_for(&state, |s| s.outputs.last() == Some(&0x100));
+        assert_eq!(legacy.controller.outputs(), 0x100);
+        // Lane power waits until the outputs are no longer set directly.
+        legacy.controller.set_all_power(false);
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(lock(&state).outputs.last(), Some(&0x100));
+        legacy.controller.set_outputs(None);
+        wait_for(&state, |s| s.outputs.last() == Some(&0));
+    }
+
+    #[test]
+    fn a_tap_sees_every_byte_sent_and_received() {
+        let (board, _state) = fake();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let tap = Tap::new(board, move |traffic| sink.lock().unwrap().push(traffic));
+        let _legacy = start(tap, config(), timing()).unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0], Traffic::Sent(b"I".to_vec()));
+        assert_eq!(seen[1], Traffic::Received(vec![b'I', 0x0F, 0x0F]));
     }
 
     #[test]
