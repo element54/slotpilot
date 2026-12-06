@@ -105,6 +105,11 @@ export interface Snapshot {
    * anything: red while they count down to a start or resume, green for a
    * few seconds after the start, yellow during a pause. */
   start_lights: StartLights | null
+  /** Whether the track power should be on: in setup and between runs, so
+   * cars can drive to the grid, and while a run runs; off while the start
+   * lights count down, during a pause, after the end and while an
+   * interrupted run is offered. */
+  track_power: boolean
 }
 
 /** Which start lights are on. */
@@ -209,6 +214,8 @@ export type Announcement =
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
+  /** The driver of `lane` pressed their chaos button, which paused the race. */
+  | { kind: 'chaos_called'; lane: number }
   /** A car passed start/finish while the start lights were red;
    * `aborted`: the countdown stopped, else the start goes ahead. */
   | { kind: 'false_start'; lane: number; aborted: boolean }
@@ -255,6 +262,8 @@ export type ClientMessage =
   | { type: 'chaos' }
   /** The car stays on the sensor (e.g. to refuel) until `sim_leave`. */
   | { type: 'sim_pass' | 'sim_leave'; lane: number }
+  /** Simulates the driver of `lane` pressing their chaos button. */
+  | { type: 'sim_chaos'; lane: number }
   | { type: 'select_track' | 'select_race'; id: string }
   | { type: 'reload_profiles' }
   /** Continue the run interrupted by a crash, paused; or throw it away. */

@@ -833,6 +833,11 @@ impl Session {
         Ok(())
     }
 
+    /// The controller of the track, e.g. to switch its power.
+    pub fn controller(&self) -> &Arc<dyn Controller> {
+        &self.controller
+    }
+
     /// The ids of the chosen track and race profile.
     pub fn chosen_profiles(&self) -> (&str, &str) {
         (&self.track.id, &self.race_profile.id)
@@ -1307,6 +1312,10 @@ impl Session {
     /// Applies an event from the track; its time is on the controller
     /// clock.
     pub fn track_event(&mut self, event: TrackEvent) {
+        if let TrackEvent::Chaos { lane, .. } = event {
+            self.chaos_button(lane);
+            return;
+        }
         let event = match event {
             TrackEvent::Pass { lane, at } => TrackEvent::Pass {
                 lane,
@@ -1316,8 +1325,9 @@ impl Session {
                 lane,
                 at: self.shifted(at),
             },
+            TrackEvent::Chaos { .. } => return,
         };
-        let (TrackEvent::Pass { at, .. } | TrackEvent::Leave { at, .. }) = event;
+        let at = event.at();
         self.advance(at);
         if let TrackEvent::Pass { lane, at } = event {
             self.false_start(lane, at);
@@ -1332,9 +1342,22 @@ impl Session {
                     lane,
                     at_ms: millis_of(at),
                 },
+                TrackEvent::Chaos { .. } => return,
             });
         }
         self.apply_event(event);
+    }
+
+    /// The driver of `lane` pressed their chaos button: a pause, as race
+    /// control gives it, announced with the lane. Nothing while nothing
+    /// runs or counts down.
+    fn chaos_button(&mut self, lane: usize) {
+        let running = self.counting_down()
+            || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
+        if running && self.command(Command::Pause).is_ok() {
+            self.announcements
+                .push(AnnouncementDto::ChaosCalled { lane });
+        }
     }
 
     /// Applies an event from the track at its time on the race clock.
@@ -1392,6 +1415,8 @@ impl Session {
                 }
                 self.observe(at);
             }
+            // Handled before, as a command.
+            TrackEvent::Chaos { .. } => {}
         }
     }
 
@@ -1538,6 +1563,12 @@ impl Session {
             meeting: self.meeting_dto(),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             start_lights: self.start_lights_dto(state, now),
+            track_power: self.recovery.is_none()
+                && self.countdown.is_none()
+                && matches!(
+                    state,
+                    RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
+                ),
         }
     }
 
@@ -3642,6 +3673,135 @@ mod tests {
         after.command_at(500, Command::Resume).unwrap();
         after.at(2_500);
         assert_eq!(tank(&after).percent, 85);
+    }
+
+    // --- Track power and chaos buttons ---------------------------------------
+
+    fn power(setup: &Setup) -> bool {
+        setup.session.snapshot().track_power
+    }
+
+    #[test]
+    fn track_power_is_on_to_drive_and_off_when_stopped() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        // In setup: cars can drive to the grid.
+        assert!(power(&setup));
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(power(&setup));
+        setup.command_at(1_000, Command::Pause).unwrap();
+        assert!(!power(&setup));
+        setup.command_at(2_000, Command::Resume).unwrap();
+        assert!(power(&setup));
+        setup.pass(0, 5_000);
+        setup.pass(1, 6_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        assert!(!power(&setup));
+        setup.command_at(7_000, Command::BackToSetup).unwrap();
+        assert!(power(&setup));
+    }
+
+    #[test]
+    fn track_power_is_on_between_heats() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 5_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+        assert!(power(&setup));
+    }
+
+    #[test]
+    fn track_power_is_off_while_the_start_lights_count_down() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(!power(&setup));
+        tick_at(&mut setup, 4_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert!(power(&setup));
+        setup.command_at(5_000, Command::Pause).unwrap();
+        setup.command_at(6_000, Command::Resume).unwrap();
+        assert!(!power(&setup));
+        tick_at(&mut setup, 10_200);
+        assert!(power(&setup));
+    }
+
+    #[test]
+    fn track_power_is_off_while_an_interrupted_run_is_offered() {
+        let mut before = Setup::new(RaceMode::Laps(5));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        journal_of(&mut before, &mut journal);
+        let mut after = Setup::new(RaceMode::Laps(5));
+        after.session.offer_recovery(journal, Some(1_000));
+        assert!(after.session.snapshot().recovery.is_some());
+        assert!(!power(&after));
+        after.session.discard_recovery().unwrap();
+        assert!(power(&after));
+    }
+
+    fn chaos(setup: &mut Setup, lane: usize, millis: u64) {
+        setup.at(millis);
+        setup.sim.chaos(lane).unwrap();
+        let event = setup.events.try_recv().unwrap();
+        setup.session.track_event(event);
+    }
+
+    #[test]
+    fn a_chaos_button_pauses_and_names_its_lane() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        setup.session.take_journal_changes();
+        chaos(&mut setup, 1, 3_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        let events = setup.session.take_announcements();
+        assert!(
+            events.contains(&AnnouncementDto::ChaosCalled { lane: 1 }),
+            "{events:?}"
+        );
+        // Journaled as the pause it is.
+        let journaled = setup.session.take_journal_changes();
+        assert!(journaled.iter().any(|change| matches!(
+            change,
+            JournalChange::Append(entry) if matches!(**entry, JournalEntry::Command { command: Command::Pause, at_ms: 3_000, .. })
+        )), "{journaled:?}");
+
+        // Already paused: nothing more.
+        chaos(&mut setup, 0, 4_000);
+        assert_eq!(setup.session.take_announcements(), []);
+        // Only race control resumes.
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    #[test]
+    fn a_chaos_button_does_nothing_in_setup_or_after_the_end() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        chaos(&mut setup, 0, 1_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert_eq!(setup.session.take_announcements(), []);
+        setup.command_at(2_000, Command::Start).unwrap();
+        setup.pass(0, 5_000);
+        setup.pass(1, 6_000);
+        setup.session.take_announcements();
+        chaos(&mut setup, 0, 7_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        assert_eq!(setup.session.take_announcements(), []);
+    }
+
+    #[test]
+    fn a_chaos_button_calls_the_start_lights_off() {
+        let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        chaos(&mut setup, 0, 2_000);
+        tick_at(&mut setup, 5_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        assert!(!setup.session.counting_down());
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::ChaosCalled { lane: 0 })
+        );
     }
 
     // --- Start lights -------------------------------------------------------

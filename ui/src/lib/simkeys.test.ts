@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SimKeys } from './simkeys'
+import { chaosKey, SimKeys } from './simkeys'
 
 describe('SimKeys', () => {
   it('reaches the sensor on key down and leaves it on key up', () => {
@@ -34,5 +34,19 @@ describe('SimKeys', () => {
     ])
     expect(keys.releaseAll()).toEqual([])
     expect(keys.down('1', 4)).not.toBeNull()
+  })
+})
+
+describe('chaosKey', () => {
+  it('presses the chaos button of a lane with Shift and its digit, on any layout', () => {
+    // Shift+1 types "!" on most layouts: the key code says which digit.
+    expect(chaosKey('Digit1', true, 2)).toEqual({ type: 'sim_chaos', lane: 0 })
+    expect(chaosKey('Numpad2', true, 2)).toEqual({ type: 'sim_chaos', lane: 1 })
+  })
+
+  it('ignores digits without Shift and lanes the track lacks', () => {
+    expect(chaosKey('Digit1', false, 2)).toBeNull()
+    expect(chaosKey('Digit3', true, 2)).toBeNull()
+    expect(chaosKey('KeyA', true, 2)).toBeNull()
   })
 })

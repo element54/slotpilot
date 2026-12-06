@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::TrackEvent;
+use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
     CarId, DriverId, Invalid, LaneAssignment, ProfileDir, Profiles, RecordError, Role,
@@ -31,6 +31,8 @@ pub struct App {
     clock_written: Arc<Mutex<Option<Instant>>>,
     /// The setup choices last written to the database.
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
+    /// The track power last switched: on or off, for how many lanes.
+    power_switched: Arc<Mutex<Option<(bool, usize)>>>,
 }
 
 /// How often the race clock of a run under way is written to the journal.
@@ -55,6 +57,7 @@ impl App {
             profiles_changed: Arc::default(),
             clock_written: Arc::default(),
             choices_written: Arc::default(),
+            power_switched: Arc::default(),
         };
         app.restore_choices();
         app.refresh_lanes();
@@ -271,7 +274,7 @@ impl App {
     /// Sends the current snapshot to every browser, followed by the race
     /// events since the last one, if any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal, choices) = {
+        let (snapshot, events, results, journal, choices, controller) = {
             let mut session = self.session();
             (
                 session.snapshot(),
@@ -279,8 +282,14 @@ impl App {
                 session.take_result_changes(),
                 session.take_journal_changes(),
                 session.setup_choices(),
+                session.controller().clone(),
             )
         };
+        self.switch_power(
+            &*controller,
+            snapshot.track_power,
+            snapshot.track.lanes.len(),
+        );
         self.store_journal(journal);
         self.store_choices(choices);
         self.store_results(results);
@@ -291,6 +300,18 @@ impl App {
             let _ = self
                 .updates
                 .send(to_json(&ServerMessage::Announcements { events }));
+        }
+    }
+
+    /// Switches the track power of every lane, if it changed.
+    fn switch_power(&self, controller: &dyn Controller, on: bool, lanes: usize) {
+        let mut switched = self
+            .power_switched
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if *switched != Some((on, lanes)) {
+            controller.set_power(&vec![on; lanes]);
+            *switched = Some((on, lanes));
         }
     }
 
@@ -354,6 +375,9 @@ impl App {
             }
             ClientMessage::SimLeave { lane } => {
                 return self.sim.leave(lane).map_err(sim_error);
+            }
+            ClientMessage::SimChaos { lane } => {
+                return self.sim.chaos(lane).map_err(sim_error);
             }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
@@ -440,6 +464,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::Restart
         | ClientMessage::SimPass { .. }
         | ClientMessage::SimLeave { .. }
+        | ClientMessage::SimChaos { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
         | ClientMessage::ReloadProfiles
@@ -662,6 +687,28 @@ pub(crate) mod tests {
         drop(app);
         let (app, _events) = app_on(&folder, db);
         assert_eq!(snapshot(&app)["kind"], "practice");
+    }
+
+    #[test]
+    fn the_track_power_is_switched_when_it_changes() {
+        let (app, events, _folder) = app();
+        let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
+        assert_eq!(app.sim.power(), vec![true; lanes]);
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(app.sim.power(), vec![true; lanes]);
+
+        // A chaos button stops the track.
+        app.handle(r#"{"type":"sim_chaos","lane":1}"#, STAFF)
+            .unwrap();
+        app.track_event(events.try_recv().unwrap());
+        let state = snapshot(&app);
+        assert_eq!(state["state"], "paused");
+        assert_eq!(state["track_power"], false);
+        assert_eq!(app.sim.power(), vec![false; lanes]);
+        assert_eq!(
+            app.handle(r#"{"type":"sim_chaos","lane":0}"#, None),
+            Err(ErrorCode::Unauthorized)
+        );
     }
 
     #[test]

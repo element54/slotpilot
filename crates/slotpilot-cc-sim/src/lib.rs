@@ -2,10 +2,12 @@
 //!
 //! Passes are triggered by calling [`Simulator::pass`], e.g. from key
 //! presses, and stamped with the simulator's own clock. A car stays on the
-//! sensor (to refuel) until [`Simulator::leave`].
+//! sensor (to refuel) until [`Simulator::leave`]. Chaos buttons are
+//! pressed with [`Simulator::chaos`]; the track power that the race logic
+//! switches is kept for [`Simulator::power`].
 
-use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
@@ -30,15 +32,21 @@ pub struct Simulator {
     lanes: usize,
     clock: Clock,
     events: Sender<TrackEvent>,
+    power: Arc<Mutex<Vec<bool>>>,
 }
 
 struct SimController {
     clock: Clock,
+    power: Arc<Mutex<Vec<bool>>>,
 }
 
 impl Controller for SimController {
     fn now(&self) -> Timestamp {
         Timestamp::from_duration((self.clock)())
+    }
+
+    fn set_power(&self, power: &[bool]) {
+        *self.power.lock().unwrap_or_else(|p| p.into_inner()) = power.to_vec();
     }
 }
 
@@ -52,13 +60,16 @@ impl Simulator {
     /// A simulator with `lanes` lanes reading time from `clock`.
     pub fn with_clock(lanes: usize, clock: Clock) -> (Simulator, Connection) {
         let (events, receiver) = mpsc::channel();
+        let power = Arc::new(Mutex::new(Vec::new()));
         let controller = Arc::new(SimController {
             clock: clock.clone(),
+            power: power.clone(),
         });
         let simulator = Simulator {
             lanes,
             clock,
             events,
+            power,
         };
         let connection = Connection {
             controller,
@@ -69,23 +80,36 @@ impl Simulator {
 
     /// Simulates a car passing start/finish on `lane` (counting from 0) now.
     pub fn pass(&self, lane: usize) -> Result<(), SimError> {
-        if lane >= self.lanes {
-            return Err(SimError::UnknownLane);
-        }
-        let at = Timestamp::from_duration((self.clock)());
-        self.events
-            .send(TrackEvent::Pass { lane, at })
-            .map_err(|_| SimError::Disconnected)
+        self.send(lane, |lane, at| TrackEvent::Pass { lane, at })
     }
 
     /// Simulates the car on `lane` leaving the start/finish sensor now.
     pub fn leave(&self, lane: usize) -> Result<(), SimError> {
+        self.send(lane, |lane, at| TrackEvent::Leave { lane, at })
+    }
+
+    /// Simulates the driver of `lane` pressing their chaos button now.
+    pub fn chaos(&self, lane: usize) -> Result<(), SimError> {
+        self.send(lane, |lane, at| TrackEvent::Chaos { lane, at })
+    }
+
+    /// The track power as last switched, by lane; empty before the first
+    /// switch.
+    pub fn power(&self) -> Vec<bool> {
+        self.power.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    fn send(
+        &self,
+        lane: usize,
+        event: impl FnOnce(usize, Timestamp) -> TrackEvent,
+    ) -> Result<(), SimError> {
         if lane >= self.lanes {
             return Err(SimError::UnknownLane);
         }
         let at = Timestamp::from_duration((self.clock)());
         self.events
-            .send(TrackEvent::Leave { lane, at })
+            .send(event(lane, at))
             .map_err(|_| SimError::Disconnected)
     }
 }
@@ -140,6 +164,30 @@ mod tests {
             })
         );
         assert_eq!(sim.leave(2), Err(SimError::UnknownLane));
+    }
+
+    #[test]
+    fn chaos_buttons_are_reported_with_the_current_time() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(7_000);
+        assert_eq!(sim.chaos(1), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::Chaos {
+                lane: 1,
+                at: Timestamp::from_millis(7_000)
+            })
+        );
+        assert_eq!(sim.chaos(2), Err(SimError::UnknownLane));
+    }
+
+    #[test]
+    fn the_switched_track_power_is_kept() {
+        let (sim, connection) = Simulator::new(2);
+        assert!(sim.power().is_empty());
+        connection.controller.set_power(&[true, false]);
+        assert_eq!(sim.power(), [true, false]);
     }
 
     #[test]
