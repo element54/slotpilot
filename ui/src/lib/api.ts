@@ -197,7 +197,7 @@ export interface TrackDiagnostics {
 }
 
 /** The largest photo the service takes, in bytes. */
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024
+export const MAX_PHOTO_BYTES = 25 * 1024 * 1024
 
 export interface DriverInput {
   name: string
