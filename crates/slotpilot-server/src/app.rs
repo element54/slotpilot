@@ -290,7 +290,7 @@ impl App {
     pub fn handle(&self, text: &str, role: Option<Role>) -> Result<(), ErrorCode> {
         let message: ClientMessage =
             serde_json::from_str(text).map_err(|_| ErrorCode::BadMessage)?;
-        if role < Some(required_role(&message)) {
+        if role < required_role(&message) {
             return Err(ErrorCode::Unauthorized);
         }
         let command = match message {
@@ -347,7 +347,7 @@ impl App {
             ClientMessage::BackToSetup => Command::BackToSetup,
             ClientMessage::EndRun => Command::EndRun,
             ClientMessage::Start => Command::Start,
-            ClientMessage::Pause => Command::Pause,
+            ClientMessage::Pause | ClientMessage::Chaos => Command::Pause,
             ClientMessage::Resume => Command::Resume,
             ClientMessage::End => Command::End,
             ClientMessage::Discard => Command::Discard,
@@ -372,10 +372,12 @@ impl App {
     }
 }
 
-/// The least role that may send `message`. Watching needs no login; every
-/// message changes something.
-fn required_role(message: &ClientMessage) -> Role {
+/// The least role that may send `message`; `None`: anyone, also without
+/// a login. Watching needs no login; every message changes something.
+fn required_role(message: &ClientMessage) -> Option<Role> {
+    let race_control = Some(Role::RaceControl);
     match message {
+        ClientMessage::Chaos => None,
         ClientMessage::Start
         | ClientMessage::Pause
         | ClientMessage::Resume
@@ -396,7 +398,7 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::SetStartOrder { .. }
         | ClientMessage::DrawStartOrder
         | ClientMessage::RecoverRun
-        | ClientMessage::DiscardRecovery => Role::RaceControl,
+        | ClientMessage::DiscardRecovery => race_control,
     }
 }
 
@@ -568,6 +570,24 @@ pub(crate) mod tests {
         // Nothing to continue: no question.
         let (app, _events) = app_on(&folder, db);
         assert_eq!(snapshot(&app)["recovery"], Value::Null);
+    }
+
+    #[test]
+    fn everyone_may_call_chaos_but_only_race_control_resumes() {
+        let (app, _events, _folder) = app();
+        let chaos = r#"{"type":"chaos"}"#;
+        assert_eq!(app.handle(chaos, None), Err(ErrorCode::NotAllowed));
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(app.handle(chaos, None), Ok(()));
+        assert_eq!(snapshot(&app)["state"], "paused");
+        let resume = r#"{"type":"resume"}"#;
+        assert_eq!(app.handle(resume, None), Err(ErrorCode::Unauthorized));
+        assert_eq!(app.handle(resume, STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["state"], "running");
+        assert_eq!(
+            app.handle(r#"{"type":"pause"}"#, None),
+            Err(ErrorCode::Unauthorized)
+        );
     }
 
     #[test]

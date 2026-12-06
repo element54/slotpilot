@@ -11,6 +11,7 @@ describe('can', () => {
     expect(can(null, 'edit_race_profiles')).toBe(false)
     expect(can(null, 'edit_track_profiles')).toBe(false)
     expect(can(null, 'delete_results')).toBe(false)
+    expect(can(null, 'call_chaos')).toBe(true)
   })
 
   it('lets race control run races but not manage users', () => {

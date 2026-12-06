@@ -6,15 +6,24 @@
   // speaks the chosen events of its lanes and of the race.
   import { untrack } from 'svelte'
   import { announcementText } from '../lib/announcements'
+  import { Api, type Role } from '../lib/api'
   import { Connection, serviceUrl } from '../lib/connection.svelte'
   import { detectLanguage, translate, type MessageKey, type Params } from '../lib/i18n'
   import { laneLabel, laneSpokenLabel } from '../lib/lanes'
+  import { roleOf } from '../lib/permissions'
   import type { Announcement } from '../lib/protocol'
   import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
   import { initialTheme } from '../lib/theme'
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
-  import type { ViewSettings } from '../lib/views/route'
+  import {
+    PHONE_LANES_KEY,
+    phoneButtons,
+    phoneLanes,
+    rememberedLanes,
+  } from '../lib/views/phone'
+  import { toggleLane, type ViewSettings } from '../lib/views/route'
   import { shownLanes } from '../lib/views/standings'
+  import PhoneView from './PhoneView.svelte'
   import TowerView from './TowerView.svelte'
   import TvView from './TvView.svelte'
 
@@ -39,7 +48,46 @@
 
   const connection = new Connection(serviceUrl(window.location))
   const snapshot = $derived(connection.snapshot)
-  const lanes = $derived(shownLanes(settings.lanes, snapshot?.track.lanes.length ?? 0))
+  const phone = $derived(settings.design === 'phone')
+
+  // The phone shows the lanes of the link, else those the driver chose on
+  // this phone before; with neither, it asks.
+  let remembered = $state(localStorage.getItem(PHONE_LANES_KEY))
+  let picking = $state(false)
+  const phoneChoice = $derived(phoneLanes(settings.lanes, remembered))
+  const choosing = $derived(phone && (picking || phoneChoice === null))
+  const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes)
+  const lanes = $derived(shownLanes(chosenLanes, snapshot?.track.lanes.length ?? 0))
+  /** The lanes ticked in the picker; `null`: all. */
+  let picked = $state<number[] | null>([])
+
+  function pickLanes() {
+    picked = phoneChoice?.lanes ?? []
+    picking = true
+  }
+
+  function savePicked() {
+    remembered = rememberedLanes(picked)
+    localStorage.setItem(PHONE_LANES_KEY, remembered)
+    picking = false
+  }
+
+  // Race control logged in on the phone may pause and resume; chaos is for
+  // everyone.
+  let role = $state<Role | null>(null)
+  $effect(() => {
+    if (!phone) return
+    new Api()
+      .me()
+      .then((me) => (role = roleOf(me)))
+      .catch(() => (role = null))
+  })
+  const buttons = $derived(phoneButtons(snapshot?.state ?? 'setup', role))
+
+  // Displays fill the screen; the phone scrolls when its lanes do not fit.
+  $effect(() => {
+    document.body.style.overflow = phone ? 'auto' : 'hidden'
+  })
 
   /** What the view calls a lane: its driver, else the lane's name. */
   const name = (lane: number) =>
@@ -73,7 +121,7 @@
     const at_ms = connection.snapshot?.elapsed_ms ?? 0
     const entries: LogEntry[] = []
     for (const event of events) {
-      if (!isForLanes(event, settings.lanes)) continue
+      if (!isForLanes(event, chosenLanes)) continue
       if (startsAnew(event)) {
         log = []
         entries.length = 0
@@ -93,8 +141,54 @@
 
 {#if !snapshot}
   <p class="message">{t('connection.lost')}</p>
+{:else if choosing}
+  {@const laneCount = snapshot.track.lanes.length}
+  <form
+    class="picker"
+    onsubmit={(event) => {
+      event.preventDefault()
+      savePicked()
+    }}
+  >
+    <h1>{t('phone.pick')}</h1>
+    {#each snapshot.track.lanes as info, lane (lane)}
+      <label class="pick" style:--lane-color={info.color}>
+        <input
+          type="checkbox"
+          checked={picked === null || picked.includes(lane)}
+          onchange={() => (picked = toggleLane(picked, lane, laneCount))}
+        />
+        <span class="swatch">{lane + 1}</span>
+        {laneLabel(snapshot.track.lanes, lane, (number) => t('lane.name', { number }))}
+      </label>
+    {/each}
+    <label class="pick">
+      <input
+        type="checkbox"
+        checked={picked === null}
+        onchange={(event) => (picked = event.currentTarget.checked ? null : [])}
+      />
+      {t('phone.all_lanes')}
+    </label>
+    <p class="hint">{t('phone.pick_hint')}</p>
+    <button class="primary" disabled={picked !== null && picked.length === 0}>
+      {t('phone.show')}
+    </button>
+  </form>
 {:else if lanes.length === 0}
   <p class="message">{t('view.no_lanes')}</p>
+{:else if phone}
+  <PhoneView
+    {snapshot}
+    {lanes}
+    {t}
+    {buttons}
+    onchaos={() => connection.send({ type: 'chaos' })}
+    ontoggle={() => {
+      if (buttons.toggle) connection.send({ type: buttons.toggle })
+    }}
+    onchangelanes={phoneChoice?.fixed ? null : pickLanes}
+  />
 {:else if settings.design === 'tv'}
   <TvView {snapshot} {lanes} {log} {t} />
 {:else}
@@ -122,10 +216,6 @@
 {/if}
 
 <style>
-  :global(body) {
-    overflow: hidden;
-  }
-
   .message {
     margin: 0;
     height: 100vh;
@@ -170,6 +260,61 @@
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
+  }
+
+  .picker {
+    box-sizing: border-box;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-family: var(--font-view);
+  }
+
+  .picker h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+  }
+
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .pick input {
+    width: 22px;
+    height: 22px;
+  }
+
+  .swatch {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--lane-color);
+    color: var(--on-lane);
+    font-weight: 800;
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .picker .primary {
+    height: 52px;
+    font-size: 17px;
+    font-weight: 700;
   }
 
   .sound-toggle {

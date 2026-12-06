@@ -20,10 +20,13 @@ export type Action =
   | 'edit_track_profiles'
   /** Delete saved results; everyone may view and export them. */
   | 'delete_results'
+  /** Stop all lanes at once; anyone may, also without a login. */
+  | 'call_chaos'
 
 const rank: Record<Role, number> = { race_control: 1, admin: 2 }
 
-const needs: Record<Action, Role> = {
+/** The least role for each action; `null`: anyone. */
+const needs: Record<Action, Role | null> = {
   control_race: 'race_control',
   choose_profiles: 'race_control',
   simulate: 'race_control',
@@ -32,11 +35,14 @@ const needs: Record<Action, Role> = {
   edit_race_profiles: 'race_control',
   edit_track_profiles: 'admin',
   delete_results: 'race_control',
+  call_chaos: null,
 }
 
 /** Whether a user with `role` (`null`: not logged in) may do `action`. */
 export function can(role: Role | null, action: Action): boolean {
-  return role !== null && rank[role] >= rank[needs[action]]
+  const need = needs[action]
+  if (need === null) return true
+  return role !== null && rank[role] >= rank[need]
 }
 
 /** The role of the logged-in user, else `null`. */

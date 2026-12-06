@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import type { Fuel } from '../protocol'
+import { fuelWarnings, phoneButtons, phoneLanes, rememberedLanes } from './phone'
+import type { ViewRow } from './standings'
+
+function row(lane: number, fuel: Fuel | null): ViewRow {
+  return {
+    lane,
+    position: lane + 1,
+    laps: 3,
+    last_lap_ms: null,
+    best_lap_ms: null,
+    finished: false,
+    gap: null,
+    interval: null,
+    fastest: false,
+    newBest: false,
+    fuel,
+    penalty_ms: 0,
+  }
+}
+
+const fuel = (percent: number, extra: Partial<Fuel> = {}): Fuel => ({
+  percent,
+  refuelling: false,
+  low: percent <= 20,
+  empty: percent === 0,
+  ...extra,
+})
+
+describe('phone view', () => {
+  it('takes the lanes of the link, else the remembered ones, else asks', () => {
+    expect(phoneLanes([1], 'all')).toEqual({ lanes: [1], fixed: true })
+    expect(phoneLanes(null, '2,3')).toEqual({ lanes: [1, 2], fixed: false })
+    expect(phoneLanes(null, 'all')).toEqual({ lanes: null, fixed: false })
+    expect(phoneLanes(null, null)).toBe(null)
+    expect(phoneLanes(null, 'nonsense')).toBe(null)
+  })
+
+  it('remembers a choice as the link writes it', () => {
+    expect(rememberedLanes([2, 0])).toBe('1,3')
+    expect(rememberedLanes(null)).toBe('all')
+  })
+
+  it('warns about low and empty tanks that are not being filled', () => {
+    const rows = [
+      row(0, fuel(64)),
+      row(1, fuel(14)),
+      row(2, fuel(0)),
+      row(3, fuel(10, { refuelling: true })),
+      row(4, null),
+    ]
+    expect(fuelWarnings(rows)).toEqual([
+      { lane: 1, empty: false },
+      { lane: 2, empty: true },
+    ])
+  })
+
+  it('offers chaos to everyone while something runs, pause and resume to race control', () => {
+    expect(phoneButtons('running', null)).toEqual({ chaos: true, toggle: null })
+    expect(phoneButtons('running', 'race_control')).toEqual({ chaos: true, toggle: 'pause' })
+    expect(phoneButtons('paused', 'admin')).toEqual({ chaos: false, toggle: 'resume' })
+    expect(phoneButtons('paused', null)).toEqual({ chaos: false, toggle: null })
+    expect(phoneButtons('setup', 'admin')).toEqual({ chaos: false, toggle: null })
+    expect(phoneButtons('between_runs', null)).toEqual({ chaos: false, toggle: null })
+  })
+})
