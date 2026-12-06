@@ -698,7 +698,7 @@ pub mod tests {
         let piper = speech.choose("de", None).unwrap();
         let job = speech.job(&piper, "de", "Start!", output).unwrap();
         assert_eq!(job.program, Path::new("/opt/piper/piper"));
-        let model = folder.path().join("voices/de/de_DE-a.onnx");
+        let model = folder.path().join("voices").join("de").join("de_DE-a.onnx");
         assert_eq!(
             job.args,
             [
