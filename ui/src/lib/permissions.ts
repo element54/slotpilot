@@ -1,6 +1,6 @@
 // What a role may do in the UI. The service checks the same on its side:
-// see `required_role` in crates/slotpilot-server/src/app.rs and the user
-// endpoints in api.rs.
+// see `required_role` in crates/slotpilot-server/src/app.rs, the user
+// endpoints in api.rs and `EDIT_ROLE` in profile_api.rs.
 
 import type { Me, Role } from './api'
 
@@ -14,6 +14,10 @@ export type Action =
   | 'manage_users'
   /** Manage drivers and cars and assign them to lanes before the start. */
   | 'manage_roster'
+  /** See all profiles, and create, change and delete race profiles. */
+  | 'edit_race_profiles'
+  /** Create, change and delete track profiles: they describe the hardware. */
+  | 'edit_track_profiles'
 
 const rank: Record<Role, number> = { race_control: 1, admin: 2 }
 
@@ -23,6 +27,8 @@ const needs: Record<Action, Role> = {
   simulate: 'race_control',
   manage_users: 'admin',
   manage_roster: 'race_control',
+  edit_race_profiles: 'race_control',
+  edit_track_profiles: 'admin',
 }
 
 /** Whether a user with `role` (`null`: not logged in) may do `action`. */

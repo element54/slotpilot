@@ -1,0 +1,310 @@
+//! Keeps the JSON Schemas in `schemas/` and the profile parser in step:
+//! every sample is either accepted by both or refused by both.
+//!
+//! One known gap: JSON Schema counts `10.0` as an integer, the parser does
+//! not; no sample here relies on it.
+
+use std::fs;
+
+use serde_json::{Value, json};
+use slotpilot_store::{ProfileDir, RaceProfile, TrackProfile};
+
+const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
+const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
+
+fn validator(schema: &str) -> jsonschema::Validator {
+    let schema: Value = serde_json::from_str(schema).expect("the schema is JSON");
+    jsonschema::draft202012::new(&schema).expect("the schema is a valid JSON Schema")
+}
+
+struct Kind {
+    validator: jsonschema::Validator,
+    parse: fn(&str) -> bool,
+}
+
+fn track() -> Kind {
+    Kind {
+        validator: validator(TRACK_SCHEMA),
+        parse: |json| TrackProfile::from_json("x", json).is_ok(),
+    }
+}
+
+fn race() -> Kind {
+    Kind {
+        validator: validator(RACE_SCHEMA),
+        parse: |json| RaceProfile::from_json("x", json).is_ok(),
+    }
+}
+
+impl Kind {
+    /// Checks that schema and parser agree on `sample`, and that they
+    /// both give `expected`.
+    fn agree(&self, sample: &Value, expected: bool) {
+        let by_schema = self.validator.is_valid(sample);
+        let by_parser = (self.parse)(&sample.to_string());
+        assert_eq!(
+            (by_schema, by_parser),
+            (expected, expected),
+            "(schema, parser) for {sample:#}"
+        );
+    }
+}
+
+fn track_sample() -> Value {
+    json!({
+        "format": "slotpilot.track",
+        "version": 1,
+        "name": "Home track",
+        "grid": "past_line",
+        "lanes": [
+            {"name": "Left", "color": "#3b82f6", "min_lap_s": 1.5},
+            {"color": "#EF4444", "min_lap_s": 2},
+        ],
+    })
+}
+
+fn race_sample() -> Value {
+    json!({
+        "format": "slotpilot.race",
+        "version": 1,
+        "name": "Short lap race",
+        "mode": {"kind": "laps", "laps": 10},
+        "finish": "after_leader",
+        "pause": {"running_lap": "restart", "race_clock": "stops"},
+    })
+}
+
+/// `base` with the value at `path` (keys and indexes, separated by `/`)
+/// replaced, or removed if `value` is `None`.
+fn with(base: &Value, path: &str, value: Option<Value>) -> Value {
+    let mut result = base.clone();
+    let (parent, last) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut target = &mut result;
+    for part in parent.split('/').filter(|part| !part.is_empty()) {
+        target = match part.parse::<usize>() {
+            Ok(index) => &mut target[index],
+            Err(_) => &mut target[part],
+        };
+    }
+    match (value, target) {
+        (Some(value), Value::Array(items)) => items[last.parse::<usize>().unwrap()] = value,
+        (Some(value), target) => target[last] = value,
+        (None, Value::Object(map)) => {
+            map.remove(last);
+        }
+        (None, _) => panic!("cannot remove {path}"),
+    }
+    result
+}
+
+fn set(base: &Value, path: &str, value: Value) -> Value {
+    with(base, path, Some(value))
+}
+
+fn without(base: &Value, path: &str) -> Value {
+    with(base, path, None)
+}
+
+#[test]
+fn the_default_profiles_match_the_schemas() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = ProfileDir::new(root.path());
+    dir.create_defaults().unwrap();
+    for (folder, kind) in [("tracks", track()), ("races", race())] {
+        let mut count = 0;
+        for entry in fs::read_dir(root.path().join(folder)).unwrap() {
+            let text = fs::read_to_string(entry.unwrap().path()).unwrap();
+            kind.agree(&serde_json::from_str(&text).unwrap(), true);
+            count += 1;
+        }
+        assert!(count > 0);
+    }
+}
+
+#[test]
+fn written_profiles_match_the_schemas() {
+    let race_profile = RaceProfile::from_json(
+        "x",
+        &set(
+            &set(
+                &race_sample(),
+                "qualifying",
+                json!({"length": {"kind": "laps", "laps": 5}, "format": "one_at_a_time", "lane": 2}),
+            ),
+            "practice",
+            json!({"ranking": "laps", "time_limit_s": 600}),
+        )
+        .to_string(),
+    )
+    .unwrap();
+    race().agree(
+        &serde_json::from_str(&race_profile.to_json()).unwrap(),
+        true,
+    );
+    let track_profile = TrackProfile::from_json("x", &track_sample().to_string()).unwrap();
+    track().agree(
+        &serde_json::from_str(&track_profile.to_json()).unwrap(),
+        true,
+    );
+}
+
+#[test]
+fn schema_and_parser_agree_on_track_profiles() {
+    let kind = track();
+    let base = track_sample();
+    let nine_lanes = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 9]);
+    let eight_lanes = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 8]);
+    for valid in [
+        base.clone(),
+        set(&base, "grid", json!("before_line")),
+        set(&base, "lanes", eight_lanes),
+        set(&base, "lanes/0/name", Value::Null),
+        set(&base, "lanes/0/name", json!("  ")),
+        without(&base, "lanes/0/name"),
+        set(&base, "lanes/0/min_lap_s", json!(0.25)),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        json!("not an object"),
+        set(&base, "format", json!("slotpilot.race")),
+        set(&base, "version", json!(2)),
+        without(&base, "format"),
+        without(&base, "version"),
+        without(&base, "name"),
+        without(&base, "grid"),
+        without(&base, "lanes"),
+        set(&base, "name", json!("   ")),
+        set(&base, "name", json!(7)),
+        set(&base, "grid", json!("on_line")),
+        set(&base, "lanes", json!([])),
+        set(&base, "lanes", nine_lanes),
+        set(&base, "lanes/0/color", json!("red")),
+        set(&base, "lanes/0/color", json!("#12345")),
+        set(&base, "lanes/0/color", json!("#1234567")),
+        set(&base, "lanes/0/color", json!("#12345g")),
+        without(&base, "lanes/0/color"),
+        set(&base, "lanes/0/min_lap_s", json!(0)),
+        set(&base, "lanes/0/min_lap_s", json!(-1)),
+        set(&base, "lanes/0/min_lap_s", json!("1.5")),
+        without(&base, "lanes/0/min_lap_s"),
+        // Unknown fields are refused to catch typos.
+        set(&base, "lanes/0/min_lap", json!(1.5)),
+        set(&base, "colour", json!("red")),
+        set(&base, "$schema", json!("slotpilot.track.v1.schema.json")),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn schema_and_parser_agree_on_race_profiles() {
+    let kind = race();
+    let base = race_sample();
+    let one_at_a_time = json!({"format": "one_at_a_time", "lane": 2});
+    for valid in [
+        base.clone(),
+        set(&base, "mode", json!({"kind": "time", "duration_s": 300})),
+        set(&base, "mode", json!({"kind": "time", "duration_s": 0.5})),
+        set(&base, "finish", json!("each_driver")),
+        set(
+            &base,
+            "pause",
+            json!({"running_lap": "continue", "race_clock": "runs"}),
+        ),
+        set(&base, "practice", json!({})),
+        set(&base, "practice", json!({"ranking": "laps"})),
+        set(&base, "practice", json!({"time_limit_s": 600})),
+        set(&base, "practice", json!({"time_limit_s": null})),
+        set(&base, "qualifying", json!({})),
+        set(
+            &base,
+            "qualifying",
+            json!({"length": {"kind": "laps", "laps": 5}}),
+        ),
+        set(&base, "qualifying", json!({"format": "simultaneous"})),
+        set(
+            &base,
+            "qualifying",
+            json!({"format": "simultaneous", "lane": null}),
+        ),
+        set(&base, "qualifying", json!({"lane": null})),
+        set(&base, "qualifying", one_at_a_time.clone()),
+        set(
+            &set(&base, "qualifying", one_at_a_time),
+            "qualifying/lane",
+            json!(8),
+        ),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        set(&base, "format", json!("slotpilot.track")),
+        set(&base, "version", json!(0)),
+        without(&base, "name"),
+        without(&base, "mode"),
+        without(&base, "finish"),
+        without(&base, "pause"),
+        set(&base, "name", json!("")),
+        set(&base, "mode", json!({"kind": "laps", "laps": 0})),
+        set(&base, "mode", json!({"kind": "laps", "laps": -3})),
+        set(&base, "mode", json!({"kind": "laps", "laps": 2.5})),
+        set(&base, "mode", json!({"kind": "laps"})),
+        set(&base, "mode", json!({"kind": "time", "duration_s": 0})),
+        set(&base, "mode", json!({"kind": "time", "laps": 10})),
+        set(
+            &base,
+            "mode",
+            json!({"kind": "laps", "laps": 10, "duration_s": 60}),
+        ),
+        set(&base, "mode", json!({"kind": "distance", "laps": 10})),
+        set(&base, "mode", json!({"laps": 10})),
+        set(&base, "finish", json!("first")),
+        without(&base, "pause/race_clock"),
+        set(&base, "pause/running_lap", json!("stops")),
+        set(&base, "pause/extra", json!(true)),
+        set(&base, "practice", Value::Null),
+        set(&base, "practice", json!({"ranking": "fastest"})),
+        set(&base, "practice", json!({"time_limit_s": 0})),
+        set(&base, "practice", json!({"time_limit_s": -5})),
+        set(&base, "practice", json!({"limit_s": 60})),
+        set(&base, "qualifying", Value::Null),
+        set(
+            &base,
+            "qualifying",
+            json!({"length": {"kind": "laps", "laps": 0}}),
+        ),
+        set(
+            &base,
+            "qualifying",
+            json!({"length": {"kind": "time", "duration_s": -1}}),
+        ),
+        set(&base, "qualifying", json!({"format": "one_at_a_time"})),
+        set(
+            &base,
+            "qualifying",
+            json!({"format": "one_at_a_time", "lane": null}),
+        ),
+        set(
+            &base,
+            "qualifying",
+            json!({"format": "one_at_a_time", "lane": 0}),
+        ),
+        set(
+            &base,
+            "qualifying",
+            json!({"format": "one_at_a_time", "lane": 9}),
+        ),
+        set(
+            &base,
+            "qualifying",
+            json!({"format": "simultaneous", "lane": 1}),
+        ),
+        set(&base, "qualifying", json!({"lane": 1})),
+        set(&base, "qualifying", json!({"format": "relay"})),
+        set(&base, "qualifying", json!({"runs": 2})),
+        set(&base, "fuel", json!(true)),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}

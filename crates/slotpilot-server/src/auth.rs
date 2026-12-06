@@ -277,12 +277,19 @@ impl Auth {
         self.user(token)?.ok_or(AuthError::Unauthorized)
     }
 
-    fn require_admin(&self, token: Option<&str>) -> Result<User, AuthError> {
+    /// The user of a session token whose role is at least `role`:
+    /// [`AuthError::Unauthorized`] without a login, [`AuthError::Forbidden`]
+    /// with a lesser role.
+    pub fn require_role(&self, token: Option<&str>, role: Role) -> Result<User, AuthError> {
         let user = self.require(token)?;
-        if user.role != Role::Admin {
+        if user.role < role {
             return Err(AuthError::Forbidden);
         }
         Ok(user)
+    }
+
+    fn require_admin(&self, token: Option<&str>) -> Result<User, AuthError> {
+        self.require_role(token, Role::Admin)
     }
 
     pub fn status(&self, token: Option<&str>) -> Result<Status, AuthError> {

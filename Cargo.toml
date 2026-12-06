@@ -33,6 +33,7 @@ getrandom = "0.4"
 tower = { version = "0.5", features = ["util"] }
 # Without libudev, so it builds on Linux and Raspberry Pi without extra system libraries.
 serialport = { version = "4", default-features = false }
+jsonschema = { version = "0.64", default-features = false }
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]

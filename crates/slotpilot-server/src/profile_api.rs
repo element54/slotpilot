@@ -1,0 +1,645 @@
+//! The JSON HTTP API for track and race profiles under `/api/tracks` and
+//! `/api/races`. `ui/src/lib/api.ts` mirrors it.
+//!
+//! A profile travels as `{"id": …, "profile": …}`, where `profile` is the
+//! content of its file, exactly as `schemas/` describes it; requests send
+//! just the file content. Race control and administrators may read every
+//! profile and edit race profiles; track profiles describe the hardware,
+//! so only administrators edit them. The service uses changed profiles at
+//! once in setup, else at the next return to setup.
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::middleware;
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Serialize;
+use serde_json::Value;
+use slotpilot_store::{
+    ProfileDir, ProfileError, ProfileKind, Profiles, RaceProfile, Role, SaveError, TrackProfile,
+};
+
+use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
+use crate::app::{App, Chosen};
+use crate::auth::Auth;
+
+/// What the handlers need: the login check and the service state.
+#[derive(Clone)]
+pub struct ProfileState {
+    pub auth: Auth,
+    pub app: App,
+}
+
+pub fn router(state: ProfileState) -> Router {
+    Router::new()
+        .route(
+            "/api/tracks",
+            get(list::<TrackProfile>).post(create::<TrackProfile>),
+        )
+        .route(
+            "/api/tracks/{id}",
+            get(one::<TrackProfile>)
+                .put(update::<TrackProfile>)
+                .delete(delete::<TrackProfile>),
+        )
+        .route(
+            "/api/races",
+            get(list::<RaceProfile>).post(create::<RaceProfile>),
+        )
+        .route(
+            "/api/races/{id}",
+            get(one::<RaceProfile>)
+                .put(update::<RaceProfile>)
+                .delete(delete::<RaceProfile>),
+        )
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(state)
+}
+
+/// What differs between track and race profiles.
+trait Kind: Sized + Send + 'static {
+    const KIND: ProfileKind;
+    /// The least role that may create, change and delete profiles.
+    const EDIT_ROLE: Role;
+    fn parse(id: &str, json: &str) -> Result<Self, ProfileError>;
+    fn id(&self) -> &str;
+    fn set_id(&mut self, id: String);
+    fn name(&self) -> &str;
+    fn to_json(&self) -> String;
+    fn all(profiles: Profiles) -> Vec<Self>;
+    fn create(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError>;
+    fn update(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError>;
+    fn chosen(chosen: &Chosen) -> &str;
+}
+
+impl Kind for TrackProfile {
+    const KIND: ProfileKind = ProfileKind::Track;
+    const EDIT_ROLE: Role = Role::Admin;
+    fn parse(id: &str, json: &str) -> Result<Self, ProfileError> {
+        TrackProfile::from_json(id, json)
+    }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn set_id(&mut self, id: String) {
+        self.id = id;
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn to_json(&self) -> String {
+        TrackProfile::to_json(self)
+    }
+    fn all(profiles: Profiles) -> Vec<Self> {
+        profiles.tracks
+    }
+    fn create(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError> {
+        dir.create_track(profile)
+    }
+    fn update(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError> {
+        dir.update_track(profile)
+    }
+    fn chosen(chosen: &Chosen) -> &str {
+        &chosen.track
+    }
+}
+
+impl Kind for RaceProfile {
+    const KIND: ProfileKind = ProfileKind::Race;
+    const EDIT_ROLE: Role = Role::RaceControl;
+    fn parse(id: &str, json: &str) -> Result<Self, ProfileError> {
+        RaceProfile::from_json(id, json)
+    }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn set_id(&mut self, id: String) {
+        self.id = id;
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn to_json(&self) -> String {
+        RaceProfile::to_json(self)
+    }
+    fn all(profiles: Profiles) -> Vec<Self> {
+        profiles.races
+    }
+    fn create(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError> {
+        dir.create_race(profile)
+    }
+    fn update(dir: &ProfileDir, profile: &Self) -> Result<Self, SaveError> {
+        dir.update_race(profile)
+    }
+    fn chosen(chosen: &Chosen) -> &str {
+        &chosen.race
+    }
+}
+
+/// A profile with its id; `profile` is the file content.
+#[derive(Debug, Serialize)]
+struct ProfileDto {
+    id: String,
+    profile: Value,
+}
+
+fn dto<K: Kind>(profile: &K) -> ProfileDto {
+    ProfileDto {
+        id: profile.id().to_owned(),
+        // The file is JSON written by serde_json.
+        profile: serde_json::from_str(&profile.to_json()).expect("profile files are JSON"),
+    }
+}
+
+fn internal(error: impl std::fmt::Display) -> ApiError {
+    eprintln!("error: {error}");
+    ApiError::Code(ErrorCode::Internal)
+}
+
+fn parse<K: Kind>(id: &str, body: &Value) -> Result<K, ApiError> {
+    K::parse(id, &body.to_string()).map_err(|_| ApiError::Code(ErrorCode::InvalidProfile))
+}
+
+fn save_error(error: SaveError) -> ApiError {
+    match error {
+        // An id that cannot be a file name names no profile either.
+        SaveError::NotFound | SaveError::InvalidId => ApiError::Code(ErrorCode::UnknownProfile),
+        SaveError::Invalid(_) => ApiError::Code(ErrorCode::InvalidProfile),
+        error => internal(error),
+    }
+}
+
+/// Runs `work` where it may block (files), after checking that the login
+/// has at least `role`.
+async fn run<T: Send + 'static>(
+    state: &ProfileState,
+    headers: &HeaderMap,
+    role: Role,
+    work: impl FnOnce(&App) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let auth = state.auth.clone();
+    let app = state.app.clone();
+    let token = session_token(headers);
+    let result = tokio::task::spawn_blocking(move || {
+        auth.require_role(token.as_deref(), role)?;
+        work(&app)
+    })
+    .await;
+    result.unwrap_or_else(|error| Err(internal(error)))
+}
+
+/// Every usable profile of a kind, sorted by name. Files that cannot be
+/// read are left out, as when choosing a profile.
+async fn list<K: Kind>(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<ProfileDto>>> {
+    run(&state, &headers, Role::RaceControl, |app| {
+        let profiles = K::all(app.profile_dir().load());
+        Ok(Json(profiles.iter().map(dto).collect()))
+    })
+    .await
+}
+
+async fn one<K: Kind>(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<Json<ProfileDto>> {
+    run(&state, &headers, Role::RaceControl, move |app| {
+        K::all(app.profile_dir().load())
+            .iter()
+            .find(|profile| profile.id() == id)
+            .map(|profile| Json(dto(profile)))
+            .ok_or(ApiError::Code(ErrorCode::UnknownProfile))
+    })
+    .await
+}
+
+/// Creates a profile; its id is made from its name.
+async fn create<K: Kind>(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
+    let Json(body) = body?;
+    run(&state, &headers, K::EDIT_ROLE, move |app| {
+        let mut profile: K = parse("new", &body)?;
+        app.change_profiles(|dir, _| {
+            profile.set_id(dir.free_id(K::KIND, profile.name()));
+            let created = K::create(dir, &profile).map_err(save_error)?;
+            Ok((StatusCode::CREATED, Json(dto(&created))))
+        })
+    })
+    .await
+}
+
+async fn update<K: Kind>(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<Json<ProfileDto>> {
+    let Json(body) = body?;
+    run(&state, &headers, K::EDIT_ROLE, move |app| {
+        let profile: K = parse(&id, &body)?;
+        app.change_profiles(|dir, _| {
+            let updated = K::update(dir, &profile).map_err(save_error)?;
+            Ok(Json(dto(&updated)))
+        })
+    })
+    .await
+}
+
+/// Deletes a profile, unless it is chosen or the last usable one.
+async fn delete<K: Kind>(
+    State(state): State<ProfileState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    run(&state, &headers, K::EDIT_ROLE, move |app| {
+        app.change_profiles(|dir, chosen| {
+            if K::chosen(chosen) == id {
+                return Err(ApiError::Code(ErrorCode::ProfileInUse));
+            }
+            let usable = K::all(dir.load());
+            if usable.len() <= 1 && usable.iter().any(|profile| profile.id() == id) {
+                return Err(ApiError::Code(ErrorCode::LastProfile));
+            }
+            dir.delete(K::KIND, &id).map_err(save_error)?;
+            Ok(StatusCode::NO_CONTENT)
+        })
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::http::{Method, header};
+    use serde_json::json;
+    use slotpilot_store::Database;
+    use tempfile::TempDir;
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::api::SESSION_COOKIE;
+    use crate::app::tests::{app, snapshot};
+
+    struct Fixture {
+        service: Router,
+        app: App,
+        admin: String,
+        race_control: String,
+        folder: TempDir,
+    }
+
+    fn fixture() -> Fixture {
+        let (app, _events, folder) = app();
+        let auth = Auth::new(Database::open_in_memory().unwrap());
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        auth.create_user(Some(&admin), "Bert", "bert-password", Role::RaceControl)
+            .unwrap();
+        let race_control = auth
+            .login("Bert", "bert-password", IpAddr::V4(Ipv4Addr::LOCALHOST))
+            .unwrap()
+            .token;
+        let service = router(ProfileState {
+            auth,
+            app: app.clone(),
+        });
+        Fixture {
+            service,
+            app,
+            admin,
+            race_control,
+            folder,
+        }
+    }
+
+    struct Reply {
+        status: StatusCode,
+        json: Value,
+    }
+
+    /// Who sends a request.
+    enum As<'a> {
+        Nobody,
+        User(&'a str),
+    }
+
+    impl Fixture {
+        async fn send(
+            &self,
+            who: As<'_>,
+            method: Method,
+            path: &str,
+            body: Option<Value>,
+        ) -> Reply {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::HOST, "track.local:8080")
+                .header(header::CONTENT_TYPE, "application/json");
+            if let As::User(token) = who {
+                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
+            }
+            let body = body.map_or_else(Body::empty, |body| Body::from(body.to_string()));
+            let response = self
+                .service
+                .clone()
+                .oneshot(request.body(body).unwrap())
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json = if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap()
+            };
+            Reply { status, json }
+        }
+
+        /// A request by the administrator.
+        async fn admin(&self, method: Method, path: &str, body: Option<Value>) -> Reply {
+            self.send(As::User(&self.admin), method, path, body).await
+        }
+
+        /// A request by race control.
+        async fn staff(&self, method: Method, path: &str, body: Option<Value>) -> Reply {
+            self.send(As::User(&self.race_control), method, path, body)
+                .await
+        }
+    }
+
+    fn track(name: &str) -> Value {
+        json!({
+            "format": "slotpilot.track",
+            "version": 1,
+            "name": name,
+            "grid": "before_line",
+            "lanes": [
+                {"name": "Inside", "color": "#22C55E", "min_lap_s": 1.25},
+                {"color": "#eab308", "min_lap_s": 2.0},
+                {"color": "#a855f7", "min_lap_s": 2.0},
+            ],
+        })
+    }
+
+    fn race(name: &str) -> Value {
+        json!({
+            "format": "slotpilot.race",
+            "version": 1,
+            "name": name,
+            "mode": {"kind": "time", "duration_s": 90.0},
+            "finish": "after_leader",
+            "pause": {"running_lap": "restart", "race_clock": "stops"},
+            "practice": {"ranking": "laps", "time_limit_s": 300.0},
+            "qualifying": {
+                "length": {"kind": "laps", "laps": 3},
+                "format": "one_at_a_time",
+                "lane": 2
+            },
+        })
+    }
+
+    #[tokio::test]
+    async fn profiles_are_listed_with_their_file_content() {
+        let f = fixture();
+        let reply = f.staff(Method::GET, "/api/races", None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let ids: Vec<_> = reply
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].clone())
+            .collect();
+        assert_eq!(
+            ids,
+            [json!("laps-10"), json!("time-5min"), json!("laps-50")]
+        );
+        assert_eq!(reply.json[0]["profile"]["format"], "slotpilot.race");
+        assert_eq!(
+            reply.json[0]["profile"]["mode"],
+            json!({"kind": "laps", "laps": 10})
+        );
+
+        let reply = f.staff(Method::GET, "/api/tracks/standard", None).await;
+        assert_eq!(reply.json["id"], "standard");
+        assert_eq!(reply.json["profile"]["lanes"][0]["min_lap_s"], 1.5);
+        let reply = f.staff(Method::GET, "/api/tracks/nope", None).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json, json!({"error": "unknown_profile"}));
+    }
+
+    #[tokio::test]
+    async fn race_control_creates_changes_and_deletes_race_profiles() {
+        let f = fixture();
+        let reply = f
+            .staff(Method::POST, "/api/races", Some(race("Sprint 90 s")))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(
+            reply.json,
+            json!({"id": "sprint-90-s", "profile": race("Sprint 90 s")})
+        );
+        assert!(f.folder.path().join("races/sprint-90-s.json").is_file());
+        // The same name again gets an id of its own.
+        let reply = f
+            .staff(Method::POST, "/api/races", Some(race("Sprint 90 s")))
+            .await;
+        assert_eq!(reply.json["id"], "sprint-90-s-2");
+
+        let reply = f
+            .staff(Method::PUT, "/api/races/sprint-90-s", Some(race("Sprint")))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(
+            reply.json,
+            json!({"id": "sprint-90-s", "profile": race("Sprint")})
+        );
+
+        let reply = f
+            .staff(Method::DELETE, "/api/races/sprint-90-s", None)
+            .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        assert!(!f.folder.path().join("races/sprint-90-s.json").exists());
+        let reply = f
+            .staff(Method::DELETE, "/api/races/sprint-90-s", None)
+            .await;
+        assert_eq!(reply.json, json!({"error": "unknown_profile"}));
+        let reply = f
+            .staff(Method::PUT, "/api/races/gone", Some(race("Gone")))
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn track_profiles_are_edited_by_administrators_only() {
+        let f = fixture();
+        let reply = f
+            .staff(Method::POST, "/api/tracks", Some(track("Club")))
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        assert_eq!(reply.json, json!({"error": "forbidden"}));
+        let reply = f
+            .staff(Method::PUT, "/api/tracks/standard", Some(track("Club")))
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+        let reply = f.staff(Method::DELETE, "/api/tracks/standard", None).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
+
+        let reply = f
+            .admin(Method::POST, "/api/tracks", Some(track("Club")))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(reply.json["id"], "club");
+        // Colours are written in lower case.
+        assert_eq!(reply.json["profile"]["lanes"][0]["color"], "#22c55e");
+        let reply = f.admin(Method::DELETE, "/api/tracks/club", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn profiles_need_a_login() {
+        let f = fixture();
+        for (method, path, body) in [
+            (Method::GET, "/api/tracks", None),
+            (Method::GET, "/api/races/laps-10", None),
+            (Method::POST, "/api/races", Some(race("X"))),
+            (Method::PUT, "/api/races/laps-10", Some(race("X"))),
+            (Method::DELETE, "/api/races/laps-50", None),
+        ] {
+            let reply = f.send(As::Nobody, method, path, body).await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
+        }
+        assert!(f.folder.path().join("races/laps-50.json").exists());
+    }
+
+    #[tokio::test]
+    async fn invalid_profiles_are_refused() {
+        let f = fixture();
+        let mut no_lanes = track("Empty");
+        no_lanes["lanes"] = json!([]);
+        let mut typo = race("Typo");
+        typo["finnish"] = json!("each_driver");
+        for (path, body) in [
+            ("/api/tracks", no_lanes),
+            ("/api/races", typo),
+            ("/api/races", race(" ")),
+            ("/api/races", track("A track")),
+        ] {
+            let reply = f.admin(Method::POST, path, Some(body)).await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
+            assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+        }
+        let reply = f
+            .admin(Method::PUT, "/api/races/laps-10", Some(race("")))
+            .await;
+        assert_eq!(reply.json, json!({"error": "invalid_profile"}));
+        let reply = f.admin(Method::POST, "/api/races", Some(json!("{"))).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn ids_outside_the_profile_folder_are_unknown() {
+        let f = fixture();
+        std::fs::write(f.folder.path().join("secret.json"), "{}").unwrap();
+        for path in [
+            "/api/races/..%2Fsecret",
+            "/api/races/%2E%2E",
+            "/api/races/.hidden",
+        ] {
+            let reply = f.admin(Method::DELETE, path, None).await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+            let reply = f.admin(Method::PUT, path, Some(race("X"))).await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        }
+        assert!(f.folder.path().join("secret.json").exists());
+    }
+
+    #[tokio::test]
+    async fn the_chosen_and_the_last_profile_stay() {
+        let f = fixture();
+        let reply = f.staff(Method::DELETE, "/api/races/laps-10", None).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json, json!({"error": "profile_in_use"}));
+
+        f.admin(Method::POST, "/api/tracks", Some(track("Club")))
+            .await;
+        f.app
+            .handle(r#"{"type":"select_track","id":"club"}"#, Some(Role::Admin))
+            .unwrap();
+        let reply = f.admin(Method::DELETE, "/api/tracks/standard", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+
+        // The chosen race profile's file vanished by hand during a race:
+        // the one left is the last usable one; a broken file does not count.
+        f.app
+            .handle(r#"{"type":"start"}"#, Some(Role::RaceControl))
+            .unwrap();
+        let races = f.folder.path().join("races");
+        std::fs::remove_file(races.join("laps-10.json")).unwrap();
+        std::fs::remove_file(races.join("laps-50.json")).unwrap();
+        std::fs::write(races.join("broken.json"), "{").unwrap();
+        let reply = f.staff(Method::DELETE, "/api/races/time-5min", None).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json, json!({"error": "last_profile"}));
+        assert!(races.join("time-5min.json").exists());
+        let reply = f.staff(Method::DELETE, "/api/races/broken", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test]
+    async fn changes_reach_the_race_views() {
+        let f = fixture();
+        let mut updates = f.app.subscribe();
+        f.staff(Method::POST, "/api/races", Some(race("Sprint")))
+            .await;
+        assert!(updates.try_recv().is_ok());
+        let races = snapshot(&f.app)["profiles"]["races"].clone();
+        assert!(
+            races
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["id"] == "sprint")
+        );
+
+        // During a race the change waits for setup.
+        f.app
+            .handle(r#"{"type":"start"}"#, Some(Role::RaceControl))
+            .unwrap();
+        f.staff(Method::PUT, "/api/races/laps-10", Some(race("Changed")))
+            .await;
+        assert_eq!(snapshot(&f.app)["race_profile"]["name"], "10 laps");
+        f.app
+            .handle(r#"{"type":"discard"}"#, Some(Role::RaceControl))
+            .unwrap();
+        assert_eq!(snapshot(&f.app)["race_profile"]["name"], "Changed");
+    }
+
+    #[tokio::test]
+    async fn changes_from_other_sites_are_refused() {
+        let f = fixture();
+        let request = Request::builder()
+            .method(Method::DELETE)
+            .uri("/api/races/laps-50")
+            .header(header::HOST, "track.local:8080")
+            .header(header::ORIGIN, "http://evil.example")
+            .header(header::COOKIE, format!("{SESSION_COOKIE}={}", f.admin))
+            .body(Body::empty())
+            .unwrap();
+        let response = f.service.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert!(f.folder.path().join("races/laps-50.json").exists());
+    }
+}

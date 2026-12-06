@@ -1,6 +1,7 @@
 <script lang="ts">
   import AccountPage from './AccountPage.svelte'
   import AuthForm from './AuthForm.svelte'
+  import ProfilesPage from './ProfilesPage.svelte'
   import RosterPage from './RosterPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
@@ -33,8 +34,8 @@
   /** The login of this browser; `null` until the service answered. */
   let me = $state<Me | null>(null)
   /** What the page shows: the race, the login form, the account page, or
-   * drivers and cars. */
-  let view = $state<'race' | 'login' | 'account' | 'roster'>('race')
+   * drivers and cars, or the profiles. */
+  let view = $state<'race' | 'login' | 'account' | 'roster' | 'profiles'>('race')
   const role = $derived(roleOf(me))
 
   async function refreshLogin() {
@@ -44,7 +45,8 @@
       // The service is unreachable: keep the last state; the live
       // connection shows that it is lost.
     }
-    if (me?.state !== 'logged_in' && (view === 'account' || view === 'roster')) view = 'race'
+    if (me?.state !== 'logged_in' && (view === 'account' || view === 'roster' || view === 'profiles'))
+      view = 'race'
   }
   void refreshLogin()
 
@@ -248,6 +250,11 @@
           {t('roster.title')}
         </button>
       {/if}
+      {#if me?.state === 'logged_in' && can(role, 'edit_race_profiles')}
+        <button onclick={() => (view = view === 'profiles' ? 'race' : 'profiles')}>
+          {t('profiles.title')}
+        </button>
+      {/if}
       {#if me?.state === 'logged_in'}
         <button onclick={() => (view = view === 'account' ? 'race' : 'account')}>
           {me.user.name} · {t(`role.${me.user.role}`)}
@@ -280,6 +287,9 @@
   {:else if view === 'roster' && me?.state === 'logged_in'}
     <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
     <RosterPage {api} {t} onloginchange={recheckLogin} />
+  {:else if view === 'profiles' && me?.state === 'logged_in'}
+    <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
+    <ProfilesPage {api} {t} {role} onloginchange={recheckLogin} />
   {:else}
     {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
       <section class="setup">
