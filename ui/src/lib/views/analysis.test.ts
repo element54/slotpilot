@@ -5,6 +5,7 @@ import type { Snapshot } from '../protocol'
 import {
   analysisEntries,
   chartPath,
+  eventLabel,
   eventLane,
   eventText,
   lapStats,
@@ -130,6 +131,17 @@ describe('shownEvents', () => {
   it('keeps a chaos button of any lane, since it stops every lane', () => {
     expect(shownEvents([event('chaos', 2, 1)], [1])).toHaveLength(1)
   })
+
+  it('leaves out what only the event log lists, such as passes', () => {
+    const events = [
+      event('start', 0),
+      { ...event('pass', 1, 1), pass: 'lap' as const },
+      event('power_off', 2),
+      event('pause', 2),
+      event('countdown', 0),
+    ]
+    expect(shownEvents(events, null).map((e) => e.kind)).toEqual(['pause'])
+  })
 })
 
 describe('eventLane', () => {
@@ -159,6 +171,18 @@ describe('eventText', () => {
       'Lap 12: chaos (lane 2), stopped for 41.3 s',
     )
     expect(eventText(event('pause', 3), name, t)).toBe('Lap 3: pause')
+  })
+})
+
+describe('eventLabel', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('en', key, params)
+  const name = (lane: number) => ['Jonas', 'Mia'][lane]
+
+  it('says what happened without the lap', () => {
+    expect(eventLabel({ ...event('pass', 4, 2), pass: 'too_soon' }, name, t)).toBe('Mia passes')
+    expect(eventLabel(event('countdown', 0), name, t)).toBe('start lights count down')
+    expect(eventLabel(event('power_off', 3), name, t)).toBe('track power off')
   })
 })
 

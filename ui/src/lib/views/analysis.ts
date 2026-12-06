@@ -174,12 +174,38 @@ export function eventLane(event: ResultEvent): number | null {
   return event.lane - 1
 }
 
-/** The events of the chosen lanes (`null`: all) and of the whole race. */
+/** The race events the analysis lists; the rest of the event log (passes,
+ * commands, start lights, track power, connection) is for the log page. */
+const RACE_EVENTS: readonly ResultEvent['kind'][] = [
+  'pause',
+  'chaos',
+  'connection_lost',
+  'false_start',
+  'time_up',
+  'personal_best',
+  'fastest_lap',
+  'lead_change',
+  'final_lap',
+  'finished',
+  'fuel_low',
+  'fuel_empty',
+  'refuel',
+]
+
+/** Whether the analysis lists `event` among the race events. */
+export function isRaceEvent(event: ResultEvent): boolean {
+  return RACE_EVENTS.includes(event.kind)
+}
+
+/** The race events of the chosen lanes (`null`: all) and of the whole race. */
 export function shownEvents(events: ResultEvent[], lanes: number[] | null): ResultEvent[] {
-  return events.filter((event) => {
-    const lane = eventLane(event)
-    return lane === null || lanes === null || lanes.includes(lane)
-  })
+  return events.filter((event) => isRaceEvent(event) && isForLanes(event, lanes))
+}
+
+/** Whether `event` is about one of `lanes` (`null`: all) or the whole race. */
+export function isForLanes(event: ResultEvent, lanes: number[] | null): boolean {
+  const lane = eventLane(event)
+  return lane === null || lanes === null || lanes.includes(lane)
 }
 
 /** Seconds of standing still, with one decimal. */
@@ -188,6 +214,16 @@ const formatDuration = (seconds: number) => (Math.round(seconds * 10) / 10).toFi
 /** A race event as the list says it, with its lap; `name` names a track
  * lane counted from 0. */
 export function eventText(
+  event: ResultEvent,
+  name: (lane: number) => string,
+  t: Translate,
+): string {
+  return t('analysis.event_lap', { lap: event.lap, text: eventLabel(event, name, t) })
+}
+
+/** What happened, without the lap; `name` names a track lane counted
+ * from 0. */
+export function eventLabel(
   event: ResultEvent,
   name: (lane: number) => string,
   t: Translate,
@@ -206,7 +242,7 @@ export function eventText(
   if (PAUSES.includes(event.kind) && event.duration_s !== null) {
     text = t('analysis.event.stood', { text, duration: params.duration })
   }
-  return t('analysis.event_lap', { lap: event.lap, text })
+  return text
 }
 
 /** What the analysis of the run under way depends on in a snapshot: it is

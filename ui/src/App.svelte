@@ -7,6 +7,8 @@
   import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
   import ResultsPage from './ResultsPage.svelte'
+  import EventLogPage from './EventLogPage.svelte'
+  import { logResultFromSearch } from './lib/eventLog'
   import RosterPage from './RosterPage.svelte'
   import SideMenu from './SideMenu.svelte'
   import TrackTestPage from './TrackTestPage.svelte'
@@ -50,6 +52,8 @@
   let me = $state<Me | null>(null)
   /** The page shown, chosen in the side menu; links name it (`?page=…`). */
   let page = $state<Page>(pageFromSearch(window.location.search))
+  /** The saved result the log page shows; `null`: the run under way. */
+  let logResult = $state<number | null>(logResultFromSearch(window.location.search))
   const role = $derived(roleOf(me))
 
   $effect(() => {
@@ -84,6 +88,8 @@
 
   function open(next: Page) {
     page = next
+    // The menu opens the log of the run under way.
+    logResult = null
     // On a narrow screen the menu covers the page: get it out of the way.
     if (narrow.matches) menuOpen = false
   }
@@ -395,6 +401,10 @@
       />
     {:else if page === 'results'}
       <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
+    {:else if page === 'log'}
+      {#key logResult}
+        <EventLogPage {api} {t} {language} snapshot={snapshot ?? null} resultId={logResult} />
+      {/key}
     {:else if (page === 'race_profiles' || page === 'track_profiles') && me?.state === 'logged_in'}
       {#key page}
         <ProfilesPage

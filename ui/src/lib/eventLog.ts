@@ -1,0 +1,115 @@
+// The event log of a run: everything the service logged, from every pass
+// at start/finish to the start lights and the track power, grouped and
+// filtered for the log page and shortened for print.
+
+import type { PassStatus, ResultEvent } from './api'
+import { formatLapTime } from './format'
+import type { MessageKey, Params } from './i18n'
+import { isForLanes } from './views/analysis'
+
+type Translate = (key: MessageKey, params?: Params) => string
+
+/** The groups the log page filters by, in their order. */
+export const LOG_GROUPS = ['passes', 'control', 'chaos', 'lights', 'power', 'fuel', 'race'] as const
+export type LogGroup = (typeof LOG_GROUPS)[number]
+
+const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
+  pass: 'passes',
+  start: 'control',
+  pause: 'control',
+  resume: 'control',
+  end: 'control',
+  discarded: 'control',
+  restarted: 'control',
+  heat_discarded: 'control',
+  chaos: 'chaos',
+  connection_lost: 'chaos',
+  connection_restored: 'chaos',
+  countdown: 'lights',
+  lights_out: 'lights',
+  countdown_aborted: 'lights',
+  false_start: 'lights',
+  power_on: 'power',
+  power_off: 'power',
+  refuel: 'fuel',
+  fuel_low: 'fuel',
+  fuel_empty: 'fuel',
+  time_up: 'race',
+  personal_best: 'race',
+  fastest_lap: 'race',
+  lead_change: 'race',
+  final_lap: 'race',
+  finished: 'race',
+}
+
+/** The group an event kind is filtered by. */
+export function logGroup(kind: ResultEvent['kind']): LogGroup {
+  return GROUP_OF[kind]
+}
+
+/** Whether a pass counted: it started the timing or completed a lap. */
+export function isCounted(status: PassStatus): boolean {
+  return status === 'started' || status === 'lap' || status === 'finished' || status === 'penalty'
+}
+
+export interface LogFilter {
+  groups: readonly LogGroup[]
+  /** A track lane counted from 0; `null`: every lane. */
+  lane: number | null
+  /** Of the passes, only those not counted. */
+  uncountedOnly: boolean
+}
+
+/** The entries `filter` keeps: of its groups, of its lane and the whole
+ * race. */
+export function filterLog(events: ResultEvent[], filter: LogFilter): ResultEvent[] {
+  return events.filter(
+    (event) =>
+      filter.groups.includes(logGroup(event.kind)) &&
+      isForLanes(event, filter.lane === null ? null : [filter.lane]) &&
+      !(filter.uncountedOnly && event.pass !== undefined && isCounted(event.pass)),
+  )
+}
+
+/** The track lanes the log names, counted from 0, in order. */
+export function logLanes(events: ResultEvent[]): number[] {
+  const lanes = new Set(events.flatMap((event) => (event.lane === null ? [] : [event.lane - 1])))
+  return [...lanes].sort((a, b) => a - b)
+}
+
+const pad = (value: number, length = 2) => String(value).padStart(length, '0')
+
+/** The race clock to the millisecond, e.g. `01:05.100`, or `1:02:05.000`
+ * from an hour; before the start with a minus, e.g. `−00:04.200`. */
+export function formatLogClock(seconds: number): string {
+  const ms = Math.round(Math.abs(seconds) * 1_000)
+  const hours = Math.floor(ms / 3_600_000)
+  const clock = `${pad(Math.floor((ms % 3_600_000) / 60_000))}:${pad(Math.floor((ms % 60_000) / 1_000))}.${pad(ms % 1_000, 3)}`
+  return `${seconds < 0 && ms > 0 ? '−' : ''}${hours > 0 ? `${hours}:` : ''}${clock}`
+}
+
+/** What became of a pass, with the lap time it counted; empty for other
+ * events. */
+export function passDetail(event: ResultEvent, t: Translate): string {
+  if (event.pass === undefined) return ''
+  const status = t(`log.pass.${event.pass}`)
+  return event.time_s === null ? status : `${status} · ${formatLapTime(Math.round(event.time_s * 1_000))}`
+}
+
+/** The events the printed result lists: all but the passes. */
+export function printedEvents(events: ResultEvent[]): ResultEvent[] {
+  return events.filter((event) => event.kind !== 'pass')
+}
+
+/** The query string of the log page: the run under way, or saved result
+ * `result`. */
+export function logSearch(result: number | null): string {
+  return result === null ? '?page=log' : `?page=log&result=${result}`
+}
+
+/** The saved result the log page shows by query string `search`; `null`:
+ * the run under way. */
+export function logResultFromSearch(search: string): number | null {
+  const value = new URLSearchParams(search).get('result')
+  return value !== null && /^\d+$/.test(value) ? Number(value) : null
+}

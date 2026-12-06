@@ -18,6 +18,8 @@
     resultLength,
     resultTitle,
   } from './lib/results'
+  import { formatLogClock, logSearch, printedEvents } from './lib/eventLog'
+  import { eventLabel } from './lib/views/analysis'
   import { analysisSearch } from './lib/views/route'
 
   interface Props {
@@ -38,6 +40,11 @@
   let loaded = $state(false)
 
   const runs = $derived(groupRuns(list))
+  /** The event log as printed: without the passes. */
+  const printed = $derived(printedEvents(open?.result.events ?? []))
+  const nameOf = (lane: number) =>
+    open?.result.entries.find((entry) => entry.lane === lane + 1)?.driver?.name ??
+    t('lane.name', { number: lane + 1 })
   const mayDelete = $derived(can(role, 'delete_results'))
 
   function failed(problem: unknown) {
@@ -108,6 +115,7 @@
       <a class="button" href={resultExportUrl(open.id, 'csv')} download>{t('results.export_csv')}</a>
       {#if !overall}
         <a class="button" href={analysisSearch(open.id)}>{t('results.analysis')}</a>
+        <a class="button" href={logSearch(open.id)}>{t('results.log')}</a>
       {/if}
       {#if mayDelete}
         <button class="danger" onclick={() => remove(open!.id)}>{t('results.delete')}</button>
@@ -185,6 +193,21 @@
             {/if}
           {/each}
         </div>
+      {/if}
+
+      {#if printed.length > 0}
+        <h3>{t('results.events')}</h3>
+        <table class="event-table">
+          <tbody>
+            {#each printed as event, index (index)}
+              <tr>
+                <td class="num muted">{formatLogClock(event.at_s)}</td>
+                <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
+                <td>{eventLabel(event, nameOf, t)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       {/if}
     </article>
   {:else if loaded && list.length === 0}
@@ -316,7 +339,8 @@
     padding-bottom: 0.25rem;
   }
 
-  .lap-table td {
+  .lap-table td,
+  .event-table td {
     padding: 0.1rem 0.5rem;
   }
 
