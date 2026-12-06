@@ -1,6 +1,7 @@
 //! Shared service state: the session, the simulator and the channel that
 //! carries snapshots to every connected browser.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use slotpilot_cc::TrackEvent;
@@ -21,6 +22,16 @@ pub struct App {
     profile_dir: Arc<ProfileDir>,
     roster: Roster,
     updates: broadcast::Sender<String>,
+    /// Whether profile files changed while something ran; the session gets
+    /// them at the next return to setup.
+    profiles_changed: Arc<AtomicBool>,
+}
+
+/// The ids of the chosen track and race profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    pub track: String,
+    pub race: String,
 }
 
 impl App {
@@ -32,9 +43,50 @@ impl App {
             profile_dir: Arc::new(profile_dir),
             roster,
             updates,
+            profiles_changed: Arc::default(),
         };
         app.refresh_lanes();
         app
+    }
+
+    /// The profile files, for reading.
+    pub fn profile_dir(&self) -> &ProfileDir {
+        &self.profile_dir
+    }
+
+    /// Changes profile files with `work`, which is told which profiles are
+    /// chosen; nothing else can choose or change profiles meanwhile. If it
+    /// worked, the session gets the profiles as the files now have them:
+    /// at once in setup, else at the next return to setup, since profiles
+    /// never change during a race.
+    pub fn change_profiles<T, E>(
+        &self,
+        work: impl FnOnce(&ProfileDir, &Chosen) -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut session = self.session();
+        let (track, race) = session.chosen_profiles();
+        let chosen = Chosen {
+            track: track.to_owned(),
+            race: race.to_owned(),
+        };
+        let result = work(&self.profile_dir, &chosen)?;
+        self.profiles_changed.store(true, Ordering::SeqCst);
+        self.apply_changed_profiles(&mut session);
+        drop(session);
+        self.publish();
+        Ok(result)
+    }
+
+    /// Reads the profile files into the session if they changed and the
+    /// session is in setup.
+    fn apply_changed_profiles(&self, session: &mut Session) {
+        if session.in_setup() && self.profiles_changed.swap(false, Ordering::SeqCst) {
+            let profiles = self.profile_dir.load();
+            report_problems(&profiles);
+            if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
+                eprintln!("error: cannot use the changed profiles: {error:?}");
+            }
+        }
     }
 
     /// Drivers, cars and photos, for the HTTP API.
@@ -174,7 +226,12 @@ impl App {
         &self,
         change: impl FnOnce(&mut Session) -> Result<(), SessionError>,
     ) -> Result<(), ErrorCode> {
-        change(&mut self.session()).map_err(error_code)?;
+        let mut session = self.session();
+        change(&mut session).map_err(error_code)?;
+        // Back in setup, e.g. after a discarded race: profiles changed
+        // meanwhile apply now.
+        self.apply_changed_profiles(&mut session);
+        drop(session);
         self.publish();
         Ok(())
     }
@@ -489,6 +546,65 @@ pub(crate) mod tests {
                 .iter()
                 .any(|r| r["id"] == "laps-3")
         );
+    }
+
+    fn rename_race(app: &App, id: &str, name: &str) -> Chosen {
+        app.change_profiles(|dir, chosen| {
+            let mut profile = dir.load().races.into_iter().find(|r| r.id == id).unwrap();
+            profile.name = name.into();
+            dir.update_race(&profile).map(|_| chosen.clone())
+        })
+        .unwrap()
+    }
+
+    fn race_names(app: &App) -> Vec<String> {
+        snapshot(app)["profiles"]["races"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn changed_profiles_reach_the_browsers_at_once_in_setup() {
+        let (app, _events, _folder) = app();
+        let mut updates = app.subscribe();
+        let chosen = rename_race(&app, "laps-10", "Ten laps");
+        assert_eq!(
+            chosen,
+            Chosen {
+                track: "standard".into(),
+                race: "laps-10".into()
+            }
+        );
+        assert!(updates.try_recv().is_ok());
+        assert!(race_names(&app).contains(&"Ten laps".to_owned()));
+        assert_eq!(snapshot(&app)["race_profile"]["name"], "Ten laps");
+    }
+
+    #[test]
+    fn profiles_changed_during_a_race_apply_back_in_setup() {
+        let (app, _events, _folder) = app();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        rename_race(&app, "laps-10", "Ten laps");
+        assert_eq!(snapshot(&app)["race_profile"]["name"], "10 laps");
+        assert!(!race_names(&app).contains(&"Ten laps".to_owned()));
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        assert!(!race_names(&app).contains(&"Ten laps".to_owned()));
+
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        assert!(race_names(&app).contains(&"Ten laps".to_owned()));
+        assert_eq!(snapshot(&app)["race_profile"]["name"], "Ten laps");
+    }
+
+    #[test]
+    fn failed_profile_changes_change_nothing() {
+        let (app, _events, _folder) = app();
+        let mut updates = app.subscribe();
+        let result: Result<(), &str> = app.change_profiles(|_, _| Err("refused"));
+        assert_eq!(result, Err("refused"));
+        assert!(updates.try_recv().is_err());
     }
 
     #[test]

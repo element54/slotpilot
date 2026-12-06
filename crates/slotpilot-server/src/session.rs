@@ -172,6 +172,11 @@ impl Session {
         Ok(())
     }
 
+    /// The ids of the chosen track and race profile.
+    pub fn chosen_profiles(&self) -> (&str, &str) {
+        (&self.track.id, &self.race_profile.id)
+    }
+
     /// Whether nothing runs, so profiles and lanes may change.
     pub fn in_setup(&self) -> bool {
         self.heat.is_none()
@@ -997,6 +1002,7 @@ mod tests {
             vec![race_profile("r", RaceMode::Laps(10))],
         );
         setup.session.select_track("b").unwrap();
+        assert_eq!(setup.session.chosen_profiles(), ("b", "r"));
         let reloaded = setup.session.set_profiles(
             vec![track_profile("a", 2), track_profile("b", 3)],
             vec![race_profile("s", RaceMode::Laps(5))],
@@ -1013,6 +1019,7 @@ mod tests {
             snapshot.race_profile.id, "s",
             "a vanished choice falls back to the first"
         );
+        assert_eq!(setup.session.chosen_profiles(), ("b", "s"));
     }
 
     #[test]

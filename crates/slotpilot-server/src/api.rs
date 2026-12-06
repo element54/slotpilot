@@ -207,6 +207,14 @@ pub(crate) enum ErrorCode {
     UnsupportedPhoto,
     /// The photo is larger than the service accepts.
     PhotoTooLarge,
+    /// No track or race profile with that id.
+    UnknownProfile,
+    /// The profile breaks a rule of its file format.
+    InvalidProfile,
+    /// The chosen profile cannot be deleted.
+    ProfileInUse,
+    /// The last track or race profile cannot be deleted.
+    LastProfile,
     Internal,
 }
 
@@ -220,18 +228,22 @@ impl ErrorCode {
             | ErrorCode::EmptyName
             | ErrorCode::InvalidShortName
             | ErrorCode::InvalidTankCapacity
-            | ErrorCode::InvalidConsumption => StatusCode::BAD_REQUEST,
+            | ErrorCode::InvalidConsumption
+            | ErrorCode::InvalidProfile => StatusCode::BAD_REQUEST,
             ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ErrorCode::PhotoTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
-            ErrorCode::UnknownUser | ErrorCode::UnknownDriver | ErrorCode::UnknownCar => {
-                StatusCode::NOT_FOUND
-            }
+            ErrorCode::UnknownUser
+            | ErrorCode::UnknownDriver
+            | ErrorCode::UnknownCar
+            | ErrorCode::UnknownProfile => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin
-            | ErrorCode::OwnAccount => StatusCode::CONFLICT,
+            | ErrorCode::OwnAccount
+            | ErrorCode::ProfileInUse
+            | ErrorCode::LastProfile => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }

@@ -1,7 +1,9 @@
-// The JSON HTTP API of the SlotPilot service for logins and users,
-// mirroring crates/slotpilot-server/src/api.rs.
+// The JSON HTTP API of the SlotPilot service, mirroring
+// crates/slotpilot-server/src/api.rs (logins and users), roster_api.rs
+// (drivers and cars) and profile_api.rs (track and race profiles).
 
 import type { MessageKey, Params } from './i18n'
+import type { Profile, RaceFile, TrackFile } from './profiles'
 
 export type Role = 'admin' | 'race_control'
 
@@ -45,6 +47,10 @@ export type ApiErrorCode =
   | 'invalid_consumption'
   | 'unsupported_photo'
   | 'photo_too_large'
+  | 'unknown_profile'
+  | 'invalid_profile'
+  | 'profile_in_use'
+  | 'last_profile'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -69,6 +75,10 @@ const errorCodes: readonly string[] = [
   'invalid_consumption',
   'unsupported_photo',
   'photo_too_large',
+  'unknown_profile',
+  'invalid_profile',
+  'profile_in_use',
+  'last_profile',
   'internal',
 ] satisfies ApiErrorCode[]
 
@@ -210,6 +220,50 @@ export class Api {
 
   deleteCar(id: number): Promise<void> {
     return this.#request('DELETE', `/api/cars/${id}`)
+  }
+
+  /** Every usable track profile, sorted by name. */
+  tracks(): Promise<Profile<TrackFile>[]> {
+    return this.#request('GET', '/api/tracks')
+  }
+
+  track(id: string): Promise<Profile<TrackFile>> {
+    return this.#request('GET', `/api/tracks/${encodeURIComponent(id)}`)
+  }
+
+  /** Creates a track profile (administrators only); its id comes from the name. */
+  createTrack(track: TrackFile): Promise<Profile<TrackFile>> {
+    return this.#request('POST', '/api/tracks', track)
+  }
+
+  updateTrack(id: string, track: TrackFile): Promise<Profile<TrackFile>> {
+    return this.#request('PUT', `/api/tracks/${encodeURIComponent(id)}`, track)
+  }
+
+  deleteTrack(id: string): Promise<void> {
+    return this.#request('DELETE', `/api/tracks/${encodeURIComponent(id)}`)
+  }
+
+  /** Every usable race profile, sorted by name. */
+  races(): Promise<Profile<RaceFile>[]> {
+    return this.#request('GET', '/api/races')
+  }
+
+  race(id: string): Promise<Profile<RaceFile>> {
+    return this.#request('GET', `/api/races/${encodeURIComponent(id)}`)
+  }
+
+  /** Creates a race profile; its id comes from the name. */
+  createRace(race: RaceFile): Promise<Profile<RaceFile>> {
+    return this.#request('POST', '/api/races', race)
+  }
+
+  updateRace(id: string, race: RaceFile): Promise<Profile<RaceFile>> {
+    return this.#request('PUT', `/api/races/${encodeURIComponent(id)}`, race)
+  }
+
+  deleteRace(id: string): Promise<void> {
+    return this.#request('DELETE', `/api/races/${encodeURIComponent(id)}`)
   }
 
   /** Sets another user's password (administrators only); their sessions end. */

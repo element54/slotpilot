@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot race profile, format version 1",
+  "description": "Everything that defines a race but not the track, and how practice and qualifying run under it (they use the race's pause rules). One profile per file in <data dir>/races/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "name", "mode", "finish", "pause"],
+  "properties": {
+    "format": { "const": "slotpilot.race" },
+    "version": { "const": 1 },
+    "name": {
+      "description": "Shown when choosing the profile. Must not be blank.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "mode": {
+      "description": "A lap race or a time race.",
+      "$ref": "#/$defs/length"
+    },
+    "finish": {
+      "description": "each_driver: every driver finishes on reaching the goal themselves. after_leader: the leader finishes on reaching the goal; from then on, every other driver finishes at their next pass.",
+      "enum": ["each_driver", "after_leader"]
+    },
+    "pause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["running_lap", "race_clock"],
+      "properties": {
+        "running_lap": {
+          "description": "Whether the lap each car is on continues through a pause or is dropped (the next pass after resuming only starts timing).",
+          "enum": ["continue", "restart"]
+        },
+        "race_clock": {
+          "description": "Whether a time race's clock runs on or stops during a pause.",
+          "enum": ["runs", "stops"]
+        }
+      }
+    },
+    "practice": {
+      "description": "Optional. Default: ranked by best lap, open-ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ranking": {
+          "description": "Default: best_lap.",
+          "enum": ["best_lap", "laps"]
+        },
+        "time_limit_s": {
+          "description": "Missing or null: practice runs until race control ends it.",
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "qualifying": {
+      "description": "Optional. Default: 2 minutes, everyone at once.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "length": {
+          "description": "How long each participant drives. Default: 120 seconds.",
+          "$ref": "#/$defs/length"
+        },
+        "format": {
+          "description": "simultaneous: everyone at once, each on their own lane. one_at_a_time: one after another, all on `lane`. Default: simultaneous.",
+          "enum": ["simultaneous", "one_at_a_time"]
+        },
+        "lane": {
+          "description": "The lane of one_at_a_time qualifying, counting from 1; only for one_at_a_time.",
+          "type": ["integer", "null"]
+        }
+      },
+      "if": {
+        "required": ["format"],
+        "properties": { "format": { "const": "one_at_a_time" } }
+      },
+      "then": {
+        "required": ["lane"],
+        "properties": { "lane": { "type": "integer", "minimum": 1, "maximum": 8 } }
+      },
+      "else": {
+        "properties": { "lane": { "type": "null" } }
+      }
+    }
+  },
+  "$defs": {
+    "length": {
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["kind", "laps"],
+          "properties": {
+            "kind": { "const": "laps" },
+            "laps": { "type": "integer", "minimum": 1 }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "duration_s"],
+          "properties": {
+            "kind": { "const": "time" },
+            "duration_s": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      ]
+    }
+  }
+}

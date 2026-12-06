@@ -8,6 +8,8 @@ describe('can', () => {
     expect(can(null, 'simulate')).toBe(false)
     expect(can(null, 'manage_users')).toBe(false)
     expect(can(null, 'manage_roster')).toBe(false)
+    expect(can(null, 'edit_race_profiles')).toBe(false)
+    expect(can(null, 'edit_track_profiles')).toBe(false)
   })
 
   it('lets race control run races but not manage users', () => {
@@ -16,6 +18,8 @@ describe('can', () => {
     expect(can('race_control', 'simulate')).toBe(true)
     expect(can('race_control', 'manage_users')).toBe(false)
     expect(can('race_control', 'manage_roster')).toBe(true)
+    expect(can('race_control', 'edit_race_profiles')).toBe(true)
+    expect(can('race_control', 'edit_track_profiles')).toBe(false)
   })
 
   it('lets administrators do everything', () => {
@@ -23,6 +27,8 @@ describe('can', () => {
     expect(can('admin', 'choose_profiles')).toBe(true)
     expect(can('admin', 'simulate')).toBe(true)
     expect(can('admin', 'manage_users')).toBe(true)
+    expect(can('admin', 'edit_race_profiles')).toBe(true)
+    expect(can('admin', 'edit_track_profiles')).toBe(true)
   })
 })
 

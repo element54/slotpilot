@@ -1,0 +1,310 @@
+// Track and race profiles: their files, as schemas/ in the repository
+// describes them and crates/slotpilot-store/src/profile.rs reads them, and
+// the forms that edit them. Files hold times in seconds; the forms show
+// lap times in seconds and durations in minutes.
+
+import type { MessageKey, Params } from './i18n'
+
+export const MAX_LANES = 8
+
+export type Grid = 'before_line' | 'past_line'
+
+export interface LaneFile {
+  /** Missing: the lane is shown by its number. */
+  name?: string | null
+  /** `#rrggbb` */
+  color: string
+  min_lap_s: number
+}
+
+export interface TrackFile {
+  format: 'slotpilot.track'
+  version: 1
+  name: string
+  grid: Grid
+  lanes: LaneFile[]
+}
+
+export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
+
+export type Finish = 'each_driver' | 'after_leader'
+export type RunningLap = 'continue' | 'restart'
+export type RaceClock = 'runs' | 'stops'
+export type PracticeRanking = 'best_lap' | 'laps'
+export type QualifyingFormat = 'simultaneous' | 'one_at_a_time'
+
+export interface RaceFile {
+  format: 'slotpilot.race'
+  version: 1
+  name: string
+  mode: LengthFile
+  finish: Finish
+  pause: { running_lap: RunningLap; race_clock: RaceClock }
+  practice?: { ranking?: PracticeRanking; time_limit_s?: number | null }
+  qualifying?: {
+    length?: LengthFile
+    format?: QualifyingFormat
+    /** One at a time: the lane, counting from 1. */
+    lane?: number | null
+  }
+}
+
+/** A profile as the service lists it: its id and its file. */
+export interface Profile<File> {
+  id: string
+  profile: File
+}
+
+/** A form field holding a number; `null` while empty. */
+type NumberField = number | null
+
+export interface LaneForm {
+  /** Empty: the lane is shown by its number. */
+  name: string
+  color: string
+  minLapS: NumberField
+}
+
+export interface TrackForm {
+  name: string
+  grid: Grid
+  lanes: LaneForm[]
+}
+
+/** A race profile as the form edits it. Fields of choices not taken keep
+ * their values, so switching back restores them. */
+export interface RaceForm {
+  name: string
+  mode: 'laps' | 'time'
+  laps: NumberField
+  durationMin: NumberField
+  finish: Finish
+  runningLap: RunningLap
+  raceClock: RaceClock
+  practiceRanking: PracticeRanking
+  practiceLimited: boolean
+  practiceLimitMin: NumberField
+  qualifyingMode: 'laps' | 'time'
+  qualifyingLaps: NumberField
+  qualifyingDurationMin: NumberField
+  qualifyingFormat: QualifyingFormat
+  /** Counting from 1. */
+  qualifyingLane: NumberField
+}
+
+/** What is wrong with a form, as a text in the UI language. */
+export interface Problem {
+  key: MessageKey
+  params?: Params
+}
+
+/** Lane colours offered for new lanes, one per lane. */
+export const laneColors: readonly string[] = [
+  '#3b82f6',
+  '#ef4444',
+  '#22c55e',
+  '#eab308',
+  '#a855f7',
+  '#f97316',
+  '#06b6d4',
+  '#ec4899',
+]
+
+const DEFAULT_MIN_LAP_S = 1.5
+
+/** Seconds rounded to milliseconds, as the service keeps them. */
+function roundSeconds(seconds: number): number {
+  return Math.round(seconds * 1000) / 1000
+}
+
+/** Whether `value` is a time the service accepts: at least 1 ms. */
+function positiveSeconds(value: NumberField): value is number {
+  return value !== null && Number.isFinite(value) && Math.round(value * 1000) >= 1
+}
+
+function wholeAtLeastOne(value: NumberField): value is number {
+  return value !== null && Number.isInteger(value) && value >= 1
+}
+
+const minutes = (seconds: number) => seconds / 60
+const seconds = (minutes: number) => roundSeconds(minutes * 60)
+
+// --- Tracks ------------------------------------------------------------------
+
+function newLane(index: number): LaneForm {
+  return { name: '', color: laneColors[index % laneColors.length], minLapS: DEFAULT_MIN_LAP_S }
+}
+
+export function newTrackForm(): TrackForm {
+  return { name: '', grid: 'past_line', lanes: [newLane(0), newLane(1)] }
+}
+
+export function trackFormFrom(file: TrackFile): TrackForm {
+  return {
+    name: file.name,
+    grid: file.grid,
+    lanes: file.lanes.map((lane) => ({
+      name: lane.name ?? '',
+      color: lane.color,
+      minLapS: lane.min_lap_s,
+    })),
+  }
+}
+
+/** The file for a form without problems. */
+export function trackFileFrom(form: TrackForm): TrackFile {
+  return {
+    format: 'slotpilot.track',
+    version: 1,
+    name: form.name.trim(),
+    grid: form.grid,
+    lanes: form.lanes.map((lane) => {
+      const name = lane.name.trim()
+      return {
+        ...(name ? { name } : {}),
+        color: lane.color.toLowerCase(),
+        min_lap_s: roundSeconds(lane.minLapS ?? 0),
+      }
+    }),
+  }
+}
+
+/** Adds a lane after the last, in a colour no lane has yet; at most 8. */
+export function addLane(form: TrackForm): TrackForm {
+  if (form.lanes.length >= MAX_LANES) return form
+  const used = new Set(form.lanes.map((lane) => lane.color.toLowerCase()))
+  const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0]
+  const last = form.lanes[form.lanes.length - 1]
+  const lane = { ...newLane(form.lanes.length), color, minLapS: last?.minLapS ?? DEFAULT_MIN_LAP_S }
+  return { ...form, lanes: [...form.lanes, lane] }
+}
+
+/** Removes the lane at `index`; at least one stays. */
+export function removeLane(form: TrackForm, index: number): TrackForm {
+  if (form.lanes.length <= 1) return form
+  return { ...form, lanes: form.lanes.filter((_, i) => i !== index) }
+}
+
+export function trackProblems(form: TrackForm): Problem[] {
+  const problems: Problem[] = []
+  if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' })
+  if (form.lanes.length < 1 || form.lanes.length > MAX_LANES) {
+    problems.push({ key: 'profiles.problem.lane_count', params: { max: MAX_LANES } })
+  }
+  form.lanes.forEach((lane, index) => {
+    const number = index + 1
+    if (!/^#[0-9a-f]{6}$/i.test(lane.color)) {
+      problems.push({ key: 'profiles.problem.color', params: { number } })
+    }
+    if (!positiveSeconds(lane.minLapS)) {
+      problems.push({ key: 'profiles.problem.min_lap', params: { number } })
+    }
+  })
+  return problems
+}
+
+// --- Races -------------------------------------------------------------------
+
+export function newRaceForm(): RaceForm {
+  return {
+    name: '',
+    mode: 'laps',
+    laps: 10,
+    durationMin: 5,
+    finish: 'each_driver',
+    runningLap: 'continue',
+    raceClock: 'runs',
+    practiceRanking: 'best_lap',
+    practiceLimited: false,
+    practiceLimitMin: 10,
+    qualifyingMode: 'time',
+    qualifyingLaps: 5,
+    qualifyingDurationMin: 2,
+    qualifyingFormat: 'simultaneous',
+    qualifyingLane: 1,
+  }
+}
+
+export function raceFormFrom(file: RaceFile): RaceForm {
+  const form = newRaceForm()
+  const limit = file.practice?.time_limit_s
+  const length = file.qualifying?.length
+  const lane = file.qualifying?.lane
+  return {
+    ...form,
+    name: file.name,
+    mode: file.mode.kind,
+    laps: file.mode.kind === 'laps' ? file.mode.laps : form.laps,
+    durationMin: file.mode.kind === 'time' ? minutes(file.mode.duration_s) : form.durationMin,
+    finish: file.finish,
+    runningLap: file.pause.running_lap,
+    raceClock: file.pause.race_clock,
+    practiceRanking: file.practice?.ranking ?? form.practiceRanking,
+    practiceLimited: limit != null,
+    practiceLimitMin: limit != null ? minutes(limit) : form.practiceLimitMin,
+    qualifyingMode: length?.kind ?? form.qualifyingMode,
+    qualifyingLaps: length?.kind === 'laps' ? length.laps : form.qualifyingLaps,
+    qualifyingDurationMin:
+      length?.kind === 'time' ? minutes(length.duration_s) : form.qualifyingDurationMin,
+    qualifyingFormat: file.qualifying?.format ?? form.qualifyingFormat,
+    qualifyingLane: lane ?? form.qualifyingLane,
+  }
+}
+
+function length(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberField): LengthFile {
+  return mode === 'laps'
+    ? { kind: 'laps', laps: laps ?? 0 }
+    : { kind: 'time', duration_s: seconds(durationMin ?? 0) }
+}
+
+/** The file for a form without problems, with practice and qualifying
+ * written out in full. */
+export function raceFileFrom(form: RaceForm): RaceFile {
+  const oneAtATime = form.qualifyingFormat === 'one_at_a_time'
+  return {
+    format: 'slotpilot.race',
+    version: 1,
+    name: form.name.trim(),
+    mode: length(form.mode, form.laps, form.durationMin),
+    finish: form.finish,
+    pause: { running_lap: form.runningLap, race_clock: form.raceClock },
+    practice: {
+      ranking: form.practiceRanking,
+      ...(form.practiceLimited ? { time_limit_s: seconds(form.practiceLimitMin ?? 0) } : {}),
+    },
+    qualifying: {
+      length: length(form.qualifyingMode, form.qualifyingLaps, form.qualifyingDurationMin),
+      format: form.qualifyingFormat,
+      ...(oneAtATime ? { lane: form.qualifyingLane ?? 0 } : {}),
+    },
+  }
+}
+
+function lengthProblem(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberField) {
+  return mode === 'laps'
+    ? !wholeAtLeastOne(laps)
+    : durationMin === null || !positiveSeconds(durationMin * 60)
+}
+
+export function raceProblems(form: RaceForm): Problem[] {
+  const problems: Problem[] = []
+  if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' })
+  if (lengthProblem(form.mode, form.laps, form.durationMin)) {
+    problems.push({ key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration' })
+  }
+  const limit = form.practiceLimitMin
+  if (form.practiceLimited && (limit === null || !positiveSeconds(limit * 60))) {
+    problems.push({ key: 'profiles.problem.practice_limit' })
+  }
+  if (lengthProblem(form.qualifyingMode, form.qualifyingLaps, form.qualifyingDurationMin)) {
+    problems.push({ key: 'profiles.problem.qualifying_length' })
+  }
+  const lane = form.qualifyingLane
+  if (
+    form.qualifyingFormat === 'one_at_a_time' &&
+    !(wholeAtLeastOne(lane) && lane <= MAX_LANES)
+  ) {
+    problems.push({ key: 'profiles.problem.qualifying_lane', params: { max: MAX_LANES } })
+  }
+  return problems
+}

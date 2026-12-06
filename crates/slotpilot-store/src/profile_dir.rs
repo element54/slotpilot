@@ -1,8 +1,10 @@
 //! The folder with the profile files: `tracks/` and `races/`, one JSON
-//! file per profile.
+//! file per profile. Profiles are read all at once and written one at a
+//! time, each in full before it replaces the old file.
 
+use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -32,6 +34,91 @@ pub struct Problem {
 
 pub struct ProfileDir {
     root: PathBuf,
+}
+
+/// Track or race profile, and so which folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileKind {
+    Track,
+    Race,
+}
+
+impl ProfileKind {
+    fn folder(self) -> &'static str {
+        match self {
+            ProfileKind::Track => TRACKS,
+            ProfileKind::Race => RACES,
+        }
+    }
+
+    /// The id of a new profile whose name gives none.
+    fn fallback_id(self) -> &'static str {
+        match self {
+            ProfileKind::Track => "track",
+            ProfileKind::Race => "race",
+        }
+    }
+}
+
+/// Why a profile was not written or deleted.
+#[derive(Debug)]
+pub enum SaveError {
+    /// The id cannot be a file name, e.g. it contains a `/`.
+    InvalidId,
+    /// No profile file with that id.
+    NotFound,
+    /// A profile file with that id exists already.
+    Exists,
+    /// The profile breaks a rule of the file format.
+    Invalid(ProfileError),
+    Io(io::Error),
+}
+
+impl fmt::Display for SaveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SaveError::InvalidId => write!(f, "the id cannot be a file name"),
+            SaveError::NotFound => write!(f, "no such profile"),
+            SaveError::Exists => write!(f, "a profile with this id exists already"),
+            SaveError::Invalid(error) => write!(f, "invalid profile: {error}"),
+            SaveError::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for SaveError {}
+
+impl From<io::Error> for SaveError {
+    fn from(error: io::Error) -> Self {
+        SaveError::Io(error)
+    }
+}
+
+/// Whether the profile file must be new or must exist already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Overwrite {
+    New,
+    Existing,
+}
+
+/// The longest id accepted, in bytes.
+const MAX_ID_BYTES: usize = 100;
+
+/// The longest id made from a name, in characters.
+const MAX_SUGGESTED_ID_CHARS: usize = 40;
+
+/// Whether `id` can safely be a file name in a profile folder on every
+/// system: not empty, no folder parts, not hidden, no characters that
+/// Windows forbids.
+pub fn is_safe_id(id: &str) -> bool {
+    let forbidden = |c: char| {
+        c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+    };
+    !id.is_empty()
+        && id.len() <= MAX_ID_BYTES
+        && !id.starts_with('.')
+        && !id.ends_with(['.', ' '])
+        && !id.chars().any(forbidden)
 }
 
 impl ProfileDir {
@@ -84,6 +171,155 @@ impl ProfileDir {
             races,
             problems,
         }
+    }
+
+    /// Writes a new track profile as `tracks/<id>.json`. Returns the
+    /// profile as written, e.g. with the name trimmed.
+    pub fn create_track(&self, profile: &TrackProfile) -> Result<TrackProfile, SaveError> {
+        self.save_track(profile, Overwrite::New)
+    }
+
+    /// Replaces the track profile `tracks/<id>.json`, which must exist.
+    pub fn update_track(&self, profile: &TrackProfile) -> Result<TrackProfile, SaveError> {
+        self.save_track(profile, Overwrite::Existing)
+    }
+
+    /// Writes a new race profile as `races/<id>.json`.
+    pub fn create_race(&self, profile: &RaceProfile) -> Result<RaceProfile, SaveError> {
+        self.save_race(profile, Overwrite::New)
+    }
+
+    /// Replaces the race profile `races/<id>.json`, which must exist.
+    pub fn update_race(&self, profile: &RaceProfile) -> Result<RaceProfile, SaveError> {
+        self.save_race(profile, Overwrite::Existing)
+    }
+
+    /// Deletes the profile file `<id>.json` of `kind`.
+    pub fn delete(&self, kind: ProfileKind, id: &str) -> Result<(), SaveError> {
+        match fs::remove_file(self.path(kind, id)?) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(SaveError::NotFound),
+            result => Ok(result?),
+        }
+    }
+
+    /// An id for a new profile called `name` that no file of `kind` has
+    /// yet: the name in lower-case letters and digits joined by `-`, with a
+    /// number added if needed.
+    pub fn free_id(&self, kind: ProfileKind, name: &str) -> String {
+        let mut base = String::new();
+        for c in name.chars().flat_map(char::to_lowercase) {
+            if base.len() >= MAX_SUGGESTED_ID_CHARS {
+                break;
+            }
+            let spelled = match c {
+                'ä' => "ae",
+                'ö' => "oe",
+                'ü' => "ue",
+                'ß' => "ss",
+                _ => "",
+            };
+            if c.is_ascii_alphanumeric() {
+                base.push(c);
+            } else if !spelled.is_empty() {
+                base.push_str(spelled);
+            } else if !base.is_empty() && !base.ends_with('-') {
+                base.push('-');
+            }
+        }
+        let base = match base.trim_end_matches('-') {
+            "" => kind.fallback_id(),
+            base => base,
+        };
+        let folder = self.root.join(kind.folder());
+        let free = |id: &str| !folder.join(format!("{id}.json")).exists();
+        if free(base) {
+            return base.to_owned();
+        }
+        (2..)
+            .map(|number| format!("{base}-{number}"))
+            .find(|id| free(id))
+            .expect("some number is free")
+    }
+
+    fn save_track(
+        &self,
+        profile: &TrackProfile,
+        overwrite: Overwrite,
+    ) -> Result<TrackProfile, SaveError> {
+        // Reading back what would be written checks every rule of the file.
+        let checked =
+            TrackProfile::from_json(&profile.id, &profile.to_json()).map_err(SaveError::Invalid)?;
+        self.save(
+            ProfileKind::Track,
+            &checked.id,
+            &checked.to_json(),
+            overwrite,
+        )?;
+        Ok(checked)
+    }
+
+    fn save_race(
+        &self,
+        profile: &RaceProfile,
+        overwrite: Overwrite,
+    ) -> Result<RaceProfile, SaveError> {
+        let checked =
+            RaceProfile::from_json(&profile.id, &profile.to_json()).map_err(SaveError::Invalid)?;
+        self.save(
+            ProfileKind::Race,
+            &checked.id,
+            &checked.to_json(),
+            overwrite,
+        )?;
+        Ok(checked)
+    }
+
+    /// Writes `json` to a hidden temporary file in the folder, then moves
+    /// it into place, so a crash never leaves half a profile.
+    fn save(
+        &self,
+        kind: ProfileKind,
+        id: &str,
+        json: &str,
+        overwrite: Overwrite,
+    ) -> Result<(), SaveError> {
+        let path = self.path(kind, id)?;
+        if overwrite == Overwrite::Existing && !path.is_file() {
+            return Err(SaveError::NotFound);
+        }
+        let folder = self.root.join(kind.folder());
+        fs::create_dir_all(&folder)?;
+        let mut builder = tempfile::Builder::new();
+        builder.prefix(".profile-").suffix(".tmp");
+        // Readable like any file people write, not private like a
+        // temporary file.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            builder.permissions(fs::Permissions::from_mode(0o666));
+        }
+        let mut temp = builder.tempfile_in(&folder)?;
+        temp.write_all(json.as_bytes())?;
+        temp.as_file().sync_all()?;
+        match overwrite {
+            Overwrite::New => temp.persist_noclobber(&path).map_err(|error| {
+                if error.error.kind() == io::ErrorKind::AlreadyExists {
+                    SaveError::Exists
+                } else {
+                    SaveError::Io(error.error)
+                }
+            })?,
+            Overwrite::Existing => temp.persist(&path).map_err(|error| error.error)?,
+        };
+        Ok(())
+    }
+
+    /// The file of profile `id` of `kind`, if the id is safe.
+    fn path(&self, kind: ProfileKind, id: &str) -> Result<PathBuf, SaveError> {
+        if !is_safe_id(id) {
+            return Err(SaveError::InvalidId);
+        }
+        Ok(self.root.join(kind.folder()).join(format!("{id}.json")))
     }
 }
 
@@ -286,6 +522,198 @@ mod tests {
         assert_eq!(profiles.tracks, default_tracks());
         let names: Vec<_> = profiles.races.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["10 laps", "5 minutes", "50 laps"]);
+    }
+
+    fn dir_with_defaults() -> (tempfile::TempDir, ProfileDir) {
+        let root = tempfile::tempdir().unwrap();
+        let dir = ProfileDir::new(root.path());
+        dir.create_defaults().unwrap();
+        (root, dir)
+    }
+
+    /// The names of the files in `folder`, sorted, hidden ones included.
+    fn files(root: &Path, folder: &str) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(root.join(folder))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn new_profiles_are_written_as_files_and_load_again() {
+        let (root, dir) = dir_with_defaults();
+        let mut track = default_tracks().remove(0);
+        track.id = "club".into();
+        track.name = "  Club track ".into();
+        let written = dir.create_track(&track).unwrap();
+        assert_eq!(written.name, "Club track");
+
+        let mut race = default_races().remove(0);
+        race.id = "laps-3".into();
+        race.rules.mode = RaceMode::Laps(3);
+        dir.create_race(&race).unwrap();
+
+        let profiles = dir.load();
+        assert!(profiles.problems.is_empty(), "{:?}", profiles.problems);
+        assert!(profiles.tracks.contains(&written));
+        assert!(profiles.races.contains(&race));
+        // No temporary files are left behind.
+        assert_eq!(files(root.path(), "tracks"), ["club.json", "standard.json"]);
+    }
+
+    #[test]
+    fn files_are_written_the_way_people_edit_them() {
+        let (root, dir) = dir_with_defaults();
+        let mut track = default_tracks().remove(0);
+        track.id = "club".into();
+        track.lanes[0].min_lap = Duration::from_millis(2_250);
+        dir.create_track(&track).unwrap();
+        let text = fs::read_to_string(root.path().join("tracks/club.json")).unwrap();
+        assert!(
+            text.contains("\n  \"format\": \"slotpilot.track\",\n"),
+            "{text}"
+        );
+        assert!(text.contains("\"min_lap_s\": 2.25"), "{text}");
+        assert!(text.ends_with("}\n"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn written_files_get_the_usual_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let (root, dir) = dir_with_defaults();
+        let mut track = default_tracks().remove(0);
+        track.id = "club".into();
+        dir.create_track(&track).unwrap();
+        let mode = |name: &str| {
+            let path = root.path().join("tracks").join(name);
+            fs::metadata(path).unwrap().permissions().mode()
+        };
+        // As if written by hand, with the same umask.
+        assert_eq!(mode("club.json"), mode("standard.json"));
+    }
+
+    #[test]
+    fn creating_never_replaces_an_existing_file() {
+        let (_root, dir) = dir_with_defaults();
+        let track = default_tracks().remove(0);
+        assert!(matches!(dir.create_track(&track), Err(SaveError::Exists)));
+        let race = default_races().remove(0);
+        assert!(matches!(dir.create_race(&race), Err(SaveError::Exists)));
+    }
+
+    #[test]
+    fn updating_replaces_an_existing_file_only() {
+        let (_root, dir) = dir_with_defaults();
+        let mut race = default_races().remove(0);
+        race.name = "Ten laps".into();
+        dir.update_race(&race).unwrap();
+        let loaded = dir.load();
+        assert!(
+            loaded
+                .races
+                .iter()
+                .any(|r| r.id == race.id && r.name == "Ten laps")
+        );
+
+        race.id = "missing".into();
+        assert!(matches!(dir.update_race(&race), Err(SaveError::NotFound)));
+        let mut track = default_tracks().remove(0);
+        track.id = "missing".into();
+        assert!(matches!(dir.update_track(&track), Err(SaveError::NotFound)));
+        assert!(!dir.root().join("races/missing.json").exists());
+    }
+
+    #[test]
+    fn invalid_profiles_are_not_written() {
+        let (_root, dir) = dir_with_defaults();
+        let mut track = default_tracks().remove(0);
+        track.id = "empty".into();
+        track.lanes.clear();
+        assert!(matches!(
+            dir.create_track(&track),
+            Err(SaveError::Invalid(_))
+        ));
+        let mut race = default_races().remove(0);
+        race.name = " ".into();
+        assert!(matches!(dir.update_race(&race), Err(SaveError::Invalid(_))));
+        assert!(!dir.root().join("tracks/empty.json").exists());
+        assert_eq!(dir.load().races[0].name, "10 laps");
+    }
+
+    #[test]
+    fn profiles_are_deleted() {
+        let (root, dir) = dir_with_defaults();
+        dir.delete(ProfileKind::Race, "laps-50").unwrap();
+        assert_eq!(
+            files(root.path(), "races"),
+            ["laps-10.json", "time-5min.json"]
+        );
+        assert!(matches!(
+            dir.delete(ProfileKind::Race, "laps-50"),
+            Err(SaveError::NotFound)
+        ));
+        assert!(matches!(
+            dir.delete(ProfileKind::Track, "laps-10"),
+            Err(SaveError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn ids_cannot_leave_the_profile_folder() {
+        let (root, dir) = dir_with_defaults();
+        fs::write(root.path().join("secret.json"), "{}").unwrap();
+        for id in [
+            "../secret",
+            "a/b",
+            "a\\b",
+            "",
+            ".hidden",
+            "..",
+            "c:x",
+            "x.",
+            "a\0b",
+        ] {
+            assert!(!is_safe_id(id), "{id:?}");
+            assert!(
+                matches!(dir.delete(ProfileKind::Race, id), Err(SaveError::InvalidId)),
+                "{id:?}"
+            );
+            let mut track = default_tracks().remove(0);
+            track.id = id.to_owned();
+            assert!(matches!(
+                dir.create_track(&track),
+                Err(SaveError::InvalidId)
+            ));
+        }
+        assert!(root.path().join("secret.json").exists());
+        for id in ["laps-10", "My Track", "kurs_2", "Ü-Bahn"] {
+            assert!(is_safe_id(id), "{id:?}");
+        }
+        assert!(!is_safe_id(&"x".repeat(101)));
+    }
+
+    #[test]
+    fn free_ids_follow_the_name() {
+        let (_root, dir) = dir_with_defaults();
+        assert_eq!(
+            dir.free_id(ProfileKind::Race, "Long race (2h)"),
+            "long-race-2h"
+        );
+        assert_eq!(dir.free_id(ProfileKind::Race, "10 laps"), "10-laps");
+        assert_eq!(dir.free_id(ProfileKind::Race, "Laps 10"), "laps-10-2");
+        assert_eq!(dir.free_id(ProfileKind::Track, "Standard"), "standard-2");
+        assert_eq!(
+            dir.free_id(ProfileKind::Track, "Ölring Süd"),
+            "oelring-sued"
+        );
+        assert_eq!(dir.free_id(ProfileKind::Track, "!!!"), "track");
+        assert_eq!(dir.free_id(ProfileKind::Race, ""), "race");
+        let long = dir.free_id(ProfileKind::Race, &"a".repeat(80));
+        assert_eq!(long.len(), 40);
+        assert!(is_safe_id(&long));
     }
 
     #[test]

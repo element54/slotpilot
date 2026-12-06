@@ -1,0 +1,614 @@
+<script lang="ts">
+  import { ApiError, apiErrorText, type Api, type Role } from './lib/api'
+  import type { MessageKey, Params } from './lib/i18n'
+  import { can } from './lib/permissions'
+  import {
+    MAX_LANES,
+    addLane,
+    newRaceForm,
+    newTrackForm,
+    raceFileFrom,
+    raceFormFrom,
+    raceProblems,
+    removeLane,
+    trackFileFrom,
+    trackFormFrom,
+    trackProblems,
+    type Problem,
+    type Profile,
+    type RaceFile,
+    type RaceForm,
+    type TrackFile,
+    type TrackForm,
+  } from './lib/profiles'
+
+  interface Props {
+    api: Api
+    t: (key: MessageKey, params?: Params) => string
+    role: Role | null
+    /** Called when the login may have changed, e.g. it expired. */
+    onloginchange: () => void
+  }
+
+  let { api, t, role, onloginchange }: Props = $props()
+
+  const editTracks = $derived(can(role, 'edit_track_profiles'))
+
+  let tracks = $state<Profile<TrackFile>[]>([])
+  let races = $state<Profile<RaceFile>[]>([])
+  let error = $state<string | null>(null)
+
+  /** The track profile being edited (`null`: a new one) and the form. */
+  let editingTrack = $state<string | null>(null)
+  let track = $state<TrackForm>(newTrackForm())
+  /** Whether saving was tried, so the form shows its problems. */
+  let trackTried = $state(false)
+  const trackIssues = $derived(trackProblems(track))
+
+  let editingRace = $state<string | null>(null)
+  let race = $state<RaceForm>(newRaceForm())
+  let raceTried = $state(false)
+  const raceIssues = $derived(raceProblems(race))
+
+  function failed(reason: unknown): string {
+    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
+    return apiErrorText(reason, t)
+  }
+
+  /** Runs a change, then shows the lists as the service has them. */
+  async function change(work: () => Promise<unknown>): Promise<boolean> {
+    error = null
+    let ok = true
+    try {
+      await work()
+    } catch (reason) {
+      error = failed(reason)
+      ok = false
+    }
+    try {
+      ;[tracks, races] = await Promise.all([api.tracks(), api.races()])
+    } catch (reason) {
+      error ??= failed(reason)
+    }
+    return ok
+  }
+
+  void change(async () => {})
+
+  /** A number input's value; `null` while empty or not a number. */
+  function numberOf(input: HTMLInputElement): number | null {
+    return Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber
+  }
+
+  function problemText(problem: Problem): string {
+    return t(problem.key, problem.params)
+  }
+
+  function editTrack(existing: Profile<TrackFile>, copy = false) {
+    editingTrack = copy ? null : existing.id
+    track = trackFormFrom(existing.profile)
+    if (copy) track.name = t('profiles.copy_name', { name: existing.profile.name })
+    trackTried = false
+  }
+
+  function resetTrack() {
+    editingTrack = null
+    track = newTrackForm()
+    trackTried = false
+  }
+
+  async function saveTrack(event: SubmitEvent) {
+    event.preventDefault()
+    trackTried = true
+    if (trackIssues.length > 0) return
+    const file = trackFileFrom(track)
+    const id = editingTrack
+    const saved = await change(() =>
+      id === null ? api.createTrack(file) : api.updateTrack(id, file),
+    )
+    if (saved) resetTrack()
+  }
+
+  function deleteTrack(existing: Profile<TrackFile>) {
+    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return
+    void change(() => api.deleteTrack(existing.id)).then(() => {
+      if (editingTrack === existing.id) resetTrack()
+    })
+  }
+
+  function editRace(existing: Profile<RaceFile>, copy = false) {
+    editingRace = copy ? null : existing.id
+    race = raceFormFrom(existing.profile)
+    if (copy) race.name = t('profiles.copy_name', { name: existing.profile.name })
+    raceTried = false
+  }
+
+  function resetRace() {
+    editingRace = null
+    race = newRaceForm()
+    raceTried = false
+  }
+
+  async function saveRace(event: SubmitEvent) {
+    event.preventDefault()
+    raceTried = true
+    if (raceIssues.length > 0) return
+    const file = raceFileFrom(race)
+    const id = editingRace
+    const saved = await change(() => (id === null ? api.createRace(file) : api.updateRace(id, file)))
+    if (saved) resetRace()
+  }
+
+  function deleteRace(existing: Profile<RaceFile>) {
+    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return
+    void change(() => api.deleteRace(existing.id)).then(() => {
+      if (editingRace === existing.id) resetRace()
+    })
+  }
+
+  function raceSummary(file: RaceFile): string {
+    return file.mode.kind === 'laps'
+      ? t('mode.laps', { count: file.mode.laps })
+      : t('mode.time', { minutes: Math.round((file.mode.duration_s / 60) * 100) / 100 })
+  }
+</script>
+
+{#if error}
+  <p class="error" role="alert">{error}</p>
+{/if}
+<p class="muted">{t('profiles.applies_later')}</p>
+
+<section class="profiles">
+  <div class="panel">
+    <h2>{t('profiles.tracks')}</h2>
+    {#if tracks.length === 0}
+      <p class="muted">{t('profiles.none')}</p>
+    {:else}
+      <ul class="list">
+        {#each tracks as existing (existing.id)}
+          <li>
+            <span class="swatches" aria-hidden="true">
+              {#each existing.profile.lanes as lane, index (index)}
+                <span class="swatch" style:--lane-color={lane.color}></span>
+              {/each}
+            </span>
+            <div class="who">
+              <strong>{existing.profile.name}</strong>
+              <span class="muted">
+                {existing.id}.json · {t('profiles.lanes_count', {
+                  count: existing.profile.lanes.length,
+                })}
+              </span>
+            </div>
+            {#if editTracks}
+              <div class="actions">
+                <button onclick={() => editTrack(existing)}>{t('profiles.edit')}</button>
+                <button onclick={() => editTrack(existing, true)}>{t('profiles.copy')}</button>
+                <button onclick={() => deleteTrack(existing)}>{t('profiles.delete')}</button>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if editTracks}
+      <form class="form" onsubmit={saveTrack} novalidate>
+        <h3>{editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}</h3>
+        <label>
+          <span>{t('profiles.name')}</span>
+          <input bind:value={track.name} autocomplete="off" />
+        </label>
+        <label>
+          <span>{t('profiles.grid')}</span>
+          <select bind:value={track.grid}>
+            <option value="past_line">{t('profiles.grid.past_line')}</option>
+            <option value="before_line">{t('profiles.grid.before_line')}</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend>{t('profiles.lanes')}</legend>
+          {#each track.lanes as lane, index (index)}
+            <div class="lane">
+              <strong>{t('profiles.lane', { number: index + 1 })}</strong>
+              <label>
+                <span>{t('profiles.lane_name')}</span>
+                <input
+                  bind:value={lane.name}
+                  placeholder={t('profiles.lane_name_hint', { number: index + 1 })}
+                  autocomplete="off"
+                />
+              </label>
+              <label class="narrow">
+                <span>{t('profiles.lane_color')}</span>
+                <input type="color" bind:value={lane.color} />
+              </label>
+              <label class="narrow">
+                <span>{t('profiles.min_lap_s')}</span>
+                <input
+                  type="number"
+                  min="0.001"
+                  step="any"
+                  value={lane.minLapS ?? ''}
+                  oninput={(e) => (lane.minLapS = numberOf(e.currentTarget))}
+                />
+              </label>
+              <button
+                type="button"
+                disabled={track.lanes.length <= 1}
+                onclick={() => (track = removeLane(track, index))}
+              >
+                {t('profiles.remove_lane')}
+              </button>
+            </div>
+          {/each}
+          <div>
+            <button
+              type="button"
+              disabled={track.lanes.length >= MAX_LANES}
+              onclick={() => (track = addLane(track))}
+            >
+              {t('profiles.add_lane')}
+            </button>
+          </div>
+        </fieldset>
+        {#if trackTried && trackIssues.length > 0}
+          <ul class="problems" role="alert">
+            {#each trackIssues as problem, index (index)}
+              <li>{problemText(problem)}</li>
+            {/each}
+          </ul>
+        {/if}
+        <div class="buttons">
+          <button class="primary" type="submit">{t('action.save')}</button>
+          {#if editingTrack !== null || track.name}
+            <button type="button" onclick={resetTrack}>{t('action.cancel')}</button>
+          {/if}
+        </div>
+      </form>
+    {:else}
+      <p class="muted">{t('profiles.tracks_admin_only')}</p>
+    {/if}
+  </div>
+
+  <div class="panel">
+    <h2>{t('profiles.races')}</h2>
+    {#if races.length === 0}
+      <p class="muted">{t('profiles.none')}</p>
+    {:else}
+      <ul class="list">
+        {#each races as existing (existing.id)}
+          <li>
+            <div class="who">
+              <strong>{existing.profile.name}</strong>
+              <span class="muted">{existing.id}.json · {raceSummary(existing.profile)}</span>
+            </div>
+            <div class="actions">
+              <button onclick={() => editRace(existing)}>{t('profiles.edit')}</button>
+              <button onclick={() => editRace(existing, true)}>{t('profiles.copy')}</button>
+              <button onclick={() => deleteRace(existing)}>{t('profiles.delete')}</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <form class="form" onsubmit={saveRace} novalidate>
+      <h3>{editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}</h3>
+      <label>
+        <span>{t('profiles.name')}</span>
+        <input bind:value={race.name} autocomplete="off" />
+      </label>
+
+      <fieldset>
+        <legend>{t('kind.race')}</legend>
+        <div class="pair">
+          <label>
+            <span>{t('profiles.mode')}</span>
+            <select bind:value={race.mode}>
+              <option value="laps">{t('profiles.mode.laps')}</option>
+              <option value="time">{t('profiles.mode.time')}</option>
+            </select>
+          </label>
+          {#if race.mode === 'laps'}
+            <label>
+              <span>{t('profiles.laps')}</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={race.laps ?? ''}
+                oninput={(e) => (race.laps = numberOf(e.currentTarget))}
+              />
+            </label>
+          {:else}
+            <label>
+              <span>{t('profiles.duration_min')}</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={race.durationMin ?? ''}
+                oninput={(e) => (race.durationMin = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+        <label>
+          <span>{t('profiles.finish')}</span>
+          <select bind:value={race.finish}>
+            <option value="each_driver">{t('profiles.finish.each_driver')}</option>
+            <option value="after_leader">{t('profiles.finish.after_leader')}</option>
+          </select>
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('profiles.pause')}</legend>
+        <div class="pair">
+          <label>
+            <span>{t('profiles.running_lap')}</span>
+            <select bind:value={race.runningLap}>
+              <option value="continue">{t('profiles.running_lap.continue')}</option>
+              <option value="restart">{t('profiles.running_lap.restart')}</option>
+            </select>
+          </label>
+          <label>
+            <span>{t('profiles.race_clock')}</span>
+            <select bind:value={race.raceClock}>
+              <option value="runs">{t('profiles.race_clock.runs')}</option>
+              <option value="stops">{t('profiles.race_clock.stops')}</option>
+            </select>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('kind.practice')}</legend>
+        <label>
+          <span>{t('profiles.practice_ranking')}</span>
+          <select bind:value={race.practiceRanking}>
+            <option value="best_lap">{t('profiles.ranking.best_lap')}</option>
+            <option value="laps">{t('profiles.ranking.laps')}</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" bind:checked={race.practiceLimited} />
+          <span>{t('profiles.practice_limited')}</span>
+        </label>
+        {#if race.practiceLimited}
+          <label>
+            <span>{t('profiles.practice_limit_min')}</span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={race.practiceLimitMin ?? ''}
+              oninput={(e) => (race.practiceLimitMin = numberOf(e.currentTarget))}
+            />
+          </label>
+        {/if}
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('kind.qualifying')}</legend>
+        <div class="pair">
+          <label>
+            <span>{t('profiles.qualifying_length')}</span>
+            <select bind:value={race.qualifyingMode}>
+              <option value="time">{t('profiles.duration_min')}</option>
+              <option value="laps">{t('profiles.laps')}</option>
+            </select>
+          </label>
+          {#if race.qualifyingMode === 'laps'}
+            <label>
+              <span>{t('profiles.laps')}</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={race.qualifyingLaps ?? ''}
+                oninput={(e) => (race.qualifyingLaps = numberOf(e.currentTarget))}
+              />
+            </label>
+          {:else}
+            <label>
+              <span>{t('profiles.duration_min')}</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={race.qualifyingDurationMin ?? ''}
+                oninput={(e) => (race.qualifyingDurationMin = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+        <div class="pair">
+          <label>
+            <span>{t('profiles.qualifying_format')}</span>
+            <select bind:value={race.qualifyingFormat}>
+              <option value="simultaneous">{t('profiles.format.simultaneous')}</option>
+              <option value="one_at_a_time">{t('profiles.format.one_at_a_time')}</option>
+            </select>
+          </label>
+          {#if race.qualifyingFormat === 'one_at_a_time'}
+            <label>
+              <span>{t('profiles.qualifying_lane')}</span>
+              <input
+                type="number"
+                min="1"
+                max={MAX_LANES}
+                step="1"
+                value={race.qualifyingLane ?? ''}
+                oninput={(e) => (race.qualifyingLane = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+      </fieldset>
+
+      {#if raceTried && raceIssues.length > 0}
+        <ul class="problems" role="alert">
+          {#each raceIssues as problem, index (index)}
+            <li>{problemText(problem)}</li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="buttons">
+        <button class="primary" type="submit">{t('action.save')}</button>
+        {#if editingRace !== null || race.name}
+          <button type="button" onclick={resetRace}>{t('action.cancel')}</button>
+        {/if}
+      </div>
+    </form>
+  </div>
+</section>
+
+<style>
+  .profiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .list li {
+    display: flex;
+    align-items: center;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .who {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 160px;
+  }
+
+  .actions {
+    margin-left: auto;
+  }
+
+  .actions,
+  .buttons {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .actions button {
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+
+  .swatches {
+    display: flex;
+    gap: 3px;
+  }
+
+  .swatch {
+    width: 8px;
+    height: 28px;
+    border-radius: 4px;
+    background: var(--lane-color);
+    border: 1px solid var(--border);
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .form h3 {
+    margin: 0;
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px 12px;
+    margin: 0;
+  }
+
+  legend {
+    padding: 0 6px;
+    font-weight: 600;
+  }
+
+  .form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .form label.check {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .form input:not([type='checkbox']):not([type='color']),
+  .form select {
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  .form input[type='color'] {
+    box-sizing: border-box;
+    width: 100%;
+    height: 42px;
+    padding: 4px;
+  }
+
+  .lane {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lane > strong {
+    flex: 1 0 100%;
+  }
+
+  .lane > label:not(.narrow) {
+    flex: 1 1 160px;
+  }
+
+  .lane .narrow {
+    flex: 0 1 140px;
+  }
+
+  .pair {
+    display: flex;
+    gap: 12px;
+  }
+
+  .problems {
+    margin: 0;
+    padding-left: 20px;
+    color: var(--paused-fg);
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+</style>

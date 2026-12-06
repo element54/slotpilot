@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot track profile, format version 1",
+  "description": "Everything about the track: lanes, minimum lap time per lane and grid position. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "name", "grid", "lanes"],
+  "properties": {
+    "format": { "const": "slotpilot.track" },
+    "version": { "const": 1 },
+    "name": {
+      "description": "Shown when choosing the profile. Must not be blank.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "grid": {
+      "description": "Where the cars stand at the start: just before start/finish (the first pass only starts timing) or just past it (the first pass completes lap 1).",
+      "enum": ["before_line", "past_line"]
+    },
+    "lanes": {
+      "description": "The lanes in order: the first is lane 1.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/lane" }
+    }
+  },
+  "$defs": {
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color", "min_lap_s"],
+      "properties": {
+        "name": {
+          "description": "Missing, null or blank: the lane is shown by its number, in the UI language.",
+          "type": ["string", "null"]
+        },
+        "color": {
+          "description": "#rrggbb",
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "min_lap_s": {
+          "description": "The shortest lap that counts, in seconds; quicker passes on this lane are ignored.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}

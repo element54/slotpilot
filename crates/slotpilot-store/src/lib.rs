@@ -1,7 +1,8 @@
 //! Storage in the data folder:
 //!
 //! - track and race profiles as JSON files in `tracks/` and `races/`
-//!   ([`ProfileDir`]);
+//!   ([`ProfileDir`]), described by the JSON Schemas in `schemas/` at the
+//!   top of the repository;
 //! - the SQLite database `slotpilot.db` ([`Database`]) with users and their
 //!   sessions, settings, drivers, cars and which of them are on which lane;
 //! - driver photos as files in `photos/` ([`Photos`]).
@@ -28,6 +29,6 @@ pub use profile::{
     Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle,
     RaceProfile, TrackProfile,
 };
-pub use profile_dir::{Problem, ProfileDir, Profiles};
+pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
 pub use users::{Role, User, UserError};

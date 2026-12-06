@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import {
+  MAX_LANES,
+  addLane,
+  newRaceForm,
+  newTrackForm,
+  raceFormFrom,
+  raceFileFrom,
+  raceProblems,
+  removeLane,
+  trackFileFrom,
+  trackFormFrom,
+  trackProblems,
+  type RaceFile,
+  type TrackFile,
+} from './profiles'
+
+const trackFile: TrackFile = {
+  format: 'slotpilot.track',
+  version: 1,
+  name: 'Home track',
+  grid: 'past_line',
+  lanes: [
+    { name: 'Left', color: '#3b82f6', min_lap_s: 1.5 },
+    { color: '#ef4444', min_lap_s: 2 },
+  ],
+}
+
+const raceFile: RaceFile = {
+  format: 'slotpilot.race',
+  version: 1,
+  name: '5 minutes',
+  mode: { kind: 'time', duration_s: 300 },
+  finish: 'after_leader',
+  pause: { running_lap: 'restart', race_clock: 'stops' },
+  practice: { ranking: 'laps', time_limit_s: 600 },
+  qualifying: { length: { kind: 'laps', laps: 5 }, format: 'one_at_a_time', lane: 2 },
+}
+
+describe('track profiles', () => {
+  it('survive the form unchanged', () => {
+    const form = trackFormFrom(trackFile)
+    expect(form.lanes[1].name).toBe('')
+    expect(form.lanes[0].minLapS).toBe(1.5)
+    expect(trackFileFrom(form)).toEqual(trackFile)
+  })
+
+  it('trim names and leave blank lane names out', () => {
+    const form = trackFormFrom(trackFile)
+    form.name = '  Club  '
+    form.lanes[0].name = '   '
+    const file = trackFileFrom(form)
+    expect(file.name).toBe('Club')
+    expect(file.lanes[0]).toEqual({ color: '#3b82f6', min_lap_s: 1.5 })
+  })
+
+  it('round times to milliseconds', () => {
+    const form = trackFormFrom(trackFile)
+    form.lanes[0].minLapS = 1.23456
+    expect(trackFileFrom(form).lanes[0].min_lap_s).toBe(1.235)
+  })
+
+  it('start with two lanes in different colours', () => {
+    const form = newTrackForm()
+    expect(form.lanes).toHaveLength(2)
+    expect(form.lanes[0].color).not.toBe(form.lanes[1].color)
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.name' }])
+  })
+
+  it('have 1 to 8 lanes', () => {
+    let form = newTrackForm()
+    for (let i = 0; i < 10; i++) form = addLane(form)
+    expect(form.lanes).toHaveLength(MAX_LANES)
+    expect(new Set(form.lanes.map((l) => l.color)).size).toBe(MAX_LANES)
+    for (let i = 0; i < 10; i++) form = removeLane(form, 0)
+    expect(form.lanes).toHaveLength(1)
+  })
+
+  it('report every problem with the lane number', () => {
+    const form = trackFormFrom(trackFile)
+    form.name = ' '
+    form.lanes[0].color = 'blue'
+    form.lanes[1].minLapS = 0
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.name' },
+      { key: 'profiles.problem.color', params: { number: 1 } },
+      { key: 'profiles.problem.min_lap', params: { number: 2 } },
+    ])
+    form.lanes[1].minLapS = null
+    form.lanes[0].color = '#ABCDEF'
+    form.name = 'x'
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.min_lap', params: { number: 2 } },
+    ])
+    form.lanes[1].minLapS = 0.0004
+    expect(trackProblems(form)).toHaveLength(1)
+    form.lanes[1].minLapS = 0.001
+    expect(trackProblems(form)).toEqual([])
+  })
+})
+
+describe('race profiles', () => {
+  it('survive the form unchanged', () => {
+    const form = raceFormFrom(raceFile)
+    expect(form.mode).toBe('time')
+    expect(form.durationMin).toBe(5)
+    expect(form.practiceLimitMin).toBe(10)
+    expect(form.qualifyingLane).toBe(2)
+    expect(raceFileFrom(form)).toEqual(raceFile)
+  })
+
+  it('fill in the defaults of missing practice and qualifying', () => {
+    const { practice: _, qualifying: __, ...minimal } = raceFile
+    const form = raceFormFrom(minimal)
+    expect(form.practiceRanking).toBe('best_lap')
+    expect(form.practiceLimited).toBe(false)
+    expect(form.qualifyingMode).toBe('time')
+    expect(form.qualifyingDurationMin).toBe(2)
+    expect(form.qualifyingFormat).toBe('simultaneous')
+    expect(raceFileFrom(form)).toEqual({
+      ...minimal,
+      practice: { ranking: 'best_lap' },
+      qualifying: { length: { kind: 'time', duration_s: 120 }, format: 'simultaneous' },
+    })
+  })
+
+  it('write only what the chosen mode needs', () => {
+    const form = raceFormFrom(raceFile)
+    form.mode = 'laps'
+    form.laps = 20
+    form.practiceLimited = false
+    form.qualifyingFormat = 'simultaneous'
+    const file = raceFileFrom(form)
+    expect(file.mode).toEqual({ kind: 'laps', laps: 20 })
+    expect(file.practice).toEqual({ ranking: 'laps' })
+    expect(file.qualifying).toEqual({ length: { kind: 'laps', laps: 5 }, format: 'simultaneous' })
+  })
+
+  it('give minutes in seconds, rounded to milliseconds', () => {
+    const form = raceFormFrom(raceFile)
+    form.durationMin = 1.5
+    form.qualifyingMode = 'time'
+    form.qualifyingDurationMin = 0.33333333
+    const file = raceFileFrom(form)
+    expect(file.mode).toEqual({ kind: 'time', duration_s: 90 })
+    expect(file.qualifying?.length).toEqual({ kind: 'time', duration_s: 20 })
+  })
+
+  it('start as a valid lap race once named', () => {
+    const form = newRaceForm()
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.name' }])
+    form.name = '10 laps'
+    expect(raceProblems(form)).toEqual([])
+    expect(raceFileFrom(form).mode).toEqual({ kind: 'laps', laps: 10 })
+  })
+
+  it('report problems of the parts in use only', () => {
+    const form = raceFormFrom(raceFile)
+    form.laps = 0
+    form.practiceLimited = false
+    form.practiceLimitMin = -1
+    expect(raceProblems(form)).toEqual([])
+
+    form.mode = 'laps'
+    form.practiceLimited = true
+    form.qualifyingLaps = 2.5
+    form.qualifyingLane = 9
+    expect(raceProblems(form)).toEqual([
+      { key: 'profiles.problem.laps' },
+      { key: 'profiles.problem.practice_limit' },
+      { key: 'profiles.problem.qualifying_length' },
+      { key: 'profiles.problem.qualifying_lane', params: { max: MAX_LANES } },
+    ])
+
+    form.mode = 'time'
+    form.durationMin = null
+    expect(raceProblems(form)[0]).toEqual({ key: 'profiles.problem.duration' })
+  })
+})
