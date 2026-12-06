@@ -1290,6 +1290,7 @@ dependencies = [
  "qrcode",
  "serde",
  "serde_json",
+ "serialport",
  "sha2",
  "slotpilot-cc",
  "slotpilot-cc-legacy",

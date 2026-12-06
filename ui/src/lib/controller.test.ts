@@ -20,6 +20,10 @@ describe('simulated', () => {
     expect(simulated({ ...legacy, kind: 'simulator', port: null })).toBe(true)
     expect(simulated(legacy)).toBe(false)
   })
+
+  it('is false while a connector test runs', () => {
+    expect(simulated({ ...legacy, kind: 'simulator', port: null, state: 'testing' })).toBe(false)
+  })
 })
 
 describe('connected', () => {
@@ -28,6 +32,7 @@ describe('connected', () => {
     expect(connected(legacy)).toBe(true)
     expect(connected({ ...legacy, state: 'connecting' })).toBe(false)
     expect(connected({ ...legacy, state: 'failed', error: 'lost' })).toBe(false)
+    expect(connected({ ...legacy, state: 'testing' })).toBe(false)
   })
 })
 
@@ -36,6 +41,14 @@ describe('controllerNotice', () => {
     expect(controllerNotice(null, t)).toBeNull()
     expect(controllerNotice({ ...legacy, kind: 'simulator', port: null }, t)).toBeNull()
     expect(controllerNotice(legacy, t)).toBeNull()
+  })
+
+  it('shows that a connector test runs', () => {
+    expect(controllerNotice({ ...legacy, state: 'testing' }, t)).toEqual({
+      alert: false,
+      text: 'An administrator is testing a connector. The track is connected again when the test ends.',
+      detail: null,
+    })
   })
 
   it('shows that it connects', () => {

@@ -140,6 +140,8 @@ enum State {
     Connecting,
     Connected,
     Failed(Failure),
+    /// A connector test has the port.
+    Suspended,
 }
 
 struct Inner {
@@ -148,6 +150,8 @@ struct Inner {
     generation: u64,
     state: State,
     stopped: bool,
+    /// A connector test runs: no controller is opened meanwhile.
+    suspended: bool,
 }
 
 /// What controller is wanted and how the connection to it stands; shared
@@ -167,6 +171,7 @@ impl Default for Link {
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
+                    suspended: false,
                 }),
                 Condvar::new(),
             )),
@@ -191,7 +196,26 @@ impl Link {
         }
         inner.wanted = wanted;
         inner.generation += 1;
-        inner.state = State::Connecting;
+        if !inner.suspended {
+            inner.state = State::Connecting;
+        }
+        self.inner.1.notify_all();
+    }
+
+    /// Closes the controller while a connector test runs (`true`), so
+    /// that the test may open its port, and opens it again after (`false`).
+    pub fn suspend(&self, suspended: bool) {
+        let mut inner = self.lock();
+        if inner.suspended == suspended {
+            return;
+        }
+        inner.suspended = suspended;
+        inner.generation += 1;
+        inner.state = if suspended {
+            State::Suspended
+        } else {
+            State::Connecting
+        };
         self.inner.1.notify_all();
     }
 
@@ -211,7 +235,8 @@ impl Link {
 
     /// Whether the simulator is the controller, so it may be used.
     pub fn simulated(&self) -> bool {
-        self.lock().wanted == Wanted::Simulator
+        let inner = self.lock();
+        inner.wanted == Wanted::Simulator && !inner.suspended
     }
 
     /// How the connection stands, for race control.
@@ -220,6 +245,7 @@ impl Link {
         let (state, failure) = match &inner.state {
             State::Connecting => (ControllerState::Connecting, None),
             State::Connected => (ControllerState::Connected, None),
+            State::Suspended => (ControllerState::Testing, None),
             State::Failed(failure) => (ControllerState::Failed, Some(failure.clone())),
         };
         ControllerDto {
@@ -231,9 +257,12 @@ impl Link {
         }
     }
 
-    fn current(&self) -> Option<(Wanted, u64)> {
+    /// What to connect now; `None` once stopped. A connector test
+    /// suspends whatever is wanted.
+    fn current(&self) -> Option<(Option<Wanted>, u64)> {
         let inner = self.lock();
-        (!inner.stopped).then(|| (inner.wanted.clone(), inner.generation))
+        let wanted = (!inner.suspended).then(|| inner.wanted.clone());
+        (!inner.stopped).then(|| (wanted, inner.generation))
     }
 
     fn is_current(&self, generation: u64) -> bool {
@@ -292,6 +321,14 @@ pub fn run(
     retry: Duration,
 ) {
     while let Some((wanted, generation)) = link.current() {
+        let Some(wanted) = wanted else {
+            // A connector test has the port: hand the session the
+            // simulator, so that the controller it had closes.
+            target.attach(simulator.controller.clone());
+            target.changed();
+            link.wait_for_change(generation, None);
+            continue;
+        };
         match wanted {
             Wanted::Simulator => {
                 target.attach(simulator.controller.clone());
@@ -636,6 +673,36 @@ pub(crate) mod tests {
         assert_eq!(status.state, ControllerState::Failed);
         assert_eq!(status.error, Some(ControllerError::Lost));
         // Plugged in again: a new board answers.
+        harness.boards.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+    }
+
+    #[test]
+    fn a_connector_test_takes_the_port_until_it_is_over() {
+        let harness = Harness::new();
+        harness.until(|report| matches!(report, Report::Changed));
+        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        let board = harness.boards.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+
+        harness.link.suspend(true);
+        // The legacy controller is handed back, so its port closes.
+        harness.until(|report| matches!(report, Report::Attached));
+        harness.wait_for(|link| link.status().state == ControllerState::Testing);
+        assert!(!harness.link.connected());
+        assert!(!harness.link.simulated());
+        let deadline = Instant::now() + WAIT;
+        while Arc::strong_count(&board) > 1 {
+            assert!(Instant::now() < deadline, "the port is still open");
+            thread::sleep(Duration::from_millis(2));
+        }
+        // Another track chosen meanwhile waits for the end of the test.
+        harness.link.want(Wanted::Simulator);
+        thread::sleep(Duration::from_millis(30));
+        assert_eq!(harness.link.status().state, ControllerState::Testing);
+
+        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        harness.link.suspend(false);
         harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
     }

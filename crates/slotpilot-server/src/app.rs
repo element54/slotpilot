@@ -385,6 +385,13 @@ impl App {
         }
     }
 
+    /// Whether the session waits in setup, with no run under way, no
+    /// start lights counting down and no interrupted run offered.
+    pub fn waits_in_setup(&self) -> bool {
+        let session = self.session();
+        in_setup(&session.snapshot(), session.counting_down())
+    }
+
     /// What the page for testing the track profile shows.
     pub fn diagnostics(&self) -> Diagnostics {
         let (snapshot, controller, counting_down, relays) = {

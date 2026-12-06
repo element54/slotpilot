@@ -1,0 +1,1041 @@
+//! Testing a connector by hand, like the legacy connector's `monitor`
+//! program: an administrator chooses a connector and its settings,
+//! connects, and follows a log of what it reports: recognised events,
+//! input changes and, if wanted, the raw bytes on the wire. The legacy
+//! controller's outputs can be set directly; the simulator's passes and
+//! chaos buttons can be pressed.
+//!
+//! A test of the legacy controller takes the serial port: the service's
+//! own connection is suspended ([`Link::suspend`]) until the test ends.
+//! A test nobody looks at any more ends by itself.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc_legacy::{
+    ChaosButton, Input, LaneConfig, Legacy, LegacyConfig, LegacyController, LegacyEvent, Level,
+    OpenError, Traffic,
+};
+use slotpilot_cc_sim::Simulator;
+use slotpilot_core::Timestamp;
+
+use crate::app::IoDto;
+use crate::connector::{Failure, Link};
+use crate::protocol::ControllerError;
+
+/// The most log entries kept; older ones are dropped.
+pub const LOG_LIMIT: usize = 5_000;
+/// The most entries one status answer carries.
+const PAGE_LIMIT: usize = 1_000;
+/// How often the test looks for news from the connector.
+const POLL: Duration = Duration::from_millis(5);
+
+/// How long to wait at most for the legacy controller to close its port.
+const CLOSE_WAIT: Duration = Duration::from_secs(2);
+
+/// The most lanes a simulator test may have.
+pub const MAX_SIM_LANES: usize = 8;
+
+/// What to test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestSpec {
+    Simulator {
+        lanes: usize,
+    },
+    Legacy {
+        port: String,
+        /// The start/finish sensor of each lane, by input number.
+        sensors: Vec<u8>,
+        /// Chaos buttons, by input number.
+        chaos: Vec<u8>,
+        /// The level at which sensors and buttons are active.
+        active: Level,
+    },
+}
+
+impl TestSpec {
+    fn config(&self) -> Option<LegacyConfig> {
+        let TestSpec::Legacy {
+            sensors,
+            chaos,
+            active,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let input = |number| Input {
+            number,
+            active: *active,
+        };
+        let lanes = sensors
+            .iter()
+            .map(|sensor| LaneConfig {
+                sensor: input(*sensor),
+                power: None,
+            })
+            .collect();
+        let mut config = LegacyConfig::new(lanes);
+        config.chaos_buttons = chaos
+            .iter()
+            .map(|number| ChaosButton {
+                input: input(*number),
+                lane: None,
+            })
+            .collect();
+        Some(config)
+    }
+}
+
+/// Why a test cannot be started or used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TestError {
+    /// A test runs already.
+    Running,
+    /// No test runs.
+    NotRunning,
+    /// The connector cannot do this, e.g. set outputs on the simulator.
+    Unsupported,
+    /// The settings make no sense, e.g. no lanes.
+    Invalid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestKind {
+    Simulator,
+    Legacy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestState {
+    /// No test has run yet.
+    Idle,
+    Connecting,
+    Connected,
+    /// The connector could not be opened.
+    Failed,
+    /// The connection broke.
+    Lost,
+    Stopped,
+}
+
+impl TestState {
+    fn active(self) -> bool {
+        matches!(self, TestState::Connecting | TestState::Connected)
+    }
+}
+
+/// An input at a level: `high` or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct PinLevel {
+    pub input: u8,
+    pub high: bool,
+}
+
+/// What the log says; times `at_ms` are on the controller clock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LogItem {
+    Connecting {
+        port: Option<String>,
+    },
+    Connected {
+        inputs: usize,
+        outputs: usize,
+    },
+    Failed {
+        error: ControllerError,
+        detail: Option<String>,
+    },
+    Lost,
+    /// Ended by the administrator, or `idle` because nobody looked.
+    Stopped {
+        idle: bool,
+    },
+    Pass {
+        lane: usize,
+        at_ms: u64,
+    },
+    Leave {
+        lane: usize,
+        at_ms: u64,
+    },
+    /// Chaos button `button` (counting from 0 in the settings) pressed;
+    /// `lane` for the simulator's buttons.
+    Chaos {
+        button: Option<usize>,
+        lane: Option<usize>,
+        at_ms: u64,
+    },
+    ChaosReleased {
+        button: usize,
+        at_ms: u64,
+    },
+    Inputs {
+        changed: Vec<PinLevel>,
+        at_ms: u64,
+    },
+    /// The controller's buffer overflowed.
+    EventsLost {
+        count: u8,
+    },
+    Sent {
+        hex: String,
+    },
+    Received {
+        hex: String,
+    },
+    /// Outputs set directly, or handed back (`None`).
+    Outputs {
+        outputs: Option<Vec<bool>>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LogEntry {
+    /// Counts all entries of all tests.
+    pub seq: u64,
+    /// Host time since the test started, for reading the log only.
+    pub since_start_ms: u64,
+    #[serde(flatten)]
+    pub item: LogItem,
+}
+
+/// How a test stands, with the log entries asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TestStatus {
+    pub kind: Option<TestKind>,
+    pub port: Option<String>,
+    pub state: TestState,
+    /// Lanes: sensors of the legacy test, or the simulator's lanes.
+    pub lanes: usize,
+    pub io: Option<IoDto>,
+    /// Whether the outputs are set directly.
+    pub direct_outputs: bool,
+    pub clock_ms: Option<u64>,
+    /// Whether raw bytes are logged.
+    pub raw: bool,
+    pub entries: Vec<LogEntry>,
+    /// The `seq` to ask for next.
+    pub next: u64,
+}
+
+/// Opens the legacy controller on a port, with a sink for every byte.
+pub type TestOpener = Arc<
+    dyn Fn(&str, LegacyConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Legacy, OpenError>
+        + Send
+        + Sync,
+>;
+
+/// The opener for real hardware.
+pub fn serial_test_opener() -> TestOpener {
+    Arc::new(|port, config, sink| {
+        let port = slotpilot_cc_legacy::open_port(port)?;
+        slotpilot_cc_legacy::start(
+            slotpilot_cc_legacy::Tap::new(port, sink),
+            config,
+            slotpilot_cc_legacy::Timing::default(),
+        )
+    })
+}
+
+/// How long things may take.
+#[derive(Debug, Clone, Copy)]
+pub struct TestTiming {
+    /// A test whose status nobody asked for this long ends by itself.
+    pub idle_stop: Duration,
+    /// How long to keep trying a port that is still busy, e.g. while the
+    /// service's own connection closes.
+    pub port_retry: Duration,
+}
+
+impl Default for TestTiming {
+    fn default() -> Self {
+        TestTiming {
+            idle_stop: Duration::from_secs(30),
+            port_retry: Duration::from_secs(3),
+        }
+    }
+}
+
+struct Inner {
+    spec: Option<TestSpec>,
+    state: TestState,
+    log: VecDeque<LogEntry>,
+    next_seq: u64,
+    started: Instant,
+    last_seen: Instant,
+    stop: bool,
+    legacy: Option<Arc<LegacyController>>,
+    direct_outputs: bool,
+    sim: Option<Simulator>,
+    sim_controller: Option<Arc<dyn Controller>>,
+}
+
+impl Inner {
+    fn push(&mut self, item: LogItem) {
+        let since_start_ms = millis(self.started.elapsed());
+        self.log.push_back(LogEntry {
+            seq: self.next_seq,
+            since_start_ms,
+            item,
+        });
+        self.next_seq += 1;
+        while self.log.len() > LOG_LIMIT {
+            self.log.pop_front();
+        }
+    }
+}
+
+/// The connector test of the service: at most one at a time.
+#[derive(Clone)]
+pub struct ConnectorTest {
+    inner: Arc<Mutex<Inner>>,
+    raw: Arc<AtomicBool>,
+    link: Link,
+    opener: TestOpener,
+    timing: TestTiming,
+}
+
+impl ConnectorTest {
+    pub fn new(link: Link, opener: TestOpener, timing: TestTiming) -> ConnectorTest {
+        let now = Instant::now();
+        ConnectorTest {
+            inner: Arc::new(Mutex::new(Inner {
+                spec: None,
+                state: TestState::Idle,
+                log: VecDeque::new(),
+                next_seq: 0,
+                started: now,
+                last_seen: now,
+                stop: false,
+                legacy: None,
+                direct_outputs: false,
+                sim: None,
+                sim_controller: None,
+            })),
+            raw: Arc::new(AtomicBool::new(false)),
+            link,
+            opener,
+            timing,
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Starts a test of `spec`, logging raw bytes if `raw`.
+    pub fn start(&self, spec: TestSpec, raw: bool) -> Result<(), TestError> {
+        let valid = match &spec {
+            TestSpec::Simulator { lanes } => (1..=MAX_SIM_LANES).contains(lanes),
+            TestSpec::Legacy { port, sensors, .. } => {
+                !port.trim().is_empty() && sensors.len() <= MAX_SIM_LANES
+            }
+        };
+        if !valid {
+            return Err(TestError::Invalid);
+        }
+        {
+            let mut inner = self.lock();
+            if inner.state.active() {
+                return Err(TestError::Running);
+            }
+            let now = Instant::now();
+            inner.spec = Some(spec.clone());
+            inner.state = TestState::Connecting;
+            inner.log.clear();
+            inner.started = now;
+            inner.last_seen = now;
+            inner.stop = false;
+            inner.direct_outputs = false;
+            let port = match &spec {
+                TestSpec::Legacy { port, .. } => Some(port.clone()),
+                TestSpec::Simulator { .. } => None,
+            };
+            inner.push(LogItem::Connecting { port });
+        }
+        self.raw.store(raw, Ordering::Relaxed);
+        // The simulator is there at once, so that its buttons work as
+        // soon as the test has started.
+        let events = match spec {
+            TestSpec::Simulator { lanes } => {
+                let (sim, connection) = Simulator::new(lanes);
+                let mut inner = self.lock();
+                inner.sim = Some(sim);
+                inner.sim_controller = Some(connection.controller.clone());
+                inner.state = TestState::Connected;
+                inner.push(LogItem::Connected {
+                    inputs: 0,
+                    outputs: 0,
+                });
+                Some(connection)
+            }
+            TestSpec::Legacy { .. } => None,
+        };
+        let test = self.clone();
+        thread::Builder::new()
+            .name("connector-test".into())
+            .spawn(move || match events {
+                Some(connection) => test.run_simulator(&connection),
+                None => test.run_legacy(&spec),
+            })
+            .expect("the connector test thread starts");
+        Ok(())
+    }
+
+    /// Ends the test under way.
+    pub fn stop(&self) -> Result<(), TestError> {
+        let mut inner = self.lock();
+        if !inner.state.active() {
+            return Err(TestError::NotRunning);
+        }
+        inner.stop = true;
+        Ok(())
+    }
+
+    /// Whether raw bytes are logged from now on.
+    pub fn set_raw(&self, raw: bool) {
+        self.raw.store(raw, Ordering::Relaxed);
+    }
+
+    /// Sets every output of the legacy controller directly (`None`: hands
+    /// them back), e.g. to find out where a relay is wired.
+    pub fn set_outputs(&self, outputs: Option<Vec<bool>>) -> Result<(), TestError> {
+        let mut inner = self.lock();
+        let Some(legacy) = inner.legacy.clone() else {
+            return Err(if inner.state.active() {
+                TestError::Unsupported
+            } else {
+                TestError::NotRunning
+            });
+        };
+        let count = usize::from(legacy.board().outputs());
+        if count == 0 || outputs.as_ref().is_some_and(|o| o.len() != count) {
+            return Err(TestError::Unsupported);
+        }
+        let mask = outputs.as_ref().map(|outputs| {
+            outputs
+                .iter()
+                .enumerate()
+                .filter(|(_, high)| **high)
+                .fold(0u16, |mask, (bit, _)| mask | 1 << bit)
+        });
+        legacy.set_outputs(mask);
+        inner.direct_outputs = mask.is_some();
+        inner.push(LogItem::Outputs { outputs });
+        Ok(())
+    }
+
+    /// Presses something on the simulator under test: a pass, a car
+    /// leaving the sensor, or a chaos button.
+    pub fn simulate(&self, action: SimAction, lane: usize) -> Result<(), TestError> {
+        let inner = self.lock();
+        let Some(sim) = &inner.sim else {
+            return Err(if inner.state.active() {
+                TestError::Unsupported
+            } else {
+                TestError::NotRunning
+            });
+        };
+        let result = match action {
+            SimAction::Pass => sim.pass(lane),
+            SimAction::Leave => sim.leave(lane),
+            SimAction::Chaos => sim.chaos(Some(lane)),
+        };
+        result.map_err(|_| TestError::Invalid)
+    }
+
+    /// How the test stands, with the log entries from `after` on.
+    pub fn status(&self, after: u64) -> TestStatus {
+        let mut inner = self.lock();
+        inner.last_seen = Instant::now();
+        let entries: Vec<_> = inner
+            .log
+            .iter()
+            .filter(|entry| entry.seq >= after)
+            .take(PAGE_LIMIT)
+            .cloned()
+            .collect();
+        let next = entries
+            .last()
+            .map_or(after.min(inner.next_seq), |entry| entry.seq + 1);
+        let (kind, port, lanes) = match &inner.spec {
+            None => (None, None, 0),
+            Some(TestSpec::Simulator { lanes }) => (Some(TestKind::Simulator), None, *lanes),
+            Some(TestSpec::Legacy { port, sensors, .. }) => {
+                (Some(TestKind::Legacy), Some(port.clone()), sensors.len())
+            }
+        };
+        let controller: Option<Arc<dyn Controller>> = match &inner.legacy {
+            Some(legacy) => Some(legacy.clone()),
+            None => inner.sim_controller.clone(),
+        };
+        let connected = inner.state == TestState::Connected;
+        TestStatus {
+            kind,
+            port,
+            state: inner.state,
+            lanes,
+            io: controller
+                .as_ref()
+                .filter(|_| connected)
+                .and_then(|controller| controller.io())
+                .map(|io| IoDto {
+                    inputs: io.inputs,
+                    outputs: io.outputs,
+                }),
+            direct_outputs: inner.direct_outputs,
+            clock_ms: controller
+                .filter(|_| connected)
+                .map(|controller| clock_ms(controller.now())),
+            raw: self.raw.load(Ordering::Relaxed),
+            entries,
+            next,
+        }
+    }
+
+    fn log(&self, item: LogItem) {
+        self.lock().push(item);
+    }
+
+    /// Whether the test should end, and why: stopped by the administrator
+    /// (`Some(false)`) or nobody looked (`Some(true)`).
+    fn should_stop(&self) -> Option<bool> {
+        let inner = self.lock();
+        if inner.stop {
+            Some(false)
+        } else if inner.last_seen.elapsed() > self.timing.idle_stop {
+            Some(true)
+        } else {
+            None
+        }
+    }
+
+    fn end(&self, state: TestState, item: LogItem) {
+        let mut inner = self.lock();
+        inner.state = state;
+        inner.legacy = None;
+        inner.sim = None;
+        inner.sim_controller = None;
+        inner.direct_outputs = false;
+        inner.push(item);
+    }
+
+    fn run_simulator(&self, connection: &Connection) {
+        loop {
+            if let Some(idle) = self.should_stop() {
+                self.end(TestState::Stopped, LogItem::Stopped { idle });
+                return;
+            }
+            while let Ok(event) = connection.events.try_recv() {
+                self.log(track_item(event));
+            }
+            thread::sleep(POLL);
+        }
+    }
+
+    /// Tests the legacy controller, with the service's own connection
+    /// suspended meanwhile.
+    fn run_legacy(&self, spec: &TestSpec) {
+        let (Some(config), TestSpec::Legacy { port, .. }) = (spec.config(), spec) else {
+            return;
+        };
+        self.link.suspend(true);
+        self.legacy_on(port, config);
+        self.link.suspend(false);
+    }
+
+    fn legacy_on(&self, port: &str, config: LegacyConfig) {
+        let deadline = Instant::now() + self.timing.port_retry;
+        let legacy = loop {
+            let test = self.clone();
+            let sink = Box::new(move |traffic: Traffic| {
+                if !test.raw.load(Ordering::Relaxed) {
+                    return;
+                }
+                let mut inner = test.lock();
+                // Not after the end, while the port closes.
+                if inner.state.active() {
+                    inner.push(match traffic {
+                        Traffic::Sent(bytes) => LogItem::Sent { hex: hex(&bytes) },
+                        Traffic::Received(bytes) => LogItem::Received { hex: hex(&bytes) },
+                    });
+                }
+            });
+            match (self.opener)(port, config.clone(), sink) {
+                Ok(legacy) => break legacy,
+                // The service's own connection may still hold the port.
+                Err(OpenError::Port(_))
+                    if Instant::now() < deadline && self.should_stop().is_none() =>
+                {
+                    thread::sleep(Duration::from_millis(100));
+                }
+                Err(error) => {
+                    let failure = Failure::from(error);
+                    self.end(
+                        TestState::Failed,
+                        LogItem::Failed {
+                            error: failure.error,
+                            detail: failure.detail,
+                        },
+                    );
+                    return;
+                }
+            }
+        };
+        let board = legacy.controller.board();
+        let mut inputs = legacy.controller.inputs();
+        {
+            let mut inner = self.lock();
+            inner.legacy = Some(legacy.controller.clone());
+            inner.state = TestState::Connected;
+            inner.push(LogItem::Connected {
+                inputs: usize::from(board.inputs()),
+                outputs: usize::from(board.outputs()),
+            });
+        }
+        let Legacy {
+            connection: Connection { controller, events },
+            controller: legacy,
+            inputs: extra,
+        } = legacy;
+        let (state, item) = loop {
+            if let Some(idle) = self.should_stop() {
+                break (TestState::Stopped, LogItem::Stopped { idle });
+            }
+            let mut lost = false;
+            loop {
+                match events.try_recv() {
+                    Ok(event @ (TrackEvent::Pass { .. } | TrackEvent::Leave { .. })) => {
+                        self.log(track_item(event));
+                    }
+                    // Chaos comes with its button on the extra stream.
+                    Ok(TrackEvent::Chaos { .. }) => {}
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        lost = true;
+                        break;
+                    }
+                }
+            }
+            while let Ok(event) = extra.try_recv() {
+                if let Some(item) = legacy_item(event, &mut inputs, board.inputs()) {
+                    self.log(item);
+                }
+            }
+            if lost {
+                break (TestState::Lost, LogItem::Lost);
+            }
+            thread::sleep(POLL);
+        };
+        self.end(state, item);
+        // Without a controller handle left, the connection closes the
+        // port and then its event stream; only then may the service open
+        // the port again.
+        drop((controller, legacy));
+        let deadline = Instant::now() + CLOSE_WAIT;
+        while Instant::now() < deadline {
+            match events.recv_timeout(POLL) {
+                Err(RecvTimeoutError::Disconnected) => break,
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+            }
+        }
+    }
+}
+
+/// What can be pressed on the simulator under test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SimAction {
+    Pass,
+    Leave,
+    Chaos,
+}
+
+fn track_item(event: TrackEvent) -> LogItem {
+    match event {
+        TrackEvent::Pass { lane, at } => LogItem::Pass {
+            lane,
+            at_ms: clock_ms(at),
+        },
+        TrackEvent::Leave { lane, at } => LogItem::Leave {
+            lane,
+            at_ms: clock_ms(at),
+        },
+        TrackEvent::Chaos { lane, at } => LogItem::Chaos {
+            button: None,
+            lane,
+            at_ms: clock_ms(at),
+        },
+    }
+}
+
+/// The log entry for an event of the legacy controller's extra stream;
+/// `inputs` is the input state before, kept up to date.
+fn legacy_item(event: LegacyEvent, inputs: &mut u64, count: u8) -> Option<LogItem> {
+    match event {
+        LegacyEvent::ChaosPressed { button, at } => Some(LogItem::Chaos {
+            button: Some(button),
+            lane: None,
+            at_ms: clock_ms(at),
+        }),
+        LegacyEvent::ChaosReleased { button, at } => Some(LogItem::ChaosReleased {
+            button,
+            at_ms: clock_ms(at),
+        }),
+        LegacyEvent::InputsChanged { inputs: now, at } => {
+            let changed = (0..count)
+                .filter(|bit| (*inputs ^ now) >> bit & 1 == 1)
+                .map(|bit| PinLevel {
+                    input: bit + 1,
+                    high: now >> bit & 1 == 1,
+                })
+                .collect();
+            *inputs = now;
+            Some(LogItem::Inputs {
+                changed,
+                at_ms: clock_ms(at),
+            })
+        }
+        LegacyEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
+        // Passes and freed sensors come on the connection.
+        LegacyEvent::Pass { .. } | LegacyEvent::SensorFree { .. } => None,
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn clock_ms(at: Timestamp) -> u64 {
+    millis(at.since(Timestamp::from_millis(0)).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use slotpilot_cc_legacy::fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_legacy::{Tap, Timing, start};
+
+    use super::*;
+    use crate::protocol::ControllerState;
+
+    const WAIT: Duration = Duration::from_secs(3);
+
+    fn timing() -> Timing {
+        Timing {
+            response_timeout: Duration::from_millis(30),
+            startup_timeout: Duration::from_millis(300),
+            idle_poll: Duration::from_millis(1),
+            output_refresh: Duration::from_millis(20),
+            max_missed: 3,
+        }
+    }
+
+    /// A test on fake boards; each opened board's state comes out of the
+    /// channel; `missing` never answers, `busy` is busy `busy_for` times.
+    fn fixture(
+        idle_stop: Duration,
+    ) -> (
+        ConnectorTest,
+        Link,
+        std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
+    ) {
+        let (sender, boards) = std::sync::mpsc::channel();
+        let sender = Mutex::new(sender);
+        let busy = Arc::new(Mutex::new(2));
+        let opener: TestOpener = Arc::new(move |port, config, sink| {
+            if port == "missing" {
+                return Err(OpenError::NoAnswer);
+            }
+            if port == "busy" {
+                let mut busy = busy.lock().unwrap();
+                if *busy > 0 {
+                    *busy -= 1;
+                    return Err(OpenError::Port(serialport::Error::new(
+                        serialport::ErrorKind::NoDevice,
+                        "busy",
+                    )));
+                }
+            }
+            let (board, state) = FakeBoard::new();
+            let _ = sender.lock().unwrap().send(state);
+            start(Tap::new(board, sink), config, timing())
+        });
+        let link = Link::default();
+        let test = ConnectorTest::new(
+            link.clone(),
+            opener,
+            TestTiming {
+                idle_stop,
+                port_retry: Duration::from_secs(1),
+            },
+        );
+        (test, link, boards)
+    }
+
+    fn legacy(port: &str) -> TestSpec {
+        TestSpec::Legacy {
+            port: port.into(),
+            sensors: vec![1, 2],
+            chaos: vec![5],
+            active: Level::Low,
+        }
+    }
+
+    /// Waits until the status meets `condition`, reading the whole log.
+    fn wait_for(test: &ConnectorTest, condition: impl Fn(&TestStatus) -> bool) -> TestStatus {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let status = test.status(0);
+            if condition(&status) {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "not reached: {status:?}");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn has(status: &TestStatus, matches: impl Fn(&LogItem) -> bool) -> bool {
+        status.entries.iter().any(|entry| matches(&entry.item))
+    }
+
+    #[test]
+    fn a_legacy_test_logs_events_and_input_changes() {
+        let (test, link, boards) = fixture(WAIT);
+        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        assert_eq!(test.start(legacy("x"), false), Err(TestError::Running));
+        let board = boards.recv_timeout(WAIT).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(link.status().state, ControllerState::Testing);
+        assert_eq!(status.kind, Some(TestKind::Legacy));
+        assert_eq!(status.lanes, 2);
+        let io = status.io.unwrap();
+        assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
+        assert!(status.clock_ms.is_some());
+        assert_eq!(
+            status.entries[..2]
+                .iter()
+                .map(|e| &e.item)
+                .collect::<Vec<_>>(),
+            [
+                &LogItem::Connecting {
+                    port: Some("/dev/ttyACM0".into())
+                },
+                &LogItem::Connected {
+                    inputs: 32,
+                    outputs: 15
+                }
+            ]
+        );
+
+        {
+            let mut board = board.lock().unwrap();
+            board.event(IDLE & !0b10); // lane 2 passes
+            board.event(IDLE);
+            board.event(IDLE & !0b1_0000); // the chaos button
+            board.event(IDLE & !0b1000_0000); // input 8, not in the settings
+        }
+        let status = wait_for(&test, |s| {
+            has(s, |item| {
+                matches!(item, LogItem::Inputs { changed, .. }
+                        if changed.contains(&PinLevel { input: 8, high: false }))
+            })
+        });
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Pass { lane: 1, .. }
+        )));
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Leave { lane: 1, .. }
+        )));
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Chaos {
+                button: Some(0),
+                ..
+            }
+        )));
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Inputs { changed, .. }
+                if changed == &[PinLevel { input: 2, high: false }]
+        )));
+        // No raw bytes unless asked for.
+        assert!(!has(&status, |item| matches!(item, LogItem::Sent { .. })));
+
+        test.stop().unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Stopped);
+        assert!(has(&status, |item| *item == LogItem::Stopped { idle: false }));
+        assert_eq!(test.stop(), Err(TestError::NotRunning));
+        // The service connects again only once the port is closed.
+        let deadline = Instant::now() + WAIT;
+        while link.status().state == ControllerState::Testing {
+            assert!(Instant::now() < deadline, "the link stays suspended");
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(Arc::strong_count(&board), 1, "the port is still open");
+        // Nothing is logged after the end.
+        let last = test.status(0).entries.last().unwrap().item.clone();
+        assert_eq!(last, LogItem::Stopped { idle: false });
+    }
+
+    #[test]
+    fn raw_bytes_are_logged_on_request() {
+        let (test, _link, _boards) = fixture(WAIT);
+        test.start(legacy("/dev/ttyACM0"), true).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert!(status.raw);
+        assert!(has(&status, |item| *item == LogItem::Sent { hex: "49".into() }));
+        assert!(has(&status, |item| *item
+            == LogItem::Received {
+                hex: "49 0f 0f".into()
+            }));
+        test.set_raw(false);
+        assert!(!test.status(0).raw);
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn outputs_are_set_directly_and_handed_back() {
+        let (test, _link, boards) = fixture(WAIT);
+        assert_eq!(test.set_outputs(None), Err(TestError::NotRunning));
+        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        let board = boards.recv_timeout(WAIT).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        let mut outputs = vec![false; 15];
+        outputs[8] = true;
+        assert_eq!(
+            test.set_outputs(Some(vec![true])),
+            Err(TestError::Unsupported)
+        );
+        test.set_outputs(Some(outputs.clone())).unwrap();
+        let deadline = Instant::now() + WAIT;
+        while board.lock().unwrap().outputs.last() != Some(&0x100) {
+            assert!(Instant::now() < deadline, "outputs not sent");
+            thread::sleep(Duration::from_millis(2));
+        }
+        let status = wait_for(&test, |s| s.io.as_ref().is_some_and(|io| io.outputs[8]));
+        assert!(status.direct_outputs);
+        assert!(has(&status, |item| *item
+            == LogItem::Outputs {
+                outputs: Some(outputs.clone())
+            }));
+        test.set_outputs(None).unwrap();
+        assert!(!test.status(0).direct_outputs);
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_port_that_does_not_answer_fails_and_frees_the_link() {
+        let (test, link, _boards) = fixture(WAIT);
+        test.start(legacy("missing"), false).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Failed);
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Failed {
+                error: ControllerError::NoAnswer,
+                ..
+            }
+        )));
+        let deadline = Instant::now() + WAIT;
+        while link.status().state == ControllerState::Testing {
+            assert!(Instant::now() < deadline, "the link stays suspended");
+            thread::sleep(Duration::from_millis(2));
+        }
+        // Another test may start.
+        assert_eq!(test.start(TestSpec::Simulator { lanes: 2 }, false), Ok(()));
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_busy_port_is_tried_again() {
+        let (test, _link, _boards) = fixture(WAIT);
+        test.start(legacy("busy"), false).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn the_simulator_is_tested_with_buttons() {
+        let (test, link, _boards) = fixture(WAIT);
+        assert_eq!(
+            test.start(TestSpec::Simulator { lanes: 0 }, false),
+            Err(TestError::Invalid)
+        );
+        test.start(TestSpec::Simulator { lanes: 2 }, false).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        // The simulator needs no port: the service keeps its connection.
+        assert_ne!(link.status().state, ControllerState::Testing);
+        assert_eq!(status.io, None);
+        assert_eq!(test.set_outputs(None), Err(TestError::Unsupported));
+        test.simulate(SimAction::Pass, 1).unwrap();
+        test.simulate(SimAction::Chaos, 0).unwrap();
+        assert_eq!(test.simulate(SimAction::Pass, 5), Err(TestError::Invalid));
+        let status = wait_for(&test, |s| {
+            has(s, |item| {
+                matches!(item, LogItem::Chaos { lane: Some(0), .. })
+            })
+        });
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Pass { lane: 1, .. }
+        )));
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_test_nobody_looks_at_ends_by_itself() {
+        let (test, link, _boards) = fixture(Duration::from_millis(100));
+        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        thread::sleep(Duration::from_millis(400));
+        let status = test.status(0);
+        assert_eq!(status.state, TestState::Stopped);
+        assert!(has(&status, |item| *item == LogItem::Stopped { idle: true }));
+        assert_ne!(link.status().state, ControllerState::Testing);
+    }
+
+    #[test]
+    fn the_log_is_read_in_parts() {
+        let (test, _link, _boards) = fixture(WAIT);
+        test.start(TestSpec::Simulator { lanes: 1 }, false).unwrap();
+        let first = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(first.entries.len(), 2);
+        assert_eq!(first.next, first.entries[1].seq + 1);
+        test.simulate(SimAction::Pass, 0).unwrap();
+        let deadline = Instant::now() + WAIT;
+        let later = loop {
+            let later = test.status(first.next);
+            if !later.entries.is_empty() {
+                break later;
+            }
+            assert!(Instant::now() < deadline, "no new entry");
+            thread::sleep(Duration::from_millis(2));
+        };
+        assert!(matches!(
+            later.entries[0].item,
+            LogItem::Pass { lane: 0, .. }
+        ));
+        assert_eq!(test.status(later.next).entries, []);
+        test.stop().unwrap();
+    }
+}

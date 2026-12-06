@@ -9,7 +9,7 @@ type Translate = (key: MessageKey, params?: Params) => string
 /** Whether the simulator is the controller, so simulated passes and chaos
  * buttons work. */
 export function simulated(controller: ControllerStatus | null): boolean {
-  return controller === null || controller.kind === 'simulator'
+  return controller === null || (controller.kind === 'simulator' && controller.state !== 'testing')
 }
 
 /** Whether the controller is connected, so what race control shows about
@@ -34,6 +34,9 @@ export function controllerNotice(
 ): ControllerNotice | null {
   if (controller === null || controller.state === 'connected') return null
   const port = controller.port ?? ''
+  if (controller.state === 'testing') {
+    return { alert: false, text: t('controller.testing'), detail: null }
+  }
   if (controller.state === 'connecting') {
     return { alert: false, text: t('controller.connecting', { port }), detail: null }
   }

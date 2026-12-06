@@ -12,6 +12,7 @@ export type Page =
   | 'track_profiles'
   | 'users'
   | 'track_test'
+  | 'connector_test'
   | 'account'
   | 'login'
 
@@ -34,6 +35,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   track_profiles: 'edit_track_profiles',
   users: 'manage_users',
   track_test: 'test_wiring',
+  connector_test: 'test_wiring',
 }
 
 const layout: { section: Section; entries: Entry[] }[] = [
@@ -45,6 +47,7 @@ const layout: { section: Section; entries: Entry[] }[] = [
       { page: 'track_profiles' },
       { page: 'users' },
       { page: 'track_test' },
+      { page: 'connector_test' },
     ],
   },
 ]

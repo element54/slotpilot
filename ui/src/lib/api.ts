@@ -74,6 +74,9 @@ export type ApiErrorCode =
   | 'not_connected'
   | 'unknown_lane'
   | 'no_relay'
+  | 'test_running'
+  | 'test_not_running'
+  | 'unsupported'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -111,8 +114,71 @@ const errorCodes: readonly string[] = [
   'not_connected',
   'unknown_lane',
   'no_relay',
+  'test_running',
+  'test_not_running',
+  'unsupported',
   'internal',
 ] satisfies ApiErrorCode[]
+
+/** The connector to test; mirrors `StartBody` in
+ * crates/slotpilot-server/src/diag_api.rs. */
+export type ConnectorTestSpec =
+  | { kind: 'simulator'; lanes: number; raw: boolean }
+  | {
+      kind: 'legacy'
+      port: string
+      /** Each lane's start/finish sensor, by input number. */
+      sensors: number[]
+      /** Chaos buttons, by input number. */
+      chaos: number[]
+      active: 'low' | 'high'
+      raw: boolean
+    }
+
+/** What the connector test logs; mirrors `LogItem` in
+ * crates/slotpilot-server/src/connector_test.rs. Lanes and chaos buttons
+ * count from 0; `at_ms` is on the controller clock. */
+export type ConnectorLogItem =
+  | { kind: 'connecting'; port: string | null }
+  | { kind: 'connected'; inputs: number; outputs: number }
+  | { kind: 'failed'; error: ControllerStatus['error']; detail: string | null }
+  | { kind: 'lost' }
+  | { kind: 'stopped'; idle: boolean }
+  | { kind: 'pass'; lane: number; at_ms: number }
+  | { kind: 'leave'; lane: number; at_ms: number }
+  | { kind: 'chaos'; button: number | null; lane: number | null; at_ms: number }
+  | { kind: 'chaos_released'; button: number; at_ms: number }
+  | { kind: 'inputs'; changed: { input: number; high: boolean }[]; at_ms: number }
+  | { kind: 'events_lost'; count: number }
+  | { kind: 'sent'; hex: string }
+  | { kind: 'received'; hex: string }
+  | { kind: 'outputs'; outputs: boolean[] | null }
+
+export type ConnectorLogEntry = ConnectorLogItem & {
+  seq: number
+  /** Host time since the test started, for reading the log only. */
+  since_start_ms: number
+}
+
+export type ConnectorTestState = 'idle' | 'connecting' | 'connected' | 'failed' | 'lost' | 'stopped'
+
+/** How the connector test stands; mirrors `TestStatus` in
+ * crates/slotpilot-server/src/connector_test.rs. */
+export interface ConnectorTestStatus {
+  kind: 'simulator' | 'legacy' | null
+  port: string | null
+  state: ConnectorTestState
+  lanes: number
+  io: IoLevels | null
+  /** Whether the outputs are set directly. */
+  direct_outputs: boolean
+  clock_ms: number | null
+  /** Whether raw bytes are logged. */
+  raw: boolean
+  entries: ConnectorLogEntry[]
+  /** The `seq` to ask for next. */
+  next: number
+}
 
 /** What the page for testing the track profile shows; mirrors
  * `Diagnostics` in crates/slotpilot-server/src/app.rs. */
@@ -486,6 +552,41 @@ export class Api {
    * in setup only. */
   testLanePower(lane: number, on: boolean): Promise<TrackDiagnostics> {
     return this.#request('POST', '/api/diagnostics/track/power', { lane, on })
+  }
+
+  /** The serial ports of the service machine. */
+  serialPorts(): Promise<string[]> {
+    return this.#request('GET', '/api/diagnostics/ports')
+  }
+
+  /** How the connector test stands, with the log from `after` on. */
+  connectorTest(after: number): Promise<ConnectorTestStatus> {
+    return this.#request('GET', `/api/diagnostics/connector?after=${after}`)
+  }
+
+  /** Starts a connector test; in setup only. */
+  startConnectorTest(spec: ConnectorTestSpec): Promise<void> {
+    return this.#request('POST', '/api/diagnostics/connector', spec)
+  }
+
+  stopConnectorTest(): Promise<void> {
+    return this.#request('DELETE', '/api/diagnostics/connector')
+  }
+
+  /** Whether the test logs raw bytes from now on. */
+  connectorTestRaw(on: boolean): Promise<void> {
+    return this.#request('PUT', '/api/diagnostics/connector/raw', { on })
+  }
+
+  /** Sets every output of the controller under test (`null`: hands them
+   * back). */
+  connectorTestOutputs(outputs: boolean[] | null): Promise<void> {
+    return this.#request('PUT', '/api/diagnostics/connector/outputs', { outputs })
+  }
+
+  /** Presses something on the simulator under test (`lane` from 0). */
+  connectorTestSim(action: 'pass' | 'leave' | 'chaos', lane: number): Promise<void> {
+    return this.#request('POST', '/api/diagnostics/connector/sim', { action, lane })
   }
 
   #request<T>(method: string, url: string, body?: unknown): Promise<T> {
