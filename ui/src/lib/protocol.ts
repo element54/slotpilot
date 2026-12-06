@@ -71,7 +71,13 @@ export interface Snapshot {
   kind: SessionKind
   state: RaceStatus
   /** The track profile of the race, or chosen for the next one. */
-  track: ProfileRef & { lanes: Lane[] }
+  track: ProfileRef & {
+    lanes: Lane[]
+    /** Whether the track power can be switched; the simulator pretends it can. */
+    power_relays: boolean
+    /** Whether drivers have chaos buttons; the simulator pretends they do. */
+    chaos_buttons: boolean
+  }
   /** The race profile of the race, or chosen for the next one. */
   race_profile: ProfileRef
   mode: Mode

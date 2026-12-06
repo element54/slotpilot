@@ -1,8 +1,9 @@
 //! Keeps the JSON Schemas in `schemas/` and the profile parser in step:
 //! every sample is either accepted by both or refused by both.
 //!
-//! One known gap: JSON Schema counts `10.0` as an integer, the parser does
-//! not; no sample here relies on it.
+//! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
+//! not; and only the parser refuses an input or output used twice. No
+//! sample here relies on either.
 
 use std::fs;
 
@@ -162,6 +163,7 @@ fn written_profiles_match_the_schemas() {
 fn schema_and_parser_agree_on_track_profiles() {
     let kind = track();
     let base = track_sample();
+    let wired = wired_sample();
     let nine_lanes = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 9]);
     let eight_lanes = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 8]);
     for valid in [
@@ -172,6 +174,21 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "lanes/0/name", json!("  ")),
         without(&base, "lanes/0/name"),
         set(&base, "lanes/0/min_lap_s", json!(0.25)),
+        set(&base, "controller", json!({"kind": "simulator"})),
+        set(&base, "lanes/0/power", json!({"output": 16, "on": "low"})),
+        set(
+            &base,
+            "lanes/0/chaos_button",
+            json!({"input": 64, "active": "high"}),
+        ),
+        wired.clone(),
+        without(&wired, "lanes/0/power"),
+        without(&wired, "lanes/1/chaos_button"),
+        set(
+            &without(&wired, "lanes/0/sensor"),
+            "controller",
+            json!({"kind": "simulator"}),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -202,9 +219,46 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "lanes/0/min_lap", json!(1.5)),
         set(&base, "colour", json!("red")),
         set(&base, "$schema", json!("slotpilot.track.v1.schema.json")),
+        // Wiring.
+        set(&base, "controller", json!({"kind": "legacy"})),
+        set(&base, "controller", json!({"kind": "legacy", "port": " "})),
+        set(
+            &base,
+            "controller",
+            json!({"kind": "simulator", "port": "COM3"}),
+        ),
+        set(&base, "controller", json!({"kind": "digital"})),
+        without(&wired, "lanes/0/sensor"),
+        set(&wired, "lanes/0/sensor/input", json!(0)),
+        set(&wired, "lanes/0/sensor/input", json!(65)),
+        set(&wired, "lanes/0/sensor/active", json!("on")),
+        without(&wired, "lanes/0/sensor/active"),
+        set(&wired, "lanes/0/power/output", json!(0)),
+        set(&wired, "lanes/0/power/output", json!(17)),
+        set(&wired, "lanes/0/power/on", json!("off")),
+        set(&wired, "lanes/0/power/pin", json!(1)),
+        set(&wired, "lanes/0/chaos_button/input", json!(1.5)),
     ] {
         kind.agree(&invalid, false);
     }
+}
+
+/// `track_sample` wired to the legacy controller.
+fn wired_sample() -> Value {
+    let mut value = track_sample();
+    value["controller"] = json!({"kind": "legacy", "port": "/dev/ttyACM0"});
+    for lane in 0..2 {
+        value["lanes"][lane]["sensor"] = json!({"input": lane + 1, "active": "low"});
+        value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
+        value["lanes"][lane]["chaos_button"] = json!({"input": lane + 3, "active": "low"});
+    }
+    value
+}
+
+#[test]
+fn written_wiring_matches_the_schema() {
+    let profile = TrackProfile::from_json("x", &wired_sample().to_string()).unwrap();
+    track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
 }
 
 #[test]

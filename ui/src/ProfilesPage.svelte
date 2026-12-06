@@ -2,7 +2,9 @@
   import { ApiError, apiErrorText, type Api } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
   import {
+    MAX_INPUT,
     MAX_LANES,
+    MAX_OUTPUT,
     addLane,
     newRaceForm,
     newTrackForm,
@@ -13,6 +15,7 @@
     trackFileFrom,
     trackFormFrom,
     trackProblems,
+    type PinForm,
     type Problem,
     type Profile,
     type RaceFile,
@@ -152,6 +155,35 @@
   }
 </script>
 
+<!-- One input or output of a lane: its number (empty: not wired) and the
+     level at which it is active or on. -->
+{#snippet pin(form: PinForm, label: MessageKey, level: MessageKey, max: number)}
+  <fieldset class="pin">
+    <legend>{t(label)}</legend>
+    <div class="pin-fields">
+      <label>
+        <span>{t('profiles.pin_number')}</span>
+        <input
+          type="number"
+          min="1"
+          {max}
+          step="1"
+          placeholder={t('profiles.pin_none')}
+          value={form.number ?? ''}
+          oninput={(e) => (form.number = numberOf(e.currentTarget))}
+        />
+      </label>
+      <label>
+        <span>{t(level)}</span>
+        <select bind:value={form.level}>
+          <option value="low">{t('profiles.level.low')}</option>
+          <option value="high">{t('profiles.level.high')}</option>
+        </select>
+      </label>
+    </div>
+  </fieldset>
+{/snippet}
+
 {#if error}
   <p class="error" role="alert">{error}</p>
 {/if}
@@ -203,6 +235,19 @@
             <option value="before_line">{t('profiles.grid.before_line')}</option>
           </select>
         </label>
+        <label>
+          <span>{t('profiles.controller')}</span>
+          <select bind:value={track.controller}>
+            <option value="simulator">{t('profiles.controller.simulator')}</option>
+            <option value="legacy">{t('profiles.controller.legacy')}</option>
+          </select>
+        </label>
+        {#if track.controller === 'legacy'}
+          <label>
+            <span>{t('profiles.port')}</span>
+            <input bind:value={track.port} placeholder={t('profiles.port_hint')} autocomplete="off" />
+          </label>
+        {/if}
         <fieldset>
           <legend>{t('profiles.lanes')}</legend>
           {#each track.lanes as lane, index (index)}
@@ -237,6 +282,13 @@
               >
                 {t('profiles.remove_lane')}
               </button>
+              {#if track.controller === 'legacy'}
+                <div class="wiring">
+                  {@render pin(lane.sensor, 'profiles.sensor', 'profiles.level.active', MAX_INPUT)}
+                  {@render pin(lane.power, 'profiles.power', 'profiles.level.on', MAX_OUTPUT)}
+                  {@render pin(lane.chaos, 'profiles.chaos', 'profiles.level.active', MAX_INPUT)}
+                </div>
+              {/if}
             </div>
           {/each}
           <div>
@@ -799,6 +851,41 @@
   .pair {
     display: flex;
     gap: 12px;
+  }
+
+  .wiring {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .pin {
+    margin: 0;
+    padding: 6px 10px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .pin legend {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .pin-fields {
+    display: flex;
+    gap: 8px;
+    align-items: end;
+  }
+
+  .pin label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pin input {
+    width: 80px;
   }
 
   .problems {

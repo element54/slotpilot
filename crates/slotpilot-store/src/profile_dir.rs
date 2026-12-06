@@ -13,8 +13,8 @@ use slotpilot_core::{
 };
 
 use crate::profile::{
-    Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings, RaceProfile,
-    TrackProfile,
+    ControllerChoice, Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings,
+    RaceProfile, TrackProfile,
 };
 
 /// All profiles found in the folder, each list sorted by name.
@@ -399,12 +399,14 @@ fn default_tracks() -> Vec<TrackProfile> {
         name: None,
         color: color.to_owned(),
         min_lap: Duration::from_millis(1_500),
+        ..LaneProfile::default()
     };
     vec![TrackProfile {
         id: "standard".to_owned(),
         name: "2 lanes".to_owned(),
         grid: Grid::PastLine,
         lanes: vec![lane("#3b82f6"), lane("#ef4444")],
+        controller: ControllerChoice::Simulator,
     }]
 }
 

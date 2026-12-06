@@ -33,8 +33,9 @@ pub use lanes::LaneAssignment;
 pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
-    FalseStart, Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings,
-    QualifyingStyle, RaceProfile, StartLightSettings, TrackProfile,
+    ControllerChoice, FalseStart, Grid, InputPin, LaneProfile, Level, MAX_INPUT, MAX_OUTPUT,
+    OutputPin, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle, RaceProfile,
+    StartLightSettings, TrackProfile,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

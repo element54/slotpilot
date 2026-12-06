@@ -99,6 +99,65 @@ describe('track profiles', () => {
   })
 })
 
+const wiredFile: TrackFile = {
+  ...trackFile,
+  controller: { kind: 'legacy', port: '/dev/ttyACM0' },
+  lanes: [
+    {
+      ...trackFile.lanes[0],
+      sensor: { input: 1, active: 'low' },
+      power: { output: 1, on: 'high' },
+      chaos_button: { input: 3, active: 'low' },
+    },
+    { ...trackFile.lanes[1], sensor: { input: 2, active: 'high' } },
+  ],
+}
+
+describe('track wiring', () => {
+  it('is the simulator without a controller section', () => {
+    const form = trackFormFrom(trackFile)
+    expect(form.controller).toBe('simulator')
+    expect(form.lanes[0].sensor.number).toBeNull()
+    expect(newTrackForm().controller).toBe('simulator')
+  })
+
+  it('survives the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(wiredFile))).toEqual(wiredFile)
+  })
+
+  it('keeps the wiring when the simulator is chosen, for switching back', () => {
+    const form = trackFormFrom(wiredFile)
+    form.controller = 'simulator'
+    const file = trackFileFrom(form)
+    expect(file.controller).toBeUndefined()
+    expect(file.lanes[0].sensor).toEqual({ input: 1, active: 'low' })
+  })
+
+  it('needs a port and a sensor on every lane for the legacy controller', () => {
+    const form = trackFormFrom(wiredFile)
+    form.port = '  '
+    form.lanes[1].sensor.number = null
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.port' },
+      { key: 'profiles.problem.sensor', params: { number: 2 } },
+    ])
+    form.controller = 'simulator'
+    expect(trackProblems(form)).toEqual([])
+  })
+
+  it('checks the numbers and that none is used twice', () => {
+    const form = trackFormFrom(wiredFile)
+    form.lanes[0].sensor.number = 0
+    form.lanes[0].power.number = 17
+    form.lanes[1].chaos.number = 3
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.input', params: { number: 1, max: 64 } },
+      { key: 'profiles.problem.output', params: { number: 1, max: 16 } },
+      { key: 'profiles.problem.input_twice', params: { input: 3 } },
+    ])
+  })
+})
+
 describe('race profiles', () => {
   it('survive the form unchanged', () => {
     const form = raceFormFrom(raceFile)

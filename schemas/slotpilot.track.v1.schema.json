@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot track profile, format version 1",
-  "description": "Everything about the track: lanes, minimum lap time per lane and grid position. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds.",
+  "description": "Everything about the track: lanes, minimum lap time per lane, grid position and how the track controller is wired. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. No input or output may be used twice; the service checks that, this schema cannot.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "name", "grid", "lanes"],
@@ -23,6 +23,32 @@
       "minItems": 1,
       "maxItems": 8,
       "items": { "$ref": "#/$defs/lane" }
+    },
+    "controller": {
+      "description": "The track controller the service connects to. Missing: the simulator, with passes from the keyboard.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "simulator" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "legacy" },
+            "port": {
+              "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        }
+      ]
     }
   },
   "$defs": {
@@ -44,8 +70,81 @@
           "description": "The shortest lap that counts, in seconds; quicker passes on this lane are ignored.",
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "sensor": {
+          "description": "The start/finish sensor, which is also the refuel point.",
+          "$ref": "#/$defs/input"
+        },
+        "power": {
+          "description": "The relay that switches the lane's track power.",
+          "$ref": "#/$defs/output"
+        },
+        "chaos_button": {
+          "description": "The driver's chaos button, which pauses the race.",
+          "$ref": "#/$defs/input"
+        }
+      }
+    },
+    "level": {
+      "enum": ["low", "high"]
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "active"],
+      "properties": {
+        "input": {
+          "description": "Input number, counting from 1; whether the controller has it is checked when connecting.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "active": {
+          "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it.",
+          "$ref": "#/$defs/level"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output", "on"],
+      "properties": {
+        "output": {
+          "description": "Output number, counting from 1.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "on": {
+          "description": "The level that switches the load on.",
+          "$ref": "#/$defs/level"
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "description": "A controller other than the simulator needs a sensor on every lane.",
+      "if": {
+        "required": ["controller"],
+        "properties": {
+          "controller": {
+            "properties": {
+              "kind": { "const": "legacy" }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lanes": {
+            "items": {
+              "required": ["sensor"]
+            }
+          }
+        }
+      }
+    }
+  ]
 }

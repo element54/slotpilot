@@ -1512,6 +1512,8 @@ impl Session {
                         }
                     })
                     .collect(),
+                power_relays: self.track.has_power_relays(),
+                chaos_buttons: self.track.has_chaos_buttons(),
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
             mode: mode(self.race_profile.rules.mode),
@@ -2043,8 +2045,10 @@ mod tests {
                     name: (lane == 0).then(|| "Left".into()),
                     color: format!("#00000{lane}"),
                     min_lap: Duration::from_millis(1_500),
+                    ..LaneProfile::default()
                 })
                 .collect(),
+            controller: slotpilot_store::ControllerChoice::Simulator,
         }
     }
 
@@ -3033,6 +3037,8 @@ mod tests {
                         car: None,
                     },
                 ],
+                power_relays: true,
+                chaos_buttons: true,
             }
         );
         assert_eq!(
