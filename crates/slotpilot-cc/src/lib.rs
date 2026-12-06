@@ -45,6 +45,21 @@ pub trait Controller: Send + Sync {
     fn set_power(&self, power: &[bool]) {
         let _ = power;
     }
+
+    /// The levels of the controller's inputs and outputs right now, for
+    /// checking the wiring; `None` for a controller without any, such as
+    /// the simulator.
+    fn io(&self) -> Option<Io> {
+        None
+    }
+}
+
+/// The levels of a controller's inputs and outputs: `true` is high.
+/// Input or output `n` is entry `n - 1`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Io {
+    pub inputs: Vec<bool>,
+    pub outputs: Vec<bool>,
 }
 
 /// An open connection to a track controller.
