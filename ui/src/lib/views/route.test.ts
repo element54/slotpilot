@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  analysisSearch,
   formatLanes,
   parseLanes,
   parseRoute,
@@ -66,6 +67,59 @@ describe('parseRoute', () => {
       page: 'view',
       settings: { design: 'sport', lanes: null, theme: null, language: null, ...quiet },
     })
+  })
+
+  it('opens the analog chronograph and vintage board', () => {
+    for (const design of ['chrono', 'vintage'] as const) {
+      expect(parseRoute(`?view=${design}`)).toEqual({
+        page: 'view',
+        settings: { design, lanes: null, theme: null, language: null, ...quiet },
+      })
+    }
+  })
+
+  it('opens the analysis of the run under way or of a saved result', () => {
+    expect(parseRoute('?view=analysis')).toEqual({
+      page: 'view',
+      settings: { design: 'analysis', lanes: null, theme: null, language: null, ...quiet },
+    })
+    expect(parseRoute('?view=analysis&result=12&lanes=2')).toEqual({
+      page: 'view',
+      settings: {
+        design: 'analysis',
+        lanes: [1],
+        theme: null,
+        language: null,
+        ...quiet,
+        result: 12,
+      },
+    })
+  })
+
+  it('ignores a result that is not one or is not for the analysis', () => {
+    for (const search of ['?view=analysis&result=x', '?view=analysis&result=-1', '?view=tv&result=3']) {
+      const route = parseRoute(search)
+      expect(route.page === 'view' && route.settings.result).toBeFalsy()
+    }
+  })
+
+  it('opens the analysis of a saved result from the results page', () => {
+    const route = parseRoute(analysisSearch(7))
+    expect(route.page === 'view' && route.settings).toMatchObject({ design: 'analysis', result: 7 })
+  })
+
+  it('links a saved result only in the analysis', () => {
+    const settings: ViewSettings = {
+      design: 'analysis',
+      lanes: null,
+      theme: null,
+      language: null,
+      ...quiet,
+      result: 12,
+    }
+    expect(viewSearch(settings)).toBe('?view=analysis&result=12')
+    expect(viewSearch({ ...settings, design: 'tv' })).toBe('?view=tv')
+    expect(presetSettings(settings)).not.toHaveProperty('result')
   })
 
   it('reads the sound, voice and announced events', () => {

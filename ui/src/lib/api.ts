@@ -67,6 +67,7 @@ export type ApiErrorCode =
   | 'name_too_long'
   | 'unknown_preset'
   | 'unknown_result'
+  | 'no_run'
   | 'text_too_long'
   | 'speech_unavailable'
   | 'speech_busy'
@@ -107,6 +108,7 @@ const errorCodes: readonly string[] = [
   'name_too_long',
   'unknown_preset',
   'unknown_result',
+  'no_run',
   'text_too_long',
   'speech_unavailable',
   'speech_busy',
@@ -292,6 +294,43 @@ export interface ResultEntry {
   lap_times_s: number[]
 }
 
+/** What a race event of a result is about. */
+export type ResultEventKind =
+  | 'pause'
+  | 'chaos'
+  | 'connection_lost'
+  | 'false_start'
+  | 'time_up'
+  | 'personal_best'
+  | 'fastest_lap'
+  | 'lead_change'
+  | 'final_lap'
+  | 'finished'
+  | 'fuel_low'
+  | 'fuel_empty'
+  | 'refuel'
+
+/** Something that happened during a run; times in seconds. */
+export interface ResultEvent {
+  kind: ResultEventKind
+  /** The race clock of the run (of the heat, of the qualifying run). */
+  at_s: number
+  /** Counting from 1: a lane's laps so far (the lap under way for its
+   * final lap and a false start); for a pause and the end of the time
+   * the leader's lap under way. */
+  lap: number
+  /** 1-based; `null` for an event of the whole race. A chaos button's
+   * lane is the button's. */
+  lane: number | null
+  /** A personal best's or fastest lap's time. */
+  time_s: number | null
+  /** How long a pause lasted or a car stood to refuel; `null` while it
+   * lasts. */
+  duration_s: number | null
+  /** The position a lane finished in. */
+  position: number | null
+}
+
 /** A saved result in the `slotpilot.result` format, best first. */
 export interface RaceResult {
   format: 'slotpilot.result'
@@ -305,6 +344,14 @@ export interface RaceResult {
   race_profile: ResultProfile
   length: ResultLength | null
   entries: ResultEntry[]
+  /** Missing in results saved before race events were kept. */
+  events?: ResultEvent[]
+}
+
+/** The run under way as a result so far, from `GET /api/run`. */
+export interface LiveRun {
+  run: string
+  result: RaceResult
 }
 
 /** A result as the list shows it. */
@@ -516,6 +563,12 @@ export class Api {
   /** One result with every lap time; needs no login. */
   result(id: number): Promise<SavedResult> {
     return this.#request('GET', `/api/results/${id}`)
+  }
+
+  /** The run under way with every lap time and its race events; needs no
+   * login. Fails with `no_run` in setup. */
+  run(): Promise<LiveRun> {
+    return this.#request('GET', '/api/run')
   }
 
   /** Race control and administrators only. */

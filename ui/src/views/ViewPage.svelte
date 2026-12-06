@@ -35,6 +35,7 @@
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
   import { usesKey } from '../lib/shortcuts'
+  import AnalysisView from './AnalysisView.svelte'
   import CockpitView from './CockpitView.svelte'
   import PhoneView from './PhoneView.svelte'
   import SportView from './SportView.svelte'
@@ -56,7 +57,8 @@
 
   function showDesign(design: Design) {
     menuOpen = false
-    if (design !== settings.design) change({ design })
+    // A saved result belongs to the analysis it was opened in.
+    if (design !== settings.design) change({ design, result: undefined })
   }
 
   const language = $derived(
@@ -301,6 +303,8 @@
   <CockpitView {snapshot} {lanes} {t} />
 {:else if settings.design === 'sport'}
   <SportView {snapshot} {lanes} {t} />
+{:else if settings.design === 'analysis'}
+  <AnalysisView {snapshot} lanes={chosenLanes} result={settings.result ?? null} {language} {t} />
 {:else}
   <TowerView {snapshot} {lanes} {log} {t} />
 {/if}
