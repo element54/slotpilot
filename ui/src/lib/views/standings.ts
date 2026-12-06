@@ -1,0 +1,81 @@
+// The standings as a race view shows them: only the chosen lanes, in the
+// order of the race, with values derived from the snapshot.
+
+import type { Gap, SessionKind, Standing } from '../protocol'
+
+export interface ViewRow {
+  lane: number
+  /** Position in the whole race, counted from 1, also when only some lanes
+   * are shown. */
+  position: number
+  laps: number
+  last_lap_ms: number | null
+  best_lap_ms: number | null
+  finished: boolean
+  /** Gap to the race leader; races only. */
+  gap: Gap | null
+  /** Gap to the row above in the view; races only. */
+  interval: Gap | null
+  /** The best lap is the fastest lap of all lanes. */
+  fastest: boolean
+  /** The last lap was a personal best. */
+  newBest: boolean
+}
+
+/** The lanes a view shows: the chosen ones the track has, else all. */
+export function shownLanes(chosen: number[] | null, laneCount: number): number[] {
+  const all = Array.from({ length: laneCount }, (_, index) => index)
+  return chosen === null ? all : all.filter((lane) => chosen.includes(lane))
+}
+
+/** How far `behind` is behind `ahead`, from their gaps to the leader;
+ * `null` before the first lap, or if the time is not known (on the same
+ * lap, but both laps behind the leader). */
+export function gapBetween(ahead: Standing, behind: Standing): Gap | null {
+  if (ahead.laps === 0) return null
+  if (behind.laps < ahead.laps) return { kind: 'laps', laps: ahead.laps - behind.laps }
+  const leaderTime = (gap: Gap | null) =>
+    gap === null ? 0 : gap.kind === 'time' ? gap.ms : null
+  const own = leaderTime(behind.gap)
+  const other = leaderTime(ahead.gap)
+  if (own === null || other === null || own < other) return null
+  return { kind: 'time', ms: own - other }
+}
+
+/** The fastest lap of all lanes, or `null` before the first lap time. */
+export function fastestLap(standings: Standing[]): { lane: number; ms: number } | null {
+  let fastest: { lane: number; ms: number } | null = null
+  for (const { lane, best_lap_ms: ms } of standings) {
+    if (ms !== null && (fastest === null || ms < fastest.ms)) fastest = { lane, ms }
+  }
+  return fastest
+}
+
+/** The rows of the chosen lanes (`null`: all), in the order of the race. */
+export function viewRows(
+  standings: Standing[],
+  lanes: number[] | null,
+  kind: SessionKind,
+): ViewRow[] {
+  const fastest = fastestLap(standings)
+  const race = kind === 'race'
+  const rows: ViewRow[] = []
+  let above: Standing | null = null
+  standings.forEach((standing, index) => {
+    if (lanes !== null && !lanes.includes(standing.lane)) return
+    rows.push({
+      lane: standing.lane,
+      position: index + 1,
+      laps: standing.laps,
+      last_lap_ms: standing.last_lap_ms,
+      best_lap_ms: standing.best_lap_ms,
+      finished: standing.finished,
+      gap: race ? standing.gap : null,
+      interval: race && above !== null ? gapBetween(above, standing) : null,
+      fastest: fastest !== null && standing.best_lap_ms === fastest.ms,
+      newBest: standing.last_lap_ms !== null && standing.last_lap_ms === standing.best_lap_ms,
+    })
+    above = standing
+  })
+  return rows
+}

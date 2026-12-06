@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { formatLapTime, formatRaceClock } from './format'
+import { formatClock, formatLapTime, formatRaceClock } from './format'
+
+describe('formatClock', () => {
+  it('shows minutes and whole seconds, rounded down', () => {
+    expect(formatClock(0, 'down')).toBe('00:00')
+    expect(formatClock(221_999, 'down')).toBe('03:41')
+  })
+
+  it('rounds up a countdown, so that it shows 00:00 only at the end', () => {
+    expect(formatClock(371_001, 'up')).toBe('06:12')
+    expect(formatClock(372_000, 'up')).toBe('06:12')
+    expect(formatClock(1, 'up')).toBe('00:01')
+  })
+
+  it('adds hours from an hour', () => {
+    expect(formatClock(3_741_000, 'down')).toBe('1:02:21')
+  })
+})
 
 describe('formatLapTime', () => {
   it('shows seconds and milliseconds below a minute', () => {

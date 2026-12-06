@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { translate } from './i18n'
+import type { Snapshot } from './protocol'
+import { gapLabel, sessionLabel } from './session'
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params)
+
+const base: Snapshot = {
+  type: 'snapshot',
+  kind: 'race',
+  state: 'setup',
+  track: { id: 't', name: 'Track', lanes: [] },
+  race_profile: { id: 'r', name: 'Race' },
+  mode: { kind: 'laps', laps: 40 },
+  elapsed_ms: 0,
+  standings: [],
+  profiles: { tracks: [], races: [] },
+  practice: { ranking: 'best_lap', time_limit_ms: null },
+  qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },
+}
+
+describe('sessionLabel', () => {
+  it('names the race with its length', () => {
+    expect(sessionLabel(base, t)).toBe('Lap race · 40 laps')
+    expect(sessionLabel({ ...base, mode: { kind: 'time', duration_ms: 600_000 } }, t)).toBe(
+      'Time race · 10 min',
+    )
+  })
+
+  it('names practice and qualifying', () => {
+    expect(sessionLabel({ ...base, kind: 'practice' }, t)).toBe('Practice · open')
+    expect(sessionLabel({ ...base, kind: 'qualifying' }, t)).toBe('Qualifying · 2 min')
+    const oneAtATime = { ...base.qualifying, lane: 0 }
+    expect(sessionLabel({ ...base, kind: 'qualifying', qualifying: oneAtATime }, t)).toBe(
+      'Qualifying · 2 min · one at a time on lane 1',
+    )
+  })
+})
+
+describe('gapLabel', () => {
+  it('shows laps or a time behind', () => {
+    expect(gapLabel({ kind: 'laps', laps: 2 }, t)).toBe('+2 laps')
+    expect(gapLabel({ kind: 'time', ms: 700 }, t)).toBe('+0.700')
+    expect(gapLabel(null, t)).toBe('')
+  })
+})

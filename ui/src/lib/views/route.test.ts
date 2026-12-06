@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest'
+import { formatLanes, parseLanes, parseRoute, toggleLane, viewSearch, type ViewSettings } from './route'
+
+describe('parseLanes', () => {
+  it('reads lanes counted from 1 as indices counted from 0', () => {
+    expect(parseLanes('1,3')).toEqual([0, 2])
+  })
+
+  it('sorts, drops duplicates and ignores what is not a lane', () => {
+    expect(parseLanes('4, 2,x,2,0,9,-1,1.5,')).toEqual([1, 3])
+  })
+
+  it('means all lanes when nothing valid is given', () => {
+    expect(parseLanes(null)).toBeNull()
+    expect(parseLanes('')).toBeNull()
+    expect(parseLanes('x,0')).toBeNull()
+  })
+
+  it('accepts all eight lanes', () => {
+    expect(parseLanes('1,2,3,4,5,6,7,8')).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  })
+})
+
+describe('formatLanes', () => {
+  it('writes lanes counted from 1', () => {
+    expect(formatLanes([2, 0])).toBe('1,3')
+  })
+})
+
+describe('parseRoute', () => {
+  it('shows race control without a view', () => {
+    expect(parseRoute('')).toEqual({ page: 'control' })
+    expect(parseRoute('?foo=1')).toEqual({ page: 'control' })
+  })
+
+  it('opens a design with its lanes, theme and language', () => {
+    expect(parseRoute('?view=tv&lanes=1,3&theme=dark&lang=de')).toEqual({
+      page: 'view',
+      settings: { design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de' },
+    })
+  })
+
+  it('leaves out what is not given or not valid', () => {
+    expect(parseRoute('?view=tower&theme=pink&lang=xx')).toEqual({
+      page: 'view',
+      settings: { design: 'tower', lanes: null, theme: null, language: null },
+    })
+  })
+
+  it('opens the chooser for an empty or unknown design, keeping the rest', () => {
+    expect(parseRoute('?view')).toEqual({
+      page: 'chooser',
+      settings: { design: null, lanes: null, theme: null, language: null },
+    })
+    expect(parseRoute('?view=gauges&lanes=2&lang=en')).toEqual({
+      page: 'chooser',
+      settings: { design: null, lanes: [1], theme: null, language: 'en' },
+    })
+  })
+})
+
+describe('toggleLane', () => {
+  it('takes a lane out of all lanes', () => {
+    expect(toggleLane(null, 1, 4)).toEqual([0, 2, 3])
+  })
+
+  it('adds a lane, in lane order', () => {
+    expect(toggleLane([3], 0, 4)).toEqual([0, 3])
+  })
+
+  it('means all lanes again once every lane of the track is chosen', () => {
+    expect(toggleLane([0, 2, 3], 1, 4)).toBeNull()
+  })
+
+  it('may end with no lane', () => {
+    expect(toggleLane([2], 2, 4)).toEqual([])
+  })
+})
+
+describe('viewSearch', () => {
+  it('builds the link of a view', () => {
+    expect(viewSearch({ design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de' })).toBe(
+      '?view=tv&lanes=1,3&theme=dark&lang=de',
+    )
+  })
+
+  it('leaves out lanes, theme and language that follow the defaults', () => {
+    expect(viewSearch({ design: 'tower', lanes: null, theme: null, language: null })).toBe(
+      '?view=tower',
+    )
+  })
+
+  it('reads back what it builds', () => {
+    const settings: ViewSettings = { design: 'tower', lanes: [1, 4, 7], theme: 'light', language: 'en' }
+    expect(parseRoute(viewSearch(settings))).toEqual({ page: 'view', settings })
+  })
+})

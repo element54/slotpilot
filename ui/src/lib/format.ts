@@ -21,3 +21,12 @@ export function formatRaceClock(ms: number): string {
   const clock = `${pad(minutes)}:${pad(seconds)}.${tenths}`
   return hours > 0 ? `${hours}:${clock}` : clock
 }
+
+/** A clock in whole seconds: `06:12`, or `1:02:21` from an hour. A
+ * countdown rounds `up`, so that it reaches `00:00` only at the end. */
+export function formatClock(ms: number, round: 'up' | 'down'): string {
+  const total = round === 'up' ? Math.ceil(ms / 1_000) : Math.floor(ms / 1_000)
+  const hours = Math.floor(total / 3_600)
+  const clock = `${pad(Math.floor((total % 3_600) / 60))}:${pad(total % 60)}`
+  return hours > 0 ? `${hours}:${clock}` : clock
+}

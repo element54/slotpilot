@@ -18,10 +18,9 @@
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
   import { can, roleOf } from './lib/permissions'
+  import { gapLabel, sessionLabel } from './lib/session'
   import type {
     Announcement,
-    Gap,
-    Mode,
     RaceCommand as Command,
     SessionKind,
     Snapshot,
@@ -165,36 +164,6 @@
     connection.send({ type: command })
   }
 
-  const minutes = (ms: number) => Math.round(ms / 60_000)
-
-  function modeLabel(mode: Mode): string {
-    return mode.kind === 'laps'
-      ? t('mode.laps', { count: mode.laps })
-      : t('mode.time', { minutes: minutes(mode.duration_ms) })
-  }
-
-  /** What runs: the kind with its length, from the race profile. */
-  function sessionLabel(current: Snapshot): string {
-    switch (current.kind) {
-      case 'race':
-        return modeLabel(current.mode)
-      case 'practice':
-        return current.practice.time_limit_ms === null
-          ? t('practice.open')
-          : t('practice.limit', { minutes: minutes(current.practice.time_limit_ms) })
-      case 'qualifying': {
-        const { length, lane: on } = current.qualifying
-        const label =
-          length.kind === 'laps'
-            ? t('qualifying.laps', { count: length.laps })
-            : t('qualifying.time', { minutes: minutes(length.duration_ms) })
-        return on === null
-          ? label
-          : `${label} · ${t('qualifying.one_at_a_time', { lane: on + 1 })}`
-      }
-    }
-  }
-
   /** Who drives in the current qualifying run, or in the next one. */
   function runLabel(current: Snapshot): string | null {
     if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null
@@ -202,11 +171,6 @@
     const names = current.qualifying.run.map(lane).join(', ')
     const driving = current.state === 'running' || current.state === 'paused'
     return t(driving ? 'qualifying.now' : 'qualifying.next', { names })
-  }
-
-  function gapLabel(gap: Gap | null): string {
-    if (gap === null) return ''
-    return gap.kind === 'laps' ? t('gap.laps', { count: gap.laps }) : `+${formatLapTime(gap.ms)}`
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -229,11 +193,12 @@
   <header>
     <div class="brand">Slot<span>Pilot</span></div>
     {#if snapshot}
-      <div class="mode">{snapshot.track.name} · {sessionLabel(snapshot)}</div>
+      <div class="mode">{snapshot.track.name} · {sessionLabel(snapshot, t)}</div>
       <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
       <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
     {/if}
     <div class="settings">
+      <a class="button" href="?view">{t('nav.views')}</a>
       <label>
         <span class="visually-hidden">{t('settings.language')}</span>
         <select bind:value={language}>
@@ -409,7 +374,7 @@
               <td class="number laps">{standing.laps}</td>
               <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
               <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-              <td class="number">{gapLabel(standing.gap)}</td>
+              <td class="number">{gapLabel(standing.gap, t)}</td>
             </tr>
           {/each}
         </tbody>

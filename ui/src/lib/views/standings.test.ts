@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import type { Standing } from '../protocol'
+import { fastestLap, gapBetween, shownLanes, viewRows } from './standings'
+
+function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Standing {
+  return { lane, laps, last_lap_ms: null, best_lap_ms: null, finished: false, gap: null, ...rest }
+}
+
+// Four lanes, leader first: lane 0, lane 2 (same lap, 700 ms behind),
+// lane 1 (one lap down), lane 3 (one lap down, 400 ms behind lane 1).
+const standings: Standing[] = [
+  standing(0, 10, { last_lap_ms: 6_112, best_lap_ms: 5_874 }),
+  standing(2, 10, { last_lap_ms: 5_998, best_lap_ms: 5_998, gap: { kind: 'time', ms: 700 } }),
+  standing(1, 9, { last_lap_ms: 6_470, best_lap_ms: 5_961, gap: { kind: 'laps', laps: 1 } }),
+  standing(3, 9, { last_lap_ms: 6_305, best_lap_ms: 6_088, gap: { kind: 'laps', laps: 1 } }),
+]
+
+describe('shownLanes', () => {
+  it('shows all lanes of the track without a choice', () => {
+    expect(shownLanes(null, 3)).toEqual([0, 1, 2])
+  })
+
+  it('leaves out chosen lanes the track does not have', () => {
+    expect(shownLanes([0, 2, 5], 4)).toEqual([0, 2])
+    expect(shownLanes([6, 7], 2)).toEqual([])
+  })
+})
+
+describe('gapBetween', () => {
+  it('counts laps when the one behind has fewer', () => {
+    expect(gapBetween(standings[0], standings[2])).toEqual({ kind: 'laps', laps: 1 })
+  })
+
+  it('takes the time to the leader on the same lap', () => {
+    expect(gapBetween(standings[0], standings[1])).toEqual({ kind: 'time', ms: 700 })
+  })
+
+  it('takes the difference of the times when both are behind the leader', () => {
+    const ahead = standing(1, 10, { gap: { kind: 'time', ms: 300 } })
+    const behind = standing(3, 10, { gap: { kind: 'time', ms: 1_000 } })
+    expect(gapBetween(ahead, behind)).toEqual({ kind: 'time', ms: 700 })
+  })
+
+  it('is unknown on the same lap when both are laps behind the leader', () => {
+    expect(gapBetween(standings[2], standings[3])).toBeNull()
+  })
+
+  it('is empty before the first lap', () => {
+    expect(gapBetween(standing(0, 0), standing(1, 0))).toBeNull()
+  })
+})
+
+describe('fastestLap', () => {
+  it('finds the best lap of all lanes', () => {
+    expect(fastestLap(standings)).toEqual({ lane: 0, ms: 5_874 })
+  })
+
+  it('is empty before any lap time', () => {
+    expect(fastestLap([standing(0, 0), standing(1, 0)])).toBeNull()
+  })
+})
+
+describe('viewRows', () => {
+  it('keeps the order and the overall positions of the chosen lanes', () => {
+    const rows = viewRows(standings, [1, 3], 'race')
+    expect(rows.map((row) => [row.lane, row.position])).toEqual([
+      [1, 3],
+      [3, 4],
+    ])
+  })
+
+  it('shows every lane without a choice', () => {
+    expect(viewRows(standings, null, 'race').map((row) => row.lane)).toEqual([0, 2, 1, 3])
+  })
+
+  it('takes the gap to the leader and the interval to the row above', () => {
+    const rows = viewRows(standings, [0, 1, 2], 'race')
+    expect(rows.map((row) => [row.gap, row.interval])).toEqual([
+      [null, null],
+      [
+        { kind: 'time', ms: 700 },
+        { kind: 'time', ms: 700 },
+      ],
+      [
+        { kind: 'laps', laps: 1 },
+        { kind: 'laps', laps: 1 },
+      ],
+    ])
+    // Lane 0 is not shown: the interval of lane 1 is to lane 3.
+    const subset = viewRows(standings, [1, 3], 'race')
+    expect(subset[0].interval).toBeNull()
+    expect(subset[1].gap).toEqual({ kind: 'laps', laps: 1 })
+  })
+
+  it('marks the fastest lap of all lanes, also when its lane is not shown', () => {
+    expect(viewRows(standings, null, 'race').map((row) => row.fastest)).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ])
+    expect(viewRows(standings, [1, 2], 'race').some((row) => row.fastest)).toBe(false)
+  })
+
+  it('marks a last lap that is the personal best', () => {
+    expect(viewRows(standings, null, 'race').map((row) => row.newBest)).toEqual([
+      false,
+      true,
+      false,
+      false,
+    ])
+  })
+
+  it('has no gaps in practice and qualifying', () => {
+    const rows = viewRows(standings, null, 'practice')
+    expect(rows.every((row) => row.gap === null && row.interval === null)).toBe(true)
+  })
+})

@@ -1,9 +1,20 @@
 import { mount } from 'svelte'
 import './app.css'
 import App from './App.svelte'
+import { parseRoute } from './lib/views/route'
+import ViewChooser from './views/ViewChooser.svelte'
+import ViewPage from './views/ViewPage.svelte'
 
-const app = mount(App, {
-  target: document.getElementById('app')!,
-})
+const target = document.getElementById('app')!
+const route = parseRoute(window.location.search)
+
+// A link with `?view=…` opens a read-only race view, `?view` alone the page
+// that builds such links; without it, race control.
+const app =
+  route.page === 'view'
+    ? mount(ViewPage, { target, props: { settings: route.settings } })
+    : route.page === 'chooser'
+      ? mount(ViewChooser, { target, props: { initial: route.settings } })
+      : mount(App, { target })
 
 export default app
