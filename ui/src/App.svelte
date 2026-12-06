@@ -28,6 +28,7 @@
   import { initialMenuOpen, menuFor, pageAllowed, type Entry, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { SimKeys } from './lib/simkeys'
+  import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
   import { heatLabel } from './lib/meeting'
   import { gapLabel, sessionLabel } from './lib/session'
   import type {
@@ -226,18 +227,31 @@
 
   const simKeys = new SimKeys()
 
+  /** The list of keyboard shortcuts, opened with `?`. */
+  let help = $state<HTMLDialogElement>()
+
   function onkeydown(event: KeyboardEvent) {
     if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.target instanceof HTMLInputElement) return
+    if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return
     const digit = Number(event.key)
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
       const message = can(role, 'simulate') ? simKeys.down(event.key, laneCount) : null
       if (message) connection.send(message)
-    } else if (event.key === ' ' && can(role, 'control_race')) {
-      event.preventDefault()
-      if (snapshot.state === 'running' || countingDown) connection.send({ type: 'pause' })
-      else if (snapshot.state === 'paused') connection.send({ type: 'resume' })
+      return
     }
+    if (!can(role, 'control_race')) return
+    const offered = commandsFor(snapshot.kind, snapshot.state, heats, countingDown)
+    const shortcut = shortcutFor(event.key, offered)
+    if (shortcut === null) return
+    event.preventDefault()
+    if (shortcut === 'help') help?.showModal()
+    else give(shortcut)
+  }
+
+  const keyNames: Record<ShortcutKey, MessageKey> = {
+    enter: 'key.enter',
+    escape: 'key.escape',
+    space: 'key.space',
   }
 </script>
 
@@ -563,10 +577,43 @@
           <nav class="controls">
             {#each commandsFor(snapshot.kind, snapshot.state, heats, countingDown) as command (command)}
               <button class="command command-{command}" onclick={() => give(command)}>
-                {t(commandLabel(command, snapshot.state, heats, countingDown))}
+                <span>{t(commandLabel(command, snapshot.state, heats, countingDown))}</span>
+                {#if keysOf(command).length > 0}
+                  <span class="keys" aria-hidden="true">
+                    {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
+                  </span>
+                {/if}
               </button>
             {/each}
+            <button
+              class="shortcuts-button"
+              title={t('shortcuts.title')}
+              aria-label={t('shortcuts.title')}
+              onclick={() => help?.showModal()}>?</button
+            >
           </nav>
+
+          <dialog class="shortcuts" bind:this={help} aria-labelledby="shortcuts-title">
+            <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
+            <dl>
+              <dt><kbd>{t('key.enter')}</kbd></dt>
+              <dd>{t('shortcuts.start')}</dd>
+              <dt><kbd>{t('key.space')}</kbd></dt>
+              <dd>{t('shortcuts.pause_resume')}</dd>
+              <dt><kbd>{t('key.escape')}</kbd></dt>
+              <dd>{t('shortcuts.pause')}</dd>
+              {#if can(role, 'simulate')}
+                <dt><kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
+                <dd>{t('shortcuts.simulate')}</dd>
+              {/if}
+              <dt><kbd>?</kbd></dt>
+              <dd>{t('shortcuts.help')}</dd>
+            </dl>
+            <p class="hint">{t('shortcuts.none_for')}</p>
+            <form method="dialog">
+              <button class="primary">{t('action.close')}</button>
+            </form>
+          </dialog>
         {/if}
 
         {#if snapshot.meeting && heats}
@@ -936,17 +983,95 @@
     border-radius: 999px;
   }
 
+  /* Big enough to hit on a tablet or from a step away, and always in
+     reach at the bottom of the window. */
   .controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
+    align-items: stretch;
+    padding: 12px 0;
+    background: var(--bg);
   }
 
   .command {
-    font-size: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 64px;
+    min-width: 140px;
+    font-size: 22px;
     font-weight: 700;
-    padding: 16px 28px;
+    padding: 12px 28px;
     border-radius: 14px;
+  }
+
+  .keys {
+    display: flex;
+    gap: 4px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  kbd {
+    font: inherit;
+    font-size: 0.85em;
+    padding: 1px 6px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+    opacity: 0.8;
+  }
+
+  .shortcuts-button {
+    min-height: 64px;
+    min-width: 64px;
+    margin-left: auto;
+    font-size: 24px;
+    font-weight: 700;
+    border-radius: 14px;
+  }
+
+  .shortcuts {
+    max-width: 480px;
+    background: var(--surface);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+  }
+
+  .shortcuts::backdrop {
+    background: var(--backdrop);
+  }
+
+  .shortcuts h2 {
+    margin-top: 0;
+  }
+
+  .shortcuts dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 16px;
+    align-items: baseline;
+  }
+
+  .shortcuts dt {
+    white-space: nowrap;
+  }
+
+  .shortcuts dd {
+    margin: 0;
+  }
+
+  .shortcuts form {
+    display: flex;
+    justify-content: end;
+    margin-top: 16px;
   }
 
   .command-start,
