@@ -42,6 +42,22 @@
   --gauge-bad: #dc2626;
   --flip-bg: #1e293b;
   --flip-fg: #f8fafc;
+  /* The vintage board: paper, brass and ink. */
+  --vintage-bg: #e9dfc8;
+  --vintage-panel: #f3ecdb;
+  --vintage-meter: #fbf7ec;
+  --vintage-brass: #b08d57;
+  --vintage-ink: #2b2118;
+  --vintage-muted: #6b5a44;
+  --vintage-needle: #b91c1c;
+  --vintage-good: #7fa36b;
+  --vintage-low: #c2553f;
+  --vintage-digit: #2b2118;
+  --vintage-digit-fg: #f3ecdb;
+  --vintage-board: #2b2118;
+  --vintage-board-fg: #e9dfc8;
+  --vintage-board-muted: #c9b48a;
+  --vintage-done: #d6c7a6;
 }
 
 :root[data-theme='dark'] {
@@ -85,6 +101,21 @@
   --gauge-bad: #dc2626;
   --flip-bg: #f1f5f9;
   --flip-fg: #0b0d10;
+  --vintage-bg: #16110c;
+  --vintage-panel: #211a13;
+  --vintage-meter: #2b2219;
+  --vintage-brass: #8f7146;
+  --vintage-ink: #efe5cf;
+  --vintage-muted: #b5a17f;
+  --vintage-needle: #ef4444;
+  --vintage-good: #7fa36b;
+  --vintage-low: #d4664f;
+  --vintage-digit: #0c0906;
+  --vintage-digit-fg: #f3ecdb;
+  --vintage-board: #0c0906;
+  --vintage-board-fg: #efe5cf;
+  --vintage-board-muted: #c9b48a;
+  --vintage-done: #5a4a33;
 }
 
 :root {

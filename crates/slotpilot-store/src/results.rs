@@ -121,6 +121,58 @@ pub struct ResultEntry {
     pub lap_times_s: Vec<f64>,
 }
 
+/// What a race event is about, as the analysis lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultEventKind {
+    /// Race control paused the run.
+    Pause,
+    /// A chaos button paused the run.
+    Chaos,
+    /// The connection to the track controller broke, which paused the run.
+    ConnectionLost,
+    /// A car passed start/finish while the start lights were red.
+    FalseStart,
+    /// The clock of a time race ran out.
+    TimeUp,
+    PersonalBest,
+    FastestLap,
+    /// A lane took the lead.
+    LeadChange,
+    /// A lane started the lap that can end its race.
+    FinalLap,
+    Finished,
+    FuelLow,
+    FuelEmpty,
+    /// A car stood over the start/finish sensor and took fuel.
+    Refuel,
+}
+
+/// Something that happened during a run, for the analysis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultEvent {
+    pub kind: ResultEventKind,
+    /// The race clock when it happened: since the start of the run (of
+    /// the heat, of the qualifying run).
+    pub at_s: f64,
+    /// The lap it belongs to, counting from 1: a lane's event the lane's
+    /// laps so far (the lap under way for its final lap and a false
+    /// start), a pause and the end of the time the lap under way of the
+    /// leader.
+    pub lap: usize,
+    /// The lane, counting from 1; `None` for an event of the whole race
+    /// (a chaos button without a lane among them).
+    pub lane: Option<usize>,
+    /// The lap time of a personal best or fastest lap.
+    pub time_s: Option<f64>,
+    /// How long a pause lasted or a car stood to refuel; `None` while it
+    /// lasts.
+    pub duration_s: Option<f64>,
+    /// The position a lane finished in.
+    pub position: Option<usize>,
+}
+
 /// The result of one finished run, best first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -139,6 +191,10 @@ pub struct RaceResult {
     /// `None` for open-ended practice.
     pub length: Option<ResultLength>,
     pub entries: Vec<ResultEntry>,
+    /// Race events in the order they happened; results saved before they
+    /// were kept have none.
+    #[serde(default)]
+    pub events: Vec<ResultEvent>,
 }
 
 /// A saved result, as results are listed.
@@ -388,6 +444,26 @@ pub(crate) mod tests {
                     lap_times_s: vec![4.5],
                 },
             ],
+            events: vec![
+                ResultEvent {
+                    kind: ResultEventKind::Chaos,
+                    at_s: 3.2,
+                    lap: 1,
+                    lane: Some(1),
+                    time_s: None,
+                    duration_s: Some(12.5),
+                    position: None,
+                },
+                ResultEvent {
+                    kind: ResultEventKind::PersonalBest,
+                    at_s: 8.1,
+                    lap: 2,
+                    lane: Some(2),
+                    time_s: Some(4.0),
+                    duration_s: None,
+                    position: None,
+                },
+            ],
         }
     }
 
@@ -428,6 +504,32 @@ pub(crate) mod tests {
         let read: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(read, sample());
         assert!(json.contains("\"format\": \"slotpilot.result\""));
+    }
+
+    #[test]
+    fn results_saved_before_events_were_kept_still_load() {
+        let mut json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
+        json.as_object_mut().unwrap().remove("events");
+        let read: RaceResult = serde_json::from_value(json).unwrap();
+        assert_eq!(read.events, []);
+        assert_eq!(read.entries, sample().entries);
+    }
+
+    #[test]
+    fn events_are_written_with_their_kind() {
+        let json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
+        assert_eq!(
+            json["events"][0],
+            serde_json::json!({
+                "kind": "chaos",
+                "at_s": 3.2,
+                "lap": 1,
+                "lane": 1,
+                "time_s": null,
+                "duration_s": 12.5,
+                "position": null
+            })
+        );
     }
 
     #[test]

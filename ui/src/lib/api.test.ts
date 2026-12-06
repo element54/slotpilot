@@ -54,6 +54,12 @@ describe('Api', () => {
     expect(resultExportUrl(4, 'csv')).toBe('/api/results/4/export.csv')
   })
 
+  it('reads the run under way', async () => {
+    const { api, calls } = fakeApi(() => json(404, { error: 'no_run' }))
+    await expect(api.run()).rejects.toMatchObject({ code: 'no_run' })
+    expect(calls[0].url).toBe('/api/run')
+  })
+
   it('knows unknown results', async () => {
     const { api } = fakeApi(() => json(404, { error: 'unknown_result' }))
     await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' })

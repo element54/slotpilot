@@ -49,6 +49,17 @@ pub enum JournalEntry {
         lane: usize,
         at_ms: u64,
     },
+    /// The pause just before was made by the chaos button of `lane`, or of
+    /// none; recorded for the race events of the run.
+    Chaos {
+        lane: Option<usize>,
+        at_ms: u64,
+    },
+    /// The pause just before was made by a lost connection to the track
+    /// controller.
+    ConnectionLost {
+        at_ms: u64,
+    },
 }
 
 /// A change to the journal that the session asks for.

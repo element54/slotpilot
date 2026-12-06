@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest'
+import type { ResultEntry, ResultEvent } from '../api'
+import { translate } from '../i18n'
+import type { Snapshot } from '../protocol'
+import {
+  analysisEntries,
+  chartPath,
+  eventLane,
+  eventText,
+  lapStats,
+  lapTicks,
+  pauseLaps,
+  refreshKey,
+  shownEvents,
+  timeScale,
+} from './analysis'
+
+function entry(lane: number | null, lap_times_s: number[]): ResultEntry {
+  return {
+    position: 1,
+    lane,
+    driver: null,
+    car: null,
+    laps: lap_times_s.length,
+    time_s: null,
+    best_lap_s: lap_times_s.length > 0 ? Math.min(...lap_times_s) : null,
+    penalty_s: 0,
+    finished: false,
+    heats: null,
+    lap_times_s,
+  }
+}
+
+function event(kind: ResultEvent['kind'], lap: number, lane: number | null = null): ResultEvent {
+  return { kind, at_s: lap * 6, lap, lane, time_s: null, duration_s: null, position: null }
+}
+
+describe('analysisEntries', () => {
+  it('keeps the chosen lanes, in lane order, as indices counted from 0', () => {
+    const entries = [entry(2, [6]), entry(1, [5]), entry(3, [7])]
+    expect(analysisEntries(entries, null).map((e) => e.lane)).toEqual([0, 1, 2])
+    expect(analysisEntries(entries, [2, 0]).map((e) => e.lane)).toEqual([0, 2])
+  })
+
+  it('leaves out entries without a lane', () => {
+    expect(analysisEntries([entry(null, [])], null)).toEqual([])
+  })
+})
+
+describe('lapStats', () => {
+  it('has the best lap, average, spread and count', () => {
+    const stats = lapStats([6, 6.2, 5.8])
+    expect(stats.best).toBe(5.8)
+    expect(stats.average).toBeCloseTo(6)
+    expect(stats.spread).toBeCloseTo(Math.sqrt(0.08 / 3))
+    expect(stats.laps).toBe(3)
+  })
+
+  it('leaves laps far slower than usual out of average and spread', () => {
+    // A pause or a stop to refuel.
+    const stats = lapStats([6, 6.2, 5.8, 14])
+    expect(stats.average).toBeCloseTo(6)
+    expect(stats.laps).toBe(4)
+    expect(stats.best).toBe(5.8)
+  })
+
+  it('has nothing without laps', () => {
+    expect(lapStats([])).toEqual({ best: null, average: null, spread: null, laps: 0 })
+  })
+})
+
+describe('timeScale', () => {
+  it('spans the laps in round steps', () => {
+    expect(timeScale([[5.87, 6.62], [5.96, 6.95]])).toEqual({ min: 5.5, max: 7, step: 0.5 })
+  })
+
+  it('cuts laps far slower than usual off at the top', () => {
+    const scale = timeScale([[6, 6.1, 6.2, 6.3, 30]])
+    expect(scale.max).toBeLessThan(10)
+  })
+
+  it('has a scale before the first lap', () => {
+    const scale = timeScale([])
+    expect(scale.max).toBeGreaterThan(scale.min)
+  })
+})
+
+describe('lapTicks', () => {
+  it('labels the first lap, round laps and the last one', () => {
+    expect(lapTicks(23)).toEqual([1, 5, 10, 15, 20, 23])
+    expect(lapTicks(4)).toEqual([1, 2, 3, 4])
+    expect(lapTicks(100)).toEqual([1, 20, 40, 60, 80, 100])
+    expect(lapTicks(0)).toEqual([1])
+  })
+
+  it('leaves out a round lap just before the last one', () => {
+    expect(lapTicks(21)).toEqual([1, 5, 10, 15, 21])
+  })
+})
+
+describe('chartPath', () => {
+  it('draws the laps from left to right, fast laps low', () => {
+    const scale = { min: 5, max: 7, step: 1 }
+    expect(chartPath([6, 5, 7], scale, 3, 100, 50)).toBe('M0 25L50 50L100 0')
+  })
+
+  it('keeps laps beyond the scale at its edge', () => {
+    const scale = { min: 5, max: 7, step: 1 }
+    expect(chartPath([9, 4], scale, 2, 100, 50)).toBe('M0 0L100 50')
+  })
+})
+
+describe('pauseLaps', () => {
+  it('finds the laps with a pause, a chaos or a lost connection', () => {
+    const events = [event('pause', 3), event('personal_best', 4, 1), event('chaos', 12, 2)]
+    expect(pauseLaps(events)).toEqual([
+      { lap: 3, chaos: false },
+      { lap: 12, chaos: true },
+    ])
+  })
+})
+
+describe('shownEvents', () => {
+  it('keeps the events of the shown lanes and of the whole race', () => {
+    const events = [event('personal_best', 4, 1), event('personal_best', 5, 2), event('pause', 6)]
+    expect(shownEvents(events, [1]).map((e) => e.lap)).toEqual([5, 6])
+    expect(shownEvents(events, null)).toHaveLength(3)
+  })
+
+  it('keeps a chaos button of any lane, since it stops every lane', () => {
+    expect(shownEvents([event('chaos', 2, 1)], [1])).toHaveLength(1)
+  })
+})
+
+describe('eventLane', () => {
+  it('is the lane of a lane event counted from 0', () => {
+    expect(eventLane(event('personal_best', 4, 2))).toBe(1)
+    expect(eventLane(event('chaos', 4, 2))).toBeNull()
+    expect(eventLane(event('pause', 4))).toBeNull()
+  })
+})
+
+describe('eventText', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('en', key, params)
+  const name = (lane: number) => ['Jonas', 'Mia'][lane]
+
+  it('says what happened in which lap', () => {
+    expect(eventText({ ...event('personal_best', 17, 1), time_s: 5.874 }, name, t)).toBe(
+      'Lap 17: personal best Jonas (5.874)',
+    )
+    expect(eventText({ ...event('refuel', 20, 2), duration_s: 1.8 }, name, t)).toBe(
+      'Lap 20: Mia refuels (+1.8 s)',
+    )
+  })
+
+  it('names the lane of a chaos button and how long the race stood', () => {
+    expect(eventText({ ...event('chaos', 12, 2), duration_s: 41.25 }, name, t)).toBe(
+      'Lap 12: chaos (lane 2), stopped for 41.3 s',
+    )
+    expect(eventText(event('pause', 3), name, t)).toBe('Lap 3: pause')
+  })
+})
+
+describe('refreshKey', () => {
+  const snapshot = {
+    kind: 'race',
+    state: 'running',
+    standings: [
+      { lane: 0, laps: 3, fuel: null },
+      { lane: 1, laps: 2, fuel: { refuelling: false } },
+    ],
+    meeting: null,
+    qualifying: { run: [] },
+  } as unknown as Snapshot
+
+  it('changes with a lap, a pause, a stop to refuel and a new run', () => {
+    const key = refreshKey(snapshot)
+    expect(refreshKey({ ...snapshot })).toBe(key)
+    const lap = { ...snapshot, standings: [{ ...snapshot.standings[0], laps: 4 }, snapshot.standings[1]] }
+    expect(refreshKey(lap)).not.toBe(key)
+    expect(refreshKey({ ...snapshot, state: 'paused' })).not.toBe(key)
+    const refuel = {
+      ...snapshot,
+      standings: [snapshot.standings[0], { ...snapshot.standings[1], fuel: { refuelling: true } }],
+    } as unknown as Snapshot
+    expect(refreshKey(refuel)).not.toBe(key)
+    expect(refreshKey({ ...snapshot, state: 'setup' })).not.toBe(key)
+  })
+
+  it('stays while only the clock runs', () => {
+    expect(refreshKey({ ...snapshot, elapsed_ms: 99_000 })).toBe(refreshKey(snapshot))
+  })
+})

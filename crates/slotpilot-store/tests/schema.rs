@@ -574,7 +574,8 @@ const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.s
 fn result_sample() -> slotpilot_store::RaceResult {
     use slotpilot_store::{
         RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry,
-        ResultHeat, ResultKind, ResultLength, ResultProfile, ResultRound,
+        ResultEvent, ResultEventKind, ResultHeat, ResultKind, ResultLength, ResultProfile,
+        ResultRound,
     };
     RaceResult {
         format: RESULT_FORMAT.to_owned(),
@@ -630,6 +631,26 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 lap_times_s: vec![],
             },
         ],
+        events: vec![
+            ResultEvent {
+                kind: ResultEventKind::Chaos,
+                at_s: 3.2,
+                lap: 1,
+                lane: None,
+                time_s: None,
+                duration_s: None,
+                position: None,
+            },
+            ResultEvent {
+                kind: ResultEventKind::Finished,
+                at_s: 8.1,
+                lap: 2,
+                lane: Some(2),
+                time_s: Some(4.0),
+                duration_s: Some(1.5),
+                position: Some(1),
+            },
+        ],
     }
 }
 
@@ -648,6 +669,10 @@ fn written_results_match_the_schema() {
     check(&result);
     result.length = Some(slotpilot_store::ResultLength::Laps { laps: 10 });
     check(&result);
+    // Results saved before race events were kept have none.
+    let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();
+    old.as_object_mut().unwrap().remove("events");
+    assert!(validator.is_valid(&old), "{old:#}");
 }
 
 #[test]
@@ -664,6 +689,9 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "entries/0/extra", json!(1)),
         without(&base, "entries/0/laps"),
         set(&base, "length", json!({"kind": "distance"})),
+        set(&base, "events/0/kind", json!("coffee_break")),
+        set(&base, "events/0/extra", json!(1)),
+        without(&base, "events/0/lap"),
     ] {
         assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
         assert!(!reads(&invalid), "reader accepts {invalid:#}");

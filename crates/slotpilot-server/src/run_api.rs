@@ -1,0 +1,99 @@
+//! `GET /api/run`: the run under way (or just over) as a result so far,
+//! with every lap time and its race events, for the analysis view. The
+//! WebSocket snapshot carries only the last few laps; the view fetches this
+//! whenever the snapshot shows a new lap. Everyone may read it, like the
+//! race views. `ui/src/lib/api.ts` mirrors it.
+
+use axum::extract::State;
+use axum::middleware;
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Serialize;
+use slotpilot_store::RaceResult;
+
+use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only};
+use crate::app::App;
+
+#[derive(Clone)]
+pub struct RunState {
+    pub app: App,
+}
+
+pub fn router(state: RunState) -> Router {
+    Router::new()
+        .route("/api/run", get(run))
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(state)
+}
+
+/// The run under way, as a saved result is read, without an id.
+#[derive(Debug, Serialize)]
+struct LiveRun {
+    run: String,
+    result: RaceResult,
+}
+
+async fn run(State(state): State<RunState>) -> ApiResult<Json<LiveRun>> {
+    let app = state.app.clone();
+    let found = tokio::task::spawn_blocking(move || app.run_result())
+        .await
+        .map_err(|error| {
+            eprintln!("error: {error}");
+            ApiError::Code(ErrorCode::Internal)
+        })?;
+    let (run, result) = found.ok_or(ApiError::Code(ErrorCode::NoRun))?;
+    Ok(Json(LiveRun { run, result }))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::http::{StatusCode, header};
+    use serde_json::{Value, json};
+    use slotpilot_store::Role;
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::app::tests::app;
+
+    async fn get_run(service: &Router) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .uri("/api/run")
+            .header(header::HOST, "track.local:8080")
+            .body(Body::empty())
+            .unwrap();
+        let response = service.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn everyone_reads_the_run_under_way_with_every_lap() {
+        let (app, events, _folder) = app();
+        let service = router(RunState { app: app.clone() });
+        assert_eq!(
+            get_run(&service).await,
+            (StatusCode::NOT_FOUND, json!({"error": "no_run"}))
+        );
+
+        let staff = Some(Role::RaceControl);
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, staff).unwrap();
+        app.handle(r#"{"type":"sim_pass","lane":0}"#, staff)
+            .unwrap();
+        app.track_event(events.try_recv().unwrap());
+        app.handle(r#"{"type":"pause"}"#, staff).unwrap();
+
+        let (status, body) = get_run(&service).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["run"].as_str().map(str::len), Some(16));
+        assert_eq!(body["result"]["format"], "slotpilot.result");
+        assert_eq!(body["result"]["kind"], "practice");
+        assert_eq!(body["result"]["events"][0]["kind"], "pause");
+    }
+}

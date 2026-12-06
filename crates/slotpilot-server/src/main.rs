@@ -31,6 +31,8 @@ mod result_api;
 mod results;
 mod roster;
 mod roster_api;
+mod run_api;
+mod run_log;
 mod session;
 mod speech;
 mod speech_api;
@@ -64,6 +66,7 @@ use crate::profile_api::ProfileState;
 use crate::result_api::ResultState;
 use crate::roster::Roster;
 use crate::roster_api::RosterState;
+use crate::run_api::RunState;
 use crate::session::Session;
 use crate::speech::Speech;
 use crate::ui::UiSource;
@@ -263,6 +266,7 @@ async fn serve() {
             auth: auth.clone(),
             db,
         }))
+        .merge(run_api::router(RunState { app: app.clone() }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
         .merge(api::router(auth))
