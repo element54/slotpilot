@@ -16,6 +16,7 @@
 mod api;
 mod app;
 mod auth;
+mod backup_api;
 mod cli;
 mod connector;
 mod connector_test;
@@ -53,6 +54,7 @@ use tower_http::services::ServeDir;
 use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
+use crate::backup_api::BackupState;
 use crate::cli::Command;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::diag_api::DiagState;
@@ -232,6 +234,10 @@ async fn serve() {
             auth: auth.clone(),
             app: app.clone(),
         }))
+        .merge(backup_api::router(BackupState::new(
+            auth.clone(),
+            app.clone(),
+        )))
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),
             app: app.clone(),

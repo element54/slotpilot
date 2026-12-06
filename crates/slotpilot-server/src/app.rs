@@ -2,14 +2,18 @@
 //! track controller and the channel that carries snapshots to every
 //! connected browser.
 
+use std::fs;
+use std::io::{Seek, Write};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
-    CarId, DriverId, Invalid, LaneAssignment, ProfileDir, Profiles, RecordError, Role,
+    BACKUPS_FOLDER, BackupError, CarId, Database, DriverId, Invalid, LaneAssignment, ProfileDir,
+    Profiles, RecordError, Role, StagedRestore, db, utc_timestamp,
 };
 use tokio::sync::broadcast;
 
@@ -81,6 +85,26 @@ pub enum PowerTestError {
     UnknownLane,
     /// The lane has no relay in the track profile.
     NoRelay,
+}
+
+/// Why a backup could not be restored.
+#[derive(Debug)]
+pub enum RestoreError {
+    /// Only in setup, not while a run is under way or offered for recovery.
+    NotInSetup,
+    Backup(BackupError),
+}
+
+impl From<BackupError> for RestoreError {
+    fn from(error: BackupError) -> Self {
+        RestoreError::Backup(error)
+    }
+}
+
+impl From<std::io::Error> for RestoreError {
+    fn from(error: std::io::Error) -> Self {
+        RestoreError::Backup(BackupError::Io(error))
+    }
 }
 
 /// How often the race clock of a run under way is written to the journal.
@@ -260,6 +284,67 @@ impl App {
                 eprintln!("error: cannot use the changed profiles: {error:?}");
             }
         }
+    }
+
+    /// The data folder: profiles, database, photos and voices.
+    pub fn data_dir(&self) -> &Path {
+        self.profile_dir.root()
+    }
+
+    /// Writes a backup of the data folder to `out`, made at `now`.
+    pub fn write_backup<W: Write + Seek>(&self, out: W, now: SystemTime) -> Result<W, BackupError> {
+        let db = self.roster.db();
+        backup_to(self.data_dir(), &db, out, now)
+    }
+
+    /// Replaces the database, the profiles, the photos and the voices with
+    /// those of a checked backup; only in setup. First writes a backup of
+    /// what is there into the `backups/` folder of the data folder, and
+    /// returns where, relative to the data folder. Afterwards the service
+    /// goes on with the restored data: profiles, drivers and cars, lanes,
+    /// setup choices, users and their logins.
+    pub fn restore(&self, staged: StagedRestore, now: SystemTime) -> Result<PathBuf, RestoreError> {
+        let data_dir = self.data_dir().to_path_buf();
+        let safety = {
+            let mut session = self.session();
+            if !in_setup(&session.snapshot(), session.counting_down()) {
+                return Err(RestoreError::NotInSetup);
+            }
+            let mut db = self.roster.db();
+            let safety = write_safety_backup(&data_dir, &db, now)?;
+            // Close the database file before it is swapped.
+            *db = Database::open_in_memory().map_err(BackupError::Database)?;
+            let applied = staged.apply(&data_dir);
+            let path = data_dir.join(db::FILE_NAME);
+            match Database::open(&path) {
+                Ok(opened) => *db = opened,
+                Err(error) => {
+                    eprintln!("error: cannot open {}: {error}", path.display());
+                    return Err(BackupError::Database(error).into());
+                }
+            }
+            applied?;
+            drop(db);
+            // Spoken texts may come from voices that are gone now.
+            let cache = data_dir.join(crate::speech::CACHE_FOLDER);
+            if let Err(error) = fs::remove_dir_all(&cache)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!("warning: cannot clear {}: {error}", cache.display());
+            }
+            self.profiles_changed.store(false, Ordering::SeqCst);
+            let profiles = self.profile_dir.load();
+            report_problems(&profiles);
+            if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
+                eprintln!("error: cannot use the restored profiles: {error:?}");
+            }
+            *lock(&self.choices_written) = None;
+            *lock(&self.power_test) = None;
+            safety
+        };
+        self.restore_choices();
+        self.refresh_lanes();
+        Ok(safety)
     }
 
     /// Drivers, cars and photos, for the HTTP API.
@@ -640,6 +725,58 @@ impl Target for App {
     }
 }
 
+/// Writes a backup of `data_dir`, whose database is open as `db`.
+fn backup_to<W: Write + Seek>(
+    data_dir: &Path,
+    db: &Database,
+    out: W,
+    now: SystemTime,
+) -> Result<W, BackupError> {
+    slotpilot_store::write_backup(
+        data_dir,
+        db,
+        env!("CARGO_PKG_VERSION"),
+        &utc_timestamp(now),
+        out,
+    )
+}
+
+/// Writes a backup of `data_dir` into its `backups/` folder, named after
+/// `now`, and returns its path relative to `data_dir`.
+fn write_safety_backup(
+    data_dir: &Path,
+    db: &Database,
+    now: SystemTime,
+) -> Result<PathBuf, BackupError> {
+    let folder = data_dir.join(BACKUPS_FOLDER);
+    fs::create_dir_all(&folder)?;
+    let stamp: String = utc_timestamp(now)
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    let mut temp = tempfile::Builder::new()
+        .prefix(".backup-")
+        .tempfile_in(&folder)?;
+    backup_to(data_dir, db, temp.as_file_mut(), now)?;
+    temp.as_file().sync_all()?;
+    let mut number = 1;
+    loop {
+        let name = if number == 1 {
+            format!("before-restore-{stamp}.zip")
+        } else {
+            format!("before-restore-{stamp}-{number}.zip")
+        };
+        match temp.persist_noclobber(folder.join(&name)) {
+            Ok(_) => return Ok(Path::new(BACKUPS_FOLDER).join(name)),
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                temp = error.file;
+                number += 1;
+            }
+            Err(error) => return Err(error.error.into()),
+        }
+    }
+}
+
 /// Locks `mutex`, also after another thread panicked while holding it.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -768,7 +905,7 @@ pub(crate) mod tests {
     }
 
     /// An app on `folder` and `db`, as the service starts on them.
-    fn app_on(
+    pub(crate) fn app_on(
         folder: &TempDir,
         db: Arc<Mutex<Database>>,
     ) -> (App, std::sync::mpsc::Receiver<TrackEvent>) {
@@ -1000,6 +1137,111 @@ pub(crate) mod tests {
         // Nothing to continue: no question.
         let (app, _events) = app_on(&folder, db);
         assert_eq!(snapshot(&app)["recovery"], Value::Null);
+    }
+
+    /// An app whose database is a file in `folder`, as in the service.
+    fn app_with_db_file(folder: &TempDir) -> (App, Arc<Mutex<Database>>) {
+        let path = folder.path().join(db::FILE_NAME);
+        let db = Arc::new(Mutex::new(Database::open(&path).unwrap()));
+        let (app, _events) = app_on(folder, db.clone());
+        (app, db)
+    }
+
+    fn driver_names(db: &Mutex<Database>) -> Vec<String> {
+        let drivers = db.lock().unwrap().drivers().unwrap();
+        drivers.into_iter().map(|driver| driver.name).collect()
+    }
+
+    fn stage(folder: &TempDir, zip: Vec<u8>) -> StagedRestore {
+        slotpilot_store::stage_restore(
+            folder.path(),
+            std::io::Cursor::new(zip),
+            &slotpilot_store::Limits::default(),
+        )
+        .unwrap()
+    }
+
+    fn backup(app: &App) -> Vec<u8> {
+        app.write_backup(std::io::Cursor::new(Vec::new()), SystemTime::now())
+            .unwrap()
+            .into_inner()
+    }
+
+    #[test]
+    fn a_backup_is_restored_in_setup_and_the_service_goes_on_with_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, db) = app_with_db_file(&folder);
+        let anna = add_driver(&app, "Anna");
+        let message = json!({"type": "assign_lane", "lane": 0, "driver": anna, "car": null});
+        app.handle(&message.to_string(), STAFF).unwrap();
+        let first_race = race_names(&app)[0].clone();
+        let zip = backup(&app);
+
+        add_driver(&app, "Bert");
+        let message = json!({"type": "assign_lane", "lane": 0, "driver": null, "car": null});
+        app.handle(&message.to_string(), STAFF).unwrap();
+        let chosen = snapshot(&app)["race_profile"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        rename_race(&app, &chosen, "Renamed");
+        fs::create_dir_all(folder.path().join("speech-cache")).unwrap();
+
+        let staged = stage(&folder, zip);
+        let mut updates = app.subscribe();
+        let safety = app.restore(staged, SystemTime::now()).unwrap();
+
+        assert_eq!(driver_names(&db), ["Anna"]);
+        assert!(
+            updates.try_recv().is_ok(),
+            "the browsers see the restored data"
+        );
+        let state = snapshot(&app);
+        assert_eq!(state["track"]["lanes"][0]["driver"]["name"], "Anna");
+        assert!(race_names(&app).contains(&first_race));
+        assert!(!race_names(&app).contains(&"Renamed".to_owned()));
+        assert!(!folder.path().join("speech-cache").exists());
+
+        // The safety backup holds what was there before.
+        assert!(safety.starts_with("backups"));
+        let other = tempfile::tempdir().unwrap();
+        let before = slotpilot_store::stage_restore(
+            other.path(),
+            fs::File::open(folder.path().join(&safety)).unwrap(),
+            &slotpilot_store::Limits::default(),
+        )
+        .unwrap();
+        before.apply(other.path()).unwrap();
+        let old = Database::open(&other.path().join(db::FILE_NAME)).unwrap();
+        assert_eq!(old.drivers().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_backup_is_not_restored_while_something_runs() {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, db) = app_with_db_file(&folder);
+        let zip = backup(&app);
+        add_driver(&app, "Bert");
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        let staged = stage(&folder, zip);
+        assert!(matches!(
+            app.restore(staged, SystemTime::now()),
+            Err(RestoreError::NotInSetup)
+        ));
+        assert_eq!(driver_names(&db), ["Bert"]);
+        assert!(!folder.path().join(BACKUPS_FOLDER).exists());
+    }
+
+    #[test]
+    fn safety_backups_made_in_the_same_second_get_their_own_names() {
+        let folder = tempfile::tempdir().unwrap();
+        let (app, _db) = app_with_db_file(&folder);
+        let now = SystemTime::now();
+        let first = app.restore(stage(&folder, backup(&app)), now).unwrap();
+        let second = app.restore(stage(&folder, backup(&app)), now).unwrap();
+        assert_ne!(first, second);
+        assert!(folder.path().join(first).is_file());
+        assert!(folder.path().join(second).is_file());
     }
 
     #[test]
