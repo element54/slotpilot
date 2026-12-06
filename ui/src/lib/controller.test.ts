@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { controllerNotice, simulated } from './controller'
+import { connected, controllerNotice, simulated } from './controller'
 import { translate } from './i18n'
 import type { ControllerStatus } from './protocol'
 
@@ -19,6 +19,15 @@ describe('simulated', () => {
     expect(simulated(null)).toBe(true)
     expect(simulated({ ...legacy, kind: 'simulator', port: null })).toBe(true)
     expect(simulated(legacy)).toBe(false)
+  })
+})
+
+describe('connected', () => {
+  it('is true only while the controller is connected', () => {
+    expect(connected(null)).toBe(true)
+    expect(connected(legacy)).toBe(true)
+    expect(connected({ ...legacy, state: 'connecting' })).toBe(false)
+    expect(connected({ ...legacy, state: 'failed', error: 'lost' })).toBe(false)
   })
 })
 

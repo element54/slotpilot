@@ -12,6 +12,12 @@ export function simulated(controller: ControllerStatus | null): boolean {
   return controller === null || controller.kind === 'simulator'
 }
 
+/** Whether the controller is connected, so what race control shows about
+ * the track (e.g. the track power) is true. */
+export function connected(controller: ControllerStatus | null): boolean {
+  return controller === null || controller.state === 'connected'
+}
+
 export interface ControllerNotice {
   /** A failure, rather than connecting. */
   alert: boolean
