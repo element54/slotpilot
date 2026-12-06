@@ -36,6 +36,9 @@ tower = { version = "0.5", features = ["util"] }
 serialport = { version = "4", default-features = false }
 jsonschema = { version = "0.64", default-features = false }
 qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+# Pure Rust deflate, so it builds anywhere without a C compiler.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+base64 = "0.22"
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]

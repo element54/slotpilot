@@ -289,7 +289,7 @@ fn seconds(value: f64) -> String {
 
 /// One CSV line (RFC 4180): fields with a comma, quote or line break are
 /// quoted, quotes doubled.
-fn csv_row(fields: &[String]) -> String {
+pub(crate) fn csv_row(fields: &[String]) -> String {
     let mut line = fields
         .iter()
         .map(|field| {
