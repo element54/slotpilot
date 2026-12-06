@@ -36,6 +36,8 @@ tower = { version = "0.5", features = ["util"] }
 serialport = { version = "4", default-features = false }
 jsonschema = { version = "0.64", default-features = false }
 qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
+# Pure Rust decoders and encoders, for downscaling driver photos.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rust-embed = { version = "8", features = ["mime-guess"] }
 
 # Password hashing is slow without optimisation, also in tests.
@@ -43,4 +45,23 @@ rust-embed = { version = "8", features = ["mime-guess"] }
 opt-level = 3
 
 [profile.dev.package.blake2]
+opt-level = 3
+
+# Decoding and scaling photos is slow without optimisation, also in tests.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
 opt-level = 3
