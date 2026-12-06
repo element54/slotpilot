@@ -98,6 +98,20 @@ export interface Snapshot {
    * driver per lane. While a heat runs, `track.lanes` and `standings` show
    * that heat; between heats, the last heat driven. */
   meeting: Meeting | null
+  /** A run interrupted by a crash of the service, found on its start;
+   * race control continues it (paused) or discards it. */
+  recovery: Recovery | null
+}
+
+/** A run interrupted by a crash, as race control is asked about it. */
+export interface Recovery {
+  kind: SessionKind
+  track: string
+  race_profile: string
+  /** When the run began, UTC. */
+  started_at: string
+  /** How far the run got, in ms of race time. */
+  elapsed_ms: number
 }
 
 export type Rotation = 'sequential' | 'alternating'
@@ -226,6 +240,8 @@ export type ClientMessage =
   | { type: 'sim_pass' | 'sim_leave'; lane: number }
   | { type: 'select_track' | 'select_race'; id: string }
   | { type: 'reload_profiles' }
+  /** Continue the run interrupted by a crash, paused; or throw it away. */
+  | { type: 'recover_run' | 'discard_recovery' }
   | { type: 'select_kind'; kind: SessionKind }
   | { type: 'assign_lane'; lane: number; driver: number | null; car: number | null }
   | { type: 'set_entrants'; entrants: EntrantInput[] }

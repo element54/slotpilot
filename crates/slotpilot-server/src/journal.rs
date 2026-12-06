@@ -1,0 +1,80 @@
+//! The journal of the run under way: what the session needs to rebuild a
+//! run after a crash of the service. A run begins with `Begin`, which holds
+//! the profiles and drivers as they were at the start, so that edits made
+//! since do not change the run; then every race control command and every
+//! event from the track follows, with its time on the race clock. Replaying
+//! them in order gives the same run again, because the race logic depends
+//! on nothing else. The database keeps each entry as JSON.
+
+use serde::{Deserialize, Serialize};
+
+use crate::protocol::{EntrantDto, LaneEntry, SessionKind, StartOrder};
+use crate::session::Command;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum JournalEntry {
+    /// A run begins from setup with these choices.
+    Begin {
+        kind: SessionKind,
+        track_id: String,
+        /// The track profile in its file format.
+        track: String,
+        race_id: String,
+        /// The race profile in its file format.
+        race: String,
+        lanes: Vec<LaneEntry>,
+        entrants: Vec<EntrantDto>,
+        order: StartOrder,
+        draw: Vec<i64>,
+        qualifying_result: Option<Vec<i64>>,
+    },
+    /// A run got this id, for its results, at `utc`; a restart begins a
+    /// new run.
+    Run {
+        id: String,
+        utc: String,
+    },
+    /// Race control gave `command` at `at_ms` on the race clock, at `utc`.
+    Command {
+        command: Command,
+        at_ms: u64,
+        utc: String,
+    },
+    Pass {
+        lane: usize,
+        at_ms: u64,
+    },
+    Leave {
+        lane: usize,
+        at_ms: u64,
+    },
+}
+
+/// A change to the journal that the session asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum JournalChange {
+    Append(Box<JournalEntry>),
+    /// The run is left: empty the journal.
+    Clear,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn entries_are_written_as_tagged_json() {
+        let entry = JournalEntry::Command {
+            command: Command::EndRun,
+            at_ms: 1_500,
+            utc: "2026-12-06T14:00:00Z".into(),
+        };
+        let json = serde_json::to_string(&entry).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"command","command":"end_run","at_ms":1500,"utc":"2026-12-06T14:00:00Z"}"#
+        );
+        assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), entry);
+    }
+}

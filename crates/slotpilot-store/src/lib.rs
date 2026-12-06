@@ -8,11 +8,14 @@
 //! - presets of race views in the database ([`Preset`]);
 //! - driver photos as files in `photos/` ([`Photos`]);
 //! - results of finished runs in the database, exported as JSON and CSV
-//!   ([`RaceResult`]).
+//!   ([`RaceResult`]);
+//! - the journal of the run under way, to rebuild it after a crash
+//!   ([`Database::append_journal`]).
 
 pub mod cars;
 pub mod db;
 pub mod drivers;
+pub mod journal;
 pub mod lanes;
 pub mod photos;
 pub mod presets;

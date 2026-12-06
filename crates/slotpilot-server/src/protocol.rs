@@ -26,6 +26,10 @@ pub enum ClientMessage {
     Discard,
     /// Begin the same race from scratch.
     Restart,
+    /// Continue the run interrupted by a crash, paused where it stopped.
+    RecoverRun,
+    /// Throw the run interrupted by a crash away.
+    DiscardRecovery,
     /// Simulate a car reaching start/finish on `lane` (counting from 0).
     /// Only with the simulator. The car stays on the sensor, e.g. to
     /// refuel, until `sim_leave`.
@@ -151,6 +155,21 @@ pub struct Snapshot {
     /// driver per lane. While a heat runs, `track.lanes` and `standings`
     /// show that heat; between heats, the last heat driven.
     pub meeting: Option<MeetingDto>,
+    /// A run interrupted by a crash of the service, found on its start;
+    /// race control continues it (paused) or discards it.
+    pub recovery: Option<RecoveryDto>,
+}
+
+/// A run interrupted by a crash, as race control is asked about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecoveryDto {
+    pub kind: SessionKind,
+    pub track: String,
+    pub race_profile: String,
+    /// When the run began, in UTC.
+    pub started_at: String,
+    /// How far the run got, in milliseconds of race time.
+    pub elapsed_ms: u64,
 }
 
 /// A race with more drivers than lanes, driven in heats.
@@ -208,7 +227,7 @@ pub enum SeedingDto {
 }
 
 /// A driver with their car.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntrantDto {
     pub driver: DriverRef,
     pub car: Option<CarRef>,
@@ -276,7 +295,7 @@ pub struct LaneDto {
 }
 
 /// A driver as race views show them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DriverRef {
     pub id: i64,
     pub name: String,
@@ -290,14 +309,14 @@ pub struct DriverRef {
 }
 
 /// A car as race views show it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarRef {
     pub id: i64,
     pub name: String,
 }
 
 /// The driver and car assigned to a lane.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaneEntry {
     pub driver: Option<DriverRef>,
     pub car: Option<CarRef>,
@@ -594,6 +613,7 @@ mod tests {
                 run: vec![1],
             },
             meeting: None,
+            recovery: None,
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -633,6 +653,7 @@ mod tests {
                     "run": [1],
                 },
                 "meeting": null,
+                "recovery": null,
             })
         );
     }

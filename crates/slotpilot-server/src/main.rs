@@ -17,6 +17,7 @@ mod api;
 mod app;
 mod auth;
 mod cli;
+mod journal;
 mod preset_api;
 mod profile_api;
 mod protocol;

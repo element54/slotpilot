@@ -3,6 +3,7 @@
 //! and track events, and describes it all for the browsers.
 
 use std::cmp::Reverse;
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,13 +21,17 @@ use slotpilot_store::{
 use crate::protocol::{
     AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
     MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RaceStatus, RankingDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto,
-    SeedingDto, SessionKind, Snapshot, StandingDto, StartOrder, TrackDto,
+    QualifyingDto, RaceStatus, RankingDto, RecoveryDto, RotationDto, RoundDto, RoundStandingsDto,
+    SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartOrder, TrackDto,
 };
+use serde::{Deserialize, Serialize};
+
+use crate::journal::{JournalChange, JournalEntry};
 use crate::results::{self, RunInfo};
 
 /// A race control command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Command {
     /// Start the chosen kind; in qualifying between runs, the next run; in
     /// a race in heats between heats, the next heat.
@@ -146,6 +151,42 @@ pub struct Session {
     run: Option<RunRecord>,
     /// Results to save or delete, not yet taken.
     result_changes: Vec<ResultChange>,
+    /// Changes to the journal of the run under way, not yet taken.
+    journal_changes: Vec<JournalChange>,
+    /// Runs begun by the command being applied, for the journal.
+    new_runs: Vec<(String, String)>,
+    /// While a journal is replayed: what it recorded.
+    replay: Option<Replay>,
+    /// After a recovery: how the controller clock maps to the race clock.
+    clock: Option<ClockShift>,
+    /// A run interrupted by a crash, until race control decides.
+    recovery: Option<Recovery>,
+}
+
+/// What a replayed journal recorded beyond commands and track events.
+struct Replay {
+    /// The ids of the runs and when they began, in order.
+    runs: VecDeque<(String, String)>,
+    /// When the command being replayed was given, in UTC.
+    utc: String,
+}
+
+/// The race clock continues from `session_at` when the controller clock
+/// shows `controller_at`, e.g. after a restart of the service, when the
+/// controller clock may have begun again.
+#[derive(Debug, Clone, Copy)]
+struct ClockShift {
+    controller_at: Timestamp,
+    session_at: Timestamp,
+}
+
+/// A run interrupted by a crash.
+struct Recovery {
+    entries: Vec<JournalEntry>,
+    clock_ms: Option<u64>,
+    /// The run's id, for its results.
+    run: Option<String>,
+    info: RecoveryDto,
 }
 
 impl Session {
@@ -175,7 +216,247 @@ impl Session {
             announcements: Vec::new(),
             run: None,
             result_changes: Vec::new(),
+            journal_changes: Vec::new(),
+            new_runs: Vec::new(),
+            replay: None,
+            clock: None,
+            recovery: None,
         })
+    }
+
+    /// The time on the race clock: the controller's, shifted after a
+    /// recovery.
+    fn now(&self) -> Timestamp {
+        self.shifted(self.controller.now())
+    }
+
+    /// `at` on the controller clock as a time on the race clock.
+    fn shifted(&self, at: Timestamp) -> Timestamp {
+        match self.clock {
+            None => at,
+            Some(shift) => {
+                shift.session_at + at.since(shift.controller_at).unwrap_or(Duration::ZERO)
+            }
+        }
+    }
+
+    /// The current time in UTC; while replaying, when the replayed command
+    /// was given.
+    fn utc(&self) -> String {
+        match &self.replay {
+            Some(replay) => replay.utc.clone(),
+            None => results::now_utc(),
+        }
+    }
+
+    /// The changes to the journal since the last call, oldest first.
+    pub fn take_journal_changes(&mut self) -> Vec<JournalChange> {
+        std::mem::take(&mut self.journal_changes)
+    }
+
+    /// The race clock in milliseconds while a run is under way, for the
+    /// journal: after a crash the run continues from there.
+    pub fn journal_clock(&self) -> Option<u64> {
+        self.heat.as_ref().map(|_| millis_of(self.now()))
+    }
+
+    fn journal(&mut self, entry: JournalEntry) {
+        if self.replay.is_none() {
+            self.journal_changes
+                .push(JournalChange::Append(Box::new(entry)));
+        }
+    }
+
+    /// What a run begins with, as the journal records it.
+    fn begin_entry(&self) -> JournalEntry {
+        JournalEntry::Begin {
+            kind: self.kind,
+            track_id: self.track.id.clone(),
+            track: self.track.to_json(),
+            race_id: self.race_profile.id.clone(),
+            race: self.race_profile.to_json(),
+            lanes: self.lane_entries.clone(),
+            entrants: self.entrants.clone(),
+            order: self.order,
+            draw: self.draw.clone(),
+            qualifying_result: self.qualifying_result.clone(),
+        }
+    }
+
+    /// Takes the choices of a `Begin` entry.
+    fn restore(&mut self, entry: &JournalEntry) -> Result<(), SessionError> {
+        let JournalEntry::Begin {
+            kind,
+            track_id,
+            track,
+            race_id,
+            race,
+            lanes,
+            entrants,
+            order,
+            draw,
+            qualifying_result,
+        } = entry
+        else {
+            return Err(SessionError::NotAllowed);
+        };
+        let broken = |_| SessionError::NoProfiles;
+        self.track = TrackProfile::from_json(track_id, track).map_err(broken)?;
+        self.race_profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
+        self.kind = *kind;
+        self.lane_entries = lanes.clone();
+        self.entrants = entrants.clone();
+        self.order = *order;
+        self.draw = draw.clone();
+        self.qualifying_result = qualifying_result.clone();
+        Ok(())
+    }
+
+    /// Rebuilds a run from its journal, without new journal entries,
+    /// results or race events. Returns the latest time on the race clock
+    /// the journal knows of.
+    fn replay(
+        &mut self,
+        entries: &[JournalEntry],
+        clock_ms: Option<u64>,
+    ) -> Result<Timestamp, SessionError> {
+        self.replay = Some(Replay {
+            runs: entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    JournalEntry::Run { id, utc } => Some((id.clone(), utc.clone())),
+                    _ => None,
+                })
+                .collect(),
+            utc: results::now_utc(),
+        });
+        let mut last = Timestamp::from_millis(clock_ms.unwrap_or(0));
+        let mut outcome = Ok(());
+        for entry in entries {
+            match entry {
+                JournalEntry::Begin { .. } => {
+                    outcome = self.restore(entry);
+                    if outcome.is_err() {
+                        break;
+                    }
+                }
+                JournalEntry::Run { .. } => {}
+                JournalEntry::Command {
+                    command,
+                    at_ms,
+                    utc,
+                } => {
+                    if let Some(replay) = &mut self.replay {
+                        replay.utc = utc.clone();
+                    }
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    // It was accepted then, so it is again.
+                    let _ = self.command_at(*command, at);
+                }
+                JournalEntry::Pass { lane, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.apply_event(TrackEvent::Pass { lane: *lane, at });
+                }
+                JournalEntry::Leave { lane, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.apply_event(TrackEvent::Leave { lane: *lane, at });
+                }
+            }
+        }
+        self.replay = None;
+        // Results and race events of the replay were saved and announced
+        // before the crash.
+        self.collect_results();
+        self.result_changes.clear();
+        self.announcements.clear();
+        self.new_runs.clear();
+        outcome.map(|()| last)
+    }
+
+    /// Looks at the journal found on start: if it holds a run that is not
+    /// over, race control is asked whether to continue it. Otherwise the
+    /// journal is cleared. Only in setup.
+    pub fn offer_recovery(&mut self, entries: Vec<JournalEntry>, clock_ms: Option<u64>) {
+        if entries.is_empty() || !self.in_setup() {
+            return;
+        }
+        let interrupted = Session::new(
+            self.controller.clone(),
+            self.tracks.clone(),
+            self.races.clone(),
+        )
+        .ok()
+        .and_then(|mut scratch| {
+            let last = scratch.replay(&entries, clock_ms).ok()?;
+            if scratch.heat.is_none() || scratch.is_over() {
+                return None;
+            }
+            scratch.clock = Some(ClockShift {
+                controller_at: scratch.controller.now(),
+                session_at: last,
+            });
+            let snapshot = scratch.snapshot();
+            let run = scratch.run.as_ref()?;
+            Some(Recovery {
+                info: RecoveryDto {
+                    kind: scratch.kind,
+                    track: scratch.track.name.clone(),
+                    race_profile: scratch.race_profile.name.clone(),
+                    started_at: run.info.started_at.clone(),
+                    elapsed_ms: snapshot.elapsed_ms,
+                },
+                run: Some(run.id.clone()),
+                entries,
+                clock_ms,
+            })
+        });
+        match interrupted {
+            Some(recovery) => self.recovery = Some(recovery),
+            None => self.journal_changes.push(JournalChange::Clear),
+        }
+    }
+
+    /// Continues the interrupted run, paused where it stopped.
+    pub fn recover(&mut self) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
+        let last = match self.replay(&recovery.entries, recovery.clock_ms) {
+            Ok(last) => last,
+            Err(error) => {
+                self.heat = None;
+                self.run = None;
+                self.journal_changes.push(JournalChange::Clear);
+                return Err(error);
+            }
+        };
+        self.clock = Some(ClockShift {
+            controller_at: self.controller.now(),
+            session_at: last,
+        });
+        if self.snapshot().state == RaceStatus::Running
+            && self.command_at(Command::Pause, last).is_ok()
+        {
+            let utc = self.utc();
+            self.journal(JournalEntry::Command {
+                command: Command::Pause,
+                at_ms: millis_of(last),
+                utc,
+            });
+        }
+        Ok(())
+    }
+
+    /// Throws the interrupted run away, with what was saved of it.
+    pub fn discard_recovery(&mut self) -> Result<(), SessionError> {
+        let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
+        if let Some(run) = recovery.run {
+            self.result_changes.push(ResultChange::Forget { run });
+        }
+        self.journal_changes.push(JournalChange::Clear);
+        Ok(())
     }
 
     /// The results to save or delete since the last call, oldest first.
@@ -265,12 +546,22 @@ impl Session {
     /// Remembers that the heat `index` of the run begins now.
     fn heat_begins(&mut self, index: Option<usize>) {
         if let (Some(run), Some(index)) = (&mut self.run, index) {
-            run.heat_started.push((index, results::now_utc()));
+            let utc = match &self.replay {
+                Some(replay) => replay.utc.clone(),
+                None => results::now_utc(),
+            };
+            run.heat_started.push((index, utc));
         }
     }
 
     /// A new run record for `kind`, beginning now with the chosen profiles.
-    fn new_run(&self, kind: SessionKind) -> RunRecord {
+    fn new_run(&mut self, kind: SessionKind) -> RunRecord {
+        let replayed = self
+            .replay
+            .as_mut()
+            .and_then(|replay| replay.runs.pop_front());
+        let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), results::now_utc()));
+        self.new_runs.push((id.clone(), started_at.clone()));
         let profile = &self.race_profile;
         let length = match kind {
             SessionKind::Practice => match profile.practice.end {
@@ -288,9 +579,9 @@ impl Session {
             SessionKind::Race => Some(results::length_of(profile.rules.mode)),
         };
         RunRecord {
-            id: run_id(),
+            id,
             info: RunInfo {
-                started_at: results::now_utc(),
+                started_at,
                 track: ResultProfile {
                     id: self.track.id.clone(),
                     name: self.track.name.clone(),
@@ -322,7 +613,7 @@ impl Session {
 
     /// Lets time pass: a time race may run out without a pass.
     pub fn tick(&mut self) {
-        self.observe(self.controller.now());
+        self.observe(self.now());
     }
 
     /// Collects what happened since the last look: race events, and the
@@ -521,7 +812,37 @@ impl Session {
 
     /// Applies a race control command at the controller's current time.
     pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
-        let now = self.controller.now();
+        let now = self.now();
+        let begin = self.in_setup().then(|| self.begin_entry());
+        let outcome = self.command_at(command, now);
+        let new_runs = std::mem::take(&mut self.new_runs);
+        outcome?;
+        if let Some(begin) = begin {
+            // A new run replaces one interrupted by a crash.
+            if self.recovery.is_some() {
+                let _ = self.discard_recovery();
+            }
+            self.journal_changes.push(JournalChange::Clear);
+            self.journal(begin);
+        }
+        for (id, utc) in new_runs {
+            self.journal(JournalEntry::Run { id, utc });
+        }
+        if self.in_setup() {
+            self.journal_changes.push(JournalChange::Clear);
+        } else {
+            let utc = self.utc();
+            self.journal(JournalEntry::Command {
+                command,
+                at_ms: millis_of(now),
+                utc,
+            });
+        }
+        Ok(())
+    }
+
+    /// Applies a race control command at `now` on the race clock.
+    fn command_at(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
         // A run that just ended is saved before anything replaces it.
         self.collect_results();
         let Some(heat) = &mut self.heat else {
@@ -773,7 +1094,36 @@ impl Session {
         })
     }
 
+    /// Applies an event from the track; its time is on the controller
+    /// clock.
     pub fn track_event(&mut self, event: TrackEvent) {
+        let event = match event {
+            TrackEvent::Pass { lane, at } => TrackEvent::Pass {
+                lane,
+                at: self.shifted(at),
+            },
+            TrackEvent::Leave { lane, at } => TrackEvent::Leave {
+                lane,
+                at: self.shifted(at),
+            },
+        };
+        if self.heat.is_some() {
+            self.journal(match event {
+                TrackEvent::Pass { lane, at } => JournalEntry::Pass {
+                    lane,
+                    at_ms: millis_of(at),
+                },
+                TrackEvent::Leave { lane, at } => JournalEntry::Leave {
+                    lane,
+                    at_ms: millis_of(at),
+                },
+            });
+        }
+        self.apply_event(event);
+    }
+
+    /// Applies an event from the track at its time on the race clock.
+    fn apply_event(&mut self, event: TrackEvent) {
         match event {
             TrackEvent::Pass { lane, at } => {
                 let mut ended = None;
@@ -832,7 +1182,7 @@ impl Session {
 
     /// The race as the browsers see it, at the controller's current time.
     pub fn snapshot(&self) -> Snapshot {
-        let now = self.controller.now();
+        let now = self.now();
         let (state, elapsed_ms, standings) = match &self.heat {
             None => (
                 RaceStatus::Setup,
@@ -971,6 +1321,7 @@ impl Session {
                 },
             },
             meeting: self.meeting_dto(),
+            recovery: self.recovery.as_ref().map(|r| r.info.clone()),
         }
     }
 
@@ -1080,6 +1431,12 @@ impl Session {
             rounds,
         })
     }
+}
+
+/// `at` in milliseconds since the clock's origin.
+fn millis_of(at: Timestamp) -> u64 {
+    at.since(Timestamp::from_millis(0))
+        .map_or(0, |since| since.as_millis() as u64)
 }
 
 /// A new random id for a run.
@@ -2148,6 +2505,11 @@ mod tests {
             self.session.track_event(event);
         }
 
+        fn take_result_changes_and_announcements(&mut self) {
+            self.session.take_result_changes();
+            self.session.take_announcements();
+        }
+
         fn command_at(&mut self, millis: u64, command: Command) -> Result<(), SessionError> {
             self.at(millis);
             self.session.command(command)
@@ -2680,5 +3042,225 @@ mod tests {
                 .all(|e| e.lane.is_none() && e.heats == Some(2))
         );
         assert_eq!(overall.entries.len(), 3);
+    }
+
+    /// The journal as the database would hold it after the changes so far.
+    fn journal_of(setup: &mut Setup, journal: &mut Vec<JournalEntry>) {
+        for change in setup.session.take_journal_changes() {
+            match change {
+                JournalChange::Append(entry) => journal.push(*entry),
+                JournalChange::Clear => journal.clear(),
+            }
+        }
+    }
+
+    #[test]
+    fn the_journal_follows_the_run_and_is_cleared_when_it_is_left() {
+        let mut setup = Setup::new(RaceMode::Laps(5));
+        let mut journal = Vec::new();
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.is_empty());
+        setup.command_at(100, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 4_200);
+        journal_of(&mut setup, &mut journal);
+        assert!(matches!(
+            journal[0],
+            JournalEntry::Begin {
+                kind: SessionKind::Race,
+                ..
+            }
+        ));
+        assert!(matches!(journal[1], JournalEntry::Run { .. }));
+        assert!(matches!(
+            journal[2],
+            JournalEntry::Command {
+                command: Command::Start,
+                at_ms: 100,
+                ..
+            }
+        ));
+        assert_eq!(
+            journal[3],
+            JournalEntry::Pass {
+                lane: 0,
+                at_ms: 4_000
+            }
+        );
+        assert_eq!(
+            journal[4],
+            JournalEntry::Leave {
+                lane: 0,
+                at_ms: 4_200
+            }
+        );
+        assert_eq!(setup.session.journal_clock(), Some(4_200));
+        // A refused command is not recorded.
+        assert!(setup.command_at(5_000, Command::EndRun).is_err());
+        journal_of(&mut setup, &mut journal);
+        assert_eq!(journal.len(), 5);
+        setup.command_at(6_000, Command::Discard).unwrap();
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.is_empty());
+        assert_eq!(setup.session.journal_clock(), None);
+    }
+
+    #[test]
+    fn an_interrupted_race_continues_paused_where_it_stopped() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.session.set_lane_entries(vec![driver(0)]);
+        before.command_at(1_000, Command::Start).unwrap();
+        before.pass(0, 5_000);
+        before.pass(1, 5_500);
+        before.pass(0, 9_000);
+        before.take_result_changes_and_announcements();
+        journal_of(&mut before, &mut journal);
+        let laps = before.laps();
+
+        // The service starts again; the controller clock starts from 0.
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.at(300);
+        after.session.offer_recovery(journal.clone(), Some(10_000));
+        let offer = after.session.snapshot().recovery.unwrap();
+        assert_eq!(offer.kind, SessionKind::Race);
+        assert_eq!(offer.elapsed_ms, 9_000);
+        assert_eq!(after.session.snapshot().state, RaceStatus::Setup);
+
+        after.session.recover().unwrap();
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Paused);
+        assert_eq!(snapshot.recovery, None);
+        assert_eq!(snapshot.elapsed_ms, 9_000);
+        assert_eq!(after.laps(), laps);
+        assert_eq!(snapshot.track.lanes[0].driver, driver(0).driver);
+        // Nothing of the replay is announced or saved again; the pause is
+        // announced and recorded.
+        assert_eq!(
+            after.session.take_announcements(),
+            [AnnouncementDto::RacePaused]
+        );
+        assert!(after.session.take_result_changes().is_empty());
+        let mut more = Vec::new();
+        journal_of(&mut after, &mut more);
+        assert!(matches!(
+            more[..],
+            [JournalEntry::Command {
+                command: Command::Pause,
+                at_ms: 10_000,
+                ..
+            }]
+        ));
+
+        // On the new clock, 300 ms is 10 s of race clock.
+        after.command_at(1_300, Command::Resume).unwrap();
+        after.pass(0, 4_300);
+        let snapshot = after.session.snapshot();
+        let lane = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        assert_eq!(lane.laps, 3);
+        assert_eq!(lane.last_lap_ms, Some(5_000));
+    }
+
+    #[test]
+    fn an_interrupted_race_in_heats_keeps_its_run_and_saved_heats() {
+        let mut before = meeting(2, 1, rotation(), &[1, 2, 3]);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.pass(1, 5_000);
+        before.command_at(10_000, Command::Start).unwrap();
+        before.pass(0, 14_000);
+        let (saved, _) = results(&mut before);
+        assert_eq!(saved.len(), 1);
+        journal_of(&mut before, &mut journal);
+        let run = match &journal[1] {
+            JournalEntry::Run { id, .. } => id.clone(),
+            other => panic!("{other:?}"),
+        };
+
+        // Different drivers chosen meanwhile do not matter.
+        let mut after = meeting(2, 1, rotation(), &[7, 8]);
+        after.session.offer_recovery(journal, Some(14_500));
+        after.session.recover().unwrap();
+        assert_eq!(start_order(&after), [1, 2, 3]);
+        assert!(results(&mut after).0.is_empty());
+        after.command_at(100, Command::Resume).unwrap();
+        after.pass(1, 1_000);
+        let mut saved = Vec::new();
+        for change in after.session.take_result_changes() {
+            if let ResultChange::Save { run: id, result } = change {
+                assert_eq!(id, run);
+                saved.push(result.heat.unwrap().number);
+            }
+        }
+        assert_eq!(saved, [2]);
+    }
+
+    #[test]
+    fn race_control_may_discard_an_interrupted_run() {
+        let mut before = meeting(2, 1, rotation(), &[1, 2, 3]);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.pass(1, 5_000);
+        journal_of(&mut before, &mut journal);
+
+        let mut after = Setup::new(RaceMode::Laps(5));
+        after.session.offer_recovery(journal.clone(), None);
+        after.session.discard_recovery().unwrap();
+        assert_eq!(after.session.snapshot().recovery, None);
+        let (_, forgotten) = results(&mut after);
+        assert_eq!(forgotten.len(), 1);
+        assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
+        assert_eq!(after.session.recover(), Err(SessionError::NotAllowed));
+
+        // Starting something new also throws it away.
+        let mut other = Setup::new(RaceMode::Laps(5));
+        other.session.offer_recovery(journal, None);
+        other.command_at(0, Command::Start).unwrap();
+        assert_eq!(other.session.snapshot().recovery, None);
+        assert_eq!(results(&mut other).1.len(), 1);
+    }
+
+    #[test]
+    fn a_run_that_was_over_is_not_offered() {
+        let mut before = Setup::new(RaceMode::Laps(1));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.pass(1, 4_500);
+        journal_of(&mut before, &mut journal);
+        assert!(!journal.is_empty());
+
+        let mut after = Setup::new(RaceMode::Laps(1));
+        after.session.offer_recovery(journal, None);
+        assert_eq!(after.session.snapshot().recovery, None);
+        assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
+    }
+
+    #[test]
+    fn an_interrupted_race_keeps_its_tanks() {
+        let tank = |setup: &Setup| {
+            let snapshot = setup.session.snapshot();
+            let lane = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+            lane.fuel.unwrap()
+        };
+        let mut before = Setup::with(vec![track_profile("a", 2)], vec![fuel_profile()]);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        // The car stops on the sensor and refuels from 5 s on.
+        before.pass(0, 4_000);
+        before.at(7_000);
+        assert_eq!(tank(&before).percent, 75);
+        journal_of(&mut before, &mut journal);
+
+        let mut after = Setup::with(vec![track_profile("a", 2)], vec![fuel_profile()]);
+        after.session.offer_recovery(journal, Some(7_000));
+        after.session.recover().unwrap();
+        assert_eq!(tank(&after).percent, 75);
+        after.command_at(500, Command::Resume).unwrap();
+        after.at(2_500);
+        assert_eq!(tank(&after).percent, 85);
     }
 }
