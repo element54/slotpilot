@@ -18,6 +18,7 @@
   --running-dot: #16a34a;
   --fastest: #9333ea;
   --personal-best: #16a34a;
+  --slower: #dc2626;
   --highlight: #b45309;
   --on-lane: #0f1115;
   --fuel-ok: #16a34a;
@@ -53,6 +54,7 @@
   --running-dot: #4ade80;
   --fastest: #c084fc;
   --personal-best: #4ade80;
+  --slower: #fca5a5;
   --highlight: #fbbf24;
   --on-lane: #0f1115;
   --fuel-ok: #22c55e;

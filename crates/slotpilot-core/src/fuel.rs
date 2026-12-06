@@ -56,6 +56,9 @@ pub struct FuelGauge {
     /// At or below the low level, but not empty.
     pub low: bool,
     pub empty: bool,
+    /// How many more laps count with this fuel, the lap that empties the
+    /// tank included.
+    pub laps_left: u32,
 }
 
 /// One lane's tank.
@@ -125,6 +128,11 @@ impl Tank {
             refuelling,
             low: level > 0.0 && level <= self.rules.low_level,
             empty: level <= 0.0,
+            // A hair below, so that 30.000000000000004 % at 10 % a lap
+            // does not count as a fourth lap.
+            laps_left: (level / self.rules.consumption_per_lap - 1e-9)
+                .ceil()
+                .max(0.0) as u32,
         }
     }
 
@@ -210,6 +218,37 @@ mod tests {
         assert_eq!(tank.level(at(0)), 100.0);
         let gauge = tank.gauge(at(0));
         assert!(!gauge.low && !gauge.empty && !gauge.refuelling);
+    }
+
+    #[test]
+    fn the_gauge_counts_the_laps_the_fuel_lasts() {
+        assert_eq!(Tank::full(rules(RATE)).gauge(at(0)).laps_left, 10);
+        let mut tank = tank_at(8, Refuelling::Amount(4.0));
+        assert_eq!(tank.gauge(at(0)).laps_left, 2);
+        // 24 %: two laps of 10 %, and the lap that empties the tank still counts.
+        tank.arrive(at(0));
+        assert_eq!(tank.gauge(at(1_000)).laps_left, 3);
+        let mut tank = tank_at(10, RATE);
+        assert_eq!(tank.gauge(at(0)).laps_left, 0);
+        tank.complete_lap();
+        assert_eq!(tank.gauge(at(0)).laps_left, 0);
+        // 100 % less ten laps of 9.3 % leaves 7 % (up to rounding): one lap.
+        let mut tank = Tank::full(FuelRules {
+            consumption_per_lap: 9.3,
+            ..rules(RATE)
+        });
+        for _ in 0..10 {
+            tank.complete_lap();
+        }
+        assert_eq!(tank.gauge(at(0)).laps_left, 1);
+        let mut tank = Tank::full(FuelRules {
+            consumption_per_lap: 0.1,
+            ..rules(RATE)
+        });
+        for _ in 0..700 {
+            tank.complete_lap();
+        }
+        assert_eq!(tank.gauge(at(0)).laps_left, 300);
     }
 
     #[test]
