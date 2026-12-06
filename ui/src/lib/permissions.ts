@@ -1,6 +1,7 @@
 // What a role may do in the UI. The service checks the same on its side:
 // see `required_role` in crates/slotpilot-server/src/app.rs, the user
-// endpoints in api.rs, `EDIT_ROLE` in profile_api.rs and result_api.rs, and diag_api.rs.
+// endpoints in api.rs, `EDIT_ROLE` in profile_api.rs and result_api.rs, diag_api.rs
+// and backup_api.rs.
 
 import type { Me, Role } from './api'
 
@@ -22,6 +23,8 @@ export type Action =
   | 'delete_results'
   /** Test the wiring of the track and connectors to track controllers. */
   | 'test_wiring'
+  /** Download a backup of everything and restore one. */
+  | 'manage_backups'
   /** Stop all lanes at once; anyone may, also without a login. */
   | 'call_chaos'
 
@@ -38,6 +41,7 @@ const needs: Record<Action, Role | null> = {
   edit_track_profiles: 'admin',
   delete_results: 'race_control',
   test_wiring: 'admin',
+  manage_backups: 'admin',
   call_chaos: null,
 }
 

@@ -15,6 +15,7 @@ export const pages = [
   'users',
   'track_test',
   'connector_test',
+  'backup',
   'account',
   'login',
 ] as const
@@ -40,6 +41,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   users: 'manage_users',
   track_test: 'test_wiring',
   connector_test: 'test_wiring',
+  backup: 'manage_backups',
 }
 
 const layout: { section: Section; entries: Entry[] }[] = [
@@ -53,6 +55,7 @@ const layout: { section: Section; entries: Entry[] }[] = [
       { page: 'users' },
       { page: 'track_test' },
       { page: 'connector_test' },
+      { page: 'backup' },
     ],
   },
 ]

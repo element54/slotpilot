@@ -32,7 +32,7 @@ describe('menuFor', () => {
       ['public', ['race', 'results']],
       ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone', 'view:sport']],
       ['race_control', ['roster', 'race_profiles']],
-      ['admin', ['track_profiles', 'users', 'track_test', 'connector_test']],
+      ['admin', ['track_profiles', 'users', 'track_test', 'connector_test', 'backup']],
     ])
   })
 })
@@ -65,6 +65,8 @@ describe('pageAllowed', () => {
     expect(pageAllowed('track_test', 'admin')).toBe(true)
     expect(pageAllowed('connector_test', 'race_control')).toBe(false)
     expect(pageAllowed('connector_test', 'admin')).toBe(true)
+    expect(pageAllowed('backup', 'race_control')).toBe(false)
+    expect(pageAllowed('backup', 'admin')).toBe(true)
 
   })
 })

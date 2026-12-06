@@ -10,6 +10,7 @@
   import RosterPage from './RosterPage.svelte'
   import SideMenu from './SideMenu.svelte'
   import TrackTestPage from './TrackTestPage.svelte'
+  import BackupPage from './BackupPage.svelte'
   import ConnectorTestPage from './ConnectorTestPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
@@ -385,6 +386,13 @@
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}
       <ConnectorTestPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'backup' && me?.state === 'logged_in'}
+      <BackupPage
+        {api}
+        {t}
+        inSetup={snapshot?.state === 'setup' && !countingDown && snapshot.recovery === null}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'results'}
       <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if (page === 'race_profiles' || page === 'track_profiles') && me?.state === 'logged_in'}

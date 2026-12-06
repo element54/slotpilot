@@ -2,7 +2,7 @@
 // crates/slotpilot-server/src/api.rs (logins, users and settings), roster_api.rs
 // (drivers and cars), profile_api.rs (track and race profiles),
 // preset_api.rs (view presets), speech_api.rs (voices), qr.rs and
-// diag_api.rs (testing the wiring).
+// diag_api.rs (testing the wiring) and backup_api.rs (backup and restore).
 
 import type { MessageKey, Params } from './i18n'
 import type { Profile, RaceFile, TrackFile } from './profiles'
@@ -77,6 +77,11 @@ export type ApiErrorCode =
   | 'test_running'
   | 'test_not_running'
   | 'unsupported'
+  | 'invalid_backup'
+  | 'backup_too_new'
+  | 'backup_too_large'
+  | 'invalid_roster'
+  | 'profile_exists'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -117,6 +122,11 @@ const errorCodes: readonly string[] = [
   'test_running',
   'test_not_running',
   'unsupported',
+  'invalid_backup',
+  'backup_too_new',
+  'backup_too_large',
+  'invalid_roster',
+  'profile_exists',
   'internal',
 ] satisfies ApiErrorCode[]
 
@@ -334,6 +344,35 @@ export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
   return `/api/results/${id}/export.${format}`
 }
 
+/** Where administrators download a backup of the whole data folder. */
+export const BACKUP_URL = '/api/backup'
+
+/** What restoring a backup reports. */
+export interface Restored {
+  /** The backup of what was there before, in the service's data folder. */
+  safety_backup: string
+  /** When the restored backup was made, and by which version. */
+  created_at: string
+  app_version: string
+}
+
+/** Where drivers and cars are exported: JSON with photos, or CSV. */
+export function rosterExportUrl(format: 'json' | 'csv'): string {
+  return `/api/roster/export.${format}`
+}
+
+/** How a roster import went, per kind. */
+export interface ImportCounts {
+  created: number
+  replaced: number
+  skipped: number
+}
+
+export interface ImportReport {
+  drivers: ImportCounts
+  cars: ImportCounts
+}
+
 /** A refused request; `network` if the service could not be reached. */
 export class ApiError extends Error {
   readonly code: ApiErrorCode | 'network'
@@ -438,6 +477,35 @@ export class Api {
 
   deleteCar(id: number): Promise<void> {
     return this.#request('DELETE', `/api/cars/${id}`)
+  }
+
+  /** Adds the drivers and cars of a roster file; clashing names in
+   * `replace` are replaced, other clashes skipped. */
+  importRoster(
+    roster: unknown,
+    replace: { drivers: string[]; cars: string[] },
+  ): Promise<ImportReport> {
+    return this.#request('POST', '/api/roster/import', { roster, replace })
+  }
+
+  /** Imports a profile file under `id`; without `replace`, an existing id
+   * is refused with `profile_exists`. */
+  importProfile(
+    kind: 'tracks' | 'races',
+    id: string,
+    profile: unknown,
+    replace: boolean,
+  ): Promise<Profile<TrackFile | RaceFile>> {
+    return this.#request('POST', `/api/${kind}/import`, { id, profile, replace })
+  }
+
+  /** Replaces everything with the backup `file` (administrators, in setup
+   * only). The login may end with it. */
+  restoreBackup(file: Blob): Promise<Restored> {
+    return this.#send('POST', '/api/backup/restore', {
+      headers: { 'Content-Type': 'application/zip' },
+      body: file,
+    })
   }
 
   /** Every usable track profile, sorted by name. */
