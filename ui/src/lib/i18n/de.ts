@@ -181,7 +181,6 @@ const de = {
   'profiles.copy_name': '{name} (Kopie)',
   'profiles.delete': 'Löschen',
   'profiles.confirm_delete': 'Profil „{name}“ wirklich löschen?',
-  'profiles.tracks_admin_only': 'Bahnprofile beschreiben die Hardware; nur Administratoren können sie ändern.',
   'profiles.applies_later':
     'Änderungen gelten sofort vor dem Start; während eines Laufs erst, wenn wieder eingerichtet wird.',
   'profiles.lanes_count': { one: '{count} Spur', other: '{count} Spuren' },
@@ -233,6 +232,13 @@ const de = {
     'Die Länge des Qualifyings muss über 0 liegen (Runden: ganze Zahl ab 1).',
   'profiles.problem.qualifying_lane': 'Die Spur des Qualifyings muss zwischen 1 und {max} liegen.',
   'nav.views': 'Anzeigen',
+  'nav.race': 'Rennen',
+  'nav.menu': 'Menü',
+  'nav.menu.open': 'Menü einblenden',
+  'nav.menu.close': 'Menü ausblenden',
+  'nav.section.public': 'Öffentlich',
+  'nav.section.race_control': 'Rennleitung',
+  'nav.section.admin': 'Admin',
   'view.chooser_title': 'Anzeige einrichten',
   'view.chooser_hint':
     'Spuren und Design wählen, dann den Link auf dem Anzeigegerät öffnen. Anzeigen brauchen keine Anmeldung.',

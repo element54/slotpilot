@@ -22,6 +22,7 @@
     type Params,
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
+  import { initialMenuOpen, menuFor, pageAllowed, type Entry, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { SimKeys } from './lib/simkeys'
   import { heatLabel } from './lib/meeting'
@@ -39,10 +40,14 @@
 
   /** The login of this browser; `null` until the service answered. */
   let me = $state<Me | null>(null)
-  /** What the page shows: the race, the login form, the account page, or
-   * drivers and cars, or the profiles. */
-  let view = $state<'race' | 'login' | 'account' | 'roster' | 'profiles' | 'results'>('race')
+  /** The page shown, chosen in the side menu. */
+  let page = $state<Page>('race')
   const role = $derived(roleOf(me))
+
+  $effect(() => {
+    // After a logout or a change of role, leave pages no longer allowed.
+    if (me !== null && !pageAllowed(page, role)) page = 'race'
+  })
 
   async function refreshLogin() {
     try {
@@ -51,16 +56,44 @@
       // The service is unreachable: keep the last state; the live
       // connection shows that it is lost.
     }
-    if (me?.state !== 'logged_in' && (view === 'account' || view === 'roster' || view === 'profiles'))
-      view = 'race'
   }
   void refreshLogin()
+
+  /** Narrow screens show the open menu over the page. */
+  const narrow = window.matchMedia('(max-width: 800px)')
+  let menuOpen = $state(initialMenuOpen(localStorage.getItem('menu'), !narrow.matches))
+
+  function toggleMenu() {
+    menuOpen = !menuOpen
+    localStorage.setItem('menu', menuOpen ? 'open' : 'closed')
+  }
+
+  function open(next: Page) {
+    page = next
+    // On a narrow screen the menu covers the page: get it out of the way.
+    if (narrow.matches) menuOpen = false
+  }
+
+  const pageLabels: Record<Page, MessageKey> = {
+    race: 'nav.race',
+    results: 'results.title',
+    roster: 'roster.title',
+    race_profiles: 'profiles.races',
+    track_profiles: 'profiles.tracks',
+    users: 'users.title',
+    account: 'password.title',
+    login: 'auth.login',
+  }
+
+  function entryLabel(entry: Entry): string {
+    return 'page' in entry ? t(pageLabels[entry.page]) : t('nav.views')
+  }
 
   /** The login changed: the live connection carries the login it was
    * opened with, so open a new one. */
   function loginChanged(next: Me) {
     me = next
-    view = 'race'
+    page = 'race'
     connection.reconnect()
   }
 
@@ -124,7 +157,7 @@
    * when the setup shows. */
   let roster = $state<{ drivers: Driver[]; cars: Car[] } | null>(null)
   const assigning = $derived(
-    view === 'race' && snapshot?.state === 'setup' && can(role, 'manage_roster'),
+    page === 'race' && snapshot?.state === 'setup' && can(role, 'manage_roster'),
   )
   $effect(() => {
     if (!assigning) {
@@ -189,7 +222,7 @@
   const simKeys = new SimKeys()
 
   function onkeydown(event: KeyboardEvent) {
-    if (!snapshot || view !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
+    if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.target instanceof HTMLInputElement) return
     const digit = Number(event.key)
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
@@ -212,289 +245,466 @@
   onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}
 />
 
-<main>
-  <header>
-    <div class="brand">Slot<span>Pilot</span></div>
-    {#if snapshot}
-      <div class="mode">
-        {[snapshot.track.name, sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-          .filter(Boolean)
-          .join(' · ')}
-      </div>
-      <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
-      <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
-    {/if}
-    <div class="settings">
-      <a class="button" href="?view">{t('nav.views')}</a>
-      <label>
-        <span class="visually-hidden">{t('settings.language')}</span>
-        <select bind:value={language}>
-          {#each languages as code (code)}
-            <option value={code}>{code.toUpperCase()}</option>
-          {/each}
-        </select>
-      </label>
-      <button onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
-        {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
+<div class="shell" class:menu-open={menuOpen}>
+  <aside class="menu no-print" id="menu" aria-label={t('nav.menu')} hidden={!menuOpen}>
+    <div class="menu-head">
+      <span>{t('nav.menu')}</span>
+      <button class="menu-toggle" title={t('nav.menu.close')} onclick={toggleMenu}>
+        <span aria-hidden="true">«</span>
+        <span class="visually-hidden">{t('nav.menu.close')}</span>
       </button>
-      <button onclick={() => (view = view === 'results' ? 'race' : 'results')}>
-        {t('results.title')}
-      </button>
-      {#if me?.state === 'logged_in' && can(role, 'manage_roster')}
-        <button onclick={() => (view = view === 'roster' ? 'race' : 'roster')}>
-          {t('roster.title')}
-        </button>
-      {/if}
-      {#if me?.state === 'logged_in' && can(role, 'edit_race_profiles')}
-        <button onclick={() => (view = view === 'profiles' ? 'race' : 'profiles')}>
-          {t('profiles.title')}
-        </button>
-      {/if}
+    </div>
+    <nav>
+      {#each menuFor(role) as group (group.section)}
+        <section>
+          <h2>{t(`nav.section.${group.section}`)}</h2>
+          <ul>
+            {#each group.entries as entry ('page' in entry ? entry.page : entry.href)}
+              <li>
+                {#if 'page' in entry}
+                  {@const target = entry.page}
+                  <button
+                    class="entry"
+                    aria-current={page === target ? 'page' : undefined}
+                    onclick={() => open(target)}
+                  >
+                    {entryLabel(entry)}
+                  </button>
+                {:else}
+                  <a class="entry" href={entry.href}>{entryLabel(entry)}</a>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/each}
+    </nav>
+
+    <div class="menu-foot">
       {#if me?.state === 'logged_in'}
-        <button onclick={() => (view = view === 'account' ? 'race' : 'account')}>
-          {me.user.name} · {t(`role.${me.user.role}`)}
+        <button
+          class="entry"
+          aria-current={page === 'account' ? 'page' : undefined}
+          onclick={() => open('account')}
+        >
+          {me.user.name}
+          <span class="role">{t(`role.${me.user.role}`)}</span>
         </button>
         <button onclick={logout}>{t('auth.logout')}</button>
       {:else if me?.state === 'logged_out'}
-        <button onclick={() => (view = view === 'login' ? 'race' : 'login')}>
+        <button
+          class="entry"
+          aria-current={page === 'login' ? 'page' : undefined}
+          onclick={() => open('login')}
+        >
           {t('auth.login')}
         </button>
       {/if}
-    </div>
-  </header>
-
-  {#if !connection.connected}
-    <p class="notice">{t('connection.lost')}</p>
-  {/if}
-  {#if connection.error}
-    <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
-  {/if}
-  {#if snapshot?.recovery && can(role, 'control_race')}
-    {@const recovery = snapshot.recovery}
-    <section class="recovery" role="alert">
-      <strong>{t('recovery.title')}</strong>
-      <p>
-        {t('recovery.text', {
-          kind: t(`kind.${recovery.kind}`),
-          track: recovery.track,
-          race: recovery.race_profile,
-          when: formatWhen(recovery.started_at, language),
-          clock: formatRaceClock(recovery.elapsed_ms),
-        })}
-      </p>
-      <div class="recovery-actions">
-        <button onclick={() => connection.send({ type: 'recover_run' })}>
-          {t('recovery.continue')}
-        </button>
-        <button
-          onclick={() => {
-            if (confirm(t('recovery.confirm_discard'))) connection.send({ type: 'discard_recovery' })
-          }}
-        >
-          {t('recovery.discard')}
+      <div class="menu-settings">
+        <label>
+          <span class="visually-hidden">{t('settings.language')}</span>
+          <select bind:value={language}>
+            {#each languages as code (code)}
+              <option value={code}>{code.toUpperCase()}</option>
+            {/each}
+          </select>
+        </label>
+        <button onclick={() => (theme = theme === 'dark' ? 'light' : 'dark')}>
+          {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
         </button>
       </div>
-    </section>
-  {/if}
+    </div>
+  </aside>
 
-  {#if me?.state === 'setup'}
-    <AuthForm mode="setup" {api} {t} ondone={loginChanged} />
-  {/if}
-
-  {#if view === 'login' && me?.state === 'logged_out'}
-    <AuthForm mode="login" {api} {t} ondone={loginChanged} />
-  {:else if view === 'account' && me?.state === 'logged_in'}
-    <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
-    <AccountPage {api} user={me.user} {t} onloginchange={recheckLogin} />
-  {:else if view === 'roster' && me?.state === 'logged_in'}
-    <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
-    <RosterPage {api} {t} onloginchange={recheckLogin} />
-  {:else if view === 'results'}
-    <div class="no-print"><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
-    <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
-  {:else if view === 'profiles' && me?.state === 'logged_in'}
-    <div><button onclick={() => (view = 'race')}>{t('auth.back')}</button></div>
-    <ProfilesPage {api} {t} {role} onloginchange={recheckLogin} />
-  {:else}
-    {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
-      <section class="setup">
-        <label>
-          <span>{t('setup.kind')}</span>
-          <select
-            value={snapshot.kind}
-            onchange={(event) =>
-              connection.send({ type: 'select_kind', kind: event.currentTarget.value as SessionKind })}
-          >
-            {#each kinds as kind (kind)}
-              <option value={kind}>{t(`kind.${kind}`)}</option>
-            {/each}
-          </select>
-        </label>
-        <label>
-          <span>{t('setup.track')}</span>
-          <select
-            value={snapshot.track.id}
-            onchange={(event) => connection.send({ type: 'select_track', id: event.currentTarget.value })}
-          >
-            {#each snapshot.profiles.tracks as profile (profile.id)}
-              <option value={profile.id}>{profile.name}</option>
-            {/each}
-          </select>
-        </label>
-        <label>
-          <span>{t('setup.race')}</span>
-          <select
-            value={snapshot.race_profile.id}
-            onchange={(event) => connection.send({ type: 'select_race', id: event.currentTarget.value })}
-          >
-            {#each snapshot.profiles.races as profile (profile.id)}
-              <option value={profile.id}>{profile.name}</option>
-            {/each}
-          </select>
-        </label>
-        <button onclick={() => connection.send({ type: 'reload_profiles' })}>
-          {t('action.reload_profiles')}
+  <main>
+    <header>
+      {#if !menuOpen}
+        <button
+          class="menu-toggle no-print"
+          aria-controls="menu"
+          aria-expanded="false"
+          title={t('nav.menu.open')}
+          onclick={toggleMenu}
+        >
+          <span aria-hidden="true">☰</span>
+          <span class="visually-hidden">{t('nav.menu.open')}</span>
         </button>
+      {/if}
+      <div class="brand">Slot<span>Pilot</span></div>
+      {#if snapshot}
+        <div class="mode">
+          {[snapshot.track.name, sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+        <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+        <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
+      {/if}
+    </header>
+
+    {#if !connection.connected}
+      <p class="notice">{t('connection.lost')}</p>
+    {/if}
+    {#if connection.error}
+      <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
+    {/if}
+    {#if snapshot?.recovery && can(role, 'control_race')}
+      {@const recovery = snapshot.recovery}
+      <section class="recovery" role="alert">
+        <strong>{t('recovery.title')}</strong>
+        <p>
+          {t('recovery.text', {
+            kind: t(`kind.${recovery.kind}`),
+            track: recovery.track,
+            race: recovery.race_profile,
+            when: formatWhen(recovery.started_at, language),
+            clock: formatRaceClock(recovery.elapsed_ms),
+          })}
+        </p>
+        <div class="recovery-actions">
+          <button onclick={() => connection.send({ type: 'recover_run' })}>
+            {t('recovery.continue')}
+          </button>
+          <button
+            onclick={() => {
+              if (confirm(t('recovery.confirm_discard'))) connection.send({ type: 'discard_recovery' })
+            }}
+          >
+            {t('recovery.discard')}
+          </button>
+        </div>
       </section>
     {/if}
 
-    {#if snapshot?.meeting && heats && assigning && roster}
-      <MeetingSetup
-        meeting={snapshot.meeting}
-        drivers={roster.drivers}
-        cars={roster.cars}
-        send={(message) => connection.send(message)}
+    {#if me?.state === 'setup'}
+      <AuthForm mode="setup" {api} {t} ondone={loginChanged} />
+    {/if}
+
+    {#if page === 'login' && me?.state === 'logged_out'}
+      <AuthForm mode="login" {api} {t} ondone={loginChanged} />
+    {:else if (page === 'account' || page === 'users') && me?.state === 'logged_in'}
+      <AccountPage
+        {api}
+        user={me.user}
         {t}
+        part={page === 'users' ? 'users' : 'password'}
+        onloginchange={recheckLogin}
       />
-    {:else if snapshot && assigning && roster}
-      <section class="assign">
-        <h2>{t('setup.lanes')}</h2>
-        {#each snapshot.track.lanes as entry, index (index)}
-          <div class="assign-row" style:--lane-color={entry.color}>
-            <span class="assign-lane">{laneName(snapshot.track.lanes, index, laneNumber)}</span>
-            <label>
-              <span class="visually-hidden">{t('setup.driver')}</span>
-              <select
-                value={entry.driver?.id ?? ''}
-                onchange={(event) => assign(index, idOf(event.currentTarget.value), entry.car?.id ?? null)}
-              >
-                <option value="">{t('setup.no_driver')}</option>
-                {#each roster.drivers as driver (driver.id)}
-                  <option value={driver.id}>{driver.name}</option>
-                {/each}
-              </select>
-            </label>
-            <label>
-              <span class="visually-hidden">{t('setup.car')}</span>
-              <select
-                value={entry.car?.id ?? ''}
-                onchange={(event) => assign(index, entry.driver?.id ?? null, idOf(event.currentTarget.value))}
-              >
-                <option value="">{t('setup.no_car')}</option>
-                {#each roster.cars as car (car.id)}
-                  <option value={car.id}>{car.name}</option>
-                {/each}
-              </select>
-            </label>
-          </div>
-        {/each}
-        {#if roster.drivers.length === 0}
-          <p class="hint">{t('setup.no_drivers_yet')}</p>
-        {/if}
-      </section>
-    {/if}
-
-    {#if snapshot}
-      {@const run = runLabel(snapshot)}
-      {#if run}
-        <p class="run">{run}</p>
-      {/if}
-      <table>
-        <thead>
-          <tr>
-            <th>{t('column.position')}</th>
-            <th>{t('column.lane')}</th>
-            <th class="number">{t('column.laps')}</th>
-            <th class="number">{t('column.last')}</th>
-            <th class="number">{t('column.best')}</th>
-            <th class="number">{t('column.gap')}</th>
-            {#if withFuel}<th class="fuel">{t('column.fuel')}</th>{/if}
-          </tr>
-        </thead>
-        <tbody>
-          {#each snapshot.standings as standing, index (standing.lane)}
-            {@const entry = snapshot.track.lanes[standing.lane]}
-            <tr style:--lane-color={entry?.color}>
-              <td class="position">{index + 1}</td>
-              <td class="lane">
-                <div class="who">
-                  {#if entry?.driver?.photo}
-                    <img class="avatar" src={entry.driver.photo} alt="" />
-                  {:else if entry?.driver}
-                    <span class="avatar">{entry.driver.short_name}</span>
-                  {/if}
-                  <div>
-                    {lane(standing.lane)}
-                    {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
-                    {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
-                  </div>
-                </div>
-              </td>
-              <td class="number laps">{standing.laps}</td>
-              <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
-              <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-              <td class="number">
-                {gapLabel(standing.gap, t)}
-                {#if standing.penalty_ms > 0}
-                  <div class="penalty">
-                    {t('standing.penalty', { time: formatLapTime(standing.penalty_ms) })}
-                  </div>
-                {/if}
-              </td>
-              {#if withFuel}
-                <td class="fuel">
-                  {#if standing.fuel}<FuelBar fuel={standing.fuel} {t} />{/if}
-                </td>
-              {/if}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-
-      {#if can(role, 'control_race')}
-        <nav class="controls">
-          {#each commandsFor(snapshot.kind, snapshot.state, heats) as command (command)}
-            <button class="command command-{command}" onclick={() => give(command)}>
-              {t(commandLabel(command, snapshot.state, heats))}
-            </button>
-          {/each}
-        </nav>
+    {:else if page === 'roster' && me?.state === 'logged_in'}
+      <RosterPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'results'}
+      <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
+    {:else if (page === 'race_profiles' || page === 'track_profiles') && me?.state === 'logged_in'}
+      {#key page}
+        <ProfilesPage
+          {api}
+          {t}
+          kind={page === 'track_profiles' ? 'tracks' : 'races'}
+          onloginchange={recheckLogin}
+        />
+      {/key}
+    {:else}
+      {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
+        <section class="setup">
+          <label>
+            <span>{t('setup.kind')}</span>
+            <select
+              value={snapshot.kind}
+              onchange={(event) =>
+                connection.send({ type: 'select_kind', kind: event.currentTarget.value as SessionKind })}
+            >
+              {#each kinds as kind (kind)}
+                <option value={kind}>{t(`kind.${kind}`)}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            <span>{t('setup.track')}</span>
+            <select
+              value={snapshot.track.id}
+              onchange={(event) => connection.send({ type: 'select_track', id: event.currentTarget.value })}
+            >
+              {#each snapshot.profiles.tracks as profile (profile.id)}
+                <option value={profile.id}>{profile.name}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            <span>{t('setup.race')}</span>
+            <select
+              value={snapshot.race_profile.id}
+              onchange={(event) => connection.send({ type: 'select_race', id: event.currentTarget.value })}
+            >
+              {#each snapshot.profiles.races as profile (profile.id)}
+                <option value={profile.id}>{profile.name}</option>
+              {/each}
+            </select>
+          </label>
+          <button onclick={() => connection.send({ type: 'reload_profiles' })}>
+            {t('action.reload_profiles')}
+          </button>
+        </section>
       {/if}
 
-      {#if snapshot.meeting && heats}
-        <MeetingPanel
+      {#if snapshot?.meeting && heats && assigning && roster}
+        <MeetingSetup
           meeting={snapshot.meeting}
-          state={snapshot.state}
-          lanes={snapshot.track.lanes}
+          drivers={roster.drivers}
+          cars={roster.cars}
+          send={(message) => connection.send(message)}
           {t}
         />
+      {:else if snapshot && assigning && roster}
+        <section class="assign">
+          <h2>{t('setup.lanes')}</h2>
+          {#each snapshot.track.lanes as entry, index (index)}
+            <div class="assign-row" style:--lane-color={entry.color}>
+              <span class="assign-lane">{laneName(snapshot.track.lanes, index, laneNumber)}</span>
+              <label>
+                <span class="visually-hidden">{t('setup.driver')}</span>
+                <select
+                  value={entry.driver?.id ?? ''}
+                  onchange={(event) => assign(index, idOf(event.currentTarget.value), entry.car?.id ?? null)}
+                >
+                  <option value="">{t('setup.no_driver')}</option>
+                  {#each roster.drivers as driver (driver.id)}
+                    <option value={driver.id}>{driver.name}</option>
+                  {/each}
+                </select>
+              </label>
+              <label>
+                <span class="visually-hidden">{t('setup.car')}</span>
+                <select
+                  value={entry.car?.id ?? ''}
+                  onchange={(event) => assign(index, entry.driver?.id ?? null, idOf(event.currentTarget.value))}
+                >
+                  <option value="">{t('setup.no_car')}</option>
+                  {#each roster.cars as car (car.id)}
+                    <option value={car.id}>{car.name}</option>
+                  {/each}
+                </select>
+              </label>
+            </div>
+          {/each}
+          {#if roster.drivers.length === 0}
+            <p class="hint">{t('setup.no_drivers_yet')}</p>
+          {/if}
+        </section>
       {/if}
 
-      {#if can(role, 'simulate')}
-        <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
+      {#if snapshot}
+        {@const run = runLabel(snapshot)}
+        {#if run}
+          <p class="run">{run}</p>
+        {/if}
+        <table>
+          <thead>
+            <tr>
+              <th>{t('column.position')}</th>
+              <th>{t('column.lane')}</th>
+              <th class="number">{t('column.laps')}</th>
+              <th class="number">{t('column.last')}</th>
+              <th class="number">{t('column.best')}</th>
+              <th class="number">{t('column.gap')}</th>
+              {#if withFuel}<th class="fuel">{t('column.fuel')}</th>{/if}
+            </tr>
+          </thead>
+          <tbody>
+            {#each snapshot.standings as standing, index (standing.lane)}
+              {@const entry = snapshot.track.lanes[standing.lane]}
+              <tr style:--lane-color={entry?.color}>
+                <td class="position">{index + 1}</td>
+                <td class="lane">
+                  <div class="who">
+                    {#if entry?.driver?.photo}
+                      <img class="avatar" src={entry.driver.photo} alt="" />
+                    {:else if entry?.driver}
+                      <span class="avatar">{entry.driver.short_name}</span>
+                    {/if}
+                    <div>
+                      {lane(standing.lane)}
+                      {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+                      {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
+                    </div>
+                  </div>
+                </td>
+                <td class="number laps">{standing.laps}</td>
+                <td class="number">{formatLapTime(standing.last_lap_ms)}</td>
+                <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
+                <td class="number">
+                  {gapLabel(standing.gap, t)}
+                  {#if standing.penalty_ms > 0}
+                    <div class="penalty">
+                      {t('standing.penalty', { time: formatLapTime(standing.penalty_ms) })}
+                    </div>
+                  {/if}
+                </td>
+                {#if withFuel}
+                  <td class="fuel">
+                    {#if standing.fuel}<FuelBar fuel={standing.fuel} {t} />{/if}
+                  </td>
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+
+        {#if can(role, 'control_race')}
+          <nav class="controls">
+            {#each commandsFor(snapshot.kind, snapshot.state, heats) as command (command)}
+              <button class="command command-{command}" onclick={() => give(command)}>
+                {t(commandLabel(command, snapshot.state, heats))}
+              </button>
+            {/each}
+          </nav>
+        {/if}
+
+        {#if snapshot.meeting && heats}
+          <MeetingPanel
+            meeting={snapshot.meeting}
+            state={snapshot.state}
+            lanes={snapshot.track.lanes}
+            {t}
+          />
+        {/if}
+
+        {#if can(role, 'simulate')}
+          <p class="hint">{t('hint.simulator', { lanes: laneCount })}</p>
+        {/if}
       {/if}
     {/if}
-  {/if}
 
-  <ol class="notices" aria-live="polite">
-    {#each notices as notice (notice.id)}
-      <li>{notice.text}</li>
-    {/each}
-  </ol>
-</main>
+    <ol class="notices" aria-live="polite">
+      {#each notices as notice (notice.id)}
+        <li>{notice.text}</li>
+      {/each}
+    </ol>
+  </main>
+</div>
 
 <style>
+  .shell {
+    display: flex;
+    align-items: start;
+    min-height: 100vh;
+  }
+
+  .menu {
+    position: sticky;
+    top: 0;
+    flex: none;
+    width: 240px;
+    height: 100vh;
+    box-sizing: border-box;
+    overflow-y: auto;
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+  }
+
+  .menu[hidden] {
+    display: none;
+  }
+
+  .menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 10px;
+    font-weight: 700;
+  }
+
+  .menu nav {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .menu h2 {
+    margin: 0 0 6px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .menu ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .entry {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    box-sizing: border-box;
+    text-align: left;
+    text-decoration: none;
+    color: var(--fg);
+    background: none;
+    border: none;
+    border-left: 4px solid transparent;
+    border-radius: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+  }
+
+  .entry:hover {
+    background: var(--bg);
+  }
+
+  .entry[aria-current='page'] {
+    background: var(--bg);
+    border-left-color: var(--accent);
+    font-weight: 700;
+  }
+
+  .role {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .menu-foot {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .menu-settings {
+    display: flex;
+    gap: 8px;
+  }
+
+  .menu-toggle {
+    font-size: 20px;
+    line-height: 1;
+    padding: 8px 12px;
+  }
+
+  @media (max-width: 800px) {
+    .menu {
+      position: fixed;
+      left: 0;
+      z-index: 10;
+      box-shadow: 0 0 24px rgb(0 0 0 / 0.3);
+    }
+  }
+
   main {
+    flex: 1;
+    min-width: 0;
     max-width: 1100px;
     margin: 0 auto;
     padding: 24px;
@@ -575,12 +785,6 @@
     font-size: 40px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-  }
-
-  .settings {
-    margin-left: auto;
-    display: flex;
-    gap: 8px;
   }
 
   .setup {
