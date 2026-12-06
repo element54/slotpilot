@@ -1,14 +1,21 @@
-//! Race logic: modes, laps, times, fuel, qualifying and scoring, free of hardware and network code.
+//! Race logic: modes, laps, times, fuel, qualifying, heats and scoring, free of hardware and network code.
 
 pub mod announce;
+pub mod heats;
 pub mod lap;
+pub mod meeting;
 pub mod practice;
 pub mod qualifying;
 pub mod race;
 pub mod time;
 
 pub use announce::{Announcement, Announcer};
+pub use heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
+pub use meeting::{
+    Heat, HeatResult, HeatStanding, Meeting, MeetingControlError, MeetingFormat, MeetingPass,
+    MeetingRejection, MeetingRules, MeetingSetupError, MeetingStanding, MeetingState, Round,
+};
 pub use practice::{Practice, PracticeEnd, PracticeRanking, PracticeRules, PracticeStanding};
 pub use qualifying::{
     ParticipantId, Qualifying, QualifyingControlError, QualifyingFormat, QualifyingLength,
