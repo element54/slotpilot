@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_core::Timestamp;
 
-pub use config::{ConfigError, Input, LaneConfig, LegacyConfig, Level, Output};
+pub use config::{ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output};
 pub use link::Timing;
 pub use protocol::Board;
 pub use tracker::LegacyEvent;
@@ -49,8 +49,9 @@ pub struct Legacy {
     /// The same controller as in `connection`, with its extra controls.
     pub controller: Arc<LegacyController>,
     /// Everything else the controller reports: sensors freed, chaos
-    /// buttons, raw input changes and lost events. Passes are only in
-    /// `connection`; freed sensors are in both. Nobody has to read this; it may be dropped.
+    /// buttons pressed and released, raw input changes and lost events.
+    /// Passes are only in `connection`; freed sensors and pressed chaos
+    /// buttons are in both. Nobody has to read this; it may be dropped.
     pub inputs: Receiver<LegacyEvent>,
 }
 
@@ -246,6 +247,15 @@ impl Controller for LegacyController {
         let nanos = self.shared.now_nanos.load(Ordering::Relaxed);
         Timestamp::from_duration(Duration::from_nanos(nanos))
     }
+
+    /// Switches the relays of the lanes that have one; the rest of `power`
+    /// is ignored.
+    fn set_power(&self, power: &[bool]) {
+        let mut requested = self.shared.power.lock().unwrap();
+        for (requested, on) in requested.iter_mut().zip(power) {
+            *requested = *on;
+        }
+    }
 }
 
 impl LegacyController {
@@ -341,6 +351,14 @@ impl<P: Read + Write> Worker<P> {
             let track_event = match event {
                 LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
                 LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
+                LegacyEvent::ChaosPressed { button, at } => self
+                    .config
+                    .chaos_buttons
+                    .get(button)
+                    .map(|button| TrackEvent::Chaos {
+                        lane: button.lane,
+                        at,
+                    }),
                 _ => None,
             };
             if let Some(track_event) = track_event
@@ -415,7 +433,7 @@ mod tests {
     }
 
     /// Two lanes on inputs 1 and 2 with relays on outputs 3 and 4 (high =
-    /// power on), chaos buttons on inputs 5 and 6.
+    /// power on), chaos buttons on inputs 5 (lane 2) and 6 (no lane).
     fn config() -> LegacyConfig {
         let lane = |sensor, relay| LaneConfig {
             sensor: low(sensor),
@@ -425,7 +443,16 @@ mod tests {
             }),
         };
         let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
-        config.chaos_buttons = vec![low(5), low(6)];
+        config.chaos_buttons = vec![
+            ChaosButton {
+                input: low(5),
+                lane: Some(1),
+            },
+            ChaosButton {
+                input: low(6),
+                lane: None,
+            },
+        ];
         config
     }
 
@@ -602,10 +629,50 @@ mod tests {
             events[2],
             LegacyEvent::ChaosReleased { button: 0, .. }
         ));
+        // The common stream has the press too, before the pass.
+        assert!(matches!(
+            legacy.connection.events.try_recv(),
+            Ok(TrackEvent::Chaos { lane: Some(1), .. })
+        ));
         assert!(matches!(
             legacy.connection.events.try_recv(),
             Ok(TrackEvent::Pass { lane: 0, .. })
         ));
+    }
+
+    #[test]
+    fn chaos_buttons_are_track_events_with_their_lane() {
+        let (board, state) = fake();
+        let legacy = start(board, config(), timing()).unwrap();
+        {
+            let mut state = lock(&state);
+            state.event(IDLE & !0b1_0000);
+            state.event(IDLE);
+            state.event(IDLE & !0b10_0000);
+            state.event(IDLE);
+        }
+        let events = &legacy.connection.events;
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Chaos { lane: Some(1), .. })
+        ));
+        // Releasing a button is no event.
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Chaos { lane: None, .. })
+        ));
+    }
+
+    #[test]
+    fn switches_lane_power_as_every_controller_does() {
+        let (board, state) = fake();
+        let legacy = start(board, config(), timing()).unwrap();
+        legacy.connection.controller.set_power(&[false, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
+        assert_eq!(legacy.controller.power(0), Some(false));
+        // Lanes past the end are ignored.
+        legacy.connection.controller.set_power(&[true, true, false]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
     }
 
     #[test]

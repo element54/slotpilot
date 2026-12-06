@@ -85,7 +85,14 @@ fn config(args: &Args) -> LegacyConfig {
         })
         .collect();
     let mut config = LegacyConfig::new(lanes);
-    config.chaos_buttons = args.chaos.iter().map(|n| input(*n)).collect();
+    config.chaos_buttons = args
+        .chaos
+        .iter()
+        .map(|n| slotpilot_cc_legacy::ChaosButton {
+            input: input(*n),
+            lane: None,
+        })
+        .collect();
     config
 }
 

@@ -52,13 +52,22 @@ pub struct LaneConfig {
     pub power: Option<Output>,
 }
 
+/// A chaos button: its input and the lane whose driver presses it, or
+/// `None` for one that belongs to no lane, e.g. a marshal's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChaosButton {
+    pub input: Input,
+    /// Counting from 0.
+    pub lane: Option<usize>,
+}
+
 /// How the track is wired to the controller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegacyConfig {
     /// One entry per lane, in lane order.
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
-    pub chaos_buttons: Vec<Input>,
+    pub chaos_buttons: Vec<ChaosButton>,
     /// Length of one controller clock tick.
     pub tick: Duration,
 }
@@ -89,11 +98,20 @@ impl LegacyConfig {
             .lanes
             .iter()
             .map(|lane| lane.sensor)
-            .chain(self.chaos_buttons.iter().copied());
+            .chain(self.chaos_buttons.iter().map(|button| button.input));
         for input in inputs {
             if input.number == 0 || input.number > board.inputs() {
                 return Err(ConfigError::NoSuchInput(input.number));
             }
+        }
+        let lanes = self.lanes.len();
+        if let Some(lane) = self
+            .chaos_buttons
+            .iter()
+            .filter_map(|button| button.lane)
+            .find(|&lane| lane >= lanes)
+        {
+            return Err(ConfigError::NoSuchLane(lane));
         }
         for output in self.lanes.iter().filter_map(|lane| lane.power) {
             if output.number == 0 || output.number > board.outputs() {
@@ -130,6 +148,8 @@ pub enum ConfigError {
     NoSuchInput(u8),
     /// The board has no output with this number.
     NoSuchOutput(u8),
+    /// A chaos button belongs to a lane past the last (counting from 0).
+    NoSuchLane(usize),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -139,6 +159,11 @@ impl std::fmt::Display for ConfigError {
             ConfigError::ZeroTick => write!(f, "the clock tick must not be zero"),
             ConfigError::NoSuchInput(n) => write!(f, "the controller has no input {n}"),
             ConfigError::NoSuchOutput(n) => write!(f, "the controller has no output {n}"),
+            ConfigError::NoSuchLane(n) => write!(
+                f,
+                "a chaos button belongs to lane {}, which does not exist",
+                n + 1
+            ),
         }
     }
 }
@@ -204,8 +229,22 @@ mod tests {
             lane(1, Some((3, Level::High))),
             lane(32, Some((15, Level::High))),
         ]);
-        config.chaos_buttons = vec![low(5)];
+        config.chaos_buttons = vec![
+            ChaosButton {
+                input: low(5),
+                lane: Some(1),
+            },
+            ChaosButton {
+                input: low(6),
+                lane: None,
+            },
+        ];
         assert_eq!(config.validate(Board::Inputs32Outputs15), Ok(()));
+        config.chaos_buttons[0].lane = Some(2);
+        assert_eq!(
+            config.validate(Board::Inputs32Outputs15),
+            Err(ConfigError::NoSuchLane(2))
+        );
     }
 
     #[test]
@@ -226,7 +265,10 @@ mod tests {
     #[test]
     fn rejects_chaos_buttons_the_board_does_not_have() {
         let mut config = LegacyConfig::new(vec![]);
-        config.chaos_buttons = vec![low(48)];
+        config.chaos_buttons = vec![ChaosButton {
+            input: low(48),
+            lane: None,
+        }];
         assert_eq!(
             config.validate(Board::Inputs47),
             Err(ConfigError::NoSuchInput(48))
