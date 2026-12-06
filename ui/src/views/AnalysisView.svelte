@@ -400,11 +400,11 @@
 
   .pause {
     fill: var(--paused-bg);
-    opacity: 0.6;
+    opacity: 0.35;
   }
 
   .pause.chaos {
-    opacity: 1;
+    opacity: 0.6;
   }
 
   .line {
