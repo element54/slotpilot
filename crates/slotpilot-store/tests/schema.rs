@@ -3,7 +3,9 @@
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
 //! not; and only the parser refuses an input or output used twice. No
-//! sample here relies on either.
+//! sample here relies on either. For roster files, only the parser checks
+//! that a photo decodes to an image of its type and size, and that a short
+//! name stays 3 characters when uppercased.
 
 use std::fs;
 
@@ -665,5 +667,77 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
     ] {
         assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
         assert!(!reads(&invalid), "reader accepts {invalid:#}");
+    }
+}
+
+const ROSTER_SCHEMA: &str = include_str!("../../../schemas/slotpilot.roster.v1.schema.json");
+
+/// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
+const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUg==";
+
+fn roster() -> Kind {
+    Kind {
+        validator: validator(ROSTER_SCHEMA),
+        parse: |json| slotpilot_store::RosterFile::from_json(json).is_ok(),
+    }
+}
+
+fn roster_sample() -> Value {
+    json!({
+        "format": "slotpilot.roster",
+        "version": 1,
+        "exported_at": "2026-12-06T18:30:00Z",
+        "drivers": [
+            {"name": "Anna Schmidt", "short_name": "SMI", "spoken_name": "Anna Schmitt",
+             "photo": {"type": "image/png", "data": PNG_BASE64}},
+            {"name": "Bert", "short_name": " ber ", "spoken_name": null, "photo": null},
+        ],
+        "cars": [
+            {"name": "Porsche 911", "maker": "Carrera", "model": null, "scale": "1:32", "class": "GT3"},
+            {"name": "BMW"},
+        ],
+    })
+}
+
+#[test]
+fn written_rosters_match_the_schema() {
+    let db = slotpilot_store::Database::open_in_memory().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let photos = slotpilot_store::Photos::new(folder.path());
+    let file = slotpilot_store::RosterFile::from_json(&roster_sample().to_string()).unwrap();
+    db.import_roster(&file, &slotpilot_store::Replace::default(), &photos)
+        .unwrap();
+    let written = db.export_roster(&photos, "2026-12-06T18:30:00Z").unwrap();
+    roster().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
+}
+
+#[test]
+fn the_roster_schema_and_parser_agree() {
+    let kind = roster();
+    let base = roster_sample();
+    kind.agree(&base, true);
+    kind.agree(&without(&base, "exported_at"), true);
+    kind.agree(&set(&base, "drivers", json!([])), true);
+    for invalid in [
+        set(&base, "format", json!("slotpilot.track")),
+        set(&base, "version", json!(2)),
+        without(&base, "drivers"),
+        without(&base, "cars"),
+        set(&base, "extra", json!(1)),
+        set(&base, "drivers/0/name", json!("  ")),
+        without(&base, "drivers/0/short_name"),
+        set(&base, "drivers/0/short_name", json!("ABCD")),
+        set(&base, "drivers/0/short_name", json!("A B")),
+        set(&base, "drivers/0/nick", json!("x")),
+        set(&base, "drivers/0/photo/type", json!("image/gif")),
+        set(&base, "drivers/0/photo/data", json!("not base64!")),
+        without(&base, "drivers/0/photo/data"),
+        set(&base, "drivers/0/photo/extra", json!(1)),
+        set(&base, "cars/0/name", json!("")),
+        without(&base, "cars/1/name"),
+        set(&base, "cars/0/maker", json!(3)),
+        set(&base, "cars/0/colour", json!("red")),
+    ] {
+        kind.agree(&invalid, false);
     }
 }

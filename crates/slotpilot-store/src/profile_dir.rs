@@ -331,8 +331,8 @@ impl ProfileDir {
     }
 }
 
-const TRACKS: &str = "tracks";
-const RACES: &str = "races";
+pub(crate) const TRACKS: &str = "tracks";
+pub(crate) const RACES: &str = "races";
 
 /// Parses every `.json` file in `folder` with `parse(id, content)`.
 fn read_folder<T>(
