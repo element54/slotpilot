@@ -1,0 +1,319 @@
+//! Turns event records into lane passes and button presses.
+//!
+//! The controller reports changes of its input state, not passes. The
+//! tracker compares each record's input state with the previous one and
+//! reports what changed on the configured inputs.
+
+use slotpilot_core::Timestamp;
+
+use crate::clock::ControllerClock;
+use crate::config::{Input, LegacyConfig};
+use crate::protocol::EventRecord;
+
+/// Something the legacy controller reported, on the controller clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegacyEvent {
+    /// A car reached the start/finish sensor of `lane` (counting from 0).
+    Pass { lane: usize, at: Timestamp },
+    /// The start/finish sensor of `lane` is free again. Between
+    /// [`LegacyEvent::Pass`] and this, a car stands on the sensor, which is
+    /// also the refuel point.
+    SensorFree { lane: usize, at: Timestamp },
+    /// Chaos button `button` (position in the configured list) was pressed.
+    ChaosPressed { button: usize, at: Timestamp },
+    /// Chaos button `button` was released.
+    ChaosReleased { button: usize, at: Timestamp },
+    /// The raw state of all inputs changed: input `n` is bit `n - 1`.
+    /// Meant for showing inputs live while wiring a track.
+    InputsChanged { inputs: u64, at: Timestamp },
+    /// The controller dropped `count` events because its buffer was full.
+    EventsLost { count: u8 },
+}
+
+/// Keeps the last known input state and the controller clock.
+#[derive(Debug, Clone)]
+pub struct Tracker {
+    sensors: Vec<Input>,
+    chaos_buttons: Vec<Input>,
+    clock: ControllerClock,
+    inputs: Option<u64>,
+}
+
+impl Tracker {
+    pub fn new(config: &LegacyConfig) -> Tracker {
+        Tracker {
+            sensors: config.lanes.iter().map(|lane| lane.sensor).collect(),
+            chaos_buttons: config.chaos_buttons.clone(),
+            clock: ControllerClock::new(config.tick),
+            inputs: None,
+        }
+    }
+
+    /// The controller time of the latest record, if any.
+    pub fn now(&self) -> Option<Timestamp> {
+        self.clock.now()
+    }
+
+    /// The input state after the latest record, if any.
+    pub fn inputs(&self) -> Option<u64> {
+        self.inputs
+    }
+
+    /// Takes in one record and returns what it reports.
+    ///
+    /// The first record only sets the input state, because nothing is
+    /// known about the state before it. A record without a new event
+    /// updates the state silently: all events have been fetched by then,
+    /// so it can only differ after lost events, whose time is unknown.
+    pub fn record(&mut self, record: &EventRecord) -> Vec<LegacyEvent> {
+        self.clock.observe(record.polled_at);
+        let mut events = Vec::new();
+        if record.lost > 0 {
+            events.push(LegacyEvent::EventsLost { count: record.lost });
+        }
+        let previous = self.inputs.replace(record.inputs);
+        let Some(previous) = previous.filter(|_| record.is_event()) else {
+            return events;
+        };
+        if previous == record.inputs {
+            return events;
+        }
+        let at = self.clock.timestamp(record.happened_at);
+        let edges = |inputs: &[Input]| -> Vec<(usize, bool)> {
+            inputs
+                .iter()
+                .enumerate()
+                .filter_map(|(i, input)| {
+                    let now = input.is_active(record.inputs);
+                    (input.is_active(previous) != now).then_some((i, now))
+                })
+                .collect()
+        };
+        for (lane, active) in edges(&self.sensors) {
+            events.push(if active {
+                LegacyEvent::Pass { lane, at }
+            } else {
+                LegacyEvent::SensorFree { lane, at }
+            });
+        }
+        for (button, active) in edges(&self.chaos_buttons) {
+            events.push(if active {
+                LegacyEvent::ChaosPressed { button, at }
+            } else {
+                LegacyEvent::ChaosReleased { button, at }
+            });
+        }
+        events.push(LegacyEvent::InputsChanged {
+            inputs: record.inputs,
+            at,
+        });
+        events
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{LaneConfig, Level};
+
+    const IDLE: u64 = u64::MAX;
+
+    fn low(number: u8) -> Input {
+        Input {
+            number,
+            active: Level::Low,
+        }
+    }
+
+    /// Two lanes on inputs 1 and 2, chaos buttons on inputs 5 and 6, all
+    /// active low.
+    fn tracker() -> Tracker {
+        let mut config = LegacyConfig::new(vec![
+            LaneConfig {
+                sensor: low(1),
+                power: None,
+            },
+            LaneConfig {
+                sensor: low(2),
+                power: None,
+            },
+        ]);
+        config.chaos_buttons = vec![low(5), low(6)];
+        Tracker::new(&config)
+    }
+
+    fn record(sequence: u8, happened_at: u32, inputs: u64) -> EventRecord {
+        EventRecord {
+            sequence,
+            lost: 0,
+            polled_at: happened_at + 2,
+            happened_at,
+            inputs,
+        }
+    }
+
+    fn without_raw(events: Vec<LegacyEvent>) -> Vec<LegacyEvent> {
+        events
+            .into_iter()
+            .filter(|e| !matches!(e, LegacyEvent::InputsChanged { .. }))
+            .collect()
+    }
+
+    fn ms(millis: u64) -> Timestamp {
+        Timestamp::from_millis(millis)
+    }
+
+    #[test]
+    fn first_record_only_sets_the_state() {
+        let mut tracker = tracker();
+        assert_eq!(tracker.now(), None);
+        assert_eq!(tracker.record(&record(1, 100, IDLE & !0b01)), vec![]);
+        assert_eq!(tracker.inputs(), Some(IDLE & !0b01));
+        assert_eq!(tracker.now(), Some(ms(102)));
+    }
+
+    #[test]
+    fn sensor_going_active_is_a_pass_at_the_event_time() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        let events = tracker.record(&record(1, 1_234, IDLE & !0b10));
+        assert_eq!(
+            events,
+            vec![
+                LegacyEvent::Pass {
+                    lane: 1,
+                    at: ms(1_234)
+                },
+                LegacyEvent::InputsChanged {
+                    inputs: IDLE & !0b10,
+                    at: ms(1_234)
+                },
+            ]
+        );
+        assert_eq!(tracker.now(), Some(ms(1_236)));
+    }
+
+    #[test]
+    fn sensor_going_inactive_frees_the_lane() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        tracker.record(&record(1, 200, IDLE & !0b01));
+        assert_eq!(
+            without_raw(tracker.record(&record(2, 900, IDLE))),
+            vec![LegacyEvent::SensorFree {
+                lane: 0,
+                at: ms(900)
+            }]
+        );
+    }
+
+    #[test]
+    fn simultaneous_changes_are_all_reported() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        assert_eq!(
+            without_raw(tracker.record(&record(1, 500, IDLE & !0b0001_0011))),
+            vec![
+                LegacyEvent::Pass {
+                    lane: 0,
+                    at: ms(500)
+                },
+                LegacyEvent::Pass {
+                    lane: 1,
+                    at: ms(500)
+                },
+                LegacyEvent::ChaosPressed {
+                    button: 0,
+                    at: ms(500)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn chaos_buttons_are_pressed_and_released() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        assert_eq!(
+            without_raw(tracker.record(&record(1, 300, IDLE & !0b10_0000))),
+            vec![LegacyEvent::ChaosPressed {
+                button: 1,
+                at: ms(300)
+            }]
+        );
+        assert_eq!(
+            without_raw(tracker.record(&record(2, 700, IDLE))),
+            vec![LegacyEvent::ChaosReleased {
+                button: 1,
+                at: ms(700)
+            }]
+        );
+    }
+
+    #[test]
+    fn unconfigured_inputs_only_report_the_raw_state() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        assert_eq!(
+            tracker.record(&record(1, 300, IDLE & !(1 << 20))),
+            vec![LegacyEvent::InputsChanged {
+                inputs: IDLE & !(1 << 20),
+                at: ms(300)
+            }]
+        );
+    }
+
+    #[test]
+    fn records_without_an_event_update_the_state_silently() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        assert_eq!(tracker.record(&record(0, 200, IDLE & !0b01)), vec![]);
+        assert_eq!(tracker.now(), Some(ms(202)));
+        // The sensor is already known to be active: no second pass.
+        assert_eq!(tracker.record(&record(3, 300, IDLE & !0b01)), vec![]);
+    }
+
+    #[test]
+    fn lost_events_are_reported() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        let mut lost = record(9, 300, IDLE);
+        lost.lost = 4;
+        assert_eq!(
+            tracker.record(&lost),
+            vec![LegacyEvent::EventsLost { count: 4 }]
+        );
+    }
+
+    #[test]
+    fn a_buffered_event_keeps_its_own_time() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, 100, IDLE));
+        let mut late = record(1, 1_000, IDLE & !0b01);
+        late.polled_at = 1_250;
+        assert_eq!(
+            without_raw(tracker.record(&late)),
+            vec![LegacyEvent::Pass {
+                lane: 0,
+                at: ms(1_000)
+            }]
+        );
+        assert_eq!(tracker.now(), Some(ms(1_250)));
+    }
+
+    #[test]
+    fn passes_across_the_clock_wraparound_keep_counting() {
+        let mut tracker = tracker();
+        tracker.record(&record(0, u32::MAX - 1_000, IDLE));
+        tracker.record(&record(1, u32::MAX - 500, IDLE & !0b01));
+        tracker.record(&record(2, u32::MAX - 400, IDLE));
+        let events = without_raw(tracker.record(&record(3, 499, IDLE & !0b01)));
+        assert_eq!(
+            events,
+            vec![LegacyEvent::Pass {
+                lane: 0,
+                at: ms(u64::from(u32::MAX) + 500)
+            }]
+        );
+    }
+}
