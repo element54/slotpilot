@@ -10,6 +10,7 @@ use crate::db::{Database, DbError};
 pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
 const SESSION_LIFETIME_KEY: &str = "session_lifetime_s";
+const SETUP_CHOICES_KEY: &str = "setup_choices";
 
 impl Database {
     /// How long a login lasts.
@@ -23,6 +24,16 @@ impl Database {
 
     pub fn set_session_lifetime(&mut self, lifetime: Duration) -> Result<(), DbError> {
         self.set_setting(SESSION_LIFETIME_KEY, &lifetime.as_secs().to_string())
+    }
+
+    /// The choices race control made in setup, as the server wrote them
+    /// (opaque JSON), so they survive a restart of the service.
+    pub fn setup_choices(&self) -> Result<Option<String>, DbError> {
+        self.setting(SETUP_CHOICES_KEY)
+    }
+
+    pub fn set_setup_choices(&mut self, json: &str) -> Result<(), DbError> {
+        self.set_setting(SETUP_CHOICES_KEY, json)
     }
 
     fn setting(&self, key: &str) -> Result<Option<String>, DbError> {
@@ -63,5 +74,17 @@ mod tests {
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
         db.set_setting(SESSION_LIFETIME_KEY, "0").unwrap();
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
+    }
+
+    #[test]
+    fn setup_choices_are_kept_as_written() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.setup_choices().unwrap(), None);
+        db.set_setup_choices(r#"{"kind":"race"}"#).unwrap();
+        db.set_setup_choices(r#"{"kind":"practice"}"#).unwrap();
+        assert_eq!(
+            db.setup_choices().unwrap().as_deref(),
+            Some(r#"{"kind":"practice"}"#)
+        );
     }
 }

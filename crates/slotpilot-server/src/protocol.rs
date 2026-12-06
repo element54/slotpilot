@@ -75,7 +75,7 @@ pub enum ClientMessage {
 }
 
 /// A driver and their car, by id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntrantInput {
     pub driver: i64,
     pub car: Option<i64>,
@@ -90,8 +90,8 @@ pub enum StartOrder {
     Random,
     /// The order race control chose.
     Manual,
-    /// The result of the last qualifying in this service session; drivers
-    /// not in it go last, in the order race control chose.
+    /// The result of the last qualifying; drivers not in it go last, in
+    /// the order race control chose.
     Qualifying,
 }
 

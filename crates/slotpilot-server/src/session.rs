@@ -173,6 +173,19 @@ pub struct Session {
     hold: fn() -> f64,
 }
 
+/// What race control chose in setup, kept in the database so that it
+/// survives a restart of the service. Drivers and cars are kept by id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetupChoices {
+    pub track: String,
+    pub race: String,
+    pub kind: SessionKind,
+    pub entrants: Vec<EntrantInput>,
+    pub order: StartOrder,
+    pub draw: Vec<i64>,
+    pub qualifying_result: Option<Vec<i64>>,
+}
+
 /// A command that waits for the start lights.
 struct Countdown {
     /// `Start` or `Resume`.
@@ -823,6 +836,41 @@ impl Session {
     /// The ids of the chosen track and race profile.
     pub fn chosen_profiles(&self) -> (&str, &str) {
         (&self.track.id, &self.race_profile.id)
+    }
+
+    /// What race control chose in setup, to keep across a restart.
+    pub fn setup_choices(&self) -> SetupChoices {
+        SetupChoices {
+            track: self.track.id.clone(),
+            race: self.race_profile.id.clone(),
+            kind: self.kind,
+            entrants: self.entrant_ids(),
+            order: self.order,
+            draw: self.draw.clone(),
+            qualifying_result: self.qualifying_result.clone(),
+        }
+    }
+
+    /// Takes the choices kept from before a restart, with `entrants` as
+    /// the drivers and cars of `choices` still exist. Profiles that are
+    /// gone stay as chosen now. Only in setup.
+    pub fn restore_choices(
+        &mut self,
+        choices: &SetupChoices,
+        entrants: Vec<EntrantDto>,
+    ) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        if let Ok(track) = find(&self.tracks, &choices.track, |p| &p.id) {
+            self.track = track.clone();
+        }
+        if let Ok(race) = find(&self.races, &choices.race, |p| &p.id) {
+            self.race_profile = race.clone();
+        }
+        self.kind = choices.kind;
+        self.order = choices.order;
+        self.draw = choices.draw.clone();
+        self.qualifying_result = choices.qualifying_result.clone();
+        self.set_entrants(entrants)
     }
 
     /// Whether nothing runs, so profiles and lanes may change.
@@ -1948,6 +1996,7 @@ mod tests {
     };
 
     use super::*;
+    use crate::protocol::EntrantInput;
     use crate::protocol::{
         AnnouncementDto, CarRef, DriverRef, EntrantDto, MeetingFormatDto, PracticeDto, RankingDto,
         RotationDto, RoundDto, SessionKind, StartOrder,
@@ -2293,6 +2342,97 @@ mod tests {
             .iter()
             .map(|s| (s.lane, s.laps))
             .collect()
+    }
+
+    /// A session with tracks "a", "b" and race profiles "x", "y".
+    fn two_of_each() -> Setup {
+        Setup::with(
+            vec![track_profile("a", 2), track_profile("b", 4)],
+            vec![
+                race_profile("x", RaceMode::Laps(10)),
+                race_profile("y", RaceMode::Laps(20)),
+            ],
+        )
+    }
+
+    #[test]
+    fn setup_choices_are_restored_after_a_restart() {
+        let mut before = two_of_each();
+        before.session.select_track("b").unwrap();
+        before.session.select_race("y").unwrap();
+        before.session.select_kind(SessionKind::Practice).unwrap();
+        before
+            .session
+            .set_entrants(vec![entrant(3), entrant(1)])
+            .unwrap();
+        before.session.set_start_order(StartOrder::Random).unwrap();
+        let choices = before.session.setup_choices();
+        assert_eq!(choices.track, "b");
+        assert_eq!(choices.race, "y");
+        assert_eq!(choices.kind, SessionKind::Practice);
+        assert_eq!(
+            choices.entrants,
+            [
+                EntrantInput {
+                    driver: 3,
+                    car: Some(30)
+                },
+                EntrantInput {
+                    driver: 1,
+                    car: Some(10)
+                }
+            ]
+        );
+        assert_eq!(choices.order, StartOrder::Random);
+
+        let mut after = two_of_each();
+        after
+            .session
+            .restore_choices(&choices, vec![entrant(3), entrant(1)])
+            .unwrap();
+        // The same draw, not a new one.
+        assert_eq!(after.session.setup_choices(), choices);
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.kind, SessionKind::Practice);
+        assert_eq!(snapshot.track.lanes.len(), 4);
+    }
+
+    #[test]
+    fn restored_choices_skip_what_is_gone() {
+        let mut before = two_of_each();
+        before.session.select_track("b").unwrap();
+        before.session.select_race("y").unwrap();
+        before
+            .session
+            .set_entrants(vec![entrant(1), entrant(2)])
+            .unwrap();
+        before.session.set_start_order(StartOrder::Random).unwrap();
+        let mut choices = before.session.setup_choices();
+        choices.track = "gone".into();
+
+        // Driver 2 was deleted meanwhile.
+        let mut after = two_of_each();
+        after
+            .session
+            .restore_choices(&choices, vec![entrant(1)])
+            .unwrap();
+        let restored = after.session.setup_choices();
+        assert_eq!(restored.track, "a");
+        assert_eq!(restored.race, "y");
+        assert_eq!(restored.entrants.len(), 1);
+        // The remaining driver was drawn: no new draw.
+        assert_eq!(restored.draw, choices.draw);
+    }
+
+    #[test]
+    fn choices_are_restored_only_in_setup() {
+        let mut setup = two_of_each();
+        let choices = setup.session.setup_choices();
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.restore_choices(&choices, Vec::new()),
+            Err(SessionError::NotAllowed)
+        );
     }
 
     #[test]
