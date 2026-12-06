@@ -12,7 +12,7 @@
   import ConnectorTestPage from './ConnectorTestPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
-  import { commandLabel, commandsFor } from './lib/commands'
+  import { commandLabel, commandsFor, needsController } from './lib/commands'
   import { isCountingDown } from './lib/startLights'
   import StartLightsPanel from './StartLightsPanel.svelte'
   import { Connection, serviceUrl } from './lib/connection.svelte'
@@ -152,6 +152,10 @@
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */
+  /** Commands held back while the controller is not connected; the
+   * notice above says why. */
+  const blocked = (command: Command) =>
+    needsController(command) && !connected(snapshot?.controller ?? null)
   const canSimulate = $derived(can(role, 'simulate') && simulated(snapshot?.controller ?? null))
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
@@ -253,7 +257,9 @@
       return
     }
     if (!can(role, 'control_race')) return
-    const offered = commandsFor(snapshot.kind, snapshot.state, heats, countingDown)
+    const offered = commandsFor(snapshot.kind, snapshot.state, heats, countingDown).filter(
+      (command) => !blocked(command),
+    )
     const shortcut = shortcutFor(event.key, offered)
     if (shortcut === null) return
     event.preventDefault()
@@ -608,7 +614,11 @@
         {#if can(role, 'control_race')}
           <nav class="controls">
             {#each commandsFor(snapshot.kind, snapshot.state, heats, countingDown) as command (command)}
-              <button class="command command-{command}" onclick={() => give(command)}>
+              <button
+                class="command command-{command}"
+                disabled={blocked(command)}
+                onclick={() => give(command)}
+              >
                 <span>{t(commandLabel(command, snapshot.state, heats, countingDown))}</span>
                 {#if keysOf(command).length > 0}
                   <span class="keys" aria-hidden="true">
