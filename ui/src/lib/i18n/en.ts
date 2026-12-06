@@ -182,8 +182,6 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.copy_name': '{name} (copy)',
   'profiles.delete': 'Delete',
   'profiles.confirm_delete': 'Really delete the profile “{name}”?',
-  'profiles.tracks_admin_only':
-    'Track profiles describe the hardware; only administrators can change them.',
   'profiles.applies_later':
     'Changes apply at once before the start; during a run, once back in setup.',
   'profiles.lanes_count': { one: '{count} lane', other: '{count} lanes' },
@@ -235,6 +233,13 @@ const en: Record<keyof typeof de, Message> = {
     'The qualifying length must be above 0 (laps: a whole number from 1).',
   'profiles.problem.qualifying_lane': 'The qualifying lane must be between 1 and {max}.',
   'nav.views': 'Displays',
+  'nav.race': 'Race',
+  'nav.menu': 'Menu',
+  'nav.menu.open': 'Show menu',
+  'nav.menu.close': 'Hide menu',
+  'nav.section.public': 'Public',
+  'nav.section.race_control': 'Race control',
+  'nav.section.admin': 'Admin',
   'view.chooser_title': 'Set up a display',
   'view.chooser_hint':
     'Choose lanes and a design, then open the link on the display. Displays need no login.',

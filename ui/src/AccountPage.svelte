@@ -16,13 +16,15 @@
     /** The logged-in user. */
     user: User
     t: (key: MessageKey, params?: Params) => string
+    /** Which part to show: the own password, or all users (admins only). */
+    part: 'password' | 'users'
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void
   }
 
-  let { api, user, t, onloginchange }: Props = $props()
+  let { api, user, t, part, onloginchange }: Props = $props()
 
-  const admin = $derived(can(user.role, 'manage_users'))
+  const admin = $derived(part === 'users' && can(user.role, 'manage_users'))
 
   let current = $state('')
   let next = $state('')
@@ -112,34 +114,34 @@
 </script>
 
 <section class="account">
-  <form class="panel" onsubmit={changePassword}>
-    <h2>{t('password.title')}</h2>
-    <input type="text" hidden autocomplete="username" value={user.name} readonly />
-    <label>
-      <span>{t('password.current')}</span>
-      <input type="password" bind:value={current} autocomplete="current-password" required />
-    </label>
-    <label>
-      <span>{t('password.new')}</span>
-      <input
-        type="password"
-        bind:value={next}
-        autocomplete="new-password"
-        required
-        minlength={MIN_PASSWORD_CHARS}
-      />
-    </label>
-    <label>
-      <span>{t('auth.password_repeat')}</span>
-      <input type="password" bind:value={repeat} autocomplete="new-password" required />
-    </label>
-    {#if passwordMessage}
-      <p class={passwordMessage.ok ? 'success' : 'error'} role="status">{passwordMessage.text}</p>
-    {/if}
-    <button class="primary" type="submit">{t('password.title')}</button>
-  </form>
-
-  {#if admin}
+  {#if part === 'password'}
+    <form class="panel" onsubmit={changePassword}>
+      <h2>{t('password.title')}</h2>
+      <input type="text" hidden autocomplete="username" value={user.name} readonly />
+      <label>
+        <span>{t('password.current')}</span>
+        <input type="password" bind:value={current} autocomplete="current-password" required />
+      </label>
+      <label>
+        <span>{t('password.new')}</span>
+        <input
+          type="password"
+          bind:value={next}
+          autocomplete="new-password"
+          required
+          minlength={MIN_PASSWORD_CHARS}
+        />
+      </label>
+      <label>
+        <span>{t('auth.password_repeat')}</span>
+        <input type="password" bind:value={repeat} autocomplete="new-password" required />
+      </label>
+      {#if passwordMessage}
+        <p class={passwordMessage.ok ? 'success' : 'error'} role="status">{passwordMessage.text}</p>
+      {/if}
+      <button class="primary" type="submit">{t('password.title')}</button>
+    </form>
+  {:else if admin}
     <div class="panel">
       <h2>{t('users.title')}</h2>
       {#if usersError}
