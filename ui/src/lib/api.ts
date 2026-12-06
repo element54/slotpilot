@@ -1,5 +1,5 @@
 // The JSON HTTP API of the SlotPilot service, mirroring
-// crates/slotpilot-server/src/api.rs (logins and users), roster_api.rs
+// crates/slotpilot-server/src/api.rs (logins, users and settings), roster_api.rs
 // (drivers and cars), profile_api.rs (track and race profiles),
 // preset_api.rs (view presets), speech_api.rs (voices) and qr.rs.
 
@@ -17,6 +17,16 @@ export interface User {
   id: number
   name: string
   role: Role
+}
+
+/** How long a login may be set to last, in hours: 1 hour to 30 days. */
+export const MIN_SESSION_LIFETIME_H = 1
+export const MAX_SESSION_LIFETIME_H = 30 * 24
+
+/** Service settings that administrators change. */
+export interface Settings {
+  /** How long a new login lasts, in hours. */
+  session_lifetime_h: number
 }
 
 /** Where this browser stands. */
@@ -40,6 +50,7 @@ export type ApiErrorCode =
   | 'unknown_user'
   | 'last_admin'
   | 'own_account'
+  | 'invalid_lifetime'
   | 'unknown_driver'
   | 'unknown_car'
   | 'empty_name'
@@ -72,6 +83,7 @@ const errorCodes: readonly string[] = [
   'unknown_user',
   'last_admin',
   'own_account',
+  'invalid_lifetime',
   'unknown_driver',
   'unknown_car',
   'empty_name',
@@ -424,6 +436,16 @@ export class Api {
     return reply.voices
   }
 
+  /** The service settings (administrators only). */
+  settings(): Promise<Settings> {
+    return this.#request('GET', '/api/settings')
+  }
+
+  /** Changes the service settings (administrators only). */
+  setSettings(settings: Settings): Promise<Settings> {
+    return this.#request('PUT', '/api/settings', settings)
+  }
+
   /** Sets another user's password (administrators only); their sessions end. */
   setPassword(id: number, password: string): Promise<void> {
     return this.#request('PUT', `/api/users/${id}/password`, { password })
@@ -473,5 +495,7 @@ export function apiErrorText(
   return t(`api_error.${code}`, {
     seconds: error instanceof ApiError ? (error.retryAfterS ?? 1) : 1,
     min: MIN_PASSWORD_CHARS,
+    min_h: MIN_SESSION_LIFETIME_H,
+    max_h: MAX_SESSION_LIFETIME_H,
   })
 }

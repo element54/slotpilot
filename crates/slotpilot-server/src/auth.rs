@@ -175,7 +175,15 @@ pub enum AuthError {
     LastAdmin,
     /// Administrators cannot delete their own account.
     OwnAccount,
+    /// A login must last from [`MIN_SESSION_LIFETIME`] to
+    /// [`MAX_SESSION_LIFETIME`], in whole hours.
+    InvalidLifetime,
 }
+
+/// The shortest a login may be set to last: 1 hour.
+pub const MIN_SESSION_LIFETIME: Duration = Duration::from_secs(60 * 60);
+/// The longest a login may be set to last: 30 days.
+pub const MAX_SESSION_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 impl From<DbError> for AuthError {
     fn from(error: DbError) -> Self {
@@ -437,6 +445,28 @@ impl Auth {
         Ok(())
     }
 
+    /// How long a new login lasts. Administrators only.
+    pub fn session_lifetime(&self, token: Option<&str>) -> Result<Duration, AuthError> {
+        self.require_admin(token)?;
+        Ok(self.db().session_lifetime()?)
+    }
+
+    /// Sets how long new logins last, in whole hours within the allowed
+    /// range; logins that exist keep their end. Administrators only.
+    pub fn set_session_lifetime(
+        &self,
+        token: Option<&str>,
+        lifetime: Duration,
+    ) -> Result<(), AuthError> {
+        self.require_admin(token)?;
+        let whole_hours =
+            lifetime.as_secs().is_multiple_of(60 * 60) && lifetime.subsec_nanos() == 0;
+        if !whole_hours || !(MIN_SESSION_LIFETIME..=MAX_SESSION_LIFETIME).contains(&lifetime) {
+            return Err(AuthError::InvalidLifetime);
+        }
+        Ok(self.db().set_session_lifetime(lifetime)?)
+    }
+
     /// Changes a user's role. Administrators only; the last administrator
     /// stays one.
     pub fn set_role(&self, token: Option<&str>, id: i64, role: Role) -> Result<User, AuthError> {
@@ -665,6 +695,55 @@ mod tests {
         assert!(auth.user(Some(&login.token)).unwrap().is_some());
         now.fetch_add(1, Ordering::SeqCst);
         assert_eq!(auth.user(Some(&login.token)).unwrap(), None);
+    }
+
+    #[test]
+    fn admins_set_how_long_new_logins_last() {
+        let (auth, now, admin) = with_admin();
+        let hours = |h: u64| Duration::from_secs(h * 60 * 60);
+        assert_eq!(auth.session_lifetime(Some(&admin)).unwrap(), hours(12));
+        auth.set_session_lifetime(Some(&admin), hours(2)).unwrap();
+        assert_eq!(auth.session_lifetime(Some(&admin)).unwrap(), hours(2));
+        // The admin's own login keeps its 12 hours; a new one gets 2.
+        let login = auth.login("Anna", "anna-password", CLIENT).unwrap();
+        assert_eq!(login.lifetime, hours(2));
+        now.fetch_add(2 * 60 * 60, Ordering::SeqCst);
+        assert_eq!(auth.user(Some(&login.token)).unwrap(), None);
+        assert!(auth.user(Some(&admin)).unwrap().is_some());
+
+        for wrong in [
+            Duration::ZERO,
+            Duration::from_secs(90 * 60),
+            hours(24 * 30 + 1),
+        ] {
+            assert!(matches!(
+                auth.set_session_lifetime(Some(&admin), wrong),
+                Err(AuthError::InvalidLifetime)
+            ));
+        }
+        auth.set_session_lifetime(Some(&admin), hours(24 * 30))
+            .unwrap();
+    }
+
+    #[test]
+    fn only_admins_see_and_set_the_session_lifetime() {
+        let (auth, _now, admin) = with_admin();
+        auth.create_user(Some(&admin), "Max", "max-password", Role::RaceControl)
+            .unwrap();
+        let max = auth.login("Max", "max-password", CLIENT).unwrap().token;
+        let hour = MIN_SESSION_LIFETIME;
+        assert!(matches!(
+            auth.session_lifetime(Some(&max)),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(
+            auth.set_session_lifetime(Some(&max), hour),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(
+            auth.set_session_lifetime(None, hour),
+            Err(AuthError::Unauthorized)
+        ));
     }
 
     #[test]

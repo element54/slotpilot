@@ -111,6 +111,32 @@ describe('Api', () => {
     expect(calls[3].init.body).toBe(JSON.stringify({ password: 'set-by-admin' }))
   })
 
+  it('reads and changes the service settings', async () => {
+    const { api, calls } = fakeApi(() => json(200, { session_lifetime_h: 8 }))
+    expect(await api.settings()).toEqual({ session_lifetime_h: 8 })
+    await api.setSettings({ session_lifetime_h: 8 })
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/settings',
+      'PUT /api/settings',
+    ])
+    expect(calls[1].init.body).toBe(JSON.stringify({ session_lifetime_h: 8 }))
+  })
+
+  it('explains the allowed session lifetime', () => {
+    const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+      translate('en', key, params)
+    expect(apiErrorText(new ApiError('invalid_lifetime'), t)).toBe(
+      'A login must last from 1 to 720 hours.',
+    )
+  })
+
+  it('knows a session lifetime out of range', async () => {
+    const { api } = fakeApi(() => json(400, { error: 'invalid_lifetime' }))
+    await expect(api.setSettings({ session_lifetime_h: 0 })).rejects.toMatchObject({
+      code: 'invalid_lifetime',
+    })
+  })
+
   it('knows that admins cannot delete themselves', async () => {
     const { api } = fakeApi(() => json(409, { error: 'own_account' }))
     expect(await api.deleteUser(1).catch((e: ApiError) => e.code)).toBe('own_account')

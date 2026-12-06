@@ -2,7 +2,9 @@
   import {
     ApiError,
     apiErrorText,
+    MAX_SESSION_LIFETIME_H,
     MIN_PASSWORD_CHARS,
+    MIN_SESSION_LIFETIME_H,
     roles,
     type Api,
     type Role,
@@ -40,6 +42,10 @@
   let passwordFor = $state<User | null>(null)
   let otherPassword = $state('')
   let usersMessage = $state<string | null>(null)
+
+  /** How long a new login lasts, in hours; `null` until read. */
+  let lifetimeH = $state<number | null>(null)
+  let settingsMessage = $state<{ text: string; ok: boolean } | null>(null)
 
   function failed(error: unknown): string {
     if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
@@ -80,6 +86,27 @@
   $effect(() => {
     if (admin) void manage(async () => {})
   })
+
+  $effect(() => {
+    if (!admin) return
+    api.settings().then(
+      (settings) => (lifetimeH = settings.session_lifetime_h),
+      (error) => (settingsMessage = { text: failed(error), ok: false }),
+    )
+  })
+
+  async function saveSettings(event: SubmitEvent) {
+    event.preventDefault()
+    if (lifetimeH === null) return
+    settingsMessage = null
+    try {
+      const saved = await api.setSettings({ session_lifetime_h: lifetimeH })
+      lifetimeH = saved.session_lifetime_h
+      settingsMessage = { text: t('settings.saved'), ok: true }
+    } catch (error) {
+      settingsMessage = { text: failed(error), ok: false }
+    }
+  }
 
   function createUser(event: SubmitEvent) {
     event.preventDefault()
@@ -239,6 +266,29 @@
         <button class="primary" type="submit">{t('users.create')}</button>
       </form>
     </div>
+
+    <form class="panel settings" onsubmit={saveSettings}>
+      <h2>{t('settings.login_title')}</h2>
+      <label>
+        <span>{t('settings.session_lifetime')}</span>
+        <input
+          type="number"
+          bind:value={lifetimeH}
+          min={MIN_SESSION_LIFETIME_H}
+          max={MAX_SESSION_LIFETIME_H}
+          step="1"
+          required
+          disabled={lifetimeH === null}
+        />
+      </label>
+      <p class="muted hint">{t('settings.session_lifetime_hint')}</p>
+      {#if settingsMessage}
+        <p class={settingsMessage.ok ? 'success' : 'error'} role="status">{settingsMessage.text}</p>
+      {/if}
+      <button class="primary" type="submit" disabled={lifetimeH === null}>
+        {t('action.save')}
+      </button>
+    </form>
   {/if}
 </section>
 
@@ -301,5 +351,27 @@
   .muted {
     color: var(--muted);
     margin-left: 6px;
+  }
+
+  .settings {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .settings h2 {
+    margin: 0;
+  }
+
+  .settings label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .hint {
+    margin: 0;
+    margin-left: 0;
+    font-size: 15px;
   }
 </style>
