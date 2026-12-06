@@ -146,6 +146,64 @@ pub enum ResultEventKind {
     FuelEmpty,
     /// A car stood over the start/finish sensor and took fuel.
     Refuel,
+    /// A car passed start/finish; `pass` says whether and how it counted.
+    Pass,
+    /// The run, the heat or the qualifying run started.
+    Start,
+    /// Race control resumed the run after a pause.
+    Resume,
+    /// Race control ended the run (or the heat, the qualifying run) and
+    /// its result stands.
+    End,
+    /// Race control threw a run away before this one began.
+    Discarded,
+    /// Race control restarted the run; this one began afresh.
+    Restarted,
+    /// Race control threw the heat away before it was driven again.
+    HeatDiscarded,
+    /// The start lights began to count down.
+    Countdown,
+    /// The start lights went out.
+    LightsOut,
+    /// The countdown of the start lights was called off.
+    CountdownAborted,
+    /// The track power was switched on.
+    PowerOn,
+    /// The track power was switched off.
+    PowerOff,
+    /// The connection to the track controller is back.
+    ConnectionRestored,
+}
+
+/// What became of a pass at start/finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PassStatus {
+    /// The first pass: timing starts, no lap yet.
+    Started,
+    /// A lap was counted.
+    Lap,
+    /// The lap was counted and was the lane's last.
+    Finished,
+    /// A lap was counted with a penalty, since it was driven on an empty
+    /// tank.
+    Penalty,
+    /// Not counted: sooner than the minimum lap time after the last pass.
+    TooSoon,
+    /// Not counted: earlier than the last counted pass.
+    OutOfOrder,
+    /// Not counted: the run was paused.
+    Paused,
+    /// Not counted: the lane had finished already.
+    AfterFinish,
+    /// Not counted: the run was over.
+    Over,
+    /// Not counted: the lap was driven on an empty tank.
+    EmptyTank,
+    /// Not counted: nobody drives on the lane in this run or heat.
+    NotInRun,
+    /// Not counted: between two qualifying runs or heats.
+    BetweenRuns,
 }
 
 /// Something that happened during a run, for the analysis.
@@ -154,7 +212,8 @@ pub enum ResultEventKind {
 pub struct ResultEvent {
     pub kind: ResultEventKind,
     /// The race clock when it happened: since the start of the run (of
-    /// the heat, of the qualifying run).
+    /// the heat, of the qualifying run); negative before the start, e.g.
+    /// for the countdown of the start lights.
     pub at_s: f64,
     /// The lap it belongs to, counting from 1: a lane's event the lane's
     /// laps so far (the lap under way for its final lap and a false
@@ -171,6 +230,9 @@ pub struct ResultEvent {
     pub duration_s: Option<f64>,
     /// The position a lane finished in.
     pub position: Option<usize>,
+    /// What became of a pass; only for a pass.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<PassStatus>,
 }
 
 /// The result of one finished run, best first.
@@ -334,6 +396,60 @@ impl RaceResult {
     }
 }
 
+impl RaceResult {
+    /// The race events as CSV for spreadsheets: a header row, then one row
+    /// per event in the order they are kept, with the driver of the lane.
+    /// Times in seconds with a decimal point; empty cells for values not
+    /// given.
+    pub fn events_csv(&self) -> String {
+        let header: Vec<String> = [
+            "at_s",
+            "kind",
+            "lane",
+            "driver",
+            "lap",
+            "pass",
+            "time_s",
+            "duration_s",
+            "position",
+        ]
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+        let driver = |lane: usize| {
+            self.entries
+                .iter()
+                .find(|entry| entry.lane == Some(lane))
+                .and_then(|entry| entry.driver.as_ref())
+                .map_or_else(String::new, |driver| driver.name.clone())
+        };
+        let mut csv = csv_row(&header);
+        for event in &self.events {
+            let row = [
+                seconds(event.at_s),
+                name_of(&event.kind),
+                optional(event.lane),
+                event.lane.map_or_else(String::new, driver),
+                event.lap.to_string(),
+                event.pass.as_ref().map_or_else(String::new, name_of),
+                optional(event.time_s.map(seconds)),
+                optional(event.duration_s.map(seconds)),
+                optional(event.position),
+            ];
+            csv.push_str(&csv_row(&row));
+        }
+        csv
+    }
+}
+
+/// The name a unit variant is written with in JSON.
+fn name_of(value: &impl Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(name)) => name,
+        _ => String::new(),
+    }
+}
+
 fn optional(value: Option<impl ToString>) -> String {
     value.map_or_else(String::new, |value| value.to_string())
 }
@@ -453,6 +569,17 @@ pub(crate) mod tests {
                     time_s: None,
                     duration_s: Some(12.5),
                     position: None,
+                    pass: None,
+                },
+                ResultEvent {
+                    kind: ResultEventKind::Countdown,
+                    at_s: -6.25,
+                    lap: 0,
+                    lane: None,
+                    time_s: None,
+                    duration_s: None,
+                    position: None,
+                    pass: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -462,6 +589,27 @@ pub(crate) mod tests {
                     time_s: Some(4.0),
                     duration_s: None,
                     position: None,
+                    pass: None,
+                },
+                ResultEvent {
+                    kind: ResultEventKind::Pass,
+                    at_s: 8.1,
+                    lap: 2,
+                    lane: Some(2),
+                    time_s: Some(4.0),
+                    duration_s: None,
+                    position: None,
+                    pass: Some(PassStatus::Lap),
+                },
+                ResultEvent {
+                    kind: ResultEventKind::Pass,
+                    at_s: 8.9,
+                    lap: 1,
+                    lane: Some(1),
+                    time_s: None,
+                    duration_s: None,
+                    position: None,
+                    pass: Some(PassStatus::TooSoon),
                 },
             ],
         }
@@ -530,6 +678,38 @@ pub(crate) mod tests {
                 "position": null
             })
         );
+    }
+
+    #[test]
+    fn a_pass_is_written_with_what_became_of_it() {
+        let json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
+        assert_eq!(json["events"][4]["kind"], "pass");
+        assert_eq!(json["events"][4]["pass"], "too_soon");
+        // Other events have no `pass`.
+        assert!(json["events"][1].get("pass").is_none());
+        assert_eq!(json["events"][1]["at_s"], -6.25);
+    }
+
+    #[test]
+    fn writes_the_events_as_csv_with_the_driver_of_each_lane() {
+        let csv = sample().events_csv();
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert_eq!(
+            lines[0],
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position"
+        );
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,");
+        assert_eq!(
+            lines[3],
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,"
+        );
+        assert_eq!(
+            lines[4],
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,"
+        );
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,");
+        assert_eq!(lines[6], "");
     }
 
     #[test]
