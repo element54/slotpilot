@@ -5,6 +5,7 @@
 //! when the browser says they come from another site.
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, Path, Request, State};
@@ -32,6 +33,7 @@ pub fn router(auth: Auth) -> Router {
         .route("/api/users/{id}", delete(delete_user))
         .route("/api/users/{id}/role", put(set_role))
         .route("/api/users/{id}/password", put(set_password))
+        .route("/api/settings", get(settings).put(set_settings))
         .layer(middleware::from_fn(same_origin_only))
         .with_state(auth)
 }
@@ -163,6 +165,14 @@ struct PasswordChange {
     new_password: String,
 }
 
+/// Service settings for administrators: `GET` and `PUT /api/settings`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsDto {
+    /// How long a new login lasts, in hours.
+    session_lifetime_h: u64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PasswordSet {
@@ -193,6 +203,8 @@ pub(crate) enum ErrorCode {
     LastAdmin,
     /// Administrators cannot delete their own account.
     OwnAccount,
+    /// A login must last from 1 hour to 30 days, in whole hours.
+    InvalidLifetime,
     UnknownDriver,
     UnknownCar,
     /// A name must not be empty.
@@ -237,6 +249,7 @@ impl ErrorCode {
             | ErrorCode::InvalidShortName
             | ErrorCode::InvalidProfile
             | ErrorCode::NameTooLong
+            | ErrorCode::InvalidLifetime
             | ErrorCode::TextTooLong => StatusCode::BAD_REQUEST,
             ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ErrorCode::PhotoTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -311,6 +324,7 @@ impl IntoResponse for ApiError {
                 AuthError::UnknownUser => ErrorCode::UnknownUser,
                 AuthError::LastAdmin => ErrorCode::LastAdmin,
                 AuthError::OwnAccount => ErrorCode::OwnAccount,
+                AuthError::InvalidLifetime => ErrorCode::InvalidLifetime,
             },
         };
         let mut response = (
@@ -472,6 +486,32 @@ async fn set_password(
     let token = session_token(&headers);
     blocking(move || auth.set_password(token.as_deref(), id, &body.password)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+const SECONDS_PER_HOUR: u64 = 60 * 60;
+
+async fn settings(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<SettingsDto>> {
+    let token = session_token(&headers);
+    let lifetime = blocking(move || auth.session_lifetime(token.as_deref())).await?;
+    Ok(Json(SettingsDto {
+        session_lifetime_h: lifetime.as_secs().div_ceil(SECONDS_PER_HOUR),
+    }))
+}
+
+async fn set_settings(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    body: Result<Json<SettingsDto>, JsonRejection>,
+) -> ApiResult<Json<SettingsDto>> {
+    let Json(body) = body?;
+    let token = session_token(&headers);
+    let lifetime = body
+        .session_lifetime_h
+        .checked_mul(SECONDS_PER_HOUR)
+        .map(Duration::from_secs)
+        .ok_or(ApiError::Code(ErrorCode::InvalidLifetime))?;
+    blocking(move || auth.set_session_lifetime(token.as_deref(), lifetime)).await?;
+    Ok(Json(body))
 }
 
 #[cfg(test)]
@@ -800,6 +840,53 @@ mod tests {
         let reply = call(&service, Method::GET, "/api/users", None, None).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
         assert_eq!(reply.body, json!({"error": "unauthorized"}));
+    }
+
+    #[tokio::test]
+    async fn admins_set_how_long_logins_last() {
+        let (service, admin) = with_admin().await;
+        let reply = call(&service, Method::GET, "/api/settings", Some(&admin), None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body, json!({"session_lifetime_h": 12}));
+
+        let two = json!({"session_lifetime_h": 2});
+        let reply = call(
+            &service,
+            Method::PUT,
+            "/api/settings",
+            Some(&admin),
+            Some(two.clone()),
+        )
+        .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body, two);
+        let reply = call(&service, Method::GET, "/api/settings", Some(&admin), None).await;
+        assert_eq!(reply.body, two);
+        let reply = call(
+            &service,
+            Method::POST,
+            "/api/login",
+            None,
+            Some(json!({"name": "Anna", "password": "anna-password"})),
+        )
+        .await;
+        let cookie = reply.headers[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie.contains("Max-Age=7200"), "{cookie}");
+
+        for wrong in [0, 721, u64::MAX] {
+            let reply = call(
+                &service,
+                Method::PUT,
+                "/api/settings",
+                Some(&admin),
+                Some(json!({"session_lifetime_h": wrong})),
+            )
+            .await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+            assert_eq!(reply.body, json!({"error": "invalid_lifetime"}));
+        }
+        let reply = call(&service, Method::GET, "/api/settings", None, None).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
