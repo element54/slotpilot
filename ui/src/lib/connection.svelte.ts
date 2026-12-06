@@ -1,4 +1,10 @@
-import { parseServerMessage, type ClientMessage, type ErrorCode, type Snapshot } from './protocol'
+import {
+  parseServerMessage,
+  type Announcement,
+  type ClientMessage,
+  type ErrorCode,
+  type Snapshot,
+} from './protocol'
 
 const RECONNECT_DELAY_MS = 1_000
 const ERROR_SHOWN_MS = 4_000
@@ -8,6 +14,8 @@ export class Connection {
   snapshot = $state<Snapshot | null>(null)
   connected = $state(false)
   error = $state<ErrorCode | null>(null)
+  /** Called with the race events that came with the latest snapshot. */
+  onannouncements: ((events: Announcement[]) => void) | null = null
 
   #url: string
   #socket: WebSocket | null = null
@@ -42,6 +50,7 @@ export class Connection {
     socket.onmessage = (event) => {
       const message = parseServerMessage(String(event.data))
       if (message?.type === 'snapshot') this.snapshot = message
+      if (message?.type === 'announcements') this.onannouncements?.(message.events)
       if (message?.type === 'error') this.#showError(message.code)
     }
     socket.onclose = () => {

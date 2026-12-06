@@ -182,7 +182,7 @@ async fn serve() {
         loop {
             interval.tick().await;
             if live_app.is_live() {
-                live_app.publish();
+                live_app.tick();
             }
         }
     });

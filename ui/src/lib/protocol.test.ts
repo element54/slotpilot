@@ -34,6 +34,11 @@ describe('parseServerMessage', () => {
     })
   })
 
+  it('reads announcements', () => {
+    const message = { type: 'announcements', events: [{ kind: 'race_started' }] }
+    expect(parseServerMessage(JSON.stringify(message))).toEqual(message)
+  })
+
   it('returns null for anything else', () => {
     expect(parseServerMessage('not json')).toBeNull()
     expect(parseServerMessage('42')).toBeNull()

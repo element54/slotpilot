@@ -6,11 +6,18 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMessage {
+    /// Start the chosen kind; in qualifying between runs, the next run.
     Start,
     Pause,
     Resume,
-    /// End the race with a result.
+    /// End the race, practice or qualifying with a result.
     End,
+    /// End the current qualifying run early; its laps count.
+    EndRun,
+    /// Choose practice, qualifying or race for the next start.
+    SelectKind {
+        kind: SessionKind,
+    },
     /// Throw the race away without a result and go back to setup.
     Discard,
     /// Begin the same race from scratch.
@@ -43,6 +50,10 @@ pub enum ClientMessage {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMessage {
     Snapshot(Box<Snapshot>),
+    /// What just happened in the race, for announcements; in order.
+    Announcements {
+        events: Vec<AnnouncementDto>,
+    },
     /// A browser's message was refused.
     Error {
         code: ErrorCode,
@@ -74,6 +85,8 @@ pub enum ErrorCode {
 /// Everything a race view needs to show the race.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Snapshot {
+    /// What runs, or is chosen for the next start.
+    pub kind: SessionKind,
     pub state: RaceStatus,
     /// The track profile of the race, or chosen for the next one.
     pub track: TrackDto,
@@ -86,6 +99,8 @@ pub struct Snapshot {
     pub standings: Vec<StandingDto>,
     /// The profiles to choose from before the start.
     pub profiles: ProfileLists,
+    pub practice: PracticeDto,
+    pub qualifying: QualifyingDto,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -151,7 +166,86 @@ pub enum RaceStatus {
     Setup,
     Running,
     Paused,
+    /// Qualifying one at a time: waiting for race control to start the
+    /// next run.
+    BetweenRuns,
     Over,
+}
+
+/// What runs: practice, qualifying or a race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionKind {
+    Practice,
+    Qualifying,
+    Race,
+}
+
+/// How practice runs, from the race profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PracticeDto {
+    pub ranking: RankingDto,
+    /// `None`: open-ended, race control ends it.
+    pub time_limit_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RankingDto {
+    BestLap,
+    Laps,
+}
+
+/// How qualifying runs, from the race profile, and who drives.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct QualifyingDto {
+    /// How long each participant drives.
+    pub length: Mode,
+    /// One at a time: the lane everybody drives on; `None` when everyone
+    /// drives at once.
+    pub lane: Option<usize>,
+    /// The participants of the current run, or of the next one between
+    /// runs, by the lane whose driver they are. Empty outside qualifying.
+    pub run: Vec<usize>,
+}
+
+/// An event in a race worth announcing. `lane` counts from 0; times are
+/// milliseconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AnnouncementDto {
+    RaceStarted,
+    RaceRestarted,
+    RacePaused,
+    RaceResumed,
+    RaceDiscarded,
+    TimeUp,
+    RaceOver {
+        winner: Option<usize>,
+    },
+    LapCompleted {
+        lane: usize,
+        lap: usize,
+        time_ms: u64,
+    },
+    PersonalBest {
+        lane: usize,
+        time_ms: u64,
+    },
+    FastestLap {
+        lane: usize,
+        time_ms: u64,
+    },
+    LeadChange {
+        lane: usize,
+    },
+    FinalLap {
+        lane: usize,
+    },
+    Finished {
+        lane: usize,
+        position: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -225,6 +319,7 @@ mod tests {
     #[test]
     fn writes_snapshots() {
         let snapshot = Snapshot {
+            kind: SessionKind::Race,
             state: RaceStatus::Running,
             track: TrackDto {
                 id: "home".into(),
@@ -286,12 +381,24 @@ mod tests {
                     name: "10 laps".into(),
                 }],
             },
+            practice: PracticeDto {
+                ranking: RankingDto::BestLap,
+                time_limit_ms: None,
+            },
+            qualifying: QualifyingDto {
+                length: Mode::Time {
+                    duration_ms: 120_000,
+                },
+                lane: Some(0),
+                run: vec![1],
+            },
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
             value,
             json!({
                 "type": "snapshot",
+                "kind": "race",
                 "state": "running",
                 "track": {"id": "home", "name": "Home", "lanes": [
                     {"name": "Left", "color": "#3b82f6",
@@ -312,8 +419,49 @@ mod tests {
                     "tracks": [{"id": "home", "name": "Home"}],
                     "races": [{"id": "laps-10", "name": "10 laps"}],
                 },
+                "practice": {"ranking": "best_lap", "time_limit_ms": null},
+                "qualifying": {
+                    "length": {"kind": "time", "duration_ms": 120000},
+                    "lane": 0,
+                    "run": [1],
+                },
             })
         );
+    }
+
+    #[test]
+    fn writes_announcements() {
+        let value = serde_json::to_value(ServerMessage::Announcements {
+            events: vec![
+                AnnouncementDto::FastestLap {
+                    lane: 1,
+                    time_ms: 1_705,
+                },
+                AnnouncementDto::RaceOver { winner: None },
+            ],
+        })
+        .unwrap();
+        assert_eq!(
+            value,
+            json!({"type": "announcements", "events": [
+                {"kind": "fastest_lap", "lane": 1, "time_ms": 1705},
+                {"kind": "race_over", "winner": null},
+            ]})
+        );
+    }
+
+    #[test]
+    fn reads_the_session_kind() {
+        let message: ClientMessage =
+            serde_json::from_value(json!({"type": "select_kind", "kind": "qualifying"})).unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::SelectKind {
+                kind: SessionKind::Qualifying
+            }
+        );
+        let message: ClientMessage = serde_json::from_value(json!({"type": "end_run"})).unwrap();
+        assert_eq!(message, ClientMessage::EndRun);
     }
 
     #[test]

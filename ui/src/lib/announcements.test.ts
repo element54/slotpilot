@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import { announcementText } from './announcements'
+import { translate } from './i18n'
+
+const names = ['Anna', 'Max']
+const name = (lane: number) => names[lane] ?? `Lane ${lane + 1}`
+const de = (event: Parameters<typeof announcementText>[0]) =>
+  announcementText(event, name, (key, params) => translate('de', key, params))
+
+describe('announcementText', () => {
+  it('names the driver and the time', () => {
+    expect(de({ kind: 'fastest_lap', lane: 1, time_ms: 1705 })).toBe(
+      'Schnellste Runde: Max, 1.705',
+    )
+    expect(de({ kind: 'personal_best', lane: 0, time_ms: 2001 })).toBe(
+      'Persönliche Bestzeit: Anna, 2.001',
+    )
+    expect(de({ kind: 'lead_change', lane: 1 })).toBe('Max übernimmt die Führung')
+    expect(de({ kind: 'final_lap', lane: 0 })).toBe('Anna: letzte Runde')
+    expect(de({ kind: 'finished', lane: 0, position: 1 })).toBe('Anna im Ziel, Platz 1')
+  })
+
+  it('announces the race itself', () => {
+    expect(de({ kind: 'race_started' })).toBe('Start!')
+    expect(de({ kind: 'time_up' })).toBe('Die Zeit ist abgelaufen')
+    expect(de({ kind: 'race_over', winner: 0 })).toBe('Rennen beendet. Sieger: Anna')
+    expect(de({ kind: 'race_over', winner: null })).toBe('Rennen beendet')
+  })
+
+  it('does not show every lap', () => {
+    expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull()
+  })
+})

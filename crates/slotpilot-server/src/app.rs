@@ -72,8 +72,28 @@ impl App {
     }
 
     /// Sends the current snapshot to every browser.
+    /// Sends the current snapshot to every browser, followed by the race
+    /// events since the last one, if any.
     pub fn publish(&self) {
-        let _ = self.updates.send(self.snapshot_json());
+        let (snapshot, events) = {
+            let mut session = self.session();
+            (session.snapshot(), session.take_announcements())
+        };
+        let _ = self
+            .updates
+            .send(to_json(&ServerMessage::Snapshot(Box::new(snapshot))));
+        if !events.is_empty() {
+            let _ = self
+                .updates
+                .send(to_json(&ServerMessage::Announcements { events }));
+        }
+    }
+
+    /// Lets time pass, e.g. for the end of a time race, and publishes the
+    /// result; called regularly while something runs.
+    pub fn tick(&self) {
+        self.session().tick();
+        self.publish();
     }
 
     /// Whether a race is running or paused, so its clock should be shown live.
@@ -135,6 +155,10 @@ impl App {
                 self.refresh_lanes();
                 return Ok(());
             }
+            ClientMessage::SelectKind { kind } => {
+                return self.change(|session| session.select_kind(kind));
+            }
+            ClientMessage::EndRun => Command::EndRun,
             ClientMessage::Start => Command::Start,
             ClientMessage::Pause => Command::Pause,
             ClientMessage::Resume => Command::Resume,
@@ -170,7 +194,9 @@ fn required_role(message: &ClientMessage) -> Role {
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
         | ClientMessage::ReloadProfiles
-        | ClientMessage::AssignLane { .. } => Role::RaceControl,
+        | ClientMessage::AssignLane { .. }
+        | ClientMessage::SelectKind { .. }
+        | ClientMessage::EndRun => Role::RaceControl,
     }
 }
 
@@ -191,6 +217,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::NotAllowed => ErrorCode::NotAllowed,
         SessionError::UnknownProfile => ErrorCode::UnknownProfile,
         SessionError::NoProfiles => ErrorCode::NoProfiles,
+        SessionError::UnknownLane => ErrorCode::UnknownLane,
     }
 }
 
@@ -257,6 +284,39 @@ pub(crate) mod tests {
             spoken_name: None,
         };
         app.roster().db().create_driver(&input).unwrap().id.0
+    }
+
+    #[test]
+    fn race_events_follow_the_snapshot_to_every_browser() {
+        let (app, _events, _folder) = app();
+        let mut updates = app.subscribe();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(first["type"], "snapshot");
+        let second: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(
+            second,
+            json!({"type": "announcements", "events": [{"kind": "race_started"}]})
+        );
+        // Nothing new happened: only the snapshot.
+        app.tick();
+        let third: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(third["type"], "snapshot");
+        assert!(updates.try_recv().is_err());
+    }
+
+    #[test]
+    fn race_control_chooses_practice_or_qualifying() {
+        let (app, _events, _folder) = app();
+        let message = r#"{"type":"select_kind","kind":"practice"}"#;
+        assert_eq!(app.handle(message, None), Err(ErrorCode::Unauthorized));
+        assert_eq!(app.handle(message, STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["kind"], "practice");
+        app.handle(r#"{"type":"select_kind","kind":"qualifying"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(app.handle(r#"{"type":"end_run"}"#, STAFF), Ok(()));
+        assert_eq!(snapshot(&app)["state"], "over");
     }
 
     #[test]

@@ -3,6 +3,8 @@
   import AuthForm from './AuthForm.svelte'
   import RosterPage from './RosterPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
+  import { announcementText } from './lib/announcements'
+  import { commandsFor } from './lib/commands'
   import { Connection, serviceUrl } from './lib/connection.svelte'
   import { formatLapTime, formatRaceClock } from './lib/format'
   import {
@@ -15,7 +17,14 @@
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
   import { can, roleOf } from './lib/permissions'
-  import type { Gap, Mode, RaceCommand as Command, RaceStatus } from './lib/protocol'
+  import type {
+    Announcement,
+    Gap,
+    Mode,
+    RaceCommand as Command,
+    SessionKind,
+    Snapshot,
+  } from './lib/protocol'
   import { initialTheme, type Theme } from './lib/theme'
 
   const connection = new Connection(serviceUrl(window.location))
@@ -122,13 +131,24 @@
   /** A select's value as an id; empty means none. */
   const idOf = (value: string) => (value === '' ? null : Number(value))
 
-  /** The commands race control can give in each state, in button order. */
-  const commands: Record<RaceStatus, Command[]> = {
-    setup: ['start'],
-    running: ['pause', 'end', 'restart', 'discard'],
-    paused: ['resume', 'end', 'restart', 'discard'],
-    over: ['restart', 'discard'],
+  const kinds: SessionKind[] = ['practice', 'qualifying', 'race']
+
+  /** Race events shown as short notices, newest last. */
+  const ANNOUNCEMENT_SHOWN_MS = 5_000
+  const ANNOUNCEMENTS_SHOWN = 4
+  let notices = $state<{ id: number; text: string }[]>([])
+  let nextNotice = 0
+
+  function announce(events: Announcement[]) {
+    for (const event of events) {
+      const text = announcementText(event, lane, t)
+      if (text === null) continue
+      const id = nextNotice++
+      notices = [...notices, { id, text }].slice(-ANNOUNCEMENTS_SHOWN)
+      setTimeout(() => (notices = notices.filter((notice) => notice.id !== id)), ANNOUNCEMENT_SHOWN_MS)
+    }
   }
+  connection.onannouncements = announce
 
   /** Commands that lose the current standings or close the race. */
   const confirmations: Partial<Record<Command, MessageKey>> = {
@@ -137,16 +157,49 @@
     restart: 'confirm.restart',
   }
 
-  function run(command: Command) {
+  function give(command: Command) {
     const question = confirmations[command]
     if (question && !window.confirm(t(question))) return
     connection.send({ type: command })
   }
 
+  const minutes = (ms: number) => Math.round(ms / 60_000)
+
   function modeLabel(mode: Mode): string {
     return mode.kind === 'laps'
       ? t('mode.laps', { count: mode.laps })
-      : t('mode.time', { minutes: Math.round(mode.duration_ms / 60_000) })
+      : t('mode.time', { minutes: minutes(mode.duration_ms) })
+  }
+
+  /** What runs: the kind with its length, from the race profile. */
+  function sessionLabel(current: Snapshot): string {
+    switch (current.kind) {
+      case 'race':
+        return modeLabel(current.mode)
+      case 'practice':
+        return current.practice.time_limit_ms === null
+          ? t('practice.open')
+          : t('practice.limit', { minutes: minutes(current.practice.time_limit_ms) })
+      case 'qualifying': {
+        const { length, lane: on } = current.qualifying
+        const label =
+          length.kind === 'laps'
+            ? t('qualifying.laps', { count: length.laps })
+            : t('qualifying.time', { minutes: minutes(length.duration_ms) })
+        return on === null
+          ? label
+          : `${label} · ${t('qualifying.one_at_a_time', { lane: on + 1 })}`
+      }
+    }
+  }
+
+  /** Who drives in the current qualifying run, or in the next one. */
+  function runLabel(current: Snapshot): string | null {
+    if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null
+    if (current.qualifying.run.length === 0 || current.state === 'over') return null
+    const names = current.qualifying.run.map(lane).join(', ')
+    const driving = current.state === 'running' || current.state === 'paused'
+    return t(driving ? 'qualifying.now' : 'qualifying.next', { names })
   }
 
   function gapLabel(gap: Gap | null): string {
@@ -174,7 +227,7 @@
   <header>
     <div class="brand">Slot<span>Pilot</span></div>
     {#if snapshot}
-      <div class="mode">{snapshot.track.name} · {modeLabel(snapshot.mode)}</div>
+      <div class="mode">{snapshot.track.name} · {sessionLabel(snapshot)}</div>
       <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
       <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
     {/if}
@@ -230,6 +283,18 @@
   {:else}
     {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
       <section class="setup">
+        <label>
+          <span>{t('setup.kind')}</span>
+          <select
+            value={snapshot.kind}
+            onchange={(event) =>
+              connection.send({ type: 'select_kind', kind: event.currentTarget.value as SessionKind })}
+          >
+            {#each kinds as kind (kind)}
+              <option value={kind}>{t(`kind.${kind}`)}</option>
+            {/each}
+          </select>
+        </label>
         <label>
           <span>{t('setup.track')}</span>
           <select
@@ -297,6 +362,10 @@
     {/if}
 
     {#if snapshot}
+      {@const run = runLabel(snapshot)}
+      {#if run}
+        <p class="run">{run}</p>
+      {/if}
       <table>
         <thead>
           <tr>
@@ -338,9 +407,13 @@
 
       {#if can(role, 'control_race')}
         <nav class="controls">
-          {#each commands[snapshot.state] as command (command)}
-            <button class="command command-{command}" onclick={() => run(command)}>
-              {t(`action.${command}`)}
+          {#each commandsFor(snapshot.kind, snapshot.state) as command (command)}
+            <button class="command command-{command}" onclick={() => give(command)}>
+              {t(
+                command === 'start' && snapshot.state === 'between_runs'
+                  ? 'action.next_run'
+                  : `action.${command}`,
+              )}
             </button>
           {/each}
         </nav>
@@ -351,6 +424,12 @@
       {/if}
     {/if}
   {/if}
+
+  <ol class="notices" aria-live="polite">
+    {#each notices as notice (notice.id)}
+      <li>{notice.text}</li>
+    {/each}
+  </ol>
 </main>
 
 <style>
@@ -399,6 +478,36 @@
   .status-paused {
     background: var(--paused-bg);
     color: var(--paused-fg);
+  }
+
+  .run {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .notices {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: end;
+    pointer-events: none;
+  }
+
+  .notices li {
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    font-size: 18px;
+    font-weight: 600;
   }
 
   .clock {
