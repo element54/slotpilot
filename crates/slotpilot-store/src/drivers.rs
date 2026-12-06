@@ -93,7 +93,7 @@ fn short_name(text: &str) -> Result<String, Invalid> {
 
 impl DriverInput {
     /// The input as it is saved, or the first rule it breaks.
-    fn checked(&self) -> Result<DriverInput, Invalid> {
+    pub(crate) fn checked(&self) -> Result<DriverInput, Invalid> {
         Ok(DriverInput {
             name: required_name(&self.name)?,
             short_name: short_name(&self.short_name)?,

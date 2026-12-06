@@ -1,0 +1,878 @@
+//! A backup of the whole data folder in one ZIP file, and restoring one.
+//!
+//! A backup holds `manifest.json` ([`Manifest`]), a consistent copy of the
+//! database (`slotpilot.db`, written with `VACUUM INTO` while the service
+//! runs), the track and race profiles (`tracks/`, `races/`), the driver
+//! photos (`photos/`) and the speech voices (`voices/`). Caches, such as
+//! the speech cache, and earlier backups (`backups/`) are left out.
+//!
+//! Restoring happens in two steps. [`stage_restore`] unpacks an archive
+//! into a hidden folder in the data folder and checks it (manifest, format
+//! version, the database opens and is brought up to date, at least one
+//! usable track and race profile) without touching anything else.
+//! [`StagedRestore::apply`] then swaps everything in by renaming, which is
+//! quick and undone if it fails half-way. Whoever holds the database open
+//! must close it before `apply` and open it again afterwards.
+
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{self, Read, Seek, Write};
+use std::path::{Component, Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tempfile::TempDir;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+use crate::db::{self, Database, DbError};
+use crate::photos::PHOTOS_FOLDER;
+use crate::profile_dir::{ProfileDir, RACES, TRACKS};
+
+/// The `format` of a backup's manifest.
+pub const BACKUP_FORMAT: &str = "slotpilot.backup";
+/// The version of the backup format this SlotPilot writes and reads.
+pub const BACKUP_VERSION: u32 = 1;
+/// The manifest's file name in the archive.
+pub const MANIFEST_FILE: &str = "manifest.json";
+/// The folder of the speech voices in the data folder.
+pub const VOICES_FOLDER: &str = "voices";
+/// The folder in the data folder where the service keeps backups it makes
+/// by itself, e.g. before a restore. Never part of a backup.
+pub const BACKUPS_FOLDER: &str = "backups";
+
+/// The folders of the data folder that a backup holds, completely.
+const FOLDERS: [&str; 4] = [TRACKS, RACES, PHOTOS_FOLDER, VOICES_FOLDER];
+
+/// Files the database may leave next to itself. A restore moves them out
+/// of the way with the old database, so they never meet the new one.
+const DB_SIDE_FILES: [&str; 3] = ["-journal", "-wal", "-shm"];
+
+/// What a backup says about itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// Always [`BACKUP_FORMAT`].
+    pub format: String,
+    /// The backup format's version, [`BACKUP_VERSION`] when written.
+    pub version: u32,
+    /// The SlotPilot version that wrote the backup.
+    pub app_version: String,
+    /// When the backup was made, in UTC, e.g. `2026-12-06T18:30:00Z`.
+    pub created_at: String,
+}
+
+/// How much an archive to restore may hold: a guard against archives that
+/// unpack to far more than they look like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The most entries (files and folders).
+    pub max_entries: usize,
+    /// The most bytes of all files together, unpacked.
+    pub max_total_bytes: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            max_entries: 20_000,
+            // Voices are some 60 MB each; this leaves room for many.
+            max_total_bytes: 4 * 1024 * 1024 * 1024,
+        }
+    }
+}
+
+/// Why a backup could not be made or restored.
+#[derive(Debug)]
+pub enum BackupError {
+    /// The file is not a ZIP archive, or a broken one.
+    NotAZip(String),
+    /// The archive has no readable `manifest.json`.
+    NoManifest,
+    /// The manifest names another format: not a SlotPilot backup.
+    WrongFormat(String),
+    /// A backup format version this SlotPilot does not know.
+    UnsupportedVersion(u32),
+    /// The archive unpacks to more than [`Limits`] allows.
+    TooLarge,
+    /// An entry whose path leaves the data folder, is absolute or a link.
+    UnsafePath(String),
+    /// An entry that does not belong in a backup.
+    UnexpectedEntry(String),
+    /// The archive has no database.
+    NoDatabase,
+    /// The database cannot be opened or brought up to date, e.g. because a
+    /// newer SlotPilot wrote it.
+    Database(DbError),
+    /// No usable track or no usable race profile.
+    NoProfiles,
+    Io(io::Error),
+}
+
+impl fmt::Display for BackupError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            BackupError::NotAZip(error) => write!(f, "not a ZIP archive: {error}"),
+            BackupError::NoManifest => write!(f, "the archive has no {MANIFEST_FILE}"),
+            BackupError::WrongFormat(format) => {
+                write!(f, "not a SlotPilot backup (format {format:?})")
+            }
+            BackupError::UnsupportedVersion(version) => {
+                write!(f, "backup format version {version} is not supported")
+            }
+            BackupError::TooLarge => write!(f, "the archive unpacks to more than allowed"),
+            BackupError::UnsafePath(name) => write!(f, "unsafe path in the archive: {name}"),
+            BackupError::UnexpectedEntry(name) => {
+                write!(f, "unexpected entry in the archive: {name}")
+            }
+            BackupError::NoDatabase => write!(f, "the archive has no database"),
+            BackupError::Database(error) => write!(f, "the database in the archive: {error}"),
+            BackupError::NoProfiles => write!(
+                f,
+                "the archive has no usable track profile or no usable race profile"
+            ),
+            BackupError::Io(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for BackupError {}
+
+impl From<io::Error> for BackupError {
+    fn from(error: io::Error) -> Self {
+        BackupError::Io(error)
+    }
+}
+
+impl From<zip::result::ZipError> for BackupError {
+    fn from(error: zip::result::ZipError) -> Self {
+        match error {
+            zip::result::ZipError::Io(error) => BackupError::Io(error),
+            error => BackupError::NotAZip(error.to_string()),
+        }
+    }
+}
+
+impl Database {
+    /// Writes a consistent copy of the database to `path`, which must not
+    /// exist yet, while the database stays open.
+    pub fn copy_to(&self, path: &Path) -> Result<(), DbError> {
+        let path = path
+            .to_str()
+            .ok_or_else(|| DbError::Sqlite(rusqlite::Error::InvalidPath(path.to_path_buf())))?;
+        self.conn().execute("VACUUM INTO ?1", [path])?;
+        Ok(())
+    }
+}
+
+/// Writes a backup of the data folder `data_dir`, whose database is open as
+/// `db`, to `out`. `created_at` goes into the manifest.
+pub fn write_backup<W: Write + Seek>(
+    data_dir: &Path,
+    db: &Database,
+    app_version: &str,
+    created_at: &str,
+    out: W,
+) -> Result<W, BackupError> {
+    let scratch = tempfile::Builder::new()
+        .prefix(".backup-")
+        .tempdir_in(data_dir)?;
+    let db_copy = scratch.path().join(db::FILE_NAME);
+    db.copy_to(&db_copy).map_err(BackupError::Database)?;
+
+    let mut zip = ZipWriter::new(out);
+    let manifest = Manifest {
+        format: BACKUP_FORMAT.to_owned(),
+        version: BACKUP_VERSION,
+        app_version: app_version.to_owned(),
+        created_at: created_at.to_owned(),
+    };
+    zip.start_file(MANIFEST_FILE, options(MANIFEST_FILE, 0))?;
+    zip.write_all(
+        serde_json::to_string_pretty(&manifest)
+            .expect("the manifest serializes")
+            .as_bytes(),
+    )?;
+    add_file(&mut zip, &db_copy, db::FILE_NAME)?;
+    for folder in FOLDERS {
+        add_folder(&mut zip, &data_dir.join(folder), folder)?;
+    }
+    Ok(zip.finish()?)
+}
+
+/// How a file is packed: images and voice models hardly shrink, so they
+/// are stored as they are, which is much quicker on a Raspberry Pi.
+fn options(name: &str, size: u64) -> SimpleFileOptions {
+    let packed = [".jpg", ".png", ".webp", ".onnx"];
+    let method = if packed.iter().any(|ext| name.ends_with(ext)) {
+        CompressionMethod::Stored
+    } else {
+        CompressionMethod::Deflated
+    };
+    SimpleFileOptions::default()
+        .compression_method(method)
+        .large_file(size >= u64::from(u32::MAX))
+}
+
+fn add_file<W: Write + Seek>(
+    zip: &mut ZipWriter<W>,
+    path: &Path,
+    name: &str,
+) -> Result<(), BackupError> {
+    let mut file = File::open(path)?;
+    let size = file.metadata()?.len();
+    zip.start_file(name, options(name, size))?;
+    io::copy(&mut file, zip)?;
+    Ok(())
+}
+
+/// Adds the files in `folder` and its subfolders as `<name>/…`. Hidden
+/// files (half-written ones are) and links to folders are left out.
+fn add_folder<W: Write + Seek>(
+    zip: &mut ZipWriter<W>,
+    folder: &Path,
+    name: &str,
+) -> Result<(), BackupError> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    };
+    let mut entries = entries.collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let Some(file_name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if file_name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let entry_name = format!("{name}/{file_name}");
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            add_folder(zip, &path, &entry_name)?;
+        } else if path.is_file() {
+            add_file(zip, &path, &entry_name)?;
+        }
+    }
+    Ok(())
+}
+
+/// An archive unpacked and checked, ready to replace the data folder's
+/// contents. Dropping it without [`apply`](Self::apply) removes it.
+#[derive(Debug)]
+pub struct StagedRestore {
+    dir: TempDir,
+    pub manifest: Manifest,
+}
+
+/// Unpacks the backup `archive` into a hidden folder in `data_dir` and
+/// checks it, changing nothing else. The database is brought up to date
+/// and its journal cleared: a run under way when the backup was made is
+/// not offered to continue.
+pub fn stage_restore<R: Read + Seek>(
+    data_dir: &Path,
+    archive: R,
+    limits: &Limits,
+) -> Result<StagedRestore, BackupError> {
+    let mut zip = ZipArchive::new(archive)?;
+    if zip.len() > limits.max_entries {
+        return Err(BackupError::TooLarge);
+    }
+    let manifest = read_manifest(&mut zip)?;
+    fs::create_dir_all(data_dir)?;
+    let dir = tempfile::Builder::new()
+        .prefix(".restore-")
+        .tempdir_in(data_dir)?;
+    let mut left = limits.max_total_bytes;
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index)?;
+        let shown = entry
+            .name()
+            .map_or_else(|_| "?".to_owned(), |n| n.into_owned());
+        let path = safe_path(&entry.enclosed_name(), entry.is_symlink(), &shown)?;
+        check_place(&path, entry.is_dir(), &shown)?;
+        let target = dir.path().join(&path);
+        if entry.is_dir() {
+            fs::create_dir_all(&target)?;
+            continue;
+        }
+        if entry.size() > left {
+            return Err(BackupError::TooLarge);
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut file = File::create(&target)?;
+        // The size in the archive may lie: count what really comes out.
+        let written = io::copy(&mut (&mut entry).take(left + 1), &mut file)?;
+        if written > left {
+            return Err(BackupError::TooLarge);
+        }
+        left -= written;
+    }
+
+    let db_path = dir.path().join(db::FILE_NAME);
+    if !db_path.is_file() {
+        return Err(BackupError::NoDatabase);
+    }
+    let db = Database::open(&db_path).map_err(BackupError::Database)?;
+    db.clear_journal().map_err(BackupError::Database)?;
+    drop(db);
+    fs::remove_file(dir.path().join(MANIFEST_FILE))?;
+    let profiles = ProfileDir::new(dir.path()).load();
+    if profiles.tracks.is_empty() || profiles.races.is_empty() {
+        return Err(BackupError::NoProfiles);
+    }
+    Ok(StagedRestore { dir, manifest })
+}
+
+fn read_manifest<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Result<Manifest, BackupError> {
+    let mut text = String::new();
+    {
+        let entry = match zip.by_name(MANIFEST_FILE) {
+            Ok(entry) => entry,
+            Err(zip::result::ZipError::FileNotFound) => return Err(BackupError::NoManifest),
+            Err(error) => return Err(error.into()),
+        };
+        entry
+            .take(64 * 1024)
+            .read_to_string(&mut text)
+            .map_err(|_| BackupError::NoManifest)?;
+    }
+    // Check the format before the rest, so a newer backup is told apart
+    // from a broken one.
+    #[derive(Deserialize)]
+    struct Header {
+        format: String,
+        version: u32,
+    }
+    let header: Header = serde_json::from_str(&text).map_err(|_| BackupError::NoManifest)?;
+    if header.format != BACKUP_FORMAT {
+        return Err(BackupError::WrongFormat(header.format));
+    }
+    if header.version != BACKUP_VERSION {
+        return Err(BackupError::UnsupportedVersion(header.version));
+    }
+    serde_json::from_str(&text).map_err(|_| BackupError::NoManifest)
+}
+
+/// The entry's path, if it stays inside the folder it is unpacked to.
+fn safe_path(enclosed: &Option<PathBuf>, link: bool, shown: &str) -> Result<PathBuf, BackupError> {
+    let unsafe_path = || BackupError::UnsafePath(shown.to_owned());
+    let path = enclosed.as_ref().ok_or_else(unsafe_path)?;
+    let plain = path
+        .components()
+        .all(|component| matches!(component, Component::Normal(_)));
+    if link || !plain || path.as_os_str().is_empty() {
+        return Err(unsafe_path());
+    }
+    Ok(path.clone())
+}
+
+/// Checks that an entry belongs in a backup: the manifest or the database
+/// at the top, anything else in one of the backed-up folders.
+fn check_place(path: &Path, is_dir: bool, shown: &str) -> Result<(), BackupError> {
+    let mut components = path.components();
+    let first = components
+        .next()
+        .and_then(|component| component.as_os_str().to_str())
+        .unwrap_or_default();
+    let nested = components.next().is_some();
+    let allowed = if FOLDERS.contains(&first) {
+        nested || is_dir
+    } else {
+        (first == MANIFEST_FILE || first == db::FILE_NAME) && !nested && !is_dir
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(BackupError::UnexpectedEntry(shown.to_owned()))
+    }
+}
+
+impl StagedRestore {
+    /// Replaces the database, the profiles, the photos and the voices in
+    /// `data_dir` with those of the backup; what the backup lacks is
+    /// removed. Everything is moved in by renaming; if one step fails, the
+    /// steps before it are undone. The database must not be open.
+    pub fn apply(self, data_dir: &Path) -> Result<(), BackupError> {
+        self.apply_with(data_dir, |from, to| fs::rename(from, to))
+    }
+
+    fn apply_with(
+        self,
+        data_dir: &Path,
+        mut rename: impl FnMut(&Path, &Path) -> io::Result<()>,
+    ) -> Result<(), BackupError> {
+        let old = tempfile::Builder::new()
+            .prefix(".restore-old-")
+            .tempdir_in(data_dir)?;
+        let mut names: Vec<String> = vec![db::FILE_NAME.to_owned()];
+        names.extend(FOLDERS.iter().map(|folder| (*folder).to_owned()));
+        names.extend(
+            DB_SIDE_FILES
+                .iter()
+                .map(|suffix| format!("{}{suffix}", db::FILE_NAME)),
+        );
+        let mut done: Vec<Step> = Vec::new();
+        let result = names.iter().try_for_each(|name| {
+            let live = data_dir.join(name);
+            if live.symlink_metadata().is_ok() {
+                rename(&live, &old.path().join(name))?;
+                done.push(Step::MovedOut(name.clone()));
+            }
+            let staged = self.dir.path().join(name);
+            if staged.exists() {
+                rename(&staged, &live)?;
+                done.push(Step::MovedIn(name.clone()));
+            }
+            Ok::<_, io::Error>(())
+        });
+        if let Err(error) = result {
+            for step in done.iter().rev() {
+                let undone = match step {
+                    Step::MovedIn(name) => {
+                        fs::rename(data_dir.join(name), self.dir.path().join(name))
+                    }
+                    Step::MovedOut(name) => fs::rename(old.path().join(name), data_dir.join(name)),
+                };
+                if let Err(undo) = undone {
+                    eprintln!("error: cannot undo a step of the restore ({step:?}): {undo}");
+                }
+            }
+            return Err(error.into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+enum Step {
+    MovedOut(String),
+    MovedIn(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::*;
+    use crate::drivers::DriverInput;
+
+    fn input(name: &str, short: &str) -> DriverInput {
+        DriverInput {
+            name: name.to_owned(),
+            short_name: short.to_owned(),
+            spoken_name: None,
+        }
+    }
+
+    /// A data folder with default profiles, a database with one driver, a
+    /// photo, a voice and a speech cache.
+    fn data_folder(driver: &str) -> (TempDir, Database) {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        ProfileDir::new(dir).create_defaults().unwrap();
+        let db = Database::open(&dir.join(db::FILE_NAME)).unwrap();
+        db.create_driver(&input(driver, "ABC")).unwrap();
+        fs::create_dir_all(dir.join("photos")).unwrap();
+        fs::write(dir.join("photos/1.png"), crate::photos::tests::PNG).unwrap();
+        fs::create_dir_all(dir.join("voices/de")).unwrap();
+        fs::write(dir.join("voices/de/thorsten.onnx"), b"model").unwrap();
+        fs::write(dir.join("voices/de/thorsten.onnx.json"), b"{}").unwrap();
+        fs::create_dir_all(dir.join("speech-cache")).unwrap();
+        fs::write(dir.join("speech-cache/x.wav"), b"wav").unwrap();
+        (folder, db)
+    }
+
+    fn backup_of(dir: &Path, db: &Database) -> Vec<u8> {
+        write_backup(
+            dir,
+            db,
+            "1.2.3",
+            "2026-12-06T18:30:00Z",
+            Cursor::new(Vec::new()),
+        )
+        .unwrap()
+        .into_inner()
+    }
+
+    fn names(zip: &[u8]) -> Vec<String> {
+        let archive = ZipArchive::new(Cursor::new(zip)).unwrap();
+        let mut names: Vec<String> = archive
+            .file_names()
+            .map(|n| n.unwrap().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// An archive with the given entries, written as they are.
+    fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in entries {
+            zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(content).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    fn manifest_json(format: &str, version: u32) -> Vec<u8> {
+        format!(
+            r#"{{"format": "{format}", "version": {version}, "app_version": "1.0.0", "created_at": "2026-01-01T00:00:00Z"}}"#
+        )
+        .into_bytes()
+    }
+
+    fn stage(dir: &Path, zip: &[u8]) -> Result<StagedRestore, BackupError> {
+        stage_restore(dir, Cursor::new(zip), &Limits::default())
+    }
+
+    #[test]
+    fn a_backup_holds_the_manifest_database_profiles_photos_and_voices() {
+        let (folder, db) = data_folder("Anna");
+        let zip = backup_of(folder.path(), &db);
+        let names = names(&zip);
+        assert!(names.contains(&"manifest.json".to_owned()), "{names:?}");
+        assert!(names.contains(&"slotpilot.db".to_owned()));
+        assert!(
+            names
+                .iter()
+                .any(|n| n.starts_with("tracks/") && n.ends_with(".json"))
+        );
+        assert!(
+            names
+                .iter()
+                .any(|n| n.starts_with("races/") && n.ends_with(".json"))
+        );
+        assert!(names.contains(&"photos/1.png".to_owned()));
+        assert!(names.contains(&"voices/de/thorsten.onnx".to_owned()));
+        assert!(names.contains(&"voices/de/thorsten.onnx.json".to_owned()));
+        assert!(!names.iter().any(|n| n.starts_with("speech-cache")));
+    }
+
+    #[test]
+    fn the_manifest_names_format_version_app_and_time() {
+        let (folder, db) = data_folder("Anna");
+        let zip = backup_of(folder.path(), &db);
+        let manifest = read_manifest(&mut ZipArchive::new(Cursor::new(zip)).unwrap()).unwrap();
+        assert_eq!(
+            manifest,
+            Manifest {
+                format: "slotpilot.backup".to_owned(),
+                version: 1,
+                app_version: "1.2.3".to_owned(),
+                created_at: "2026-12-06T18:30:00Z".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn half_written_files_and_earlier_backups_are_left_out() {
+        let (folder, db) = data_folder("Anna");
+        fs::write(folder.path().join("photos/.photo-x"), b"half").unwrap();
+        fs::create_dir_all(folder.path().join(BACKUPS_FOLDER)).unwrap();
+        fs::write(folder.path().join("backups/old.zip"), b"zip").unwrap();
+        let names = names(&backup_of(folder.path(), &db));
+        assert!(
+            !names
+                .iter()
+                .any(|n| n.contains(".photo-") || n.starts_with("backups"))
+        );
+    }
+
+    #[test]
+    fn a_backup_restores_into_another_data_folder() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        fs::write(
+            target.path().join("photos/9.png"),
+            crate::photos::tests::PNG,
+        )
+        .unwrap();
+
+        let staged = stage(target.path(), &zip).unwrap();
+        assert_eq!(staged.manifest.app_version, "1.2.3");
+        staged.apply(target.path()).unwrap();
+
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        let drivers: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
+        assert_eq!(drivers, ["Anna"]);
+        assert!(target.path().join("photos/1.png").is_file());
+        assert!(
+            !target.path().join("photos/9.png").exists(),
+            "replaced completely"
+        );
+        assert!(target.path().join("voices/de/thorsten.onnx").is_file());
+        let left: Vec<_> = fs::read_dir(target.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.starts_with('.'))
+            .collect();
+        assert!(left.is_empty(), "no staging folders left: {left:?}");
+    }
+
+    #[test]
+    fn what_the_backup_lacks_is_removed() {
+        let (source, db) = data_folder("Anna");
+        fs::remove_dir_all(source.path().join("voices")).unwrap();
+        let zip = backup_of(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        assert!(!target.path().join("voices").exists());
+    }
+
+    #[test]
+    fn a_stale_database_journal_does_not_meet_the_restored_database() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        fs::write(target.path().join("slotpilot.db-journal"), b"stale").unwrap();
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        assert!(!target.path().join("slotpilot.db-journal").exists());
+    }
+
+    #[test]
+    fn the_journal_of_a_run_under_way_is_not_restored() {
+        let (source, db) = data_folder("Anna");
+        db.append_journal("{}").unwrap();
+        let zip = backup_of(source.path(), &db);
+        let target = tempfile::tempdir().unwrap();
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        assert!(db.journal().unwrap().is_empty());
+    }
+
+    #[test]
+    fn staging_changes_nothing_and_leaves_nothing_behind_when_dropped() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(stage(target.path(), &zip).unwrap());
+        let drivers: Vec<_> = target_db
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(drivers, ["Bert"]);
+        let hidden = fs::read_dir(target.path())
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with('.')
+            })
+            .count();
+        assert_eq!(hidden, 0);
+    }
+
+    #[test]
+    fn something_else_than_a_zip_is_refused() {
+        let target = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            stage(target.path(), b"not a zip"),
+            Err(BackupError::NotAZip(_))
+        ));
+    }
+
+    #[test]
+    fn an_archive_without_a_manifest_is_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let zip = zip_of(&[("slotpilot.db", b"")]);
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::NoManifest)
+        ));
+    }
+
+    #[test]
+    fn another_format_or_a_newer_version_is_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let zip = zip_of(&[("manifest.json", &manifest_json("other", 1))]);
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::WrongFormat(format)) if format == "other"
+        ));
+        let zip = zip_of(&[("manifest.json", &manifest_json(BACKUP_FORMAT, 2))]);
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::UnsupportedVersion(2))
+        ));
+    }
+
+    #[test]
+    fn paths_that_leave_the_folder_are_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let manifest = manifest_json(BACKUP_FORMAT, 1);
+        for name in [
+            "../evil",
+            "photos/../../evil",
+            "/etc/evil",
+            "photos/../../../x",
+        ] {
+            let zip = zip_of(&[("manifest.json", &manifest), (name, b"x")]);
+            assert!(
+                matches!(
+                    stage(target.path(), &zip),
+                    // The ZIP writer may drop a leading slash.
+                    Err(BackupError::UnsafePath(_) | BackupError::UnexpectedEntry(_))
+                ),
+                "{name}"
+            );
+        }
+        assert!(!target.path().parent().unwrap().join("evil").exists());
+    }
+
+    #[test]
+    fn links_in_the_archive_are_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file("manifest.json", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&manifest_json(BACKUP_FORMAT, 1)).unwrap();
+        zip.add_symlink("photos/1.png", "/etc/passwd", SimpleFileOptions::default())
+            .unwrap();
+        let zip = zip.finish().unwrap().into_inner();
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::UnsafePath(_))
+        ));
+    }
+
+    #[test]
+    fn entries_that_do_not_belong_in_a_backup_are_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let manifest = manifest_json(BACKUP_FORMAT, 1);
+        for name in [
+            "notes.txt",
+            "speech-cache/x.wav",
+            "photos",
+            "slotpilot.db/x",
+        ] {
+            let zip = zip_of(&[("manifest.json", &manifest), (name, b"x")]);
+            assert!(
+                matches!(
+                    stage(target.path(), &zip),
+                    Err(BackupError::UnexpectedEntry(_))
+                ),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn archives_that_unpack_to_too_much_are_refused() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let target = tempfile::tempdir().unwrap();
+        let small = Limits {
+            max_entries: 1_000,
+            max_total_bytes: 1_000,
+        };
+        assert!(matches!(
+            stage_restore(target.path(), Cursor::new(&zip), &small),
+            Err(BackupError::TooLarge)
+        ));
+        let few = Limits {
+            max_entries: 3,
+            max_total_bytes: u64::MAX,
+        };
+        assert!(matches!(
+            stage_restore(target.path(), Cursor::new(&zip), &few),
+            Err(BackupError::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn an_archive_without_a_database_is_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let zip = zip_of(&[("manifest.json", &manifest_json(BACKUP_FORMAT, 1))]);
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::NoDatabase)
+        ));
+    }
+
+    #[test]
+    fn a_broken_or_newer_database_is_refused() {
+        let target = tempfile::tempdir().unwrap();
+        let manifest = manifest_json(BACKUP_FORMAT, 1);
+        let zip = zip_of(&[
+            ("manifest.json", &manifest),
+            ("slotpilot.db", b"garbage, not sqlite"),
+        ]);
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::Database(_))
+        ));
+
+        let newer = tempfile::tempdir().unwrap();
+        let path = newer.path().join("x.db");
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .pragma_update(None, "user_version", 999)
+            .unwrap();
+        let zip = zip_of(&[
+            ("manifest.json", &manifest),
+            ("slotpilot.db", &fs::read(&path).unwrap()),
+        ]);
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::Database(DbError::TooNew { .. }))
+        ));
+    }
+
+    #[test]
+    fn an_archive_without_usable_profiles_is_refused() {
+        let (source, db) = data_folder("Anna");
+        fs::remove_dir_all(source.path().join("races")).unwrap();
+        let zip = backup_of(source.path(), &db);
+        let target = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            stage(target.path(), &zip),
+            Err(BackupError::NoProfiles)
+        ));
+    }
+
+    #[test]
+    fn a_failed_apply_puts_everything_back() {
+        let (source, db) = data_folder("Anna");
+        let zip = backup_of(source.path(), &db);
+        let (target, target_db) = data_folder("Bert");
+        drop(target_db);
+        let staged = stage(target.path(), &zip).unwrap();
+        let mut renames = 0;
+        let result = staged.apply_with(target.path(), |from, to| {
+            renames += 1;
+            // Fails half-way: the database and the tracks are swapped.
+            if renames == 5 {
+                return Err(io::Error::other("disk gone"));
+            }
+            fs::rename(from, to)
+        });
+        assert!(matches!(result, Err(BackupError::Io(_))));
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        let drivers: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
+        assert_eq!(drivers, ["Bert"]);
+        assert!(target.path().join("tracks").is_dir());
+        assert!(target.path().join("races").is_dir());
+        assert!(target.path().join("photos/1.png").is_file());
+    }
+}
