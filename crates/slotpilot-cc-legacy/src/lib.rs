@@ -107,8 +107,24 @@ pub enum PowerError {
 /// The names of the serial ports on this machine, for choosing one.
 pub fn available_ports() -> Vec<String> {
     serialport::available_ports()
-        .map(|ports| ports.into_iter().map(|p| p.port_name).collect())
+        .map(|ports| usable_ports(ports.into_iter().map(|p| p.port_name).collect()))
         .unwrap_or_default()
+}
+
+/// The ports worth offering: macOS lists every port twice, as
+/// `/dev/cu.*` (for calling out, which is what a program wants) and
+/// `/dev/tty.*` (for answering, which waits for the other side); only the
+/// first of such a pair is kept.
+fn usable_ports(names: Vec<String>) -> Vec<String> {
+    let callout = |name: &str| {
+        name.strip_prefix("/dev/tty.")
+            .map(|rest| format!("/dev/cu.{rest}"))
+    };
+    names
+        .iter()
+        .filter(|name| callout(name).is_none_or(|twin| !names.contains(&twin)))
+        .cloned()
+        .collect()
 }
 
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
@@ -125,6 +141,9 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
         .parity(serialport::Parity::None)
         .stop_bits(serialport::StopBits::One)
         .flow_control(serialport::FlowControl::None)
+        // Linux raises DTR on every open; Windows and macOS leave it as it
+        // was. Raised everywhere, the board behaves the same on all of them.
+        .dtr_on_open(true)
         .timeout(Duration::from_millis(20))
         .open()
         .map_err(OpenError::Port)
@@ -452,6 +471,24 @@ mod tests {
     use fake::{FakeBoard, FakeState, IDLE};
 
     const WAIT: Duration = Duration::from_secs(2);
+
+    #[test]
+    fn macos_ports_are_offered_once_for_calling_out() {
+        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            usable_ports(names(&[
+                "/dev/cu.usbmodem1101",
+                "/dev/tty.usbmodem1101",
+                "/dev/tty.Bluetooth-Incoming-Port",
+            ])),
+            names(&["/dev/cu.usbmodem1101", "/dev/tty.Bluetooth-Incoming-Port"])
+        );
+        // Other systems' names stay as they are.
+        assert_eq!(
+            usable_ports(names(&["/dev/ttyACM0", "/dev/ttyUSB0", "COM3", "COM12"])),
+            names(&["/dev/ttyACM0", "/dev/ttyUSB0", "COM3", "COM12"])
+        );
+    }
 
     fn timing() -> Timing {
         Timing {

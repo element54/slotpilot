@@ -12,6 +12,10 @@
 //! - **eSpeak NG** (`SLOTPILOT_ESPEAK`, else `espeak-ng` in the `PATH`) for
 //!   every language without a Piper voice; its voice is the language code.
 //!
+//! Programs missing from the `PATH` are also looked for where installers
+//! put them (the eSpeak NG folder in `Program Files` on Windows, Homebrew
+//! on macOS).
+//!
 //! Results are cached in `<data dir>/speech-cache/`, named by a hash of
 //! engine, voice, language and text, and served from there. The endpoint is
 //! public and the service may run on a Raspberry Pi, so texts are short and
@@ -188,7 +192,27 @@ fn locate(variable: &str, name: &str) -> Option<PathBuf> {
         );
         return None;
     }
-    find_program(name, std::env::var_os("PATH").as_deref())
+    find_program(name, std::env::var_os("PATH").as_deref()).or_else(|| {
+        let folders = fallback_folders(
+            std::env::consts::OS,
+            std::env::var_os("ProgramFiles").map(PathBuf::from),
+        );
+        find_program(name, std::env::join_paths(folders).ok().as_deref())
+    })
+}
+
+/// Where installers put the programs when the `PATH` of the service does
+/// not name them: the eSpeak NG installer on Windows, Homebrew on macOS
+/// (a service started outside a terminal gets a short `PATH`).
+/// `program_files` is the Windows `ProgramFiles` folder.
+fn fallback_folders(os: &str, program_files: Option<PathBuf>) -> Vec<PathBuf> {
+    match os {
+        "windows" => program_files
+            .map(|folder| vec![folder.join("eSpeak NG")])
+            .unwrap_or_default(),
+        "macos" => vec!["/opt/homebrew/bin".into(), "/usr/local/bin".into()],
+        _ => Vec::new(),
+    }
 }
 
 /// Whether `code` looks like a language code: 2 or 3 lower-case letters.
@@ -584,6 +608,23 @@ pub mod tests {
         assert_eq!(find_program("piper", Some(&path)), Some(bin.join(name)));
         assert_eq!(find_program("espeak-ng", Some(&path)), None);
         assert_eq!(find_program("piper", None), None);
+    }
+
+    #[test]
+    fn installers_folders_are_searched_where_the_path_may_miss_them() {
+        assert_eq!(
+            fallback_folders("windows", Some(PathBuf::from(r"C:\Program Files"))),
+            [PathBuf::from(r"C:\Program Files").join("eSpeak NG")]
+        );
+        assert!(fallback_folders("windows", None).is_empty());
+        assert_eq!(
+            fallback_folders("macos", None),
+            [
+                PathBuf::from("/opt/homebrew/bin"),
+                PathBuf::from("/usr/local/bin")
+            ]
+        );
+        assert!(fallback_folders("linux", None).is_empty());
     }
 
     #[test]

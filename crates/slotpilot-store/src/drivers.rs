@@ -318,8 +318,10 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let driver = db.create_driver(&input("Anna", "ANN")).unwrap();
         let other = db.create_driver(&input("Bea", "BEA")).unwrap();
-        photos.save(driver.id, crate::photos::tests::PNG).unwrap();
-        photos.save(other.id, crate::photos::tests::PNG).unwrap();
+        photos
+            .save(driver.id, &crate::photos::tests::png())
+            .unwrap();
+        photos.save(other.id, &crate::photos::tests::png()).unwrap();
 
         db.delete_driver(driver.id, &photos).unwrap();
 

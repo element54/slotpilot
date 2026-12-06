@@ -1,7 +1,8 @@
 //! Local SlotPilot service: web server, live data and race control.
 //!
-//! Serves the UI from `SLOTPILOT_UI_DIR` (default `ui/dist`) and live race
-//! data over the WebSocket at `/ws`, on `SLOTPILOT_ADDR` (default
+//! Serves the UI built into the binary, or from the folder
+//! `SLOTPILOT_UI_DIR` if set (see `ui.rs`), and live race data over the
+//! WebSocket at `/ws`, on `SLOTPILOT_ADDR` (default
 //! `0.0.0.0:8080`, reachable from the local network). Track and race
 //! profiles are JSON files in `SLOTPILOT_DATA_DIR` (default: the system's
 //! configuration folder, e.g. `~/.config/slotpilot`), next to the
@@ -33,6 +34,7 @@ mod roster_api;
 mod session;
 mod speech;
 mod speech_api;
+mod ui;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -49,7 +51,6 @@ use slotpilot_cc_sim::Simulator;
 use slotpilot_store::profile::MAX_LANES;
 use slotpilot_store::{Database, Photos, ProfileDir, db};
 use tokio::sync::broadcast::error::RecvError;
-use tower_http::services::ServeDir;
 
 use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
@@ -65,9 +66,9 @@ use crate::roster::Roster;
 use crate::roster_api::RosterState;
 use crate::session::Session;
 use crate::speech::Speech;
+use crate::ui::UiSource;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
-const DEFAULT_UI_DIR: &str = "ui/dist";
 /// How often a running race is sent to the browsers, for the race clock.
 const LIVE_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -153,15 +154,18 @@ async fn serve() {
         .unwrap_or_else(|_| DEFAULT_ADDR.to_owned())
         .parse()
         .expect("SLOTPILOT_ADDR is a socket address such as 0.0.0.0:8080");
-    let ui_dir = PathBuf::from(
-        std::env::var("SLOTPILOT_UI_DIR").unwrap_or_else(|_| DEFAULT_UI_DIR.to_owned()),
+    let ui = ui::choose(
+        std::env::var_os("SLOTPILOT_UI_DIR").map(PathBuf::from),
+        ui::has_app::<ui::BuiltUi>(),
     );
-    if !ui_dir.join("index.html").is_file() {
-        eprintln!(
-            "warning: no UI in {} (run `pnpm build` in ui/)",
-            ui_dir.display()
-        );
+    match &ui {
+        UiSource::Dir(dir) if !dir.join("index.html").is_file() => {
+            eprintln!("warning: no UI in {}", dir.display());
+        }
+        UiSource::Missing => eprintln!("warning: {}", ui::MISSING_TEXT.trim_end()),
+        _ => {}
     }
+    println!("ui: {}", ui.describe());
 
     let data_dir = data_dir();
     let db = Arc::new(Mutex::new(open_database(&data_dir)));
@@ -262,7 +266,7 @@ async fn serve() {
         .merge(speech_api::router(speech))
         .merge(qr::router())
         .merge(api::router(auth))
-        .fallback_service(ServeDir::new(ui_dir));
+        .merge(ui.router::<ui::BuiltUi>());
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));
