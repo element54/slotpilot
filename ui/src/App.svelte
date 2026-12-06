@@ -2,6 +2,7 @@
   import AccountPage from './AccountPage.svelte'
   import AuthForm from './AuthForm.svelte'
   import FuelBar from './FuelBar.svelte'
+  import Logo from './Logo.svelte'
   import MeetingPanel from './MeetingPanel.svelte'
   import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
@@ -330,7 +331,7 @@
           <span class="visually-hidden">{t('nav.menu.open')}</span>
         </button>
       {/if}
-      <div class="brand">Slot<span>Pilot</span></div>
+      <Logo />
       {#if snapshot}
         <div class="mode">
           {[snapshot.track.name, sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
@@ -718,15 +719,6 @@
     align-items: center;
     gap: 20px;
     flex-wrap: wrap;
-  }
-
-  .brand {
-    font-size: 28px;
-    font-weight: 800;
-  }
-
-  .brand span {
-    color: var(--accent);
   }
 
   .mode {

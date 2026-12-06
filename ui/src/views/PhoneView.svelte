@@ -3,6 +3,7 @@
   // best lap and the tank, a notice when a tank runs low, and big buttons:
   // chaos for everyone, pause and resume for race control. Sizes follow the
   // 390 × 844 draft; more lanes than fit scroll.
+  import Logo from '../Logo.svelte'
   import FuelBar from '../FuelBar.svelte'
   import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
@@ -49,7 +50,7 @@
           .filter(Boolean)
           .join(' · ')}
       </div>
-      <div class="brand">Slot<span>Pilot</span></div>
+      <Logo height="36px" />
     </div>
     <div class="clock mono">
       {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
@@ -184,14 +185,7 @@
     font-size: 13px;
   }
 
-  .brand {
-    font-size: 20px;
-    font-weight: 800;
-  }
 
-  .brand span {
-    color: var(--accent);
-  }
 
   .clock {
     font-size: 28px;

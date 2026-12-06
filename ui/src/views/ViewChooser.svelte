@@ -2,6 +2,7 @@
   // Builds the link of a race view: lanes first, then the design, theme,
   // language and speech output. The link, or a preset saved in the service,
   // opens the view on any display without a login; both come with a QR code.
+  import Logo from '../Logo.svelte'
   import { untrack } from 'svelte'
   import {
     Api,
@@ -175,7 +176,7 @@
 
 <main>
   <header>
-    <div class="brand">Slot<span>Pilot</span></div>
+    <Logo />
     <h1>{t('view.chooser_title')}</h1>
     <a class="button back" href={window.location.pathname}>{t('auth.back')}</a>
   </header>
@@ -379,14 +380,7 @@
     flex-wrap: wrap;
   }
 
-  .brand {
-    font-size: 28px;
-    font-weight: 800;
-  }
 
-  .brand span {
-    color: var(--accent);
-  }
 
   h1 {
     margin: 0;

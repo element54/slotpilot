@@ -2,6 +2,7 @@
   // The big-screen view: one large card per lane, in lane order. Sizes
   // follow the 1600 × 900 draft and scale with the screen; the cards scale
   // with their own size, so that 1 to 8 lanes fit.
+  import Logo from '../Logo.svelte'
   import FuelBar from '../FuelBar.svelte'
   import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
@@ -60,7 +61,7 @@
 <div class="tv">
   <header>
     <div class="title">
-      <div class="brand">Slot<span>Pilot</span></div>
+      <Logo height="calc(56 * var(--v))" />
       <div class="session">
         {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
           .filter(Boolean)
@@ -196,15 +197,7 @@
     min-width: 0;
   }
 
-  .brand {
-    font-weight: 800;
-    font-size: calc(28 * var(--v));
-    letter-spacing: -0.5px;
-  }
 
-  .brand span {
-    color: var(--accent);
-  }
 
   .session {
     font-size: calc(20 * var(--v));
