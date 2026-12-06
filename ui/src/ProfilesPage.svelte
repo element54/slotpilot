@@ -448,6 +448,72 @@
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend>{t('profiles.meeting')}</legend>
+        <label>
+          <span>{t('profiles.meeting_format')}</span>
+          <select bind:value={race.meeting}>
+            <option value="none">{t('profiles.meeting.none')}</option>
+            <option value="rotation">{t('profiles.meeting.rotation')}</option>
+            <option value="heats_and_final">{t('profiles.meeting.heats_and_final')}</option>
+          </select>
+        </label>
+        {#if race.meeting === 'rotation'}
+          <label>
+            <span>{t('profiles.meeting_rotation')}</span>
+            <select bind:value={race.meetingRotation}>
+              <option value="sequential">{t('profiles.rotation.sequential')}</option>
+              <option value="alternating">{t('profiles.rotation.alternating')}</option>
+            </select>
+          </label>
+        {:else if race.meeting === 'heats_and_final'}
+          <div class="pair">
+            <label>
+              <span>{t('profiles.meeting_seeding')}</span>
+              <select bind:value={race.meetingSeeding}>
+                <option value="consecutive">{t('profiles.seeding.consecutive')}</option>
+                <option value="spread">{t('profiles.seeding.spread')}</option>
+              </select>
+            </label>
+            <label>
+              <span>{t('profiles.meeting_heat_rotation')}</span>
+              <select bind:value={race.meetingHeatRotation}>
+                <option value="none">{t('profiles.rotation.none')}</option>
+                <option value="sequential">{t('profiles.rotation.sequential')}</option>
+                <option value="alternating">{t('profiles.rotation.alternating')}</option>
+              </select>
+            </label>
+          </div>
+          <label class="check">
+            <input type="checkbox" bind:checked={race.meetingFinalistsLimited} />
+            <span>{t('profiles.meeting_finalists_limited')}</span>
+          </label>
+          <div class="pair">
+            {#if race.meetingFinalistsLimited}
+              <label>
+                <span>{t('profiles.meeting_finalists')}</span>
+                <input
+                  type="number"
+                  min="1"
+                  max={MAX_LANES}
+                  step="1"
+                  value={race.meetingFinalists ?? ''}
+                  oninput={(e) => (race.meetingFinalists = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
+            <label>
+              <span>{t('profiles.meeting_final_rotation')}</span>
+              <select bind:value={race.meetingFinalRotation}>
+                <option value="none">{t('profiles.final_rotation.none')}</option>
+                <option value="sequential">{t('profiles.rotation.sequential')}</option>
+                <option value="alternating">{t('profiles.rotation.alternating')}</option>
+              </select>
+            </label>
+          </div>
+        {/if}
+      </fieldset>
+
       {#if raceTried && raceIssues.length > 0}
         <ul class="problems" role="alert">
           {#each raceIssues as problem, index (index)}

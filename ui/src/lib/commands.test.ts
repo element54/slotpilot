@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { commandsFor } from './commands'
+import { commandLabel, commandsFor } from './commands'
 
 describe('commandsFor', () => {
   it('offers the race commands that fit the state', () => {
@@ -34,5 +34,47 @@ describe('commandsFor', () => {
       'restart',
       'discard',
     ])
+  })
+
+  it('ends or discards a heat and starts the next in a race in heats', () => {
+    expect(commandsFor('race', 'setup', true)).toEqual(['start'])
+    expect(commandsFor('race', 'running', true)).toEqual([
+      'pause',
+      'end_run',
+      'discard_heat',
+      'end',
+      'restart',
+      'discard',
+    ])
+    expect(commandsFor('race', 'paused', true)).toEqual([
+      'resume',
+      'end_run',
+      'discard_heat',
+      'end',
+      'restart',
+      'discard',
+    ])
+    expect(commandsFor('race', 'between_runs', true)).toEqual(['start', 'end', 'restart', 'discard'])
+    expect(commandsFor('race', 'over', true)).toEqual(['restart', 'discard'])
+  })
+
+  it('ignores heats outside a race', () => {
+    expect(commandsFor('qualifying', 'running', true)).toEqual(commandsFor('qualifying', 'running'))
+  })
+})
+
+describe('commandLabel', () => {
+  it('names the commands', () => {
+    expect(commandLabel('pause', 'running', false)).toBe('action.pause')
+    expect(commandLabel('start', 'setup', true)).toBe('action.start')
+    expect(commandLabel('end', 'running', false)).toBe('action.end')
+  })
+
+  it('names the next run or heat and ending a heat', () => {
+    expect(commandLabel('start', 'between_runs', false)).toBe('action.next_run')
+    expect(commandLabel('end_run', 'running', false)).toBe('action.end_run')
+    expect(commandLabel('start', 'between_runs', true)).toBe('action.next_heat')
+    expect(commandLabel('end_run', 'running', true)).toBe('action.end_heat')
+    expect(commandLabel('discard_heat', 'running', true)).toBe('action.discard_heat')
   })
 })

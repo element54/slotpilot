@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{
-    FinishRule, FirstPass, LaneSettings, PauseRules, PracticeEnd, PracticeRanking, PracticeRules,
-    QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
-    TrackSettings,
+    FinishRule, FirstPass, GroupSeeding, LaneRotation, LaneSettings, MeetingFormat, MeetingRules,
+    PauseRules, PracticeEnd, PracticeRanking, PracticeRules, QualifyingLength, QualifyingRules,
+    RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause, TrackSettings,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -56,6 +56,9 @@ pub struct RaceProfile {
     pub rules: RaceRules,
     pub practice: PracticeSettings,
     pub qualifying: QualifyingSettings,
+    /// How a race with more drivers than lanes is driven in heats; `None`
+    /// for one driver per lane.
+    pub meeting: Option<MeetingFormat>,
 }
 
 /// How practice runs. Default: ranked by best lap, open-ended.
@@ -261,11 +264,13 @@ impl RaceProfile {
                 }
             },
         };
+        let meeting = file.meeting.map(meeting_format).transpose()?;
         Ok(RaceProfile {
             id: id.to_owned(),
             name,
             practice,
             qualifying,
+            meeting,
             rules: RaceRules {
                 mode,
                 finish_rule: match file.finish {
@@ -302,6 +307,15 @@ impl RaceProfile {
             length: self.qualifying.length,
             pause: self.rules.pause,
         }
+    }
+
+    /// The rules of a race with more drivers than lanes, if the profile
+    /// drives one in heats.
+    pub fn meeting_rules(&self) -> Option<MeetingRules> {
+        self.meeting.map(|format| MeetingRules {
+            race: self.rules.clone(),
+            format,
+        })
     }
 
     /// The profile as a JSON file.
@@ -357,6 +371,7 @@ impl RaceProfile {
                     QualifyingStyle::OneAtATime { lane } => Some(lane + 1),
                 },
             },
+            meeting: self.meeting.map(meeting_file),
         })
     }
 }
@@ -402,6 +417,100 @@ struct RaceFile {
     practice: PracticeFile,
     #[serde(default)]
     qualifying: QualifyingFile,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meeting: Option<MeetingFile>,
+}
+
+/// How a race with more drivers than lanes is driven in heats.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "format", rename_all = "snake_case", deny_unknown_fields)]
+enum MeetingFile {
+    Rotation {
+        rotation: RotationFile,
+    },
+    HeatsAndFinal {
+        seeding: SeedingFile,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        heat_rotation: Option<RotationFile>,
+        /// Without it, one finalist per lane.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        finalists: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        final_rotation: Option<RotationFile>,
+    },
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum RotationFile {
+    Sequential,
+    Alternating,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SeedingFile {
+    Consecutive,
+    Spread,
+}
+
+fn meeting_format(file: MeetingFile) -> Result<MeetingFormat, ProfileError> {
+    let rotation = |file: RotationFile| match file {
+        RotationFile::Sequential => LaneRotation::Sequential,
+        RotationFile::Alternating => LaneRotation::Alternating,
+    };
+    Ok(match file {
+        MeetingFile::Rotation { rotation: r } => MeetingFormat::Rotation {
+            rotation: rotation(r),
+        },
+        MeetingFile::HeatsAndFinal {
+            seeding,
+            heat_rotation,
+            finalists,
+            final_rotation,
+        } => {
+            if finalists.is_some_and(|count| !(1..=MAX_LANES).contains(&count)) {
+                return Err(invalid(format!(
+                    "meeting: finalists must be from 1 to {MAX_LANES}"
+                )));
+            }
+            MeetingFormat::HeatsAndFinal {
+                seeding: match seeding {
+                    SeedingFile::Consecutive => GroupSeeding::Consecutive,
+                    SeedingFile::Spread => GroupSeeding::Spread,
+                },
+                heat_rotation: heat_rotation.map(rotation),
+                finalists,
+                final_rotation: final_rotation.map(rotation),
+            }
+        }
+    })
+}
+
+fn meeting_file(format: MeetingFormat) -> MeetingFile {
+    let rotation = |rotation: LaneRotation| match rotation {
+        LaneRotation::Sequential => RotationFile::Sequential,
+        LaneRotation::Alternating => RotationFile::Alternating,
+    };
+    match format {
+        MeetingFormat::Rotation { rotation: r } => MeetingFile::Rotation {
+            rotation: rotation(r),
+        },
+        MeetingFormat::HeatsAndFinal {
+            seeding,
+            heat_rotation,
+            finalists,
+            final_rotation,
+        } => MeetingFile::HeatsAndFinal {
+            seeding: match seeding {
+                GroupSeeding::Consecutive => SeedingFile::Consecutive,
+                GroupSeeding::Spread => SeedingFile::Spread,
+            },
+            heat_rotation: heat_rotation.map(rotation),
+            finalists,
+            final_rotation: final_rotation.map(rotation),
+        },
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -803,6 +912,105 @@ mod tests {
             let mut file = race_json();
             file[section] = value.clone();
             assert!(invalid(race(file)), "{section}: {value}");
+        }
+    }
+
+    #[test]
+    fn a_race_without_a_meeting_has_one_driver_per_lane() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.meeting, None);
+        assert_eq!(profile.meeting_rules(), None);
+        let mut value = race_json();
+        value["meeting"] = Value::Null;
+        assert_eq!(race(value).unwrap().meeting, None);
+    }
+
+    #[test]
+    fn reads_a_rotation_meeting() {
+        let mut value = race_json();
+        value["meeting"] = json!({"format": "rotation", "rotation": "alternating"});
+        let profile = race(value).unwrap();
+        let format = MeetingFormat::Rotation {
+            rotation: LaneRotation::Alternating,
+        };
+        assert_eq!(profile.meeting, Some(format));
+        assert_eq!(
+            profile.meeting_rules(),
+            Some(MeetingRules {
+                race: profile.rules.clone(),
+                format
+            })
+        );
+    }
+
+    #[test]
+    fn reads_a_meeting_with_heats_and_a_final() {
+        let mut value = race_json();
+        value["meeting"] = json!({"format": "heats_and_final", "seeding": "spread"});
+        assert_eq!(
+            race(value.clone()).unwrap().meeting,
+            Some(MeetingFormat::HeatsAndFinal {
+                seeding: GroupSeeding::Spread,
+                heat_rotation: None,
+                finalists: None,
+                final_rotation: None,
+            })
+        );
+        value["meeting"] = json!({
+            "format": "heats_and_final",
+            "seeding": "consecutive",
+            "heat_rotation": "sequential",
+            "finalists": 3,
+            "final_rotation": "alternating",
+        });
+        assert_eq!(
+            race(value).unwrap().meeting,
+            Some(MeetingFormat::HeatsAndFinal {
+                seeding: GroupSeeding::Consecutive,
+                heat_rotation: Some(LaneRotation::Sequential),
+                finalists: Some(3),
+                final_rotation: Some(LaneRotation::Alternating),
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_meetings() {
+        for meeting in [
+            json!({"format": "rotation"}),
+            json!({"format": "rotation", "rotation": "random"}),
+            json!({"format": "rotation", "rotation": "sequential", "seeding": "spread"}),
+            json!({"format": "heats_and_final"}),
+            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 0}),
+            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 9}),
+            json!({"format": "heats_and_final", "seeding": "spread", "rotation": "sequential"}),
+            json!({"format": "knockout"}),
+            json!({"rotation": "sequential"}),
+        ] {
+            let mut value = race_json();
+            value["meeting"] = meeting.clone();
+            assert!(race(value).is_err(), "{meeting}");
+        }
+    }
+
+    #[test]
+    fn meetings_survive_writing_and_reading() {
+        for meeting in [
+            json!({"format": "rotation", "rotation": "sequential"}),
+            json!({"format": "heats_and_final", "seeding": "spread"}),
+            json!({
+                "format": "heats_and_final",
+                "seeding": "consecutive",
+                "heat_rotation": "alternating",
+                "finalists": 2,
+                "final_rotation": "sequential",
+            }),
+        ] {
+            let mut value = race_json();
+            value["meeting"] = meeting;
+            let profile = race(value).unwrap();
+            let written = profile.to_json();
+            assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
         }
     }
 

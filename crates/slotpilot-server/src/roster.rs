@@ -7,7 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use slotpilot_store::{Database, DbError, Driver, Photos};
 
-use crate::protocol::{CarRef, DriverRef, LaneEntry};
+use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry};
 
 /// Shared access to drivers, cars, lane assignments and photos.
 #[derive(Clone)]
@@ -71,6 +71,46 @@ impl Roster {
         )
     }
 
+    /// The drivers and cars of `wanted`, as race views show them. Unknown
+    /// drivers and cars are refused, or left out if `lenient`, e.g. after
+    /// they were deleted.
+    pub fn entrants(
+        &self,
+        wanted: &[EntrantInput],
+        lenient: bool,
+    ) -> Result<Vec<EntrantDto>, EntrantError> {
+        let (drivers, cars) = {
+            let db = self.db();
+            let read = |error: DbError| EntrantError::Db(error.to_string());
+            (db.drivers().map_err(read)?, db.cars().map_err(read)?)
+        };
+        let mut entrants = Vec::new();
+        for entrant in wanted {
+            let Some(driver) = drivers.iter().find(|d| d.id.0 == entrant.driver) else {
+                if lenient {
+                    continue;
+                }
+                return Err(EntrantError::UnknownDriver);
+            };
+            let car = match entrant.car {
+                None => None,
+                Some(id) => match cars.iter().find(|c| c.id.0 == id) {
+                    Some(car) => Some(CarRef {
+                        id: car.id.0,
+                        name: car.name.clone(),
+                    }),
+                    None if lenient => None,
+                    None => return Err(EntrantError::UnknownCar),
+                },
+            };
+            entrants.push(EntrantDto {
+                driver: self.driver_ref(driver),
+                car,
+            });
+        }
+        Ok(entrants)
+    }
+
     /// Who drives what on each lane, for every lane that can exist.
     pub fn lane_entries(&self) -> Result<Vec<LaneEntry>, DbError> {
         let (assignments, drivers, cars) = {
@@ -98,6 +138,14 @@ impl Roster {
     }
 }
 
+/// Why entrants could not be named.
+#[derive(Debug, PartialEq)]
+pub enum EntrantError {
+    UnknownDriver,
+    UnknownCar,
+    Db(String),
+}
+
 /// Where a driver's photo is served. The version changes with every new
 /// photo, so browsers don't show a cached old one.
 pub fn photo_url(driver: i64, version: u128) -> String {
@@ -106,7 +154,7 @@ pub fn photo_url(driver: i64, version: u128) -> String {
 
 #[cfg(test)]
 pub mod tests {
-    use slotpilot_store::{CarDetails, CarInput, DriverInput, LaneAssignment};
+    use slotpilot_store::{CarDetails, CarId, CarInput, DriverInput, LaneAssignment};
     use tempfile::TempDir;
 
     use super::*;
@@ -176,6 +224,63 @@ pub mod tests {
             photo.starts_with(&format!("/api/drivers/{}/photo?v=", anna.id.0)),
             "{photo}"
         );
+    }
+
+    fn bmw(roster: &Roster) -> CarId {
+        roster
+            .db()
+            .create_car(&CarInput {
+                name: "BMW M4".into(),
+                details: CarDetails::default(),
+            })
+            .unwrap()
+            .id
+    }
+
+    #[test]
+    fn entrants_name_their_drivers_and_cars() {
+        let (roster, _folder) = roster();
+        let anna = anna(&roster);
+        let car = bmw(&roster);
+        let wanted = [
+            EntrantInput {
+                driver: anna.id.0,
+                car: Some(car.0),
+            },
+            EntrantInput {
+                driver: anna.id.0,
+                car: None,
+            },
+        ];
+        let entrants = roster.entrants(&wanted, false).unwrap();
+        assert_eq!(entrants[0].driver.name, "Anna Berg");
+        assert_eq!(entrants[0].car.as_ref().unwrap().name, "BMW M4");
+        assert_eq!(entrants[1].car, None);
+    }
+
+    #[test]
+    fn unknown_entrants_are_refused_or_left_out() {
+        let (roster, _folder) = roster();
+        let anna = anna(&roster);
+        let unknown_driver = [EntrantInput {
+            driver: 99,
+            car: None,
+        }];
+        assert_eq!(
+            roster.entrants(&unknown_driver, false),
+            Err(EntrantError::UnknownDriver)
+        );
+        assert_eq!(roster.entrants(&unknown_driver, true), Ok(Vec::new()));
+        let unknown_car = [EntrantInput {
+            driver: anna.id.0,
+            car: Some(99),
+        }];
+        assert_eq!(
+            roster.entrants(&unknown_car, false),
+            Err(EntrantError::UnknownCar)
+        );
+        let lenient = roster.entrants(&unknown_car, true).unwrap();
+        assert_eq!((lenient.len(), &lenient[0].car), (1, &None));
     }
 
     #[test]

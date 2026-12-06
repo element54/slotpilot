@@ -32,6 +32,20 @@ export type RunningLap = 'continue' | 'restart'
 export type RaceClock = 'runs' | 'stops'
 export type PracticeRanking = 'best_lap' | 'laps'
 export type QualifyingFormat = 'simultaneous' | 'one_at_a_time'
+export type Rotation = 'sequential' | 'alternating'
+export type Seeding = 'consecutive' | 'spread'
+
+/** A race with more drivers than lanes, driven in heats. */
+export type MeetingFile =
+  | { format: 'rotation'; rotation: Rotation }
+  | {
+      format: 'heats_and_final'
+      seeding: Seeding
+      heat_rotation?: Rotation | null
+      /** Missing: one finalist per lane. */
+      finalists?: number | null
+      final_rotation?: Rotation | null
+    }
 
 export interface RaceFile {
   format: 'slotpilot.race'
@@ -47,6 +61,8 @@ export interface RaceFile {
     /** One at a time: the lane, counting from 1. */
     lane?: number | null
   }
+  /** Missing or `null`: one driver per lane. */
+  meeting?: MeetingFile | null
 }
 
 /** A profile as the service lists it: its id and its file. */
@@ -90,6 +106,17 @@ export interface RaceForm {
   qualifyingFormat: QualifyingFormat
   /** Counting from 1. */
   qualifyingLane: NumberField
+  /** `none`: one driver per lane. */
+  meeting: 'none' | MeetingFile['format']
+  meetingRotation: Rotation
+  meetingSeeding: Seeding
+  /** `none`: each group drives one heat. */
+  meetingHeatRotation: 'none' | Rotation
+  /** Off: one finalist per lane. */
+  meetingFinalistsLimited: boolean
+  meetingFinalists: NumberField
+  /** `none`: the final is one heat. */
+  meetingFinalRotation: 'none' | Rotation
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -222,6 +249,50 @@ export function newRaceForm(): RaceForm {
     qualifyingDurationMin: 2,
     qualifyingFormat: 'simultaneous',
     qualifyingLane: 1,
+    meeting: 'none',
+    meetingRotation: 'sequential',
+    meetingSeeding: 'consecutive',
+    meetingHeatRotation: 'none',
+    meetingFinalistsLimited: false,
+    meetingFinalists: 2,
+    meetingFinalRotation: 'none',
+  }
+}
+
+/** The meeting fields of the form for `meeting`. */
+function meetingForm(meeting: MeetingFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!meeting) return {}
+  if (meeting.format === 'rotation') {
+    return { meeting: 'rotation', meetingRotation: meeting.rotation }
+  }
+  const finalists = meeting.finalists ?? null
+  return {
+    meeting: 'heats_and_final',
+    meetingSeeding: meeting.seeding,
+    meetingHeatRotation: meeting.heat_rotation ?? 'none',
+    meetingFinalistsLimited: finalists !== null,
+    meetingFinalists: finalists ?? form.meetingFinalists,
+    meetingFinalRotation: meeting.final_rotation ?? 'none',
+  }
+}
+
+/** The meeting section for the form; `undefined` for none. */
+function meetingFile(form: RaceForm): MeetingFile | undefined {
+  switch (form.meeting) {
+    case 'none':
+      return undefined
+    case 'rotation':
+      return { format: 'rotation', rotation: form.meetingRotation }
+    case 'heats_and_final':
+      return {
+        format: 'heats_and_final',
+        seeding: form.meetingSeeding,
+        ...(form.meetingHeatRotation !== 'none' ? { heat_rotation: form.meetingHeatRotation } : {}),
+        ...(form.meetingFinalistsLimited ? { finalists: form.meetingFinalists ?? 0 } : {}),
+        ...(form.meetingFinalRotation !== 'none'
+          ? { final_rotation: form.meetingFinalRotation }
+          : {}),
+      }
   }
 }
 
@@ -248,6 +319,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
       length?.kind === 'time' ? minutes(length.duration_s) : form.qualifyingDurationMin,
     qualifyingFormat: file.qualifying?.format ?? form.qualifyingFormat,
     qualifyingLane: lane ?? form.qualifyingLane,
+    ...meetingForm(file.meeting, form),
   }
 }
 
@@ -261,6 +333,7 @@ function length(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberFie
  * written out in full. */
 export function raceFileFrom(form: RaceForm): RaceFile {
   const oneAtATime = form.qualifyingFormat === 'one_at_a_time'
+  const meeting = meetingFile(form)
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -277,6 +350,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
       format: form.qualifyingFormat,
       ...(oneAtATime ? { lane: form.qualifyingLane ?? 0 } : {}),
     },
+    ...(meeting ? { meeting } : {}),
   }
 }
 
@@ -305,6 +379,14 @@ export function raceProblems(form: RaceForm): Problem[] {
     !(wholeAtLeastOne(lane) && lane <= MAX_LANES)
   ) {
     problems.push({ key: 'profiles.problem.qualifying_lane', params: { max: MAX_LANES } })
+  }
+  const finalists = form.meetingFinalists
+  if (
+    form.meeting === 'heats_and_final' &&
+    form.meetingFinalistsLimited &&
+    !(wholeAtLeastOne(finalists) && finalists <= MAX_LANES)
+  ) {
+    problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } })
   }
   return problems
 }

@@ -1,34 +1,41 @@
 //! The race session: holds the profiles and what runs (practice,
-//! qualifying or a race), applies race control commands and track events,
-//! and describes it all for the browsers.
+//! qualifying, a race, or a race in heats), applies race control commands
+//! and track events, and describes it all for the browsers.
 
+use std::cmp::Reverse;
 use std::sync::Arc;
 use std::time::Duration;
 
 use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_core::{
-    Announcement, Announcer, Gap, ParticipantId, Practice, PracticeEnd, PracticeRanking,
+    Announcement, Announcer, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
+    MeetingStanding, MeetingState, ParticipantId, Practice, PracticeEnd, PracticeRanking,
     Qualifying, QualifyingFormat, QualifyingLength, QualifyingState, Race, RaceMode, RaceState,
-    Standing, Timestamp,
+    Round, Seat, Standing, Timestamp,
 };
 use slotpilot_store::{QualifyingStyle, RaceProfile, TrackProfile};
 
 use crate::protocol::{
-    AnnouncementDto, GapDto, LaneDto, LaneEntry, Mode, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RaceStatus, RankingDto, SessionKind, Snapshot, StandingDto, TrackDto,
+    AnnouncementDto, EntrantDto, EntrantInput, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
+    MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
+    QualifyingDto, RaceStatus, RankingDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto,
+    SeedingDto, SessionKind, Snapshot, StandingDto, StartOrder, TrackDto,
 };
 
 /// A race control command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Start the chosen kind; in qualifying between runs, the next run.
+    /// Start the chosen kind; in qualifying between runs, the next run; in
+    /// a race in heats between heats, the next heat.
     Start,
     Pause,
     Resume,
     /// End with a result.
     End,
-    /// End the current qualifying run early.
+    /// End the current qualifying run or heat early.
     EndRun,
+    /// Drop the heat under way without a result; it is driven again next.
+    DiscardHeat,
     /// Throw the race away without a result and go back to setup.
     Discard,
     /// Begin the same race from scratch.
@@ -46,13 +53,26 @@ pub enum SessionError {
     NoProfiles,
     /// The race profile names a lane the track does not have.
     UnknownLane,
+    /// A race in heats needs at least one driver.
+    NoEntrants,
 }
 
 /// What runs.
 enum Heat {
     Practice(Practice),
     Qualifying(Qualifying),
-    Race { race: Race, announcer: Announcer },
+    Race {
+        race: Race,
+        announcer: Announcer,
+    },
+    /// A race in heats. Participant `i` is `entrants[i]`, who are in the
+    /// order the race was started with.
+    Meeting {
+        meeting: Box<Meeting>,
+        entrants: Vec<EntrantDto>,
+        /// Announces the heat under way.
+        announcer: Option<Announcer>,
+    },
 }
 
 impl Heat {
@@ -60,7 +80,7 @@ impl Heat {
         match self {
             Heat::Practice(_) => SessionKind::Practice,
             Heat::Qualifying(_) => SessionKind::Qualifying,
-            Heat::Race { .. } => SessionKind::Race,
+            Heat::Race { .. } | Heat::Meeting { .. } => SessionKind::Race,
         }
     }
 }
@@ -78,6 +98,16 @@ pub struct Session {
     heat: Option<Heat>,
     /// Drivers and cars by lane; lanes past the end have none.
     lane_entries: Vec<LaneEntry>,
+    /// Who drives in a race in heats, in the order race control chose.
+    entrants: Vec<EntrantDto>,
+    /// How the start order of a race in heats is decided.
+    order: StartOrder,
+    /// Driver ids in the order of the last random draw.
+    draw: Vec<i64>,
+    /// Driver ids by the result of the last qualifying, best first.
+    qualifying_result: Option<Vec<i64>>,
+    /// Who drove on each lane when the qualifying under way began.
+    qualifying_drivers: Vec<Option<i64>>,
     /// Race events not yet sent to the browsers.
     announcements: Vec<AnnouncementDto>,
 }
@@ -101,6 +131,11 @@ impl Session {
             kind: SessionKind::Race,
             heat: None,
             lane_entries: Vec::new(),
+            entrants: Vec::new(),
+            order: StartOrder::default(),
+            draw: Vec::new(),
+            qualifying_result: None,
+            qualifying_drivers: Vec::new(),
             announcements: Vec::new(),
         })
     }
@@ -122,18 +157,144 @@ impl Session {
         self.observe(self.controller.now());
     }
 
-    /// Collects what happened in a race since the last look.
+    /// Collects what happened since the last look: race events, and the
+    /// result of a qualifying that is over.
     fn observe(&mut self, now: Timestamp) {
-        if let Some(Heat::Race { race, announcer }) = &mut self.heat {
-            let events = announcer.observe(race, now);
-            self.announcements
-                .extend(events.into_iter().map(announcement_dto));
-        }
+        let (events, seats) = match &mut self.heat {
+            Some(Heat::Race { race, announcer }) => (announcer.observe(race, now), Vec::new()),
+            Some(Heat::Meeting {
+                meeting,
+                announcer: Some(announcer),
+                ..
+            }) => match meeting.heat_race() {
+                Some(race) => (announcer.observe(race, now), current_seats(meeting)),
+                None => (Vec::new(), Vec::new()),
+            },
+            Some(Heat::Qualifying(qualifying)) if qualifying.is_over() => {
+                let drivers = &self.qualifying_drivers;
+                self.qualifying_result = Some(
+                    qualifying
+                        .grid()
+                        .iter()
+                        .filter_map(|p| drivers.get(p.0 as usize).copied().flatten())
+                        .collect(),
+                );
+                (Vec::new(), Vec::new())
+            }
+            _ => (Vec::new(), Vec::new()),
+        };
+        self.announce(events, &seats);
+    }
+
+    /// Queues race events for the browsers. `seats` maps the lanes of a
+    /// heat's race to track lanes; empty for a race on the whole track.
+    fn announce(&mut self, events: Vec<Announcement>, seats: &[Seat]) {
+        let lane = |index: usize| seats.get(index).map_or(index, |seat| seat.lane);
+        self.announcements.extend(
+            events
+                .into_iter()
+                .map(|event| announcement_dto(event, &lane)),
+        );
+    }
+
+    /// Queues the events of a heat. A heat's race being over is not the
+    /// end of the race: `end`, if given, replaces it with the end of the
+    /// heat or of the whole race.
+    fn announce_heat(
+        &mut self,
+        mut events: Vec<Announcement>,
+        seats: &[Seat],
+        end: Option<AnnouncementDto>,
+    ) {
+        events.retain(|event| !matches!(event, Announcement::RaceOver { .. }));
+        self.announce(events, seats);
+        self.announcements.extend(end);
     }
 
     /// Sets who drives what on each lane, as the browsers should show it.
     pub fn set_lane_entries(&mut self, entries: Vec<LaneEntry>) {
         self.lane_entries = entries;
+    }
+
+    /// Chooses who drives in a race in heats, in race control's order.
+    /// Only in setup; nobody twice.
+    pub fn set_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        let twice = entrants.iter().enumerate().any(|(i, entrant)| {
+            entrants[..i]
+                .iter()
+                .any(|other| other.driver.id == entrant.driver.id)
+        });
+        if twice {
+            return Err(SessionError::NotAllowed);
+        }
+        self.entrants = entrants;
+        let drawn = |entrant: &EntrantDto| self.draw.contains(&entrant.driver.id);
+        if self.order == StartOrder::Random && !self.entrants.iter().all(drawn) {
+            self.draw();
+        }
+        Ok(())
+    }
+
+    /// The entrants as they are chosen, by id, e.g. to read their names
+    /// again after a change.
+    pub fn entrant_ids(&self) -> Vec<EntrantInput> {
+        self.entrants
+            .iter()
+            .map(|entrant| EntrantInput {
+                driver: entrant.driver.id,
+                car: entrant.car.as_ref().map(|car| car.id),
+            })
+            .collect()
+    }
+
+    /// Replaces the entrants with fresh copies of themselves, e.g. after a
+    /// driver was renamed or deleted. A race under way keeps its own.
+    pub fn refresh_entrants(&mut self, entrants: Vec<EntrantDto>) {
+        self.entrants = entrants;
+    }
+
+    /// Chooses how the start order is decided. Only in setup.
+    pub fn set_start_order(&mut self, order: StartOrder) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        if order == StartOrder::Random && self.order != StartOrder::Random {
+            self.draw();
+        }
+        self.order = order;
+        Ok(())
+    }
+
+    /// Draws a new random start order. Only in setup.
+    pub fn draw_start_order(&mut self) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        self.order = StartOrder::Random;
+        self.draw();
+        Ok(())
+    }
+
+    fn draw(&mut self) {
+        self.draw = self.entrants.iter().map(|e| e.driver.id).collect();
+        shuffle(&mut self.draw);
+    }
+
+    /// The entrants in start order.
+    fn start_order(&self) -> Vec<EntrantDto> {
+        let ranking = match self.order {
+            StartOrder::Manual => None,
+            StartOrder::Random => Some(self.draw.as_slice()),
+            StartOrder::Qualifying => self.qualifying_result.as_deref(),
+        };
+        let mut entrants = self.entrants.clone();
+        if let Some(ranking) = ranking {
+            // A stable sort: drivers not ranked keep race control's order.
+            entrants.sort_by_key(|entrant| {
+                ranking
+                    .iter()
+                    .position(|&id| id == entrant.driver.id)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        entrants
     }
 
     /// Chooses the track profile for the next race. Only in setup.
@@ -203,6 +364,7 @@ impl Session {
             };
         };
         match (command, heat) {
+            (command, Heat::Meeting { .. }) => self.meeting_command(command, now)?,
             (Command::Restart, heat) => {
                 let kind = heat.kind();
                 self.heat = Some(self.begin(kind, now, true)?);
@@ -210,9 +372,7 @@ impl Session {
             }
             (Command::Discard, _) => {
                 if let Some(Heat::Race { announcer, .. }) = self.heat.take() {
-                    let events = announcer.discard();
-                    self.announcements
-                        .extend(events.into_iter().map(announcement_dto));
+                    self.announce(announcer.discard(), &[]);
                 }
                 return Ok(());
             }
@@ -227,9 +387,76 @@ impl Session {
             (Command::Pause, Heat::Race { race, .. }) => race.pause(now).map_err(refused)?,
             (Command::Resume, Heat::Race { race, .. }) => race.resume(now).map_err(refused)?,
             (Command::End, Heat::Race { race, .. }) => race.end(now).map_err(refused)?,
-            (Command::Start | Command::EndRun, _) => return Err(SessionError::NotAllowed),
+            (Command::Start | Command::EndRun | Command::DiscardHeat, _) => {
+                return Err(SessionError::NotAllowed);
+            }
         }
         self.observe(now);
+        Ok(())
+    }
+
+    /// Applies a race control command to the race in heats under way.
+    fn meeting_command(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
+        let Some(Heat::Meeting {
+            meeting,
+            entrants,
+            announcer,
+        }) = &mut self.heat
+        else {
+            return Err(SessionError::NotAllowed);
+        };
+        let seats = current_seats(meeting);
+        // How the end of a heat or of the whole race is announced.
+        let mut end = None;
+        let events = match command {
+            Command::Restart => {
+                let entrants = entrants.clone();
+                self.heat = Some(self.begin_meeting(entrants, now, true)?);
+                return Ok(());
+            }
+            Command::Discard => {
+                let events = announcer.take().map(Announcer::discard);
+                self.heat = None;
+                events.unwrap_or_default()
+            }
+            Command::Start => {
+                // `seats` are those of the heat that starts now.
+                meeting.start_heat(now).map_err(refused)?;
+                let race = meeting.heat_race().ok_or(SessionError::NotAllowed)?;
+                let (heat_announcer, events) = Announcer::start(race);
+                *announcer = Some(heat_announcer);
+                events
+            }
+            Command::Pause => {
+                meeting.pause(now).map_err(refused)?;
+                return Ok(());
+            }
+            Command::Resume => {
+                meeting.resume(now).map_err(refused)?;
+                return Ok(());
+            }
+            Command::EndRun => {
+                let last = meeting.heat_race().cloned();
+                let heat = meeting.current_heat();
+                meeting.end_heat(now).map_err(refused)?;
+                let events = heat_ended(last, announcer.take(), now);
+                end = Some(end_of_heat(meeting, entrants, heat));
+                events
+            }
+            Command::End => {
+                let last = meeting.heat_race().cloned();
+                let heat = meeting.current_heat();
+                meeting.end(now).map_err(refused)?;
+                let events = heat_ended(last, announcer.take(), now);
+                end = Some(end_of_heat(meeting, entrants, heat));
+                events
+            }
+            Command::DiscardHeat => {
+                meeting.discard_heat().map_err(refused)?;
+                announcer.take().map(Announcer::discard).unwrap_or_default()
+            }
+        };
+        self.announce_heat(events, &seats, end);
         Ok(())
     }
 
@@ -258,7 +485,15 @@ impl Session {
                 qualifying
                     .start_run(now)
                     .map_err(|_| SessionError::NotAllowed)?;
+                self.qualifying_drivers = self
+                    .lane_entries
+                    .iter()
+                    .map(|entry| entry.driver.as_ref().map(|driver| driver.id))
+                    .collect();
                 Heat::Qualifying(qualifying)
+            }
+            SessionKind::Race if self.race_profile.meeting.is_some() => {
+                self.begin_meeting(self.start_order(), now, restart)?
             }
             SessionKind::Race => {
                 let race = Race::start(track, self.race_profile.rules.clone(), now);
@@ -267,11 +502,49 @@ impl Session {
                 } else {
                     Announcer::start(&race)
                 };
-                self.announcements
-                    .extend(events.into_iter().map(announcement_dto));
+                self.announce(events, &[]);
                 Heat::Race { race, announcer }
             }
         })
+    }
+
+    /// Begins a race in heats for `entrants` in start order, with the first
+    /// heat under way from `now`.
+    fn begin_meeting(
+        &mut self,
+        entrants: Vec<EntrantDto>,
+        now: Timestamp,
+        restart: bool,
+    ) -> Result<Heat, SessionError> {
+        if entrants.is_empty() {
+            return Err(SessionError::NoEntrants);
+        }
+        let mut meeting = self.plan_meeting(entrants.len())?;
+        meeting.start_heat(now).map_err(refused)?;
+        let race = meeting.heat_race().ok_or(SessionError::NotAllowed)?;
+        let (announcer, events) = if restart {
+            Announcer::restart(race)
+        } else {
+            Announcer::start(race)
+        };
+        self.announce(events, &current_seats(&meeting));
+        Ok(Heat::Meeting {
+            meeting: Box::new(meeting),
+            entrants,
+            announcer: Some(announcer),
+        })
+    }
+
+    /// A race in heats by the chosen profiles for `count` drivers, none
+    /// started yet.
+    fn plan_meeting(&self, count: usize) -> Result<Meeting, SessionError> {
+        let rules = self
+            .race_profile
+            .meeting_rules()
+            .ok_or(SessionError::NotAllowed)?;
+        let lanes = (0..self.track.lanes.len()).collect();
+        let participants = (0..count).map(|i| ParticipantId(i as u32)).collect();
+        Meeting::new(self.track.settings(), rules, lanes, participants).map_err(refused)
     }
 
     /// Who drives in qualifying. Participants are named by the lane whose
@@ -311,6 +584,7 @@ impl Session {
     pub fn track_event(&mut self, event: TrackEvent) {
         match event {
             TrackEvent::Pass { lane, at } => {
+                let mut ended = None;
                 match &mut self.heat {
                     None => return,
                     Some(Heat::Practice(practice)) => {
@@ -322,6 +596,34 @@ impl Session {
                     Some(Heat::Race { race, .. }) => {
                         race.record(lane, at);
                     }
+                    Some(Heat::Meeting {
+                        meeting,
+                        announcer,
+                        entrants,
+                    }) => {
+                        let seats = current_seats(meeting);
+                        let heat = meeting.current_heat();
+                        let before = meeting.heat_race().cloned();
+                        meeting.record(lane, at);
+                        if meeting.heat_race().is_none() {
+                            // The pass ended the heat; let its announcer see
+                            // the end on a copy of the race.
+                            let last = before.map(|mut race| {
+                                if let Some(seat) = seats.iter().position(|s| s.lane == lane) {
+                                    race.record(seat, at);
+                                }
+                                race
+                            });
+                            ended = Some((
+                                heat_ended(last, announcer.take(), at),
+                                seats,
+                                end_of_heat(meeting, entrants, heat),
+                            ));
+                        }
+                    }
+                }
+                if let Some((events, seats, end)) = ended {
+                    self.announce_heat(events, &seats, Some(end));
                 }
                 self.observe(at);
             }
@@ -379,8 +681,19 @@ impl Session {
                 millis(race.elapsed(now)),
                 race.standings().iter().map(standing_dto).collect(),
             ),
+            Some(Heat::Meeting { meeting, .. }) => (
+                match meeting.state() {
+                    MeetingState::BetweenHeats => RaceStatus::BetweenRuns,
+                    MeetingState::Running => RaceStatus::Running,
+                    MeetingState::Paused => RaceStatus::Paused,
+                    MeetingState::Over => RaceStatus::Over,
+                },
+                millis(meeting.heat_elapsed(now)),
+                shown_standings(meeting),
+            ),
         };
         let profile = &self.race_profile;
+        let lane_entries = self.shown_lane_entries();
         Snapshot {
             kind: self.heat.as_ref().map_or(self.kind, Heat::kind),
             state,
@@ -393,7 +706,7 @@ impl Session {
                     .iter()
                     .enumerate()
                     .map(|(index, lane)| {
-                        let entry = self.lane_entries.get(index).cloned().unwrap_or_default();
+                        let entry = lane_entries.get(index).cloned().unwrap_or_default();
                         LaneDto {
                             name: lane.name.clone(),
                             color: lane.color.clone(),
@@ -449,7 +762,272 @@ impl Session {
                     _ => Vec::new(),
                 },
             },
+            meeting: self.meeting_dto(),
         }
+    }
+
+    /// Who the track lanes show: the drivers of the heat on show in a race
+    /// in heats (in setup, the first heat), else the lane assignments.
+    fn shown_lane_entries(&self) -> Vec<LaneEntry> {
+        match &self.heat {
+            Some(Heat::Meeting {
+                meeting, entrants, ..
+            }) => heat_lane_entries(meeting, entrants),
+            None if self.kind == SessionKind::Race && self.race_profile.meeting.is_some() => {
+                let entrants = self.start_order();
+                self.plan_meeting(entrants.len())
+                    .map(|meeting| heat_lane_entries(&meeting, &entrants))
+                    .unwrap_or_default()
+            }
+            _ => self.lane_entries.clone(),
+        }
+    }
+
+    /// The race in heats for the browsers, if the race profile drives one.
+    fn meeting_dto(&self) -> Option<MeetingDto> {
+        let format = self.race_profile.meeting?;
+        let preview;
+        let (meeting, entrants, running) = match &self.heat {
+            Some(Heat::Meeting {
+                meeting, entrants, ..
+            }) => (Some(&**meeting), entrants.clone(), true),
+            _ => {
+                let entrants = self.start_order();
+                preview = self.plan_meeting(entrants.len()).ok();
+                (preview.as_ref(), entrants, false)
+            }
+        };
+        let driver = |participant: ParticipantId| {
+            entrants
+                .get(participant.0 as usize)
+                .map_or(0, |entrant| entrant.driver.id)
+        };
+        let standing = |s: &MeetingStanding| MeetingStandingDto {
+            driver: driver(s.participant),
+            laps: s.laps,
+            time_ms: millis(s.time),
+            best_lap_ms: s.best_lap.map(millis),
+            finalist: s.finalist,
+            heats: s.heats,
+        };
+        let heats = meeting.map_or_else(Vec::new, |meeting| {
+            meeting
+                .heats()
+                .iter()
+                .enumerate()
+                .map(|(index, heat)| HeatDto {
+                    round: round_dto(heat.round),
+                    seats: heat
+                        .seats
+                        .iter()
+                        .map(|seat| SeatDto {
+                            lane: seat.lane,
+                            driver: driver(seat.participant),
+                        })
+                        .collect(),
+                    driven: meeting.heat_driven(index),
+                })
+                .collect()
+        });
+        let (current_heat, standings, rounds) = match meeting.filter(|_| running) {
+            Some(meeting) => {
+                let mut rounds = vec![RoundStandingsDto {
+                    round: RoundDto::Heats,
+                    standings: meeting
+                        .round_standings(Round::Heats)
+                        .iter()
+                        .map(standing)
+                        .collect(),
+                }];
+                if meeting
+                    .heats()
+                    .iter()
+                    .any(|heat| heat.round == Round::Final)
+                {
+                    rounds.push(RoundStandingsDto {
+                        round: RoundDto::Final,
+                        standings: meeting
+                            .round_standings(Round::Final)
+                            .iter()
+                            .map(standing)
+                            .collect(),
+                    });
+                }
+                (
+                    meeting.current_heat(),
+                    meeting.standings().iter().map(standing).collect(),
+                    rounds,
+                )
+            }
+            None => (None, Vec::new(), Vec::new()),
+        };
+        Some(MeetingDto {
+            format: meeting_format_dto(format),
+            order: self.order,
+            qualifying_result: self.qualifying_result.is_some(),
+            entrants,
+            heats,
+            current_heat,
+            standings,
+            rounds,
+        })
+    }
+}
+
+/// Shuffles `items` with the operating system's random numbers.
+fn shuffle<T>(items: &mut [T]) {
+    for last in (1..items.len()).rev() {
+        let mut bytes = [0; 8];
+        getrandom::fill(&mut bytes).expect("the OS random number generator works");
+        let pick = u64::from_le_bytes(bytes) % (last as u64 + 1);
+        items.swap(last, pick as usize);
+    }
+}
+
+/// The seats of the heat under way or next to start; empty once the race
+/// is over.
+fn current_seats(meeting: &Meeting) -> Vec<Seat> {
+    meeting
+        .current_heat()
+        .and_then(|index| meeting.heats().get(index))
+        .map(|heat| heat.seats.clone())
+        .unwrap_or_default()
+}
+
+/// How the end of `heat` (an index; `None`: no heat was under way) is
+/// announced: the end of the whole race with its overall winner once
+/// `meeting` is over, else the end of that heat.
+fn end_of_heat(meeting: &Meeting, entrants: &[EntrantDto], heat: Option<usize>) -> AnnouncementDto {
+    match heat {
+        Some(heat) if !meeting.is_over() => AnnouncementDto::HeatOver { heat: heat + 1 },
+        _ => AnnouncementDto::MeetingOver {
+            winner: meeting
+                .standings()
+                .first()
+                .and_then(|s| entrants.get(s.participant.0 as usize))
+                .map(|entrant| entrant.driver.clone()),
+        },
+    }
+}
+
+/// What `announcer` has to say about the end of a heat, seen on `last`, a
+/// copy of the heat's race that is ended at `at` if it is not over yet.
+fn heat_ended(
+    last: Option<Race>,
+    announcer: Option<Announcer>,
+    at: Timestamp,
+) -> Vec<Announcement> {
+    let (Some(mut race), Some(mut announcer)) = (last, announcer) else {
+        return Vec::new();
+    };
+    if !race.is_over() {
+        let _ = race.end(at);
+    }
+    announcer.observe(&race, at)
+}
+
+/// The heat the track shows: the one under way, else the last one driven,
+/// else the next one.
+fn shown_heat(meeting: &Meeting) -> Option<usize> {
+    if matches!(
+        meeting.state(),
+        MeetingState::Running | MeetingState::Paused
+    ) {
+        return meeting.current_heat();
+    }
+    (0..meeting.heats().len())
+        .rev()
+        .find(|&index| meeting.heat_driven(index))
+        .or(meeting.current_heat())
+}
+
+/// The track lanes with the drivers of the heat on show.
+fn heat_lane_entries(meeting: &Meeting, entrants: &[EntrantDto]) -> Vec<LaneEntry> {
+    let mut lanes = Vec::new();
+    let Some(heat) = shown_heat(meeting).and_then(|index| meeting.heats().get(index)) else {
+        return lanes;
+    };
+    for seat in &heat.seats {
+        let Some(entrant) = entrants.get(seat.participant.0 as usize) else {
+            continue;
+        };
+        if lanes.len() <= seat.lane {
+            lanes.resize(seat.lane + 1, LaneEntry::default());
+        }
+        lanes[seat.lane] = LaneEntry {
+            driver: Some(entrant.driver.clone()),
+            car: entrant.car.clone(),
+        };
+    }
+    lanes
+}
+
+/// The standings of the heat on show, by track lane: live while it runs,
+/// else its result, or nothing driven yet for the next heat.
+fn shown_standings(meeting: &Meeting) -> Vec<StandingDto> {
+    if matches!(
+        meeting.state(),
+        MeetingState::Running | MeetingState::Paused
+    ) {
+        return meeting
+            .heat_standings()
+            .iter()
+            .map(|heat| standing_dto(&heat.standing))
+            .collect();
+    }
+    let Some(index) = shown_heat(meeting) else {
+        return Vec::new();
+    };
+    let mut results: Vec<_> = meeting
+        .heat_results(index)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .collect();
+    results.sort_by_key(|(seat, result)| (Reverse(result.laps), result.last_lap_completed, *seat));
+    results
+        .into_iter()
+        .map(|(_, result)| StandingDto {
+            lane: result.lane,
+            laps: result.laps,
+            last_lap_ms: result.last_lap.map(millis),
+            best_lap_ms: result.best_lap.map(millis),
+            finished: result.finished,
+            gap: None,
+        })
+        .collect()
+}
+
+fn round_dto(round: Round) -> RoundDto {
+    match round {
+        Round::Heats => RoundDto::Heats,
+        Round::Final => RoundDto::Final,
+    }
+}
+
+fn meeting_format_dto(format: MeetingFormat) -> MeetingFormatDto {
+    let rotation = |rotation: LaneRotation| match rotation {
+        LaneRotation::Sequential => RotationDto::Sequential,
+        LaneRotation::Alternating => RotationDto::Alternating,
+    };
+    match format {
+        MeetingFormat::Rotation { rotation: r } => MeetingFormatDto::Rotation {
+            rotation: rotation(r),
+        },
+        MeetingFormat::HeatsAndFinal {
+            seeding,
+            heat_rotation,
+            finalists,
+            final_rotation,
+        } => MeetingFormatDto::HeatsAndFinal {
+            seeding: match seeding {
+                GroupSeeding::Consecutive => SeedingDto::Consecutive,
+                GroupSeeding::Spread => SeedingDto::Spread,
+            },
+            heat_rotation: heat_rotation.map(rotation),
+            finalists,
+            final_rotation: final_rotation.map(rotation),
+        },
     }
 }
 
@@ -514,7 +1092,9 @@ fn mode(mode: RaceMode) -> Mode {
     }
 }
 
-fn announcement_dto(event: Announcement) -> AnnouncementDto {
+/// The event for the browsers; `lane` turns the race's lanes into track
+/// lanes.
+fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> AnnouncementDto {
     match event {
         Announcement::RaceStarted => AnnouncementDto::RaceStarted,
         Announcement::RaceRestarted => AnnouncementDto::RaceRestarted,
@@ -522,23 +1102,28 @@ fn announcement_dto(event: Announcement) -> AnnouncementDto {
         Announcement::RaceResumed => AnnouncementDto::RaceResumed,
         Announcement::RaceDiscarded => AnnouncementDto::RaceDiscarded,
         Announcement::TimeUp => AnnouncementDto::TimeUp,
-        Announcement::RaceOver { winner } => AnnouncementDto::RaceOver { winner },
-        Announcement::LapCompleted { lane, lap, time } => AnnouncementDto::LapCompleted {
-            lane,
+        Announcement::RaceOver { winner } => AnnouncementDto::RaceOver {
+            winner: winner.map(lane),
+        },
+        Announcement::LapCompleted { lane: l, lap, time } => AnnouncementDto::LapCompleted {
+            lane: lane(l),
             lap,
             time_ms: millis(time),
         },
-        Announcement::PersonalBest { lane, time } => AnnouncementDto::PersonalBest {
-            lane,
+        Announcement::PersonalBest { lane: l, time } => AnnouncementDto::PersonalBest {
+            lane: lane(l),
             time_ms: millis(time),
         },
-        Announcement::FastestLap { lane, time } => AnnouncementDto::FastestLap {
-            lane,
+        Announcement::FastestLap { lane: l, time } => AnnouncementDto::FastestLap {
+            lane: lane(l),
             time_ms: millis(time),
         },
-        Announcement::LeadChange { lane } => AnnouncementDto::LeadChange { lane },
-        Announcement::FinalLap { lane } => AnnouncementDto::FinalLap { lane },
-        Announcement::Finished { lane, position } => AnnouncementDto::Finished { lane, position },
+        Announcement::LeadChange { lane: l } => AnnouncementDto::LeadChange { lane: lane(l) },
+        Announcement::FinalLap { lane: l } => AnnouncementDto::FinalLap { lane: lane(l) },
+        Announcement::Finished { lane: l, position } => AnnouncementDto::Finished {
+            lane: lane(l),
+            position,
+        },
     }
 }
 
@@ -556,7 +1141,8 @@ mod tests {
 
     use slotpilot_cc_sim::Simulator;
     use slotpilot_core::{
-        FinishRule, PauseRules, QualifyingLength, RaceClockOnPause, RaceRules, RunningLapOnPause,
+        FinishRule, GroupSeeding, LaneRotation, MeetingFormat, PauseRules, QualifyingLength,
+        RaceClockOnPause, RaceRules, RunningLapOnPause,
     };
     use slotpilot_store::{
         Grid, LaneProfile, PracticeSettings, QualifyingSettings, QualifyingStyle,
@@ -564,7 +1150,8 @@ mod tests {
 
     use super::*;
     use crate::protocol::{
-        AnnouncementDto, CarRef, DriverRef, PracticeDto, RankingDto, SessionKind,
+        AnnouncementDto, CarRef, DriverRef, EntrantDto, MeetingFormatDto, PracticeDto, RankingDto,
+        RotationDto, RoundDto, SessionKind, StartOrder,
     };
 
     fn track_profile(id: &str, lanes: usize) -> TrackProfile {
@@ -596,6 +1183,7 @@ mod tests {
             },
             practice: PracticeSettings::default(),
             qualifying: QualifyingSettings::default(),
+            meeting: None,
         }
     }
 
@@ -780,6 +1368,442 @@ mod tests {
         assert_eq!(
             setup.session.take_announcements().first(),
             Some(&AnnouncementDto::TimeUp)
+        );
+    }
+
+    fn entrant(id: i64) -> EntrantDto {
+        EntrantDto {
+            driver: DriverRef {
+                id,
+                name: format!("Driver {id}"),
+                short_name: "DRV".into(),
+                photo: None,
+                spoken_name: None,
+            },
+            car: Some(CarRef {
+                id: id * 10,
+                name: format!("Car {id}"),
+            }),
+        }
+    }
+
+    fn rotation() -> MeetingFormat {
+        MeetingFormat::Rotation {
+            rotation: LaneRotation::Sequential,
+        }
+    }
+
+    /// A session on a `lanes`-lane track whose race profile drives `laps`
+    /// laps per heat in `format`, with `drivers` chosen in manual order.
+    fn meeting(lanes: usize, laps: usize, format: MeetingFormat, drivers: &[i64]) -> Setup {
+        let mut profile = race_profile("r", RaceMode::Laps(laps));
+        profile.meeting = Some(format);
+        let mut setup = Setup::with(vec![track_profile("a", lanes)], vec![profile]);
+        setup
+            .session
+            .set_entrants(drivers.iter().copied().map(entrant).collect())
+            .unwrap();
+        setup.session.set_start_order(StartOrder::Manual).unwrap();
+        setup
+    }
+
+    fn start_order(setup: &Setup) -> Vec<i64> {
+        let snapshot = setup.session.snapshot();
+        let meeting = snapshot.meeting.unwrap();
+        meeting.entrants.iter().map(|e| e.driver.id).collect()
+    }
+
+    /// Who drives on each lane of every heat, by driver id.
+    fn plan(snapshot: &Snapshot) -> Vec<Vec<(usize, i64)>> {
+        let meeting = snapshot.meeting.as_ref().unwrap();
+        meeting
+            .heats
+            .iter()
+            .map(|heat| heat.seats.iter().map(|s| (s.lane, s.driver)).collect())
+            .collect()
+    }
+
+    fn lane_drivers(snapshot: &Snapshot) -> Vec<Option<i64>> {
+        snapshot
+            .track
+            .lanes
+            .iter()
+            .map(|lane| lane.driver.as_ref().map(|d| d.id))
+            .collect()
+    }
+
+    fn laps_by_lane(snapshot: &Snapshot) -> Vec<(usize, usize)> {
+        snapshot
+            .standings
+            .iter()
+            .map(|s| (s.lane, s.laps))
+            .collect()
+    }
+
+    #[test]
+    fn without_a_meeting_the_snapshot_has_none() {
+        let setup = Setup::new(RaceMode::Laps(10));
+        assert_eq!(setup.session.snapshot().meeting, None);
+    }
+
+    #[test]
+    fn a_race_in_heats_shows_its_plan_before_the_start() {
+        let setup = meeting(2, 2, rotation(), &[1, 2, 3]);
+        let snapshot = setup.session.snapshot();
+        let meeting = snapshot.meeting.as_ref().unwrap();
+        assert_eq!(
+            meeting.format,
+            MeetingFormatDto::Rotation {
+                rotation: RotationDto::Sequential
+            }
+        );
+        assert_eq!(meeting.order, StartOrder::Manual);
+        assert_eq!(meeting.current_heat, None);
+        assert_eq!(start_order(&setup), [1, 2, 3]);
+        assert_eq!(
+            plan(&snapshot),
+            [
+                vec![(0, 1), (1, 2)],
+                vec![(0, 3), (1, 1)],
+                vec![(0, 2), (1, 3)]
+            ]
+        );
+        // The lanes show who drives first.
+        assert_eq!(lane_drivers(&snapshot), [Some(1), Some(2)]);
+        assert_eq!(snapshot.track.lanes[0].car.as_ref().unwrap().id, 10);
+    }
+
+    #[test]
+    fn a_race_in_heats_needs_drivers() {
+        let mut setup = meeting(2, 2, rotation(), &[]);
+        assert_eq!(
+            setup.command_at(0, Command::Start),
+            Err(SessionError::NoEntrants)
+        );
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+    }
+
+    #[test]
+    fn drivers_are_chosen_once_and_only_in_setup() {
+        let mut setup = meeting(2, 2, rotation(), &[1, 2]);
+        assert_eq!(
+            setup.session.set_entrants(vec![entrant(1), entrant(1)]),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(start_order(&setup), [1, 2]);
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.set_entrants(vec![entrant(3)]),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.session.set_start_order(StartOrder::Random),
+            Err(SessionError::NotAllowed)
+        );
+        assert_eq!(
+            setup.session.draw_start_order(),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn a_random_start_order_stays_until_drawn_again() {
+        let mut setup = meeting(2, 2, rotation(), &[1, 2, 3, 4, 5, 6]);
+        setup.session.set_start_order(StartOrder::Random).unwrap();
+        let drawn = start_order(&setup);
+        let mut sorted = drawn.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [1, 2, 3, 4, 5, 6]);
+        assert_eq!(start_order(&setup), drawn, "the draw stays");
+        // A new driver joins the draw; everyone is still there.
+        let mut entrants: Vec<_> = drawn.iter().copied().map(entrant).collect();
+        entrants.push(entrant(7));
+        setup.session.set_entrants(entrants).unwrap();
+        let mut sorted = start_order(&setup);
+        sorted.sort_unstable();
+        assert_eq!(sorted, [1, 2, 3, 4, 5, 6, 7]);
+        setup.session.draw_start_order().unwrap();
+        assert_eq!(start_order(&setup).len(), 7);
+        assert_eq!(
+            setup.session.snapshot().meeting.unwrap().order,
+            StartOrder::Random
+        );
+    }
+
+    #[test]
+    fn the_start_order_can_come_from_the_last_qualifying() {
+        let mut setup = meeting(2, 2, rotation(), &[3, 1, 2]);
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup
+            .session
+            .set_start_order(StartOrder::Qualifying)
+            .unwrap();
+        // No qualifying yet: the chosen order.
+        assert!(!setup.session.snapshot().meeting.unwrap().qualifying_result);
+        assert_eq!(start_order(&setup), [3, 1, 2]);
+
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 5_000);
+        setup.pass(1, 4_000);
+        setup.command_at(6_000, Command::End).unwrap();
+        setup.command_at(7_000, Command::Discard).unwrap();
+        setup.session.select_kind(SessionKind::Race).unwrap();
+
+        // Lane 1 (driver 2) was faster than lane 0 (driver 1); driver 3
+        // did not qualify and goes last.
+        assert!(setup.session.snapshot().meeting.unwrap().qualifying_result);
+        assert_eq!(start_order(&setup), [2, 1, 3]);
+    }
+
+    #[test]
+    fn a_race_in_heats_runs_heat_by_heat() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.kind, SessionKind::Race);
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.meeting.as_ref().unwrap().current_heat, Some(0));
+        assert_eq!(lane_drivers(&snapshot), [Some(1), Some(2)]);
+
+        setup.pass(1, 3_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.standings[0].lane, 1);
+        assert!(snapshot.standings[0].finished);
+        setup.pass(0, 3_500);
+
+        // Between heats: the last heat stays on show until the next starts.
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::BetweenRuns);
+        assert_eq!(snapshot.elapsed_ms, 0);
+        let meeting = snapshot.meeting.as_ref().unwrap();
+        assert_eq!(meeting.current_heat, Some(1));
+        assert!(meeting.heats[0].driven);
+        assert_eq!(lane_drivers(&snapshot), [Some(1), Some(2)]);
+        assert_eq!(laps_by_lane(&snapshot), [(1, 1), (0, 1)]);
+        assert!(snapshot.standings.iter().all(|s| s.finished));
+        let overall: Vec<_> = meeting
+            .standings
+            .iter()
+            .map(|s| (s.driver, s.laps))
+            .collect();
+        assert_eq!(overall, [(2, 1), (1, 1), (3, 0)]);
+
+        setup.command_at(10_000, Command::Start).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(lane_drivers(&snapshot), [Some(3), Some(1)]);
+        assert_eq!(laps_by_lane(&snapshot), [(0, 0), (1, 0)]);
+        setup.pass(0, 13_000);
+        setup.pass(1, 14_000);
+        setup.command_at(20_000, Command::Start).unwrap();
+        setup.pass(0, 23_000);
+        setup.pass(1, 24_000);
+
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Over);
+        let meeting = snapshot.meeting.unwrap();
+        assert_eq!(meeting.current_heat, None);
+        let overall: Vec<_> = meeting
+            .standings
+            .iter()
+            .map(|s| (s.driver, s.laps, s.time_ms, s.heats))
+            .collect();
+        assert_eq!(
+            overall,
+            [(2, 2, 6_000, 2), (3, 2, 7_000, 2), (1, 2, 7_500, 2)]
+        );
+        assert_eq!(meeting.rounds.len(), 1);
+        assert_eq!(meeting.rounds[0].round, RoundDto::Heats);
+    }
+
+    #[test]
+    fn the_end_of_the_last_heat_names_the_overall_winner() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 13_000);
+        setup.pass(1, 14_000);
+        setup.command_at(20_000, Command::Start).unwrap();
+        setup.session.take_announcements();
+        setup.pass(0, 23_000);
+        setup.pass(1, 24_000);
+
+        let events = setup.session.take_announcements();
+        // Same heats as in `a_race_in_heats_runs_heat_by_heat`: driver 2
+        // wins overall, while driver 3 wins the last heat.
+        let winner = events.iter().find_map(|e| match e {
+            AnnouncementDto::MeetingOver { winner } => Some(winner.as_ref().map(|d| d.id)),
+            _ => None,
+        });
+        assert_eq!(winner, Some(Some(2)), "{events:?}");
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            AnnouncementDto::RaceOver { .. } | AnnouncementDto::HeatOver { .. }
+        )));
+    }
+
+    #[test]
+    fn ending_a_race_in_heats_early_names_the_overall_winner() {
+        let mut setup = meeting(2, 5, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 3_000);
+        setup.session.take_announcements();
+        setup.command_at(4_000, Command::End).unwrap();
+        let events = setup.session.take_announcements();
+        assert!(
+            events.iter().any(
+                |e| matches!(e, AnnouncementDto::MeetingOver { winner: Some(d) } if d.id == 2)
+            ),
+            "{events:?}"
+        );
+    }
+
+    #[test]
+    fn race_control_ends_or_discards_a_heat_and_ends_the_race() {
+        let mut setup = meeting(2, 5, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.command_at(4_000, Command::Pause).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        setup.command_at(5_000, Command::Resume).unwrap();
+        setup.command_at(6_000, Command::EndRun).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::BetweenRuns);
+        assert_eq!(snapshot.meeting.as_ref().unwrap().current_heat, Some(1));
+        assert_eq!(
+            setup.command_at(6_000, Command::DiscardHeat),
+            Err(SessionError::NotAllowed)
+        );
+
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 13_000);
+        setup.command_at(14_000, Command::DiscardHeat).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::BetweenRuns);
+        let meeting = snapshot.meeting.as_ref().unwrap();
+        assert_eq!(meeting.current_heat, Some(1), "the heat is driven again");
+        assert!(!meeting.heats[1].driven);
+        let laps: Vec<_> = meeting
+            .standings
+            .iter()
+            .map(|s| (s.driver, s.laps))
+            .collect();
+        assert_eq!(laps, [(1, 1), (2, 0), (3, 0)]);
+
+        setup.command_at(20_000, Command::End).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        assert_eq!(
+            setup.command_at(21_000, Command::Start),
+            Err(SessionError::NotAllowed)
+        );
+        setup.command_at(22_000, Command::Discard).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+    }
+
+    #[test]
+    fn restarting_a_race_in_heats_begins_with_the_first_heat() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_000);
+        setup.command_at(5_000, Command::Restart).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.meeting.unwrap().current_heat, Some(0));
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::RaceRestarted)
+        );
+    }
+
+    #[test]
+    fn the_best_of_the_heats_drive_the_final() {
+        let format = MeetingFormat::HeatsAndFinal {
+            seeding: GroupSeeding::Consecutive,
+            heat_rotation: None,
+            finalists: None,
+            final_rotation: None,
+        };
+        let mut setup = meeting(2, 1, format, &[1, 2, 3, 4]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 4_000);
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(1, 12_500);
+        setup.pass(0, 13_500);
+        let snapshot = setup.session.snapshot();
+        let meeting = snapshot.meeting.as_ref().unwrap();
+        assert_eq!(meeting.heats.len(), 3);
+        assert_eq!(meeting.heats[2].round, RoundDto::Final);
+        // Driver 4 (2.5 s) and driver 1 (3 s) reach the final.
+        assert_eq!(plan(&snapshot)[2], [(0, 4), (1, 1)]);
+        assert_eq!(meeting.rounds.len(), 2);
+        assert_eq!(meeting.rounds[1].round, RoundDto::Final);
+        let finalists: Vec<_> = meeting
+            .standings
+            .iter()
+            .map(|s| (s.driver, s.finalist))
+            .collect();
+        assert_eq!(finalists, [(4, true), (1, true), (3, false), (2, false)]);
+    }
+
+    #[test]
+    fn heat_announcements_name_track_lanes() {
+        let mut setup = meeting(3, 1, rotation(), &[1, 2]);
+        let snapshot = setup.session.snapshot();
+        // In the second heat, the drivers sit on other lanes than the
+        // first lanes of the track.
+        let second = plan(&snapshot)[1].clone();
+        let last_lane = second.last().unwrap().0;
+        assert_eq!(second.len(), 2);
+        assert_ne!(last_lane, 1);
+
+        setup.command_at(0, Command::Start).unwrap();
+        for (lane, _) in plan(&snapshot)[0].clone() {
+            setup.pass(lane, 3_000);
+        }
+        let events = setup.session.take_announcements();
+        assert!(events.contains(&AnnouncementDto::HeatOver { heat: 1 }));
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, AnnouncementDto::RaceOver { .. })),
+            "a heat is not the end of the race: {events:?}"
+        );
+        setup.command_at(10_000, Command::Start).unwrap();
+        // One lap per heat: everybody is on the final lap from the start.
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::RaceStarted,
+                AnnouncementDto::FinalLap { lane: 1 },
+                AnnouncementDto::FinalLap { lane: last_lane },
+            ]
+        );
+        setup.pass(last_lane, 13_000);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::LapCompleted {
+                    lane: last_lane,
+                    lap: 1,
+                    time_ms: 3_000
+                },
+                AnnouncementDto::Finished {
+                    lane: last_lane,
+                    position: 1
+                },
+            ]
+        );
+        setup.command_at(14_000, Command::DiscardHeat).unwrap();
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::RaceDiscarded]
         );
     }
 

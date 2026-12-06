@@ -23,6 +23,14 @@ describe('spokenText', () => {
     expect(say({ kind: 'race_started' })).toBe('Start!')
   })
 
+  it('says the overall winner by spoken name', () => {
+    const winner = { id: 3, name: 'Anna Berg', short_name: 'ANN', spoken_name: 'Anna', photo: null }
+    expect(say({ kind: 'meeting_over', winner })).toBe('Rennen beendet. Sieger: Anna')
+    expect(say({ kind: 'meeting_over', winner: { ...winner, spoken_name: null } })).toBe(
+      'Rennen beendet. Sieger: Anna Berg',
+    )
+  })
+
   it('says every lap time, which the notices leave out', () => {
     expect(say({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 4_321 })).toBe('Jörg Östürk, 4,32')
     expect(say({ kind: 'lap_completed', lane: 1, lap: 3, time_ms: 4_321 }, 'en')).toBe('Max, 4.32')

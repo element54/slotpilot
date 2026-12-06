@@ -141,6 +141,16 @@ fn written_profiles_match_the_schemas() {
         &serde_json::from_str(&race_profile.to_json()).unwrap(),
         true,
     );
+    for meeting in [
+        json!({"format": "rotation", "rotation": "alternating"}),
+        json!({"format": "heats_and_final", "seeding": "spread", "finalists": 3,
+               "heat_rotation": "sequential", "final_rotation": "alternating"}),
+    ] {
+        let profile =
+            RaceProfile::from_json("x", &set(&race_sample(), "meeting", meeting).to_string())
+                .unwrap();
+        race().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+    }
     let track_profile = TrackProfile::from_json("x", &track_sample().to_string()).unwrap();
     track().agree(
         &serde_json::from_str(&track_profile.to_json()).unwrap(),
@@ -304,6 +314,103 @@ fn schema_and_parser_agree_on_race_profiles() {
         set(&base, "qualifying", json!({"format": "relay"})),
         set(&base, "qualifying", json!({"runs": 2})),
         set(&base, "fuel", json!(true)),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn schema_and_parser_agree_on_meetings() {
+    let kind = race();
+    let base = race_sample();
+    for valid in [
+        set(&base, "meeting", Value::Null),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "rotation", "rotation": "sequential"}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "rotation", "rotation": "alternating"}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "consecutive"}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({
+                "format": "heats_and_final",
+                "seeding": "spread",
+                "heat_rotation": "alternating",
+                "finalists": 8,
+                "final_rotation": "sequential",
+            }),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({
+                "format": "heats_and_final",
+                "seeding": "spread",
+                "heat_rotation": null,
+                "finalists": null,
+                "final_rotation": null,
+            }),
+        ),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        set(&base, "meeting", json!({})),
+        set(&base, "meeting", json!("rotation")),
+        set(&base, "meeting", json!({"format": "rotation"})),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "rotation", "rotation": "random"}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "rotation", "rotation": "sequential", "finalists": 2}),
+        ),
+        set(&base, "meeting", json!({"format": "heats_and_final"})),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "random"}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 0}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 9}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 1.5}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "spread", "heat_rotation": "up"}),
+        ),
+        set(
+            &base,
+            "meeting",
+            json!({"format": "heats_and_final", "seeding": "spread", "rotation": "sequential"}),
+        ),
+        set(&base, "meeting", json!({"format": "knockout"})),
     ] {
         kind.agree(&invalid, false);
     }

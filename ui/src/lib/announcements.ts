@@ -18,6 +18,12 @@ export function announcementText(
       return event.winner === null
         ? t('announce.race_over')
         : t('announce.race_over_winner', { name: name(event.winner) })
+    case 'heat_over':
+      return t('announce.heat_over', { heat: event.heat })
+    case 'meeting_over':
+      return event.winner === null
+        ? t('announce.race_over')
+        : t('announce.race_over_winner', { name: event.winner.name })
     case 'personal_best':
     case 'fastest_lap':
       return t(`announce.${event.kind}`, {

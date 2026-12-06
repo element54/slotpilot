@@ -28,6 +28,10 @@ export function spokenText(
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) })
   }
+  if (event.kind === 'meeting_over' && event.winner !== null) {
+    const winner = event.winner.spoken_name ?? event.winner.name
+    return t('announce.race_over_winner', { name: winner })
+  }
   return announcementText(event, name, t, time)
 }
 

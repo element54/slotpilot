@@ -285,6 +285,12 @@ impl Meeting {
         self.results.get(index).map(Vec::as_slice)
     }
 
+    /// Whether heat `index` has been driven to its end, or was under way
+    /// when race control ended the meeting.
+    pub fn heat_driven(&self, index: usize) -> bool {
+        self.driven.get(index).copied().unwrap_or(false)
+    }
+
     /// The heat under way, or the next to start; `None` once the meeting is
     /// over.
     pub fn current_heat(&self) -> Option<usize> {
@@ -1008,6 +1014,24 @@ mod tests {
         let standings = meeting.standings();
         assert_eq!(order(&standings), [B, A, C]);
         assert_eq!((standings[0].heats, standings[2].heats), (1, 0));
+    }
+
+    #[test]
+    fn the_plan_tells_which_heats_have_been_driven() {
+        let mut meeting =
+            Meeting::new(track(2), rules(1, ROTATION), vec![0, 1], vec![A, B, C]).unwrap();
+        assert!(!meeting.heat_driven(0));
+        drive(&mut meeting, 0, &[(0, &[3_000]), (1, &[3_000])]);
+        assert!(meeting.heat_driven(0));
+        meeting.start_heat(t(10_000)).unwrap();
+        meeting.discard_heat().unwrap();
+        assert!(!meeting.heat_driven(1));
+        meeting.start_heat(t(20_000)).unwrap();
+        meeting.end(t(21_000)).unwrap();
+        // Ended with the meeting: driven; never started: not driven.
+        assert!(meeting.heat_driven(1));
+        assert!(!meeting.heat_driven(2));
+        assert!(!meeting.heat_driven(9));
     }
 
     #[test]

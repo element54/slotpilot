@@ -15,6 +15,8 @@ export const sayKinds = [
   'race_discarded',
   'time_up',
   'race_over',
+  'heat_over',
+  'meeting_over',
   'lap_completed',
   'personal_best',
   'fastest_lap',
