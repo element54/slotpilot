@@ -1,6 +1,14 @@
 <script lang="ts">
+  import ClashList from './ClashList.svelte'
   import { ApiError, apiErrorText, type Api } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
+  import {
+    allChoices,
+    downloadText,
+    planProfileImport,
+    type ClashChoice,
+    type ProfileImport,
+  } from './lib/transfer'
   import {
     MAX_INPUT,
     MAX_LANES,
@@ -150,6 +158,73 @@
     })
   }
 
+  /** Offers a profile as its file, `<id>.json`. */
+  function download(existing: Profile<TrackFile> | Profile<RaceFile>) {
+    downloadText(`${existing.id}.json`, `${JSON.stringify(existing.profile, null, 2)}\n`)
+  }
+
+  /** Profile files read for an import, some clashing with existing ones. */
+  let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null)
+  let choices = $state<Record<string, ClashChoice>>({})
+  let notice = $state<string | null>(null)
+
+  async function chooseImport(input: HTMLInputElement) {
+    const files = [...(input.files ?? [])]
+    input.value = ''
+    if (files.length === 0) return
+    error = null
+    notice = null
+    const format = kind === 'tracks' ? 'slotpilot.track' : 'slotpilot.race'
+    const existing = kind === 'tracks' ? tracks : races
+    const read: { plan: ProfileImport; profile: unknown }[] = []
+    const refused: string[] = []
+    for (const file of files) {
+      let profile: { format?: unknown; name?: unknown } | null = null
+      try {
+        profile = JSON.parse(await file.text())
+      } catch {
+        profile = null
+      }
+      if (profile?.format !== format || typeof profile.name !== 'string') {
+        refused.push(file.name)
+        continue
+      }
+      read.push({ plan: planProfileImport(file.name, { name: profile.name }, existing), profile })
+    }
+    if (refused.length > 0) {
+      error = t('profiles.import_not_profile', { files: refused.join(', ') })
+    }
+    const clashing = read.filter((entry) => entry.plan.clash !== null)
+    if (clashing.length === 0) {
+      void runImport(read)
+    } else {
+      choices = allChoices(
+        clashing.map((entry) => ({ key: entry.plan.id })),
+        'skip',
+      )
+      pending = read
+    }
+  }
+
+  async function runImport(read: { plan: ProfileImport; profile: unknown }[]) {
+    pending = null
+    if (read.length === 0) return
+    let imported = 0
+    await change(async () => {
+      for (const { plan, profile } of read) {
+        if (plan.clash === null) {
+          await api.importProfile(kind, plan.id, profile, false)
+        } else if (choices[plan.id] === 'replace') {
+          await api.importProfile(kind, plan.clash, profile, true)
+        } else {
+          continue
+        }
+        imported += 1
+      }
+    })
+    notice = t('profiles.imported', { count: imported })
+  }
+
   function raceSummary(file: RaceFile): string {
     return file.mode.kind === 'laps'
       ? t('mode.laps', { count: file.mode.laps })
@@ -189,7 +264,40 @@
 {#if error}
   <p class="error" role="alert">{error}</p>
 {/if}
+{#if notice}
+  <p class="success" role="status">{notice}</p>
+{/if}
 <p class="muted">{t('profiles.applies_later')}</p>
+
+<div class="transfer">
+  <label class="button">
+    {t('profiles.import')}
+    <input
+      type="file"
+      accept="application/json,.json"
+      multiple
+      hidden
+      onchange={(event) => chooseImport(event.currentTarget)}
+    />
+  </label>
+</div>
+
+{#if pending}
+  {@const waiting = pending}
+  <ClashList
+    items={waiting
+      .filter((entry) => entry.plan.clash !== null)
+      .map((entry) => ({
+        key: entry.plan.id,
+        label: entry.plan.name,
+        detail: t('profiles.clash_detail', { id: entry.plan.clash ?? '' }),
+      }))}
+    bind:choices
+    {t}
+    onconfirm={() => runImport(waiting)}
+    oncancel={() => (pending = null)}
+  />
+{/if}
 
 <section class="profiles">
   {#if kind === 'tracks'}
@@ -215,6 +323,7 @@
                 </span>
               </div>
               <div class="actions">
+                <button onclick={() => download(existing)}>{t('profiles.download')}</button>
                 <button onclick={() => editTrack(existing)}>{t('profiles.edit')}</button>
                 <button onclick={() => editTrack(existing, true)}>{t('profiles.copy')}</button>
                 <button onclick={() => deleteTrack(existing)}>{t('profiles.delete')}</button>
@@ -356,6 +465,7 @@
                 <span class="muted">{existing.id}.json · {raceSummary(existing.profile)}</span>
               </div>
               <div class="actions">
+                <button onclick={() => download(existing)}>{t('profiles.download')}</button>
                 <button onclick={() => editRace(existing)}>{t('profiles.edit')}</button>
                 <button onclick={() => editRace(existing, true)}>{t('profiles.copy')}</button>
                 <button onclick={() => deleteRace(existing)}>{t('profiles.delete')}</button>
@@ -737,6 +847,24 @@
 </section>
 
 <style>
+  .transfer {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .button {
+    display: inline-block;
+    font: inherit;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+
   .hint {
     margin: 0;
     color: var(--muted);

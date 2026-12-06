@@ -54,6 +54,7 @@
     users: 'users.title',
     track_test: 'wiring.page',
     connector_test: 'connector_test.page',
+    backup: 'backup.title',
     account: 'password.title',
     login: 'auth.login',
   }

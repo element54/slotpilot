@@ -1,16 +1,27 @@
 <script lang="ts">
+  import ClashList from './ClashList.svelte'
   import {
     ApiError,
     apiErrorText,
     MAX_PHOTO_BYTES,
+    rosterExportUrl,
     type Api,
     type Car,
     type CarInput,
     type Driver,
     type DriverInput,
+    type ImportReport,
   } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
   import { suggestShortName } from './lib/lanes'
+  import {
+    allChoices,
+    replaceLists,
+    rosterClashes,
+    rosterNames,
+    type Clash,
+    type ClashChoice,
+  } from './lib/transfer'
 
   interface Props {
     api: Api
@@ -67,6 +78,56 @@
   }
 
   void change(async () => {})
+
+  /** A roster file waiting for the clash choices, and what was imported. */
+  let pending = $state<{ file: unknown; clashes: Clash[] } | null>(null)
+  let choices = $state<Record<string, ClashChoice>>({})
+  let notice = $state<string | null>(null)
+
+  async function chooseImport(input: HTMLInputElement) {
+    const chosen = input.files?.[0]
+    input.value = ''
+    if (!chosen) return
+    error = null
+    notice = null
+    let file: unknown = null
+    try {
+      file = JSON.parse(await chosen.text())
+    } catch {
+      file = null
+    }
+    const names = rosterNames(file)
+    if (names === null) {
+      error = t('roster.import_not_roster', { file: chosen.name })
+      return
+    }
+    const clashes = rosterClashes(names, drivers, cars)
+    if (clashes.length === 0) {
+      void runImport(file, [])
+    } else {
+      choices = allChoices(clashes, 'skip')
+      pending = { file, clashes }
+    }
+  }
+
+  async function runImport(file: unknown, clashes: Clash[]) {
+    pending = null
+    let report: ImportReport | null = null
+    await change(async () => {
+      report = await api.importRoster(file, replaceLists(clashes, choices))
+    })
+    if (report !== null) notice = importText(report)
+  }
+
+  function importText(report: ImportReport): string {
+    return t('roster.imported', {
+      drivers_created: report.drivers.created,
+      drivers_replaced: report.drivers.replaced,
+      cars_created: report.cars.created,
+      cars_replaced: report.cars.replaced,
+      skipped: report.drivers.skipped + report.cars.skipped,
+    })
+  }
 
   function nameTyped() {
     if (shortNameSuggested) driver.short_name = suggestShortName(driver.name) ?? ''
@@ -164,6 +225,38 @@
 
 {#if error}
   <p class="error" role="alert">{error}</p>
+{/if}
+{#if notice}
+  <p class="success" role="status">{notice}</p>
+{/if}
+
+<div class="transfer">
+  <a class="button" href={rosterExportUrl('json')} download>{t('roster.export_json')}</a>
+  <a class="button" href={rosterExportUrl('csv')} download>{t('roster.export_csv')}</a>
+  <label class="button">
+    {t('roster.import')}
+    <input
+      type="file"
+      accept="application/json,.json"
+      hidden
+      onchange={(event) => chooseImport(event.currentTarget)}
+    />
+  </label>
+</div>
+
+{#if pending}
+  {@const waiting = pending}
+  <ClashList
+    items={waiting.clashes.map((clash) => ({
+      key: clash.key,
+      label: clash.name,
+      detail: t(`clash.kind.${clash.kind}`),
+    }))}
+    bind:choices
+    {t}
+    onconfirm={() => runImport(waiting.file, waiting.clashes)}
+    oncancel={() => (pending = null)}
+  />
 {/if}
 
 <section class="roster">
@@ -322,6 +415,13 @@
 </section>
 
 <style>
+  .transfer {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
   .roster {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
