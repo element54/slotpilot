@@ -466,6 +466,35 @@ fn schema_and_parser_agree_on_fuel() {
     }
 }
 
+#[test]
+fn schema_and_parser_agree_on_start_lights() {
+    let kind = race();
+    let base = race_sample();
+    let lights = |value: Value| set(&base, "start_lights", value);
+    for valid in [
+        lights(Value::Null),
+        lights(json!({})),
+        lights(json!({
+            "race": true,
+            "qualifying": false,
+            "resume": false,
+            "false_start": "report",
+        })),
+        lights(json!({"false_start": "abort"})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        lights(json!(true)),
+        lights(json!({"race": "yes"})),
+        lights(json!({"resume": 1})),
+        lights(json!({"false_start": "penalty"})),
+        lights(json!({"green_s": 3})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 
 fn result_sample() -> slotpilot_store::RaceResult {

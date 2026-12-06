@@ -28,6 +28,11 @@
   --button-danger-fg: #ffffff;
   --button-warning: #fbbf24;
   --button-warning-fg: #111827;
+  --lamp-housing: #1e293b;
+  --lamp-off: #334155;
+  --lamp-red: #ef4444;
+  --lamp-yellow: #facc15;
+  --lamp-green: #22c55e;
 }
 
 :root[data-theme='dark'] {
@@ -57,6 +62,11 @@
   --button-danger-fg: #ffffff;
   --button-warning: #fbbf24;
   --button-warning-fg: #111827;
+  --lamp-housing: #020617;
+  --lamp-off: #1e293b;
+  --lamp-red: #ef4444;
+  --lamp-yellow: #facc15;
+  --lamp-green: #22c55e;
 }
 
 :root {

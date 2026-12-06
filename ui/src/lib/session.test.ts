@@ -21,6 +21,7 @@ const base: Snapshot = {
   qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },
   meeting: null,
   recovery: null,
+  start_lights: null,
 }
 
 describe('sessionLabel', () => {

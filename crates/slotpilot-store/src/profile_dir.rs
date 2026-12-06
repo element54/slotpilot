@@ -425,6 +425,7 @@ fn default_races() -> Vec<RaceProfile> {
         practice: PracticeSettings::default(),
         qualifying: QualifyingSettings::default(),
         meeting: None,
+        start_lights: None,
     };
     vec![
         race("laps-10", "10 laps", RaceMode::Laps(10)),

@@ -1,13 +1,16 @@
-// Which race events a display announces by voice. Each kind can be
-// switched on or off per display; the choice is part of the view link and
-// of presets.
+// Which race events a display announces by voice, and whether it plays the
+// tones of the start lights. Each can be switched on or off per display;
+// the choice is part of the view link and of presets.
 
 import type { Announcement } from '../protocol'
 
-export type SayKind = Announcement['kind']
+/** A race event, or the tones of the start lights. */
+export type SayKind = Announcement['kind'] | 'start_lights'
 
 /** Every kind of race event, in the order the chooser lists them. */
 export const sayKinds = [
+  'start_lights',
+  'false_start',
   'race_started',
   'race_restarted',
   'race_paused',

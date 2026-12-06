@@ -60,6 +60,32 @@ pub struct RaceProfile {
     /// How a race with more drivers than lanes is driven in heats; `None`
     /// for one driver per lane.
     pub meeting: Option<MeetingFormat>,
+    /// When start lights count down to the start; `None`: never, every
+    /// start is at once.
+    pub start_lights: Option<StartLightSettings>,
+}
+
+/// When the start lights count down and what a false start means. The
+/// lights work as in Formula 1, see [`slotpilot_core::StartLights`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartLightSettings {
+    /// Before a race, and before every heat of a race in heats.
+    pub race: bool,
+    /// Before every qualifying run.
+    pub qualifying: bool,
+    /// Before a race or qualifying continues after a pause or chaos.
+    pub resume: bool,
+    pub false_start: FalseStart,
+}
+
+/// What happens when a car passes start/finish while the lights are red.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FalseStart {
+    /// The countdown stops; race control starts it again.
+    Abort,
+    /// It is announced; the start goes ahead.
+    Report,
 }
 
 /// How practice runs. Default: ranked by best lap, open-ended.
@@ -273,6 +299,12 @@ impl RaceProfile {
             practice,
             qualifying,
             meeting,
+            start_lights: file.start_lights.map(|lights| StartLightSettings {
+                race: lights.race,
+                qualifying: lights.qualifying,
+                resume: lights.resume,
+                false_start: lights.false_start,
+            }),
             rules: RaceRules {
                 mode,
                 finish_rule: match file.finish {
@@ -376,6 +408,12 @@ impl RaceProfile {
             },
             meeting: self.meeting.map(meeting_file),
             fuel: rules.fuel.map(fuel_file),
+            start_lights: self.start_lights.map(|lights| StartLightsFile {
+                race: lights.race,
+                qualifying: lights.qualifying,
+                resume: lights.resume,
+                false_start: lights.false_start,
+            }),
         })
     }
 }
@@ -425,6 +463,31 @@ struct RaceFile {
     meeting: Option<MeetingFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fuel: Option<FuelFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_lights: Option<StartLightsFile>,
+}
+
+/// Start lights; a section that is there switches them on for every
+/// occasion unless it says otherwise.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartLightsFile {
+    #[serde(default = "yes")]
+    race: bool,
+    #[serde(default = "yes")]
+    qualifying: bool,
+    #[serde(default = "yes")]
+    resume: bool,
+    #[serde(default = "abort")]
+    false_start: FalseStart,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn abort() -> FalseStart {
+    FalseStart::Abort
 }
 
 /// Fuel for races; amounts in percent of a full tank.
@@ -1199,6 +1262,70 @@ mod tests {
         ] {
             let mut value = race_json();
             value["fuel"] = fuel;
+            let profile = race(value).unwrap();
+            let written = profile.to_json();
+            assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        }
+    }
+
+    #[test]
+    fn reads_start_lights_with_defaults() {
+        assert_eq!(race(race_json()).unwrap().start_lights, None);
+        let mut value = race_json();
+        value["start_lights"] = json!({});
+        assert_eq!(
+            race(value).unwrap().start_lights,
+            Some(StartLightSettings {
+                race: true,
+                qualifying: true,
+                resume: true,
+                false_start: FalseStart::Abort,
+            })
+        );
+    }
+
+    #[test]
+    fn reads_every_start_light_setting() {
+        let mut value = race_json();
+        value["start_lights"] = json!({
+            "race": true,
+            "qualifying": false,
+            "resume": false,
+            "false_start": "report",
+        });
+        assert_eq!(
+            race(value).unwrap().start_lights,
+            Some(StartLightSettings {
+                race: true,
+                qualifying: false,
+                resume: false,
+                false_start: FalseStart::Report,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_start_lights() {
+        for lights in [
+            json!(true),
+            json!({"race": "yes"}),
+            json!({"false_start": "penalty"}),
+            json!({"green_s": 3}),
+        ] {
+            let mut value = race_json();
+            value["start_lights"] = lights.clone();
+            assert!(race(value).is_err(), "{lights}");
+        }
+    }
+
+    #[test]
+    fn start_lights_survive_writing_and_reading() {
+        for lights in [
+            json!({}),
+            json!({"race": false, "qualifying": true, "resume": false, "false_start": "report"}),
+        ] {
+            let mut value = race_json();
+            value["start_lights"] = lights;
             let profile = race(value).unwrap();
             let written = profile.to_json();
             assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));

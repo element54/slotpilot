@@ -4,8 +4,20 @@ import type { RaceCommand, RaceStatus, SessionKind } from './protocol'
 /** The commands race control can give, in button order. Qualifying and a
  * race in heats (`heats`) add ending a run or heat early, and between runs
  * or heats `start` begins the next one; a heat can also be discarded and
- * driven again. */
-export function commandsFor(kind: SessionKind, state: RaceStatus, heats = false): RaceCommand[] {
+ * driven again. While the start lights count down (`countingDown`), a
+ * pause calls the start or resume off. */
+export function commandsFor(
+  kind: SessionKind,
+  state: RaceStatus,
+  heats = false,
+  countingDown = false,
+): RaceCommand[] {
+  if (countingDown) {
+    if (state === 'setup') return ['pause']
+    return commandsFor(kind, state, heats).map((command) =>
+      command === 'start' || command === 'resume' ? 'pause' : command,
+    )
+  }
   const early: RaceCommand[] =
     kind === 'qualifying' ? ['end_run'] : heats && kind === 'race' ? ['end_run', 'discard_heat'] : []
   switch (state) {
@@ -23,7 +35,13 @@ export function commandsFor(kind: SessionKind, state: RaceStatus, heats = false)
 }
 
 /** The text of a command's button; `heats` in a race in heats. */
-export function commandLabel(command: RaceCommand, state: RaceStatus, heats: boolean): MessageKey {
+export function commandLabel(
+  command: RaceCommand,
+  state: RaceStatus,
+  heats: boolean,
+  countingDown = false,
+): MessageKey {
+  if (command === 'pause' && countingDown) return 'action.cancel_start'
   if (command === 'start' && state === 'between_runs') {
     return heats ? 'action.next_heat' : 'action.next_run'
   }

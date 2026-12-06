@@ -162,6 +162,19 @@ pub struct Snapshot {
     /// A run interrupted by a crash of the service, found on its start;
     /// race control continues it (paused) or discards it.
     pub recovery: Option<RecoveryDto>,
+    /// The start lights, if the race profile has them and they show
+    /// anything: red while they count down to a start or resume, green
+    /// for a few seconds after the start, yellow during a pause.
+    pub start_lights: Option<StartLightsDto>,
+}
+
+/// Which start lights are on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StartLightsDto {
+    /// Red lights on, 0 to 5; above 0 only during a countdown.
+    pub red: u8,
+    pub green: bool,
+    pub yellow: bool,
 }
 
 /// A run interrupted by a crash, as race control is asked about it.
@@ -393,6 +406,12 @@ pub struct QualifyingDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AnnouncementDto {
+    /// A car passed start/finish while the start lights were red;
+    /// `aborted`: the countdown stopped, else the start goes ahead.
+    FalseStart {
+        lane: usize,
+        aborted: bool,
+    },
     RaceStarted,
     RaceRestarted,
     RacePaused,
@@ -618,6 +637,11 @@ mod tests {
             },
             meeting: None,
             recovery: None,
+            start_lights: Some(StartLightsDto {
+                red: 3,
+                green: false,
+                yellow: false,
+            }),
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -658,6 +682,7 @@ mod tests {
                 },
                 "meeting": null,
                 "recovery": null,
+                "start_lights": {"red": 3, "green": false, "yellow": false},
             })
         );
     }
@@ -782,6 +807,10 @@ mod tests {
                 },
                 AnnouncementDto::RaceOver { winner: None },
                 AnnouncementDto::HeatOver { heat: 2 },
+                AnnouncementDto::FalseStart {
+                    lane: 0,
+                    aborted: true,
+                },
                 AnnouncementDto::MeetingOver {
                     winner: Some(DriverRef {
                         id: 3,
@@ -800,6 +829,7 @@ mod tests {
                 {"kind": "fastest_lap", "lane": 1, "time_ms": 1705},
                 {"kind": "race_over", "winner": null},
                 {"kind": "heat_over", "heat": 2},
+                {"kind": "false_start", "lane": 0, "aborted": true},
                 {"kind": "meeting_over", "winner": {"id": 3, "name": "Anna Berg",
                     "short_name": "ANN", "spoken_name": "Anna", "photo": null}},
             ]})

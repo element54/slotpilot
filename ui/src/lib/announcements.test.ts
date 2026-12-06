@@ -50,6 +50,13 @@ describe('announcementText', () => {
     expect(de({ kind: 'meeting_over', winner: null })).toBe('Rennen beendet')
   })
 
+  it('announces a false start', () => {
+    expect(de({ kind: 'false_start', lane: 1, aborted: true })).toBe(
+      'Fehlstart: Max. Start abgebrochen',
+    )
+    expect(de({ kind: 'false_start', lane: 0, aborted: false })).toBe('Fehlstart: Anna')
+  })
+
   it('does not show every lap', () => {
     expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull()
   })

@@ -65,7 +65,21 @@ export interface RaceFile {
   meeting?: MeetingFile | null
   /** Missing or `null`: races without fuel. */
   fuel?: FuelFile | null
+  /** Missing or `null`: no start lights, every start is at once. */
+  start_lights?: StartLightsFile | null
 }
+
+/** When the start lights count down; missing fields are on, a false start
+ * aborts the countdown. */
+export interface StartLightsFile {
+  race?: boolean
+  qualifying?: boolean
+  resume?: boolean
+  false_start?: FalseStart
+}
+
+/** What a car passing start/finish while the lights are red means. */
+export type FalseStart = 'abort' | 'report'
 
 /** Fuel for races; amounts in percent of a full tank. */
 export interface FuelFile {
@@ -149,6 +163,12 @@ export interface RaceForm {
   fuelDelayS: NumberField
   fuelEmpty: EmptyTankFile['mode']
   fuelPenaltyS: NumberField
+  /** Start lights in use. */
+  startLights: boolean
+  lightsRace: boolean
+  lightsQualifying: boolean
+  lightsResume: boolean
+  lightsFalseStart: FalseStart
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -297,6 +317,32 @@ export function newRaceForm(): RaceForm {
     fuelDelayS: 1,
     fuelEmpty: 'laps_do_not_count',
     fuelPenaltyS: 5,
+    startLights: false,
+    lightsRace: true,
+    lightsQualifying: true,
+    lightsResume: true,
+    lightsFalseStart: 'abort',
+  }
+}
+
+function startLightsForm(file: StartLightsFile | null | undefined): Partial<RaceForm> {
+  if (!file) return {}
+  return {
+    startLights: true,
+    lightsRace: file.race ?? true,
+    lightsQualifying: file.qualifying ?? true,
+    lightsResume: file.resume ?? true,
+    lightsFalseStart: file.false_start ?? 'abort',
+  }
+}
+
+function startLightsFile(form: RaceForm): StartLightsFile | null {
+  if (!form.startLights) return null
+  return {
+    race: form.lightsRace,
+    qualifying: form.lightsQualifying,
+    resume: form.lightsResume,
+    false_start: form.lightsFalseStart,
   }
 }
 
@@ -425,6 +471,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     qualifyingLane: lane ?? form.qualifyingLane,
     ...meetingForm(file.meeting, form),
     ...fuelForm(file.fuel, form),
+    ...startLightsForm(file.start_lights),
   }
 }
 
@@ -440,6 +487,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const oneAtATime = form.qualifyingFormat === 'one_at_a_time'
   const meeting = meetingFile(form)
   const fuel = fuelFile(form)
+  const start_lights = startLightsFile(form)
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -458,6 +506,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     },
     ...(meeting ? { meeting } : {}),
     ...(fuel ? { fuel } : {}),
+    ...(start_lights ? { start_lights } : {}),
   }
 }
 

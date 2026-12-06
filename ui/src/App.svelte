@@ -11,6 +11,8 @@
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
   import { commandLabel, commandsFor } from './lib/commands'
+  import { isCountingDown } from './lib/startLights'
+  import StartLightsPanel from './StartLightsPanel.svelte'
   import { Connection, serviceUrl } from './lib/connection.svelte'
   import { formatLapTime, formatRaceClock } from './lib/format'
   import { formatWhen } from './lib/results'
@@ -144,6 +146,8 @@
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
+  /** The start lights count down: setup is closed, a pause calls it off. */
+  const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null))
   /** Whether the standings show tanks: in a race whose profile uses fuel. */
   const withFuel = $derived(snapshot?.kind === 'race' && snapshot.fuel)
 
@@ -158,7 +162,7 @@
    * when the setup shows. */
   let roster = $state<{ drivers: Driver[]; cars: Car[] } | null>(null)
   const assigning = $derived(
-    page === 'race' && snapshot?.state === 'setup' && can(role, 'manage_roster'),
+    page === 'race' && snapshot?.state === 'setup' && !countingDown && can(role, 'manage_roster'),
   )
   $effect(() => {
     if (!assigning) {
@@ -231,8 +235,8 @@
       if (message) connection.send(message)
     } else if (event.key === ' ' && can(role, 'control_race')) {
       event.preventDefault()
-      if (snapshot.state === 'running') connection.send({ type: 'pause' })
-      if (snapshot.state === 'paused') connection.send({ type: 'resume' })
+      if (snapshot.state === 'running' || countingDown) connection.send({ type: 'pause' })
+      else if (snapshot.state === 'paused') connection.send({ type: 'resume' })
     }
   }
 </script>
@@ -405,7 +409,12 @@
         />
       {/key}
     {:else}
-      {#if snapshot?.state === 'setup' && can(role, 'choose_profiles')}
+      {#if snapshot?.start_lights}
+        <div class="start-lights">
+          <StartLightsPanel lights={snapshot.start_lights} {t} />
+        </div>
+      {/if}
+      {#if snapshot?.state === 'setup' && !countingDown && can(role, 'choose_profiles')}
         <section class="setup">
           <label>
             <span>{t('setup.kind')}</span>
@@ -552,9 +561,9 @@
 
         {#if can(role, 'control_race')}
           <nav class="controls">
-            {#each commandsFor(snapshot.kind, snapshot.state, heats) as command (command)}
+            {#each commandsFor(snapshot.kind, snapshot.state, heats, countingDown) as command (command)}
               <button class="command command-{command}" onclick={() => give(command)}>
-                {t(commandLabel(command, snapshot.state, heats))}
+                {t(commandLabel(command, snapshot.state, heats, countingDown))}
               </button>
             {/each}
           </nav>
@@ -777,6 +786,12 @@
     font-size: 40px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  .start-lights {
+    display: flex;
+    justify-content: center;
+    margin: 0 0 16px;
   }
 
   .setup {

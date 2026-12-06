@@ -101,6 +101,18 @@ export interface Snapshot {
   /** A run interrupted by a crash of the service, found on its start;
    * race control continues it (paused) or discards it. */
   recovery: Recovery | null
+  /** The start lights, if the race profile has them and they show
+   * anything: red while they count down to a start or resume, green for a
+   * few seconds after the start, yellow during a pause. */
+  start_lights: StartLights | null
+}
+
+/** Which start lights are on. */
+export interface StartLights {
+  /** Red lights on, 0 to 5; above 0 only during a countdown. */
+  red: number
+  green: boolean
+  yellow: boolean
 }
 
 /** A run interrupted by a crash, as race control is asked about it. */
@@ -197,6 +209,9 @@ export type Announcement =
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
+  /** A car passed start/finish while the start lights were red;
+   * `aborted`: the countdown stopped, else the start goes ahead. */
+  | { kind: 'false_start'; lane: number; aborted: boolean }
 
 export interface AnnouncementsMessage {
   type: 'announcements'

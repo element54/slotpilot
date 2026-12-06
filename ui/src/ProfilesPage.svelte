@@ -610,6 +610,36 @@
           {/if}
         </fieldset>
 
+        <fieldset>
+          <legend>{t('profiles.lights')}</legend>
+          <label class="check">
+            <input type="checkbox" bind:checked={race.startLights} />
+            <span>{t('profiles.lights_on')}</span>
+          </label>
+          {#if race.startLights}
+            <p class="hint">{t('profiles.lights_hint')}</p>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.lightsRace} />
+              <span>{t('profiles.lights_race')}</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.lightsQualifying} />
+              <span>{t('profiles.lights_qualifying')}</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.lightsResume} />
+              <span>{t('profiles.lights_resume')}</span>
+            </label>
+            <label>
+              <span>{t('profiles.lights_false_start')}</span>
+              <select bind:value={race.lightsFalseStart}>
+                <option value="abort">{t('profiles.lights_false_start.abort')}</option>
+                <option value="report">{t('profiles.lights_false_start.report')}</option>
+              </select>
+            </label>
+          {/if}
+        </fieldset>
+
         {#if raceTried && raceIssues.length > 0}
           <ul class="problems" role="alert">
             {#each raceIssues as problem, index (index)}

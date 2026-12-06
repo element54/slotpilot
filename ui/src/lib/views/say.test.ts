@@ -27,6 +27,12 @@ describe('say', () => {
     expect(parseSay(formatSay(say))).toEqual(say)
   })
 
+  it('includes the tones of the start lights, which are no race event', () => {
+    expect(sayKinds).toContain('start_lights')
+    expect(defaultSay).toContain('start_lights')
+    expect(parseSay('start_lights')).toEqual(['start_lights'])
+  })
+
   it('switches a kind on and off', () => {
     expect(toggleSay(['time_up'], 'race_started')).toEqual(['race_started', 'time_up'])
     expect(toggleSay(['race_started', 'time_up'], 'race_started')).toEqual(['time_up'])
