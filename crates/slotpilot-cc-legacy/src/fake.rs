@@ -1,0 +1,169 @@
+//! A fake controller for tests: answers commands like the firmware does,
+//! over an in-memory byte stream.
+
+use std::collections::VecDeque;
+use std::io::{self, ErrorKind, Read, Write};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use crate::protocol::EventRecord;
+use crate::protocol::tests::record_bytes;
+
+/// All inputs open: nothing is active on an active-low input.
+pub(crate) const IDLE: u64 = u64::MAX;
+
+pub(crate) struct FakeState {
+    /// Bytes answered to the board request.
+    pub board: [u8; 2],
+    /// Board requests ignored before answering, like a board starting up.
+    pub ignore_board_requests: usize,
+    /// No answers at all, like an unplugged board.
+    pub unplugged: bool,
+    /// Controller time in ticks; advances by one per poll.
+    pub now: u32,
+    /// Current input state.
+    pub inputs: u64,
+    /// Buffered events: time and input state after the event.
+    pub buffer: VecDeque<(u32, u64)>,
+    /// Bytes sent before every answer, e.g. line noise.
+    pub noise: Vec<u8>,
+    /// Most bytes returned by one read.
+    pub chunk: usize,
+    /// Command letters received, in order.
+    pub commands: Vec<u8>,
+    /// Output masks received, in order.
+    pub outputs: Vec<u16>,
+    /// Parameter of the last chaos logic command.
+    pub chaos_logic: Option<u8>,
+    sequence: u8,
+    received: Vec<u8>,
+    sending: VecDeque<u8>,
+}
+
+impl FakeState {
+    /// Buffers an event that sets the inputs to `inputs` now.
+    pub fn event(&mut self, inputs: u64) {
+        self.buffer.push_back((self.now, inputs));
+    }
+
+    fn answer(&mut self, bytes: &[u8]) {
+        let noise = self.noise.clone();
+        self.sending.extend(noise);
+        self.sending.extend(bytes);
+    }
+
+    fn handle(&mut self, command: &[u8]) {
+        let letter = command[0];
+        self.commands.push(letter);
+        if self.unplugged {
+            return;
+        }
+        match letter {
+            b'I' if self.ignore_board_requests > 0 => self.ignore_board_requests -= 1,
+            b'I' => self.answer(&[b'I', self.board[0], self.board[1]]),
+            b'a' | b'c' => self.answer(&[letter]),
+            b'M' => {
+                self.chaos_logic = Some(command[1]);
+                self.answer(b"M");
+            }
+            b'o' => {
+                self.outputs
+                    .push(u16::from_le_bytes([command[1], command[2]]));
+                self.answer(b"o");
+            }
+            b't' => {
+                self.now = self.now.wrapping_add(1);
+                let record = match self.buffer.pop_front() {
+                    Some((at, inputs)) => {
+                        self.sequence = self.sequence.checked_add(1).unwrap_or(1);
+                        self.inputs = inputs;
+                        EventRecord {
+                            sequence: self.sequence,
+                            lost: 0,
+                            polled_at: self.now,
+                            happened_at: at,
+                            inputs,
+                        }
+                    }
+                    None => EventRecord {
+                        sequence: 0,
+                        lost: 0,
+                        polled_at: self.now,
+                        happened_at: self.now,
+                        inputs: self.inputs,
+                    },
+                };
+                self.answer(&record_bytes(&record));
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The byte stream end of a [`FakeState`].
+pub(crate) struct FakeBoard(pub Arc<Mutex<FakeState>>);
+
+impl FakeBoard {
+    /// A board with 32 inputs and 15 outputs, all inputs open.
+    pub fn new() -> (FakeBoard, Arc<Mutex<FakeState>>) {
+        let state = Arc::new(Mutex::new(FakeState {
+            board: [0x0F, 0x0F],
+            ignore_board_requests: 0,
+            unplugged: false,
+            now: 1_000,
+            inputs: IDLE,
+            buffer: VecDeque::new(),
+            noise: Vec::new(),
+            chunk: 64,
+            commands: Vec::new(),
+            outputs: Vec::new(),
+            chaos_logic: None,
+            sequence: 0,
+            received: Vec::new(),
+            sending: VecDeque::new(),
+        }));
+        (FakeBoard(state.clone()), state)
+    }
+}
+
+impl Write for FakeBoard {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut state = self.0.lock().unwrap();
+        state.received.extend_from_slice(bytes);
+        while let Some(&letter) = state.received.first() {
+            let len = 1 + match letter {
+                b'o' => 3,
+                b'c' => 2,
+                b'M' => 1,
+                _ => 0,
+            };
+            if state.received.len() < len {
+                break;
+            }
+            let command: Vec<u8> = state.received.drain(..len).collect();
+            state.handle(&command);
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Read for FakeBoard {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let mut state = self.0.lock().unwrap();
+        if state.sending.is_empty() {
+            drop(state);
+            thread::sleep(Duration::from_millis(1));
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let n = buffer.len().min(state.chunk).min(state.sending.len());
+        for (slot, byte) in buffer.iter_mut().zip(state.sending.drain(..n)) {
+            *slot = byte;
+        }
+        Ok(n)
+    }
+}
