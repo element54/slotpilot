@@ -8,7 +8,7 @@ import type { Theme } from '../theme'
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say'
 
 /** The designs a race view can show. */
-export const designs = ['tv', 'tower'] as const
+export const designs = ['tv', 'tower', 'phone'] as const
 export type Design = (typeof designs)[number]
 
 /** The most lanes a track can have. */

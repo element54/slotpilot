@@ -236,6 +236,8 @@ export type RaceCommand =
 
 export type ClientMessage =
   | { type: RaceCommand }
+  /** Stop all lanes: pauses what runs. Needs no login. */
+  | { type: 'chaos' }
   /** The car stays on the sensor (e.g. to refuel) until `sim_leave`. */
   | { type: 'sim_pass' | 'sim_leave'; lane: number }
   | { type: 'select_track' | 'select_race'; id: string }

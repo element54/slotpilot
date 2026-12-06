@@ -24,6 +24,10 @@
   --fuel-low: #d97706;
   --fuel-empty: #dc2626;
   --fuel-track: #e2e8f0;
+  --button-danger: #dc2626;
+  --button-danger-fg: #ffffff;
+  --button-warning: #fbbf24;
+  --button-warning-fg: #111827;
 }
 
 :root[data-theme='dark'] {
@@ -49,6 +53,10 @@
   --fuel-low: #f59e0b;
   --fuel-empty: #ef4444;
   --fuel-track: #1e293b;
+  --button-danger: #dc2626;
+  --button-danger-fg: #ffffff;
+  --button-warning: #fbbf24;
+  --button-warning-fg: #111827;
 }
 
 :root {

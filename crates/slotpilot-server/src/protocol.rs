@@ -10,6 +10,10 @@ pub enum ClientMessage {
     Start,
     Pause,
     Resume,
+    /// Stop all lanes at once, e.g. after a crash on the track: pauses
+    /// what runs. Anyone may call it, also without a login; resuming is
+    /// for race control.
+    Chaos,
     /// End the race, practice or qualifying with a result.
     End,
     /// End the current qualifying run or heat early; its laps count.
