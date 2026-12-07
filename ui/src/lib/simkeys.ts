@@ -1,13 +1,17 @@
 // Keys 1–8 simulate cars on the start/finish sensor: pressing a key is a
 // car reaching it, releasing the key the car leaving it. Holding a key
-// keeps the car there, e.g. to refuel. Shift with a digit presses the
-// chaos button of that lane, Shift with 0 one that belongs to no lane.
+// keeps the car there, e.g. to refuel. Alt with a digit does the same at
+// the lane's refuel sensor or refuel zone (pressing is the entry,
+// releasing the exit), on lanes that have one. Shift with a digit presses
+// the chaos button of that lane, Shift with 0 one that belongs to no lane.
 
-import type { ClientMessage } from './protocol'
+import type { ClientMessage, Refuel } from './protocol'
 
 export class SimKeys {
   /** Lanes whose key is held, counting from 0. */
   private held = new Set<number>()
+  /** Lanes whose car is held at its refuel point, by the key code. */
+  private refuelling = new Map<string, number>()
 
   /** The message for a key going down, if it is a lane key (`lanes` lanes)
    * and not a repeat of a key already held. */
@@ -25,11 +29,38 @@ export class SimKeys {
     return { type: 'sim_leave', lane }
   }
 
+  /** The message for a key going down with Alt: the car of the lane
+   * whose digit it is reaches its refuel point, if the lane has one of its
+   * own (`refuel`, by lane) and the key is not held already. Reads the
+   * key code, since Alt turns a digit into another character on some
+   * layouts. */
+  refuelDown(code: string, refuel: readonly Refuel[]): ClientMessage | null {
+    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code)?.[1]
+    const lane = digit === undefined ? null : laneOf(digit, refuel.length)
+    if (lane === null || this.refuelling.has(code)) return null
+    if (refuel[lane] !== 'sensor' && refuel[lane] !== 'zone') return null
+    this.refuelling.set(code, lane)
+    return { type: 'sim_refuel_enter', lane }
+  }
+
+  /** The message for a key coming up, if it holds a car at its refuel
+   * point, with or without Alt still down. */
+  refuelUp(code: string): ClientMessage | null {
+    const lane = this.refuelling.get(code)
+    if (lane === undefined) return null
+    this.refuelling.delete(code)
+    return { type: 'sim_refuel_exit', lane }
+  }
+
   /** Every held car leaves, e.g. when the window loses focus and would
    * miss the key coming up. */
   releaseAll(): ClientMessage[] {
-    const messages = [...this.held].map((lane): ClientMessage => ({ type: 'sim_leave', lane }))
+    const messages = [
+      ...[...this.held].map((lane): ClientMessage => ({ type: 'sim_leave', lane })),
+      ...[...this.refuelling.values()].map((lane): ClientMessage => ({ type: 'sim_refuel_exit', lane })),
+    ]
     this.held.clear()
+    this.refuelling.clear()
     return messages
   }
 }

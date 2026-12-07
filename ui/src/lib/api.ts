@@ -319,6 +319,8 @@ export type ResultEventKind =
   | 'fuel_low'
   | 'fuel_empty'
   | 'refuel'
+  | 'refuel_enter'
+  | 'refuel_exit'
   | 'pass'
   | 'start'
   | 'resume'
@@ -372,7 +374,14 @@ export interface ResultEvent {
   position: number | null
   /** Only for a pass: what became of it. */
   pass?: PassStatus
+  /** Only for a refuelling stop and a car reaching or leaving its refuel
+   * point: where it refuelled; missing in older results. */
+  place?: RefuelPlace
 }
+
+/** Where a car refuels: over the start/finish sensor, over a refuel sensor
+ * of its own, or in a refuel zone. */
+export type RefuelPlace = 'start_finish' | 'sensor' | 'zone'
 
 /** A saved result in the `slotpilot.result` format, best first. */
 export interface RaceResult {

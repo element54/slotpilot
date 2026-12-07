@@ -432,3 +432,59 @@ describe('start lights', () => {
     })
   })
 })
+
+describe('refuel points', () => {
+  const refuelFile: TrackFile = {
+    ...wiredFile,
+    lanes: [
+      { ...wiredFile.lanes[0], refuel: { kind: 'sensor', sensor: { input: 9, active: 'low' } } },
+      {
+        ...wiredFile.lanes[1],
+        refuel: {
+          kind: 'zone',
+          entry: { input: 10, active: 'low' },
+          exit: { input: 11, active: 'high' },
+        },
+      },
+    ],
+  }
+
+  it('are start/finish without a refuel section', () => {
+    const form = trackFormFrom(wiredFile)
+    expect(form.lanes[0].refuel).toBe('start_finish')
+    expect(trackFileFrom(form).lanes[0].refuel).toBeUndefined()
+    expect(trackFormFrom({ ...wiredFile, lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'start_finish' } }] })
+      .lanes[0].refuel).toBe('start_finish')
+  })
+
+  it('survive the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(refuelFile))).toEqual(refuelFile)
+    const none: TrackFile = { ...wiredFile, lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'none' } }] }
+    expect(trackFileFrom(trackFormFrom(none))).toEqual(none)
+  })
+
+  it('write only the inputs of the chosen kind, keeping the others for switching back', () => {
+    const form = trackFormFrom(refuelFile)
+    form.lanes[1].refuel = 'sensor'
+    form.lanes[1].refuelSensor.number = 12
+    expect(trackFileFrom(form).lanes[1].refuel).toEqual({
+      kind: 'sensor',
+      sensor: { input: 12, active: 'low' },
+    })
+    form.lanes[1].refuel = 'zone'
+    expect(trackFileFrom(form).lanes[1].refuel).toEqual(refuelFile.lanes[1].refuel)
+  })
+
+  it('need their inputs with the legacy controller, each used once', () => {
+    const form = trackFormFrom(refuelFile)
+    form.lanes[0].refuelSensor.number = null
+    form.lanes[1].refuelExit.number = 10
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.refuel_inputs', params: { number: 1 } },
+      { key: 'profiles.problem.input_twice', params: { input: 10 } },
+    ])
+    form.controller = 'simulator'
+    form.lanes[1].refuelExit.number = null
+    expect(trackProblems(form)).toEqual([])
+  })
+})

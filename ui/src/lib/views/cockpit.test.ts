@@ -138,6 +138,18 @@ describe('fuelHint', () => {
     })
   })
 
+  it('asks to refuel where the lane refuels, and not at all on a lane that does not', () => {
+    const low = fuel({ low: true, laps_left: 2 })
+    const empty = fuel({ empty: true, percent: 0, laps_left: 0 })
+    expect(fuelHint(low, 'start_finish').key).toBe('cockpit.fuel_low')
+    expect(fuelHint(low, 'sensor')).toEqual({ key: 'cockpit.fuel_low_sensor', params: { count: 2 } })
+    expect(fuelHint(low, 'zone').key).toBe('cockpit.fuel_low_zone')
+    expect(fuelHint(low, 'none')).toEqual({ key: 'cockpit.fuel_laps', params: { count: 2 } })
+    expect(fuelHint(empty, 'sensor').key).toBe('cockpit.fuel_empty_sensor')
+    expect(fuelHint(empty, 'zone').key).toBe('cockpit.fuel_empty_zone')
+    expect(fuelHint(empty, 'none').key).toBe('cockpit.fuel_empty_none')
+  })
+
   it('says when fuel flows', () => {
     expect(fuelHint(fuel({ low: true, refuelling: true }))).toEqual({
       key: 'cockpit.fuel_refuelling',

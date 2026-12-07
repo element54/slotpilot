@@ -36,6 +36,8 @@ describe('logGroup', () => {
     expect(logGroup('false_start')).toBe('lights')
     expect(logGroup('power_off')).toBe('power')
     expect(logGroup('refuel')).toBe('fuel')
+    expect(logGroup('refuel_enter')).toBe('fuel')
+    expect(logGroup('refuel_exit')).toBe('fuel')
     expect(logGroup('fastest_lap')).toBe('race')
   })
 
@@ -118,5 +120,19 @@ describe('logSearch', () => {
     expect(logResultFromSearch('?page=log&result=12')).toBe(12)
     expect(logResultFromSearch('?page=log')).toBeNull()
     expect(logResultFromSearch('?page=log&result=x')).toBeNull()
+  })
+})
+
+describe('refuel points in the log', () => {
+  it('say where a car refuelled', () => {
+    expect(passDetail({ ...event('refuel', 20, 1), place: 'zone' }, t)).toBe('refuel zone')
+    expect(passDetail({ ...event('refuel_enter', 20, 1), place: 'sensor' }, t)).toBe('refuel sensor')
+    expect(passDetail({ ...event('refuel', 20, 1), place: 'start_finish' }, t)).toBe('start/finish')
+    expect(passDetail(event('refuel', 20, 1), t)).toBe('')
+  })
+
+  it('are not printed, the stops are', () => {
+    const events = [event('refuel_enter', 1, 1), event('refuel', 1, 1), event('refuel_exit', 3, 1)]
+    expect(printedEvents(events).map((e) => e.kind)).toEqual(['refuel'])
   })
 })

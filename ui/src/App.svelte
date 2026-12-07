@@ -239,8 +239,17 @@
   let help = $state<HTMLDialogElement>()
 
   function onkeydown(event: KeyboardEvent) {
-    if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey || event.altKey) return
+    if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey) return
     if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return
+    if (event.altKey) {
+      const points = snapshot.track.lanes.map((lane) => lane.refuel)
+      const refuel = canSimulate ? simKeys.refuelDown(event.code, points) : null
+      if (refuel) {
+        event.preventDefault()
+        connection.send(refuel)
+      }
+      return
+    }
     const chaos = canSimulate ? chaosKey(event.code, event.shiftKey, laneCount) : null
     if (chaos) {
       if (!event.repeat) connection.send(chaos)
@@ -273,7 +282,7 @@
 <svelte:window
   {onkeydown}
   onkeyup={(event) => {
-    const message = simKeys.up(event.key, laneCount)
+    const message = simKeys.refuelUp(event.code) ?? simKeys.up(event.key, laneCount)
     if (message) connection.send(message)
   }}
   onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}
@@ -605,6 +614,10 @@
                 <dd>{t('shortcuts.simulate_chaos')}</dd>
                 <dt><kbd>{t('key.shift')}</kbd>+<kbd>0</kbd></dt>
                 <dd>{t('shortcuts.simulate_chaos_general')}</dd>
+                {#if snapshot?.track.lanes.some((lane) => lane.refuel === 'sensor' || lane.refuel === 'zone')}
+                  <dt><kbd>{t('key.alt')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
+                  <dd>{t('shortcuts.simulate_refuel')}</dd>
+                {/if}
               {/if}
               <dt><kbd>?</kbd></dt>
               <dd>{t('shortcuts.help')}</dd>

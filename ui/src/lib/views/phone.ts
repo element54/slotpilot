@@ -4,7 +4,8 @@
 
 import type { Role } from '../api'
 import { can } from '../permissions'
-import type { RaceStatus } from '../protocol'
+import type { MessageKey } from '../i18n'
+import type { RaceStatus, Refuel } from '../protocol'
 import { formatLanes, parseLanes } from './route'
 import type { ViewRow } from './standings'
 
@@ -33,6 +34,26 @@ export function fuelWarnings(rows: ViewRow[]): { lane: number; empty: boolean }[
   return rows
     .filter((row) => row.fuel !== null && (row.fuel.low || row.fuel.empty) && !row.fuel.refuelling)
     .map((row) => ({ lane: row.lane, empty: row.fuel!.empty }))
+}
+
+const LOW_WARNINGS: Record<Refuel, MessageKey> = {
+  start_finish: 'phone.fuel_low',
+  sensor: 'phone.fuel_low_sensor',
+  zone: 'phone.fuel_low_zone',
+  none: 'phone.fuel_low_none',
+}
+
+const EMPTY_WARNINGS: Record<Refuel, MessageKey> = {
+  start_finish: 'phone.fuel_empty',
+  sensor: 'phone.fuel_empty_sensor',
+  zone: 'phone.fuel_empty_zone',
+  none: 'phone.fuel_empty_none',
+}
+
+/** The text of a fuel warning: where to refuel (`refuel`), unless the
+ * lane does not. */
+export function fuelWarningKey(warning: { lane: number; empty: boolean }, refuel: Refuel): MessageKey {
+  return (warning.empty ? EMPTY_WARNINGS : LOW_WARNINGS)[refuel]
 }
 
 /** The buttons of the phone: chaos while something runs, for everyone;

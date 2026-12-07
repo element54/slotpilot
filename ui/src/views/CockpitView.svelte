@@ -93,7 +93,7 @@
           <div class="side">
             {#if entry?.fuel}
               {@const level = fuelState(entry.fuel).level}
-              {@const hint = fuelHint(entry.fuel)}
+              {@const hint = fuelHint(entry.fuel, info?.refuel)}
               <div class="card tank fuel-{level}" class:refuelling={entry.fuel.refuelling}>
                 <div class="tank-top">
                   <div class="tank-label">{t('cockpit.fuel')}</div>

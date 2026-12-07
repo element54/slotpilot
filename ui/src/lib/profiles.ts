@@ -38,7 +38,23 @@ export interface LaneFile {
   /** The relay that switches the lane's track power. */
   power?: OutputFile
   chaos_button?: InputFile
+  /** Where the car refuels; missing: at start/finish. */
+  refuel?: LaneRefuelFile
 }
+
+/** Where a lane's car refuels: over the start/finish sensor, over a refuel
+ * sensor of its own, in a refuel zone between an entry and an exit sensor,
+ * or nowhere. The inputs are needed by the legacy controller. */
+export type LaneRefuelFile =
+  | { kind: 'start_finish' }
+  | { kind: 'sensor'; sensor?: InputFile }
+  | { kind: 'zone'; entry?: InputFile; exit?: InputFile }
+  | { kind: 'none' }
+
+export type RefuelKind = LaneRefuelFile['kind']
+
+/** The kinds of refuel point, in the order the form offers them. */
+export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none']
 
 /** Missing: the simulator. */
 export type ControllerFile = { kind: 'simulator' } | { kind: 'legacy'; port: string }
@@ -150,6 +166,12 @@ export interface LaneForm {
   sensor: PinForm
   power: PinForm
   chaos: PinForm
+  refuel: RefuelKind
+  /** The inputs of each kind of refuel point; those of kinds not chosen
+   * are kept for switching back. */
+  refuelSensor: PinForm
+  refuelEntry: PinForm
+  refuelExit: PinForm
 }
 
 export interface TrackForm {
@@ -266,6 +288,10 @@ function newLane(index: number): LaneForm {
     sensor: unwired(),
     power: unwired(),
     chaos: unwired(),
+    refuel: 'start_finish',
+    refuelSensor: unwired(),
+    refuelEntry: unwired(),
+    refuelExit: unwired(),
   }
 }
 
@@ -294,6 +320,10 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       sensor: inputForm(lane.sensor),
       power: lane.power ? { number: lane.power.output, level: lane.power.on } : unwired(),
       chaos: inputForm(lane.chaos_button),
+      refuel: lane.refuel?.kind ?? 'start_finish',
+      refuelSensor: inputForm(lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined),
+      refuelEntry: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.entry : undefined),
+      refuelExit: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.exit : undefined),
     })),
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy' ? file.controller.port : '',
@@ -324,12 +354,48 @@ export function trackFileFrom(form: TrackForm): TrackFile {
           ? {}
           : { power: { output: lane.power.number, on: lane.power.level } }),
         ...(chaos ? { chaos_button: chaos } : {}),
+        ...refuelFile(lane),
       }
     }),
     ...(form.controller === 'legacy'
       ? { controller: { kind: 'legacy' as const, port: form.port.trim() } }
       : {}),
     ...chaosButtonsFile(form.chaosButtons),
+  }
+}
+
+/** A lane's refuel section: none for start/finish, the default. */
+function refuelFile(lane: LaneForm): Pick<LaneFile, 'refuel'> {
+  const pins = (named: Record<string, PinForm>) =>
+    Object.fromEntries(
+      Object.entries(named).flatMap(([name, pin]) => {
+        const file = inputFile(pin)
+        return file ? [[name, file]] : []
+      }),
+    )
+  switch (lane.refuel) {
+    case 'start_finish':
+      return {}
+    case 'none':
+      return { refuel: { kind: 'none' } }
+    case 'sensor':
+      return { refuel: { kind: 'sensor', ...pins({ sensor: lane.refuelSensor }) } }
+    case 'zone':
+      return {
+        refuel: { kind: 'zone', ...pins({ entry: lane.refuelEntry, exit: lane.refuelExit }) },
+      }
+  }
+}
+
+/** The inputs of a lane's refuel point of the chosen kind. */
+export function refuelPins(lane: LaneForm): PinForm[] {
+  switch (lane.refuel) {
+    case 'sensor':
+      return [lane.refuelSensor]
+    case 'zone':
+      return [lane.refuelEntry, lane.refuelExit]
+    default:
+      return []
   }
 }
 
@@ -383,7 +449,8 @@ export function trackProblems(form: TrackForm): Problem[] {
 }
 
 /** Inputs and outputs in range and used once each; the legacy controller
- * needs a port and a sensor on every lane. */
+ * needs a port, a sensor on every lane and the inputs of every refuel
+ * point. */
 function wiringProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = []
   const legacy = form.controller === 'legacy'
@@ -406,7 +473,11 @@ function wiringProblems(form: TrackForm): Problem[] {
     if (legacy && lane.sensor.number === null) {
       problems.push({ key: 'profiles.problem.sensor', params: { number } })
     }
-    for (const pin of [lane.sensor, lane.chaos]) {
+    const refuel = refuelPins(lane)
+    if (legacy && refuel.some((pin) => pin.number === null)) {
+      problems.push({ key: 'profiles.problem.refuel_inputs', params: { number } })
+    }
+    for (const pin of [lane.sensor, lane.chaos, ...refuel]) {
       if (pin.number !== null && !useInput(pin.number)) {
         problems.push({ key: 'profiles.problem.input', params: { number, max: MAX_INPUT } })
       }

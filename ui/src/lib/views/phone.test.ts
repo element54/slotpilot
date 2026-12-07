@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Fuel } from '../protocol'
-import { fuelWarnings, phoneButtons, phoneLanes, rememberedLanes } from './phone'
+import { fuelWarningKey, fuelWarnings, phoneButtons, phoneLanes, rememberedLanes } from './phone'
 import type { ViewRow } from './standings'
 
 function row(lane: number, fuel: Fuel | null): ViewRow {
@@ -56,6 +56,15 @@ describe('phone view', () => {
       { lane: 1, empty: false },
       { lane: 2, empty: true },
     ])
+  })
+
+  it('tells a driver where to refuel, and not to on a lane that does not', () => {
+    expect(fuelWarningKey({ lane: 0, empty: false }, 'start_finish')).toBe('phone.fuel_low')
+    expect(fuelWarningKey({ lane: 0, empty: true }, 'start_finish')).toBe('phone.fuel_empty')
+    expect(fuelWarningKey({ lane: 0, empty: false }, 'sensor')).toBe('phone.fuel_low_sensor')
+    expect(fuelWarningKey({ lane: 0, empty: true }, 'zone')).toBe('phone.fuel_empty_zone')
+    expect(fuelWarningKey({ lane: 0, empty: true }, 'none')).toBe('phone.fuel_empty_none')
+    expect(fuelWarningKey({ lane: 0, empty: false }, 'none')).toBe('phone.fuel_low_none')
   })
 
   it('offers chaos to everyone while something runs, pause and resume to race control', () => {

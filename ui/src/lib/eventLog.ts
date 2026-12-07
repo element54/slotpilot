@@ -32,6 +32,8 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   power_on: 'power',
   power_off: 'power',
   refuel: 'fuel',
+  refuel_enter: 'fuel',
+  refuel_exit: 'fuel',
   fuel_low: 'fuel',
   fuel_empty: 'fuel',
   time_up: 'race',
@@ -88,17 +90,23 @@ export function formatLogClock(seconds: number): string {
   return `${seconds < 0 && ms > 0 ? '−' : ''}${hours > 0 ? `${hours}:` : ''}${clock}`
 }
 
-/** What became of a pass, with the lap time it counted; empty for other
- * events. */
+/** What became of a pass, with the lap time it counted, or where a car
+ * refuelled; empty for other events. */
 export function passDetail(event: ResultEvent, t: Translate): string {
+  if (event.place !== undefined) return t(`log.place.${event.place}`)
   if (event.pass === undefined) return ''
   const status = t(`log.pass.${event.pass}`)
   return event.time_s === null ? status : `${status} · ${formatLapTime(Math.round(event.time_s * 1_000))}`
 }
 
-/** The events the printed result lists: all but the passes. */
+/** What the printed result leaves out: the passes and the cars reaching
+ * and leaving their refuel points (their stops are listed). */
+const NOT_PRINTED: readonly ResultEvent['kind'][] = ['pass', 'refuel_enter', 'refuel_exit']
+
+/** The events the printed result lists: all but the passes and the
+ * refuel points. */
 export function printedEvents(events: ResultEvent[]): ResultEvent[] {
-  return events.filter((event) => event.kind !== 'pass')
+  return events.filter((event) => !NOT_PRINTED.includes(event.kind))
 }
 
 /** The query string of the log page: the run under way, or saved result

@@ -1,7 +1,7 @@
 // Testing a track profile's wiring: what each input and output of the
 // controller is for, and what the levels the controller reports mean.
 
-import type { Level, TrackFile } from './profiles'
+import type { InputFile, LaneFile, Level, TrackFile } from './profiles'
 
 /** The levels of a controller's inputs and outputs: `true` is high; input
  * or output `n` is entry `n - 1`. */
@@ -10,11 +10,30 @@ export interface IoLevels {
   outputs: boolean[]
 }
 
-/** What a pin is for: a lane's sensor, chaos button or relay (`lane`
- * counting from 0), or a chaos button of no lane. */
+/** What a pin is for: a lane's sensor, chaos button, relay, refuel
+ * sensor or refuel zone entry or exit (`lane` counting from 0), or a chaos
+ * button of no lane. */
 export type PinUse =
-  | { kind: 'sensor' | 'power'; lane: number }
+  | { kind: 'sensor' | 'power' | RefuelInput; lane: number }
   | { kind: 'chaos'; lane: number | null }
+
+/** What an input of a refuel point is for. */
+export type RefuelInput = 'refuel' | 'refuel_entry' | 'refuel_exit'
+
+/** The inputs of a lane's refuel point apart from start/finish. */
+function refuelInputs(lane: LaneFile): { kind: RefuelInput; pin: InputFile }[] {
+  const refuel = lane.refuel
+  const inputs: { kind: RefuelInput; pin: InputFile | undefined }[] =
+    refuel?.kind === 'sensor'
+      ? [{ kind: 'refuel', pin: refuel.sensor }]
+      : refuel?.kind === 'zone'
+        ? [
+            { kind: 'refuel_entry', pin: refuel.entry },
+            { kind: 'refuel_exit', pin: refuel.exit },
+          ]
+        : []
+  return inputs.flatMap(({ kind, pin }) => (pin ? [{ kind, pin }] : []))
+}
 
 /** Whether a pin at `high` counts as active at the `active` level. */
 export function isActive(high: boolean, active: Level): boolean {
@@ -42,6 +61,21 @@ export function laneStates(
   })
 }
 
+/** The inputs of each lane's refuel point and whether each is active
+ * (a car over the refuel sensor, or passing the zone's entry or exit);
+ * `null` where the controller does not report the input. */
+export function refuelStates(
+  track: TrackFile,
+  io: IoLevels,
+): { kind: RefuelInput; input: number; active: boolean | null }[][] {
+  return track.lanes.map((lane) =>
+    refuelInputs(lane).map(({ kind, pin }) => {
+      const level = io.inputs[pin.input - 1]
+      return { kind, input: pin.input, active: level === undefined ? null : isActive(level, pin.active) }
+    }),
+  )
+}
+
 /** What each input and output is for, by number. */
 export function ioLabels(track: TrackFile): {
   inputs: Map<number, PinUse[]>
@@ -55,6 +89,7 @@ export function ioLabels(track: TrackFile): {
     if (lane.sensor) add(inputs, lane.sensor.input, { kind: 'sensor', lane: index })
     if (lane.chaos_button) add(inputs, lane.chaos_button.input, { kind: 'chaos', lane: index })
     if (lane.power) add(outputs, lane.power.output, { kind: 'power', lane: index })
+    for (const { kind, pin } of refuelInputs(lane)) add(inputs, pin.input, { kind, lane: index })
   })
   for (const button of track.chaos_buttons ?? []) {
     add(inputs, button.input, { kind: 'chaos', lane: null })

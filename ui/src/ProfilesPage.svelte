@@ -13,6 +13,7 @@
     MAX_INPUT,
     MAX_LANES,
     MAX_OUTPUT,
+    REFUEL_KINDS,
     addChaosButton,
     addLane,
     newRaceForm,
@@ -386,6 +387,14 @@
                   oninput={(e) => (lane.minLapS = numberOf(e.currentTarget))}
                 />
               </label>
+              <label>
+                <span>{t('profiles.refuel')}</span>
+                <select bind:value={lane.refuel}>
+                  {#each REFUEL_KINDS as kind (kind)}
+                    <option value={kind}>{t(`profiles.refuel.${kind}`)}</option>
+                  {/each}
+                </select>
+              </label>
               <button
                 type="button"
                 disabled={track.lanes.length <= 1}
@@ -398,6 +407,12 @@
                   {@render pin(lane.sensor, t('profiles.sensor'), 'profiles.level.active', MAX_INPUT)}
                   {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', MAX_OUTPUT)}
                   {@render pin(lane.chaos, t('profiles.chaos'), 'profiles.level.active', MAX_INPUT)}
+                  {#if lane.refuel === 'sensor'}
+                    {@render pin(lane.refuelSensor, t('profiles.refuel_sensor'), 'profiles.level.active', MAX_INPUT)}
+                  {:else if lane.refuel === 'zone'}
+                    {@render pin(lane.refuelEntry, t('profiles.refuel_entry'), 'profiles.level.active', MAX_INPUT)}
+                    {@render pin(lane.refuelExit, t('profiles.refuel_exit'), 'profiles.level.active', MAX_INPUT)}
+                  {/if}
                 </div>
               {/if}
             </div>
