@@ -364,6 +364,34 @@ impl Database {
         Ok(rows.into_iter().filter_map(saved).collect())
     }
 
+    /// Saves `result` as part of `run`, replacing the result of `run` of
+    /// the same kind (and heat) if there is one, e.g. when a penalty
+    /// changes a run that was over.
+    pub fn save_or_replace_result(
+        &self,
+        run: &str,
+        result: &RaceResult,
+    ) -> Result<ResultId, DbError> {
+        let existing = {
+            let mut statement = self
+                .conn()
+                .prepare("SELECT id, run, document FROM results WHERE run = ?1")?;
+            let rows = statement
+                .query_map([run], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows.into_iter()
+                .filter_map(saved)
+                .find(|saved| saved.result.kind == result.kind && saved.result.heat == result.heat)
+        };
+        match existing {
+            Some(saved) => {
+                self.update_result(saved.id, result)?;
+                Ok(saved.id)
+            }
+            None => self.save_result(run, result),
+        }
+    }
+
     /// Replaces the document of result `id`, e.g. after a penalty;
     /// `false` if there is no such result.
     pub fn update_result(&self, id: ResultId, result: &RaceResult) -> Result<bool, DbError> {
@@ -725,6 +753,31 @@ pub(crate) mod tests {
         assert_eq!(listed[0].result, practice);
         assert_eq!(db.result(first).unwrap().unwrap().result, sample());
         assert_eq!(db.result(ResultId(99)).unwrap(), None);
+    }
+
+    #[test]
+    fn saving_again_replaces_the_same_part_of_a_run() {
+        let db = Database::open_in_memory().unwrap();
+        let mut heat = sample();
+        heat.kind = ResultKind::Heat;
+        heat.heat = Some(ResultHeat {
+            number: 1,
+            round: ResultRound::Heats,
+        });
+        let first = db.save_or_replace_result("meeting", &heat).unwrap();
+        let mut second_heat = heat.clone();
+        second_heat.heat = Some(ResultHeat {
+            number: 2,
+            round: ResultRound::Heats,
+        });
+        let second = db.save_or_replace_result("meeting", &second_heat).unwrap();
+        assert_ne!(first, second);
+        heat.entries[0].penalty_s = 3.0;
+        assert_eq!(db.save_or_replace_result("meeting", &heat).unwrap(), first);
+        assert_eq!(db.result(first).unwrap().unwrap().result, heat);
+        // The same kind in another run is another result.
+        assert_ne!(db.save_or_replace_result("other", &heat).unwrap(), first);
+        assert_eq!(db.results().unwrap().len(), 3);
     }
 
     #[test]
