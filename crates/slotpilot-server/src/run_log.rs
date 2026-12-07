@@ -19,7 +19,7 @@
 use std::time::Duration;
 
 use slotpilot_core::Timestamp;
-use slotpilot_store::{PassStatus, ResultEvent, ResultEventKind};
+use slotpilot_store::{PassStatus, RefuelPlace, ResultEvent, ResultEventKind};
 
 use crate::protocol::AnnouncementDto;
 
@@ -70,12 +70,13 @@ impl Moment {
     }
 }
 
-/// A car standing over the start/finish sensor since a pass.
+/// A car standing at its refuel point.
 #[derive(Debug, Clone)]
 struct Stop {
     at: Timestamp,
     elapsed_ms: u64,
     fuel: u8,
+    place: RefuelPlace,
 }
 
 #[derive(Debug, Clone)]
@@ -149,6 +150,7 @@ impl RunLog {
             duration_s: None,
             position: None,
             pass: None,
+            place: None,
         }
     }
 
@@ -296,9 +298,8 @@ impl RunLog {
         }
     }
 
-    /// A car passed start/finish on track lane `lane` and stands over the
-    /// sensor, where it may refuel; `pass` is what became of the pass and
-    /// `lap` the lap time it counted, if any.
+    /// A car passed start/finish on track lane `lane`; `pass` is what
+    /// became of the pass and `lap` the lap time it counted, if any.
     pub fn passed(
         &mut self,
         lane: usize,
@@ -313,19 +314,37 @@ impl RunLog {
             ..Self::event(ResultEventKind::Pass, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
+    }
+
+    /// The car on track lane `lane` reached its refuel point, at `place`,
+    /// where it may refuel. A refuel point apart from start/finish is
+    /// logged; at start/finish the pass is. Each pass at start/finish
+    /// begins a stop; elsewhere a stop under way goes on.
+    pub fn arrived(&mut self, lane: usize, place: RefuelPlace, moment: &Moment) {
+        if place != RefuelPlace::StartFinish {
+            self.push_refuel_point(lane, ResultEventKind::RefuelEnter, place, moment);
+        }
         if self.stops.len() <= lane {
             self.stops.resize(lane + 1, None);
         }
-        self.stops[lane] = moment.fuel_of(lane).map(|fuel| Stop {
+        let stop = &mut self.stops[lane];
+        if stop.is_some() && place != RefuelPlace::StartFinish {
+            return;
+        }
+        *stop = moment.fuel_of(lane).map(|fuel| Stop {
             at: moment.at,
             elapsed_ms: moment.elapsed_ms,
             fuel,
+            place,
         });
     }
 
-    /// The car on track lane `lane` left the sensor: a refuelling stop if
-    /// its tank filled up meanwhile.
-    pub fn left(&mut self, lane: usize, moment: &Moment) {
+    /// The car on track lane `lane` left its refuel point at `place`: a
+    /// refuelling stop if its tank filled up meanwhile.
+    pub fn departed(&mut self, lane: usize, place: RefuelPlace, moment: &Moment) {
+        if place != RefuelPlace::StartFinish {
+            self.push_refuel_point(lane, ResultEventKind::RefuelExit, place, moment);
+        }
         let Some(stop) = self.stops.get_mut(lane).and_then(Option::take) else {
             return;
         };
@@ -336,7 +355,23 @@ impl RunLog {
             at_s: millis_to_seconds(stop.elapsed_ms),
             lane: Some(lane + 1),
             duration_s: moment.at.since(stop.at).map(seconds),
+            place: Some(stop.place),
             ..Self::event(ResultEventKind::Refuel, moment, moment.laps_of(lane))
+        };
+        self.push(moment, false, event);
+    }
+
+    fn push_refuel_point(
+        &mut self,
+        lane: usize,
+        kind: ResultEventKind,
+        place: RefuelPlace,
+        moment: &Moment,
+    ) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            place: Some(place),
+            ..Self::event(kind, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
     }
@@ -462,14 +497,18 @@ mod tests {
             fuel: vec![Some(fuel)],
             ..moment(at_ms, &[laps])
         };
+        let start_finish = RefuelPlace::StartFinish;
         log.passed(0, PassStatus::Lap, None, &with_fuel(20_000, 4, 10));
-        log.left(0, &with_fuel(21_800, 4, 30));
+        log.arrived(0, start_finish, &with_fuel(20_000, 4, 10));
+        log.departed(0, start_finish, &with_fuel(21_800, 4, 30));
         // Through without stopping.
         log.passed(0, PassStatus::Lap, None, &with_fuel(26_000, 5, 25));
-        log.left(0, &with_fuel(26_050, 5, 25));
+        log.arrived(0, start_finish, &with_fuel(26_000, 5, 25));
+        log.departed(0, start_finish, &with_fuel(26_050, 5, 25));
         // Without fuel nothing is refuelled.
         log.passed(1, PassStatus::Lap, None, &moment(26_000, &[5, 5]));
-        log.left(1, &moment(28_000, &[5, 5]));
+        log.arrived(1, start_finish, &moment(26_000, &[5, 5]));
+        log.departed(1, start_finish, &moment(28_000, &[5, 5]));
         let events: Vec<_> = log
             .events(None)
             .into_iter()
@@ -481,6 +520,56 @@ mod tests {
         assert_eq!(events[0].lane, Some(1));
         assert_eq!(events[0].at_s, 20.0);
         assert_eq!(events[0].duration_s, Some(1.8));
+        assert_eq!(events[0].place, Some(RefuelPlace::StartFinish));
+    }
+
+    #[test]
+    fn a_refuel_point_apart_from_start_finish_is_logged_where_it_is() {
+        let mut log = RunLog::default();
+        let with_fuel = |at_ms: u64, laps: usize, fuel: u8| Moment {
+            fuel: vec![Some(fuel)],
+            ..moment(at_ms, &[laps])
+        };
+        let zone = RefuelPlace::Zone;
+        log.arrived(0, zone, &with_fuel(20_000, 4, 10));
+        // A bouncing entry sensor does not start the stop again.
+        log.arrived(0, zone, &with_fuel(20_100, 4, 10));
+        // Start/finish inside the zone.
+        log.passed(0, PassStatus::Lap, None, &with_fuel(21_000, 5, 5));
+        log.departed(0, zone, &with_fuel(24_000, 5, 40));
+        let events: Vec<_> = log
+            .events(None)
+            .into_iter()
+            .filter(|e| e.kind != ResultEventKind::Pass)
+            .map(|e| (e.kind, e.at_s, e.lane, e.place, e.duration_s))
+            .collect();
+        assert_eq!(
+            events,
+            [
+                (
+                    ResultEventKind::RefuelEnter,
+                    20.0,
+                    Some(1),
+                    Some(zone),
+                    None
+                ),
+                (
+                    ResultEventKind::Refuel,
+                    20.0,
+                    Some(1),
+                    Some(zone),
+                    Some(4.0)
+                ),
+                (
+                    ResultEventKind::RefuelEnter,
+                    20.1,
+                    Some(1),
+                    Some(zone),
+                    None
+                ),
+                (ResultEventKind::RefuelExit, 24.0, Some(1), Some(zone), None),
+            ]
+        );
     }
 
     #[test]

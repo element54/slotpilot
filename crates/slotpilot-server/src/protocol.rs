@@ -44,6 +44,17 @@ pub enum ClientMessage {
     SimLeave {
         lane: usize,
     },
+    /// Simulate the car on `lane` reaching its refuel point apart from
+    /// start/finish: it stands over its refuel sensor, or passed the entry
+    /// of its refuel zone. Only with the simulator; ignored on lanes that
+    /// refuel elsewhere.
+    SimRefuelEnter {
+        lane: usize,
+    },
+    /// Simulate the car on `lane` leaving its refuel point.
+    SimRefuelExit {
+        lane: usize,
+    },
     /// Simulate a chaos button: the one of `lane`, or, without `lane`,
     /// one that belongs to no lane.
     SimChaos {
@@ -381,6 +392,22 @@ pub struct LaneDto {
     /// Who drives on this lane, if race control has assigned someone.
     pub driver: Option<DriverRef>,
     pub car: Option<CarRef>,
+    /// Where the car refuels in a race with fuel.
+    pub refuel: RefuelDto,
+}
+
+/// Where the car of a lane refuels, from the track profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefuelDto {
+    /// Standing over the start/finish sensor.
+    StartFinish,
+    /// Standing over a refuel sensor of its own.
+    Sensor,
+    /// In a refuel zone, between its entry and exit sensor.
+    Zone,
+    /// The lane does not refuel.
+    None,
 }
 
 /// A driver as race views show them.
@@ -612,6 +639,12 @@ mod tests {
             serde_json::from_value(json!({"type": "sim_pass", "lane": 1})).unwrap();
         assert_eq!(message, ClientMessage::SimPass { lane: 1 });
         let message: ClientMessage =
+            serde_json::from_value(json!({"type": "sim_refuel_enter", "lane": 0})).unwrap();
+        assert_eq!(message, ClientMessage::SimRefuelEnter { lane: 0 });
+        let message: ClientMessage =
+            serde_json::from_value(json!({"type": "sim_refuel_exit", "lane": 0})).unwrap();
+        assert_eq!(message, ClientMessage::SimRefuelExit { lane: 0 });
+        let message: ClientMessage =
             serde_json::from_value(json!({"type": "select_race", "id": "laps-10"})).unwrap();
         assert_eq!(
             message,
@@ -665,12 +698,14 @@ mod tests {
                             id: 3,
                             name: "GT3".into(),
                         }),
+                        refuel: RefuelDto::StartFinish,
                     },
                     LaneDto {
                         name: None,
                         color: "#ef4444".into(),
                         driver: None,
                         car: None,
+                        refuel: RefuelDto::Zone,
                     },
                 ],
                 power_relays: true,
@@ -764,8 +799,9 @@ mod tests {
                     {"name": "Left", "color": "#3b82f6",
                      "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
                                 "spoken_name": "Anna", "photo": null},
-                     "car": {"id": 3, "name": "GT3"}},
-                    {"name": null, "color": "#ef4444", "driver": null, "car": null},
+                     "car": {"id": 3, "name": "GT3"}, "refuel": "start_finish"},
+                    {"name": null, "color": "#ef4444", "driver": null, "car": null,
+                     "refuel": "zone"},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},

@@ -50,6 +50,16 @@ pub enum JournalEntry {
         lane: usize,
         at_ms: u64,
     },
+    /// The car on `lane` reached its refuel point apart from start/finish.
+    RefuelEnter {
+        lane: usize,
+        at_ms: u64,
+    },
+    /// The car on `lane` left its refuel point apart from start/finish.
+    RefuelExit {
+        lane: usize,
+        at_ms: u64,
+    },
     /// The pause just before was made by the chaos button of `lane`, or of
     /// none; recorded for the race events of the run.
     Chaos {

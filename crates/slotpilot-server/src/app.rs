@@ -618,6 +618,8 @@ impl App {
             message,
             ClientMessage::SimPass { .. }
                 | ClientMessage::SimLeave { .. }
+                | ClientMessage::SimRefuelEnter { .. }
+                | ClientMessage::SimRefuelExit { .. }
                 | ClientMessage::SimChaos { .. }
         );
         if simulated && !self.link.simulated() {
@@ -634,6 +636,12 @@ impl App {
             }
             ClientMessage::SimLeave { lane } => {
                 return self.sim.leave(lane).map_err(sim_error);
+            }
+            ClientMessage::SimRefuelEnter { lane } => {
+                return self.sim.refuel_enter(lane).map_err(sim_error);
+            }
+            ClientMessage::SimRefuelExit { lane } => {
+                return self.sim.refuel_exit(lane).map_err(sim_error);
             }
             ClientMessage::SimChaos { lane } => {
                 return self.sim.chaos(lane).map_err(sim_error);
@@ -818,6 +826,8 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::Restart
         | ClientMessage::SimPass { .. }
         | ClientMessage::SimLeave { .. }
+        | ClientMessage::SimRefuelEnter { .. }
+        | ClientMessage::SimRefuelExit { .. }
         | ClientMessage::SimChaos { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
@@ -1697,6 +1707,26 @@ pub(crate) mod tests {
         ));
         assert_eq!(
             app.handle(r#"{"type":"sim_leave","lane":0}"#, None),
+            Err(ErrorCode::Unauthorized)
+        );
+        assert_eq!(
+            app.handle(r#"{"type":"sim_refuel_enter","lane":1}"#, STAFF),
+            Ok(())
+        );
+        assert!(matches!(
+            events.try_recv(),
+            Ok(TrackEvent::RefuelEnter { lane: 1, .. })
+        ));
+        assert_eq!(
+            app.handle(r#"{"type":"sim_refuel_exit","lane":1}"#, STAFF),
+            Ok(())
+        );
+        assert!(matches!(
+            events.try_recv(),
+            Ok(TrackEvent::RefuelExit { lane: 1, .. })
+        ));
+        assert_eq!(
+            app.handle(r#"{"type":"sim_refuel_enter","lane":0}"#, None),
             Err(ErrorCode::Unauthorized)
         );
     }
