@@ -101,6 +101,16 @@ describe('SpeechQueue', () => {
     expect(player.played).toEqual(['a', 'c', 'd'])
   })
 
+  it('queues a ready clip like a loaded one', async () => {
+    const player = fakePlayer()
+    const queue = new SpeechQueue(player.load)
+    queue.push('a')
+    queue.pushClip(player.load('tone'))
+    await player.tick()
+    await player.end('a')
+    expect(player.played).toEqual(['a', 'tone'])
+  })
+
   it('stops everything on clear and goes on with new announcements', async () => {
     const player = fakePlayer()
     const queue = new SpeechQueue(player.load)

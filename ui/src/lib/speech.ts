@@ -70,7 +70,12 @@ export class SpeechQueue {
   }
 
   push(url: string) {
-    this.#waiting.push(this.#load(url))
+    this.pushClip(this.#load(url))
+  }
+
+  /** Queues a clip made elsewhere, e.g. a tone followed by speech. */
+  pushClip(clip: Clip) {
+    this.#waiting.push(clip)
     while (this.#waiting.length > this.#max) this.#waiting.shift()?.stop()
     if (this.#playing === null) void this.#next()
   }
