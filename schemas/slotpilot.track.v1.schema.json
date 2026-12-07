@@ -76,6 +76,12 @@
           "type": "number",
           "exclusiveMinimum": 0
         },
+        "length_cm": {
+          "description": "The length of one lap on this lane in whole centimetres, for speeds. Missing: unknown.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
         "sensor": {
           "description": "The start/finish sensor, which is also the refuel point unless refuel says otherwise.",
           "$ref": "#/$defs/input"
