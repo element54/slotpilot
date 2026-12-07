@@ -1,5 +1,6 @@
 //! The connection to the track controller that the chosen track profile
-//! names: the simulator or the legacy controller on a serial port.
+//! names: the simulator, the legacy controller on a serial port or the
+//! legacy USB box.
 //!
 //! A thread of its own ([`run`]) opens the controller, hands its events to
 //! the service and opens it again when the profile asks for another one or
@@ -12,7 +13,7 @@ use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, due::OpenError,
+    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, due, usbbox,
 };
 use slotpilot_store::{ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
@@ -23,30 +24,63 @@ pub const RETRY: Duration = Duration::from_secs(3);
 /// How often the reader looks whether another controller is wanted.
 const CHECK_EVERY: Duration = Duration::from_millis(50);
 
+/// A legacy controller and where to find it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Device {
+    /// The Arduino Due controller on this serial port.
+    Serial(String),
+    /// The USB box with this box number.
+    UsbBox(u8),
+}
+
+impl Device {
+    fn kind(&self) -> ControllerKind {
+        match self {
+            Device::Serial(_) => ControllerKind::Legacy,
+            Device::UsbBox(_) => ControllerKind::UsbBox,
+        }
+    }
+}
+
 /// The controller a track profile asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wanted {
     Simulator,
     Legacy {
-        port: String,
+        device: Device,
         config: LegacyConfig,
     },
     /// The profile cannot be used with its controller, e.g. a lane without
     /// a sensor; the parser lets no such profile through.
-    Unusable(ControllerError, String),
+    Unusable(ControllerKind, ControllerError, String),
 }
 
 impl Wanted {
     fn kind(&self) -> ControllerKind {
         match self {
             Wanted::Simulator => ControllerKind::Simulator,
-            Wanted::Legacy { .. } | Wanted::Unusable(..) => ControllerKind::Legacy,
+            Wanted::Legacy { device, .. } => device.kind(),
+            Wanted::Unusable(kind, ..) => *kind,
+        }
+    }
+
+    fn device(&self) -> Option<&Device> {
+        match self {
+            Wanted::Legacy { device, .. } => Some(device),
+            _ => None,
         }
     }
 
     fn port(&self) -> Option<String> {
-        match self {
-            Wanted::Legacy { port, .. } => Some(port.clone()),
+        match self.device() {
+            Some(Device::Serial(port)) => Some(port.clone()),
+            _ => None,
+        }
+    }
+
+    fn box_number(&self) -> Option<u8> {
+        match self.device() {
+            Some(Device::UsbBox(number)) => Some(*number),
             _ => None,
         }
     }
@@ -54,16 +88,17 @@ impl Wanted {
 
 /// The controller `track` asks for, with its wiring.
 pub fn wanted(track: &TrackProfile) -> Wanted {
-    let ControllerChoice::Legacy { port } = &track.controller else {
-        return Wanted::Simulator;
+    let device = match &track.controller {
+        ControllerChoice::Simulator => return Wanted::Simulator,
+        ControllerChoice::Legacy { port } => Device::Serial(port.clone()),
+        ControllerChoice::UsbBox { number } => Device::UsbBox(*number),
     };
+    let unusable =
+        |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
     let mut lanes = Vec::with_capacity(track.lanes.len());
     for (number, lane) in (1..).zip(&track.lanes) {
         let Some(sensor) = lane.sensor else {
-            return Wanted::Unusable(
-                ControllerError::Wiring,
-                format!("lane {number} has no sensor"),
-            );
+            return unusable(format!("lane {number} has no sensor"));
         };
         let refuel = match lane.refuel {
             LaneRefuel::StartFinish | LaneRefuel::Nowhere => None,
@@ -76,10 +111,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
                 exit: input(exit),
             }),
             LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => {
-                return Wanted::Unusable(
-                    ControllerError::Wiring,
-                    format!("lane {number} has no inputs for its refuel point"),
-                );
+                return unusable(format!("lane {number} has no inputs for its refuel point"));
             }
         };
         lanes.push(LaneConfig {
@@ -104,10 +136,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             lane: None,
         }))
         .collect();
-    Wanted::Legacy {
-        port: port.clone(),
-        config,
-    }
+    Wanted::Legacy { device, config }
 }
 
 fn level(level: slotpilot_store::Level) -> Level {
@@ -139,13 +168,33 @@ pub struct Failure {
     pub detail: Option<String>,
 }
 
-impl From<OpenError> for Failure {
-    fn from(error: OpenError) -> Failure {
+impl From<due::OpenError> for Failure {
+    fn from(error: due::OpenError) -> Failure {
+        use due::OpenError;
         let code = match &error {
             OpenError::Port(_) => ControllerError::Port,
             OpenError::Io(_) => ControllerError::Io,
             OpenError::NoAnswer => ControllerError::NoAnswer,
             OpenError::UnknownBoard(_) => ControllerError::UnknownBoard,
+            OpenError::Config(_) => ControllerError::Wiring,
+        };
+        Failure {
+            error: code,
+            detail: Some(error.to_string()),
+        }
+    }
+}
+
+impl From<usbbox::OpenError> for Failure {
+    fn from(error: usbbox::OpenError) -> Failure {
+        use std::io::ErrorKind;
+        use usbbox::OpenError;
+        let code = match &error {
+            OpenError::NotFound | OpenError::NoSuchBox(_) => ControllerError::NotFound,
+            OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => ControllerError::Access,
+            OpenError::Io(e) if e.kind() == ErrorKind::TimedOut => ControllerError::NoAnswer,
+            OpenError::Io(_) | OpenError::Answer(_) => ControllerError::Io,
+            OpenError::UnknownKind(_) => ControllerError::UnknownBoard,
             OpenError::Config(_) => ControllerError::Wiring,
         };
         Failure {
@@ -271,6 +320,7 @@ impl Link {
         ControllerDto {
             kind: inner.wanted.kind(),
             port: inner.wanted.port(),
+            box_number: inner.wanted.box_number(),
             state,
             error: failure.as_ref().map(|failure| failure.error),
             detail: failure.and_then(|failure| failure.detail),
@@ -322,13 +372,18 @@ pub trait Target: Send + 'static {
     fn changed(&self);
 }
 
-/// Opens the legacy controller on a serial port.
-pub type Opener = Box<dyn FnMut(&str, LegacyConfig) -> Result<Connection, OpenError> + Send>;
+/// Opens a legacy controller.
+pub type Opener = Box<dyn FnMut(&Device, LegacyConfig) -> Result<Connection, Failure> + Send>;
 
 /// The opener for real hardware.
-pub fn serial_opener() -> Opener {
-    Box::new(|port, config| {
-        slotpilot_cc_legacy::due::open(port, config).map(|legacy| legacy.connection)
+pub fn hardware_opener() -> Opener {
+    Box::new(|device, config| match device {
+        Device::Serial(port) => due::open(port, config)
+            .map(|legacy| legacy.connection)
+            .map_err(Failure::from),
+        Device::UsbBox(number) => usbbox::open(*number, config)
+            .map(|usb_box| usb_box.connection)
+            .map_err(Failure::from),
     })
 }
 
@@ -358,7 +413,7 @@ pub fn run(
                 target.changed();
                 read(link, generation, &simulator.events, target);
             }
-            Wanted::Unusable(error, detail) => {
+            Wanted::Unusable(_, error, detail) => {
                 let failure = Failure {
                     error,
                     detail: Some(detail),
@@ -367,7 +422,7 @@ pub fn run(
                 target.changed();
                 link.wait_for_change(generation, None);
             }
-            Wanted::Legacy { port, config } => match open(&port, config) {
+            Wanted::Legacy { device, config } => match open(&device, config) {
                 Ok(connection) if link.is_current(generation) => {
                     target.attach(connection.controller.clone());
                     link.set_state(generation, State::Connected);
@@ -386,7 +441,7 @@ pub fn run(
                 Ok(_) => {}
                 Err(error) => {
                     // A failure stays shown while it is tried again.
-                    link.set_state(generation, State::Failed(error.into()));
+                    link.set_state(generation, State::Failed(error));
                     target.changed();
                     link.wait_for_change(generation, Some(retry));
                 }
@@ -425,7 +480,9 @@ pub(crate) mod tests {
     use std::time::Instant;
 
     use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_legacy::due::{Timing, start};
+    use slotpilot_cc_legacy::due::{OpenError, Timing, start};
+    use slotpilot_cc_legacy::usbbox;
+    use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_sim::Simulator;
     use slotpilot_store::{Grid, LaneProfile};
 
@@ -494,10 +551,10 @@ pub(crate) mod tests {
     #[test]
     fn a_track_asks_for_its_controller_and_wiring() {
         let mut track = legacy_track("/dev/ttyACM0");
-        let Wanted::Legacy { port, config } = wanted(&track) else {
+        let Wanted::Legacy { device, config } = wanted(&track) else {
             panic!("legacy expected");
         };
-        assert_eq!(port, "/dev/ttyACM0");
+        assert_eq!(device, Device::Serial("/dev/ttyACM0".into()));
         assert_eq!(config.lanes.len(), 2);
         assert_eq!(config.lanes[1].sensor.number, 2);
         assert_eq!(config.lanes[1].sensor.active, Level::Low);
@@ -549,32 +606,101 @@ pub(crate) mod tests {
         };
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::Legacy, ControllerError::Wiring, _)
         ));
         track.lanes[1].refuel = LaneRefuel::StartFinish;
 
         track.lanes[0].sensor = None;
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::Legacy, ControllerError::Wiring, _)
+        ));
+        track.controller = ControllerChoice::UsbBox { number: 2 };
+        assert!(matches!(
+            wanted(&track),
+            Wanted::Unusable(ControllerKind::UsbBox, ControllerError::Wiring, _)
         ));
         track.controller = ControllerChoice::Simulator;
         assert_eq!(wanted(&track), Wanted::Simulator);
     }
 
+    #[test]
+    fn a_track_on_the_usb_box_asks_for_the_box_by_its_number() {
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::UsbBox { number: 2 };
+        let Wanted::Legacy { device, config } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(device, Device::UsbBox(2));
+        assert_eq!(config.lanes[1].sensor.number, 2);
+    }
+
+    #[test]
+    fn says_why_a_usb_box_cannot_be_opened() {
+        use slotpilot_cc_legacy::usbbox::OpenError as BoxError;
+        use std::io::{Error, ErrorKind};
+        for (error, code) in [
+            (BoxError::NotFound, ControllerError::NotFound),
+            (BoxError::NoSuchBox(2), ControllerError::NotFound),
+            (
+                BoxError::Io(Error::from(ErrorKind::PermissionDenied)),
+                ControllerError::Access,
+            ),
+            (
+                BoxError::Io(Error::from(ErrorKind::TimedOut)),
+                ControllerError::NoAnswer,
+            ),
+            (
+                BoxError::Io(Error::from(ErrorKind::BrokenPipe)),
+                ControllerError::Io,
+            ),
+            (BoxError::UnknownKind(6), ControllerError::UnknownBoard),
+        ] {
+            let failure = Failure::from(error);
+            assert_eq!(failure.error, code);
+            assert!(failure.detail.is_some());
+        }
+    }
+
     /// Opens a fake legacy controller for every port but `missing`, where
-    /// nothing answers; each fake's state comes out of the channel.
+    /// nothing answers; each fake's state comes out of the channel. Fake
+    /// USB boxes are only there with [`fake_box_opener`].
     pub(crate) fn fake_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
         let (sender, boards) = mpsc::channel();
-        let opener: Opener = Box::new(move |port, config| {
+        let opener: Opener = Box::new(move |device, config| {
+            let Device::Serial(port) = device else {
+                return Err(usbbox::OpenError::NotFound.into());
+            };
             if port == "missing" {
-                return Err(OpenError::NoAnswer);
+                return Err(OpenError::NoAnswer.into());
             }
             let (board, state) = FakeBoard::new();
             let _ = sender.send(state);
-            start(board, config, timing()).map(|legacy| legacy.connection)
+            start(board, config, timing())
+                .map(|legacy| legacy.connection)
+                .map_err(Failure::from)
         });
         (opener, boards)
+    }
+
+    /// Opens a fake USB box for box number 1; there is no other box.
+    pub(crate) fn fake_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
+        let (sender, boxes) = mpsc::channel();
+        let opener: Opener = Box::new(move |device, config| {
+            let Device::UsbBox(1) = device else {
+                return Err(usbbox::OpenError::NoSuchBox(2).into());
+            };
+            let (fake, state) = FakeBox::new();
+            let _ = sender.send(state);
+            let timing = usbbox::Timing {
+                idle_poll: Duration::from_millis(1),
+                max_missed: 3,
+            };
+            usbbox::start(fake, config, timing)
+                .map(|usb_box| usb_box.connection)
+                .map_err(Failure::from)
+        });
+        (opener, boxes)
     }
 
     fn timing() -> Timing {
@@ -600,9 +726,13 @@ pub(crate) mod tests {
 
     impl Harness {
         fn new() -> Harness {
+            let (opener, boards) = fake_opener();
+            Harness::with(opener, boards)
+        }
+
+        fn with(opener: Opener, boards: mpsc::Receiver<Arc<Mutex<FakeState>>>) -> Harness {
             let link = Link::default();
             let (sender, reports) = mpsc::channel();
-            let (opener, boards) = fake_opener();
             let (sim, connection) = Simulator::new(8);
             let thread_link = link.clone();
             let thread = thread::spawn(move || {
@@ -703,6 +833,37 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         assert!(harness.link.simulated());
+    }
+
+    #[test]
+    fn connects_the_usb_box_and_passes_its_events_on() {
+        let (opener, boxes) = fake_box_opener();
+        let harness = Harness::with(opener, mpsc::channel().1);
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::UsbBox { number: 1 };
+        harness.link.want(wanted(&track));
+        let fake = boxes.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+        let status = harness.link.status();
+        assert_eq!(status.kind, ControllerKind::UsbBox);
+        assert_eq!(status.port, None);
+        assert_eq!(status.box_number, Some(1));
+        assert!(!harness.link.simulated());
+
+        fake.lock().unwrap().event(usbbox::fake::IDLE & !0b10); // lane 2 passes
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 1, .. })
+        ));
+
+        // Another box number: none is plugged in.
+        track.controller = ControllerChoice::UsbBox { number: 2 };
+        harness.link.want(wanted(&track));
+        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        let status = harness.link.status();
+        assert_eq!(status.error, Some(ControllerError::NotFound));
+        assert_eq!(status.box_number, Some(2));
     }
 
     #[test]

@@ -49,6 +49,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 - **Simulator** built in: the whole system works without any track hardware, with keys 1–8 standing in for the sensors.
 - **Legacy controller** (Arduino Due, 32 inputs / 15 outputs) over USB, chosen in the track profile, with lap sensors, track power relays and chaos buttons. Tested against an emulator so far, not yet on a real track.
+- **Legacy USB box** (8 inputs / 8 outputs, 12 / 4, 16 inputs or 16 outputs), chosen in the track profile by its box number, with the same features as far as its inputs and outputs go. Tested against an emulator so far, not yet on a real box.
 - **Other controllers** can be added as connectors; the interface is documented in `crates/slotpilot-cc`.
 - 1 to 8 lanes.
 
@@ -67,6 +68,16 @@ pnpm --dir ui install
 pnpm --dir ui build                          # the UI, built into the binary below
 cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 ```
+
+### Access to the controller on Linux
+
+The service needs the rights to open the controller. For the legacy controller on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux). For the legacy USB box, install a udev rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
+
+```
+SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+```
+
+Then run `sudo udevadm control --reload` and plug the box in again. `TAG+="uaccess"` lets the user logged in at the machine open it; a service that runs as another user, e.g. on a Raspberry Pi without a desktop, needs to be in the group the rule names (`plugdev` on Debian and Raspberry Pi OS; elsewhere pick a group that user belongs to). Without the rule, race control says that the service may not open the device. On Windows the box must use the WinUSB driver, as the box's original setup installs it; macOS needs no setup.
 
 ## License
 

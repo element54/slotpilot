@@ -214,7 +214,7 @@ async fn serve() {
                 link_app.link(),
                 &link_app,
                 &connection,
-                connector::serial_opener(),
+                connector::hardware_opener(),
                 connector::RETRY,
             );
         })
@@ -250,7 +250,7 @@ async fn serve() {
             app: app.clone(),
             test: ConnectorTest::new(
                 app.link().clone(),
-                connector_test::serial_test_opener(),
+                connector_test::hardware_test_opener(),
                 TestTiming::default(),
             ),
         }))
