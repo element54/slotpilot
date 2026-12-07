@@ -158,7 +158,8 @@ export type ConnectorTestSpec =
     }
   | {
       kind: 'usb_box'
-      box_number: number
+      /** Missing: the only box plugged in. */
+      box_number?: number
       /** Each lane's start/finish sensor, by input number. */
       sensors: number[]
       /** Chaos buttons, by input number. */
@@ -171,8 +172,15 @@ export type ConnectorTestSpec =
  * crates/slotpilot-server/src/connector_test.rs. Lanes and chaos buttons
  * count from 0; `at_ms` is on the controller clock. */
 export type ConnectorLogItem =
-  | { kind: 'connecting'; port: string | null; box_number: number | null }
-  | { kind: 'connected'; inputs: number; outputs: number }
+  | {
+      kind: 'connecting'
+      controller: 'simulator' | 'legacy' | 'usb_box'
+      port: string | null
+      /** The box number asked for, if any. */
+      box_number: number | null
+    }
+  /** `box_number`: the USB box's own. */
+  | { kind: 'connected'; inputs: number; outputs: number; box_number: number | null }
   | { kind: 'failed'; error: ControllerStatus['error']; detail: string | null }
   | { kind: 'lost' }
   | { kind: 'stopped'; idle: boolean }

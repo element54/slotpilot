@@ -202,7 +202,8 @@ export interface ControllerStatus {
   kind: 'simulator' | 'legacy' | 'usb_box'
   /** The serial port of a controller that has one. */
   port: string | null
-  /** The box number of a USB box. */
+  /** The box number of a USB box: the one the track profile names, or the
+   * one found once connected. */
   box_number: number | null
   /** `failed` is tried again every few seconds. */
   /** `testing`: an administrator tests a connector, which may need the
@@ -217,6 +218,7 @@ export interface ControllerStatus {
 export type ControllerError =
   | 'port'
   | 'not_found'
+  | 'several_boxes'
   | 'access'
   | 'io'
   | 'no_answer'

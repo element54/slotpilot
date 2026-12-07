@@ -88,6 +88,13 @@ describe('controllerNotice', () => {
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'not_found' }, t)?.text).toBe(
       'USB box 2: no USB box with this box number is plugged in. Trying again every few seconds.',
     )
+    const anyBox: ControllerStatus = { ...usbBox, box_number: null }
+    expect(controllerNotice({ ...anyBox, state: 'connecting' }, t)?.text).toBe(
+      'Connecting to the USB box …',
+    )
+    expect(controllerNotice({ ...anyBox, state: 'failed', error: 'several_boxes' }, t)?.text).toBe(
+      'USB box: several USB boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
+    )
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
       'USB box 2: the service may not open the device; on Linux it needs a udev rule (see the README). Trying again every few seconds.',
     )

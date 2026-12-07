@@ -38,8 +38,9 @@ describe('appendLog', () => {
 
   it('starts again when a new test begins', () => {
     const old = [entry(5, { kind: 'lost' })]
-    expect(appendLog(old, [entry(0, { kind: 'connecting', port: null, box_number: null })])).toEqual([
-      entry(0, { kind: 'connecting', port: null, box_number: null }),
+    const connecting = { kind: 'connecting', controller: 'simulator', port: null, box_number: null } as const
+    expect(appendLog(old, [entry(0, connecting)])).toEqual([
+      entry(0, connecting),
     ])
   })
 })
@@ -100,9 +101,15 @@ describe('logLine', () => {
 })
 
 describe('logLine for the USB box', () => {
-  it('names the box by its number', () => {
-    const line = logLine(entry(0, { kind: 'connecting', port: null, box_number: 2 }), t)
-    expect(line.text).toBe('Connecting to USB box 2 …')
+  it('names the box by its number, once known', () => {
+    const connecting = { kind: 'connecting', controller: 'usb_box', port: null } as const
+    expect(logLine(entry(0, { ...connecting, box_number: 2 }), t).text).toBe('Connecting to USB box 2 …')
+    expect(logLine(entry(0, { ...connecting, box_number: null }), t).text).toBe(
+      'Connecting to the USB box …',
+    )
+    expect(
+      logLine(entry(1, { kind: 'connected', inputs: 8, outputs: 8, box_number: 3 }), t).text,
+    ).toBe('Connected to USB box 3: 8 inputs, 8 outputs.')
   })
 })
 
@@ -110,7 +117,7 @@ describe('logText', () => {
   it('writes one line per entry for the download', () => {
     const text = logText(
       [
-        entry(0, { kind: 'connecting', port: '/dev/ttyACM0', box_number: null }),
+        entry(0, { kind: 'connecting', controller: 'legacy', port: '/dev/ttyACM0', box_number: null }),
         entry(1, { kind: 'pass', lane: 1, at_ms: 1_500 }),
       ],
       t,

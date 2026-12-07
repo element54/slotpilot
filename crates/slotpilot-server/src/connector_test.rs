@@ -85,7 +85,7 @@ impl TestSpec {
             TestSpec::Legacy {
                 device: Device::UsbBox(number),
                 ..
-            } => (None, Some(*number)),
+            } => (None, *number),
             TestSpec::Simulator { .. } => (None, None),
         }
     }
@@ -176,13 +176,17 @@ pub struct PinLevel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LogItem {
+    /// `box_number` is the one asked for, if any.
     Connecting {
+        controller: TestKind,
         port: Option<String>,
         box_number: Option<u8>,
     },
+    /// `box_number` is the USB box's own.
     Connected {
         inputs: usize,
         outputs: usize,
+        box_number: Option<u8>,
     },
     Failed {
         error: ControllerError,
@@ -295,6 +299,14 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.set_outputs(mask),
             Hardware::UsbBox(usb_box) => usb_box.set_outputs(mask),
+        }
+    }
+
+    /// The box number of a USB box; 1 if its firmware does not know it.
+    fn box_number(&self) -> Option<u8> {
+        match self {
+            Hardware::Due(_) => None,
+            Hardware::UsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
 
@@ -454,7 +466,7 @@ impl ConnectorTest {
             } => {
                 let found = match device {
                     Device::Serial(port) => !port.trim().is_empty(),
-                    Device::UsbBox(number) => *number >= 1,
+                    Device::UsbBox(number) => *number != Some(0),
                 };
                 found && sensors.len() <= MAX_SIM_LANES
             }
@@ -476,7 +488,11 @@ impl ConnectorTest {
             inner.stop = false;
             inner.direct_outputs = false;
             let (port, box_number) = spec.place();
-            inner.push(LogItem::Connecting { port, box_number });
+            inner.push(LogItem::Connecting {
+                controller: spec.kind(),
+                port,
+                box_number,
+            });
         }
         self.raw.store(raw, Ordering::Relaxed);
         // The simulator is there at once, so that its buttons work as
@@ -491,6 +507,7 @@ impl ConnectorTest {
                 inner.push(LogItem::Connected {
                     inputs: 0,
                     outputs: 0,
+                    box_number: None,
                 });
                 Some(connection)
             }
@@ -595,10 +612,16 @@ impl ConnectorTest {
             None => inner.sim_controller.clone(),
         };
         let connected = inner.state == TestState::Connected;
+        // Without a number asked for, the box's own once connected.
+        let found_box = inner
+            .legacy
+            .as_ref()
+            .filter(|_| connected)
+            .and_then(Hardware::box_number);
         TestStatus {
             kind,
             port,
-            box_number,
+            box_number: box_number.or(found_box),
             state: inner.state,
             lanes,
             io: controller
@@ -719,6 +742,7 @@ impl ConnectorTest {
             inner.push(LogItem::Connected {
                 inputs: usize::from(input_count),
                 outputs: usize::from(legacy.hardware.output_count()),
+                box_number: legacy.hardware.box_number(),
             });
         }
         let Opened {
@@ -914,7 +938,7 @@ mod tests {
         let opener: TestOpener = Arc::new(move |device, config, sink| {
             let port = match device {
                 Device::Serial(port) => port,
-                Device::UsbBox(1) => {
+                Device::UsbBox(None | Some(1)) => {
                     let (fake, state) = FakeBox::new();
                     let _ = box_sender.lock().unwrap().send(state);
                     let timing = slotpilot_cc_legacy::usbbox::Timing {
@@ -930,7 +954,8 @@ mod tests {
                     .map_err(Failure::from);
                 }
                 Device::UsbBox(number) => {
-                    return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(*number).into());
+                    let number = number.unwrap_or_default();
+                    return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(number).into());
                 }
             };
             if port == "missing" {
@@ -1011,12 +1036,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 &LogItem::Connecting {
+                    controller: TestKind::Legacy,
                     port: Some("/dev/ttyACM0".into()),
                     box_number: None,
                 },
                 &LogItem::Connected {
                     inputs: 32,
-                    outputs: 15
+                    outputs: 15,
+                    box_number: None
                 }
             ]
         );
@@ -1082,8 +1109,8 @@ mod tests {
             chaos: vec![5],
             active: Level::Low,
         };
-        assert_eq!(test.start(spec(0), false), Err(TestError::Invalid));
-        test.start(spec(1), true).unwrap();
+        assert_eq!(test.start(spec(Some(0)), false), Err(TestError::Invalid));
+        test.start(spec(Some(1)), true).unwrap();
         let fake = boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
@@ -1093,13 +1120,15 @@ mod tests {
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
+                controller: TestKind::UsbBox,
                 port: None,
                 box_number: Some(1)
             }));
         assert!(has(&status, |item| *item
             == LogItem::Connected {
                 inputs: 8,
-                outputs: 8
+                outputs: 8,
+                box_number: Some(1)
             }));
         // The version request and its answer.
         assert!(has(&status, |item| *item == LogItem::Sent { hex: "00".into() }));
@@ -1121,8 +1150,23 @@ mod tests {
         test.stop().unwrap();
         wait_for(&test, |s| s.state == TestState::Stopped);
 
+        // Without a number: the only box, whose number shows once
+        // connected.
+        test.start(spec(None), false).unwrap();
+        boxes.recv_timeout(WAIT).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(status.box_number, Some(1));
+        assert!(has(&status, |item| *item
+            == LogItem::Connecting {
+                controller: TestKind::UsbBox,
+                port: None,
+                box_number: None
+            }));
+        test.stop().unwrap();
+        wait_for(&test, |s| s.state == TestState::Stopped);
+
         // Another box number: none is plugged in.
-        test.start(spec(2), false).unwrap();
+        test.start(spec(Some(2)), false).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Failed);
         assert!(has(&status, |item| matches!(
             item,

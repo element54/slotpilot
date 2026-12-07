@@ -34,7 +34,7 @@ export function controllerNotice(
 ): ControllerNotice | null {
   if (controller === null || controller.state === 'connected') return null
   const port = controller.port ?? ''
-  const box = controller.box_number ?? 1
+  const box = controller.box_number
   const usbBox = controller.kind === 'usb_box'
   if (controller.state === 'testing') {
     return { alert: false, text: t('controller.testing'), detail: null }
@@ -42,16 +42,22 @@ export function controllerNotice(
   if (controller.state === 'connecting') {
     return {
       alert: false,
-      text: usbBox ? t('controller.connecting_box', { box }) : t('controller.connecting', { port }),
+      text: !usbBox
+        ? t('controller.connecting', { port })
+        : box === null
+          ? t('controller.connecting_box_any')
+          : t('controller.connecting_box', { box }),
       detail: null,
     }
   }
   const reason = t(`controller.error.${controller.error ?? 'io'}`)
   return {
     alert: true,
-    text: usbBox
-      ? t('controller.failed_box', { box, reason })
-      : t('controller.failed', { port, reason }),
+    text: !usbBox
+      ? t('controller.failed', { port, reason })
+      : box === null
+        ? t('controller.failed_box_any', { reason })
+        : t('controller.failed_box', { box, reason }),
     detail: controller.detail,
   }
 }
