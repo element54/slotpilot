@@ -9,7 +9,7 @@ use slotpilot_core::Timestamp;
 use crate::clock::ControllerClock;
 #[cfg(test)]
 use crate::config::ChaosButton;
-use crate::config::{Input, LegacyConfig};
+use crate::config::{Input, LegacyConfig, RefuelInputs};
 use crate::protocol::EventRecord;
 
 /// Something the legacy controller reported, on the controller clock.
@@ -21,6 +21,13 @@ pub enum LegacyEvent {
     /// [`LegacyEvent::Pass`] and this, a car stands on the sensor, which is
     /// also the refuel point.
     SensorFree { lane: usize, at: Timestamp },
+    /// The car of `lane` reached its refuel point apart from start/finish:
+    /// its refuel sensor became active, or it passed the entry of its
+    /// refuel zone.
+    RefuelEnter { lane: usize, at: Timestamp },
+    /// The car of `lane` left its refuel point: its refuel sensor is free
+    /// again, or it passed the exit of its refuel zone.
+    RefuelExit { lane: usize, at: Timestamp },
     /// Chaos button `button` (position in the configured list) was pressed.
     ChaosPressed { button: usize, at: Timestamp },
     /// Chaos button `button` was released.
@@ -36,6 +43,8 @@ pub enum LegacyEvent {
 #[derive(Debug, Clone)]
 pub struct Tracker {
     sensors: Vec<Input>,
+    /// By lane.
+    refuel: Vec<Option<RefuelInputs>>,
     chaos_buttons: Vec<Input>,
     clock: ControllerClock,
     inputs: Option<u64>,
@@ -45,6 +54,7 @@ impl Tracker {
     pub fn new(config: &LegacyConfig) -> Tracker {
         Tracker {
             sensors: config.lanes.iter().map(|lane| lane.sensor).collect(),
+            refuel: config.lanes.iter().map(|lane| lane.refuel).collect(),
             chaos_buttons: config
                 .chaos_buttons
                 .iter()
@@ -85,14 +95,15 @@ impl Tracker {
             return events;
         }
         let at = self.clock.timestamp(record.happened_at);
+        let changed = |input: Input| {
+            let now = input.is_active(record.inputs);
+            (input.is_active(previous) != now).then_some(now)
+        };
         let edges = |inputs: &[Input]| -> Vec<(usize, bool)> {
             inputs
                 .iter()
                 .enumerate()
-                .filter_map(|(i, input)| {
-                    let now = input.is_active(record.inputs);
-                    (input.is_active(previous) != now).then_some((i, now))
-                })
+                .filter_map(|(i, &input)| changed(input).map(|now| (i, now)))
                 .collect()
         };
         for (lane, active) in edges(&self.sensors) {
@@ -101,6 +112,28 @@ impl Tracker {
             } else {
                 LegacyEvent::SensorFree { lane, at }
             });
+        }
+        for (lane, refuel) in self.refuel.iter().enumerate() {
+            let event = match *refuel {
+                Some(RefuelInputs::Sensor(input)) => changed(input).map(|active| {
+                    if active {
+                        LegacyEvent::RefuelEnter { lane, at }
+                    } else {
+                        LegacyEvent::RefuelExit { lane, at }
+                    }
+                }),
+                Some(RefuelInputs::Zone { entry, exit }) => {
+                    if changed(entry) == Some(true) {
+                        Some(LegacyEvent::RefuelEnter { lane, at })
+                    } else if changed(exit) == Some(true) {
+                        Some(LegacyEvent::RefuelExit { lane, at })
+                    } else {
+                        None
+                    }
+                }
+                None => None,
+            };
+            events.extend(event);
         }
         for (button, active) in edges(&self.chaos_buttons) {
             events.push(if active {
@@ -138,10 +171,12 @@ mod tests {
             LaneConfig {
                 sensor: low(1),
                 power: None,
+                refuel: None,
             },
             LaneConfig {
                 sensor: low(2),
                 power: None,
+                refuel: None,
             },
         ]);
         config.chaos_buttons = [5, 6]
@@ -326,5 +361,68 @@ mod tests {
                 at: ms(u64::from(u32::MAX) + 500)
             }]
         );
+    }
+
+    /// Lane 1 on input 1 with a refuel sensor on input 3, lane 2 on input
+    /// 2 with a refuel zone from input 4 to input 7, all active low.
+    fn refuel_tracker() -> Tracker {
+        Tracker::new(&LegacyConfig::new(vec![
+            LaneConfig {
+                sensor: low(1),
+                power: None,
+                refuel: Some(RefuelInputs::Sensor(low(3))),
+            },
+            LaneConfig {
+                sensor: low(2),
+                power: None,
+                refuel: Some(RefuelInputs::Zone {
+                    entry: low(4),
+                    exit: low(7),
+                }),
+            },
+        ]))
+    }
+
+    #[test]
+    fn a_refuel_sensor_is_entered_while_active_and_left_when_free() {
+        let mut tracker = refuel_tracker();
+        tracker.record(&record(0, 100, IDLE));
+        assert_eq!(
+            without_raw(tracker.record(&record(1, 400, IDLE & !0b100))),
+            vec![LegacyEvent::RefuelEnter {
+                lane: 0,
+                at: ms(400)
+            }]
+        );
+        assert_eq!(
+            without_raw(tracker.record(&record(2, 3_400, IDLE))),
+            vec![LegacyEvent::RefuelExit {
+                lane: 0,
+                at: ms(3_400)
+            }]
+        );
+    }
+
+    #[test]
+    fn a_refuel_zone_is_entered_at_its_entry_and_left_at_its_exit() {
+        let mut tracker = refuel_tracker();
+        tracker.record(&record(0, 100, IDLE));
+        assert_eq!(
+            without_raw(tracker.record(&record(1, 400, IDLE & !0b1000))),
+            vec![LegacyEvent::RefuelEnter {
+                lane: 1,
+                at: ms(400)
+            }]
+        );
+        // The car moves on past the entry: still in the zone.
+        assert_eq!(without_raw(tracker.record(&record(2, 450, IDLE))), vec![]);
+        assert_eq!(
+            without_raw(tracker.record(&record(3, 5_000, IDLE & !0b100_0000))),
+            vec![LegacyEvent::RefuelExit {
+                lane: 1,
+                at: ms(5_000)
+            }]
+        );
+        assert_eq!(without_raw(tracker.record(&record(4, 5_050, IDLE))), vec![]);
     }
 }
