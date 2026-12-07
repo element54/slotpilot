@@ -1084,9 +1084,21 @@ pub(crate) mod tests {
         let paused = wait_for_snapshot(&app, |s| s["state"] == "paused");
         assert_eq!(paused["controller"]["state"], "failed");
         assert_eq!(paused["controller"]["error"], "lost");
-        let lost = std::iter::from_fn(|| updates.try_recv().ok())
-            .any(|message| message.contains(r#""kind":"connection_lost""#));
-        assert!(lost, "the lost connection is announced");
+        // The snapshot polled may be ahead of the messages sent out.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match updates.try_recv() {
+                Ok(message) if message.contains(r#""kind":"connection_lost""#) => break,
+                Ok(_) => {}
+                Err(_) => {
+                    assert!(
+                        Instant::now() < deadline,
+                        "the lost connection is announced"
+                    );
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
+        }
 
         // Plugged in again: a new board, whose clock began again. The power
         // stays off until race control resumes.
