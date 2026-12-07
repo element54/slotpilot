@@ -29,8 +29,9 @@ const CHECK_EVERY: Duration = Duration::from_millis(50);
 pub enum Device {
     /// The Arduino Due controller on this serial port.
     Serial(String),
-    /// The USB box with this box number.
-    UsbBox(u8),
+    /// The USB box with this box number, or without one the only box
+    /// plugged in.
+    UsbBox(Option<u8>),
 }
 
 impl Device {
@@ -80,7 +81,7 @@ impl Wanted {
 
     fn box_number(&self) -> Option<u8> {
         match self.device() {
-            Some(Device::UsbBox(number)) => Some(*number),
+            Some(Device::UsbBox(number)) => *number,
             _ => None,
         }
     }
@@ -191,6 +192,7 @@ impl From<usbbox::OpenError> for Failure {
         use usbbox::OpenError;
         let code = match &error {
             OpenError::NotFound | OpenError::NoSuchBox(_) => ControllerError::NotFound,
+            OpenError::SeveralBoxes(_) => ControllerError::SeveralBoxes,
             OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => ControllerError::Access,
             OpenError::Io(e) if e.kind() == ErrorKind::TimedOut => ControllerError::NoAnswer,
             OpenError::Io(_) | OpenError::Answer(_) => ControllerError::Io,
@@ -215,6 +217,9 @@ enum State {
 
 struct Inner {
     wanted: Wanted,
+    /// The box number of the USB box connected, which the profile may
+    /// leave out.
+    found_box: Option<u8>,
     /// Counts the changes of `wanted`, so the reader notices them.
     generation: u64,
     state: State,
@@ -237,6 +242,7 @@ impl Default for Link {
             inner: Arc::new((
                 Mutex::new(Inner {
                     wanted: Wanted::Simulator,
+                    found_box: None,
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
@@ -317,10 +323,11 @@ impl Link {
             State::Suspended => (ControllerState::Testing, None),
             State::Failed(failure) => (ControllerState::Failed, Some(failure.clone())),
         };
+        let found_box = inner.found_box.filter(|_| inner.state == State::Connected);
         ControllerDto {
             kind: inner.wanted.kind(),
             port: inner.wanted.port(),
-            box_number: inner.wanted.box_number(),
+            box_number: inner.wanted.box_number().or(found_box),
             state,
             error: failure.as_ref().map(|failure| failure.error),
             detail: failure.and_then(|failure| failure.detail),
@@ -341,9 +348,15 @@ impl Link {
 
     /// Sets the state, unless something else is wanted meanwhile.
     fn set_state(&self, generation: u64, state: State) {
+        self.set_state_found(generation, state, None);
+    }
+
+    /// Sets the state with the box number of a USB box connected.
+    fn set_state_found(&self, generation: u64, state: State, found_box: Option<u8>) {
         let mut inner = self.lock();
         if inner.generation == generation {
             inner.state = state;
+            inner.found_box = found_box;
         }
     }
 
@@ -372,17 +385,43 @@ pub trait Target: Send + 'static {
     fn changed(&self);
 }
 
+/// A legacy controller opened.
+pub struct Opened {
+    pub connection: Connection,
+    /// The box number of a USB box.
+    pub box_number: Option<u8>,
+}
+
+impl From<due::Legacy> for Opened {
+    fn from(legacy: due::Legacy) -> Opened {
+        Opened {
+            connection: legacy.connection,
+            box_number: None,
+        }
+    }
+}
+
+impl From<usbbox::UsbBox> for Opened {
+    fn from(usb_box: usbbox::UsbBox) -> Opened {
+        Opened {
+            // A box whose firmware does not know its number is number 1.
+            box_number: Some(usb_box.controller.identity().box_number.unwrap_or(1)),
+            connection: usb_box.connection,
+        }
+    }
+}
+
 /// Opens a legacy controller.
-pub type Opener = Box<dyn FnMut(&Device, LegacyConfig) -> Result<Connection, Failure> + Send>;
+pub type Opener = Box<dyn FnMut(&Device, LegacyConfig) -> Result<Opened, Failure> + Send>;
 
 /// The opener for real hardware.
 pub fn hardware_opener() -> Opener {
     Box::new(|device, config| match device {
         Device::Serial(port) => due::open(port, config)
-            .map(|legacy| legacy.connection)
+            .map(Opened::from)
             .map_err(Failure::from),
         Device::UsbBox(number) => usbbox::open(*number, config)
-            .map(|usb_box| usb_box.connection)
+            .map(Opened::from)
             .map_err(Failure::from),
     })
 }
@@ -423,9 +462,12 @@ pub fn run(
                 link.wait_for_change(generation, None);
             }
             Wanted::Legacy { device, config } => match open(&device, config) {
-                Ok(connection) if link.is_current(generation) => {
+                Ok(Opened {
+                    connection,
+                    box_number,
+                }) if link.is_current(generation) => {
                     target.attach(connection.controller.clone());
-                    link.set_state(generation, State::Connected);
+                    link.set_state_found(generation, State::Connected, box_number);
                     target.changed();
                     if read(link, generation, &connection.events, target) == Read::Lost {
                         let failure = Failure {
@@ -615,7 +657,7 @@ pub(crate) mod tests {
             wanted(&track),
             Wanted::Unusable(ControllerKind::Legacy, ControllerError::Wiring, _)
         ));
-        track.controller = ControllerChoice::UsbBox { number: 2 };
+        track.controller = ControllerChoice::UsbBox { number: Some(2) };
         assert!(matches!(
             wanted(&track),
             Wanted::Unusable(ControllerKind::UsbBox, ControllerError::Wiring, _)
@@ -627,12 +669,18 @@ pub(crate) mod tests {
     #[test]
     fn a_track_on_the_usb_box_asks_for_the_box_by_its_number() {
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::UsbBox { number: 2 };
+        track.controller = ControllerChoice::UsbBox { number: Some(2) };
         let Wanted::Legacy { device, config } = wanted(&track) else {
             panic!("legacy expected");
         };
-        assert_eq!(device, Device::UsbBox(2));
+        assert_eq!(device, Device::UsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.number, 2);
+        // Without a number: whichever single box is plugged in.
+        track.controller = ControllerChoice::UsbBox { number: None };
+        let Wanted::Legacy { device, .. } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(device, Device::UsbBox(None));
     }
 
     #[test]
@@ -642,6 +690,7 @@ pub(crate) mod tests {
         for (error, code) in [
             (BoxError::NotFound, ControllerError::NotFound),
             (BoxError::NoSuchBox(2), ControllerError::NotFound),
+            (BoxError::SeveralBoxes(2), ControllerError::SeveralBoxes),
             (
                 BoxError::Io(Error::from(ErrorKind::PermissionDenied)),
                 ControllerError::Access,
@@ -677,17 +726,18 @@ pub(crate) mod tests {
             let (board, state) = FakeBoard::new();
             let _ = sender.send(state);
             start(board, config, timing())
-                .map(|legacy| legacy.connection)
+                .map(Opened::from)
                 .map_err(Failure::from)
         });
         (opener, boards)
     }
 
-    /// Opens a fake USB box for box number 1; there is no other box.
+    /// Opens a fake USB box with box number 1, asked for by its number or
+    /// without one; there is no other box.
     pub(crate) fn fake_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
         let (sender, boxes) = mpsc::channel();
         let opener: Opener = Box::new(move |device, config| {
-            let Device::UsbBox(1) = device else {
+            let Device::UsbBox(None | Some(1)) = device else {
                 return Err(usbbox::OpenError::NoSuchBox(2).into());
             };
             let (fake, state) = FakeBox::new();
@@ -697,7 +747,7 @@ pub(crate) mod tests {
                 max_missed: 3,
             };
             usbbox::start(fake, config, timing)
-                .map(|usb_box| usb_box.connection)
+                .map(Opened::from)
                 .map_err(Failure::from)
         });
         (opener, boxes)
@@ -841,8 +891,10 @@ pub(crate) mod tests {
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::UsbBox { number: 1 };
+        track.controller = ControllerChoice::UsbBox { number: None };
         harness.link.want(wanted(&track));
+        // Without a number, the box's own shows once it is connected.
+        assert_eq!(harness.link.status().box_number, None);
         let fake = boxes.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         let status = harness.link.status();
@@ -858,7 +910,7 @@ pub(crate) mod tests {
         ));
 
         // Another box number: none is plugged in.
-        track.controller = ControllerChoice::UsbBox { number: 2 };
+        track.controller = ControllerChoice::UsbBox { number: Some(2) };
         harness.link.want(wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();

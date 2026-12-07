@@ -49,7 +49,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 - **Simulator** built in: the whole system works without any track hardware, with keys 1–8 standing in for the sensors.
 - **Legacy controller** (Arduino Due, 32 inputs / 15 outputs) over USB, chosen in the track profile, with lap sensors, track power relays and chaos buttons. Tested against an emulator so far, not yet on a real track.
-- **Legacy USB box** (8 inputs / 8 outputs, 12 / 4, 16 inputs or 16 outputs), chosen in the track profile by its box number, with the same features as far as its inputs and outputs go. Tested against an emulator so far, not yet on a real box.
+- **Legacy USB box** (8 inputs / 8 outputs, 12 / 4, 16 inputs or 16 outputs), chosen in the track profile and found by itself (with several boxes, by its box number), with the same features as far as its inputs and outputs go. Tested against an emulator so far, not yet on a real box.
 - **Other controllers** can be added as connectors; the interface is documented in `crates/slotpilot-cc`.
 - 1 to 8 lanes.
 

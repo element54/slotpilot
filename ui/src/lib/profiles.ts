@@ -72,7 +72,7 @@ export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'z
 export type ControllerFile =
   | { kind: 'simulator' }
   | { kind: 'legacy'; port: string }
-  /** `box` missing: 1. */
+  /** `box` missing: the only USB box plugged in. */
   | { kind: 'usb_box'; box?: number }
 
 export interface TrackFile {
@@ -227,7 +227,8 @@ export interface TrackForm {
   /** The legacy controller's serial port; kept while another controller
    * is chosen. */
   port: string
-  /** The USB box's box number; kept while another controller is chosen. */
+  /** The USB box's box number; `null` for the only box plugged in. Kept
+   * while another controller is chosen. */
   boxNumber: NumberField
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: PinForm[]
@@ -363,7 +364,7 @@ export function newTrackForm(): TrackForm {
     lanes: [newLane(0), newLane(1)],
     controller: 'simulator',
     port: '',
-    boxNumber: 1,
+    boxNumber: null,
     chaosButtons: [],
   }
 }
@@ -390,7 +391,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy' ? file.controller.port : '',
-    boxNumber: file.controller?.kind === 'usb_box' ? (file.controller.box ?? 1) : 1,
+    boxNumber: file.controller?.kind === 'usb_box' ? (file.controller.box ?? null) : null,
     chaosButtons: (file.chaos_buttons ?? []).map(inputForm),
   }
 }
@@ -435,7 +436,9 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
     case 'legacy':
       return { controller: { kind: 'legacy', port: form.port.trim() } }
     case 'usb_box':
-      return { controller: { kind: 'usb_box', box: form.boxNumber ?? 1 } }
+      return {
+        controller: { kind: 'usb_box', ...(form.boxNumber === null ? {} : { box: form.boxNumber }) },
+      }
   }
 }
 
@@ -543,7 +546,7 @@ function wiringProblems(form: TrackForm): Problem[] {
   }
   if (form.controller === 'usb_box') {
     const box = form.boxNumber
-    if (box === null || !Number.isInteger(box) || box < 1 || box > MAX_BOX_NUMBER) {
+    if (box !== null && (!Number.isInteger(box) || box < 1 || box > MAX_BOX_NUMBER)) {
       problems.push({ key: 'profiles.problem.box_number' })
     }
   }

@@ -181,21 +181,25 @@ describe('track wiring', () => {
     expect(form.controller).toBe('usb_box')
     expect(form.boxNumber).toBe(2)
     expect(trackFileFrom(form)).toEqual(onBox)
-    // A file without a box number means box 1.
-    expect(trackFormFrom({ ...wiredFile, controller: { kind: 'usb_box' } }).boxNumber).toBe(1)
+    // Without a box number: the only box plugged in, written without one.
+    const any: TrackFile = { ...wiredFile, controller: { kind: 'usb_box' } }
+    expect(trackFormFrom(any).boxNumber).toBeNull()
+    expect(trackFileFrom(trackFormFrom(any))).toEqual(any)
     // The port is kept for switching back, and the box number the other way.
     const legacy = trackFormFrom(wiredFile)
-    expect(legacy.boxNumber).toBe(1)
+    expect(legacy.boxNumber).toBeNull()
     legacy.controller = 'usb_box'
-    expect(trackFileFrom(legacy).controller).toEqual({ kind: 'usb_box', box: 1 })
+    expect(trackFileFrom(legacy).controller).toEqual({ kind: 'usb_box' })
     legacy.controller = 'legacy'
     expect(trackFileFrom(legacy).controller).toEqual(wiredFile.controller)
   })
 
-  it('needs a box number, a sensor on every lane and pins up to 16 for the USB box', () => {
+  it('needs a box number from 1 to 255 if any, a sensor on every lane and pins up to 16 for the USB box', () => {
     const form = trackFormFrom({ ...wiredFile, controller: { kind: 'usb_box', box: 1 } })
     expect(trackProblems(form)).toEqual([])
     form.boxNumber = null
+    expect(trackProblems(form)).toEqual([])
+    form.boxNumber = 0
     form.lanes[1].sensor.number = null
     form.lanes[0].chaos.number = 17
     form.lanes[0].power.number = 16

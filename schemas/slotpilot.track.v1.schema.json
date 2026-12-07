@@ -55,7 +55,7 @@
           "properties": {
             "kind": { "const": "usb_box" },
             "box": {
-              "description": "The box number, as set in the box. Missing: 1, which is right for a single box.",
+              "description": "The box number, as set in the box. Missing: the only USB box plugged in, whatever its number; needed only with several boxes.",
               "type": "integer",
               "minimum": 1,
               "maximum": 255

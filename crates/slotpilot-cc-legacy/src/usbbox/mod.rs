@@ -94,6 +94,8 @@ pub enum OpenError {
     NotFound,
     /// No box plugged in has this box number.
     NoSuchBox(u8),
+    /// No box number was given, but this many boxes are plugged in.
+    SeveralBoxes(usize),
     /// Talking to the box failed.
     Io(io::Error),
     /// The box gave an answer that does not fit the request.
@@ -109,6 +111,12 @@ impl std::fmt::Display for OpenError {
         match self {
             OpenError::NotFound => write!(f, "no USB box is plugged in"),
             OpenError::NoSuchBox(n) => write!(f, "no USB box has box number {n}"),
+            OpenError::SeveralBoxes(n) => {
+                write!(
+                    f,
+                    "{n} USB boxes are plugged in; which one needs a box number"
+                )
+            }
             OpenError::Io(e) if e.kind() == ErrorKind::TimedOut => {
                 write!(f, "the USB box does not answer")
             }
@@ -134,10 +142,11 @@ impl From<AnswerError> for OpenError {
     }
 }
 
-/// Opens the USB box with box number `box_number` (1 for a single box)
-/// and starts reading it. A box whose firmware does not know its number
-/// counts as number 1.
-pub fn open(box_number: u8, config: LegacyConfig) -> Result<UsbBox, OpenError> {
+/// Opens the USB box with box number `box_number` and starts reading it.
+/// A box whose firmware does not know its number counts as number 1.
+/// Without a number, the only box plugged in is taken, whatever its
+/// number; with several plugged in, which one is meant needs a number.
+pub fn open(box_number: Option<u8>, config: LegacyConfig) -> Result<UsbBox, OpenError> {
     open_with(box_number, config, |transport| transport)
 }
 
@@ -145,7 +154,7 @@ pub fn open(box_number: u8, config: LegacyConfig) -> Result<UsbBox, OpenError> {
 /// reads it through what `wrap` makes of its transport, e.g. a
 /// [`Tap`](crate::Tap) that watches every request and answer.
 pub fn open_with<T>(
-    box_number: u8,
+    box_number: Option<u8>,
     config: LegacyConfig,
     wrap: impl FnOnce(usb::UsbTransport) -> T,
 ) -> Result<UsbBox, OpenError>
@@ -158,14 +167,23 @@ where
     start(wrap(pick(opened, box_number)?), config, Timing::default())
 }
 
-/// The box with `box_number` among the boxes `opened` one by one. A box
+/// The box with `box_number` among the boxes `opened` one by one, or the
+/// only one without a number. A box
 /// that cannot be opened (no rights to it, or in use by another program)
 /// is skipped, but its error is what is reported if no box fits, since it
 /// may be the box wanted.
 fn pick<T: Transport>(
     opened: impl IntoIterator<Item = io::Result<T>>,
-    box_number: u8,
+    box_number: Option<u8>,
 ) -> Result<T, OpenError> {
+    let Some(box_number) = box_number else {
+        let mut opened: Vec<_> = opened.into_iter().collect();
+        return match opened.len() {
+            0 => Err(OpenError::NotFound),
+            1 => opened.remove(0).map_err(OpenError::Io),
+            several => Err(OpenError::SeveralBoxes(several)),
+        };
+    };
     let mut any = false;
     let mut failure = None;
     for candidate in opened {
@@ -523,20 +541,45 @@ mod tests {
 
     #[test]
     fn picks_the_box_with_the_wanted_number() {
-        let picked = pick([numbered(1), numbered(2)], 2).unwrap();
+        let picked = pick([numbered(1), numbered(2)], Some(2)).unwrap();
         assert_eq!(lock(&picked.0).box_number, 2);
         // A box whose firmware does not know its number is number 1.
         let (old, state) = FakeBox::new();
         lock(&state).firmware = (3, 5);
-        assert!(pick([Ok(old)], 1).is_ok());
+        assert!(pick([Ok(old)], Some(1)).is_ok());
 
         assert!(matches!(
-            pick(Vec::<io::Result<FakeBox>>::new(), 1),
+            pick(Vec::<io::Result<FakeBox>>::new(), Some(1)),
             Err(OpenError::NotFound)
         ));
         assert!(matches!(
-            pick([numbered(1)], 2),
+            pick([numbered(1)], Some(2)),
             Err(OpenError::NoSuchBox(2))
+        ));
+    }
+
+    #[test]
+    fn without_a_number_picks_the_only_box_whatever_its_number() {
+        let picked = pick([numbered(3)], None).unwrap();
+        assert_eq!(lock(&picked.0).box_number, 3);
+        assert!(matches!(
+            pick(Vec::<io::Result<FakeBox>>::new(), None),
+            Err(OpenError::NotFound)
+        ));
+        // Which of several is meant cannot be guessed.
+        assert!(matches!(
+            pick([numbered(1), numbered(2)], None),
+            Err(OpenError::SeveralBoxes(2))
+        ));
+        // Not even if one of them cannot be opened.
+        let denied = || Err(io::Error::from(ErrorKind::PermissionDenied));
+        assert!(matches!(
+            pick([denied(), numbered(2)], None),
+            Err(OpenError::SeveralBoxes(2))
+        ));
+        assert!(matches!(
+            pick([denied()], None),
+            Err(OpenError::Io(e)) if e.kind() == ErrorKind::PermissionDenied
         ));
     }
 
@@ -546,12 +589,12 @@ mod tests {
         // would hide the cause.
         let denied = || Err(io::Error::from(ErrorKind::PermissionDenied));
         assert!(matches!(
-            pick([denied()], 1),
+            pick([denied()], Some(1)),
             Err(OpenError::Io(e)) if e.kind() == ErrorKind::PermissionDenied
         ));
-        assert!(pick([denied(), numbered(2)], 2).is_ok());
+        assert!(pick([denied(), numbered(2)], Some(2)).is_ok());
         assert!(matches!(
-            pick([denied(), numbered(1)], 2),
+            pick([denied(), numbered(1)], Some(2)),
             Err(OpenError::Io(e)) if e.kind() == ErrorKind::PermissionDenied
         ));
     }

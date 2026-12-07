@@ -114,8 +114,9 @@ pub enum ControllerChoice {
     /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
     Legacy { port: String },
-    /// The legacy USB box with box number `number` (1 for a single box).
-    UsbBox { number: u8 },
+    /// The legacy USB box with box number `number`; without one, the only
+    /// box plugged in.
+    UsbBox { number: Option<u8> },
 }
 
 impl ControllerChoice {
@@ -374,7 +375,7 @@ impl TrackProfile {
                 }
             }
             Some(ControllerFile::UsbBox { number }) => {
-                if number == 0 {
+                if number == Some(0) {
                     return Err(invalid("box numbers start at 1"));
                 }
                 ControllerChoice::UsbBox { number }
@@ -674,13 +675,9 @@ enum ControllerFile {
         port: String,
     },
     UsbBox {
-        #[serde(rename = "box", default = "first_box")]
-        number: u8,
+        #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
+        number: Option<u8>,
     },
-}
-
-fn first_box() -> u8 {
-    1
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1584,17 +1581,23 @@ mod tests {
         let mut value = wired_track_json();
         value["controller"] = json!({"kind": "usb_box", "box": 2});
         let profile = track(value.clone()).unwrap();
-        assert_eq!(profile.controller, ControllerChoice::UsbBox { number: 2 });
+        assert_eq!(
+            profile.controller,
+            ControllerChoice::UsbBox { number: Some(2) }
+        );
         assert!(profile.controller.is_hardware());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
-        // A single box is number 1.
+        // Without a number: the only box plugged in, written as it was.
         value["controller"] = json!({"kind": "usb_box"});
+        let profile = track(value.clone()).unwrap();
         assert_eq!(
-            track(value.clone()).unwrap().controller,
-            ControllerChoice::UsbBox { number: 1 }
+            profile.controller,
+            ControllerChoice::UsbBox { number: None }
         );
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(written["controller"], json!({"kind": "usb_box"}));
         for number in [json!(0), json!(256), json!(1.5)] {
             value["controller"] = json!({"kind": "usb_box", "box": number});
             assert!(track(value.clone()).is_err(), "box {number}");

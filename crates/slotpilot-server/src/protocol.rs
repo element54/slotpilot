@@ -312,7 +312,8 @@ pub struct ControllerDto {
     pub kind: ControllerKind,
     /// The serial port of a controller that has one.
     pub port: Option<String>,
-    /// The box number of a USB box.
+    /// The box number of a USB box: the one the track profile names, or
+    /// the one found once connected.
     pub box_number: Option<u8>,
     pub state: ControllerState,
     /// Why it is not connected, if it failed.
@@ -350,6 +351,8 @@ pub enum ControllerError {
     Port,
     /// No USB box with the wanted box number is plugged in.
     NotFound,
+    /// Several USB boxes are plugged in and the track profile names none.
+    SeveralBoxes,
     /// The service may not open the device, e.g. a USB box on Linux
     /// without a udev rule.
     Access,

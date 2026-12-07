@@ -31,7 +31,8 @@
   // The settings, as typed in.
   let kind = $state<'legacy' | 'usb_box' | 'simulator'>('legacy')
   let port = $state('')
-  let boxNumber = $state(1)
+  /** `null`: the only box plugged in. */
+  let boxNumber = $state<number | null>(null)
   let sensors = $state('1, 2')
   let chaos = $state('')
   let active = $state<'low' | 'high'>('low')
@@ -54,7 +55,7 @@
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8
       : (kind === 'usb_box'
-          ? Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255
+          ? boxNumber === null || (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
           : port.trim() !== '') &&
           sensorInputs !== null &&
           chaosInputs !== null,
@@ -129,7 +130,7 @@
       kind === 'simulator'
         ? { kind, lanes: simLanes, raw }
         : kind === 'usb_box'
-          ? { kind, box_number: boxNumber, ...inputs }
+          ? { kind, ...(boxNumber === null ? {} : { box_number: boxNumber }), ...inputs }
           : { kind, port: port.trim(), ...inputs }
     log = []
     void act(() => api.startConnectorTest(spec))
@@ -186,7 +187,15 @@
         {#if kind === 'usb_box'}
           <label>
             {t('profiles.box_number')}
-            <input type="number" min="1" max="255" step="1" bind:value={boxNumber} />
+            <input
+              type="number"
+              min="1"
+              max="255"
+              step="1"
+              placeholder={t('profiles.box_number_auto')}
+              value={boxNumber ?? ''}
+              oninput={(e) => (boxNumber = Number.isNaN(e.currentTarget.valueAsNumber) ? null : e.currentTarget.valueAsNumber)}
+            />
           </label>
         {:else}
         <label>

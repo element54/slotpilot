@@ -167,7 +167,9 @@ enum StartBody {
         raw: bool,
     },
     UsbBox {
-        box_number: u8,
+        /// Missing: the only box plugged in.
+        #[serde(default)]
+        box_number: Option<u8>,
         #[serde(default)]
         sensors: Vec<u8>,
         #[serde(default)]
@@ -528,6 +530,13 @@ mod tests {
         let zero = json!({"kind": "usb_box", "box_number": 0, "active": "low"});
         let (status, _) = f.send(admin, Method::POST, path, Some(zero)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+        // Without a number: the only box plugged in.
+        let any = json!({"kind": "usb_box", "sensors": [1], "active": "low"});
+        let (status, _) = f.send(admin, Method::POST, path, Some(any)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(json["entries"][0]["controller"], "usb_box");
+        assert_eq!(json["entries"][0]["box_number"], Value::Null);
     }
 
     #[test]

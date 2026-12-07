@@ -371,6 +371,7 @@
               min="1"
               max={MAX_BOX_NUMBER}
               step="1"
+              placeholder={t('profiles.box_number_auto')}
               value={track.boxNumber ?? ''}
               oninput={(e) => (track.boxNumber = numberOf(e.currentTarget))}
             />
