@@ -6,6 +6,7 @@
 import { languages, type Language } from '../i18n'
 import type { Theme } from '../theme'
 import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say'
+import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals'
 
 /** The designs a race view can show, in the order the arrow keys step
  * through them. */
@@ -36,8 +37,10 @@ export interface ViewSettings {
   sound: boolean
   /** The voice's id from the service; `null`: the language's default. */
   voice: string | null
-  /** The race events announced. */
+  /** The race events announced, and whether the start lights beep. */
   say: SayKind[]
+  /** The race events that play a signal tone. */
+  tones: ToneKind[]
   /** The analysis of a saved result by its id, rather than of the run
    * under way; only for the analysis, and never part of a preset. */
   result?: number
@@ -100,6 +103,7 @@ export function parseRoute(search: string): Route {
     sound: params.get('sound') === 'on',
     voice: voiceOrNull(params.get('voice')),
     say: parseSay(params.get('say')),
+    tones: parseTones(params.get('tones')),
   }
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } }
   const result = Number(params.get('result') ?? '')
@@ -131,6 +135,8 @@ export function viewSearch(settings: ViewSettings): string {
   if (settings.voice !== null) parts.push(`voice=${encodeURIComponent(settings.voice)}`)
   const say = formatSay(settings.say)
   if (say !== null) parts.push(`say=${say}`)
+  const tones = formatTones(settings.tones)
+  if (tones !== null) parts.push(`tones=${tones}`)
   if (settings.design === 'analysis' && settings.result !== undefined) {
     parts.push(`result=${settings.result}`)
   }
@@ -159,6 +165,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     sound: settings.sound,
     voice: settings.voice,
     say: [...settings.say],
+    tones: [...settings.tones],
   }
 }
 
@@ -191,5 +198,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     sound: value.sound === true,
     voice: voiceOrNull(value.voice),
     say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],
+    tones: Array.isArray(value.tones) ? tonesFrom(value.tones) : [...defaultTones],
   }
 }
