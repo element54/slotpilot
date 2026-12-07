@@ -9,7 +9,9 @@
 use serde::{Deserialize, Serialize};
 use slotpilot_store::ResultEventKind;
 
-use crate::protocol::{EntrantDto, LaneEntry, SessionKind, StartOrder};
+use crate::protocol::{
+    EntrantDto, LaneEntry, PenaltyDto, PenaltySourceDto, SessionKind, StartOrder,
+};
 use crate::session::Command;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,6 +71,22 @@ pub enum JournalEntry {
     /// The pause just before was made by a lost connection to the track
     /// controller.
     ConnectionLost {
+        at_ms: u64,
+    },
+    /// A penalty was given to standings row `lane` (in heat `heat` of a
+    /// race in heats).
+    Penalty {
+        lane: usize,
+        heat: Option<usize>,
+        penalty: PenaltyDto,
+        name: Option<String>,
+        source: PenaltySourceDto,
+        at_ms: u64,
+    },
+    /// Race control took penalty `id` (of heat `heat`) back.
+    PenaltyRevoked {
+        heat: Option<usize>,
+        id: usize,
         at_ms: u64,
     },
     /// `kind` was logged for the run's event log on `lane` (from 0) or the

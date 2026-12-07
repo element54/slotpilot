@@ -151,6 +151,7 @@ impl RunLog {
             position: None,
             pass: None,
             place: None,
+            penalty: None,
         }
     }
 
@@ -206,6 +207,28 @@ impl RunLog {
             ..Self::event(kind, moment, lap)
         };
         self.push(moment, false, event);
+    }
+
+    /// `kind` happened to penalty `id` of the driver on `lane` (a track
+    /// lane) at `moment`: given, taken back, served or replaced. `heat`,
+    /// if given, is the heat it belongs to, also one driven before.
+    pub fn penalty(
+        &mut self,
+        kind: ResultEventKind,
+        lane: usize,
+        id: usize,
+        heat: Option<usize>,
+        moment: &Moment,
+    ) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            penalty: Some(id),
+            ..Self::event(kind, moment, moment.laps_of(lane) + 1)
+        };
+        self.push(moment, false, event);
+        if let (Some(heat), Some(entry)) = (heat, self.entries.last_mut()) {
+            entry.heat = Some(heat);
+        }
     }
 
     /// The track power as last logged; `None` until first seen.

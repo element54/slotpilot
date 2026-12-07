@@ -557,6 +557,11 @@ impl App {
 
     /// The run under way, or just over, as its result so far with its race
     /// events, and the run's id; `None` in setup.
+    /// The id of the run the session holds, under way or just over.
+    pub fn run_id(&self) -> Option<String> {
+        self.session().run_id()
+    }
+
     pub fn run_result(&self) -> Option<(String, slotpilot_store::RaceResult)> {
         self.session().run_result()
     }
@@ -569,7 +574,9 @@ impl App {
         let db = self.roster.db();
         for change in changes {
             let outcome = match &change {
-                ResultChange::Save { run, result } => db.save_result(run, result).map(drop),
+                ResultChange::Save { run, result } => {
+                    db.save_or_replace_result(run, result).map(drop)
+                }
                 ResultChange::Forget { run } => db.delete_run(run).map(drop),
             };
             if let Err(error) = outcome {
@@ -645,6 +652,17 @@ impl App {
             }
             ClientMessage::SimChaos { lane } => {
                 return self.sim.chaos(lane).map_err(sim_error);
+            }
+            ClientMessage::GivePenalty {
+                lane,
+                heat,
+                penalty,
+                name,
+            } => {
+                return self.change(|session| session.give_penalty(lane, heat, penalty, name));
+            }
+            ClientMessage::RevokePenalty { heat, id } => {
+                return self.change(|session| session.revoke_penalty(heat, id));
             }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
@@ -841,7 +859,9 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::SetStartOrder { .. }
         | ClientMessage::DrawStartOrder
         | ClientMessage::RecoverRun
-        | ClientMessage::DiscardRecovery => race_control,
+        | ClientMessage::DiscardRecovery
+        | ClientMessage::GivePenalty { .. }
+        | ClientMessage::RevokePenalty { .. } => race_control,
     }
 }
 

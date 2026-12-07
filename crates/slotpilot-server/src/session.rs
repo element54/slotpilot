@@ -3,29 +3,32 @@
 //! and track events, and describes it all for the browsers.
 
 use std::cmp::Reverse;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
 use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_core::{
     Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
-    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Practice,
-    PracticeEnd, PracticeRanking, Qualifying, QualifyingFormat, QualifyingLength, QualifyingPass,
-    QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState,
-    Rejection, Round, Seat, Standing, StartLights, Timestamp,
+    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
+    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeEnd, PracticeRanking, Qualifying,
+    QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race,
+    RaceMode, RacePass, RaceRejection, RaceState, Rejection, Round, Seat, Standing, StartLights,
+    StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
-    FalseStart, LaneRefuel, PassStatus, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
-    ResultEventKind, ResultLength, ResultProfile, TrackProfile,
+    FalseStart, LaneRefuel, PassStatus, PenaltySource, QualifyingStyle, RaceProfile, RaceResult,
+    RefuelPlace, ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty,
+    ResultPenaltyKind, ResultPenaltyStatus, ResultProfile, TrackProfile,
 };
 
 use crate::protocol::{
     AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
-    MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecoveryDto, RefuelDto, RotationDto,
-    RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto,
-    StartLightsDto, StartOrder, TrackDto,
+    MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, NamedPenaltyDto, PenaltyDto,
+    PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto, PenaltyStatusDto, PracticeDto,
+    ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecoveryDto,
+    RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind,
+    Snapshot, StandingDto, StartLightsDto, StartOrder, StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -192,6 +195,38 @@ pub struct Session {
     /// Where between its shortest and longest the next hold of the start
     /// lights lies, from 0 to 1: random, fixed in tests.
     hold: fn() -> f64,
+    /// Name, source and time of each penalty of the run, by heat (in a
+    /// race in heats) and id.
+    penalty_meta: HashMap<PenaltyKey, PenaltyMeta>,
+    /// The status each penalty of the run was last seen in, to log a
+    /// stop-and-go served or replaced.
+    penalty_seen: HashMap<PenaltyKey, PenaltyStatus>,
+    /// Penalties the race profile gives at the next start, e.g. for a
+    /// false start: track lane, penalty and why.
+    pending_penalties: Vec<(usize, Penalty, PenaltySourceDto)>,
+}
+
+/// A penalty of the run: the heat of a race in heats it belongs to, and
+/// its id there.
+type PenaltyKey = (Option<usize>, usize);
+
+/// What the race logic does not keep of a penalty.
+#[derive(Debug, Clone)]
+struct PenaltyMeta {
+    name: Option<String>,
+    source: PenaltySourceDto,
+    /// The race clock when it was given.
+    at_ms: u64,
+}
+
+/// A penalty of the run, as the session finds it.
+struct PenaltyView {
+    heat: Option<usize>,
+    /// The standings row: the lane, in qualifying the participant.
+    row: usize,
+    /// The track lane of the driver.
+    lane: usize,
+    record: PenaltyRecord,
 }
 
 /// What race control chose in setup, kept in the database so that it
@@ -280,6 +315,9 @@ impl Session {
             countdown: None,
             lights_out: None,
             hold: random_fraction,
+            penalty_meta: HashMap::new(),
+            penalty_seen: HashMap::new(),
+            pending_penalties: Vec::new(),
         })
     }
 
@@ -454,6 +492,25 @@ impl Session {
                     let at = Timestamp::from_millis(*at_ms);
                     self.say(AnnouncementDto::ConnectionLost, at);
                 }
+                JournalEntry::Penalty {
+                    lane,
+                    heat,
+                    penalty,
+                    name,
+                    source,
+                    at_ms,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    if let Some(penalty) = penalty_of(*penalty) {
+                        let _ = self.penalize(*lane, *heat, penalty, name.clone(), *source, at);
+                    }
+                }
+                JournalEntry::PenaltyRevoked { heat, id, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.revoke_at(*heat, *id, at);
+                }
                 JournalEntry::Logged { kind, lane, at_ms } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
@@ -566,12 +623,14 @@ impl Session {
     }
 
     fn collect_results(&mut self) {
+        let penalties = self.result_penalties_by_heat();
         let (Some(run), Some(heat)) = (&mut self.run, &self.heat) else {
             return;
         };
         let log = &self.log;
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
+            result.penalties = result_penalties(&result, &penalties, heat, &run.lanes);
             self.result_changes.push(ResultChange::Save {
                 run: run.id.clone(),
                 result: Box::new(result),
@@ -630,6 +689,12 @@ impl Session {
     /// The run under way, or just over, as a result so far with its race
     /// events, and its id; for a race in heats the heat on show. `None` in
     /// setup.
+    /// The id of the run under way or just over, whose results may still
+    /// change here.
+    pub fn run_id(&self) -> Option<String> {
+        self.run.as_ref().map(|run| run.id.clone())
+    }
+
     pub fn run_result(&self) -> Option<(String, RaceResult)> {
         let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
         let (mut result, heat) = match heat {
@@ -656,7 +721,51 @@ impl Session {
             }
         };
         result.events = self.log.events(heat);
+        result.penalties =
+            result_penalties(&result, &self.result_penalties_by_heat(), heat, &run.lanes);
         Some((run.id.clone(), result))
+    }
+
+    /// The penalties of the run as results keep them, but for whom they
+    /// are: by heat (in a race in heats), with the standings row and
+    /// track lane.
+    fn result_penalties_by_heat(&self) -> Vec<(PenaltyView, ResultPenalty)> {
+        let replacement_s = results::seconds(self.race_profile.rules.stop_and_go.replacement);
+        self.penalty_views()
+            .into_iter()
+            .map(|view| {
+                let meta = self.penalty_meta.get(&(view.heat, view.record.id.0));
+                let penalty = ResultPenalty {
+                    id: view.record.id.0,
+                    lane: Some(view.lane + 1),
+                    driver: None,
+                    penalty: match view.record.penalty {
+                        Penalty::Time(time) => ResultPenaltyKind::Time {
+                            time_s: results::seconds(time),
+                        },
+                        Penalty::Laps(laps) => ResultPenaltyKind::Laps { laps },
+                        Penalty::StopAndGo => ResultPenaltyKind::StopAndGo { replacement_s },
+                        Penalty::Disqualified => ResultPenaltyKind::Disqualified {},
+                    },
+                    status: match view.record.status {
+                        PenaltyStatus::Active => ResultPenaltyStatus::Active,
+                        PenaltyStatus::Pending { .. } => ResultPenaltyStatus::Pending,
+                        PenaltyStatus::Served => ResultPenaltyStatus::Served,
+                        PenaltyStatus::Replaced => ResultPenaltyStatus::Replaced,
+                        PenaltyStatus::Revoked => ResultPenaltyStatus::Revoked,
+                    },
+                    lap: view.record.lap,
+                    at_s: meta.map(|meta| meta.at_ms as f64 / 1_000.0),
+                    name: meta.and_then(|meta| meta.name.clone()),
+                    source: match meta.map_or(PenaltySourceDto::RaceControl, |meta| meta.source) {
+                        PenaltySourceDto::RaceControl => PenaltySource::RaceControl,
+                        PenaltySourceDto::FalseStart => PenaltySource::FalseStart,
+                        PenaltySourceDto::Chaos => PenaltySource::Chaos,
+                    },
+                };
+                (view, penalty)
+            })
+            .collect()
     }
 
     /// Asks to delete what was saved of the run under way, unless it is
@@ -701,6 +810,8 @@ impl Session {
         let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), results::now_utc()));
         self.new_runs.push((id.clone(), started_at.clone()));
         self.log = std::mem::take(&mut self.log).next_run();
+        self.penalty_meta.clear();
+        self.penalty_seen.clear();
         let profile = &self.race_profile;
         let length = match kind {
             SessionKind::Practice => match profile.practice.end {
@@ -790,6 +901,258 @@ impl Session {
             _ => (Vec::new(), Vec::new()),
         };
         self.announce(events, &seats, now);
+        self.watch_penalties(now);
+    }
+
+    /// Logs (and announces) stop-and-gos served or replaced since the
+    /// last look.
+    fn watch_penalties(&mut self, now: Timestamp) {
+        for view in self.penalty_views() {
+            let key = (view.heat, view.record.id.0);
+            let status = view.record.status;
+            let was = self.penalty_seen.insert(key, status);
+            if !matches!(was, Some(PenaltyStatus::Pending { .. })) || was == Some(status) {
+                continue;
+            }
+            let kind = match status {
+                PenaltyStatus::Served => ResultEventKind::StopAndGoServed,
+                PenaltyStatus::Replaced => ResultEventKind::StopAndGoReplaced,
+                _ => continue,
+            };
+            if self.run.is_some() {
+                let moment = self.moment(now);
+                self.log
+                    .penalty(kind, view.lane, view.record.id.0, view.heat, &moment);
+            }
+            if status == PenaltyStatus::Served {
+                self.announcements
+                    .push(AnnouncementDto::StopAndGoServed { lane: view.lane });
+            }
+        }
+    }
+
+    /// Every penalty of the run under way or just over.
+    fn penalty_views(&self) -> Vec<PenaltyView> {
+        match &self.heat {
+            Some(Heat::Race { race, .. }) => race
+                .penalties()
+                .records()
+                .iter()
+                .map(|record| PenaltyView {
+                    heat: None,
+                    row: record.lane,
+                    lane: record.lane,
+                    record: *record,
+                })
+                .collect(),
+            Some(Heat::Qualifying(qualifying)) => {
+                let lanes: HashMap<ParticipantId, usize> = qualifying
+                    .standings()
+                    .iter()
+                    .map(|s| (s.participant, s.lane))
+                    .collect();
+                qualifying
+                    .penalties()
+                    .into_iter()
+                    .map(|(participant, record)| PenaltyView {
+                        heat: None,
+                        row: participant.0 as usize,
+                        lane: lanes.get(&participant).copied().unwrap_or_default(),
+                        record,
+                    })
+                    .collect()
+            }
+            Some(Heat::Meeting { meeting, .. }) => (0..meeting.heats().len())
+                .flat_map(|heat| {
+                    meeting
+                        .penalties(heat)
+                        .into_iter()
+                        .map(move |(_, lane, record)| PenaltyView {
+                            heat: Some(heat),
+                            row: lane,
+                            lane,
+                            record,
+                        })
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Gives `penalty` to standings row `lane` (in qualifying the
+    /// participant), in heat `heat` of a race in heats or the heat on
+    /// show, now. For race control.
+    pub fn give_penalty(
+        &mut self,
+        lane: usize,
+        heat: Option<usize>,
+        penalty: PenaltyDto,
+        name: Option<String>,
+    ) -> Result<(), SessionError> {
+        let now = self.now();
+        let penalty = penalty_of(penalty).ok_or(SessionError::NotAllowed)?;
+        let name = name
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty());
+        self.penalize(
+            lane,
+            heat,
+            penalty,
+            name,
+            PenaltySourceDto::RaceControl,
+            now,
+        )
+    }
+
+    /// Gives `penalty` at `at`: journals, logs and announces it, and asks
+    /// to save the result again if it was saved.
+    fn penalize(
+        &mut self,
+        row: usize,
+        heat: Option<usize>,
+        penalty: Penalty,
+        name: Option<String>,
+        source: PenaltySourceDto,
+        at: Timestamp,
+    ) -> Result<(), SessionError> {
+        let (heat, id) = match &mut self.heat {
+            Some(Heat::Race { race, .. }) => (None, race.penalize(row, penalty, at)),
+            Some(Heat::Qualifying(qualifying)) => (
+                None,
+                qualifying.penalize(ParticipantId(row as u32), penalty, at),
+            ),
+            Some(Heat::Meeting { meeting, .. }) => {
+                let heat = heat
+                    .or_else(|| shown_heat(meeting))
+                    .ok_or(SessionError::NotAllowed)?;
+                (Some(heat), meeting.penalize(heat, row, penalty, at))
+            }
+            _ => return Err(SessionError::NotAllowed),
+        };
+        let id = id.map_err(refused)?;
+        self.journal(JournalEntry::Penalty {
+            lane: row,
+            heat,
+            penalty: penalty_dto(penalty),
+            name: name.clone(),
+            source,
+            at_ms: millis_of(at),
+        });
+        self.penalty_meta.insert(
+            (heat, id.0),
+            PenaltyMeta {
+                name,
+                source,
+                at_ms: self.snapshot_at(at).elapsed_ms,
+            },
+        );
+        let lane = self.penalty_lane(heat, id);
+        if self.run.is_some() {
+            let moment = self.moment(at);
+            self.log
+                .penalty(ResultEventKind::Penalty, lane, id.0, heat, &moment);
+        }
+        self.say_now(AnnouncementDto::Penalty {
+            lane,
+            penalty: penalty_dto(penalty),
+        });
+        self.save_again(heat);
+        self.observe(at);
+        Ok(())
+    }
+
+    /// Queues an announcement that the log keeps elsewhere.
+    fn say_now(&mut self, event: AnnouncementDto) {
+        self.announcements.push(event);
+    }
+
+    /// The track lane of penalty `id` (of heat `heat`).
+    fn penalty_lane(&self, heat: Option<usize>, id: PenaltyId) -> usize {
+        self.penalty_views()
+            .into_iter()
+            .find(|view| view.heat == heat && view.record.id == id)
+            .map_or(0, |view| view.lane)
+    }
+
+    /// Takes penalty `id` (of heat `heat` in a race in heats) back. For
+    /// race control.
+    pub fn revoke_penalty(&mut self, heat: Option<usize>, id: usize) -> Result<(), SessionError> {
+        let now = self.now();
+        self.revoke_at(heat, id, now)
+    }
+
+    fn revoke_at(
+        &mut self,
+        heat: Option<usize>,
+        id: usize,
+        at: Timestamp,
+    ) -> Result<(), SessionError> {
+        let id = PenaltyId(id);
+        let heat = match &mut self.heat {
+            Some(Heat::Race { race, .. }) => race.revoke_penalty(id).map(|_| None),
+            Some(Heat::Qualifying(qualifying)) => qualifying.revoke_penalty(id).map(|_| None),
+            Some(Heat::Meeting { meeting, .. }) => {
+                let heat = heat.ok_or(SessionError::NotAllowed)?;
+                meeting.revoke_penalty(heat, id).map(|_| Some(heat))
+            }
+            _ => return Err(SessionError::NotAllowed),
+        }
+        .map_err(refused)?;
+        self.journal(JournalEntry::PenaltyRevoked {
+            heat,
+            id: id.0,
+            at_ms: millis_of(at),
+        });
+        self.penalty_seen
+            .insert((heat, id.0), PenaltyStatus::Revoked);
+        let lane = self.penalty_lane(heat, id);
+        if self.run.is_some() {
+            let moment = self.moment(at);
+            self.log
+                .penalty(ResultEventKind::PenaltyRevoked, lane, id.0, heat, &moment);
+        }
+        self.save_again(heat);
+        self.observe(at);
+        Ok(())
+    }
+
+    /// A penalty changed what was saved of the run, of heat `heat` in a
+    /// race in heats: it is saved again, replacing the earlier result.
+    fn save_again(&mut self, heat: Option<usize>) {
+        let Some(run) = &mut self.run else {
+            return;
+        };
+        if let Some(heat) = heat {
+            run.heats_saved.retain(|&saved| saved != heat);
+        }
+        run.saved = false;
+    }
+
+    /// Gives the penalties the race profile holds for the run that just
+    /// started (e.g. for a false start) at `at`.
+    fn give_pending_penalties(&mut self, at: Timestamp) {
+        for (lane, penalty, source) in std::mem::take(&mut self.pending_penalties) {
+            if let Some(row) = self.row_of_lane(lane) {
+                let _ = self.penalize(row, None, penalty, None, source, at);
+            }
+        }
+    }
+
+    /// The standings row of whoever drives on track lane `lane` now: the
+    /// lane, in qualifying the participant of the run under way.
+    fn row_of_lane(&self, lane: usize) -> Option<usize> {
+        match &self.heat {
+            Some(Heat::Race { .. } | Heat::Meeting { .. }) => Some(lane),
+            Some(Heat::Qualifying(qualifying)) => {
+                let run = qualifying.run_participants();
+                qualifying
+                    .standings()
+                    .iter()
+                    .find(|s| s.lane == lane && run.contains(&s.participant))
+                    .map(|s| s.participant.0 as usize)
+            }
+            _ => None,
+        }
     }
 
     /// Queues race events for the browsers. `seats` maps the lanes of a
@@ -882,6 +1245,7 @@ impl Session {
     fn forget_pending(&mut self) {
         self.log.drop_pending();
         self.pending_journal.clear();
+        self.pending_penalties.clear();
     }
 
     /// Where the run stands at `at`, for the analysis.
@@ -1255,7 +1619,9 @@ impl Session {
         self.log_event(ResultEventKind::LightsOut, None, go, true);
         // It was checked when the countdown began, and nothing that could
         // change that is allowed while it runs.
-        let _ = self.execute(countdown.command, go);
+        if self.execute(countdown.command, go).is_ok() && countdown.command == Command::Start {
+            self.give_pending_penalties(go);
+        }
     }
 
     /// A car passed start/finish on `lane` at `at` while the start lights
@@ -1264,6 +1630,14 @@ impl Session {
         let Some(countdown) = self.countdown.as_mut().filter(|c| !c.lights.is_go(at)) else {
             return;
         };
+        // Only before a start, and once per lane.
+        if let Some(penalty) = self.race_profile.penalties.false_start
+            && countdown.command == Command::Start
+            && !self.pending_penalties.iter().any(|(l, _, _)| *l == lane)
+        {
+            self.pending_penalties
+                .push((lane, penalty, PenaltySourceDto::FalseStart));
+        }
         let rule = self
             .race_profile
             .start_lights
@@ -1711,6 +2085,18 @@ impl Session {
                 at_ms: millis_of(now),
             });
             self.say(AnnouncementDto::ChaosCalled { lane }, now);
+            if let (Some(lane), Some(penalty)) = (lane, self.race_profile.penalties.chaos) {
+                match self.row_of_lane(lane) {
+                    Some(row) if self.heat.is_some() && self.run.is_some() => {
+                        let _ =
+                            self.penalize(row, None, penalty, None, PenaltySourceDto::Chaos, now);
+                    }
+                    // During the countdown before a start: at the start.
+                    _ => self
+                        .pending_penalties
+                        .push((lane, penalty, PenaltySourceDto::Chaos)),
+                }
+            }
         }
     }
 
@@ -1876,6 +2262,8 @@ impl Session {
                             laps: s.laps,
                             last_lap_ms: s.last_lap.map(millis),
                             best_lap_ms: s.best_lap.map(millis),
+                            laps_deducted: s.struck_laps,
+                            disqualified: s.disqualified,
                             ..empty_standing(lane)
                         };
                         with_laps(standing, qualifying.lap_times(s.participant))
@@ -1889,6 +2277,7 @@ impl Session {
                     .iter()
                     .map(|s| {
                         let standing = with_laps(standing_dto(s), race.laps(s.lane));
+                        let standing = with_stand(standing, race.stop_and_go_stand(s.lane, now));
                         with_fuel(standing, race.fuel(s.lane, now))
                     })
                     .collect(),
@@ -1993,7 +2382,44 @@ impl Session {
                     RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                 ),
             controller: None,
+            penalties: self.penalty_entries(),
+            penalty_rules: PenaltyRulesDto {
+                catalog: profile
+                    .penalties
+                    .catalog
+                    .iter()
+                    .map(|named| NamedPenaltyDto {
+                        name: named.name.clone(),
+                        penalty: penalty_dto(named.penalty),
+                    })
+                    .collect(),
+                stop_and_go: StopAndGoRulesDto {
+                    stand_ms: millis(profile.rules.stop_and_go.stand),
+                    within_laps: profile.rules.stop_and_go.within_laps,
+                    replacement_ms: millis(profile.rules.stop_and_go.replacement),
+                },
+            },
         }
+    }
+
+    /// The penalties of the run for the browsers.
+    fn penalty_entries(&self) -> Vec<PenaltyEntryDto> {
+        self.penalty_views()
+            .into_iter()
+            .map(|view| {
+                let meta = self.penalty_meta.get(&(view.heat, view.record.id.0));
+                PenaltyEntryDto {
+                    id: view.record.id.0,
+                    heat: view.heat,
+                    lane: view.row,
+                    penalty: penalty_dto(view.record.penalty),
+                    status: penalty_status_dto(view.record.status),
+                    lap: view.record.lap,
+                    name: meta.and_then(|meta| meta.name.clone()),
+                    source: meta.map_or(PenaltySourceDto::RaceControl, |meta| meta.source),
+                }
+            })
+            .collect()
     }
 
     /// The start lights while they count down, show green after a start,
@@ -2132,7 +2558,43 @@ impl Session {
     }
 }
 
-/// `at` in milliseconds since the clock's origin.
+/// The penalties of heat `heat` (`None`: the whole run) for `result`,
+/// each named by the entry it is for. In qualifying, the standings row is
+/// the participant, named by the lane whose driver they are (`lanes`).
+fn result_penalties(
+    result: &RaceResult,
+    penalties: &[(PenaltyView, ResultPenalty)],
+    heat: Option<usize>,
+    lanes: &[LaneEntry],
+) -> Vec<ResultPenalty> {
+    penalties
+        .iter()
+        .filter(|(view, _)| view.heat == heat)
+        .map(|(view, penalty)| {
+            let driver = if result.kind == ResultKind::Qualifying {
+                lanes
+                    .get(view.row)
+                    .and_then(|entry| entry.driver.as_ref())
+                    .map(|driver| ResultDriver {
+                        id: driver.id,
+                        name: driver.name.clone(),
+                        short_name: driver.short_name.clone(),
+                    })
+            } else {
+                result
+                    .entries
+                    .iter()
+                    .find(|entry| entry.lane == penalty.lane)
+                    .and_then(|entry| entry.driver.clone())
+            };
+            ResultPenalty {
+                driver,
+                ..penalty.clone()
+            }
+        })
+        .collect()
+}
+
 /// What became of a pass, with the lap time it counted.
 type PassLog = (PassStatus, Option<Duration>);
 
@@ -2149,6 +2611,7 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
                 RaceRejection::Over => PassStatus::Over,
                 RaceRejection::UnknownLane => PassStatus::NotInRun,
                 RaceRejection::EmptyTank => PassStatus::EmptyTank,
+                RaceRejection::Disqualified => PassStatus::Disqualified,
             },
             None,
         ),
@@ -2169,6 +2632,7 @@ fn qualifying_pass(pass: QualifyingPass) -> Option<PassLog> {
                 QualifyingRejection::NoRun => return None,
                 QualifyingRejection::LaneNotInRun => PassStatus::NotInRun,
                 QualifyingRejection::Over => PassStatus::Over,
+                QualifyingRejection::Disqualified => PassStatus::Disqualified,
             },
             None,
         ),
@@ -2190,6 +2654,7 @@ fn meeting_pass(pass: MeetingPass) -> Option<PassLog> {
                 MeetingRejection::LaneNotInHeat => PassStatus::NotInRun,
                 MeetingRejection::Over => PassStatus::Over,
                 MeetingRejection::EmptyTank => PassStatus::EmptyTank,
+                MeetingRejection::Disqualified => PassStatus::Disqualified,
             },
             None,
         ),
@@ -2335,6 +2800,7 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
             .map(|heat| {
                 let lane = heat.standing.lane;
                 let standing = with_laps(standing_dto(&heat.standing), heat_laps(meeting, lane));
+                let standing = with_stand(standing, meeting.stop_and_go_stand(lane, now));
                 with_fuel(standing, meeting.fuel(lane, now))
             })
             .collect();
@@ -2348,7 +2814,14 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
         .iter()
         .enumerate()
         .collect();
-    results.sort_by_key(|(seat, result)| (Reverse(result.laps), result.last_lap_completed, *seat));
+    results.sort_by_key(|(seat, result)| {
+        (
+            result.disqualified,
+            Reverse(result.laps),
+            result.last_lap_completed,
+            *seat,
+        )
+    });
     results
         .into_iter()
         .map(|(_, result)| {
@@ -2357,6 +2830,9 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
                 last_lap_ms: result.last_lap.map(millis),
                 best_lap_ms: result.best_lap.map(millis),
                 finished: result.finished,
+                penalty_ms: millis(result.penalty),
+                laps_deducted: result.laps_deducted,
+                disqualified: result.disqualified,
                 ..empty_standing(result.lane)
             };
             with_laps(standing, &result.lap_times)
@@ -2436,6 +2912,59 @@ fn empty_standing(lane: usize) -> StandingDto {
         penalty_ms: 0,
         recent_laps_ms: Vec::new(),
         previous_best_lap_ms: None,
+        laps_deducted: 0,
+        disqualified: false,
+        stop_and_go: None,
+    }
+}
+
+/// `standing` with how long its car has stood for a stop-and-go due.
+fn with_stand(standing: StandingDto, stand: Option<Duration>) -> StandingDto {
+    StandingDto {
+        stop_and_go: standing.stop_and_go.map(|due| StopAndGoDto {
+            stand_ms: stand.map(millis),
+            ..due
+        }),
+        ..standing
+    }
+}
+
+fn penalty_dto(penalty: Penalty) -> PenaltyDto {
+    match penalty {
+        Penalty::Time(time) => PenaltyDto::Time {
+            time_ms: millis(time),
+        },
+        Penalty::Laps(laps) => PenaltyDto::Laps { laps },
+        Penalty::StopAndGo => PenaltyDto::StopAndGo,
+        Penalty::Disqualified => PenaltyDto::Disqualified,
+    }
+}
+
+/// The penalty for the race logic; `None` for no time or no laps.
+fn penalty_of(penalty: PenaltyDto) -> Option<Penalty> {
+    match penalty {
+        PenaltyDto::Time { time_ms: 0 } | PenaltyDto::Laps { laps: 0 } => None,
+        PenaltyDto::Time { time_ms } => Some(Penalty::Time(Duration::from_millis(time_ms))),
+        PenaltyDto::Laps { laps } => Some(Penalty::Laps(laps)),
+        PenaltyDto::StopAndGo => Some(Penalty::StopAndGo),
+        PenaltyDto::Disqualified => Some(Penalty::Disqualified),
+    }
+}
+
+fn penalty_status_dto(status: PenaltyStatus) -> PenaltyStatusDto {
+    match status {
+        PenaltyStatus::Active => PenaltyStatusDto::Active,
+        PenaltyStatus::Pending { .. } => PenaltyStatusDto::Pending,
+        PenaltyStatus::Served => PenaltyStatusDto::Served,
+        PenaltyStatus::Replaced => PenaltyStatusDto::Replaced,
+        PenaltyStatus::Revoked => PenaltyStatusDto::Revoked,
+    }
+}
+
+fn stop_and_go_dto(due: StopAndGoDue) -> StopAndGoDto {
+    StopAndGoDto {
+        laps_left: due.laps_left,
+        stand_ms: None,
     }
 }
 
@@ -2480,6 +3009,9 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         penalty_ms: millis(standing.penalty),
         recent_laps_ms: Vec::new(),
         previous_best_lap_ms: None,
+        laps_deducted: standing.laps_deducted,
+        disqualified: standing.disqualified,
+        stop_and_go: standing.stop_and_go.map(stop_and_go_dto),
     }
 }
 
@@ -2582,6 +3114,7 @@ mod tests {
             id: id.into(),
             name: format!("Race {id}"),
             rules: RaceRules {
+                stop_and_go: Default::default(),
                 mode,
                 finish_rule: FinishRule::EachDriver,
                 pause: PauseRules {
@@ -2594,6 +3127,7 @@ mod tests {
             qualifying: QualifyingSettings::default(),
             meeting: None,
             start_lights: None,
+            penalties: Default::default(),
         }
     }
 
@@ -5346,5 +5880,362 @@ mod tests {
         after.refuel_exit(0, 3_000);
         after.at(9_000);
         assert_eq!(after.tank(0).percent, 90);
+    }
+
+    // --- Penalties -----------------------------------------------------------
+
+    fn give(setup: &mut Setup, millis: u64, lane: usize, penalty: PenaltyDto) {
+        setup.at(millis);
+        setup
+            .session
+            .give_penalty(lane, None, penalty, None)
+            .unwrap();
+    }
+
+    fn penalty_log(setup: &Setup) -> Vec<(ResultEventKind, Option<usize>, Option<usize>)> {
+        let (_, result) = setup.session.run_result().unwrap();
+        result
+            .events
+            .iter()
+            .filter(|e| e.penalty.is_some())
+            .map(|e| (e.kind, e.lane, e.penalty))
+            .collect()
+    }
+
+    #[test]
+    fn penalties_are_given_only_while_a_run_exists() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        assert_eq!(
+            setup
+                .session
+                .give_penalty(0, None, PenaltyDto::Laps { laps: 1 }, None),
+            Err(SessionError::NotAllowed)
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup
+                .session
+                .give_penalty(0, None, PenaltyDto::Time { time_ms: 0 }, None),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn race_control_gives_and_takes_back_penalties() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_200);
+        setup.pass(0, 6_000);
+        setup.take_result_changes_and_announcements();
+        setup.at(6_500);
+        setup
+            .session
+            .give_penalty(
+                0,
+                None,
+                PenaltyDto::Laps { laps: 2 },
+                Some("  Cutting ".into()),
+            )
+            .unwrap();
+        give(&mut setup, 6_600, 1, PenaltyDto::Time { time_ms: 5_000 });
+        let snapshot = setup.session.snapshot();
+        let row = |lane: usize| snapshot.standings.iter().find(|s| s.lane == lane).unwrap();
+        assert_eq!(row(0).laps_deducted, 2);
+        assert_eq!(row(1).penalty_ms, 5_000);
+        // Two laps less put lane 1 ahead.
+        assert_eq!(snapshot.standings[0].lane, 1);
+        assert_eq!(snapshot.penalties.len(), 2);
+        assert_eq!(snapshot.penalties[0].name.as_deref(), Some("Cutting"));
+        assert_eq!(snapshot.penalties[0].lap, 2);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::Penalty {
+                    lane: 0,
+                    penalty: PenaltyDto::Laps { laps: 2 }
+                },
+                AnnouncementDto::LeadChange { lane: 1 },
+                AnnouncementDto::Penalty {
+                    lane: 1,
+                    penalty: PenaltyDto::Time { time_ms: 5_000 }
+                },
+            ]
+        );
+
+        setup.at(7_000);
+        setup.session.revoke_penalty(None, 0).unwrap();
+        assert_eq!(
+            setup.session.revoke_penalty(None, 0),
+            Err(SessionError::NotAllowed)
+        );
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.standings[0].lane, 0);
+        assert_eq!(snapshot.penalties[0].status, PenaltyStatusDto::Revoked);
+        use ResultEventKind as K;
+        assert_eq!(
+            penalty_log(&setup),
+            [
+                (K::Penalty, Some(1), Some(0)),
+                (K::Penalty, Some(2), Some(1)),
+                (K::PenaltyRevoked, Some(1), Some(0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stop_and_go_is_served_standing_at_start_finish() {
+        let mut setup = Setup::new(RaceMode::Laps(20));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.leave(0, 3_100);
+        give(&mut setup, 4_000, 0, PenaltyDto::StopAndGo);
+        setup.take_result_changes_and_announcements();
+        let due = setup.session.snapshot().standings[0].stop_and_go;
+        assert_eq!(
+            due,
+            Some(StopAndGoDto {
+                laps_left: 3,
+                stand_ms: None
+            })
+        );
+        setup.pass(0, 7_000);
+        setup.at(9_000);
+        assert_eq!(
+            setup.session.snapshot().standings[0]
+                .stop_and_go
+                .unwrap()
+                .stand_ms,
+            Some(2_000)
+        );
+        setup.leave(0, 12_500);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.standings[0].stop_and_go, None);
+        assert_eq!(snapshot.penalties[0].status, PenaltyStatusDto::Served);
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::StopAndGoServed { lane: 0 })
+        );
+        use ResultEventKind as K;
+        assert_eq!(
+            penalty_log(&setup),
+            [
+                (K::Penalty, Some(1), Some(0)),
+                (K::StopAndGoServed, Some(1), Some(0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stop_and_go_not_served_in_time_is_replaced() {
+        let mut setup = Setup::new(RaceMode::Laps(20));
+        setup.command_at(0, Command::Start).unwrap();
+        give(&mut setup, 1_000, 0, PenaltyDto::StopAndGo);
+        for lap in 1..=4 {
+            setup.pass(0, lap * 3_000);
+            setup.leave(0, lap * 3_000 + 100);
+        }
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.penalties[0].status, PenaltyStatusDto::Replaced);
+        assert_eq!(snapshot.standings[0].penalty_ms, 20_000);
+        use ResultEventKind as K;
+        assert_eq!(
+            penalty_log(&setup),
+            [
+                (K::Penalty, Some(1), Some(0)),
+                (K::StopAndGoReplaced, Some(1), Some(0)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_disqualified_driver_counts_no_more_laps() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        give(&mut setup, 4_000, 0, PenaltyDto::Disqualified);
+        setup.pass(0, 6_000);
+        let snapshot = setup.session.snapshot();
+        let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        assert!(row.disqualified);
+        assert_eq!(row.laps, 1);
+        assert_eq!(snapshot.standings.last().unwrap().lane, 0);
+        let passes = passes_of(&setup);
+        assert_eq!(passes.last().unwrap().2, Some(PassStatus::Disqualified));
+    }
+
+    #[test]
+    fn a_penalty_after_the_end_saves_the_result_again() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].entries[0].lane, Some(1));
+        give(&mut setup, 5_000, 0, PenaltyDto::Time { time_ms: 1_000 });
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].entries[0].lane, Some(2));
+        assert_eq!(saved[0].penalties.len(), 1);
+        assert_eq!(saved[0].penalties[0].lane, Some(1));
+        assert_eq!(
+            saved[0].penalties[0].driver, None,
+            "nobody was put on the lane"
+        );
+        assert!(
+            saved[0]
+                .events
+                .iter()
+                .any(|e| e.kind == ResultEventKind::Penalty)
+        );
+    }
+
+    #[test]
+    fn qualifying_takes_laps_and_disqualification_only() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 2_000);
+        setup.pass(0, 5_000);
+        setup.pass(0, 9_000);
+        setup.at(9_500);
+        assert_eq!(
+            setup
+                .session
+                .give_penalty(0, None, PenaltyDto::StopAndGo, None),
+            Err(SessionError::NotAllowed)
+        );
+        give(&mut setup, 9_600, 0, PenaltyDto::Laps { laps: 1 });
+        let snapshot = setup.session.snapshot();
+        let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        assert_eq!(row.laps_deducted, 1);
+        // The 2 s lap is struck; the 3 s lap is the best left.
+        assert_eq!(row.best_lap_ms, Some(3_000));
+    }
+
+    #[test]
+    fn penalties_are_replayed_after_a_crash() {
+        let mut before = Setup::new(RaceMode::Laps(20));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 3_000);
+        before.at(3_500);
+        before
+            .session
+            .give_penalty(
+                1,
+                None,
+                PenaltyDto::Time { time_ms: 2_000 },
+                Some("Push".into()),
+            )
+            .unwrap();
+        give(&mut before, 3_600, 0, PenaltyDto::Laps { laps: 1 });
+        before.at(4_000);
+        before.session.revoke_penalty(None, 1).unwrap();
+        journal_of(&mut before, &mut journal);
+        let expected = before.session.snapshot().penalties;
+
+        let mut after = Setup::new(RaceMode::Laps(20));
+        after.session.offer_recovery(journal, Some(4_000));
+        after.session.recover().unwrap();
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.penalties, expected);
+        let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        assert_eq!((row.laps, row.laps_deducted), (1, 0));
+        let row = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
+        assert_eq!(row.penalty_ms, 2_000);
+        // Only the pause the recovery makes; the penalties were announced
+        // before the crash.
+        assert_eq!(
+            after.session.take_announcements(),
+            [AnnouncementDto::RacePaused]
+        );
+    }
+
+    #[test]
+    fn a_false_start_can_cost_a_penalty_at_the_start() {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.start_lights = Some(lights(FalseStart::Report));
+        profile.penalties.false_start = Some(Penalty::Time(Duration::from_secs(10)));
+        let mut setup = with_profile(profile);
+        setup.session.hold = || 0.0;
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 1_000);
+        setup.pass(1, 2_000);
+        tick_at(&mut setup, 4_200);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.penalties.len(), 1, "once per lane");
+        assert_eq!(snapshot.penalties[0].lane, 1);
+        assert_eq!(snapshot.penalties[0].source, PenaltySourceDto::FalseStart);
+        let row = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
+        assert_eq!(row.penalty_ms, 10_000);
+    }
+
+    #[test]
+    fn false_starts_cost_nothing_by_default() {
+        let mut setup = with_lights(FalseStart::Report);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 1_000);
+        tick_at(&mut setup, 4_200);
+        assert!(setup.session.snapshot().penalties.is_empty());
+    }
+
+    #[test]
+    fn a_lanes_chaos_button_can_cost_a_penalty() {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.penalties.chaos = Some(Penalty::StopAndGo);
+        let mut setup = with_profile(profile);
+        setup.command_at(0, Command::Start).unwrap();
+        chaos(&mut setup, 1, 2_000);
+        chaos(&mut setup, None, 2_500);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Paused);
+        assert_eq!(snapshot.penalties.len(), 1);
+        assert_eq!(snapshot.penalties[0].lane, 1);
+        assert_eq!(snapshot.penalties[0].source, PenaltySourceDto::Chaos);
+        assert_eq!(snapshot.penalties[0].penalty, PenaltyDto::StopAndGo);
+    }
+
+    #[test]
+    fn the_snapshot_lists_the_penalty_catalog() {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.penalties.catalog = vec![slotpilot_store::NamedPenalty {
+            name: "Pushing".into(),
+            penalty: Penalty::Time(Duration::from_secs(5)),
+        }];
+        let setup = with_profile(profile);
+        let rules = setup.session.snapshot().penalty_rules;
+        assert_eq!(rules.catalog[0].name, "Pushing");
+        assert_eq!(
+            rules.catalog[0].penalty,
+            PenaltyDto::Time { time_ms: 5_000 }
+        );
+        assert_eq!(rules.stop_and_go.stand_ms, 5_000);
+    }
+
+    #[test]
+    fn penalties_in_heats_are_by_track_lane_and_heat() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        setup.take_result_changes_and_announcements();
+        // After the heat, its penalty counts for that heat.
+        give(&mut setup, 4_000, 0, PenaltyDto::Disqualified);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.penalties[0].heat, Some(0));
+        assert_eq!(snapshot.penalties[0].lane, 0);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].kind, ResultKind::Heat);
+        assert!(saved[0].entries.last().unwrap().disqualified);
+        setup.at(4_500);
+        assert!(setup.session.revoke_penalty(None, 0).is_err());
+        setup.session.revoke_penalty(Some(0), 0).unwrap();
     }
 }

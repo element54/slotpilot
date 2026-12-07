@@ -265,6 +265,10 @@ async fn serve() {
         .merge(result_api::router(ResultState {
             auth: auth.clone(),
             db,
+            run_under_way: {
+                let app = app.clone();
+                Arc::new(move || app.run_id())
+            },
         }))
         .merge(run_api::router(RunState { app: app.clone() }))
         .merge(speech_api::router(speech))

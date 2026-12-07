@@ -261,6 +261,16 @@ pub(crate) enum ErrorCode {
     InvalidRoster,
     /// A profile with this id exists already.
     ProfileExists,
+    /// The result has no such entry to penalise.
+    UnknownEntry,
+    /// The result has no such penalty.
+    UnknownPenalty,
+    /// The penalty was already taken back.
+    PenaltyRevoked,
+    /// This kind of penalty does not exist in this kind of result.
+    PenaltyNotAllowed,
+    /// The result belongs to the run under way; race control changes it.
+    RunUnderWay,
     Internal,
 }
 
@@ -290,7 +300,9 @@ impl ErrorCode {
             | ErrorCode::UnknownPreset
             | ErrorCode::UnknownResult
             | ErrorCode::NoRun
-            | ErrorCode::UnknownLane => StatusCode::NOT_FOUND,
+            | ErrorCode::UnknownLane
+            | ErrorCode::UnknownEntry
+            | ErrorCode::UnknownPenalty => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin
@@ -304,7 +316,10 @@ impl ErrorCode {
             | ErrorCode::TestNotRunning
             | ErrorCode::Unsupported
             | ErrorCode::BackupTooNew
-            | ErrorCode::ProfileExists => StatusCode::CONFLICT,
+            | ErrorCode::ProfileExists
+            | ErrorCode::PenaltyRevoked
+            | ErrorCode::PenaltyNotAllowed
+            | ErrorCode::RunUnderWay => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
