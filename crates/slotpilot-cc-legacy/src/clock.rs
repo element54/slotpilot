@@ -6,22 +6,42 @@ use std::time::Duration;
 use slotpilot_core::Timestamp;
 
 /// Turns the controller's 32-bit tick counts into [`Timestamp`]s that keep
-/// counting when the counter wraps (after about 49 days at 1 ms).
+/// counting when the counter wraps (after about 49 days at 1 ms, or 25
+/// hours at 46,875 ticks a second).
 ///
 /// The latest poll time is the reference. An event time is read as the
 /// tick count nearest to it, so events from shortly before the reference
 /// and shortly after a wrap both come out right.
 #[derive(Debug, Clone)]
 pub struct ControllerClock {
-    tick: Duration,
+    scale: Scale,
     reference: Option<(u32, i64)>,
+}
+
+/// How long a tick lasts.
+#[derive(Debug, Clone, Copy)]
+enum Scale {
+    /// A tick of this many nanoseconds.
+    Nanos(u64),
+    /// This many ticks a second, for ticks that are no whole number of
+    /// nanoseconds.
+    PerSecond(u32),
 }
 
 impl ControllerClock {
     /// A clock whose counter advances once per `tick`.
     pub fn new(tick: Duration) -> ControllerClock {
+        let nanos = u64::try_from(tick.as_nanos()).unwrap_or(u64::MAX);
         ControllerClock {
-            tick,
+            scale: Scale::Nanos(nanos),
+            reference: None,
+        }
+    }
+
+    /// A clock whose counter advances `rate` times a second.
+    pub fn per_second(rate: u32) -> ControllerClock {
+        ControllerClock {
+            scale: Scale::PerSecond(rate.max(1)),
             reference: None,
         }
     }
@@ -58,8 +78,14 @@ impl ControllerClock {
 
     fn to_timestamp(&self, ticks: i64) -> Timestamp {
         let ticks = u64::try_from(ticks).unwrap_or(0);
-        let nanos = u64::try_from(self.tick.as_nanos()).unwrap_or(u64::MAX);
-        Timestamp::from_duration(Duration::from_nanos(nanos.saturating_mul(ticks)))
+        let nanos = match self.scale {
+            Scale::Nanos(nanos) => nanos.saturating_mul(ticks),
+            Scale::PerSecond(rate) => {
+                let nanos = u128::from(ticks) * 1_000_000_000 / u128::from(rate);
+                u64::try_from(nanos).unwrap_or(u64::MAX)
+            }
+        };
+        Timestamp::from_duration(Duration::from_nanos(nanos))
     }
 }
 
@@ -134,6 +160,20 @@ mod tests {
             clock.observe(3),
             Timestamp::from_duration(Duration::from_micros(1_500))
         );
+    }
+
+    #[test]
+    fn counts_ticks_that_are_no_whole_number_of_nanoseconds() {
+        let mut clock = ControllerClock::per_second(46_875);
+        assert_eq!(clock.observe(46_875), Timestamp::from_millis(1_000));
+        assert_eq!(
+            clock.timestamp(3),
+            Timestamp::from_duration(Duration::from_nanos(64_000))
+        );
+        // After 24 hours the clock is still exact.
+        let day = 46_875 * 86_400;
+        clock.observe(day / 2);
+        assert_eq!(clock.observe(day), Timestamp::from_millis(86_400_000));
     }
 
     #[test]

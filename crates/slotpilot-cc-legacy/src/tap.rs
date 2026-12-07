@@ -51,3 +51,12 @@ impl<P: Write> Write for Tap<P> {
         self.inner.flush()
     }
 }
+
+impl<T: crate::usbbox::Transport> crate::usbbox::Transport for Tap<T> {
+    fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
+        (self.sink)(Traffic::Sent(request.to_vec()));
+        let answer = self.inner.transfer(request)?;
+        (self.sink)(Traffic::Received(answer.clone()));
+        Ok(answer)
+    }
+}
