@@ -175,6 +175,45 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toEqual([])
   })
 
+  it('reads and writes the USB box with its box number', () => {
+    const onBox: TrackFile = { ...wiredFile, controller: { kind: 'usb_box', box: 2 } }
+    const form = trackFormFrom(onBox)
+    expect(form.controller).toBe('usb_box')
+    expect(form.boxNumber).toBe(2)
+    expect(trackFileFrom(form)).toEqual(onBox)
+    // A file without a box number means box 1.
+    expect(trackFormFrom({ ...wiredFile, controller: { kind: 'usb_box' } }).boxNumber).toBe(1)
+    // The port is kept for switching back, and the box number the other way.
+    const legacy = trackFormFrom(wiredFile)
+    expect(legacy.boxNumber).toBe(1)
+    legacy.controller = 'usb_box'
+    expect(trackFileFrom(legacy).controller).toEqual({ kind: 'usb_box', box: 1 })
+    legacy.controller = 'legacy'
+    expect(trackFileFrom(legacy).controller).toEqual(wiredFile.controller)
+  })
+
+  it('needs a box number, a sensor on every lane and pins up to 16 for the USB box', () => {
+    const form = trackFormFrom({ ...wiredFile, controller: { kind: 'usb_box', box: 1 } })
+    expect(trackProblems(form)).toEqual([])
+    form.boxNumber = null
+    form.lanes[1].sensor.number = null
+    form.lanes[0].chaos.number = 17
+    form.lanes[0].power.number = 16
+    form.chaosButtons[0].number = 20
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.box_number' },
+      { key: 'profiles.problem.input', params: { number: 1, max: 16 } },
+      { key: 'profiles.problem.sensor', params: { number: 2 } },
+      { key: 'profiles.problem.chaos_input', params: { max: 16 } },
+    ])
+    form.boxNumber = 256
+    expect(trackProblems(form)[0]).toEqual({ key: 'profiles.problem.box_number' })
+    // The port does not matter for the box.
+    form.boxNumber = 1
+    form.port = ''
+    expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.port' })
+  })
+
   it('adds and removes chaos buttons without a lane, leaving empty ones out', () => {
     let form = trackFormFrom(trackFile)
     expect(form.chaosButtons).toEqual([])

@@ -12,6 +12,16 @@ export type Grid = 'before_line' | 'past_line'
 /** The highest input and output numbers a track profile may name. */
 export const MAX_INPUT = 64
 export const MAX_OUTPUT = 16
+/** No USB box has more than 16 inputs or outputs. */
+export const USB_BOX_MAX_PIN = 16
+export const MAX_BOX_NUMBER = 255
+
+/** The highest input and output numbers the controller may have. */
+export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
+  return controller === 'usb_box'
+    ? { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN }
+    : { input: MAX_INPUT, output: MAX_OUTPUT }
+}
 
 export type Level = 'low' | 'high'
 
@@ -59,7 +69,11 @@ export type RefuelKind = LaneRefuelFile['kind']
 export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none']
 
 /** Missing: the simulator. */
-export type ControllerFile = { kind: 'simulator' } | { kind: 'legacy'; port: string }
+export type ControllerFile =
+  | { kind: 'simulator' }
+  | { kind: 'legacy'; port: string }
+  /** `box` missing: 1. */
+  | { kind: 'usb_box'; box?: number }
 
 export interface TrackFile {
   format: 'slotpilot.track'
@@ -210,9 +224,11 @@ export interface TrackForm {
   grid: Grid
   lanes: LaneForm[]
   controller: ControllerFile['kind']
-  /** The legacy controller's serial port; kept while the simulator is
-   * chosen. */
+  /** The legacy controller's serial port; kept while another controller
+   * is chosen. */
   port: string
+  /** The USB box's box number; kept while another controller is chosen. */
+  boxNumber: NumberField
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: PinForm[]
 }
@@ -347,6 +363,7 @@ export function newTrackForm(): TrackForm {
     lanes: [newLane(0), newLane(1)],
     controller: 'simulator',
     port: '',
+    boxNumber: 1,
     chaosButtons: [],
   }
 }
@@ -373,6 +390,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     })),
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy' ? file.controller.port : '',
+    boxNumber: file.controller?.kind === 'usb_box' ? (file.controller.box ?? 1) : 1,
     chaosButtons: (file.chaos_buttons ?? []).map(inputForm),
   }
 }
@@ -404,10 +422,20 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...refuelFile(lane),
       }
     }),
-    ...(form.controller === 'legacy'
-      ? { controller: { kind: 'legacy' as const, port: form.port.trim() } }
-      : {}),
+    ...controllerFile(form),
     ...chaosButtonsFile(form.chaosButtons),
+  }
+}
+
+/** The controller section: none for the simulator, the default. */
+function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
+  switch (form.controller) {
+    case 'simulator':
+      return {}
+    case 'legacy':
+      return { controller: { kind: 'legacy', port: form.port.trim() } }
+    case 'usb_box':
+      return { controller: { kind: 'usb_box', box: form.boxNumber ?? 1 } }
   }
 }
 
@@ -503,19 +531,28 @@ export function trackProblems(form: TrackForm): Problem[] {
   return problems
 }
 
-/** Inputs and outputs in range and used once each; the legacy controller
- * needs a port, a sensor on every lane and the inputs of every refuel
- * point. */
+/** Inputs and outputs in range and used once each; real hardware needs
+ * a sensor on every lane and the inputs of every refuel point, the legacy
+ * controller a port and the USB box a box number. */
 function wiringProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = []
-  const legacy = form.controller === 'legacy'
-  if (legacy && !form.port.trim()) problems.push({ key: 'profiles.problem.port' })
+  const legacy = form.controller !== 'simulator'
+  const limits = pinLimits(form.controller)
+  if (form.controller === 'legacy' && !form.port.trim()) {
+    problems.push({ key: 'profiles.problem.port' })
+  }
+  if (form.controller === 'usb_box') {
+    const box = form.boxNumber
+    if (box === null || !Number.isInteger(box) || box < 1 || box > MAX_BOX_NUMBER) {
+      problems.push({ key: 'profiles.problem.box_number' })
+    }
+  }
   const inputs = new Set<number>()
   const outputs = new Set<number>()
   const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
   /** Takes an input in range; false if it is out of range. */
   const useInput = (input: number): boolean => {
-    if (!inRange(input, MAX_INPUT)) return false
+    if (!inRange(input, limits.input)) return false
     if (inputs.has(input)) {
       problems.push({ key: 'profiles.problem.input_twice', params: { input } })
     } else {
@@ -534,13 +571,13 @@ function wiringProblems(form: TrackForm): Problem[] {
     }
     for (const pin of [lane.sensor, lane.chaos, ...refuel]) {
       if (pin.number !== null && !useInput(pin.number)) {
-        problems.push({ key: 'profiles.problem.input', params: { number, max: MAX_INPUT } })
+        problems.push({ key: 'profiles.problem.input', params: { number, max: limits.input } })
       }
     }
     const output = lane.power.number
     if (output === null) return
-    if (!inRange(output, MAX_OUTPUT)) {
-      problems.push({ key: 'profiles.problem.output', params: { number, max: MAX_OUTPUT } })
+    if (!inRange(output, limits.output)) {
+      problems.push({ key: 'profiles.problem.output', params: { number, max: limits.output } })
     } else if (outputs.has(output)) {
       problems.push({ key: 'profiles.problem.output_twice', params: { output } })
     } else {
@@ -549,7 +586,7 @@ function wiringProblems(form: TrackForm): Problem[] {
   })
   for (const pin of form.chaosButtons) {
     if (pin.number !== null && !useInput(pin.number)) {
-      problems.push({ key: 'profiles.problem.chaos_input', params: { max: MAX_INPUT } })
+      problems.push({ key: 'profiles.problem.chaos_input', params: { max: limits.input } })
     }
   }
   return problems

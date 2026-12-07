@@ -29,8 +29,9 @@
   const POLL_MS = 200
 
   // The settings, as typed in.
-  let kind = $state<'legacy' | 'simulator'>('legacy')
+  let kind = $state<'legacy' | 'usb_box' | 'simulator'>('legacy')
   let port = $state('')
+  let boxNumber = $state(1)
   let sensors = $state('1, 2')
   let chaos = $state('')
   let active = $state<'low' | 'high'>('low')
@@ -52,7 +53,11 @@
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8
-      : port.trim() !== '' && sensorInputs !== null && chaosInputs !== null,
+      : (kind === 'usb_box'
+          ? Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255
+          : port.trim() !== '') &&
+          sensorInputs !== null &&
+          chaosInputs !== null,
   )
   const lines = $derived(log.map((entry) => logLine(entry, t)))
 
@@ -100,6 +105,7 @@
     if (status?.kind) {
       kind = status.kind
       if (status.port !== null) port = status.port
+      if (status.box_number !== null) boxNumber = status.box_number
       if (status.kind === 'simulator') simLanes = status.lanes
       raw = status.raw
     }
@@ -118,10 +124,13 @@
   }
 
   function connect() {
+    const inputs = { sensors: sensorInputs ?? [], chaos: chaosInputs ?? [], active, raw }
     const spec: ConnectorTestSpec =
       kind === 'simulator'
         ? { kind, lanes: simLanes, raw }
-        : { kind, port: port.trim(), sensors: sensorInputs ?? [], chaos: chaosInputs ?? [], active, raw }
+        : kind === 'usb_box'
+          ? { kind, box_number: boxNumber, ...inputs }
+          : { kind, port: port.trim(), ...inputs }
     log = []
     void act(() => api.startConnectorTest(spec))
   }
@@ -169,10 +178,17 @@
         {t('connector_test.kind')}
         <select bind:value={kind}>
           <option value="legacy">{t('wiring.kind.legacy')}</option>
+          <option value="usb_box">{t('wiring.kind.usb_box')}</option>
           <option value="simulator">{t('wiring.kind.simulator')}</option>
         </select>
       </label>
-      {#if kind === 'legacy'}
+      {#if kind !== 'simulator'}
+        {#if kind === 'usb_box'}
+          <label>
+            {t('profiles.box_number')}
+            <input type="number" min="1" max="255" step="1" bind:value={boxNumber} />
+          </label>
+        {:else}
         <label>
           {t('connector_test.port')}
           <input bind:value={port} list="connector-test-ports" spellcheck="false" placeholder={ports[0] ?? '/dev/ttyACM0, COM3'} />
@@ -182,6 +198,7 @@
             {/each}
           </datalist>
         </label>
+        {/if}
         <label>
           {t('connector_test.sensors')}
           <input
@@ -212,7 +229,7 @@
         </label>
       {/if}
     </fieldset>
-    {#if kind === 'legacy' && (sensorInputs === null || chaosInputs === null)}
+    {#if kind !== 'simulator' && (sensorInputs === null || chaosInputs === null)}
       <p class="alert">{t('connector_test.invalid_inputs')}</p>
     {/if}
     {#if kind === 'legacy' && !running}
@@ -254,7 +271,8 @@
         </span>
         {#if status.kind}
           {t(`wiring.kind.${status.kind}`)}{#if status.port}
-            · <code>{status.port}</code>{/if}
+            · <code>{status.port}</code>{/if}{#if status.box_number !== null}
+            · {t('profiles.box_number')} {status.box_number}{/if}
         {/if}
       </dd>
       {#if status.io}
