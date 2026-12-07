@@ -138,20 +138,54 @@ impl From<AnswerError> for OpenError {
 /// and starts reading it. A box whose firmware does not know its number
 /// counts as number 1.
 pub fn open(box_number: u8, config: LegacyConfig) -> Result<UsbBox, OpenError> {
-    let found = usb::find()?;
-    if found.is_empty() {
-        return Err(OpenError::NotFound);
-    }
-    for candidate in found {
-        // A box in use by another program cannot be opened; try the next.
-        let Ok(mut transport) = candidate.open(RESPONSE_TIMEOUT) else {
-            continue;
+    open_with(box_number, config, |transport| transport)
+}
+
+/// Opens the USB box with box number `box_number` as [`open`] does, but
+/// reads it through what `wrap` makes of its transport, e.g. a
+/// [`Tap`](crate::Tap) that watches every request and answer.
+pub fn open_with<T>(
+    box_number: u8,
+    config: LegacyConfig,
+    wrap: impl FnOnce(usb::UsbTransport) -> T,
+) -> Result<UsbBox, OpenError>
+where
+    T: Transport + Send + 'static,
+{
+    let opened = usb::find()?
+        .into_iter()
+        .map(|found| found.open(RESPONSE_TIMEOUT));
+    start(wrap(pick(opened, box_number)?), config, Timing::default())
+}
+
+/// The box with `box_number` among the boxes `opened` one by one. A box
+/// that cannot be opened (no rights to it, or in use by another program)
+/// is skipped, but its error is what is reported if no box fits, since it
+/// may be the box wanted.
+fn pick<T: Transport>(
+    opened: impl IntoIterator<Item = io::Result<T>>,
+    box_number: u8,
+) -> Result<T, OpenError> {
+    let mut any = false;
+    let mut failure = None;
+    for candidate in opened {
+        any = true;
+        let mut transport = match candidate {
+            Ok(transport) => transport,
+            Err(error) => {
+                failure.get_or_insert(error);
+                continue;
+            }
         };
         if identify(&mut transport)?.box_number.unwrap_or(1) == box_number {
-            return start(transport, config, Timing::default());
+            return Ok(transport);
         }
     }
-    Err(OpenError::NoSuchBox(box_number))
+    match failure {
+        Some(error) => Err(OpenError::Io(error)),
+        None if any => Err(OpenError::NoSuchBox(box_number)),
+        None => Err(OpenError::NotFound),
+    }
 }
 
 /// What a box says about itself.
@@ -479,6 +513,47 @@ mod tests {
         Timestamp::from_duration(Duration::from_nanos(
             u64::from(ticks) * 1_000_000_000 / u64::from(TICKS_PER_SECOND),
         ))
+    }
+
+    fn numbered(number: u8) -> io::Result<FakeBox> {
+        let (fake, state) = FakeBox::new();
+        lock(&state).box_number = number;
+        Ok(fake)
+    }
+
+    #[test]
+    fn picks_the_box_with_the_wanted_number() {
+        let picked = pick([numbered(1), numbered(2)], 2).unwrap();
+        assert_eq!(lock(&picked.0).box_number, 2);
+        // A box whose firmware does not know its number is number 1.
+        let (old, state) = FakeBox::new();
+        lock(&state).firmware = (3, 5);
+        assert!(pick([Ok(old)], 1).is_ok());
+
+        assert!(matches!(
+            pick(Vec::<io::Result<FakeBox>>::new(), 1),
+            Err(OpenError::NotFound)
+        ));
+        assert!(matches!(
+            pick([numbered(1)], 2),
+            Err(OpenError::NoSuchBox(2))
+        ));
+    }
+
+    #[test]
+    fn a_box_that_cannot_be_opened_tells_why() {
+        // Without the rights to the device, saying there is no such box
+        // would hide the cause.
+        let denied = || Err(io::Error::from(ErrorKind::PermissionDenied));
+        assert!(matches!(
+            pick([denied()], 1),
+            Err(OpenError::Io(e)) if e.kind() == ErrorKind::PermissionDenied
+        ));
+        assert!(pick([denied(), numbered(2)], 2).is_ok());
+        assert!(matches!(
+            pick([denied(), numbered(1)], 2),
+            Err(OpenError::Io(e)) if e.kind() == ErrorKind::PermissionDenied
+        ));
     }
 
     #[test]
