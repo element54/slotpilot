@@ -87,6 +87,7 @@ impl Practice {
             PracticeEnd::TimeLimit(limit) => (RaceMode::Time(limit), Some(limit)),
         };
         let race_rules = RaceRules {
+            stop_and_go: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: rules.pause,

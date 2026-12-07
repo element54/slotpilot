@@ -7,6 +7,7 @@ use std::time::Duration;
 use crate::fuel::FuelGauge;
 use crate::heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 use crate::lap::Rejection;
+use crate::penalty::{Penalty, PenaltyError, PenaltyId, PenaltyRecord};
 use crate::qualifying::ParticipantId;
 use crate::race::{
     ControlError, Race, RacePass, RaceRejection, RaceRules, RaceState, Standing, TrackSettings,
@@ -130,6 +131,8 @@ pub enum MeetingRejection {
     Over,
     /// The lap was driven on an empty tank and does not count.
     EmptyTank,
+    /// The driver on this lane is disqualified.
+    Disqualified,
 }
 
 /// What one participant drove in one heat.
@@ -151,6 +154,10 @@ pub struct HeatResult {
     pub lap_times: Vec<Duration>,
     /// Penalty time included in `last_lap_completed`.
     pub penalty: Duration,
+    /// Laps taken off by penalties; `laps` is without them.
+    pub laps_deducted: usize,
+    /// A participant disqualified in a heat counts nothing from it.
+    pub disqualified: bool,
 }
 
 /// One row of the live standings of the heat under way.
@@ -207,6 +214,9 @@ pub struct Meeting {
     next_heat: usize,
     /// The race of the heat under way; its lanes are the heat's seats.
     current: Option<Race>,
+    /// Parallel to `heats`: the race of each heat driven, kept for
+    /// penalties given afterwards.
+    races: Vec<Option<Race>>,
     /// Indices into `participants`, best first, once the final is seeded.
     finalists: Option<Vec<usize>>,
     /// Race control ended the whole meeting.
@@ -260,6 +270,7 @@ impl Meeting {
             driven: Vec::new(),
             next_heat: 0,
             current: None,
+            races: Vec::new(),
             finalists: None,
             ended: false,
         };
@@ -271,6 +282,7 @@ impl Meeting {
         for seats in heats {
             self.results.push(seats.iter().map(empty_result).collect());
             self.driven.push(false);
+            self.races.push(None);
             self.heats.push(Heat { round, seats });
         }
     }
@@ -364,6 +376,7 @@ impl Meeting {
     pub fn end_heat(&mut self, at: Timestamp) -> Result<(), MeetingControlError> {
         let race = self.race_mut(MeetingControlError::NoHeat)?;
         race.end(at).map_err(map_control_error)?;
+        self.sync(self.next_heat);
         self.finish_heat();
         Ok(())
     }
@@ -387,8 +400,11 @@ impl Meeting {
         if let Some(race) = &mut self.current {
             race.end(at).map_err(map_control_error)?;
             self.driven[self.next_heat] = true;
+            self.sync(self.next_heat);
         }
-        self.current = None;
+        if let Some(race) = self.current.take() {
+            self.races[self.next_heat] = Some(race);
+        }
         self.ended = true;
         Ok(())
     }
@@ -500,15 +516,13 @@ impl Meeting {
             RacePass::Lap(lap) => (lap, false),
             RacePass::Finished(lap) => (lap, true),
         };
+        let over = race.is_over();
         let result = &mut self.results[self.next_heat][seat];
-        result.laps += 1;
-        result.last_lap_completed = race.total_time(seat);
-        result.penalty = race.penalty(seat);
         result.lap_times.push(lap);
         result.last_lap = Some(lap);
         result.best_lap = Some(result.best_lap.map_or(lap, |best| best.min(lap)));
-        result.finished = finished;
-        if race.is_over() {
+        self.sync(self.next_heat);
+        if over {
             self.finish_heat();
         }
         if finished {
@@ -518,8 +532,99 @@ impl Meeting {
         }
     }
 
+    /// The race of heat `heat`: the one under way or one driven.
+    fn heat_race_mut(&mut self, heat: usize) -> Option<&mut Race> {
+        if heat == self.next_heat && self.current.is_some() {
+            return self.current.as_mut();
+        }
+        self.races.get_mut(heat)?.as_mut()
+    }
+
+    fn heat_race_of(&self, heat: usize) -> Option<&Race> {
+        if heat == self.next_heat && self.current.is_some() {
+            return self.current.as_ref();
+        }
+        self.races.get(heat)?.as_ref()
+    }
+
+    /// Brings the figures of heat `heat` in line with its race: laps,
+    /// time and penalties.
+    fn sync(&mut self, heat: usize) {
+        let Some(race) = self.heat_race_of(heat) else {
+            return;
+        };
+        let standings = race.standings();
+        let totals: Vec<Option<Duration>> = (0..self.results[heat].len())
+            .map(|seat| race.total_time(seat))
+            .collect();
+        for standing in standings {
+            let result = &mut self.results[heat][standing.lane];
+            result.laps = standing.laps;
+            result.last_lap_completed = totals[standing.lane];
+            result.penalty = standing.penalty;
+            result.finished = standing.finished;
+            result.laps_deducted = standing.laps_deducted;
+            result.disqualified = standing.disqualified;
+        }
+    }
+
+    /// Gives `penalty` to whoever drives on track lane `lane` in heat
+    /// `heat`, at `at`: the heat under way or one already driven.
+    pub fn penalize(
+        &mut self,
+        heat: usize,
+        lane: usize,
+        penalty: Penalty,
+        at: Timestamp,
+    ) -> Result<PenaltyId, PenaltyError> {
+        let seat = self
+            .heats
+            .get(heat)
+            .ok_or(PenaltyError::NoPenalties)?
+            .seats
+            .iter()
+            .position(|seat| seat.lane == lane);
+        let race = self.heat_race_mut(heat).ok_or(PenaltyError::NoPenalties)?;
+        let id = race.penalize(seat.ok_or(PenaltyError::UnknownLane)?, penalty, at)?;
+        let over = race.is_over();
+        self.sync(heat);
+        if over && heat == self.next_heat && self.current.is_some() {
+            self.finish_heat();
+        }
+        Ok(id)
+    }
+
+    /// Takes back the penalty `id` of heat `heat`.
+    pub fn revoke_penalty(
+        &mut self,
+        heat: usize,
+        id: PenaltyId,
+    ) -> Result<PenaltyRecord, PenaltyError> {
+        let race = self.heat_race_mut(heat).ok_or(PenaltyError::NoPenalties)?;
+        let record = race.revoke_penalty(id)?;
+        self.sync(heat);
+        Ok(record)
+    }
+
+    /// The penalties of heat `heat` in order, each with its participant
+    /// and track lane.
+    pub fn penalties(&self, heat: usize) -> Vec<(ParticipantId, usize, PenaltyRecord)> {
+        let Some(race) = self.heat_race_of(heat) else {
+            return Vec::new();
+        };
+        let seats = &self.heats[heat].seats;
+        race.penalties()
+            .records()
+            .iter()
+            .map(|record| {
+                let seat = seats[record.lane];
+                (seat.participant, seat.lane, *record)
+            })
+            .collect()
+    }
+
     fn finish_heat(&mut self) {
-        self.current = None;
+        self.races[self.next_heat] = self.current.take();
         self.driven[self.next_heat] = true;
         self.next_heat += 1;
         if self.next_heat < self.heats.len() {
@@ -573,8 +678,10 @@ impl Meeting {
             let Some(result) = results.iter().find(|r| r.participant == participant) else {
                 continue;
             };
-            total.laps += result.laps;
-            total.time += result.last_lap_completed.unwrap_or_default();
+            if !result.disqualified {
+                total.laps += result.laps;
+                total.time += result.last_lap_completed.unwrap_or_default();
+            }
             total.best_lap = match (total.best_lap, result.best_lap) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
@@ -637,6 +744,8 @@ fn empty_result(seat: &Seat) -> HeatResult {
         finished: false,
         lap_times: Vec::new(),
         penalty: Duration::ZERO,
+        laps_deducted: 0,
+        disqualified: false,
     }
 }
 
@@ -656,6 +765,7 @@ fn map_rejection(rejection: RaceRejection) -> MeetingRejection {
         RaceRejection::Over => MeetingRejection::Over,
         RaceRejection::UnknownLane => MeetingRejection::LaneNotInHeat,
         RaceRejection::EmptyTank => MeetingRejection::EmptyTank,
+        RaceRejection::Disqualified => MeetingRejection::Disqualified,
     }
 }
 
@@ -695,6 +805,7 @@ mod tests {
     fn rules(laps: usize, format: MeetingFormat) -> MeetingRules {
         MeetingRules {
             race: RaceRules {
+                stop_and_go: Default::default(),
                 mode: RaceMode::Laps(laps),
                 finish_rule: FinishRule::EachDriver,
                 pause: PauseRules {
@@ -746,6 +857,80 @@ mod tests {
 
     fn order(standings: &[MeetingStanding]) -> Vec<ParticipantId> {
         standings.iter().map(|s| s.participant).collect()
+    }
+
+    // Penalties.
+
+    fn two_heats() -> Meeting {
+        Meeting::new(track(2), rules(2, ROTATION), vec![0, 1], vec![A, B]).unwrap()
+    }
+
+    #[test]
+    fn penalties_in_the_heat_under_way_change_its_result() {
+        let mut meeting = two_heats();
+        meeting.start_heat(START).unwrap();
+        meeting.record(0, t(4_000));
+        meeting.record(1, t(4_500));
+        let heat = meeting.current_heat().unwrap();
+        assert_eq!(
+            meeting.penalize(heat, 0, Penalty::Time(ms(1_000)), t(5_000)),
+            Ok(PenaltyId(0))
+        );
+        let result = &meeting.heat_results(heat).unwrap()[0];
+        assert_eq!(result.penalty, ms(1_000));
+        assert_eq!(result.last_lap_completed, Some(ms(5_000)));
+        assert_eq!(meeting.penalties(heat)[0].0, A);
+        assert_eq!(meeting.heat_standings()[0].participant, B);
+    }
+
+    #[test]
+    fn penalties_in_a_driven_heat_change_the_totals() {
+        let mut meeting = two_heats();
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[4_000, 4_000]), (1, &[4_500, 4_500])],
+        );
+        assert_eq!(meeting.state(), MeetingState::BetweenHeats);
+        meeting.penalize(0, 0, Penalty::Laps(1), t(20_000)).unwrap();
+        assert_eq!(meeting.heat_results(0).unwrap()[0].laps, 1);
+        assert_eq!(order(&meeting.standings()), [B, A]);
+    }
+
+    #[test]
+    fn disqualified_heat_counts_nothing() {
+        let mut meeting = two_heats();
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[4_000, 4_000]), (1, &[4_500, 4_500])],
+        );
+        let id = meeting
+            .penalize(0, 0, Penalty::Disqualified, t(20_000))
+            .unwrap();
+        assert!(meeting.heat_results(0).unwrap()[0].disqualified);
+        let a = meeting
+            .standings()
+            .into_iter()
+            .find(|s| s.participant == A)
+            .unwrap();
+        assert_eq!((a.laps, a.time), (0, Duration::ZERO));
+        meeting.revoke_penalty(0, id).unwrap();
+        assert_eq!(order(&meeting.standings()), [A, B]);
+    }
+
+    #[test]
+    fn heats_not_driven_take_no_penalties() {
+        let mut meeting = two_heats();
+        assert_eq!(
+            meeting.penalize(1, 0, Penalty::Laps(1), t(0)),
+            Err(PenaltyError::NoPenalties)
+        );
+        meeting.start_heat(START).unwrap();
+        assert_eq!(
+            meeting.penalize(0, 3, Penalty::Laps(1), t(0)),
+            Err(PenaltyError::UnknownLane)
+        );
     }
 
     #[test]
@@ -834,6 +1019,8 @@ mod tests {
                 finished: true,
                 lap_times: vec![ms(4_000), ms(4_000)],
                 penalty: Duration::ZERO,
+                laps_deducted: 0,
+                disqualified: false,
             }
         );
     }

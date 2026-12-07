@@ -5,6 +5,7 @@ pub mod fuel;
 pub mod heats;
 pub mod lap;
 pub mod meeting;
+pub mod penalty;
 pub mod practice;
 pub mod qualifying;
 pub mod race;
@@ -18,6 +19,10 @@ pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 pub use meeting::{
     Heat, HeatResult, HeatStanding, Meeting, MeetingControlError, MeetingFormat, MeetingPass,
     MeetingRejection, MeetingRules, MeetingSetupError, MeetingStanding, MeetingState, Round,
+};
+pub use penalty::{
+    Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, PenaltyStatus, StopAndGoDue,
+    StopAndGoRules,
 };
 pub use practice::{Practice, PracticeEnd, PracticeRanking, PracticeRules, PracticeStanding};
 pub use qualifying::{

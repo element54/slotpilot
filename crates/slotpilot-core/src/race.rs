@@ -5,6 +5,9 @@ use std::time::Duration;
 
 use crate::fuel::{EmptyTank, FuelGauge, FuelRules, Tank};
 use crate::lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
+use crate::penalty::{
+    Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord, StopAndGoDue, StopAndGoRules,
+};
 use crate::time::Timestamp;
 
 /// What ends a race.
@@ -57,6 +60,7 @@ pub struct RaceRules {
     pub pause: PauseRules,
     /// `None` for a race without fuel.
     pub fuel: Option<FuelRules>,
+    pub stop_and_go: StopAndGoRules,
 }
 
 /// Where the car of a lane stands to refuel: the lane's refuel point.
@@ -149,6 +153,8 @@ pub enum RaceRejection {
     /// The lap was driven on an empty tank and does not count. The pass
     /// still times the next lap.
     EmptyTank,
+    /// The driver on this lane is disqualified.
+    Disqualified,
 }
 
 /// How far a driver is behind the leader.
@@ -172,8 +178,13 @@ pub struct Standing {
     /// `None` for the leader, and for everyone while no lap is completed.
     pub gap: Option<Gap>,
     /// Penalty time added to this driver's total, e.g. for laps on an
-    /// empty tank.
+    /// empty tank or by race control.
     pub penalty: Duration,
+    /// Laps taken off by penalties; `laps` is without them.
+    pub laps_deducted: usize,
+    pub disqualified: bool,
+    /// The stop-and-go this driver still has to serve, if any.
+    pub stop_and_go: Option<StopAndGoDue>,
 }
 
 #[derive(Debug, Clone)]
@@ -188,6 +199,11 @@ struct Lane {
     refuel_point: RefuelPoint,
     /// Whether the car stands at its lane's refuel point.
     at_refuel_point: bool,
+    /// Whether the car stands where it serves a stop-and-go: its refuel
+    /// point apart from start/finish, if it has one, else start/finish.
+    at_penalty_point: bool,
+    /// Since when it stands there while the race runs.
+    stand_since: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone)]
@@ -204,6 +220,7 @@ pub struct Race {
     paused_total: Duration,
     /// When the race ended, if it is over.
     ended_at: Option<Timestamp>,
+    penalties: PenaltyBook,
 }
 
 impl Race {
@@ -220,17 +237,20 @@ impl Race {
                 last_lap_clock: None,
                 refuel_point: lane.refuel_point,
                 at_refuel_point: false,
+                at_penalty_point: false,
+                stand_since: None,
             })
             .collect();
         Self {
             track,
-            rules,
             start,
             lanes,
             first_finish: None,
             paused_since: None,
             paused_total: Duration::ZERO,
             ended_at: None,
+            penalties: PenaltyBook::new(rules.stop_and_go),
+            rules,
         }
     }
 
@@ -263,6 +283,9 @@ impl Race {
             RaceState::Paused => Err(ControlError::NotRunning),
             RaceState::Running => {
                 self.paused_since = Some(at);
+                for lane in &mut self.lanes {
+                    lane.stand_since = None;
+                }
                 for tank in self.lanes.iter_mut().filter_map(|lane| lane.tank.as_mut()) {
                     tank.pause(at);
                 }
@@ -278,6 +301,9 @@ impl Race {
             RaceState::Paused => {
                 self.close_pause(at);
                 for lane in &mut self.lanes {
+                    if lane.at_penalty_point && !lane.finished {
+                        lane.stand_since = Some(at);
+                    }
                     let standing = lane.at_refuel_point && !lane.finished;
                     if let Some(tank) = &mut lane.tank {
                         tank.resume(at);
@@ -311,7 +337,15 @@ impl Race {
         }
         self.close_pause(at);
         self.ended_at = Some(at);
+        self.close_penalties();
         Ok(())
+    }
+
+    /// Stop-and-gos still due can no longer be served.
+    fn close_penalties(&mut self) {
+        for lane in 0..self.lanes.len() {
+            self.penalties.close(lane);
+        }
     }
 
     /// Race time at `now`. If the race clock stops during pauses, pauses
@@ -348,6 +382,7 @@ impl Race {
         if refuels_here {
             self.lanes[lane].at_refuel_point = true;
         }
+        self.arrive_at_penalty_point(lane, RefuelPoint::StartFinish, at);
         match self.state() {
             RaceState::Over => return RacePass::Rejected(RaceRejection::Over),
             RaceState::Paused => return RacePass::Rejected(RaceRejection::Paused),
@@ -359,6 +394,10 @@ impl Race {
         if state.finished {
             return RacePass::Rejected(RaceRejection::AlreadyFinished);
         }
+        if self.penalties.disqualified(lane) {
+            return RacePass::Rejected(RaceRejection::Disqualified);
+        }
+        let state = &mut self.lanes[lane];
         let outcome = state.timer.record(at);
         let lap = match outcome {
             PassOutcome::Lap(lap) => lap,
@@ -394,14 +433,16 @@ impl Race {
         }
         let clock = self.elapsed(at);
         self.lanes[lane].last_lap_clock = Some(clock);
+        let count = self.lanes[lane].timer.lap_count();
+        self.penalties.lap_completed(lane, count);
         if !self.finishes(lane, at) {
             return RacePass::Lap(lap);
         }
         self.lanes[lane].finished = true;
+        self.lanes[lane].stand_since = None;
+        self.penalties.close(lane);
         self.first_finish.get_or_insert(at);
-        if self.lanes.iter().all(|lane| lane.finished) {
-            self.ended_at = Some(at);
-        }
+        self.end_if_everyone_is_done(at);
         RacePass::Finished(lap)
     }
 
@@ -409,6 +450,106 @@ impl Race {
     /// refuelling stop if the lane refuels there.
     pub fn leave(&mut self, lane: usize, at: Timestamp) {
         self.leave_point(lane, RefuelPoint::StartFinish, at);
+        self.leave_penalty_point(lane, RefuelPoint::StartFinish, at);
+    }
+
+    /// Where the car on `lane` serves a stop-and-go.
+    fn penalty_point(&self, lane: usize) -> Option<RefuelPoint> {
+        self.lanes.get(lane).map(|state| match state.refuel_point {
+            RefuelPoint::Apart => RefuelPoint::Apart,
+            _ => RefuelPoint::StartFinish,
+        })
+    }
+
+    /// The car on `lane` reached `point` at `at`.
+    fn arrive_at_penalty_point(&mut self, lane: usize, point: RefuelPoint, at: Timestamp) {
+        if self.penalty_point(lane) != Some(point) {
+            return;
+        }
+        let running = self.state() == RaceState::Running;
+        let state = &mut self.lanes[lane];
+        state.at_penalty_point = true;
+        // A new arrival: it must have left since the last one.
+        state.stand_since = (running && !state.finished).then_some(at);
+    }
+
+    /// The car on `lane` left `point` at `at`: a long enough stand there
+    /// serves a stop-and-go that is due.
+    fn leave_penalty_point(&mut self, lane: usize, point: RefuelPoint, at: Timestamp) {
+        if self.penalty_point(lane) != Some(point) {
+            return;
+        }
+        let state = &mut self.lanes[lane];
+        state.at_penalty_point = false;
+        let stood = state
+            .stand_since
+            .take()
+            .and_then(|since| at.since(since))
+            .unwrap_or_default();
+        if stood >= self.rules.stop_and_go.stand {
+            self.penalties.serve(lane);
+        }
+    }
+
+    /// How long the car on `lane` has stood still at `now` where it serves
+    /// a stop-and-go, while one is due; `None` if it is not standing there
+    /// or owes none.
+    pub fn stop_and_go_stand(&self, lane: usize, now: Timestamp) -> Option<Duration> {
+        let state = self.lanes.get(lane)?;
+        self.penalties.due(lane, state.timer.lap_count())?;
+        state
+            .stand_since
+            .map(|since| now.since(since).unwrap_or_default())
+    }
+
+    /// Gives `penalty` to the driver on `lane` at `at`, also after the
+    /// race is over.
+    pub fn penalize(
+        &mut self,
+        lane: usize,
+        penalty: Penalty,
+        at: Timestamp,
+    ) -> Result<PenaltyId, PenaltyError> {
+        let state = self.lanes.get(lane).ok_or(PenaltyError::UnknownLane)?;
+        let open = !state.finished && !self.is_over();
+        let id = self
+            .penalties
+            .give(lane, penalty, state.timer.lap_count(), open);
+        if penalty == Penalty::Disqualified {
+            self.lanes[lane].stand_since = None;
+            self.end_if_everyone_is_done(at);
+        }
+        Ok(id)
+    }
+
+    /// Takes the penalty `id` back.
+    pub fn revoke_penalty(&mut self, id: PenaltyId) -> Result<PenaltyRecord, PenaltyError> {
+        self.penalties.revoke(id)
+    }
+
+    /// The penalties of this race.
+    pub fn penalties(&self) -> &PenaltyBook {
+        &self.penalties
+    }
+
+    /// Ends the race at `at` once every driver has finished or is
+    /// disqualified.
+    fn end_if_everyone_is_done(&mut self, at: Timestamp) {
+        let done = (0..self.lanes.len())
+            .all(|lane| self.lanes[lane].finished || self.penalties.disqualified(lane));
+        if done && !self.is_over() {
+            self.close_pause(at);
+            self.ended_at = Some(at);
+            self.close_penalties();
+        }
+    }
+
+    /// `lane`'s laps without those taken off by penalties.
+    fn net_laps(&self, lane: usize) -> usize {
+        self.lanes[lane]
+            .timer
+            .lap_count()
+            .saturating_sub(self.penalties.laps(lane))
     }
 
     /// The car on `lane` reached its refuel point apart from start/finish
@@ -430,12 +571,14 @@ impl Race {
         {
             tank.arrive(at);
         }
+        self.arrive_at_penalty_point(lane, RefuelPoint::Apart, at);
     }
 
     /// The car on `lane` left its refuel point apart from start/finish at
     /// `at`, ending a refuelling stop.
     pub fn leave_refuel_point(&mut self, lane: usize, at: Timestamp) {
         self.leave_point(lane, RefuelPoint::Apart, at);
+        self.leave_penalty_point(lane, RefuelPoint::Apart, at);
     }
 
     /// The car on `lane` left `point` at `at`; only matters if it is the
@@ -471,15 +614,15 @@ impl Race {
     /// completed (from the start signal, without pauses if the clock stops
     /// during them), plus its penalties. `None` before its first lap.
     pub fn total_time(&self, lane: usize) -> Option<Duration> {
-        let lane = self.lanes.get(lane)?;
-        lane.last_lap_clock.map(|clock| clock + lane.penalty)
+        let state = self.lanes.get(lane)?;
+        state.last_lap_clock.map(|clock| clock + self.penalty(lane))
     }
 
     /// Penalty time added to `lane`'s total so far.
     pub fn penalty(&self, lane: usize) -> Duration {
-        self.lanes
-            .get(lane)
-            .map_or(Duration::ZERO, |lane| lane.penalty)
+        self.lanes.get(lane).map_or(Duration::ZERO, |state| {
+            state.penalty + self.penalties.time(lane)
+        })
     }
 
     /// The tank of `lane` at `now`; `None` in a race without fuel.
@@ -501,7 +644,7 @@ impl Race {
 
     fn reached_goal(&self, lane: usize, at: Timestamp) -> bool {
         match self.rules.mode {
-            RaceMode::Laps(laps) => self.lanes[lane].timer.lap_count() >= laps,
+            RaceMode::Laps(laps) => self.net_laps(lane) >= laps,
             RaceMode::Time(duration) => at >= self.start + duration + self.clock_stopped_for(),
         }
     }
@@ -510,13 +653,15 @@ impl Race {
         self.ranking().first().copied()
     }
 
-    /// Lane indices, leader first: most laps, then who completed that many
-    /// laps first (penalties added), then lane order.
+    /// Lane indices, leader first: most laps (without those taken off),
+    /// then who completed their laps first (penalties added), then lane
+    /// order; the disqualified last.
     fn ranking(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.lanes.len()).collect();
         order.sort_by_key(|&lane| {
             (
-                Reverse(self.lanes[lane].timer.lap_count()),
+                self.penalties.disqualified(lane),
+                Reverse(self.net_laps(lane)),
                 self.crossed(lane),
                 lane,
             )
@@ -526,11 +671,10 @@ impl Race {
 
     /// When `lane` completed its last counted lap, with its penalties added.
     fn crossed(&self, lane: usize) -> Option<Timestamp> {
-        let lane = &self.lanes[lane];
-        let laps = lane.timer.lap_count();
-        lane.timer
-            .lap_completed_at(laps)
-            .map(|at| at + lane.penalty)
+        let timer = &self.lanes[lane].timer;
+        timer
+            .lap_completed_at(timer.lap_count())
+            .map(|at| at + self.penalty(lane))
     }
 
     /// Current standings, leader first.
@@ -540,18 +684,19 @@ impl Race {
             return Vec::new();
         };
         let leader_crossed = self.crossed(leader);
-        let leader = &self.lanes[leader].timer;
+        let leader_laps = self.net_laps(leader);
         ranking
             .iter()
             .enumerate()
             .map(|(position, &lane)| {
                 let state = &self.lanes[lane];
                 let timer = &state.timer;
-                let laps = timer.lap_count();
-                let gap = if position == 0 || leader.lap_count() == 0 {
+                let laps = self.net_laps(lane);
+                let disqualified = self.penalties.disqualified(lane);
+                let gap = if position == 0 || leader_laps == 0 || disqualified {
                     None
-                } else if laps < leader.lap_count() {
-                    Some(Gap::Laps(leader.lap_count() - laps))
+                } else if laps < leader_laps {
+                    Some(Gap::Laps(leader_laps - laps))
                 } else {
                     self.crossed(lane)
                         .zip(leader_crossed)
@@ -565,7 +710,10 @@ impl Race {
                     best_lap: timer.best_lap(),
                     finished: state.finished,
                     gap,
-                    penalty: state.penalty,
+                    penalty: self.penalty(lane),
+                    laps_deducted: self.penalties.laps(lane),
+                    disqualified,
+                    stop_and_go: self.penalties.due(lane, timer.lap_count()),
                 }
             })
             .collect()
@@ -580,6 +728,7 @@ impl Race {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::penalty::PenaltyStatus;
 
     const MIN_LAP: Duration = Duration::from_millis(1_500);
     const START: Timestamp = Timestamp::from_millis(10_000);
@@ -607,6 +756,7 @@ mod tests {
 
     fn race_with(lanes: usize, mode: RaceMode, pause: PauseRules) -> Race {
         let rules = RaceRules {
+            stop_and_go: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause,
@@ -617,6 +767,7 @@ mod tests {
 
     fn race(lanes: usize, mode: RaceMode, finish_rule: FinishRule) -> Race {
         let rules = RaceRules {
+            stop_and_go: Default::default(),
             mode,
             finish_rule,
             pause: CONTINUE,
@@ -696,6 +847,217 @@ mod tests {
         assert!(race.is_over());
         let laps: Vec<_> = race.standings().iter().map(|s| (s.lane, s.laps)).collect();
         assert_eq!(laps, [(0, 2), (1, 1)]);
+    }
+
+    // Penalties.
+
+    const STOP_AND_GO: StopAndGoRules = StopAndGoRules {
+        stand: Duration::from_millis(5_000),
+        within_laps: 2,
+        replacement: Duration::from_millis(15_000),
+    };
+
+    fn penalty_race(lanes: usize, mode: RaceMode) -> Race {
+        let mut race = race(lanes, mode, FinishRule::EachDriver);
+        race.rules.stop_and_go = STOP_AND_GO;
+        race.penalties = PenaltyBook::new(STOP_AND_GO);
+        race
+    }
+
+    fn order(race: &Race) -> Vec<usize> {
+        race.standings().iter().map(|s| s.lane).collect()
+    }
+
+    #[test]
+    fn time_penalty_adds_to_the_total_and_the_ranking() {
+        let mut race = penalty_race(2, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        race.record(1, t(4_500));
+        assert_eq!(
+            race.penalize(0, Penalty::Time(ms(1_000)), t(5_000)),
+            Ok(PenaltyId(0))
+        );
+        assert_eq!(order(&race), [1, 0]);
+        assert_eq!(race.total_time(0), Some(ms(5_000)));
+        assert_eq!(race.penalty(0), ms(1_000));
+        assert_eq!(race.standings()[1].penalty, ms(1_000));
+        assert_eq!(race.standings()[1].gap, Some(Gap::Time(ms(500))));
+    }
+
+    #[test]
+    fn lap_penalty_takes_laps_off_and_delays_the_finish() {
+        let mut race = penalty_race(2, RaceMode::Laps(2));
+        race.record(0, t(4_000));
+        race.record(1, t(4_500));
+        race.penalize(0, Penalty::Laps(1), t(5_000)).unwrap();
+        let standing = &race.standings()[1];
+        assert_eq!(
+            (standing.lane, standing.laps, standing.laps_deducted),
+            (0, 0, 1)
+        );
+        assert_eq!(race.record(0, t(8_000)), RacePass::Lap(ms(4_000)));
+        assert_eq!(race.record(0, t(12_000)), RacePass::Finished(ms(4_000)));
+        assert_eq!(race.standings()[0].laps, 2);
+    }
+
+    #[test]
+    fn disqualified_driver_is_last_and_no_longer_counts() {
+        let mut race = penalty_race(2, RaceMode::Laps(3));
+        race.record(0, t(4_000));
+        race.record(0, t(8_000));
+        race.penalize(0, Penalty::Disqualified, t(8_500)).unwrap();
+        assert_eq!(order(&race), [1, 0]);
+        assert!(race.standings()[1].disqualified);
+        assert_eq!(race.standings()[0].gap, None);
+        assert_eq!(
+            race.record(0, t(12_000)),
+            RacePass::Rejected(RaceRejection::Disqualified)
+        );
+        // The race is over once everyone else has finished.
+        race.record(1, t(5_000));
+        race.record(1, t(10_000));
+        assert_eq!(race.record(1, t(15_000)), RacePass::Finished(ms(5_000)));
+        assert!(race.is_over());
+    }
+
+    #[test]
+    fn revoking_disqualification_restores_the_driver() {
+        let mut race = penalty_race(2, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        let id = race.penalize(0, Penalty::Disqualified, t(4_500)).unwrap();
+        race.revoke_penalty(id).unwrap();
+        assert_eq!(order(&race), [0, 1]);
+        assert_eq!(race.record(0, t(8_000)), RacePass::Lap(ms(4_000)));
+    }
+
+    #[test]
+    fn unknown_lane_cannot_be_penalised() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        assert_eq!(
+            race.penalize(1, Penalty::Laps(1), t(1_000)),
+            Err(PenaltyError::UnknownLane)
+        );
+    }
+
+    #[test]
+    fn stop_and_go_is_served_standing_over_start_finish() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        let id = race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        assert_eq!(
+            race.standings()[0].stop_and_go,
+            Some(StopAndGoDue { id, laps_left: 2 })
+        );
+        race.record(0, t(8_000));
+        assert_eq!(race.stop_and_go_stand(0, t(10_000)), Some(ms(2_000)));
+        race.leave(0, t(13_000));
+        assert_eq!(race.standings()[0].stop_and_go, None);
+        assert_eq!(
+            race.penalties().record(id).unwrap().status,
+            PenaltyStatus::Served
+        );
+        assert_eq!(race.penalty(0), ms(0));
+    }
+
+    #[test]
+    fn too_short_a_stand_does_not_serve_it() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        race.record(0, t(8_000));
+        race.leave(0, t(12_999));
+        assert!(race.standings()[0].stop_and_go.is_some());
+    }
+
+    #[test]
+    fn standing_during_a_pause_does_not_count() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        race.record(0, t(8_000));
+        race.pause(t(9_000)).unwrap();
+        race.resume(t(20_000)).unwrap();
+        race.leave(0, t(24_000));
+        assert!(race.standings()[0].stop_and_go.is_some());
+    }
+
+    #[test]
+    fn standing_from_resume_counts() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        race.pause(t(6_000)).unwrap();
+        race.record(0, t(7_000));
+        race.resume(t(20_000)).unwrap();
+        race.leave(0, t(25_000));
+        assert!(race.standings()[0].stop_and_go.is_none());
+    }
+
+    #[test]
+    fn stop_and_go_is_served_at_a_refuel_point_apart() {
+        let mut track = track(1);
+        track.lanes[0].refuel_point = RefuelPoint::Apart;
+        let rules = penalty_race(1, RaceMode::Laps(10)).rules;
+        let mut race = Race::start(track, rules, START);
+        race.record(0, t(4_000));
+        race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        // Standing over start/finish does not serve it there.
+        race.record(0, t(8_000));
+        race.leave(0, t(14_000));
+        assert!(race.standings()[0].stop_and_go.is_some());
+        race.enter_refuel_point(0, t(15_000));
+        race.leave_refuel_point(0, t(20_000));
+        assert!(race.standings()[0].stop_and_go.is_none());
+    }
+
+    #[test]
+    fn stop_and_go_not_served_in_time_is_replaced() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        let id = race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        race.record(0, t(8_000));
+        race.record(0, t(12_000));
+        assert_eq!(
+            race.standings()[0].stop_and_go.map(|due| due.laps_left),
+            Some(0)
+        );
+        race.record(0, t(16_000));
+        assert_eq!(
+            race.penalties().record(id).unwrap().status,
+            PenaltyStatus::Replaced
+        );
+        assert_eq!(race.penalty(0), ms(15_000));
+    }
+
+    #[test]
+    fn stop_and_go_due_at_the_finish_is_replaced() {
+        let mut race = penalty_race(1, RaceMode::Laps(2));
+        race.record(0, t(4_000));
+        race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        assert_eq!(race.record(0, t(8_000)), RacePass::Finished(ms(4_000)));
+        assert_eq!(race.penalty(0), ms(15_000));
+    }
+
+    #[test]
+    fn stop_and_go_due_when_the_race_ends_is_replaced() {
+        let mut race = penalty_race(1, RaceMode::Laps(10));
+        race.record(0, t(4_000));
+        race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        race.end(t(6_000)).unwrap();
+        assert_eq!(race.penalty(0), ms(15_000));
+    }
+
+    #[test]
+    fn penalties_can_be_given_after_the_race() {
+        let mut race = penalty_race(2, RaceMode::Laps(1));
+        race.record(0, t(4_000));
+        race.record(1, t(4_500));
+        assert!(race.is_over());
+        race.penalize(0, Penalty::Time(ms(1_000)), t(9_000))
+            .unwrap();
+        race.penalize(1, Penalty::StopAndGo, t(9_000)).unwrap();
+        assert_eq!(race.penalty(1), ms(15_000));
+        assert_eq!(order(&race), [0, 1]);
     }
 
     #[test]
@@ -937,6 +1299,7 @@ mod tests {
 
     fn fuel_race(lanes: usize, empty_tank: EmptyTank) -> Race {
         let rules = RaceRules {
+            stop_and_go: Default::default(),
             mode: RaceMode::Laps(100),
             finish_rule: FinishRule::EachDriver,
             pause: CONTINUE,
