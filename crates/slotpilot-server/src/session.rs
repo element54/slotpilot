@@ -11,9 +11,10 @@ use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_core::{
     Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
     MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
-    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeEnd, PracticeRanking, Qualifying,
-    QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race,
-    RaceMode, RacePass, RaceRejection, RaceState, Rejection, Round, Seat, Standing, StartLights,
+    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
+    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat,
+    QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode,
+    RacePass, RaceRejection, RaceState, Rejection, Round, Seat, Standing, StartLights,
     StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
@@ -115,8 +116,14 @@ pub enum SessionError {
 
 /// What runs.
 enum Heat {
-    Practice(Practice),
-    Qualifying(Qualifying),
+    Practice {
+        practice: Practice,
+        announcer: PracticeAnnouncer,
+    },
+    Qualifying {
+        qualifying: Qualifying,
+        announcer: QualifyingAnnouncer,
+    },
     Race {
         race: Race,
         announcer: Announcer,
@@ -134,8 +141,8 @@ enum Heat {
 impl Heat {
     fn kind(&self) -> SessionKind {
         match self {
-            Heat::Practice(_) => SessionKind::Practice,
-            Heat::Qualifying(_) => SessionKind::Qualifying,
+            Heat::Practice { .. } => SessionKind::Practice,
+            Heat::Qualifying { .. } => SessionKind::Qualifying,
             Heat::Race { .. } | Heat::Meeting { .. } => SessionKind::Race,
         }
     }
@@ -637,14 +644,14 @@ impl Session {
             });
         };
         match heat {
-            Heat::Practice(practice) if practice.is_over() && !run.saved => {
+            Heat::Practice { practice, .. } if practice.is_over() && !run.saved => {
                 save(
                     results::practice_result(&run.info, practice, &run.lanes, run.length),
                     None,
                 );
                 run.saved = true;
             }
-            Heat::Qualifying(qualifying) if qualifying.is_over() && !run.saved => {
+            Heat::Qualifying { qualifying, .. } if qualifying.is_over() && !run.saved => {
                 if let Some(length) = run.length {
                     save(
                         results::qualifying_result(&run.info, qualifying, &run.lanes, length),
@@ -698,11 +705,11 @@ impl Session {
     pub fn run_result(&self) -> Option<(String, RaceResult)> {
         let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
         let (mut result, heat) = match heat {
-            Heat::Practice(practice) => (
+            Heat::Practice { practice, .. } => (
                 results::practice_result(&run.info, practice, &run.lanes, run.length),
                 None,
             ),
-            Heat::Qualifying(qualifying) => (
+            Heat::Qualifying { qualifying, .. } => (
                 results::qualifying_result(&run.info, qualifying, &run.lanes, run.length?),
                 None,
             ),
@@ -783,8 +790,8 @@ impl Session {
     fn is_over(&self) -> bool {
         match &self.heat {
             None => false,
-            Some(Heat::Practice(practice)) => practice.is_over(),
-            Some(Heat::Qualifying(qualifying)) => qualifying.is_over(),
+            Some(Heat::Practice { practice, .. }) => practice.is_over(),
+            Some(Heat::Qualifying { qualifying, .. }) => qualifying.is_over(),
             Some(Heat::Race { race, .. }) => race.is_over(),
             Some(Heat::Meeting { meeting, .. }) => meeting.is_over(),
         }
@@ -887,15 +894,28 @@ impl Session {
                 Some(race) => (announcer.observe(race, now), current_seats(meeting)),
                 None => (Vec::new(), Vec::new()),
             },
-            Some(Heat::Qualifying(qualifying)) if qualifying.is_over() => {
-                let drivers = &self.qualifying_drivers;
-                self.qualifying_result = Some(
-                    qualifying
-                        .grid()
-                        .iter()
-                        .filter_map(|p| drivers.get(p.0 as usize).copied().flatten())
-                        .collect(),
-                );
+            Some(Heat::Practice {
+                practice,
+                announcer,
+            }) => (announcer.observe(practice, now), Vec::new()),
+            Some(Heat::Qualifying {
+                qualifying,
+                announcer,
+            }) => {
+                let events = announcer.observe(qualifying);
+                if qualifying.is_over() {
+                    let drivers = &self.qualifying_drivers;
+                    self.qualifying_result = Some(
+                        qualifying
+                            .grid()
+                            .iter()
+                            .filter_map(|p| drivers.get(p.0 as usize).copied().flatten())
+                            .collect(),
+                    );
+                }
+                for event in events {
+                    self.say(qualifying_announcement_dto(event), now);
+                }
                 (Vec::new(), Vec::new())
             }
             _ => (Vec::new(), Vec::new()),
@@ -945,7 +965,7 @@ impl Session {
                     record: *record,
                 })
                 .collect(),
-            Some(Heat::Qualifying(qualifying)) => {
+            Some(Heat::Qualifying { qualifying, .. }) => {
                 let lanes: HashMap<ParticipantId, usize> = qualifying
                     .standings()
                     .iter()
@@ -1017,7 +1037,7 @@ impl Session {
     ) -> Result<(), SessionError> {
         let (heat, id) = match &mut self.heat {
             Some(Heat::Race { race, .. }) => (None, race.penalize(row, penalty, at)),
-            Some(Heat::Qualifying(qualifying)) => (
+            Some(Heat::Qualifying { qualifying, .. }) => (
                 None,
                 qualifying.penalize(ParticipantId(row as u32), penalty, at),
             ),
@@ -1090,7 +1110,9 @@ impl Session {
         let id = PenaltyId(id);
         let heat = match &mut self.heat {
             Some(Heat::Race { race, .. }) => race.revoke_penalty(id).map(|_| None),
-            Some(Heat::Qualifying(qualifying)) => qualifying.revoke_penalty(id).map(|_| None),
+            Some(Heat::Qualifying { qualifying, .. }) => {
+                qualifying.revoke_penalty(id).map(|_| None)
+            }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat.ok_or(SessionError::NotAllowed)?;
                 meeting.revoke_penalty(heat, id).map(|_| Some(heat))
@@ -1143,7 +1165,7 @@ impl Session {
     fn row_of_lane(&self, lane: usize) -> Option<usize> {
         match &self.heat {
             Some(Heat::Race { .. } | Heat::Meeting { .. }) => Some(lane),
-            Some(Heat::Qualifying(qualifying)) => {
+            Some(Heat::Qualifying { qualifying, .. }) => {
                 let run = qualifying.run_participants();
                 qualifying
                     .standings()
@@ -1575,7 +1597,7 @@ impl Session {
                 SessionKind::Practice => false,
             },
             (Command::Start, Some(Heat::Meeting { .. })) => lights.race,
-            (Command::Start, Some(Heat::Qualifying(_))) => lights.qualifying,
+            (Command::Start, Some(Heat::Qualifying { .. })) => lights.qualifying,
             (Command::Resume, Some(heat)) => lights.resume && heat.kind() != SessionKind::Practice,
             _ => false,
         }
@@ -1793,14 +1815,28 @@ impl Session {
                 }
                 return Ok(());
             }
-            (Command::Start, Heat::Qualifying(q)) => q.start_run(now).map_err(refused)?,
-            (Command::Pause, Heat::Qualifying(q)) => q.pause(now).map_err(refused)?,
-            (Command::Resume, Heat::Qualifying(q)) => q.resume(now).map_err(refused)?,
-            (Command::EndRun, Heat::Qualifying(q)) => q.end_run(now).map_err(refused)?,
-            (Command::End, Heat::Qualifying(q)) => q.end(now).map_err(refused)?,
-            (Command::Pause, Heat::Practice(p)) => p.pause(now).map_err(refused)?,
-            (Command::Resume, Heat::Practice(p)) => p.resume(now).map_err(refused)?,
-            (Command::End, Heat::Practice(p)) => p.end(now).map_err(refused)?,
+            (Command::Start, Heat::Qualifying { qualifying: q, .. }) => {
+                q.start_run(now).map_err(refused)?
+            }
+            (Command::Pause, Heat::Qualifying { qualifying: q, .. }) => {
+                q.pause(now).map_err(refused)?
+            }
+            (Command::Resume, Heat::Qualifying { qualifying: q, .. }) => {
+                q.resume(now).map_err(refused)?
+            }
+            (Command::EndRun, Heat::Qualifying { qualifying: q, .. }) => {
+                q.end_run(now).map_err(refused)?
+            }
+            (Command::End, Heat::Qualifying { qualifying: q, .. }) => {
+                q.end(now).map_err(refused)?
+            }
+            (Command::Pause, Heat::Practice { practice: p, .. }) => {
+                p.pause(now).map_err(refused)?
+            }
+            (Command::Resume, Heat::Practice { practice: p, .. }) => {
+                p.resume(now).map_err(refused)?
+            }
+            (Command::End, Heat::Practice { practice: p, .. }) => p.end(now).map_err(refused)?,
             (Command::Pause, Heat::Race { race, .. }) => race.pause(now).map_err(refused)?,
             (Command::Resume, Heat::Race { race, .. }) => race.resume(now).map_err(refused)?,
             (Command::End, Heat::Race { race, .. }) => race.end(now).map_err(refused)?,
@@ -1904,11 +1940,14 @@ impl Session {
         self.run = Some(self.new_run(kind));
         let track = self.track.settings();
         Ok(match kind {
-            SessionKind::Practice => Heat::Practice(Practice::start(
-                track,
-                self.race_profile.practice_rules(),
-                now,
-            )),
+            SessionKind::Practice => {
+                let practice = Practice::start(track, self.race_profile.practice_rules(), now);
+                let announcer = PracticeAnnouncer::new(&practice);
+                Heat::Practice {
+                    practice,
+                    announcer,
+                }
+            }
             SessionKind::Qualifying => {
                 let mut qualifying = Qualifying::new(
                     track,
@@ -1924,7 +1963,11 @@ impl Session {
                     .iter()
                     .map(|entry| entry.driver.as_ref().map(|driver| driver.id))
                     .collect();
-                Heat::Qualifying(qualifying)
+                let announcer = QualifyingAnnouncer::new(&qualifying);
+                Heat::Qualifying {
+                    qualifying,
+                    announcer,
+                }
             }
             SessionKind::Race if self.race_profile.meeting.is_some() => {
                 self.begin_meeting(self.start_order(), now, restart)?
@@ -2120,8 +2163,8 @@ impl Session {
                 let before = self.heat.is_some().then(|| self.moment(at));
                 let outcome = match &mut self.heat {
                     None => return,
-                    Some(Heat::Practice(practice)) => race_pass(practice.record(lane, at)),
-                    Some(Heat::Qualifying(qualifying)) => {
+                    Some(Heat::Practice { practice, .. }) => race_pass(practice.record(lane, at)),
+                    Some(Heat::Qualifying { qualifying, .. }) => {
                         qualifying_pass(qualifying.record(lane, at))
                     }
                     Some(Heat::Race { race, .. }) => race_pass(race.record(lane, at)),
@@ -2226,7 +2269,7 @@ impl Session {
                 0,
                 (0..self.track.lanes.len()).map(empty_standing).collect(),
             ),
-            Some(Heat::Practice(practice)) => (
+            Some(Heat::Practice { practice, .. }) => (
                 status(practice.state()),
                 millis(practice.elapsed(now)),
                 practice
@@ -2245,7 +2288,7 @@ impl Session {
                     })
                     .collect(),
             ),
-            Some(Heat::Qualifying(qualifying)) => (
+            Some(Heat::Qualifying { qualifying, .. }) => (
                 match qualifying.state() {
                     QualifyingState::BetweenRuns => RaceStatus::BetweenRuns,
                     QualifyingState::Running => RaceStatus::Running,
@@ -2365,7 +2408,7 @@ impl Session {
                     QualifyingStyle::OneAtATime { lane } => Some(lane),
                 },
                 run: match &self.heat {
-                    Some(Heat::Qualifying(qualifying)) => qualifying
+                    Some(Heat::Qualifying { qualifying, .. }) => qualifying
                         .run_participants()
                         .iter()
                         .map(|p| p.0 as usize)
@@ -3027,6 +3070,28 @@ fn mode(mode: RaceMode) -> Mode {
 
 /// The event for the browsers; `lane` turns the race's lanes into track
 /// lanes.
+/// A qualifying's event for the browsers. Participants are named by the
+/// lane whose driver they are, as in the qualifying standings.
+fn qualifying_announcement_dto(event: QualifyingAnnouncement) -> AnnouncementDto {
+    let lane = |participant: ParticipantId| participant.0 as usize;
+    match event {
+        QualifyingAnnouncement::FastestLap { participant, time } => AnnouncementDto::FastestLap {
+            lane: lane(participant),
+            time_ms: millis(time),
+        },
+        QualifyingAnnouncement::RunOver {
+            participant,
+            position,
+        } => AnnouncementDto::QualifyingRunOver {
+            lane: lane(participant),
+            position,
+        },
+        QualifyingAnnouncement::Over { pole } => AnnouncementDto::RaceOver {
+            winner: pole.map(lane),
+        },
+    }
+}
+
 fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> AnnouncementDto {
     match event {
         Announcement::RaceStarted => AnnouncementDto::RaceStarted,
@@ -3195,8 +3260,43 @@ mod tests {
         );
         setup.command_at(12_000, Command::End).unwrap();
         assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
-        // Practice has nothing to announce.
+        // Best laps and the end, but no lap times: the very first lap only
+        // sets the mark.
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::FastestLap {
+                    lane: 1,
+                    time_ms: 4_000
+                },
+                AnnouncementDto::PersonalBest {
+                    lane: 0,
+                    time_ms: 3_000
+                },
+                AnnouncementDto::FastestLap {
+                    lane: 0,
+                    time_ms: 3_000
+                },
+                AnnouncementDto::RaceOver { winner: Some(0) },
+            ]
+        );
+    }
+
+    #[test]
+    fn practice_announces_its_time_running_out() {
+        let mut profile = race_profile("r", RaceMode::Laps(2));
+        profile.practice.end = PracticeEnd::TimeLimit(Duration::from_secs(10));
+        let mut setup = with_profile(profile);
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        tick_at(&mut setup, 9_999);
         assert_eq!(setup.session.take_announcements(), []);
+        tick_at(&mut setup, 10_000);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::TimeUp]
+        );
     }
 
     /// Each lane's recent laps and best lap before the last, by lane.
@@ -3324,11 +3424,20 @@ mod tests {
 
         setup.command_at(0, Command::Start).unwrap();
         assert_eq!(setup.session.snapshot().qualifying.run, [0]);
+        setup.session.take_announcements();
         setup.pass(0, 4_000);
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::BetweenRuns);
         assert_eq!(snapshot.qualifying.run, [1]);
         assert_eq!(snapshot.elapsed_ms, 0);
+        // Drivers are named by the lane whose driver they are.
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::QualifyingRunOver {
+                lane: 0,
+                position: 1
+            }]
+        );
 
         // The second driver also drives on lane 0.
         setup.command_at(10_000, Command::Start).unwrap();
@@ -3337,6 +3446,20 @@ mod tests {
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::Over);
         assert_eq!(best_laps(&snapshot), [(1, Some(3_500)), (0, Some(4_000))]);
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::FastestLap {
+                    lane: 1,
+                    time_ms: 3_500
+                },
+                AnnouncementDto::QualifyingRunOver {
+                    lane: 1,
+                    position: 1
+                },
+                AnnouncementDto::RaceOver { winner: Some(1) },
+            ]
+        );
     }
 
     #[test]

@@ -690,6 +690,12 @@ pub enum AnnouncementDto {
     StopAndGoServed {
         lane: usize,
     },
+    /// In a qualifying one at a time, the run of the driver of `lane` is
+    /// over; they stand in this position (from 1) for now.
+    QualifyingRunOver {
+        lane: usize,
+        position: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1200,6 +1206,10 @@ mod tests {
                         photo: None,
                     }),
                 },
+                AnnouncementDto::QualifyingRunOver {
+                    lane: 1,
+                    position: 3,
+                },
             ],
         })
         .unwrap();
@@ -1212,6 +1222,7 @@ mod tests {
                 {"kind": "false_start", "lane": 0, "aborted": true},
                 {"kind": "meeting_over", "winner": {"id": 3, "name": "Anna Berg",
                     "short_name": "ANN", "spoken_name": "Anna", "photo": null}},
+                {"kind": "qualifying_run_over", "lane": 1, "position": 3},
             ]})
         );
     }
