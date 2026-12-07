@@ -14,6 +14,10 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+pub use crate::result_penalties::{
+    PenaltySource, PenaltyTarget, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
+    ResultPenaltyStatus,
+};
 
 /// Migration 5: results of finished runs.
 pub(crate) const MIGRATION: &str = "
@@ -119,6 +123,22 @@ pub struct ResultEntry {
     /// Every counted lap, in order; empty in the overall result of a race
     /// in heats, whose heats have their own results.
     pub lap_times_s: Vec<f64>,
+    /// Laps taken off by penalties; `laps` is without them. In
+    /// qualifying, the best laps struck: `best_lap_s` is the best of the
+    /// rest.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub laps_deducted: usize,
+    /// Disqualified: classified last.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disqualified: bool,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// What a race event is about, as the analysis lists it.
@@ -179,6 +199,14 @@ pub enum ResultEventKind {
     PowerOff,
     /// The connection to the track controller is back.
     ConnectionRestored,
+    /// A driver got a penalty; `penalty` says which.
+    Penalty,
+    /// Race control took a penalty back; `penalty` says which.
+    PenaltyRevoked,
+    /// A driver served a stop-and-go; `penalty` says which.
+    StopAndGoServed,
+    /// A stop-and-go was not served in time and became a time penalty.
+    StopAndGoReplaced,
 }
 
 /// What became of a pass at start/finish.
@@ -210,6 +238,8 @@ pub enum PassStatus {
     NotInRun,
     /// Not counted: between two qualifying runs or heats.
     BetweenRuns,
+    /// Not counted: the driver was disqualified.
+    Disqualified,
 }
 
 /// Where a car refuels: its lane's refuel point.
@@ -256,6 +286,10 @@ pub struct ResultEvent {
     /// apart from start/finish.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<RefuelPlace>,
+    /// The penalty (its id in the result's `penalties`) an event about a
+    /// penalty is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty: Option<usize>,
 }
 
 /// The result of one finished run, best first.
@@ -280,6 +314,10 @@ pub struct RaceResult {
     /// were kept have none.
     #[serde(default)]
     pub events: Vec<ResultEvent>,
+    /// Every penalty given in the run or afterwards, in order, also those
+    /// taken back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub penalties: Vec<ResultPenalty>,
 }
 
 /// A saved result, as results are listed.
@@ -324,6 +362,16 @@ impl Database {
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows.into_iter().filter_map(saved).collect())
+    }
+
+    /// Replaces the document of result `id`, e.g. after a penalty;
+    /// `false` if there is no such result.
+    pub fn update_result(&self, id: ResultId, result: &RaceResult) -> Result<bool, DbError> {
+        let document = serde_json::to_string(result).expect("a result serializes");
+        Ok(self.conn().execute(
+            "UPDATE results SET document = ?2 WHERE id = ?1",
+            params![id.0, document],
+        )? > 0)
     }
 
     /// Deletes one result; `false` if there is no such result.
@@ -382,6 +430,8 @@ impl RaceResult {
             "penalty_s",
             "finished",
             "heats",
+            "laps_deducted",
+            "disqualified",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -410,6 +460,8 @@ impl RaceResult {
                 seconds(entry.penalty_s),
                 entry.finished.to_string(),
                 optional(entry.heats),
+                entry.laps_deducted.to_string(),
+                entry.disqualified.to_string(),
             ];
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -436,6 +488,7 @@ impl RaceResult {
             "duration_s",
             "position",
             "place",
+            "penalty",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -460,6 +513,7 @@ impl RaceResult {
                 optional(event.duration_s.map(seconds)),
                 optional(event.position),
                 event.place.as_ref().map_or_else(String::new, name_of),
+                optional(event.penalty),
             ];
             csv.push_str(&csv_row(&row));
         }
@@ -570,6 +624,8 @@ pub(crate) mod tests {
                     finished: true,
                     heats: None,
                     lap_times_s: vec![4.1, 4.0],
+                    disqualified: false,
+                    laps_deducted: 0,
                 },
                 ResultEntry {
                     position: 2,
@@ -583,6 +639,8 @@ pub(crate) mod tests {
                     finished: false,
                     heats: None,
                     lap_times_s: vec![4.5],
+                    disqualified: false,
+                    laps_deducted: 0,
                 },
             ],
             events: vec![
@@ -596,6 +654,7 @@ pub(crate) mod tests {
                     position: None,
                     pass: None,
                     place: None,
+                    penalty: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -607,6 +666,7 @@ pub(crate) mod tests {
                     position: None,
                     pass: None,
                     place: None,
+                    penalty: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -618,6 +678,7 @@ pub(crate) mod tests {
                     position: None,
                     pass: None,
                     place: None,
+                    penalty: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -629,6 +690,7 @@ pub(crate) mod tests {
                     position: None,
                     pass: Some(PassStatus::Lap),
                     place: None,
+                    penalty: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -640,8 +702,10 @@ pub(crate) mod tests {
                     position: None,
                     pass: Some(PassStatus::TooSoon),
                     place: None,
+                    penalty: None,
                 },
             ],
+            penalties: Vec::new(),
         }
     }
 
@@ -726,19 +790,19 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place"
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty"
         );
-        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,");
-        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,");
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,");
         assert_eq!(
             lines[3],
-            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,"
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,"
         );
         assert_eq!(
             lines[4],
-            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,"
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,"
         );
-        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,");
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,");
         assert_eq!(lines[6], "");
     }
 
@@ -756,6 +820,7 @@ pub(crate) mod tests {
                 position: None,
                 pass: None,
                 place: Some(RefuelPlace::Zone),
+                penalty: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -767,6 +832,7 @@ pub(crate) mod tests {
                 position: None,
                 pass: None,
                 place: Some(RefuelPlace::Zone),
+                penalty: None,
             },
         ];
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
@@ -779,7 +845,7 @@ pub(crate) mod tests {
         assert!(json["events"][0].get("place").is_none());
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
-        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone");
+        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,");
     }
 
     #[test]
@@ -788,13 +854,13 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,lap_1,lap_2"
+            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,lap_1,lap_2"
         );
         assert_eq!(
             lines[1],
-            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,4.100,4.000"
+            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,4.100,4.000"
         );
-        assert_eq!(lines[2], "2,1,,,,1,9.500,4.500,5.000,false,,4.500,");
+        assert_eq!(lines[2], "2,1,,,,1,9.500,4.500,5.000,false,,0,false,4.500,");
         assert_eq!(lines[3], "");
     }
 

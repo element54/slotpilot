@@ -434,6 +434,7 @@ fn default_races() -> Vec<RaceProfile> {
         id: id.to_owned(),
         name: name.to_owned(),
         rules: RaceRules {
+            stop_and_go: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: PauseRules {
@@ -446,6 +447,7 @@ fn default_races() -> Vec<RaceProfile> {
         qualifying: QualifyingSettings::default(),
         meeting: None,
         start_lights: None,
+        penalties: Default::default(),
     };
     vec![
         race("laps-10", "10 laps", RaceMode::Laps(10)),

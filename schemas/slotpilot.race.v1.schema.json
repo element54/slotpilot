@@ -186,6 +186,49 @@
         }
       ]
     },
+    "penalties": {
+      "description": "Optional: penalties. Race control can give any penalty during and after a race or qualifying (not in practice) and take it back; the catalog only offers named ones to pick. Missing or null: no catalog, none given automatically, and a stop-and-go as by the defaults below.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stop_and_go": {
+              "description": "How a stop-and-go is served: the car stands at its lane's refuel point apart from start/finish, if it has one, else over start/finish, for stand_s seconds, within within_laps laps of the penalty. One not served in time, or still due when the driver finishes or the run ends, adds replacement_s to the driver's total.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "stand_s": { "description": "Default: 5.", "type": "number", "exclusiveMinimum": 0 },
+                "within_laps": { "description": "Default: 3.", "type": "integer", "minimum": 0 },
+                "replacement_s": { "description": "Default: 20.", "type": "number", "exclusiveMinimum": 0 }
+              }
+            },
+            "catalog": {
+              "description": "Named penalties race control picks from, in this order.",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "penalty"],
+                "properties": {
+                  "name": { "type": "string", "pattern": "\\S" },
+                  "penalty": { "$ref": "#/$defs/penalty" }
+                }
+              }
+            },
+            "false_start": {
+              "description": "Given to a driver whose car passes start/finish while the start lights are red. Missing or null: none.",
+              "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/penalty" }]
+            },
+            "chaos": {
+              "description": "Given to the driver whose lane's chaos button calls chaos (not for buttons without a lane). Missing or null: none.",
+              "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/penalty" }]
+            }
+          }
+        }
+      ]
+    },
     "meeting": {
       "description": "Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed.",
       "oneOf": [
@@ -231,6 +274,32 @@
     }
   },
   "$defs": {
+    "penalty": {
+      "description": "time: time_s added to the driver's total (in a time race it decides only between drivers with the same laps). laps: laps taken off (in qualifying, the driver's best laps are struck). stop_and_go: see penalties.stop_and_go. disqualified: classified last. Time penalties and stop-and-gos do not exist in qualifying.",
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["kind", "time_s"],
+          "properties": { "kind": { "const": "time" }, "time_s": { "type": "number", "exclusiveMinimum": 0 } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind", "laps"],
+          "properties": { "kind": { "const": "laps" }, "laps": { "type": "integer", "minimum": 1 } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "stop_and_go" } }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "disqualified" } }
+        }
+      ]
+    },
     "rotation": {
       "description": "sequential: each driver moves up one lane per heat, from the last lane back to the first. alternating: drivers change lanes so that they are not next to the same drivers as in the heat before, as far as the lane count allows.",
       "enum": ["sequential", "alternating"]
