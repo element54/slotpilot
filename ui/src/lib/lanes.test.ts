@@ -3,8 +3,8 @@ import { laneLabel, laneName, laneSpokenLabel, suggestShortName } from './lanes'
 import type { Lane } from './protocol'
 
 const lanes: Lane[] = [
-  { name: 'Left', color: '#3b82f6', driver: null, car: null, refuel: 'start_finish' },
-  { name: null, color: '#ef4444', driver: null, car: null, refuel: 'start_finish' },
+  { name: 'Left', color: '#3b82f6', driver: null, car: null, refuel: 'start_finish', length_cm: null },
+  { name: null, color: '#ef4444', driver: null, car: null, refuel: 'start_finish', length_cm: null },
 ]
 const fallback = (number: number) => `Lane ${number}`
 
