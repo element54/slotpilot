@@ -256,6 +256,12 @@ impl Qualifying {
         self.ended || self.next_run >= self.runs.len()
     }
 
+    /// How many runs the qualifying has: one when everyone drives at once,
+    /// one per participant when they drive one at a time.
+    pub fn run_count(&self) -> usize {
+        self.runs.len()
+    }
+
     /// Who drives in the run under way, or in the next run between runs.
     /// Empty once the qualifying is over.
     pub fn run_participants(&self) -> Vec<ParticipantId> {

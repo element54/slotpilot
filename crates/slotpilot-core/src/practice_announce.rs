@@ -1,0 +1,248 @@
+//! Which moments of a practice are worth announcing: best laps, the time
+//! running out and the end.
+//!
+//! Practice announces less than a race: no lap times, lead changes or
+//! final laps, only what is worth hearing while drivers find their pace.
+
+use std::time::Duration;
+
+use crate::announce::Announcement;
+use crate::practice::{Practice, PracticeStanding};
+use crate::time::Timestamp;
+
+/// Finds the announcements a practice calls for by comparing it with what
+/// it saw last time, like [`crate::Announcer`] does for a race. Call
+/// [`PracticeAnnouncer::observe`] after each pass and race control command,
+/// and regularly while the practice is live so that the time running out
+/// is noticed on time.
+///
+/// Decisions:
+/// - [`Announcement::PersonalBest`]: a lap strictly faster than the
+///   lane's best so far; never on the lane's first lap.
+/// - [`Announcement::FastestLap`]: a lap strictly faster than every lap of
+///   the practice so far; the very first lap only sets the mark, but a
+///   lane's first lap may beat it.
+/// - [`Announcement::TimeUp`] once the time limit has run out, if there is
+///   one.
+/// - [`Announcement::RaceOver`] once the practice is over, with the lane
+///   on top of the standings (the fastest, or with the ranking by laps the
+///   one with the most), if anyone has completed a lap.
+#[derive(Debug, Clone)]
+pub struct PracticeAnnouncer {
+    /// The laps and best lap last seen of each lane, in lane order.
+    lanes: Vec<(usize, Option<Duration>)>,
+    fastest_lap: Option<Duration>,
+    time_up: bool,
+    over: bool,
+}
+
+impl PracticeAnnouncer {
+    /// An announcer for a practice that has just started.
+    pub fn new(practice: &Practice) -> Self {
+        Self {
+            lanes: vec![(0, None); practice.standings().len()],
+            fastest_lap: None,
+            time_up: false,
+            over: false,
+        }
+    }
+
+    /// What happened in `practice` since the last call, at controller time
+    /// `now`.
+    pub fn observe(&mut self, practice: &Practice, now: Timestamp) -> Vec<Announcement> {
+        let mut events = Vec::new();
+        if self.over {
+            return events;
+        }
+        if !self.time_up && practice.remaining(now) == Some(Duration::ZERO) {
+            self.time_up = true;
+            events.push(Announcement::TimeUp);
+        }
+        let mut standings = practice.standings();
+        let mut by_lane: Vec<&PracticeStanding> = standings.iter().collect();
+        by_lane.sort_by_key(|s| s.lane);
+        for standing in by_lane {
+            let Some((laps, best)) = self.lanes.get_mut(standing.lane) else {
+                continue;
+            };
+            if standing.laps <= *laps {
+                continue;
+            }
+            if let Some(time) = standing.last_lap {
+                let lane = standing.lane;
+                if best.is_some_and(|best| time < best) {
+                    events.push(Announcement::PersonalBest { lane, time });
+                }
+                if self.fastest_lap.is_some_and(|fastest| time < fastest) {
+                    events.push(Announcement::FastestLap { lane, time });
+                }
+                self.fastest_lap = Some(self.fastest_lap.map_or(time, |f| f.min(time)));
+            }
+            *laps = standing.laps;
+            *best = standing.best_lap;
+        }
+        if practice.is_over() {
+            self.over = true;
+            standings.retain(|s| s.laps > 0);
+            events.push(Announcement::RaceOver {
+                winner: standings.first().map(|s| s.lane),
+            });
+        }
+        events
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lap::FirstPass;
+    use crate::practice::{PracticeEnd, PracticeRanking, PracticeRules};
+    use crate::race::{
+        LaneSettings, PauseRules, RaceClockOnPause, RunningLapOnPause, TrackSettings,
+    };
+
+    const START: Timestamp = Timestamp::from_millis(10_000);
+
+    fn ms(millis: u64) -> Duration {
+        Duration::from_millis(millis)
+    }
+
+    /// `millis` after the start signal.
+    fn t(millis: u64) -> Timestamp {
+        START + ms(millis)
+    }
+
+    fn practice(lanes: usize, ranking: PracticeRanking, end: PracticeEnd) -> Practice {
+        let track = TrackSettings {
+            first_pass: FirstPass::CompletesLap,
+            lanes: vec![LaneSettings::new(ms(1_500)); lanes],
+        };
+        let rules = PracticeRules {
+            ranking,
+            end,
+            pause: PauseRules {
+                running_lap: RunningLapOnPause::Continue,
+                race_clock: RaceClockOnPause::Runs,
+            },
+        };
+        Practice::start(track, rules, START)
+    }
+
+    /// Records a pass and returns what the announcer makes of it.
+    fn pass(
+        practice: &mut Practice,
+        announcer: &mut PracticeAnnouncer,
+        lane: usize,
+        millis: u64,
+    ) -> Vec<Announcement> {
+        practice.record(lane, t(millis));
+        announcer.observe(practice, t(millis))
+    }
+
+    #[test]
+    fn announces_best_laps_but_not_lap_times() {
+        let mut p = practice(2, PracticeRanking::BestLap, PracticeEnd::Open);
+        let mut a = PracticeAnnouncer::new(&p);
+        // The very first lap only sets the mark.
+        assert_eq!(pass(&mut p, &mut a, 0, 4_000), []);
+        // Lane 1's first lap beats it: fastest, but no personal best yet.
+        assert_eq!(
+            pass(&mut p, &mut a, 1, 3_800),
+            [Announcement::FastestLap {
+                lane: 1,
+                time: ms(3_800)
+            }]
+        );
+        // Lane 0 improves on itself, not on the fastest lap.
+        assert_eq!(
+            pass(&mut p, &mut a, 0, 7_900),
+            [Announcement::PersonalBest {
+                lane: 0,
+                time: ms(3_900)
+            }]
+        );
+        // Both at once.
+        assert_eq!(
+            pass(&mut p, &mut a, 0, 11_600),
+            [
+                Announcement::PersonalBest {
+                    lane: 0,
+                    time: ms(3_700)
+                },
+                Announcement::FastestLap {
+                    lane: 0,
+                    time: ms(3_700)
+                },
+            ]
+        );
+        // A slower lap, or one as fast, is no news.
+        assert_eq!(pass(&mut p, &mut a, 0, 15_300), []);
+    }
+
+    #[test]
+    fn announces_the_end_with_the_fastest() {
+        let mut p = practice(3, PracticeRanking::BestLap, PracticeEnd::Open);
+        let mut a = PracticeAnnouncer::new(&p);
+        pass(&mut p, &mut a, 0, 4_000);
+        pass(&mut p, &mut a, 2, 3_500);
+        pass(&mut p, &mut a, 0, 8_000);
+        p.end(t(9_000)).unwrap();
+        assert_eq!(
+            a.observe(&p, t(9_000)),
+            [Announcement::RaceOver { winner: Some(2) }]
+        );
+        // Only once.
+        assert_eq!(a.observe(&p, t(9_500)), []);
+    }
+
+    #[test]
+    fn ranked_by_laps_the_end_names_the_one_with_most_laps() {
+        let mut p = practice(2, PracticeRanking::Laps, PracticeEnd::Open);
+        let mut a = PracticeAnnouncer::new(&p);
+        pass(&mut p, &mut a, 1, 3_000);
+        pass(&mut p, &mut a, 0, 4_000);
+        pass(&mut p, &mut a, 0, 8_000);
+        p.end(t(9_000)).unwrap();
+        assert_eq!(
+            a.observe(&p, t(9_000)),
+            [Announcement::RaceOver { winner: Some(0) }]
+        );
+    }
+
+    #[test]
+    fn the_end_without_a_lap_names_nobody() {
+        let mut p = practice(2, PracticeRanking::BestLap, PracticeEnd::Open);
+        let mut a = PracticeAnnouncer::new(&p);
+        p.end(t(1_000)).unwrap();
+        assert_eq!(
+            a.observe(&p, t(1_000)),
+            [Announcement::RaceOver { winner: None }]
+        );
+    }
+
+    #[test]
+    fn announces_the_time_running_out_once_then_the_end() {
+        let mut p = practice(
+            1,
+            PracticeRanking::BestLap,
+            PracticeEnd::TimeLimit(ms(10_000)),
+        );
+        let mut a = PracticeAnnouncer::new(&p);
+        pass(&mut p, &mut a, 0, 4_000);
+        assert_eq!(a.observe(&p, t(9_999)), []);
+        assert_eq!(a.observe(&p, t(10_000)), [Announcement::TimeUp]);
+        assert_eq!(a.observe(&p, t(10_500)), []);
+        // The running lap ends the practice for the only lane driven.
+        assert_eq!(
+            pass(&mut p, &mut a, 0, 11_000),
+            [Announcement::RaceOver { winner: Some(0) }]
+        );
+    }
+
+    #[test]
+    fn an_open_practice_has_no_time_to_run_out() {
+        let p = practice(1, PracticeRanking::BestLap, PracticeEnd::Open);
+        let mut a = PracticeAnnouncer::new(&p);
+        assert_eq!(a.observe(&p, t(1_000_000_000)), []);
+    }
+}

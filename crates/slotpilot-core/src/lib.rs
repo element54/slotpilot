@@ -7,7 +7,9 @@ pub mod lap;
 pub mod meeting;
 pub mod penalty;
 pub mod practice;
+pub mod practice_announce;
 pub mod qualifying;
+pub mod qualifying_announce;
 pub mod race;
 pub mod start_lights;
 pub mod time;
@@ -25,11 +27,13 @@ pub use penalty::{
     StopAndGoRules,
 };
 pub use practice::{Practice, PracticeEnd, PracticeRanking, PracticeRules, PracticeStanding};
+pub use practice_announce::PracticeAnnouncer;
 pub use qualifying::{
     ParticipantId, Qualifying, QualifyingControlError, QualifyingFormat, QualifyingLength,
     QualifyingPass, QualifyingRejection, QualifyingRules, QualifyingSetupError, QualifyingStanding,
     QualifyingState,
 };
+pub use qualifying_announce::{QualifyingAnnouncement, QualifyingAnnouncer};
 pub use race::{
     ControlError, FinishRule, Gap, LaneSettings, PauseRules, Race, RaceClockOnPause, RaceMode,
     RacePass, RaceRejection, RaceRules, RaceState, RefuelPoint, RunningLapOnPause, Standing,
