@@ -200,6 +200,9 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!([{"input": 5, "active": "low"}]),
         ),
         set(&wired, "chaos_buttons", json!([])),
+        set(&wired, "controller", json!({"kind": "usb_box"})),
+        set(&wired, "controller", json!({"kind": "usb_box", "box": 1})),
+        set(&wired, "controller", json!({"kind": "usb_box", "box": 255})),
     ] {
         kind.agree(&valid, true);
     }
@@ -244,6 +247,19 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!({"kind": "simulator", "port": "COM3"}),
         ),
         set(&base, "controller", json!({"kind": "digital"})),
+        set(&wired, "controller", json!({"kind": "usb_box", "box": 0})),
+        set(&wired, "controller", json!({"kind": "usb_box", "box": 256})),
+        set(&wired, "controller", json!({"kind": "usb_box", "box": "1"})),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "usb_box", "port": "/dev/ttyACM0"}),
+        ),
+        set(
+            &without(&wired, "lanes/0/sensor"),
+            "controller",
+            json!({"kind": "usb_box"}),
+        ),
         without(&wired, "lanes/0/sensor"),
         set(&wired, "lanes/0/sensor/input", json!(0)),
         set(&wired, "lanes/0/sensor/input", json!(65)),
@@ -285,8 +301,12 @@ fn wired_sample() -> Value {
 
 #[test]
 fn written_wiring_matches_the_schema() {
-    let profile = TrackProfile::from_json("x", &wired_sample().to_string()).unwrap();
-    track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+    let mut on_usb_box = wired_sample();
+    on_usb_box["controller"] = json!({"kind": "usb_box", "box": 3});
+    for sample in [wired_sample(), on_usb_box] {
+        let profile = TrackProfile::from_json("x", &sample.to_string()).unwrap();
+        track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+    }
 }
 
 #[test]

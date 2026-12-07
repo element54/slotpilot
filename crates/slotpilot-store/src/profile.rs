@@ -25,6 +25,9 @@ pub const MAX_LANES: usize = 8;
 pub const MAX_INPUT: u8 = 64;
 /// The highest output number a track profile may name.
 pub const MAX_OUTPUT: u8 = 16;
+/// No USB box has more than 16 inputs or 16 outputs; which of them a box
+/// has is checked when connecting.
+const USB_BOX_MAX_PINS: u8 = 16;
 
 /// A track profile, checked and ready to use.
 #[derive(Debug, Clone, PartialEq)]
@@ -111,6 +114,31 @@ pub enum ControllerChoice {
     /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
     Legacy { port: String },
+    /// The legacy USB box with box number `number` (1 for a single box).
+    UsbBox { number: u8 },
+}
+
+impl ControllerChoice {
+    /// Whether it is real hardware, which needs every lane wired.
+    pub fn is_hardware(&self) -> bool {
+        *self != ControllerChoice::Simulator
+    }
+
+    /// The highest input number the controller may have.
+    fn max_input(&self) -> u8 {
+        match self {
+            ControllerChoice::UsbBox { .. } => USB_BOX_MAX_PINS,
+            _ => MAX_INPUT,
+        }
+    }
+
+    /// The highest output number the controller may have.
+    fn max_output(&self) -> u8 {
+        match self {
+            ControllerChoice::UsbBox { .. } => USB_BOX_MAX_PINS,
+            _ => MAX_OUTPUT,
+        }
+    }
 }
 
 /// An electrical level on an input or output.
@@ -345,6 +373,12 @@ impl TrackProfile {
                     port: port.to_owned(),
                 }
             }
+            Some(ControllerFile::UsbBox { number }) => {
+                if number == 0 {
+                    return Err(invalid("box numbers start at 1"));
+                }
+                ControllerChoice::UsbBox { number }
+            }
         };
         check_wiring(&lanes, &file.chaos_buttons, &controller)?;
         Ok(TrackProfile {
@@ -397,6 +431,9 @@ impl TrackProfile {
                 ControllerChoice::Simulator => None,
                 ControllerChoice::Legacy { port } => {
                     Some(ControllerFile::Legacy { port: port.clone() })
+                }
+                ControllerChoice::UsbBox { number } => {
+                    Some(ControllerFile::UsbBox { number: *number })
                 }
             },
             chaos_buttons: self.chaos_buttons.clone(),
@@ -633,7 +670,17 @@ struct TrackFile {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum ControllerFile {
     Simulator {},
-    Legacy { port: String },
+    Legacy {
+        port: String,
+    },
+    UsbBox {
+        #[serde(rename = "box", default = "first_box")]
+        number: u8,
+    },
+}
+
+fn first_box() -> u8 {
+    1
 }
 
 #[derive(Serialize, Deserialize)]
@@ -704,9 +751,11 @@ fn check_wiring(
 ) -> Result<(), ProfileError> {
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
+    let max_input = controller.max_input();
+    let max_output = controller.max_output();
     let mut use_input = |pin: InputPin, what: &str| {
-        if !(1..=MAX_INPUT).contains(&pin.input) {
-            return Err(invalid(format!("{what}: inputs are 1 to {MAX_INPUT}")));
+        if !(1..=max_input).contains(&pin.input) {
+            return Err(invalid(format!("{what}: inputs are 1 to {max_input}")));
         }
         if inputs.contains(&pin.input) {
             return Err(invalid(format!("input {} is used twice", pin.input)));
@@ -716,7 +765,7 @@ fn check_wiring(
     };
     for (index, lane) in lanes.iter().enumerate() {
         let number = index + 1;
-        if lane.sensor.is_none() && *controller != ControllerChoice::Simulator {
+        if lane.sensor.is_none() && controller.is_hardware() {
             return Err(invalid(format!(
                 "lane {number}: the controller needs a sensor"
             )));
@@ -727,7 +776,7 @@ fn check_wiring(
         for (what, pin) in lane.refuel.inputs() {
             match pin {
                 Some(pin) => use_input(pin, &format!("lane {number}"))?,
-                None if *controller != ControllerChoice::Simulator => {
+                None if controller.is_hardware() => {
                     return Err(invalid(format!(
                         "lane {number}: the controller needs the {what}"
                     )));
@@ -736,9 +785,9 @@ fn check_wiring(
             }
         }
         if let Some(pin) = lane.power {
-            if !(1..=MAX_OUTPUT).contains(&pin.output) {
+            if !(1..=max_output).contains(&pin.output) {
                 return Err(invalid(format!(
-                    "lane {number}: power output must be 1 to {MAX_OUTPUT}"
+                    "lane {number}: power output must be 1 to {max_output}"
                 )));
             }
             if outputs.contains(&pin.output) {
@@ -1528,6 +1577,49 @@ mod tests {
             value["lanes"][0]["power"]["output"] = json!(number);
             assert!(invalid(track(value)), "output {number}");
         }
+    }
+
+    #[test]
+    fn reads_a_track_on_the_usb_box() {
+        let mut value = wired_track_json();
+        value["controller"] = json!({"kind": "usb_box", "box": 2});
+        let profile = track(value.clone()).unwrap();
+        assert_eq!(profile.controller, ControllerChoice::UsbBox { number: 2 });
+        assert!(profile.controller.is_hardware());
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        // A single box is number 1.
+        value["controller"] = json!({"kind": "usb_box"});
+        assert_eq!(
+            track(value.clone()).unwrap().controller,
+            ControllerChoice::UsbBox { number: 1 }
+        );
+        for number in [json!(0), json!(256), json!(1.5)] {
+            value["controller"] = json!({"kind": "usb_box", "box": number});
+            assert!(track(value.clone()).is_err(), "box {number}");
+        }
+
+        // It needs a sensor on every lane, as the Arduino Due does.
+        let mut no_sensor = no_sensor_json();
+        no_sensor["controller"] = json!({"kind": "usb_box"});
+        assert!(invalid(track(no_sensor)));
+
+        // No box has more than 16 inputs or outputs.
+        let mut wide = wired_track_json();
+        wide["controller"] = json!({"kind": "usb_box"});
+        wide["lanes"][0]["sensor"]["input"] = json!(16);
+        wide["lanes"][0]["power"]["output"] = json!(16);
+        assert!(track(wide.clone()).is_ok());
+        let mut input_17 = wide.clone();
+        input_17["lanes"][0]["sensor"]["input"] = json!(17);
+        assert!(invalid(track(input_17.clone())));
+        // The Arduino Due has more.
+        input_17["controller"] = json!({"kind": "legacy", "port": "COM3"});
+        assert!(track(input_17).is_ok());
+        let mut chaos_17 = wide;
+        chaos_17["chaos_buttons"] = json!([{"input": 17, "active": "low"}]);
+        assert!(invalid(track(chaos_17)));
     }
 
     fn no_sensor_json() -> Value {
