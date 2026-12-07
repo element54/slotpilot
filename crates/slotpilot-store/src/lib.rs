@@ -44,16 +44,16 @@ pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
-    ControllerChoice, FalseStart, Grid, InputPin, LaneProfile, Level, MAX_INPUT, MAX_OUTPUT,
-    OutputPin, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle, RaceProfile,
-    StartLightSettings, TrackProfile,
+    ControllerChoice, FalseStart, Grid, InputPin, LaneProfile, LaneRefuel, Level, MAX_INPUT,
+    MAX_OUTPUT, OutputPin, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle,
+    RaceProfile, StartLightSettings, TrackProfile,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
 pub use results::{
-    PassStatus, RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry,
-    ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLength, ResultProfile,
-    ResultRound, SavedResult, utc_timestamp,
+    PassStatus, RESULT_FORMAT, RESULT_VERSION, RaceResult, RefuelPlace, ResultCar, ResultDriver,
+    ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLength,
+    ResultProfile, ResultRound, SavedResult, utc_timestamp,
 };
 pub use roster_file::{
     ImportCounts, ImportError, ImportReport, ROSTER_FORMAT, ROSTER_VERSION, Replace, RosterCar,

@@ -184,7 +184,7 @@
       "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
       "properties": {
         "kind": {
-          "description": "pause: race control paused the run; chaos: a chaos button did; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood over the start/finish sensor and took fuel; pass: a car passed start/finish (see pass); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched. The others are the race events of the same name.",
+          "description": "pause: race control paused the run; chaos: a chaos button did; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched. The others are the race events of the same name.",
           "enum": [
             "pause",
             "chaos",
@@ -199,6 +199,8 @@
             "fuel_low",
             "fuel_empty",
             "refuel",
+            "refuel_enter",
+            "refuel_exit",
             "pass",
             "start",
             "resume",
@@ -241,6 +243,10 @@
           "description": "The position a lane finished in; null otherwise.",
           "type": ["integer", "null"],
           "minimum": 1
+        },
+        "place": {
+          "description": "Only for refuel, refuel_enter and refuel_exit, and missing in results saved before refuel points apart from start/finish: where the car refuelled. start_finish: over the start/finish sensor; sensor: over a refuel sensor of its own; zone: in a refuel zone.",
+          "enum": ["start_finish", "sensor", "zone"]
         },
         "pass": {
           "description": "Only for a pass: what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats).",

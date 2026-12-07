@@ -12,7 +12,7 @@ use slotpilot_core::{
     EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
     LaneSettings, MeetingFormat, MeetingRules, PauseRules, PracticeEnd, PracticeRanking,
     PracticeRules, QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules,
-    Refuelling, RunningLapOnPause, TrackSettings,
+    RefuelPoint, Refuelling, RunningLapOnPause, TrackSettings,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -46,13 +46,57 @@ pub struct LaneProfile {
     /// `#rrggbb`.
     pub color: String,
     pub min_lap: Duration,
-    /// The start/finish sensor, which is also the refuel point. Needed
-    /// with a controller other than the simulator.
+    /// The start/finish sensor. Needed with a controller other than the
+    /// simulator.
     pub sensor: Option<InputPin>,
     /// The relay that switches the lane's track power, if wired.
     pub power: Option<OutputPin>,
     /// The driver's chaos button, if wired.
     pub chaos_button: Option<InputPin>,
+    /// Where the car refuels.
+    pub refuel: LaneRefuel,
+}
+
+/// Where the car of a lane refuels: its refuel point. The inputs are
+/// needed with a controller other than the simulator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LaneRefuel {
+    /// Standing over the start/finish sensor.
+    #[default]
+    StartFinish,
+    /// Standing over a refuel sensor of its own; start/finish only counts
+    /// laps.
+    Sensor { sensor: Option<InputPin> },
+    /// In a refuel zone, from passing its entry sensor until passing its
+    /// exit sensor.
+    Zone {
+        entry: Option<InputPin>,
+        exit: Option<InputPin>,
+    },
+    /// Nowhere: the lane does not refuel.
+    Nowhere,
+}
+
+impl LaneRefuel {
+    /// The refuel point as the race logic knows it.
+    pub fn point(self) -> RefuelPoint {
+        match self {
+            LaneRefuel::StartFinish => RefuelPoint::StartFinish,
+            LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => RefuelPoint::Apart,
+            LaneRefuel::Nowhere => RefuelPoint::Nowhere,
+        }
+    }
+
+    /// The inputs it names, each with what it is for in messages.
+    fn inputs(self) -> Vec<(&'static str, Option<InputPin>)> {
+        match self {
+            LaneRefuel::StartFinish | LaneRefuel::Nowhere => Vec::new(),
+            LaneRefuel::Sensor { sensor } => vec![("refuel sensor", sensor)],
+            LaneRefuel::Zone { entry, exit } => {
+                vec![("refuel zone entry", entry), ("refuel zone exit", exit)]
+            }
+        }
+    }
 }
 
 /// Which track controller the service connects to.
@@ -249,6 +293,9 @@ impl TrackProfile {
                     sensor: lane.sensor,
                     power: lane.power,
                     chaos_button: lane.chaos_button,
+                    refuel: lane
+                        .refuel
+                        .map_or(LaneRefuel::StartFinish, RefuelPointFile::refuel),
                 })
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
@@ -307,6 +354,7 @@ impl TrackProfile {
                     sensor: lane.sensor,
                     power: lane.power,
                     chaos_button: lane.chaos_button,
+                    refuel: RefuelPointFile::of(lane.refuel),
                 })
                 .collect(),
             controller: match &self.controller {
@@ -329,7 +377,10 @@ impl TrackProfile {
             lanes: self
                 .lanes
                 .iter()
-                .map(|lane| LaneSettings::new(lane.min_lap))
+                .map(|lane| LaneSettings {
+                    min_lap: lane.min_lap,
+                    refuel_point: lane.refuel.point(),
+                })
                 .collect(),
         }
     }
@@ -558,10 +609,52 @@ struct LaneFile {
     power: Option<OutputPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     chaos_button: Option<InputPin>,
+    /// Missing: at start/finish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refuel: Option<RefuelPointFile>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum RefuelPointFile {
+    StartFinish {},
+    Sensor {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sensor: Option<InputPin>,
+    },
+    Zone {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry: Option<InputPin>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exit: Option<InputPin>,
+    },
+    None {},
+}
+
+impl RefuelPointFile {
+    fn refuel(self) -> LaneRefuel {
+        match self {
+            RefuelPointFile::StartFinish {} => LaneRefuel::StartFinish,
+            RefuelPointFile::Sensor { sensor } => LaneRefuel::Sensor { sensor },
+            RefuelPointFile::Zone { entry, exit } => LaneRefuel::Zone { entry, exit },
+            RefuelPointFile::None {} => LaneRefuel::Nowhere,
+        }
+    }
+
+    /// The section to write; none for the default, start/finish.
+    fn of(refuel: LaneRefuel) -> Option<RefuelPointFile> {
+        match refuel {
+            LaneRefuel::StartFinish => None,
+            LaneRefuel::Sensor { sensor } => Some(RefuelPointFile::Sensor { sensor }),
+            LaneRefuel::Zone { entry, exit } => Some(RefuelPointFile::Zone { entry, exit }),
+            LaneRefuel::Nowhere => Some(RefuelPointFile::None {}),
+        }
+    }
 }
 
 /// Checks that inputs and outputs are in range and used once each, and
-/// that a real controller has a sensor on every lane.
+/// that a real controller has a sensor on every lane and the inputs of
+/// every refuel point.
 fn check_wiring(
     lanes: &[LaneProfile],
     chaos_buttons: &[InputPin],
@@ -588,6 +681,17 @@ fn check_wiring(
         }
         for pin in [lane.sensor, lane.chaos_button].into_iter().flatten() {
             use_input(pin, &format!("lane {number}"))?;
+        }
+        for (what, pin) in lane.refuel.inputs() {
+            match pin {
+                Some(pin) => use_input(pin, &format!("lane {number}"))?,
+                None if *controller != ControllerChoice::Simulator => {
+                    return Err(invalid(format!(
+                        "lane {number}: the controller needs the {what}"
+                    )));
+                }
+                None => {}
+            }
         }
         if let Some(pin) = lane.power {
             if !(1..=MAX_OUTPUT).contains(&pin.output) {
@@ -1687,5 +1791,102 @@ mod tests {
         let race_profile = race(value).unwrap();
         let written = race_profile.to_json();
         assert_eq!(RaceProfile::from_json("short", &written), Ok(race_profile));
+    }
+
+    fn pin(input: u8) -> InputPin {
+        InputPin {
+            input,
+            active: Level::Low,
+        }
+    }
+
+    #[test]
+    fn a_lane_refuels_at_start_finish_unless_it_says_otherwise() {
+        let profile = track(wired_track_json()).unwrap();
+        assert_eq!(profile.lanes[0].refuel, LaneRefuel::StartFinish);
+        assert!(!profile.to_json().contains("refuel"));
+        let mut value = wired_track_json();
+        value["lanes"][0]["refuel"] = json!({"kind": "start_finish"});
+        assert_eq!(track(value), Ok(profile));
+    }
+
+    #[test]
+    fn reads_where_each_lane_refuels() {
+        let mut value = wired_track_json();
+        value["lanes"][0]["refuel"] =
+            json!({"kind": "sensor", "sensor": {"input": 9, "active": "low"}});
+        value["lanes"][1]["refuel"] = json!({"kind": "zone",
+            "entry": {"input": 10, "active": "low"}, "exit": {"input": 11, "active": "low"}});
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.lanes[0].refuel,
+            LaneRefuel::Sensor {
+                sensor: Some(pin(9))
+            }
+        );
+        assert_eq!(
+            profile.lanes[1].refuel,
+            LaneRefuel::Zone {
+                entry: Some(pin(10)),
+                exit: Some(pin(11))
+            }
+        );
+        let settings = profile.settings();
+        assert_eq!(settings.lanes[0].refuel_point, RefuelPoint::Apart);
+        assert_eq!(settings.lanes[1].refuel_point, RefuelPoint::Apart);
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        let mut nowhere = wired_track_json();
+        nowhere["lanes"][1]["refuel"] = json!({"kind": "none"});
+        let profile = track(nowhere).unwrap();
+        assert_eq!(profile.lanes[1].refuel, LaneRefuel::Nowhere);
+        assert_eq!(
+            profile.settings().lanes[1].refuel_point,
+            RefuelPoint::Nowhere
+        );
+        assert_eq!(
+            profile.settings().lanes[0].refuel_point,
+            RefuelPoint::StartFinish
+        );
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn rejects_refuel_points_that_cannot_work() {
+        let with_refuel = |refuel: Value| {
+            let mut value = wired_track_json();
+            value["lanes"][0]["refuel"] = refuel;
+            track(value)
+        };
+        // The legacy controller needs their inputs.
+        assert!(invalid(with_refuel(json!({"kind": "sensor"}))));
+        assert!(invalid(with_refuel(
+            json!({"kind": "zone", "entry": {"input": 10, "active": "low"}})
+        )));
+        // No input is used twice.
+        assert!(invalid(with_refuel(
+            json!({"kind": "sensor", "sensor": {"input": 1, "active": "low"}})
+        )));
+        assert!(invalid(with_refuel(json!({"kind": "zone",
+            "entry": {"input": 10, "active": "low"}, "exit": {"input": 10, "active": "high"}}))));
+        assert!(invalid(with_refuel(
+            json!({"kind": "sensor", "sensor": {"input": 65, "active": "low"}})
+        )));
+        assert!(with_refuel(json!({"kind": "pit"})).is_err());
+        assert!(
+            with_refuel(json!({"kind": "none", "sensor": {"input": 9, "active": "low"}})).is_err()
+        );
+        // The simulator does without inputs.
+        let mut simulated = track_json();
+        simulated["lanes"][0]["refuel"] = json!({"kind": "zone"});
+        assert_eq!(
+            track(simulated).unwrap().lanes[0].refuel,
+            LaneRefuel::Zone {
+                entry: None,
+                exit: None
+            }
+        );
     }
 }

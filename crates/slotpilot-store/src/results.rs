@@ -144,8 +144,14 @@ pub enum ResultEventKind {
     Finished,
     FuelLow,
     FuelEmpty,
-    /// A car stood over the start/finish sensor and took fuel.
+    /// A car stood at its lane's refuel point and took fuel; `place` says
+    /// where.
     Refuel,
+    /// A car reached its lane's refuel point apart from start/finish: a
+    /// refuel sensor or the entry of a refuel zone (`place`).
+    RefuelEnter,
+    /// A car left its lane's refuel point apart from start/finish.
+    RefuelExit,
     /// A car passed start/finish; `pass` says whether and how it counted.
     Pass,
     /// The run, the heat or the qualifying run started.
@@ -206,6 +212,18 @@ pub enum PassStatus {
     BetweenRuns,
 }
 
+/// Where a car refuels: its lane's refuel point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefuelPlace {
+    /// Over the start/finish sensor.
+    StartFinish,
+    /// Over a refuel sensor of its own.
+    Sensor,
+    /// In a refuel zone.
+    Zone,
+}
+
 /// Something that happened during a run, for the analysis.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -233,6 +251,11 @@ pub struct ResultEvent {
     /// What became of a pass; only for a pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pass: Option<PassStatus>,
+    /// Where a car refuelled or reached and left its refuel point; only
+    /// for those events, and missing in results saved before refuel points
+    /// apart from start/finish.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<RefuelPlace>,
 }
 
 /// The result of one finished run, best first.
@@ -412,6 +435,7 @@ impl RaceResult {
             "time_s",
             "duration_s",
             "position",
+            "place",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -435,6 +459,7 @@ impl RaceResult {
                 optional(event.time_s.map(seconds)),
                 optional(event.duration_s.map(seconds)),
                 optional(event.position),
+                event.place.as_ref().map_or_else(String::new, name_of),
             ];
             csv.push_str(&csv_row(&row));
         }
@@ -570,6 +595,7 @@ pub(crate) mod tests {
                     duration_s: Some(12.5),
                     position: None,
                     pass: None,
+                    place: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -580,6 +606,7 @@ pub(crate) mod tests {
                     duration_s: None,
                     position: None,
                     pass: None,
+                    place: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -590,6 +617,7 @@ pub(crate) mod tests {
                     duration_s: None,
                     position: None,
                     pass: None,
+                    place: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -600,6 +628,7 @@ pub(crate) mod tests {
                     duration_s: None,
                     position: None,
                     pass: Some(PassStatus::Lap),
+                    place: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -610,6 +639,7 @@ pub(crate) mod tests {
                     duration_s: None,
                     position: None,
                     pass: Some(PassStatus::TooSoon),
+                    place: None,
                 },
             ],
         }
@@ -696,20 +726,60 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position"
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place"
         );
-        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,");
-        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,");
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,");
         assert_eq!(
             lines[3],
-            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,"
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,"
         );
         assert_eq!(
             lines[4],
-            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,"
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,"
         );
-        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,");
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,");
         assert_eq!(lines[6], "");
+    }
+
+    #[test]
+    fn a_refuelling_stop_is_written_with_where_it_happened() {
+        let mut result = sample();
+        result.events = vec![
+            ResultEvent {
+                kind: ResultEventKind::RefuelEnter,
+                at_s: 20.0,
+                lap: 4,
+                lane: Some(1),
+                time_s: None,
+                duration_s: None,
+                position: None,
+                pass: None,
+                place: Some(RefuelPlace::Zone),
+            },
+            ResultEvent {
+                kind: ResultEventKind::Refuel,
+                at_s: 20.0,
+                lap: 4,
+                lane: Some(1),
+                time_s: None,
+                duration_s: Some(3.5),
+                position: None,
+                pass: None,
+                place: Some(RefuelPlace::Zone),
+            },
+        ];
+        let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(json["events"][0]["kind"], "refuel_enter");
+        assert_eq!(json["events"][1]["place"], "zone");
+        let read: RaceResult = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(read, result);
+        // Other events have no `place`.
+        let json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
+        assert!(json["events"][0].get("place").is_none());
+        let csv = result.events_csv();
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone");
     }
 
     #[test]

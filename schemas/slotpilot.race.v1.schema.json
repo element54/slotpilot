@@ -83,7 +83,7 @@
       }
     },
     "fuel": {
-      "description": "Optional: races with fuel (not practice or qualifying). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing over the start/finish sensor: the pass that brings it there counts as usual, and after delay_s the tank fills until the car leaves.",
+      "description": "Optional: races with fuel (not practice or qualifying). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
       "oneOf": [
         { "type": "null" },
         {
@@ -131,7 +131,7 @@
               ]
             },
             "delay_s": {
-              "description": "How long a car must stand over the sensor before fuel flows. Default: 1.",
+              "description": "How long a car must stand at its refuel point before fuel flows. Default: 1.",
               "type": "number",
               "minimum": 0
             },

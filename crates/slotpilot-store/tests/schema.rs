@@ -641,6 +641,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 duration_s: None,
                 position: None,
                 pass: None,
+                place: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -651,6 +652,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 duration_s: None,
                 position: None,
                 pass: None,
+                place: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -661,6 +663,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 duration_s: None,
                 position: None,
                 pass: Some(PassStatus::Lap),
+                place: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -671,6 +674,18 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 duration_s: Some(1.5),
                 position: Some(1),
                 pass: None,
+                place: None,
+            },
+            ResultEvent {
+                kind: ResultEventKind::Refuel,
+                at_s: 9.5,
+                lap: 2,
+                lane: Some(1),
+                time_s: None,
+                duration_s: Some(3.0),
+                position: None,
+                pass: None,
+                place: Some(slotpilot_store::RefuelPlace::Sensor),
             },
         ],
     }
@@ -715,6 +730,8 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "events/0/extra", json!(1)),
         without(&base, "events/0/lap"),
         set(&base, "events/2/pass", json!("wheelspin")),
+        set(&base, "events/4/place", json!("pit_lane")),
+        set(&base, "events/4/kind", json!("refuel_stop")),
     ] {
         assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
         assert!(!reads(&invalid), "reader accepts {invalid:#}");
@@ -791,4 +808,63 @@ fn the_roster_schema_and_parser_agree() {
     ] {
         kind.agree(&invalid, false);
     }
+}
+
+#[test]
+fn schema_and_parser_agree_on_refuel_points() {
+    let kind = track();
+    let base = track_sample();
+    let wired = wired_sample();
+    let sensor = json!({"kind": "sensor", "sensor": {"input": 9, "active": "low"}});
+    let zone = json!({"kind": "zone", "entry": {"input": 10, "active": "low"},
+        "exit": {"input": 11, "active": "high"}});
+    for valid in [
+        set(&base, "lanes/0/refuel", json!({"kind": "start_finish"})),
+        set(&base, "lanes/0/refuel", json!({"kind": "none"})),
+        set(&base, "lanes/0/refuel", json!({"kind": "sensor"})),
+        set(&base, "lanes/0/refuel", json!({"kind": "zone"})),
+        set(&base, "lanes/0/refuel", zone.clone()),
+        set(&wired, "lanes/0/refuel", json!({"kind": "start_finish"})),
+        set(&wired, "lanes/0/refuel", json!({"kind": "none"})),
+        set(&wired, "lanes/0/refuel", sensor.clone()),
+        set(&wired, "lanes/1/refuel", zone.clone()),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        set(&base, "lanes/0/refuel", json!({"kind": "pit"})),
+        set(&base, "lanes/0/refuel", json!("sensor")),
+        set(&base, "lanes/0/refuel", json!({})),
+        set(
+            &base,
+            "lanes/0/refuel",
+            json!({"kind": "none", "sensor": {"input": 9, "active": "low"}}),
+        ),
+        set(
+            &base,
+            "lanes/0/refuel",
+            json!({"kind": "sensor", "entry": {"input": 9, "active": "low"}}),
+        ),
+        set(
+            &base,
+            "lanes/0/refuel",
+            set(&sensor, "sensor/input", json!(0)),
+        ),
+        set(
+            &base,
+            "lanes/0/refuel",
+            set(&zone, "exit/active", json!("on")),
+        ),
+        // A real controller needs the inputs.
+        set(&wired, "lanes/0/refuel", json!({"kind": "sensor"})),
+        set(&wired, "lanes/0/refuel", without(&zone, "exit")),
+        set(&wired, "lanes/0/refuel", without(&zone, "entry")),
+    ] {
+        kind.agree(&invalid, false);
+    }
+    let mut both = wired.clone();
+    both["lanes"][0]["refuel"] = sensor;
+    both["lanes"][1]["refuel"] = zone;
+    let profile = TrackProfile::from_json("x", &both.to_string()).unwrap();
+    kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
 }
