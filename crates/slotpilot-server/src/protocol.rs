@@ -503,6 +503,9 @@ pub struct LaneDto {
     pub car: Option<CarRef>,
     /// Where the car refuels in a race with fuel.
     pub refuel: RefuelDto,
+    /// The length of one lap on this lane in centimetres, if the track
+    /// profile gives it.
+    pub length_cm: Option<u32>,
 }
 
 /// Where the car of a lane refuels, from the track profile.
@@ -862,6 +865,7 @@ mod tests {
                             name: "GT3".into(),
                         }),
                         refuel: RefuelDto::StartFinish,
+                        length_cm: Some(1235),
                     },
                     LaneDto {
                         name: None,
@@ -869,6 +873,7 @@ mod tests {
                         driver: None,
                         car: None,
                         refuel: RefuelDto::Zone,
+                        length_cm: None,
                     },
                 ],
                 power_relays: true,
@@ -1004,9 +1009,10 @@ mod tests {
                     {"name": "Left", "color": "#3b82f6",
                      "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
                                 "spoken_name": "Anna", "photo": null},
-                     "car": {"id": 3, "name": "GT3"}, "refuel": "start_finish"},
+                     "car": {"id": 3, "name": "GT3"}, "refuel": "start_finish",
+                     "length_cm": 1235},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null,
-                     "refuel": "zone"},
+                     "refuel": "zone", "length_cm": null},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},

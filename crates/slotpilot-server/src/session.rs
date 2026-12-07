@@ -2319,6 +2319,7 @@ impl Session {
                                 Some(RefuelPlace::Zone) => RefuelDto::Zone,
                                 None => RefuelDto::None,
                             },
+                            length_cm: lane.length_cm,
                         }
                     })
                     .collect(),
@@ -3101,6 +3102,7 @@ mod tests {
                     name: (lane == 0).then(|| "Left".into()),
                     color: format!("#00000{lane}"),
                     min_lap: Duration::from_millis(1_500),
+                    length_cm: (lane == 0).then_some(1_235),
                     ..LaneProfile::default()
                 })
                 .collect(),
@@ -4184,6 +4186,7 @@ mod tests {
                         driver: None,
                         car: None,
                         refuel: RefuelDto::StartFinish,
+                        length_cm: Some(1_235),
                     },
                     LaneDto {
                         name: None,
@@ -4191,6 +4194,7 @@ mod tests {
                         driver: None,
                         car: None,
                         refuel: RefuelDto::StartFinish,
+                        length_cm: None,
                     },
                 ],
                 power_relays: true,
