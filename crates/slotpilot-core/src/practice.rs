@@ -223,7 +223,7 @@ mod tests {
     fn track(lanes: usize, first_pass: FirstPass) -> TrackSettings {
         TrackSettings {
             first_pass,
-            lanes: vec![LaneSettings { min_lap: MIN_LAP }; lanes],
+            lanes: vec![LaneSettings::new(MIN_LAP); lanes],
         }
     }
 

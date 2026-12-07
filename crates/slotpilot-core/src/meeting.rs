@@ -439,13 +439,47 @@ impl Meeting {
 
     /// The car on track lane `lane` left the start/finish sensor at `at`.
     pub fn leave(&mut self, lane: usize, at: Timestamp) {
-        let Some(race) = &mut self.current else {
-            return;
-        };
-        let seats = &self.heats[self.next_heat].seats;
-        if let Some(seat) = seats.iter().position(|seat| seat.lane == lane) {
+        if let Some((race, seat)) = self.seat_race(lane) {
             race.leave(seat, at);
         }
+    }
+
+    /// The car on track lane `lane` reached its refuel point apart from
+    /// start/finish at `at`, see [`Race::enter_refuel_point`].
+    pub fn enter_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        if let Some((race, seat)) = self.seat_race(lane) {
+            race.enter_refuel_point(seat, at);
+        }
+    }
+
+    /// The car on track lane `lane` left its refuel point apart from
+    /// start/finish at `at`.
+    pub fn leave_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        if let Some((race, seat)) = self.seat_race(lane) {
+            race.leave_refuel_point(seat, at);
+        }
+    }
+
+    /// Whether the car on track lane `lane` stands at its refuel point in
+    /// the heat under way.
+    pub fn at_refuel_point(&self, lane: usize) -> bool {
+        let Some(race) = &self.current else {
+            return false;
+        };
+        let seats = &self.heats[self.next_heat].seats;
+        seats
+            .iter()
+            .position(|seat| seat.lane == lane)
+            .is_some_and(|seat| race.at_refuel_point(seat))
+    }
+
+    /// The race of the heat under way and the seat on track lane `lane`
+    /// in it, if anyone drives there.
+    fn seat_race(&mut self, lane: usize) -> Option<(&mut Race, usize)> {
+        let race = self.current.as_mut()?;
+        let seats = &self.heats[self.next_heat].seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        Some((race, seat))
     }
 
     /// Records a pass at start/finish on track lane `lane` (counting from 0).
@@ -654,7 +688,7 @@ mod tests {
     fn track(lanes: usize) -> TrackSettings {
         TrackSettings {
             first_pass: FirstPass::CompletesLap,
-            lanes: vec![LaneSettings { min_lap: MIN_LAP }; lanes],
+            lanes: vec![LaneSettings::new(MIN_LAP); lanes],
         }
     }
 
@@ -1101,5 +1135,31 @@ mod tests {
         let meeting = Meeting::new(track(2), rules(3, ROTATION), vec![0, 1], vec![]).unwrap();
         assert!(meeting.is_over());
         assert!(meeting.standings().is_empty());
+    }
+
+    #[test]
+    fn a_heat_refuels_at_the_refuel_points_of_its_track_lanes() {
+        let mut track = track(3);
+        track.lanes[2].refuel_point = crate::race::RefuelPoint::Apart;
+        let mut rules = rules(9, ROTATION);
+        rules.race.fuel = Some(crate::fuel::FuelRules {
+            consumption_per_lap: 40.0,
+            low_level: 20.0,
+            refuelling: crate::fuel::Refuelling::Rate { per_second: 10.0 },
+            delay: ms(0),
+            empty_tank: crate::fuel::EmptyTank::LapsDoNotCount,
+        });
+        // Driven on track lanes 1 and 2 (counting from 0).
+        let mut meeting = Meeting::new(track, rules, vec![1, 2], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        meeting.record(2, t(4_000)); // 60 left
+        meeting.leave(2, t(4_010));
+        meeting.enter_refuel_point(2, t(5_000));
+        assert!(meeting.at_refuel_point(2));
+        assert!(!meeting.at_refuel_point(1));
+        assert_eq!(meeting.fuel(2, t(7_000)).unwrap().level, 80.0);
+        meeting.leave_refuel_point(2, t(7_000));
+        assert!(!meeting.at_refuel_point(2));
+        assert_eq!(meeting.fuel(2, t(9_000)).unwrap().level, 80.0);
     }
 }
