@@ -46,6 +46,9 @@ pub struct LaneProfile {
     /// `#rrggbb`.
     pub color: String,
     pub min_lap: Duration,
+    /// The length of one lap on this lane in centimetres, if known; for
+    /// speeds.
+    pub length_cm: Option<u32>,
     /// The start/finish sensor. Needed with a controller other than the
     /// simulator.
     pub sensor: Option<InputPin>,
@@ -314,6 +317,14 @@ impl TrackProfile {
                     min_lap: positive_seconds(lane.min_lap_s).ok_or_else(|| {
                         invalid(format!("lane {number}: min_lap_s must be above 0"))
                     })?,
+                    length_cm: match lane.length_cm {
+                        Some(0) => {
+                            return Err(invalid(format!(
+                                "lane {number}: length_cm must be at least 1"
+                            )));
+                        }
+                        length => length,
+                    },
                     sensor: lane.sensor,
                     power: lane.power,
                     chaos_button: lane.chaos_button,
@@ -375,6 +386,7 @@ impl TrackProfile {
                     name: lane.name.clone(),
                     color: lane.color.clone(),
                     min_lap_s: lane.min_lap.as_secs_f64(),
+                    length_cm: lane.length_cm,
                     sensor: lane.sensor,
                     power: lane.power,
                     chaos_button: lane.chaos_button,
@@ -631,6 +643,8 @@ struct LaneFile {
     name: Option<String>,
     color: String,
     min_lap_s: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    length_cm: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sensor: Option<InputPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1554,6 +1568,31 @@ mod tests {
         let mut newer = track_json();
         newer["version"] = json!(2);
         assert_eq!(track(newer), Err(ProfileError::UnsupportedVersion(2)));
+    }
+
+    #[test]
+    fn reads_and_writes_a_lane_length_in_centimetres() {
+        let mut value = track_json();
+        value["lanes"][0]["length_cm"] = json!(1235);
+        let profile = track(value).unwrap();
+        assert_eq!(profile.lanes[0].length_cm, Some(1235));
+        // Optional: a lane without one has none.
+        assert_eq!(profile.lanes[1].length_cm, None);
+
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(written["lanes"][0]["length_cm"], json!(1235));
+        assert!(written["lanes"][1].get("length_cm").is_none());
+    }
+
+    #[test]
+    fn rejects_a_lane_length_of_zero_or_a_fraction() {
+        let mut zero = track_json();
+        zero["lanes"][0]["length_cm"] = json!(0);
+        assert!(invalid(track(zero)));
+
+        let mut fraction = track_json();
+        fraction["lanes"][0]["length_cm"] = json!(12.5);
+        assert!(track(fraction).is_err());
     }
 
     #[test]

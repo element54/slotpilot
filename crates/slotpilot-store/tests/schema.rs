@@ -176,6 +176,9 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "lanes/0/name", json!("  ")),
         without(&base, "lanes/0/name"),
         set(&base, "lanes/0/min_lap_s", json!(0.25)),
+        set(&base, "lanes/0/length_cm", json!(1)),
+        set(&base, "lanes/0/length_cm", json!(1235)),
+        set(&base, "lanes/0/length_cm", json!(u32::MAX)),
         set(&base, "controller", json!({"kind": "simulator"})),
         set(&base, "lanes/0/power", json!({"output": 16, "on": "low"})),
         set(
@@ -223,6 +226,11 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "lanes/0/min_lap_s", json!(-1)),
         set(&base, "lanes/0/min_lap_s", json!("1.5")),
         without(&base, "lanes/0/min_lap_s"),
+        set(&base, "lanes/0/length_cm", json!(0)),
+        set(&base, "lanes/0/length_cm", json!(-5)),
+        set(&base, "lanes/0/length_cm", json!(12.5)),
+        set(&base, "lanes/0/length_cm", json!("1235")),
+        set(&base, "lanes/0/length_cm", json!(u64::from(u32::MAX) + 1)),
         // Unknown fields are refused to catch typos.
         set(&base, "lanes/0/min_lap", json!(1.5)),
         set(&base, "colour", json!("red")),
