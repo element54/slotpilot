@@ -231,6 +231,8 @@
       ? t('mode.laps', { count: file.mode.laps })
       : t('mode.time', { minutes: Math.round((file.mode.duration_s / 60) * 100) / 100 })
   }
+
+  const PENALTY_KINDS = ['time', 'laps', 'stop_and_go', 'disqualified'] as const
 </script>
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
@@ -841,6 +843,140 @@
               </select>
             </label>
           {/if}
+        </fieldset>
+
+        <fieldset>
+          <legend>{t('penalties.title')}</legend>
+          <p class="hint">{t('profiles.penalties_hint')}</p>
+          <div class="pair">
+            <label>
+              <span>{t('profiles.penalty_stand')}</span>
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                value={race.penaltyStandS ?? ''}
+                oninput={(e) => (race.penaltyStandS = numberOf(e.currentTarget))}
+              />
+            </label>
+            <label>
+              <span>{t('profiles.penalty_within')}</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={race.penaltyWithinLaps ?? ''}
+                oninput={(e) => (race.penaltyWithinLaps = numberOf(e.currentTarget))}
+              />
+            </label>
+            <label>
+              <span>{t('profiles.penalty_replacement')}</span>
+              <input
+                type="number"
+                min="0"
+                step="0.1"
+                value={race.penaltyReplacementS ?? ''}
+                oninput={(e) => (race.penaltyReplacementS = numberOf(e.currentTarget))}
+              />
+            </label>
+          </div>
+
+          <h4>{t('penalties.catalog')}</h4>
+          {#each race.penaltyCatalog as named, index (index)}
+            <div class="pair penalty-row">
+              <label>
+                <span>{t('profiles.penalty_name')}</span>
+                <input type="text" maxlength="60" bind:value={named.name} />
+              </label>
+              <label>
+                <span>{t('penalties.kind')}</span>
+                <select bind:value={named.kind}>
+                  {#each PENALTY_KINDS as kind (kind)}
+                    <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                  {/each}
+                </select>
+              </label>
+              {#if named.kind === 'time' || named.kind === 'laps'}
+                <label>
+                  <span>{named.kind === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step={named.kind === 'time' ? 'any' : '1'}
+                    value={named.amount ?? ''}
+                    oninput={(e) => (named.amount = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {/if}
+              <button
+                type="button"
+                onclick={() => (race.penaltyCatalog = race.penaltyCatalog.filter((_, i) => i !== index))}
+              >
+                {t('profiles.penalty_remove')}
+              </button>
+            </div>
+          {/each}
+          <div>
+            <button
+              type="button"
+              onclick={() =>
+                (race.penaltyCatalog = [
+                  ...race.penaltyCatalog,
+                  { name: '', kind: 'time', amount: 5 },
+                ])}
+            >
+              {t('profiles.penalty_add')}
+            </button>
+          </div>
+
+          <h4>{t('profiles.penalty_automatic')}</h4>
+          <p class="hint">{t('profiles.penalty_automatic_hint')}</p>
+          <div class="pair">
+            <label>
+              <span>{t('profiles.penalty_false_start')}</span>
+              <select bind:value={race.penaltyFalseStart}>
+                <option value="none">{t('profiles.penalty_none')}</option>
+                {#each PENALTY_KINDS as kind (kind)}
+                  <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                {/each}
+              </select>
+            </label>
+            {#if race.penaltyFalseStart === 'time' || race.penaltyFalseStart === 'laps'}
+              <label>
+                <span>{race.penaltyFalseStart === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step={race.penaltyFalseStart === 'time' ? 'any' : '1'}
+                  value={race.penaltyFalseStartAmount ?? ''}
+                  oninput={(e) => (race.penaltyFalseStartAmount = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
+          </div>
+          <div class="pair">
+            <label>
+              <span>{t('profiles.penalty_chaos')}</span>
+              <select bind:value={race.penaltyChaos}>
+                <option value="none">{t('profiles.penalty_none')}</option>
+                {#each PENALTY_KINDS as kind (kind)}
+                  <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                {/each}
+              </select>
+            </label>
+            {#if race.penaltyChaos === 'time' || race.penaltyChaos === 'laps'}
+              <label>
+                <span>{race.penaltyChaos === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step={race.penaltyChaos === 'time' ? 'any' : '1'}
+                  value={race.penaltyChaosAmount ?? ''}
+                  oninput={(e) => (race.penaltyChaosAmount = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
+          </div>
         </fieldset>
 
         {#if raceTried && raceIssues.length > 0}

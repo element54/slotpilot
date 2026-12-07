@@ -184,6 +184,32 @@ describe('eventLabel', () => {
     expect(eventLabel(event('countdown', 0), name, t)).toBe('start lights count down')
     expect(eventLabel(event('power_off', 3), name, t)).toBe('track power off')
   })
+
+  it('says which penalty an event is about', () => {
+    const penalties = [
+      {
+        id: 0,
+        lane: 2,
+        driver: null,
+        penalty: { kind: 'time' as const, time_s: 5 },
+        status: 'active' as const,
+        lap: 3,
+        at_s: 12,
+        source: 'race_control' as const,
+      },
+    ]
+    const given = { ...event('penalty', 4, 2), penalty: 0 }
+    expect(eventLabel(given, name, t, penalties)).toBe(
+      'penalty for Mia: 5 seconds time penalty',
+    )
+    expect(eventLabel({ ...given, kind: 'penalty_revoked' }, name, t, penalties)).toBe(
+      'penalty for Mia taken back: 5 seconds time penalty',
+    )
+    expect(eventLabel(given, name, t)).toBe('penalty for Mia')
+    expect(eventLabel({ ...given, kind: 'stop_and_go_served' }, name, t)).toBe(
+      'Mia served the stop and go',
+    )
+  })
 })
 
 describe('refreshKey', () => {

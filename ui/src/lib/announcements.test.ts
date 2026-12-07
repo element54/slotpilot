@@ -66,4 +66,14 @@ describe('announcementText', () => {
   it('does not show every lap', () => {
     expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull()
   })
+
+  it('names the penalty and who got it', () => {
+    expect(de({ kind: 'penalty', lane: 0, penalty: { kind: 'time', time_ms: 5_000 } })).toBe(
+      'Strafe für Anna: 5 Sekunden Zeitstrafe',
+    )
+    expect(de({ kind: 'penalty', lane: 1, penalty: { kind: 'stop_and_go' } })).toBe(
+      'Strafe für Max: Stop and Go',
+    )
+    expect(de({ kind: 'stop_and_go_served', lane: 1 })).toBe('Max hat das Stop and Go abgesessen')
+  })
 })

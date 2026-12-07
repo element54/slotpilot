@@ -7,6 +7,7 @@
   import { fuelState } from '../lib/fuel'
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
+  import { penaltyBadges } from '../lib/penalties'
   import type { Snapshot } from '../lib/protocol'
   import { gapLabel } from '../lib/session'
   import {
@@ -110,6 +111,18 @@
                   <div class="level" style:width="{entry.fuel.percent}%"></div>
                 </div>
                 <div class="tank-hint">{t(hint.key, hint.params)}</div>
+              </div>
+            {/if}
+
+            {#if entry && (entry.penalty_ms > 0 || penaltyBadges(entry, t).length > 0)}
+              <div class="card penalties" class:urgent={entry.stop_and_go !== null}>
+                <div class="label small">{t('cockpit.penalties')}</div>
+                {#if entry.penalty_ms > 0}
+                  <div class="big mono">+{formatLapTime(entry.penalty_ms)}</div>
+                {/if}
+                {#each penaltyBadges(entry, t) as badge (badge)}
+                  <div class="hint">{badge}</div>
+                {/each}
               </div>
             {/if}
 
@@ -368,6 +381,14 @@
     flex-direction: column;
     gap: calc(20 * var(--u));
     min-width: 0;
+  }
+
+  .penalties {
+    border: calc(3 * var(--u)) solid var(--highlight);
+  }
+
+  .penalties.urgent {
+    border-color: var(--slower);
   }
 
   .card {

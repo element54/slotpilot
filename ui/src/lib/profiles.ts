@@ -112,6 +112,33 @@ export interface RaceFile {
   fuel?: FuelFile | null
   /** Missing or `null`: no start lights, every start is at once. */
   start_lights?: StartLightsFile | null
+  /** Missing or `null`: no catalog, none given automatically, and a
+   * stop-and-go as by default. */
+  penalties?: PenaltiesFile | null
+}
+
+/** A penalty in a race profile; times in seconds. */
+export type PenaltyFile =
+  | { kind: 'time'; time_s: number }
+  | { kind: 'laps'; laps: number }
+  | { kind: 'stop_and_go' }
+  | { kind: 'disqualified' }
+
+export interface PenaltiesFile {
+  /** How a stop-and-go is served; missing fields as by default. */
+  stop_and_go?: { stand_s?: number; within_laps?: number; replacement_s?: number }
+  /** Named penalties race control picks from. */
+  catalog?: { name: string; penalty: PenaltyFile }[]
+  /** Given for a false start; missing or `null`: none. */
+  false_start?: PenaltyFile | null
+  /** Given for pressing the lane's chaos button; missing or `null`: none. */
+  chaos?: PenaltyFile | null
+}
+
+/** A penalty in the form: its kind and amount (seconds or laps). */
+export interface PenaltyForm {
+  kind: PenaltyFile['kind']
+  amount: NumberField
 }
 
 /** When the start lights count down; missing fields are on, a false start
@@ -236,6 +263,19 @@ export interface RaceForm {
   lightsQualifying: boolean
   lightsResume: boolean
   lightsFalseStart: FalseStart
+  /** Seconds a car stands for a stop-and-go. */
+  penaltyStandS: NumberField
+  /** Laps a driver has to serve a stop-and-go. */
+  penaltyWithinLaps: NumberField
+  /** Seconds added for a stop-and-go not served. */
+  penaltyReplacementS: NumberField
+  penaltyCatalog: ({ name: string } & PenaltyForm)[]
+  /** Given for a false start; `none`: nothing. */
+  penaltyFalseStart: 'none' | PenaltyFile['kind']
+  penaltyFalseStartAmount: NumberField
+  /** Given for pressing the lane's chaos button; `none`: nothing. */
+  penaltyChaos: 'none' | PenaltyFile['kind']
+  penaltyChaosAmount: NumberField
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -540,7 +580,124 @@ export function newRaceForm(): RaceForm {
     lightsQualifying: true,
     lightsResume: true,
     lightsFalseStart: 'abort',
+    penaltyStandS: STOP_AND_GO.stand_s,
+    penaltyWithinLaps: STOP_AND_GO.within_laps,
+    penaltyReplacementS: STOP_AND_GO.replacement_s,
+    penaltyCatalog: [],
+    penaltyFalseStart: 'none',
+    penaltyFalseStartAmount: 5,
+    penaltyChaos: 'none',
+    penaltyChaosAmount: 5,
   }
+}
+
+/** How a stop-and-go is served unless the profile says otherwise. */
+const STOP_AND_GO = { stand_s: 5, within_laps: 3, replacement_s: 20 }
+
+function penaltyForm(file: PenaltyFile): PenaltyForm {
+  switch (file.kind) {
+    case 'time':
+      return { kind: 'time', amount: file.time_s }
+    case 'laps':
+      return { kind: 'laps', amount: file.laps }
+    default:
+      return { kind: file.kind, amount: null }
+  }
+}
+
+/** The penalty of a form without problems. */
+function penaltyFile(form: PenaltyForm): PenaltyFile {
+  switch (form.kind) {
+    case 'time':
+      return { kind: 'time', time_s: roundSeconds(form.amount ?? 0) }
+    case 'laps':
+      return { kind: 'laps', laps: form.amount ?? 0 }
+    default:
+      return { kind: form.kind }
+  }
+}
+
+function penaltyAmountOk(form: PenaltyForm): boolean {
+  switch (form.kind) {
+    case 'time':
+      return positiveSeconds(form.amount)
+    case 'laps':
+      return wholeAtLeastOne(form.amount)
+    default:
+      return true
+  }
+}
+
+function penaltiesForm(file: PenaltiesFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!file) return {}
+  const auto = (penalty: PenaltyFile | null | undefined, amount: NumberField) =>
+    penalty ? penaltyForm(penalty) : { kind: 'none' as const, amount }
+  const falseStart = auto(file.false_start, form.penaltyFalseStartAmount)
+  const chaos = auto(file.chaos, form.penaltyChaosAmount)
+  return {
+    penaltyStandS: file.stop_and_go?.stand_s ?? STOP_AND_GO.stand_s,
+    penaltyWithinLaps: file.stop_and_go?.within_laps ?? STOP_AND_GO.within_laps,
+    penaltyReplacementS: file.stop_and_go?.replacement_s ?? STOP_AND_GO.replacement_s,
+    penaltyCatalog: (file.catalog ?? []).map((named) => ({
+      name: named.name,
+      ...penaltyForm(named.penalty),
+    })),
+    penaltyFalseStart: falseStart.kind,
+    penaltyFalseStartAmount: falseStart.amount ?? form.penaltyFalseStartAmount,
+    penaltyChaos: chaos.kind,
+    penaltyChaosAmount: chaos.amount ?? form.penaltyChaosAmount,
+  }
+}
+
+/** The penalties section, or `null` while everything is as by default. */
+function penaltiesFile(form: RaceForm): PenaltiesFile | null {
+  const stop_and_go = {
+    stand_s: roundSeconds(form.penaltyStandS ?? STOP_AND_GO.stand_s),
+    within_laps: form.penaltyWithinLaps ?? STOP_AND_GO.within_laps,
+    replacement_s: roundSeconds(form.penaltyReplacementS ?? STOP_AND_GO.replacement_s),
+  }
+  const auto = (kind: RaceForm['penaltyFalseStart'], amount: NumberField) =>
+    kind === 'none' ? null : penaltyFile({ kind, amount })
+  const file = {
+    stop_and_go,
+    catalog: form.penaltyCatalog.map((named) => ({
+      name: named.name.trim(),
+      penalty: penaltyFile(named),
+    })),
+    false_start: auto(form.penaltyFalseStart, form.penaltyFalseStartAmount),
+    chaos: auto(form.penaltyChaos, form.penaltyChaosAmount),
+  }
+  const isDefault =
+    JSON.stringify(stop_and_go) === JSON.stringify(STOP_AND_GO) &&
+    file.catalog.length === 0 &&
+    file.false_start === null &&
+    file.chaos === null
+  return isDefault ? null : file
+}
+
+function penaltyProblems(form: RaceForm): Problem[] {
+  const problems: Problem[] = []
+  if (!positiveSeconds(form.penaltyStandS)) problems.push({ key: 'profiles.problem.penalty_stand' })
+  const within = form.penaltyWithinLaps
+  if (within === null || !Number.isInteger(within) || within < 0) {
+    problems.push({ key: 'profiles.problem.penalty_within' })
+  }
+  if (!positiveSeconds(form.penaltyReplacementS)) {
+    problems.push({ key: 'profiles.problem.penalty_replacement' })
+  }
+  for (const named of form.penaltyCatalog) {
+    if (!named.name.trim()) problems.push({ key: 'profiles.problem.penalty_name' })
+    if (!penaltyAmountOk(named)) problems.push({ key: 'profiles.problem.penalty_amount' })
+  }
+  for (const [kind, amount] of [
+    [form.penaltyFalseStart, form.penaltyFalseStartAmount],
+    [form.penaltyChaos, form.penaltyChaosAmount],
+  ] as const) {
+    if (kind !== 'none' && !penaltyAmountOk({ kind, amount })) {
+      problems.push({ key: 'profiles.problem.penalty_amount' })
+    }
+  }
+  return problems
 }
 
 function startLightsForm(file: StartLightsFile | null | undefined): Partial<RaceForm> {
@@ -690,6 +847,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...meetingForm(file.meeting, form),
     ...fuelForm(file.fuel, form),
     ...startLightsForm(file.start_lights),
+    ...penaltiesForm(file.penalties, form),
   }
 }
 
@@ -706,6 +864,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const meeting = meetingFile(form)
   const fuel = fuelFile(form)
   const start_lights = startLightsFile(form)
+  const penalties = penaltiesFile(form)
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -725,6 +884,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(meeting ? { meeting } : {}),
     ...(fuel ? { fuel } : {}),
     ...(start_lights ? { start_lights } : {}),
+    ...(penalties ? { penalties } : {}),
   }
 }
 
@@ -762,5 +922,5 @@ export function raceProblems(form: RaceForm): Problem[] {
   ) {
     problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } })
   }
-  return [...problems, ...fuelProblems(form)]
+  return [...problems, ...fuelProblems(form), ...penaltyProblems(form)]
 }

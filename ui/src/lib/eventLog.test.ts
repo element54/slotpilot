@@ -39,10 +39,21 @@ describe('logGroup', () => {
     expect(logGroup('refuel_enter')).toBe('fuel')
     expect(logGroup('refuel_exit')).toBe('fuel')
     expect(logGroup('fastest_lap')).toBe('race')
+    expect(logGroup('penalty')).toBe('penalties')
+    expect(logGroup('stop_and_go_replaced')).toBe('penalties')
   })
 
   it('lists the groups in the order of the filter', () => {
-    expect(LOG_GROUPS).toEqual(['passes', 'control', 'chaos', 'lights', 'power', 'fuel', 'race'])
+    expect(LOG_GROUPS).toEqual([
+      'passes',
+      'control',
+      'penalties',
+      'chaos',
+      'lights',
+      'power',
+      'fuel',
+      'race',
+    ])
   })
 })
 

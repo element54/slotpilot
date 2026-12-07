@@ -22,6 +22,9 @@ function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Sta
     penalty_ms: 0,
     recent_laps_ms: [],
     previous_best_lap_ms: null,
+    laps_deducted: 0,
+    disqualified: false,
+    stop_and_go: null,
     ...rest,
   }
 }

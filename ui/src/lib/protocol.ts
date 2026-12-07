@@ -26,6 +26,57 @@ export interface Standing {
   recent_laps_ms: number[]
   /** The best lap before the last one; `null` before the second lap. */
   previous_best_lap_ms: number | null
+  /** Laps taken off by penalties; in qualifying, best laps struck. */
+  laps_deducted: number
+  /** Classified last; passes no longer count. */
+  disqualified: boolean
+  /** A stop-and-go still to serve, if any. */
+  stop_and_go: StopAndGo | null
+}
+
+/** A stop-and-go a driver still has to serve. */
+export interface StopAndGo {
+  /** Laps the driver may still complete before it is replaced by its
+   * time; 0: it must be served on the lap under way. */
+  laps_left: number
+  /** How long the car has stood still for it so far; `null` while it does
+   * not stand there. */
+  stand_ms: number | null
+}
+
+/** A penalty; times in ms. */
+export type Penalty =
+  | { kind: 'time'; time_ms: number }
+  | { kind: 'laps'; laps: number }
+  | { kind: 'stop_and_go' }
+  | { kind: 'disqualified' }
+
+export type PenaltyStatus = 'active' | 'pending' | 'served' | 'replaced' | 'revoked'
+
+/** Who gave a penalty: race control, or the race profile for a false
+ * start or a lane's chaos button. */
+export type PenaltySource = 'race_control' | 'false_start' | 'chaos'
+
+/** A penalty given in the run under way or just over. */
+export interface PenaltyEntry {
+  id: number
+  /** The heat, counting from 0, in a race in heats. */
+  heat: number | null
+  /** The standings row it is for: the lane, in qualifying the participant. */
+  lane: number
+  penalty: Penalty
+  status: PenaltyStatus
+  /** The driver's laps when it was given. */
+  lap: number
+  /** The catalog entry it came from, if any. */
+  name: string | null
+  source: PenaltySource
+}
+
+/** The penalties of the chosen race profile. */
+export interface PenaltyRules {
+  catalog: { name: string; penalty: Penalty }[]
+  stop_and_go: { stand_ms: number; within_laps: number; replacement_ms: number }
 }
 
 /** A tank as the race views show it. */
@@ -134,6 +185,11 @@ export interface Snapshot {
   track_power: boolean
   /** The track controller and how the connection to it stands. */
   controller: ControllerStatus | null
+  /** The penalties of the run under way or just over, also those taken
+   * back; in a race in heats those of every heat. */
+  penalties: PenaltyEntry[]
+  /** The race profile's penalty catalog and stop-and-go rules. */
+  penalty_rules: PenaltyRules
 }
 
 /** The track controller and how the connection to it stands. */
@@ -263,6 +319,10 @@ export type Announcement =
   /** A car passed start/finish while the start lights were red;
    * `aborted`: the countdown stopped, else the start goes ahead. */
   | { kind: 'false_start'; lane: number; aborted: boolean }
+  /** The driver of `lane` got `penalty`. */
+  | { kind: 'penalty'; lane: number; penalty: Penalty }
+  /** The driver of `lane` served a stop-and-go. */
+  | { kind: 'stop_and_go_served'; lane: number }
 
 export interface AnnouncementsMessage {
   type: 'announcements'
@@ -325,6 +385,12 @@ export type ClientMessage =
   | { type: 'set_entrants'; entrants: EntrantInput[] }
   | { type: 'set_start_order'; order: StartOrder }
   | { type: 'draw_start_order' }
+  /** Gives a penalty to standings row `lane` (in qualifying the
+   * participant); in a race in heats in `heat` (from 0), else the heat on
+   * show. `name`: the catalog entry it came from. */
+  | { type: 'give_penalty'; lane: number; heat?: number; penalty: Penalty; name?: string }
+  /** Takes penalty `id` back (of `heat` in a race in heats). */
+  | { type: 'revoke_penalty'; id: number; heat?: number }
 
 /** A driver and their car, by id. */
 export interface EntrantInput {

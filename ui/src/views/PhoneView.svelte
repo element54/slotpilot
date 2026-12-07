@@ -8,6 +8,7 @@
   import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel } from '../lib/lanes'
+  import { penaltyBadges } from '../lib/penalties'
   import { heatLabel } from '../lib/meeting'
   import type { Snapshot } from '../lib/protocol'
   import { gapLabel, sessionLabel } from '../lib/session'
@@ -86,6 +87,7 @@
               entry.penalty_ms > 0
                 ? t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })
                 : null,
+              ...penaltyBadges(entry, t),
             ]
               .filter(Boolean)
               .join(' · ')}

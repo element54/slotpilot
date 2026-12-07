@@ -3,7 +3,7 @@ import type { Standing } from '../protocol'
 import { fastestLap, gapBetween, shownLanes, viewRows } from './standings'
 
 function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Standing {
-  return { lane, laps, last_lap_ms: null, best_lap_ms: null, finished: false, gap: null, fuel: null, penalty_ms: 0, recent_laps_ms: [], previous_best_lap_ms: null, ...rest }
+  return { lane, laps, last_lap_ms: null, best_lap_ms: null, finished: false, gap: null, fuel: null, penalty_ms: 0, recent_laps_ms: [], previous_best_lap_ms: null, laps_deducted: 0, disqualified: false, stop_and_go: null, ...rest }
 }
 
 // Four lanes, leader first: lane 0, lane 2 (same lap, 700 ms behind),
@@ -121,5 +121,16 @@ describe('viewRows', () => {
     const withFuel = [standing(0, 3, { fuel, penalty_ms: 2_000 })]
     expect(viewRows(withFuel, null, 'race')[0]).toMatchObject({ fuel, penalty_ms: 2_000 })
     expect(viewRows(withFuel, null, 'practice')[0]).toMatchObject({ fuel: null, penalty_ms: 0 })
+    const owing = [
+      standing(0, 4, { stop_and_go: { laps_left: 1, stand_ms: null }, laps_deducted: 1 }),
+    ]
+    expect(viewRows(owing, null, 'race')[0]).toMatchObject({
+      stop_and_go: { laps_left: 1 },
+      laps_deducted: 1,
+    })
+    expect(viewRows(owing, null, 'qualifying')[0]).toMatchObject({
+      stop_and_go: null,
+      laps_deducted: 1,
+    })
   })
 })

@@ -1,7 +1,7 @@
 // The standings as a race view shows them: only the chosen lanes, in the
 // order of the race, with values derived from the snapshot.
 
-import type { Fuel, Gap, SessionKind, Standing } from '../protocol'
+import type { Fuel, Gap, SessionKind, Standing, StopAndGo } from '../protocol'
 
 export interface ViewRow {
   lane: number
@@ -24,6 +24,11 @@ export interface ViewRow {
   fuel: Fuel | null
   /** Penalty time added to the driver's total. */
   penalty_ms: number
+  /** Laps taken off by penalties; in qualifying, best laps struck. */
+  laps_deducted: number
+  disqualified: boolean
+  /** A stop-and-go still to serve; races only. */
+  stop_and_go: StopAndGo | null
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -80,6 +85,9 @@ export function viewRows(
       newBest: standing.last_lap_ms !== null && standing.last_lap_ms === standing.best_lap_ms,
       fuel: race ? standing.fuel : null,
       penalty_ms: race ? standing.penalty_ms : 0,
+      laps_deducted: standing.laps_deducted,
+      disqualified: standing.disqualified,
+      stop_and_go: race ? standing.stop_and_go : null,
     })
     above = standing
   })

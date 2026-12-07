@@ -3,9 +3,10 @@
 // `slotpilot.result` format: the run under way from the service, or a
 // saved one.
 
-import type { ResultEntry, ResultEvent } from '../api'
+import type { ResultEntry, ResultEvent, ResultPenalty } from '../api'
 import { formatLapTime } from '../format'
 import type { MessageKey, Params } from '../i18n'
+import { resultPenaltyText } from '../penalties'
 import type { Snapshot } from '../protocol'
 
 type Translate = (key: MessageKey, params?: Params) => string
@@ -189,6 +190,10 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'finished',
   'fuel_low',
   'fuel_empty',
+  'penalty',
+  'penalty_revoked',
+  'stop_and_go_served',
+  'stop_and_go_replaced',
   'refuel',
 ]
 
@@ -217,16 +222,19 @@ export function eventText(
   event: ResultEvent,
   name: (lane: number) => string,
   t: Translate,
+  penalties: readonly ResultPenalty[] = [],
 ): string {
-  return t('analysis.event_lap', { lap: event.lap, text: eventLabel(event, name, t) })
+  return t('analysis.event_lap', { lap: event.lap, text: eventLabel(event, name, t, penalties) })
 }
 
 /** What happened, without the lap; `name` names a track lane counted
- * from 0. */
+ * from 0; `penalties` are the result's, to say which penalty an event is
+ * about. */
 export function eventLabel(
   event: ResultEvent,
   name: (lane: number) => string,
   t: Translate,
+  penalties: readonly ResultPenalty[] = [],
 ): string {
   const lane = eventLane(event)
   const params: Params = {
@@ -234,6 +242,13 @@ export function eventLabel(
     time: formatLapTime(event.time_s === null ? null : Math.round(event.time_s * 1_000)),
     position: event.position ?? 0,
     duration: event.duration_s === null ? '' : formatDuration(event.duration_s),
+  }
+  const penalty = penalties.find((p) => p.id === event.penalty)
+  if (penalty !== undefined && (event.kind === 'penalty' || event.kind === 'penalty_revoked')) {
+    return t('analysis.event.penalty_which', {
+      text: t(`analysis.event.${event.kind}`, params),
+      penalty: resultPenaltyText(penalty.penalty, t),
+    })
   }
   let text =
     event.kind === 'chaos' && event.lane !== null

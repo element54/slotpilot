@@ -21,6 +21,9 @@ function standing(lane: number, laps: number, recent: number[] = []): Standing {
     penalty_ms: 0,
     recent_laps_ms: recent,
     previous_best_lap_ms: null,
+    laps_deducted: 0,
+    disqualified: false,
+    stop_and_go: null,
   }
 }
 

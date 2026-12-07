@@ -21,6 +21,8 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
   start_lights: null,
   track_power: true,
   controller: null,
+    penalties: [],
+    penalty_rules: { catalog: [], stop_and_go: { stand_ms: 5000, within_laps: 3, replacement_ms: 20000 } },
     ...change,
   }
 }
@@ -36,6 +38,9 @@ const standing = (lane: number, laps: number) => ({
   penalty_ms: 0,
   recent_laps_ms: [],
   previous_best_lap_ms: null,
+  laps_deducted: 0,
+  disqualified: false,
+  stop_and_go: null,
 })
 
 describe('raceClock', () => {
