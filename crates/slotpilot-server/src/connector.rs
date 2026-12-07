@@ -11,8 +11,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
-use slotpilot_cc_legacy::{ChaosButton, Input, LaneConfig, LegacyConfig, Level, OpenError, Output};
-use slotpilot_store::{ControllerChoice, InputPin, OutputPin, TrackProfile};
+use slotpilot_cc_legacy::{
+    ChaosButton, Input, LaneConfig, LegacyConfig, Level, OpenError, Output, RefuelInputs,
+};
+use slotpilot_store::{ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
 use crate::protocol::{ControllerDto, ControllerError, ControllerKind, ControllerState};
 
@@ -63,9 +65,27 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
                 format!("lane {number} has no sensor"),
             );
         };
+        let refuel = match lane.refuel {
+            LaneRefuel::StartFinish | LaneRefuel::Nowhere => None,
+            LaneRefuel::Sensor { sensor: Some(pin) } => Some(RefuelInputs::Sensor(input(pin))),
+            LaneRefuel::Zone {
+                entry: Some(entry),
+                exit: Some(exit),
+            } => Some(RefuelInputs::Zone {
+                entry: input(entry),
+                exit: input(exit),
+            }),
+            LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => {
+                return Wanted::Unusable(
+                    ControllerError::Wiring,
+                    format!("lane {number} has no inputs for its refuel point"),
+                );
+            }
+        };
         lanes.push(LaneConfig {
             sensor: input(sensor),
             power: lane.power.map(output),
+            refuel,
         });
     }
     let mut config = LegacyConfig::new(lanes);
@@ -492,6 +512,44 @@ pub(crate) mod tests {
             .map(|button| (button.input.number, button.lane))
             .collect();
         assert_eq!(buttons, [(5, Some(1)), (6, None)]);
+
+        assert_eq!(config.lanes[0].refuel, None);
+
+        track.lanes[0].refuel = LaneRefuel::Sensor {
+            sensor: Some(pin(7)),
+        };
+        track.lanes[1].refuel = LaneRefuel::Zone {
+            entry: Some(pin(8)),
+            exit: Some(pin(9)),
+        };
+        let Wanted::Legacy { config, .. } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(
+            config.lanes[0].refuel,
+            Some(RefuelInputs::Sensor(Input {
+                number: 7,
+                active: Level::Low
+            }))
+        );
+        assert!(matches!(
+            config.lanes[1].refuel,
+            Some(RefuelInputs::Zone { entry, exit }) if entry.number == 8 && exit.number == 9
+        ));
+        track.lanes[1].refuel = LaneRefuel::Nowhere;
+        let Wanted::Legacy { config, .. } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(config.lanes[1].refuel, None);
+        track.lanes[1].refuel = LaneRefuel::Zone {
+            entry: Some(pin(8)),
+            exit: None,
+        };
+        assert!(matches!(
+            wanted(&track),
+            Wanted::Unusable(ControllerError::Wiring, _)
+        ));
+        track.lanes[1].refuel = LaneRefuel::StartFinish;
 
         track.lanes[0].sensor = None;
         assert!(matches!(

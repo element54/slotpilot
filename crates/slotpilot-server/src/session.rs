@@ -16,16 +16,16 @@ use slotpilot_core::{
     Rejection, Round, Seat, Standing, StartLights, Timestamp,
 };
 use slotpilot_store::{
-    FalseStart, PassStatus, QualifyingStyle, RaceProfile, RaceResult, ResultEventKind,
-    ResultLength, ResultProfile, TrackProfile,
+    FalseStart, LaneRefuel, PassStatus, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
+    ResultEventKind, ResultLength, ResultProfile, TrackProfile,
 };
 
 use crate::protocol::{
     AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
     MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecoveryDto, RotationDto, RoundDto,
-    RoundStandingsDto, SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartLightsDto,
-    StartOrder, TrackDto,
+    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecoveryDto, RefuelDto, RotationDto,
+    RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto,
+    StartLightsDto, StartOrder, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -435,6 +435,16 @@ impl Session {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
                     self.apply_event(TrackEvent::Leave { lane: *lane, at });
+                }
+                JournalEntry::RefuelEnter { lane, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.apply_event(TrackEvent::RefuelEnter { lane: *lane, at });
+                }
+                JournalEntry::RefuelExit { lane, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.apply_event(TrackEvent::RefuelExit { lane: *lane, at });
                 }
                 JournalEntry::Chaos { lane, at_ms } => {
                     let at = Timestamp::from_millis(*at_ms);
@@ -1648,6 +1658,14 @@ impl Session {
                 lane,
                 at: self.shifted(at),
             },
+            TrackEvent::RefuelEnter { lane, at } => TrackEvent::RefuelEnter {
+                lane,
+                at: self.shifted(at),
+            },
+            TrackEvent::RefuelExit { lane, at } => TrackEvent::RefuelExit {
+                lane,
+                at: self.shifted(at),
+            },
             TrackEvent::Chaos { .. } => return,
         };
         let at = event.at();
@@ -1663,6 +1681,14 @@ impl Session {
                     at_ms: millis_of(at),
                 },
                 TrackEvent::Leave { lane, at } => JournalEntry::Leave {
+                    lane,
+                    at_ms: millis_of(at),
+                },
+                TrackEvent::RefuelEnter { lane, at } => JournalEntry::RefuelEnter {
+                    lane,
+                    at_ms: millis_of(at),
+                },
+                TrackEvent::RefuelExit { lane, at } => JournalEntry::RefuelExit {
                     lane,
                     at_ms: millis_of(at),
                 },
@@ -1685,6 +1711,17 @@ impl Session {
                 at_ms: millis_of(now),
             });
             self.say(AnnouncementDto::ChaosCalled { lane }, now);
+        }
+    }
+
+    /// Where the car on track lane `lane` refuels; `None` for a lane that
+    /// does not.
+    fn refuel_place(&self, lane: usize) -> Option<RefuelPlace> {
+        match self.track.lanes.get(lane)?.refuel {
+            LaneRefuel::StartFinish => Some(RefuelPlace::StartFinish),
+            LaneRefuel::Sensor { .. } => Some(RefuelPlace::Sensor),
+            LaneRefuel::Zone { .. } => Some(RefuelPlace::Zone),
+            LaneRefuel::Nowhere => None,
         }
     }
 
@@ -1738,6 +1775,9 @@ impl Session {
                         status = PassStatus::Penalty;
                     }
                     self.log.passed(lane, status, lap, &moment);
+                    if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
+                        self.log.arrived(lane, RefuelPlace::StartFinish, &moment);
+                    }
                 }
                 if let Some((events, seats, end)) = ended {
                     self.announce_heat(events, &seats, Some(end), at);
@@ -1752,8 +1792,35 @@ impl Session {
                     _ => return,
                 }
                 self.observe(at);
+                if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
+                    let moment = self.moment(at);
+                    self.log.departed(lane, RefuelPlace::StartFinish, &moment);
+                }
+            }
+            TrackEvent::RefuelEnter { lane, at } | TrackEvent::RefuelExit { lane, at } => {
+                let Some(place) = self
+                    .refuel_place(lane)
+                    .filter(|place| *place != RefuelPlace::StartFinish)
+                else {
+                    return;
+                };
+                let entered = matches!(event, TrackEvent::RefuelEnter { .. });
+                match &mut self.heat {
+                    Some(Heat::Race { race, .. }) if entered => race.enter_refuel_point(lane, at),
+                    Some(Heat::Race { race, .. }) => race.leave_refuel_point(lane, at),
+                    Some(Heat::Meeting { meeting, .. }) if entered => {
+                        meeting.enter_refuel_point(lane, at);
+                    }
+                    Some(Heat::Meeting { meeting, .. }) => meeting.leave_refuel_point(lane, at),
+                    _ => return,
+                }
+                self.observe(at);
                 let moment = self.moment(at);
-                self.log.left(lane, &moment);
+                if entered {
+                    self.log.arrived(lane, place, &moment);
+                } else {
+                    self.log.departed(lane, place, &moment);
+                }
             }
             // Handled before, as a command.
             TrackEvent::Chaos { .. } => {}
@@ -1857,6 +1924,12 @@ impl Session {
                             color: lane.color.clone(),
                             driver: entry.driver,
                             car: entry.car,
+                            refuel: match self.refuel_place(index) {
+                                Some(RefuelPlace::StartFinish) => RefuelDto::StartFinish,
+                                Some(RefuelPlace::Sensor) => RefuelDto::Sensor,
+                                Some(RefuelPlace::Zone) => RefuelDto::Zone,
+                                None => RefuelDto::None,
+                            },
                         }
                     })
                     .collect(),
@@ -3576,12 +3649,14 @@ mod tests {
                         color: "#000000".into(),
                         driver: None,
                         car: None,
+                        refuel: RefuelDto::StartFinish,
                     },
                     LaneDto {
                         name: None,
                         color: "#000001".into(),
                         driver: None,
                         car: None,
+                        refuel: RefuelDto::StartFinish,
                     },
                 ],
                 power_relays: true,
@@ -5124,5 +5199,152 @@ mod tests {
                 (K::PowerOff, 10.8, None, None)
             ]
         );
+    }
+
+    // --- Refuel points apart from start/finish ------------------------------
+
+    /// A two-lane track whose lane 1 refuels in a zone and lane 2 nowhere.
+    fn refuel_track() -> TrackProfile {
+        let mut track = track_profile("a", 2);
+        track.lanes[0].refuel = slotpilot_store::LaneRefuel::Zone {
+            entry: None,
+            exit: None,
+        };
+        track.lanes[1].refuel = slotpilot_store::LaneRefuel::Nowhere;
+        track
+    }
+
+    impl Setup {
+        /// The car on `lane` reaches its refuel point at `millis`.
+        fn refuel_enter(&mut self, lane: usize, millis: u64) {
+            self.at(millis);
+            self.sim.refuel_enter(lane).unwrap();
+            let event = self.events.try_recv().unwrap();
+            self.session.track_event(event);
+        }
+
+        /// The car on `lane` leaves its refuel point at `millis`.
+        fn refuel_exit(&mut self, lane: usize, millis: u64) {
+            self.at(millis);
+            self.sim.refuel_exit(lane).unwrap();
+            let event = self.events.try_recv().unwrap();
+            self.session.track_event(event);
+        }
+
+        fn tank(&self, lane: usize) -> FuelDto {
+            let snapshot = self.session.snapshot();
+            let standing = snapshot.standings.iter().find(|s| s.lane == lane);
+            standing.and_then(|s| s.fuel).unwrap()
+        }
+    }
+
+    #[test]
+    fn the_snapshot_tells_where_each_lane_refuels() {
+        let setup = Setup::with(vec![refuel_track()], vec![fuel_profile()]);
+        let lanes = setup.session.snapshot().track.lanes;
+        assert_eq!(lanes[0].refuel, RefuelDto::Zone);
+        assert_eq!(lanes[1].refuel, RefuelDto::None);
+        let setup = Setup::new(RaceMode::Laps(1));
+        let lanes = setup.session.snapshot().track.lanes;
+        assert_eq!(lanes[0].refuel, RefuelDto::StartFinish);
+    }
+
+    #[test]
+    fn a_car_refuels_at_its_refuel_point_and_the_log_says_where() {
+        let mut setup = Setup::with(vec![refuel_track()], vec![fuel_profile()]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000); // 55 % left
+        setup.at(7_000);
+        assert_eq!(setup.tank(0).percent, 55);
+        setup.leave(0, 7_000);
+        setup.refuel_enter(0, 8_000);
+        setup.at(10_000);
+        assert!(setup.tank(0).refuelling);
+        assert_eq!(setup.tank(0).percent, 65);
+        setup.refuel_exit(0, 11_000);
+        assert_eq!(setup.tank(0).percent, 75);
+        // Lane 2 refuels nowhere, not even on start/finish.
+        setup.pass(1, 4_000);
+        setup.at(9_000);
+        assert_eq!(setup.tank(1).percent, 55);
+        let (_, result) = setup.session.run_result().unwrap();
+        let refuelling: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.kind,
+                    ResultEventKind::Refuel
+                        | ResultEventKind::RefuelEnter
+                        | ResultEventKind::RefuelExit
+                )
+            })
+            .map(|e| (e.kind, e.lane, e.place))
+            .collect();
+        let zone = Some(slotpilot_store::RefuelPlace::Zone);
+        assert_eq!(
+            refuelling,
+            [
+                (ResultEventKind::RefuelEnter, Some(1), zone),
+                (ResultEventKind::Refuel, Some(1), zone),
+                (ResultEventKind::RefuelExit, Some(1), zone),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stop_at_start_finish_says_so_in_the_log() {
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![fuel_profile()]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 7_000);
+        // Ignored: the lane refuels at start/finish.
+        setup.refuel_enter(0, 8_000);
+        setup.at(12_000);
+        let (_, result) = setup.session.run_result().unwrap();
+        let places: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| e.place.is_some())
+            .map(|e| (e.kind, e.place))
+            .collect();
+        assert_eq!(
+            places,
+            [(
+                ResultEventKind::Refuel,
+                Some(slotpilot_store::RefuelPlace::StartFinish)
+            )]
+        );
+    }
+
+    #[test]
+    fn an_interrupted_race_keeps_a_car_at_its_refuel_point() {
+        let mut before = Setup::with(vec![refuel_track()], vec![fuel_profile()]);
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.leave(0, 4_010);
+        before.refuel_enter(0, 5_000);
+        before.at(8_000);
+        assert_eq!(before.tank(0).percent, 75);
+        journal_of(&mut before, &mut journal);
+        assert!(journal.iter().any(|entry| matches!(
+            entry,
+            JournalEntry::RefuelEnter {
+                lane: 0,
+                at_ms: 5_000
+            }
+        )));
+
+        let mut after = Setup::with(vec![refuel_track()], vec![fuel_profile()]);
+        after.session.offer_recovery(journal, Some(8_000));
+        after.session.recover().unwrap();
+        assert_eq!(after.tank(0).percent, 75);
+        after.command_at(500, Command::Resume).unwrap();
+        after.at(2_500);
+        assert_eq!(after.tank(0).percent, 85);
+        after.refuel_exit(0, 3_000);
+        after.at(9_000);
+        assert_eq!(after.tank(0).percent, 90);
     }
 }

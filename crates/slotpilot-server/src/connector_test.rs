@@ -79,6 +79,7 @@ impl TestSpec {
             .map(|sensor| LaneConfig {
                 sensor: input(*sensor),
                 power: None,
+                refuel: None,
             })
             .collect();
         let mut config = LegacyConfig::new(lanes);
@@ -539,7 +540,9 @@ impl ConnectorTest {
                 return;
             }
             while let Ok(event) = connection.events.try_recv() {
-                self.log(track_item(event));
+                if let Some(item) = track_item(event) {
+                    self.log(item);
+                }
             }
             thread::sleep(POLL);
         }
@@ -618,10 +621,17 @@ impl ConnectorTest {
             loop {
                 match events.try_recv() {
                     Ok(event @ (TrackEvent::Pass { .. } | TrackEvent::Leave { .. })) => {
-                        self.log(track_item(event));
+                        if let Some(item) = track_item(event) {
+                            self.log(item);
+                        }
                     }
-                    // Chaos comes with its button on the extra stream.
-                    Ok(TrackEvent::Chaos { .. }) => {}
+                    // Chaos comes with its button on the extra stream; the
+                    // test wires no refuel points.
+                    Ok(
+                        TrackEvent::Chaos { .. }
+                        | TrackEvent::RefuelEnter { .. }
+                        | TrackEvent::RefuelExit { .. },
+                    ) => {}
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
                         lost = true;
@@ -663,8 +673,10 @@ pub enum SimAction {
     Chaos,
 }
 
-fn track_item(event: TrackEvent) -> LogItem {
-    match event {
+/// The log entry for a track event; none for refuel points, which the
+/// test neither wires nor simulates.
+fn track_item(event: TrackEvent) -> Option<LogItem> {
+    Some(match event {
         TrackEvent::Pass { lane, at } => LogItem::Pass {
             lane,
             at_ms: clock_ms(at),
@@ -678,7 +690,8 @@ fn track_item(event: TrackEvent) -> LogItem {
             lane,
             at_ms: clock_ms(at),
         },
-    }
+        TrackEvent::RefuelEnter { .. } | TrackEvent::RefuelExit { .. } => return None,
+    })
 }
 
 /// The log entry for an event of the legacy controller's extra stream;
@@ -709,8 +722,12 @@ fn legacy_item(event: LegacyEvent, inputs: &mut u64, count: u8) -> Option<LogIte
             })
         }
         LegacyEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
-        // Passes and freed sensors come on the connection.
-        LegacyEvent::Pass { .. } | LegacyEvent::SensorFree { .. } => None,
+        // Passes and freed sensors come on the connection; the test wires
+        // no refuel points.
+        LegacyEvent::Pass { .. }
+        | LegacyEvent::SensorFree { .. }
+        | LegacyEvent::RefuelEnter { .. }
+        | LegacyEvent::RefuelExit { .. } => None,
     }
 }
 
