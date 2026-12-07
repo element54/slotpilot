@@ -21,7 +21,7 @@ use std::thread;
 
 use slotpilot_cc::{Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    Input, LaneConfig, LegacyConfig, LegacyController, LegacyEvent, Level, Output,
+    Input, LaneConfig, LegacyConfig, LegacyEvent, Level, Output, due::LegacyController,
 };
 
 struct Args {
@@ -134,7 +134,7 @@ fn main() -> ExitCode {
         Ok(None) => {
             println!("usage: monitor <port> [--lanes 1,2] [--chaos 3,4] [--relays 3,4] [--high]");
             println!("serial ports:");
-            for port in slotpilot_cc_legacy::available_ports() {
+            for port in slotpilot_cc_legacy::due::available_ports() {
                 println!("  {port}");
             }
             return ExitCode::SUCCESS;
@@ -148,7 +148,7 @@ fn main() -> ExitCode {
         "opening {} (the board restarts, this takes a few seconds)",
         args.port
     );
-    let legacy = match slotpilot_cc_legacy::open(&args.port, config(&args)) {
+    let legacy = match slotpilot_cc_legacy::due::open(&args.port, config(&args)) {
         Ok(legacy) => legacy,
         Err(e) => {
             eprintln!("{e}");

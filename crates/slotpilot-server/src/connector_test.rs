@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, Legacy, LegacyConfig, LegacyController, LegacyEvent, Level,
-    OpenError, Traffic,
+    ChaosButton, Input, LaneConfig, LegacyConfig, LegacyEvent, Level, Traffic,
+    due::{Legacy, LegacyController, OpenError},
 };
 use slotpilot_cc_sim::Simulator;
 use slotpilot_core::Timestamp;
@@ -239,11 +239,11 @@ pub type TestOpener = Arc<
 /// The opener for real hardware.
 pub fn serial_test_opener() -> TestOpener {
     Arc::new(|port, config, sink| {
-        let port = slotpilot_cc_legacy::open_port(port)?;
-        slotpilot_cc_legacy::start(
+        let port = slotpilot_cc_legacy::due::open_port(port)?;
+        slotpilot_cc_legacy::due::start(
             slotpilot_cc_legacy::Tap::new(port, sink),
             config,
-            slotpilot_cc_legacy::Timing::default(),
+            slotpilot_cc_legacy::due::Timing::default(),
         )
     })
 }
@@ -749,8 +749,9 @@ fn clock_ms(at: Timestamp) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use slotpilot_cc_legacy::fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_legacy::{Tap, Timing, start};
+    use slotpilot_cc_legacy::Tap;
+    use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_legacy::due::{Timing, start};
 
     use super::*;
     use crate::protocol::ControllerState;

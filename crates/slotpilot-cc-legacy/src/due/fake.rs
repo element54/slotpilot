@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use crate::protocol::EventRecord;
-use crate::protocol::record_bytes;
+use super::protocol::EventRecord;
+use super::protocol::record_bytes;
 
 /// All inputs open: nothing is active on an active-low input.
 pub const IDLE: u64 = u64::MAX;

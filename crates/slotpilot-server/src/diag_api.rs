@@ -100,7 +100,7 @@ async fn power(
 /// The serial ports of this machine, to choose one for a test.
 async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Vec<String>>> {
     admin(&state, &headers, |_| {
-        let mut ports = slotpilot_cc_legacy::available_ports();
+        let mut ports = slotpilot_cc_legacy::due::available_ports();
         sort_ports(&mut ports);
         Ok(Json(ports))
     })
@@ -324,7 +324,7 @@ mod tests {
             .token;
         let test = ConnectorTest::new(
             app.link().clone(),
-            std::sync::Arc::new(|_: &str, _, _| Err(slotpilot_cc_legacy::OpenError::NoAnswer)),
+            std::sync::Arc::new(|_: &str, _, _| Err(slotpilot_cc_legacy::due::OpenError::NoAnswer)),
             crate::connector_test::TestTiming::default(),
         );
         Fixture {

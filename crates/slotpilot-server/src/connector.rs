@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, LegacyConfig, Level, OpenError, Output, RefuelInputs,
+    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, due::OpenError,
 };
 use slotpilot_store::{ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
@@ -327,7 +327,9 @@ pub type Opener = Box<dyn FnMut(&str, LegacyConfig) -> Result<Connection, OpenEr
 
 /// The opener for real hardware.
 pub fn serial_opener() -> Opener {
-    Box::new(|port, config| slotpilot_cc_legacy::open(port, config).map(|legacy| legacy.connection))
+    Box::new(|port, config| {
+        slotpilot_cc_legacy::due::open(port, config).map(|legacy| legacy.connection)
+    })
 }
 
 /// Keeps the connection to the wanted controller until `link` is stopped.
@@ -422,8 +424,8 @@ pub(crate) mod tests {
     use std::thread;
     use std::time::Instant;
 
-    use slotpilot_cc_legacy::fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_legacy::{Timing, start};
+    use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_legacy::due::{Timing, start};
     use slotpilot_cc_sim::Simulator;
     use slotpilot_store::{Grid, LaneProfile};
 
