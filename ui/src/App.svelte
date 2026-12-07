@@ -4,6 +4,7 @@
   import FuelBar from './FuelBar.svelte'
   import Logo from './Logo.svelte'
   import MeetingPanel from './MeetingPanel.svelte'
+  import PenaltyPanel from './PenaltyPanel.svelte'
   import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
   import ResultsPage from './ResultsPage.svelte'
@@ -30,6 +31,7 @@
     type Params,
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
+  import { penaltyBadges } from './lib/penalties'
   import { initialMenuOpen, pageAllowed, pageFromSearch, pageUrl, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { chaosKey, SimKeys } from './lib/simkeys'
@@ -537,7 +539,7 @@
           <tbody>
             {#each snapshot.standings as standing, index (standing.lane)}
               {@const entry = snapshot.track.lanes[standing.lane]}
-              <tr style:--lane-color={entry?.color}>
+              <tr style:--lane-color={entry?.color} class:disqualified={standing.disqualified}>
                 <td class="position">{index + 1}</td>
                 <td class="lane">
                   <div class="who">
@@ -563,6 +565,9 @@
                       {t('standing.penalty', { time: formatLapTime(standing.penalty_ms) })}
                     </div>
                   {/if}
+                  {#each penaltyBadges(standing, t) as badge (badge)}
+                    <div class="penalty">{badge}</div>
+                  {/each}
                 </td>
                 {#if withFuel}
                   <td class="fuel">
@@ -627,6 +632,10 @@
               <button class="primary">{t('action.close')}</button>
             </form>
           </dialog>
+        {/if}
+
+        {#if can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
+          <PenaltyPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
         {/if}
 
         {#if snapshot.meeting && heats}
@@ -893,6 +902,10 @@
 
   td:last-child {
     border-radius: 0 12px 12px 0;
+  }
+
+  tr.disqualified td {
+    color: var(--muted);
   }
 
   .penalty {

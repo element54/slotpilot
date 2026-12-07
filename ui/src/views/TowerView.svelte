@@ -6,6 +6,7 @@
   import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
+  import { penaltyBadges } from '../lib/penalties'
   import type { Snapshot } from '../lib/protocol'
   import { heatLabel } from '../lib/meeting'
   import { gapLabel, sessionLabel } from '../lib/session'
@@ -97,6 +98,9 @@
                   {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
                 </span>
               {/if}
+              {#each penaltyBadges(entry, t) as badge (badge)}
+                <span class="penalty">{badge}</span>
+              {/each}
             </span>
             <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>
           {/if}

@@ -433,6 +433,59 @@ describe('start lights', () => {
   })
 })
 
+describe('penalties', () => {
+  it('are left out while everything is as by default', () => {
+    const form = raceFormFrom(raceFile)
+    expect(form.penaltyCatalog).toEqual([])
+    expect(form.penaltyFalseStart).toBe('none')
+    expect(raceFileFrom(form).penalties).toBeUndefined()
+  })
+
+  it('survive the form unchanged', () => {
+    const penalties: RaceFile['penalties'] = {
+      stop_and_go: { stand_s: 3, within_laps: 2, replacement_s: 15 },
+      catalog: [
+        { name: 'Pushing', penalty: { kind: 'time', time_s: 5 } },
+        { name: 'Cutting', penalty: { kind: 'laps', laps: 1 } },
+        { name: 'Unsafe release', penalty: { kind: 'stop_and_go' } },
+        { name: 'Violence', penalty: { kind: 'disqualified' } },
+      ],
+      false_start: { kind: 'time', time_s: 10 },
+      chaos: { kind: 'stop_and_go' },
+    }
+    expect(raceFileFrom(raceFormFrom({ ...raceFile, penalties })).penalties).toEqual(penalties)
+  })
+
+  it('fill in the stop-and-go defaults', () => {
+    const form = raceFormFrom({ ...raceFile, penalties: { chaos: { kind: 'laps', laps: 1 } } })
+    expect(raceFileFrom(form).penalties).toEqual({
+      stop_and_go: { stand_s: 5, within_laps: 3, replacement_s: 20 },
+      catalog: [],
+      false_start: null,
+      chaos: { kind: 'laps', laps: 1 },
+    })
+  })
+
+  it('need names and amounts that take something', () => {
+    const form = raceFormFrom(raceFile)
+    form.penaltyCatalog = [
+      { name: ' ', kind: 'stop_and_go', amount: null },
+      { name: 'Cutting', kind: 'laps', amount: 0 },
+    ]
+    form.penaltyFalseStart = 'time'
+    form.penaltyFalseStartAmount = 0
+    form.penaltyStandS = 0
+    form.penaltyWithinLaps = 1.5
+    expect(raceProblems(form).map((p) => p.key)).toEqual([
+      'profiles.problem.penalty_stand',
+      'profiles.problem.penalty_within',
+      'profiles.problem.penalty_name',
+      'profiles.problem.penalty_amount',
+      'profiles.problem.penalty_amount',
+    ])
+  })
+})
+
 describe('refuel points', () => {
   const refuelFile: TrackFile = {
     ...wiredFile,

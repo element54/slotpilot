@@ -20,6 +20,12 @@
   } from './lib/results'
   import { formatLogClock, logSearch, printedEvents } from './lib/eventLog'
   import { eventLabel } from './lib/views/analysis'
+  import {
+    resultPenaltyFromInput,
+    resultPenaltyKinds,
+    resultPenaltyText,
+    type PenaltyKind,
+  } from './lib/penalties'
   import { analysisSearch } from './lib/views/route'
 
   interface Props {
@@ -46,6 +52,53 @@
     open?.result.entries.find((entry) => entry.lane === lane + 1)?.driver?.name ??
     t('lane.name', { number: lane + 1 })
   const mayDelete = $derived(can(role, 'delete_results'))
+  const mayPenalize = $derived(can(role, 'give_penalties'))
+
+  /** The penalty form: the entry (by index), its kind and amount. */
+  let target = $state(0)
+  let kind = $state<PenaltyKind>('time')
+  let amount = $state(5)
+  let replacement = $state(20)
+  let reason = $state('')
+  const kinds = $derived(open ? resultPenaltyKinds(open.result.kind) : [])
+  const penalty = $derived(resultPenaltyFromInput(kind, amount, replacement))
+  $effect(() => {
+    if (kinds.length > 0 && !kinds.includes(kind)) kind = kinds[0]
+  })
+
+  async function givePenalty(event: SubmitEvent) {
+    event.preventDefault()
+    const entry = open?.result.entries[target]
+    if (!open || !entry || penalty === null) return
+    if (
+      penalty.kind === 'disqualified' &&
+      !confirm(t('penalties.confirm_disqualify', { name: entry.driver?.name ?? '' }))
+    )
+      return
+    error = null
+    const name = reason.trim()
+    try {
+      open = await api.givePenalty(open.id, {
+        lane: entry.lane,
+        driver: entry.driver?.id ?? null,
+        penalty,
+        ...(name === '' ? {} : { name }),
+      })
+      reason = ''
+    } catch (problem) {
+      failed(problem)
+    }
+  }
+
+  async function revokePenalty(id: number) {
+    if (!open || !confirm(t('penalties.confirm_revoke'))) return
+    error = null
+    try {
+      open = await api.revokePenalty(open.id, id)
+    } catch (problem) {
+      failed(problem)
+    }
+  }
 
   function failed(problem: unknown) {
     if (problem instanceof ApiError && problem.code === 'unauthorized') onloginchange()
@@ -157,13 +210,20 @@
               {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
               <td>
                 {entry.driver?.name ?? ''}
-                {#if !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
+                {#if entry.disqualified}
+                  <span class="muted">({t('penalty.badge.disqualified')})</span>
+                {:else if !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
                   <span class="muted">({t('results.not_finished')})</span>
                 {/if}
               </td>
               <td>{entry.car?.name ?? ''}</td>
               {#if overall}<td class="num">{entry.heats ?? ''}</td>{/if}
-              <td class="num">{entry.laps}</td>
+              <td class="num">
+                {entry.laps}
+                {#if entry.laps_deducted}
+                  <span class="muted">({t('penalty.badge.laps', { count: entry.laps_deducted })})</span>
+                {/if}
+              </td>
               <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
               <td class="num">{formatSeconds(entry.best_lap_s)}</td>
               <td class="num">{entry.penalty_s > 0 ? formatSeconds(entry.penalty_s) : ''}</td>
@@ -171,6 +231,69 @@
           {/each}
         </tbody>
       </table>
+
+      {#if (result.penalties ?? []).length > 0 || (mayPenalize && kinds.length > 0)}
+        <h3>{t('penalties.title')}</h3>
+        {#if (result.penalties ?? []).length > 0}
+          <table class="penalty-table">
+            <tbody>
+              {#each result.penalties ?? [] as given (given.id)}
+                <tr class:revoked={given.status === 'revoked'}>
+                  <td>{given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1))}</td>
+                  <td class="what">
+                    {resultPenaltyText(given.penalty, t)}
+                    {#if given.name}· {given.name}{/if}
+                  </td>
+                  <td class="muted">
+                    {given.at_s === null
+                      ? t('results.penalty_after')
+                      : t('penalties.lap', { lap: given.lap })}
+                    {#if given.source !== 'race_control'}· {t(`penalties.source.${given.source}`)}{/if}
+                    {#if given.status !== 'active'}· {t(`penalties.status.${given.status}`)}{/if}
+                  </td>
+                  {#if mayPenalize}
+                    <td class="no-print">
+                      {#if given.status !== 'revoked'}
+                        <button onclick={() => revokePenalty(given.id)}>{t('penalties.revoke')}</button>
+                      {/if}
+                    </td>
+                  {/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+        {#if mayPenalize && kinds.length > 0}
+          <form class="give-penalty no-print" onsubmit={givePenalty}>
+            <select bind:value={target} aria-label={t('penalties.driver')}>
+              {#each result.entries as entry, index (entry.position)}
+                <option value={index}>
+                  {entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
+                </option>
+              {/each}
+            </select>
+            <select bind:value={kind} aria-label={t('penalties.kind')}>
+              {#each kinds as k (k)}
+                <option value={k}>{t(`penalties.kind.${k}`)}</option>
+              {/each}
+            </select>
+            {#if kind === 'time' || kind === 'laps'}
+              <label class="amount">
+                <input type="number" min={kind === 'time' ? 0.1 : 1} step={kind === 'time' ? 0.1 : 1} bind:value={amount} />
+                {kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}
+              </label>
+            {:else if kind === 'stop_and_go'}
+              <label class="amount">
+                {t('results.penalty_replacement')}
+                <input type="number" min="0" step="0.1" bind:value={replacement} />
+                {t('penalties.unit_seconds')}
+              </label>
+            {/if}
+            <input type="text" maxlength="60" placeholder={t('penalties.reason')} bind:value={reason} />
+            <button class="primary" disabled={penalty === null}>{t('penalties.give')}</button>
+          </form>
+        {/if}
+      {/if}
 
       {#if !overall && result.entries.some((entry) => entry.lap_times_s.length > 0)}
         <h3>{t('results.lap_times')}</h3>
@@ -203,7 +326,7 @@
               <tr>
                 <td class="num muted">{formatLogClock(event.at_s)}</td>
                 <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
-                <td>{eventLabel(event, nameOf, t)}</td>
+                <td>{eventLabel(event, nameOf, t, open?.result.penalties)}</td>
               </tr>
             {/each}
           </tbody>
@@ -342,6 +465,27 @@
   .lap-table td,
   .event-table td {
     padding: 0.1rem 0.5rem;
+  }
+
+  .penalty-table td {
+    padding: 0.15rem 0.5rem;
+  }
+
+  .penalty-table tr.revoked .what {
+    text-decoration: line-through;
+    color: var(--muted);
+  }
+
+  .give-penalty {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  .give-penalty .amount input {
+    width: 5em;
   }
 
   tr.best td {

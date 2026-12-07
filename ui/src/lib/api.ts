@@ -83,6 +83,11 @@ export type ApiErrorCode =
   | 'backup_too_large'
   | 'invalid_roster'
   | 'profile_exists'
+  | 'unknown_entry'
+  | 'unknown_penalty'
+  | 'penalty_revoked'
+  | 'penalty_not_allowed'
+  | 'run_under_way'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -129,6 +134,11 @@ const errorCodes: readonly string[] = [
   'backup_too_large',
   'invalid_roster',
   'profile_exists',
+  'unknown_entry',
+  'unknown_penalty',
+  'penalty_revoked',
+  'penalty_not_allowed',
+  'run_under_way',
   'internal',
 ] satisfies ApiErrorCode[]
 
@@ -302,6 +312,46 @@ export interface ResultEntry {
   finished: boolean
   heats: number | null
   lap_times_s: number[]
+  /** Laps taken off by penalties (`laps` is without them); in qualifying
+   * the best laps struck. Missing when none. */
+  laps_deducted?: number
+  /** Classified last. Missing when not. */
+  disqualified?: boolean
+}
+
+/** What a penalty in a result takes; times in seconds. */
+export type ResultPenaltyKind =
+  | { kind: 'time'; time_s: number }
+  | { kind: 'laps'; laps: number }
+  /** `replacement_s` is added to the total if it is not served. */
+  | { kind: 'stop_and_go'; replacement_s: number }
+  | { kind: 'disqualified' }
+
+/** A penalty in a result. */
+export interface ResultPenalty {
+  /** Counting from 0 in the order given. */
+  id: number
+  /** The entry it is for: its lane (from 1; `null` in the overall result
+   * of a race in heats) and driver. */
+  lane: number | null
+  driver: ResultDriver | null
+  penalty: ResultPenaltyKind
+  status: 'active' | 'pending' | 'served' | 'replaced' | 'revoked'
+  /** The driver's laps when it was given. */
+  lap: number
+  /** The race clock when it was given; `null` if given after the run. */
+  at_s: number | null
+  /** The catalog entry it came from; missing if none. */
+  name?: string
+  source: 'race_control' | 'false_start' | 'chaos'
+}
+
+/** A penalty to give in a saved result. */
+export interface GivePenalty {
+  lane: number | null
+  driver: number | null
+  penalty: ResultPenaltyKind
+  name?: string
 }
 
 /** What a race event of a result is about. */
@@ -334,6 +384,10 @@ export type ResultEventKind =
   | 'power_on'
   | 'power_off'
   | 'connection_restored'
+  | 'penalty'
+  | 'penalty_revoked'
+  | 'stop_and_go_served'
+  | 'stop_and_go_replaced'
 
 /** What became of a pass at start/finish. Counted: `started` (timing
  * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
@@ -351,6 +405,7 @@ export type PassStatus =
   | 'empty_tank'
   | 'not_in_run'
   | 'between_runs'
+  | 'disqualified'
 
 /** Something that happened during a run; times in seconds. */
 export interface ResultEvent {
@@ -377,6 +432,9 @@ export interface ResultEvent {
   /** Only for a refuelling stop and a car reaching or leaving its refuel
    * point: where it refuelled; missing in older results. */
   place?: RefuelPlace
+  /** Only for an event about a penalty: its id in the result's
+   * `penalties`. */
+  penalty?: number
 }
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor
@@ -398,6 +456,9 @@ export interface RaceResult {
   entries: ResultEntry[]
   /** Missing in results saved before race events were kept. */
   events?: ResultEvent[]
+  /** Every penalty given in the run or afterwards, also those taken back;
+   * missing when none. */
+  penalties?: ResultPenalty[]
 }
 
 /** The run under way as a result so far, from `GET /api/run`. */
@@ -689,6 +750,18 @@ export class Api {
   /** Race control and administrators only. */
   deleteResult(id: number): Promise<void> {
     return this.#request('DELETE', `/api/results/${id}`)
+  }
+
+  /** Gives a penalty in saved result `id`, which is classified again; not
+   * for the run race control still holds (`run_under_way`). Race control
+   * and administrators only. */
+  givePenalty(id: number, penalty: GivePenalty): Promise<SavedResult> {
+    return this.#request('POST', `/api/results/${id}/penalties`, penalty)
+  }
+
+  /** Takes penalty `penalty` of saved result `id` back. */
+  revokePenalty(id: number, penalty: number): Promise<SavedResult> {
+    return this.#request('DELETE', `/api/results/${id}/penalties/${penalty}`)
   }
 
   /** The voices that can speak now; needs no login. */

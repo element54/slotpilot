@@ -54,6 +54,27 @@ describe('Api', () => {
     expect(resultExportUrl(4, 'csv')).toBe('/api/results/4/export.csv')
   })
 
+  it('gives and takes back penalties in saved results', async () => {
+    const { api, calls } = fakeApi(() => json(200, { id: 4, run: 'r', result: {} }))
+    await api.givePenalty(4, {
+      lane: 1,
+      driver: 7,
+      penalty: { kind: 'time', time_s: 5 },
+      name: 'Pushing',
+    })
+    expect(`${calls[0].init.method} ${calls[0].url}`).toBe('POST /api/results/4/penalties')
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      lane: 1,
+      driver: 7,
+      penalty: { kind: 'time', time_s: 5 },
+      name: 'Pushing',
+    })
+    await api.revokePenalty(4, 2)
+    expect(`${calls[1].init.method} ${calls[1].url}`).toBe('DELETE /api/results/4/penalties/2')
+    const { api: refusing } = fakeApi(() => json(409, { error: 'run_under_way' }))
+    await expect(refusing.revokePenalty(4, 0)).rejects.toMatchObject({ code: 'run_under_way' })
+  })
+
   it('reads the run under way', async () => {
     const { api, calls } = fakeApi(() => json(404, { error: 'no_run' }))
     await expect(api.run()).rejects.toMatchObject({ code: 'no_run' })

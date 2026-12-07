@@ -10,7 +10,16 @@ import { isForLanes } from './views/analysis'
 type Translate = (key: MessageKey, params?: Params) => string
 
 /** The groups the log page filters by, in their order. */
-export const LOG_GROUPS = ['passes', 'control', 'chaos', 'lights', 'power', 'fuel', 'race'] as const
+export const LOG_GROUPS = [
+  'passes',
+  'control',
+  'penalties',
+  'chaos',
+  'lights',
+  'power',
+  'fuel',
+  'race',
+] as const
 export type LogGroup = (typeof LOG_GROUPS)[number]
 
 const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
@@ -42,6 +51,10 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   lead_change: 'race',
   final_lap: 'race',
   finished: 'race',
+  penalty: 'penalties',
+  penalty_revoked: 'penalties',
+  stop_and_go_served: 'penalties',
+  stop_and_go_replaced: 'penalties',
 }
 
 /** The group an event kind is filtered by. */

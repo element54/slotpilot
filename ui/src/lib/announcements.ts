@@ -1,5 +1,6 @@
 import { formatLapTime } from './format'
 import type { MessageKey, Params } from './i18n'
+import { penaltyText } from './penalties'
 import type { Announcement, SessionKind } from './protocol'
 
 /** The text shown for a race event, or `null` for events not shown (every
@@ -51,6 +52,13 @@ export function announcementText(
     case 'fuel_low':
     case 'fuel_empty':
       return t(`announce.${event.kind}`, { name: name(event.lane) })
+    case 'penalty':
+      return t('announce.penalty', {
+        name: name(event.lane),
+        penalty: penaltyText(event.penalty, t),
+      })
+    case 'stop_and_go_served':
+      return t('announce.stop_and_go_served', { name: name(event.lane) })
     case 'chaos_called':
       return event.lane === null
         ? t('announce.chaos_called_general')
