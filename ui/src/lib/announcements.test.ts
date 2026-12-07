@@ -26,10 +26,39 @@ describe('announcementText', () => {
     expect(say({ kind: 'race_paused' }, 'practice')).toBe('Training unterbrochen')
     expect(say({ kind: 'race_discarded' }, 'qualifying')).toBe('Qualifying abgebrochen')
     expect(say({ kind: 'race_over', winner: null }, 'practice')).toBe('Training beendet')
-    expect(say({ kind: 'race_over', winner: 1 }, 'qualifying')).toBe(
-      'Qualifying beendet. Platz 1: Max',
+    expect(say({ kind: 'race_over', winner: 1 }, 'practice')).toBe(
+      'Training beendet. Platz 1: Max',
     )
     expect(say({ kind: 'race_started' }, 'practice')).toBe('Start!')
+  })
+
+  it('announces qualifying in its own words', () => {
+    const say = (event: Parameters<typeof announcementText>[0]) =>
+      announcementText(
+        event,
+        name,
+        (key, params) => translate('de', key, params),
+        undefined,
+        'qualifying',
+      )
+    expect(say({ kind: 'fastest_lap', lane: 1, time_ms: 3500 })).toBe(
+      'Neue Bestzeit: Max, 3.500. Vorläufig auf Pole',
+    )
+    expect(say({ kind: 'qualifying_run_over', lane: 0, position: 2 })).toBe(
+      'Anna: Durchgang beendet, Platz 2',
+    )
+    expect(say({ kind: 'race_over', winner: 1 })).toBe('Qualifying beendet. Pole-Position: Max')
+    expect(say({ kind: 'race_over', winner: null })).toBe('Qualifying beendet')
+    // Practice keeps the words of a race for best laps.
+    expect(
+      announcementText(
+        { kind: 'fastest_lap', lane: 1, time_ms: 3500 },
+        name,
+        (key, params) => translate('de', key, params),
+        undefined,
+        'practice',
+      ),
+    ).toBe('Schnellste Runde: Max, 3.500')
   })
 
   it('announces a discarded heat', () => {
