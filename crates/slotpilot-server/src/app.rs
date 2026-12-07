@@ -1000,6 +1000,7 @@ pub(crate) mod tests {
             json!({
                 "kind": "legacy",
                 "port": "/dev/ttyACM0",
+                "box_number": null,
                 "state": "connecting",
                 "error": null,
                 "detail": null

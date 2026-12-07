@@ -16,6 +16,7 @@ use slotpilot_store::Role;
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::{App, Diagnostics, PowerTestError};
 use crate::auth::Auth;
+use crate::connector::Device;
 use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
 
 #[derive(Clone)]
@@ -165,6 +166,25 @@ enum StartBody {
         #[serde(default)]
         raw: bool,
     },
+    UsbBox {
+        box_number: u8,
+        #[serde(default)]
+        sensors: Vec<u8>,
+        #[serde(default)]
+        chaos: Vec<u8>,
+        active: LevelBody,
+        #[serde(default)]
+        raw: bool,
+    },
+}
+
+impl LevelBody {
+    fn level(self) -> slotpilot_cc_legacy::Level {
+        match self {
+            LevelBody::Low => slotpilot_cc_legacy::Level::Low,
+            LevelBody::High => slotpilot_cc_legacy::Level::High,
+        }
+    }
 }
 
 fn test_error(error: TestError) -> ApiError {
@@ -198,13 +218,25 @@ async fn test_start(
                 raw,
             } => (
                 TestSpec::Legacy {
-                    port,
+                    device: Device::Serial(port),
                     sensors,
                     chaos,
-                    active: match active {
-                        LevelBody::Low => slotpilot_cc_legacy::Level::Low,
-                        LevelBody::High => slotpilot_cc_legacy::Level::High,
-                    },
+                    active: active.level(),
+                },
+                raw,
+            ),
+            StartBody::UsbBox {
+                box_number,
+                sensors,
+                chaos,
+                active,
+                raw,
+            } => (
+                TestSpec::Legacy {
+                    device: Device::UsbBox(box_number),
+                    sensors,
+                    chaos,
+                    active: active.level(),
                 },
                 raw,
             ),
@@ -324,7 +356,9 @@ mod tests {
             .token;
         let test = ConnectorTest::new(
             app.link().clone(),
-            std::sync::Arc::new(|_: &str, _, _| Err(slotpilot_cc_legacy::due::OpenError::NoAnswer)),
+            std::sync::Arc::new(|_: &Device, _, _| {
+                Err(slotpilot_cc_legacy::due::OpenError::NoAnswer.into())
+            }),
             crate::connector_test::TestTiming::default(),
         );
         Fixture {
@@ -464,6 +498,36 @@ mod tests {
         }
         let (status, _) = f.send(admin, Method::DELETE, path, None).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_usb_box_is_tested_by_its_box_number() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/connector";
+        let start = json!({
+            "kind": "usb_box", "box_number": 3, "sensors": [1, 2], "active": "low"
+        });
+        let (status, _) = f.send(admin, Method::POST, path, Some(start)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            let (_, json) = f.send(admin, Method::GET, path, None).await;
+            assert_eq!(json["kind"], "usb_box");
+            assert_eq!(json["box_number"], 3);
+            assert_eq!(json["port"], Value::Null);
+            assert_eq!(json["entries"][0]["kind"], "connecting");
+            assert_eq!(json["entries"][0]["box_number"], 3);
+            // The fixture's opener finds nothing.
+            if json["state"] == "failed" {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "not failed: {json}");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let zero = json!({"kind": "usb_box", "box_number": 0, "active": "low"});
+        let (status, _) = f.send(admin, Method::POST, path, Some(zero)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     #[test]

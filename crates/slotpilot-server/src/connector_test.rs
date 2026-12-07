@@ -1,17 +1,17 @@
 //! Testing a connector by hand, like the legacy connector's `monitor`
 //! program: an administrator chooses a connector and its settings,
 //! connects, and follows a log of what it reports: recognised events,
-//! input changes and, if wanted, the raw bytes on the wire. The legacy
-//! controller's outputs can be set directly; the simulator's passes and
-//! chaos buttons can be pressed.
+//! input changes and, if wanted, the raw bytes on the wire. The outputs of
+//! a legacy controller (the Arduino Due or the USB box) can be set
+//! directly; the simulator's passes and chaos buttons can be pressed.
 //!
-//! A test of the legacy controller takes the serial port: the service's
-//! own connection is suspended ([`Link::suspend`]) until the test ends.
+//! A test of a legacy controller takes the device: the service's own
+//! connection is suspended ([`Link::suspend`]) until the test ends.
 //! A test nobody looks at any more ends by itself.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -20,13 +20,14 @@ use serde::Serialize;
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
     ChaosButton, Input, LaneConfig, LegacyConfig, LegacyEvent, Level, Traffic,
-    due::{Legacy, LegacyController, OpenError},
+    due::{Legacy, LegacyController},
+    usbbox::{UsbBox, UsbBoxController},
 };
 use slotpilot_cc_sim::Simulator;
 use slotpilot_core::Timestamp;
 
 use crate::app::IoDto;
-use crate::connector::{Failure, Link};
+use crate::connector::{Device, Failure, Link};
 use crate::protocol::ControllerError;
 
 /// The most log entries kept; older ones are dropped.
@@ -49,7 +50,7 @@ pub enum TestSpec {
         lanes: usize,
     },
     Legacy {
-        port: String,
+        device: Device,
         /// The start/finish sensor of each lane, by input number.
         sensors: Vec<u8>,
         /// Chaos buttons, by input number.
@@ -60,6 +61,35 @@ pub enum TestSpec {
 }
 
 impl TestSpec {
+    fn kind(&self) -> TestKind {
+        match self {
+            TestSpec::Simulator { .. } => TestKind::Simulator,
+            TestSpec::Legacy {
+                device: Device::Serial(_),
+                ..
+            } => TestKind::Legacy,
+            TestSpec::Legacy {
+                device: Device::UsbBox(_),
+                ..
+            } => TestKind::UsbBox,
+        }
+    }
+
+    /// The serial port or the box number of a legacy controller.
+    fn place(&self) -> (Option<String>, Option<u8>) {
+        match self {
+            TestSpec::Legacy {
+                device: Device::Serial(port),
+                ..
+            } => (Some(port.clone()), None),
+            TestSpec::Legacy {
+                device: Device::UsbBox(number),
+                ..
+            } => (None, Some(*number)),
+            TestSpec::Simulator { .. } => (None, None),
+        }
+    }
+
     fn config(&self) -> Option<LegacyConfig> {
         let TestSpec::Legacy {
             sensors,
@@ -112,6 +142,7 @@ pub enum TestError {
 pub enum TestKind {
     Simulator,
     Legacy,
+    UsbBox,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -147,6 +178,7 @@ pub struct PinLevel {
 pub enum LogItem {
     Connecting {
         port: Option<String>,
+        box_number: Option<u8>,
     },
     Connected {
         inputs: usize,
@@ -215,6 +247,7 @@ pub struct LogEntry {
 pub struct TestStatus {
     pub kind: Option<TestKind>,
     pub port: Option<String>,
+    pub box_number: Option<u8>,
     pub state: TestState,
     /// Lanes: sensors of the legacy test, or the simulator's lanes.
     pub lanes: usize,
@@ -229,22 +262,98 @@ pub struct TestStatus {
     pub next: u64,
 }
 
-/// Opens the legacy controller on a port, with a sink for every byte.
+/// A legacy controller with the controls a test needs.
+#[derive(Clone)]
+pub enum Hardware {
+    Due(Arc<LegacyController>),
+    UsbBox(Arc<UsbBoxController>),
+}
+
+impl Hardware {
+    fn input_count(&self) -> u8 {
+        match self {
+            Hardware::Due(due) => due.board().inputs(),
+            Hardware::UsbBox(usb_box) => usb_box.identity().kind.inputs(),
+        }
+    }
+
+    fn output_count(&self) -> u8 {
+        match self {
+            Hardware::Due(due) => due.board().outputs(),
+            Hardware::UsbBox(usb_box) => usb_box.identity().kind.outputs(),
+        }
+    }
+
+    fn inputs(&self) -> u64 {
+        match self {
+            Hardware::Due(due) => due.inputs(),
+            Hardware::UsbBox(usb_box) => usb_box.inputs(),
+        }
+    }
+
+    fn set_outputs(&self, mask: Option<u16>) {
+        match self {
+            Hardware::Due(due) => due.set_outputs(mask),
+            Hardware::UsbBox(usb_box) => usb_box.set_outputs(mask),
+        }
+    }
+
+    fn controller(&self) -> Arc<dyn Controller> {
+        match self {
+            Hardware::Due(due) => due.clone(),
+            Hardware::UsbBox(usb_box) => usb_box.clone(),
+        }
+    }
+}
+
+/// A legacy controller opened for a test.
+pub struct Opened {
+    pub connection: Connection,
+    pub hardware: Hardware,
+    /// Everything else the controller reports.
+    pub inputs: Receiver<LegacyEvent>,
+}
+
+impl From<Legacy> for Opened {
+    fn from(legacy: Legacy) -> Opened {
+        Opened {
+            connection: legacy.connection,
+            hardware: Hardware::Due(legacy.controller),
+            inputs: legacy.inputs,
+        }
+    }
+}
+
+impl From<UsbBox> for Opened {
+    fn from(usb_box: UsbBox) -> Opened {
+        Opened {
+            connection: usb_box.connection,
+            hardware: Hardware::UsbBox(usb_box.controller),
+            inputs: usb_box.inputs,
+        }
+    }
+}
+
+/// Opens a legacy controller, with a sink for every byte.
 pub type TestOpener = Arc<
-    dyn Fn(&str, LegacyConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Legacy, OpenError>
+    dyn Fn(&Device, LegacyConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Opened, Failure>
         + Send
         + Sync,
 >;
 
 /// The opener for real hardware.
-pub fn serial_test_opener() -> TestOpener {
-    Arc::new(|port, config, sink| {
-        let port = slotpilot_cc_legacy::due::open_port(port)?;
-        slotpilot_cc_legacy::due::start(
-            slotpilot_cc_legacy::Tap::new(port, sink),
-            config,
-            slotpilot_cc_legacy::due::Timing::default(),
-        )
+pub fn hardware_test_opener() -> TestOpener {
+    use slotpilot_cc_legacy::{Tap, due, usbbox};
+    Arc::new(|device, config, sink| match device {
+        Device::Serial(port) => due::open_port(port)
+            .and_then(|port| due::start(Tap::new(port, sink), config, due::Timing::default()))
+            .map(Opened::from)
+            .map_err(Failure::from),
+        Device::UsbBox(number) => {
+            usbbox::open_with(*number, config, |transport| Tap::new(transport, sink))
+                .map(Opened::from)
+                .map_err(Failure::from)
+        }
     })
 }
 
@@ -253,8 +362,8 @@ pub fn serial_test_opener() -> TestOpener {
 pub struct TestTiming {
     /// A test whose status nobody asked for this long ends by itself.
     pub idle_stop: Duration,
-    /// How long to keep trying a port that is still busy, e.g. while the
-    /// service's own connection closes.
+    /// How long to keep trying a device that is still busy, e.g. while
+    /// the service's own connection closes.
     pub port_retry: Duration,
 }
 
@@ -275,7 +384,7 @@ struct Inner {
     started: Instant,
     last_seen: Instant,
     stop: bool,
-    legacy: Option<Arc<LegacyController>>,
+    legacy: Option<Hardware>,
     direct_outputs: bool,
     sim: Option<Simulator>,
     sim_controller: Option<Arc<dyn Controller>>,
@@ -340,8 +449,14 @@ impl ConnectorTest {
     pub fn start(&self, spec: TestSpec, raw: bool) -> Result<(), TestError> {
         let valid = match &spec {
             TestSpec::Simulator { lanes } => (1..=MAX_SIM_LANES).contains(lanes),
-            TestSpec::Legacy { port, sensors, .. } => {
-                !port.trim().is_empty() && sensors.len() <= MAX_SIM_LANES
+            TestSpec::Legacy {
+                device, sensors, ..
+            } => {
+                let found = match device {
+                    Device::Serial(port) => !port.trim().is_empty(),
+                    Device::UsbBox(number) => *number >= 1,
+                };
+                found && sensors.len() <= MAX_SIM_LANES
             }
         };
         if !valid {
@@ -360,11 +475,8 @@ impl ConnectorTest {
             inner.last_seen = now;
             inner.stop = false;
             inner.direct_outputs = false;
-            let port = match &spec {
-                TestSpec::Legacy { port, .. } => Some(port.clone()),
-                TestSpec::Simulator { .. } => None,
-            };
-            inner.push(LogItem::Connecting { port });
+            let (port, box_number) = spec.place();
+            inner.push(LogItem::Connecting { port, box_number });
         }
         self.raw.store(raw, Ordering::Relaxed);
         // The simulator is there at once, so that its buttons work as
@@ -421,7 +533,7 @@ impl ConnectorTest {
                 TestError::NotRunning
             });
         };
-        let count = usize::from(legacy.board().outputs());
+        let count = usize::from(legacy.output_count());
         if count == 0 || outputs.as_ref().is_some_and(|o| o.len() != count) {
             return Err(TestError::Unsupported);
         }
@@ -471,21 +583,22 @@ impl ConnectorTest {
         let next = entries
             .last()
             .map_or(after.min(inner.next_seq), |entry| entry.seq + 1);
-        let (kind, port, lanes) = match &inner.spec {
-            None => (None, None, 0),
-            Some(TestSpec::Simulator { lanes }) => (Some(TestKind::Simulator), None, *lanes),
-            Some(TestSpec::Legacy { port, sensors, .. }) => {
-                (Some(TestKind::Legacy), Some(port.clone()), sensors.len())
+        let (kind, (port, box_number), lanes) = match &inner.spec {
+            None => (None, (None, None), 0),
+            Some(spec @ TestSpec::Simulator { lanes }) => (Some(spec.kind()), spec.place(), *lanes),
+            Some(spec @ TestSpec::Legacy { sensors, .. }) => {
+                (Some(spec.kind()), spec.place(), sensors.len())
             }
         };
         let controller: Option<Arc<dyn Controller>> = match &inner.legacy {
-            Some(legacy) => Some(legacy.clone()),
+            Some(legacy) => Some(legacy.controller()),
             None => inner.sim_controller.clone(),
         };
         let connected = inner.state == TestState::Connected;
         TestStatus {
             kind,
             port,
+            box_number,
             state: inner.state,
             lanes,
             io: controller
@@ -548,18 +661,18 @@ impl ConnectorTest {
         }
     }
 
-    /// Tests the legacy controller, with the service's own connection
+    /// Tests a legacy controller, with the service's own connection
     /// suspended meanwhile.
     fn run_legacy(&self, spec: &TestSpec) {
-        let (Some(config), TestSpec::Legacy { port, .. }) = (spec.config(), spec) else {
+        let (Some(config), TestSpec::Legacy { device, .. }) = (spec.config(), spec) else {
             return;
         };
         self.link.suspend(true);
-        self.legacy_on(port, config);
+        self.legacy_on(device, config);
         self.link.suspend(false);
     }
 
-    fn legacy_on(&self, port: &str, config: LegacyConfig) {
+    fn legacy_on(&self, device: &Device, config: LegacyConfig) {
         let deadline = Instant::now() + self.timing.port_retry;
         let legacy = loop {
             let test = self.clone();
@@ -576,16 +689,16 @@ impl ConnectorTest {
                     });
                 }
             });
-            match (self.opener)(port, config.clone(), sink) {
+            match (self.opener)(device, config.clone(), sink) {
                 Ok(legacy) => break legacy,
-                // The service's own connection may still hold the port.
-                Err(OpenError::Port(_))
-                    if Instant::now() < deadline && self.should_stop().is_none() =>
-                {
+                // The service's own connection may still hold the device.
+                Err(Failure {
+                    error: ControllerError::Port | ControllerError::Io,
+                    ..
+                }) if Instant::now() < deadline && self.should_stop().is_none() => {
                     thread::sleep(Duration::from_millis(100));
                 }
-                Err(error) => {
-                    let failure = Failure::from(error);
+                Err(failure) => {
                     self.end(
                         TestState::Failed,
                         LogItem::Failed {
@@ -597,20 +710,20 @@ impl ConnectorTest {
                 }
             }
         };
-        let board = legacy.controller.board();
-        let mut inputs = legacy.controller.inputs();
+        let input_count = legacy.hardware.input_count();
+        let mut inputs = legacy.hardware.inputs();
         {
             let mut inner = self.lock();
-            inner.legacy = Some(legacy.controller.clone());
+            inner.legacy = Some(legacy.hardware.clone());
             inner.state = TestState::Connected;
             inner.push(LogItem::Connected {
-                inputs: usize::from(board.inputs()),
-                outputs: usize::from(board.outputs()),
+                inputs: usize::from(input_count),
+                outputs: usize::from(legacy.hardware.output_count()),
             });
         }
-        let Legacy {
+        let Opened {
             connection: Connection { controller, events },
-            controller: legacy,
+            hardware: legacy,
             inputs: extra,
         } = legacy;
         let (state, item) = loop {
@@ -640,7 +753,7 @@ impl ConnectorTest {
                 }
             }
             while let Ok(event) = extra.try_recv() {
-                if let Some(item) = legacy_item(event, &mut inputs, board.inputs()) {
+                if let Some(item) = legacy_item(event, &mut inputs, input_count) {
                     self.log(item);
                 }
             }
@@ -751,7 +864,8 @@ fn clock_ms(at: Timestamp) -> u64 {
 mod tests {
     use slotpilot_cc_legacy::Tap;
     use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_legacy::due::{Timing, start};
+    use slotpilot_cc_legacy::due::{OpenError, Timing, start};
+    use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
 
     use super::*;
     use crate::protocol::ControllerState;
@@ -769,7 +883,7 @@ mod tests {
     }
 
     /// A test on fake boards; each opened board's state comes out of the
-    /// channel; `missing` never answers, `busy` is busy `busy_for` times.
+    /// channel; `missing` never answers, `busy` is busy twice.
     fn fixture(
         idle_stop: Duration,
     ) -> (
@@ -777,12 +891,50 @@ mod tests {
         Link,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
     ) {
+        let (test, link, boards, _boxes) = fixture_with_boxes(idle_stop);
+        (test, link, boards)
+    }
+
+    /// As [`fixture`], with a fake USB box with box number 1; each opened
+    /// box's state comes out of the last channel.
+    #[allow(clippy::type_complexity)]
+    fn fixture_with_boxes(
+        idle_stop: Duration,
+    ) -> (
+        ConnectorTest,
+        Link,
+        std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
+        std::sync::mpsc::Receiver<Arc<Mutex<FakeBoxState>>>,
+    ) {
         let (sender, boards) = std::sync::mpsc::channel();
         let sender = Mutex::new(sender);
+        let (box_sender, boxes) = std::sync::mpsc::channel();
+        let box_sender = Mutex::new(box_sender);
         let busy = Arc::new(Mutex::new(2));
-        let opener: TestOpener = Arc::new(move |port, config, sink| {
+        let opener: TestOpener = Arc::new(move |device, config, sink| {
+            let port = match device {
+                Device::Serial(port) => port,
+                Device::UsbBox(1) => {
+                    let (fake, state) = FakeBox::new();
+                    let _ = box_sender.lock().unwrap().send(state);
+                    let timing = slotpilot_cc_legacy::usbbox::Timing {
+                        idle_poll: Duration::from_millis(1),
+                        max_missed: 3,
+                    };
+                    return slotpilot_cc_legacy::usbbox::start(
+                        Tap::new(fake, sink),
+                        config,
+                        timing,
+                    )
+                    .map(Opened::from)
+                    .map_err(Failure::from);
+                }
+                Device::UsbBox(number) => {
+                    return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(*number).into());
+                }
+            };
             if port == "missing" {
-                return Err(OpenError::NoAnswer);
+                return Err(OpenError::NoAnswer.into());
             }
             if port == "busy" {
                 let mut busy = busy.lock().unwrap();
@@ -791,12 +943,15 @@ mod tests {
                     return Err(OpenError::Port(serialport::Error::new(
                         serialport::ErrorKind::NoDevice,
                         "busy",
-                    )));
+                    ))
+                    .into());
                 }
             }
             let (board, state) = FakeBoard::new();
             let _ = sender.lock().unwrap().send(state);
             start(Tap::new(board, sink), config, timing())
+                .map(Opened::from)
+                .map_err(Failure::from)
         });
         let link = Link::default();
         let test = ConnectorTest::new(
@@ -807,12 +962,12 @@ mod tests {
                 port_retry: Duration::from_secs(1),
             },
         );
-        (test, link, boards)
+        (test, link, boards, boxes)
     }
 
     fn legacy(port: &str) -> TestSpec {
         TestSpec::Legacy {
-            port: port.into(),
+            device: Device::Serial(port.into()),
             sensors: vec![1, 2],
             chaos: vec![5],
             active: Level::Low,
@@ -856,7 +1011,8 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 &LogItem::Connecting {
-                    port: Some("/dev/ttyACM0".into())
+                    port: Some("/dev/ttyACM0".into()),
+                    box_number: None,
                 },
                 &LogItem::Connected {
                     inputs: 32,
@@ -915,6 +1071,66 @@ mod tests {
         // Nothing is logged after the end.
         let last = test.status(0).entries.last().unwrap().item.clone();
         assert_eq!(last, LogItem::Stopped { idle: false });
+    }
+
+    #[test]
+    fn a_usb_box_is_tested_as_the_arduino_due_is() {
+        let (test, link, _boards, boxes) = fixture_with_boxes(WAIT);
+        let spec = |number| TestSpec::Legacy {
+            device: Device::UsbBox(number),
+            sensors: vec![1, 2],
+            chaos: vec![5],
+            active: Level::Low,
+        };
+        assert_eq!(test.start(spec(0), false), Err(TestError::Invalid));
+        test.start(spec(1), true).unwrap();
+        let fake = boxes.recv_timeout(WAIT).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(link.status().state, ControllerState::Testing);
+        assert_eq!(status.kind, Some(TestKind::UsbBox));
+        assert_eq!((status.port.as_deref(), status.box_number), (None, Some(1)));
+        let io = status.io.as_ref().unwrap();
+        assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
+        assert!(has(&status, |item| *item
+            == LogItem::Connecting {
+                port: None,
+                box_number: Some(1)
+            }));
+        assert!(has(&status, |item| *item
+            == LogItem::Connected {
+                inputs: 8,
+                outputs: 8
+            }));
+        // The version request and its answer.
+        assert!(has(&status, |item| *item == LogItem::Sent { hex: "00".into() }));
+
+        fake.lock()
+            .unwrap()
+            .event(slotpilot_cc_legacy::usbbox::fake::IDLE & !0b10);
+        wait_for(&test, |s| {
+            has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
+        });
+        let mut outputs = vec![false; 8];
+        outputs[2] = true;
+        test.set_outputs(Some(outputs)).unwrap();
+        let deadline = Instant::now() + WAIT;
+        while fake.lock().unwrap().outputs.last() != Some(&0b100) {
+            assert!(Instant::now() < deadline, "outputs not sent");
+            thread::sleep(Duration::from_millis(2));
+        }
+        test.stop().unwrap();
+        wait_for(&test, |s| s.state == TestState::Stopped);
+
+        // Another box number: none is plugged in.
+        test.start(spec(2), false).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Failed);
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Failed {
+                error: ControllerError::NotFound,
+                ..
+            }
+        )));
     }
 
     #[test]

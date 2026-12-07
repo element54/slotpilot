@@ -312,6 +312,8 @@ pub struct ControllerDto {
     pub kind: ControllerKind,
     /// The serial port of a controller that has one.
     pub port: Option<String>,
+    /// The box number of a USB box.
+    pub box_number: Option<u8>,
     pub state: ControllerState,
     /// Why it is not connected, if it failed.
     pub error: Option<ControllerError>,
@@ -323,7 +325,10 @@ pub struct ControllerDto {
 #[serde(rename_all = "snake_case")]
 pub enum ControllerKind {
     Simulator,
+    /// The legacy controller (Arduino Due) on a serial port.
     Legacy,
+    /// The legacy USB box.
+    UsbBox,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -343,6 +348,11 @@ pub enum ControllerState {
 pub enum ControllerError {
     /// The serial port cannot be opened, e.g. it does not exist or is busy.
     Port,
+    /// No USB box with the wanted box number is plugged in.
+    NotFound,
+    /// The service may not open the device, e.g. a USB box on Linux
+    /// without a udev rule.
+    Access,
     /// Reading or writing the port failed.
     Io,
     /// The controller does not answer.
@@ -966,6 +976,7 @@ mod tests {
             controller: Some(ControllerDto {
                 kind: ControllerKind::Legacy,
                 port: Some("/dev/ttyACM0".into()),
+                box_number: None,
                 state: ControllerState::Failed,
                 error: Some(ControllerError::NoAnswer),
                 detail: Some("the controller does not answer".into()),
@@ -1055,6 +1066,7 @@ mod tests {
                 "controller": {
                     "kind": "legacy",
                     "port": "/dev/ttyACM0",
+                    "box_number": null,
                     "state": "failed",
                     "error": "no_answer",
                     "detail": "the controller does not answer"
