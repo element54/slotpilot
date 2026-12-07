@@ -7,8 +7,11 @@ connector against it to use SlotPilot with another controller.
 A connector opens the device and returns a `Connection`:
 
 - `events`: a blocking `std::sync::mpsc::Receiver<TrackEvent>` with passes,
-  cars leaving the sensor and chaos buttons, each stamped with the time it
-  happened on the **controller's clock** (a `Timestamp`, 1 ms resolution).
+  cars leaving the sensor, cars reaching and leaving a refuel point apart
+  from start/finish (`RefuelEnter`, `RefuelExit`: a refuel sensor becoming
+  active and free again, or the entry and exit of a refuel zone) and chaos
+  buttons, each stamped with the time it happened on the **controller's
+  clock** (a `Timestamp`, 1 ms resolution).
   The channel ends when the device is lost; the service then pauses a
   running race and opens the device again every few seconds.
 - `controller`: an `Arc<dyn Controller>` with `now()` (the controller's
@@ -26,8 +29,9 @@ the reference implementation.
 ## A minimal connector
 
 This one reads a line protocol from anything readable, e.g. a serial port or
-a TCP stream: `P <lane> <ms>` for a pass and `L <lane> <ms>` for leaving the
-sensor, with the device's own time in milliseconds. The device cannot be
+a TCP stream: `P <lane> <ms>` for a pass, `L <lane> <ms>` for leaving the
+sensor, and `R <lane> <ms>` and `X <lane> <ms>` for a car reaching and
+leaving its refuel sensor, with the device's own time in milliseconds. The device cannot be
 asked for the time, so `now` adds the host time elapsed since the last
 report to the last device time.
 
@@ -77,6 +81,8 @@ pub fn open(input: impl BufRead + Send + 'static) -> Connection {
             let event = match kind {
                 "P" => TrackEvent::Pass { lane, at },
                 "L" => TrackEvent::Leave { lane, at },
+                "R" => TrackEvent::RefuelEnter { lane, at },
+                "X" => TrackEvent::RefuelExit { lane, at },
                 _ => continue,
             };
             if sender.send(event).is_err() {
@@ -89,7 +95,9 @@ pub fn open(input: impl BufRead + Send + 'static) -> Connection {
     Connection { controller, events }
 }
 
-let connection = open(std::io::Cursor::new("P 0 1500\nL 0 1620\nP 1 1700\n"));
+let connection = open(std::io::Cursor::new(
+    "P 0 1500\nL 0 1620\nP 1 1700\nR 1 2900\nX 1 6100\n",
+));
 let events: Vec<TrackEvent> = connection.events.iter().collect();
 assert_eq!(
     events,
@@ -97,9 +105,11 @@ assert_eq!(
         TrackEvent::Pass { lane: 0, at: Timestamp::from_millis(1500) },
         TrackEvent::Leave { lane: 0, at: Timestamp::from_millis(1620) },
         TrackEvent::Pass { lane: 1, at: Timestamp::from_millis(1700) },
+        TrackEvent::RefuelEnter { lane: 1, at: Timestamp::from_millis(2900) },
+        TrackEvent::RefuelExit { lane: 1, at: Timestamp::from_millis(6100) },
     ]
 );
-assert!(connection.controller.now() >= Timestamp::from_millis(1700));
+assert!(connection.controller.now() >= Timestamp::from_millis(6100));
 ```
 
 To let a track profile choose a new connector, the service maps the

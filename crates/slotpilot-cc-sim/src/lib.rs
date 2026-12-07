@@ -2,9 +2,11 @@
 //!
 //! Passes are triggered by calling [`Simulator::pass`], e.g. from key
 //! presses, and stamped with the simulator's own clock. A car stays on the
-//! sensor (to refuel) until [`Simulator::leave`]. Chaos buttons are
-//! pressed with [`Simulator::chaos`]; the track power that the race logic
-//! switches is kept for [`Simulator::power`].
+//! sensor (to refuel) until [`Simulator::leave`]; a refuel point of its
+//! own is reached and left with [`Simulator::refuel_enter`] and
+//! [`Simulator::refuel_exit`]. Chaos buttons are pressed with
+//! [`Simulator::chaos`]; the track power that the race logic switches is
+//! kept for [`Simulator::power`].
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
@@ -86,6 +88,18 @@ impl Simulator {
     /// Simulates the car on `lane` leaving the start/finish sensor now.
     pub fn leave(&self, lane: usize) -> Result<(), SimError> {
         self.send(lane, |lane, at| TrackEvent::Leave { lane, at })
+    }
+
+    /// Simulates the car on `lane` reaching its refuel point apart from
+    /// start/finish now: it stands over its refuel sensor, or passed the
+    /// entry of its refuel zone.
+    pub fn refuel_enter(&self, lane: usize) -> Result<(), SimError> {
+        self.send(lane, |lane, at| TrackEvent::RefuelEnter { lane, at })
+    }
+
+    /// Simulates the car on `lane` leaving its refuel point now.
+    pub fn refuel_exit(&self, lane: usize) -> Result<(), SimError> {
+        self.send(lane, |lane, at| TrackEvent::RefuelExit { lane, at })
     }
 
     /// Simulates a chaos button pressed now: the one of `lane`, or one
@@ -230,5 +244,30 @@ mod tests {
         let first = connection.controller.now();
         let second = connection.controller.now();
         assert!(second >= first);
+    }
+
+    #[test]
+    fn refuel_points_are_reached_and_left_with_the_current_time() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(3_000);
+        assert_eq!(sim.refuel_enter(1), Ok(()));
+        *time.lock().unwrap() = Duration::from_millis(6_500);
+        assert_eq!(sim.refuel_exit(1), Ok(()));
+        let events: Vec<TrackEvent> = connection.events.try_iter().collect();
+        assert_eq!(
+            events,
+            [
+                TrackEvent::RefuelEnter {
+                    lane: 1,
+                    at: Timestamp::from_millis(3_000)
+                },
+                TrackEvent::RefuelExit {
+                    lane: 1,
+                    at: Timestamp::from_millis(6_500)
+                },
+            ]
+        );
+        assert_eq!(sim.refuel_enter(2), Err(SimError::UnknownLane));
     }
 }
