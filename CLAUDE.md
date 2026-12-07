@@ -112,8 +112,9 @@ Planned Rust workspace crates:
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by keyboard or at random | cc |
 | `slotpilot-cc-legacy` | Connector for the existing legacy controller (Arduino Due) over USB/serial | cc |
+| `slotpilot-cc-carrera` | Planned: connector for the Carrera Digital 124/132 Control Unit over USB/serial or Bluetooth LE (AppConnect). Each car id is a lane; SlotPilot runs the race, fuel and start lights, the Control Unit reports passes (with its own timestamps) and status | cc |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, view presets; JSON (versioned, with JSON Schema) and CSV export | core |
-| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, view presets, race orchestration | core, cc, cc-sim, cc-legacy, store |
+| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, view presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-carrera (planned), store |
 | `slotpilot-ui` | TypeScript browser UI | server (HTTP/WS) |
 
 All crates live in this repo. The simulator must keep the whole system usable without any track hardware.
