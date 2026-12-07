@@ -46,6 +46,8 @@ struct Row {
     finished: bool,
     heats: Option<usize>,
     lap_times: Vec<Duration>,
+    laps_deducted: usize,
+    disqualified: bool,
 }
 
 fn result(
@@ -91,14 +93,17 @@ fn result(
                     finished: row.finished,
                     heats: row.heats,
                     lap_times_s: row.lap_times.into_iter().map(seconds).collect(),
+                    laps_deducted: row.laps_deducted,
+                    disqualified: row.disqualified,
                 }
             })
             .collect(),
         events: Vec::new(),
+        penalties: Vec::new(),
     }
 }
 
-fn seconds(duration: Duration) -> f64 {
+pub fn seconds(duration: Duration) -> f64 {
     duration.as_millis() as f64 / 1_000.0
 }
 
@@ -134,6 +139,8 @@ pub fn practice_result(
             finished: s.finished,
             heats: None,
             lap_times: practice.laps(s.lane).to_vec(),
+            laps_deducted: 0,
+            disqualified: false,
         })
         .collect();
     result(info, ResultKind::Practice, None, length, rows)
@@ -160,6 +167,8 @@ pub fn qualifying_result(
             finished: false,
             heats: None,
             lap_times: qualifying.lap_times(s.participant).to_vec(),
+            laps_deducted: s.struck_laps,
+            disqualified: s.disqualified,
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -179,6 +188,8 @@ pub fn race_result(info: &RunInfo, race: &Race, lanes: &[LaneEntry]) -> RaceResu
             finished: s.finished,
             heats: None,
             lap_times: race.laps(s.lane).to_vec(),
+            laps_deducted: s.laps_deducted,
+            disqualified: s.disqualified,
         })
         .collect();
     let length = Some(length_of(race.rules().mode));
@@ -198,8 +209,9 @@ pub fn heat_result(
         .iter()
         .enumerate()
         .collect();
-    // As the race ranks: more laps, then who got there first.
-    results.sort_by_key(|(seat, r)| (Reverse(r.laps), r.last_lap_completed, *seat));
+    // As the race ranks: more laps, then who got there first; the
+    // disqualified last.
+    results.sort_by_key(|(seat, r)| (r.disqualified, Reverse(r.laps), r.last_lap_completed, *seat));
     let rows = results
         .into_iter()
         .map(|(_, r)| Row {
@@ -212,6 +224,8 @@ pub fn heat_result(
             finished: r.finished,
             heats: None,
             lap_times: r.lap_times.clone(),
+            laps_deducted: r.laps_deducted,
+            disqualified: r.disqualified,
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -246,6 +260,8 @@ pub fn running_heat_result(
                 finished: s.finished,
                 heats: None,
                 lap_times: race.laps(s.lane).to_vec(),
+                laps_deducted: s.laps_deducted,
+                disqualified: s.disqualified,
             }
         })
         .collect();
@@ -287,6 +303,8 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
                 finished: s.heats > 0,
                 heats: Some(s.heats),
                 lap_times: Vec::new(),
+                laps_deducted: 0,
+                disqualified: false,
             }
         })
         .collect();

@@ -1,20 +1,23 @@
 //! The HTTP API for saved results under `/api/results`. Everyone may list,
 //! read and export them (as JSON or CSV, and the event log of the run as
 //! CSV of its own), e.g. on a phone; race control and administrators may
-//! delete them. `ui/src/lib/api.ts` mirrors it.
+//! delete them, and give and take back penalties in them, which classifies
+//! them again (penalties of the run still under way go through race
+//! control instead). `ui/src/lib/api.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{delete as delete_route, get, post};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Database, RaceResult, ResultDriver, ResultHeat, ResultId, ResultKind, ResultLength,
-    ResultProfile, SavedResult,
+    Database, PenaltyTarget, RaceResult, ResultDriver, ResultHeat, ResultId, ResultKind,
+    ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, SavedResult,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -24,6 +27,9 @@ use crate::auth::Auth;
 pub struct ResultState {
     pub auth: Auth,
     pub db: Arc<Mutex<Database>>,
+    /// The id of the run the session holds, if any: its results change
+    /// through race control, not here.
+    pub run_under_way: Arc<dyn Fn() -> Option<String> + Send + Sync>,
 }
 
 pub fn router(state: ResultState) -> Router {
@@ -33,6 +39,11 @@ pub fn router(state: ResultState) -> Router {
         .route("/api/results/{id}/export.json", get(export_json))
         .route("/api/results/{id}/export.csv", get(export_csv))
         .route("/api/results/{id}/events.csv", get(events_csv))
+        .route("/api/results/{id}/penalties", post(give_penalty))
+        .route(
+            "/api/results/{id}/penalties/{penalty}",
+            delete_route(revoke_penalty),
+        )
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
@@ -196,6 +207,108 @@ async fn events_csv(
     .await
 }
 
+/// A penalty to give in a saved result.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GivePenalty {
+    /// The entry: its lane (from 1; none in the overall result of a race
+    /// in heats) and driver.
+    #[serde(default)]
+    lane: Option<usize>,
+    #[serde(default)]
+    driver: Option<i64>,
+    penalty: ResultPenaltyKind,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+fn penalty_error(error: ResultPenaltyError) -> ApiError {
+    ApiError::Code(match error {
+        ResultPenaltyError::NoPenalties | ResultPenaltyError::NotAllowed => {
+            ErrorCode::PenaltyNotAllowed
+        }
+        ResultPenaltyError::UnknownEntry => ErrorCode::UnknownEntry,
+        ResultPenaltyError::UnknownPenalty => ErrorCode::UnknownPenalty,
+        ResultPenaltyError::Revoked => ErrorCode::PenaltyRevoked,
+    })
+}
+
+/// Changes result `id` with `change` and saves it, for race control:
+/// never a result of the run the session holds.
+async fn change_result(
+    state: &ResultState,
+    headers: &HeaderMap,
+    id: i64,
+    change: impl FnOnce(&mut RaceResult) -> Result<(), ApiError> + Send + 'static,
+) -> ApiResult<Json<Detail>> {
+    let run_under_way = state.run_under_way.clone();
+    with_db(state, headers, true, move |db| {
+        let mut saved = find(db, id)?;
+        // The session is asked before the database is used, so the locks
+        // are never taken the other way round.
+        if run_under_way().as_deref() == Some(saved.run.as_str()) {
+            return Err(ApiError::Code(ErrorCode::RunUnderWay));
+        }
+        change(&mut saved.result)?;
+        db.update_result(saved.id, &saved.result)
+            .map_err(internal)?;
+        Ok(Json(Detail {
+            id: saved.id.0,
+            run: saved.run,
+            result: saved.result,
+        }))
+    })
+    .await
+}
+
+async fn give_penalty(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<GivePenalty>, JsonRejection>,
+) -> ApiResult<Json<Detail>> {
+    let Ok(Json(body)) = body else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    let nothing = match body.penalty {
+        ResultPenaltyKind::Time { time_s } => !(time_s > 0.0 && time_s.is_finite()),
+        ResultPenaltyKind::StopAndGo { replacement_s } => {
+            !(replacement_s >= 0.0 && replacement_s.is_finite())
+        }
+        ResultPenaltyKind::Laps { laps } => laps == 0,
+        ResultPenaltyKind::Disqualified {} => false,
+    };
+    if nothing {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    }
+    let name = body
+        .name
+        .map(|name| name.trim().to_owned())
+        .filter(|name| !name.is_empty());
+    let target = PenaltyTarget {
+        lane: body.lane,
+        driver: body.driver,
+    };
+    change_result(&state, &headers, id, move |result| {
+        result
+            .give_penalty(target, body.penalty, name)
+            .map(drop)
+            .map_err(penalty_error)
+    })
+    .await
+}
+
+async fn revoke_penalty(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path((id, penalty)): Path<(i64, usize)>,
+) -> ApiResult<Json<Detail>> {
+    change_result(&state, &headers, id, move |result| {
+        result.revoke_penalty(penalty).map_err(penalty_error)
+    })
+    .await
+}
+
 async fn delete(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -239,6 +352,7 @@ mod tests {
             service: router(ResultState {
                 auth,
                 db: db.clone(),
+                run_under_way: Arc::new(|| Some("live".to_owned())),
             }),
             token,
             db,
@@ -259,6 +373,20 @@ mod tests {
 
     impl Fixture {
         async fn call(&self, method: Method, path: &str, logged_in: bool) -> Reply {
+            self.send(method, path, logged_in, None).await
+        }
+
+        async fn post(&self, path: &str, logged_in: bool, body: Value) -> Reply {
+            self.send(Method::POST, path, logged_in, Some(body)).await
+        }
+
+        async fn send(
+            &self,
+            method: Method,
+            path: &str,
+            logged_in: bool,
+            body: Option<Value>,
+        ) -> Reply {
             let mut request = Request::builder()
                 .method(method)
                 .uri(path)
@@ -267,10 +395,17 @@ mod tests {
                 request =
                     request.header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.token));
             }
+            let body = match body {
+                Some(body) => {
+                    request = request.header(header::CONTENT_TYPE, "application/json");
+                    Body::from(body.to_string())
+                }
+                None => Body::empty(),
+            };
             let response = self
                 .service
                 .clone()
-                .oneshot(request.body(Body::empty()).unwrap())
+                .oneshot(request.body(body).unwrap())
                 .await
                 .unwrap();
             let status = response.status();
@@ -327,8 +462,11 @@ mod tests {
                 finished: true,
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
+                disqualified: false,
+                laps_deducted: 0,
             }],
             events: Vec::new(),
+            penalties: Vec::new(),
         }
     }
 
@@ -432,5 +570,99 @@ mod tests {
             f.call(Method::GET, "/api/results", false).await.json(),
             json!([])
         );
+    }
+
+    #[tokio::test]
+    async fn race_control_gives_and_takes_back_penalties_in_saved_results() {
+        let f = fixture();
+        let id = f.save("run");
+        let path = format!("/api/results/{id}/penalties");
+        let give = json!({
+            "lane": 1, "driver": 7, "name": "Pushing",
+            "penalty": {"kind": "time", "time_s": 5.0},
+        });
+        let reply = f.post(&path, false, give.clone()).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.post(&path, true, give).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let detail = reply.json();
+        assert_eq!(detail["result"]["entries"][0]["penalty_s"], json!(5.0));
+        assert_eq!(detail["result"]["penalties"][0]["name"], json!("Pushing"));
+        // Saved, not only answered.
+        let saved = f
+            .call(Method::GET, &format!("/api/results/{id}"), false)
+            .await;
+        assert_eq!(saved.json()["result"]["penalties"][0]["id"], json!(0));
+
+        let revoke = format!("{path}/0");
+        let reply = f.call(Method::DELETE, &revoke, false).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.call(Method::DELETE, &revoke, true).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(
+            reply.json()["result"]["entries"][0]["penalty_s"],
+            json!(0.0)
+        );
+        let reply = f.call(Method::DELETE, &revoke, true).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json(), json!({"error": "penalty_revoked"}));
+        let reply = f.call(Method::DELETE, &format!("{path}/9"), true).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_penalty"}));
+    }
+
+    #[tokio::test]
+    async fn penalties_need_an_entry_and_an_allowed_kind() {
+        let f = fixture();
+        let id = f.save("run");
+        let path = format!("/api/results/{id}/penalties");
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 2, "driver": 7, "penalty": {"kind": "disqualified"}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_entry"}));
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 1, "driver": 7, "penalty": {"kind": "fly"}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 1, "driver": 7, "penalty": {"kind": "laps", "laps": 0}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        let reply = f
+            .post(
+                "/api/results/99/penalties",
+                true,
+                json!({"lane": 1, "driver": 7, "penalty": {"kind": "disqualified"}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn penalties_of_the_run_under_way_go_through_race_control() {
+        let f = fixture();
+        let id = f.save("live");
+        let reply = f
+            .post(
+                &format!("/api/results/{id}/penalties"),
+                true,
+                json!({"lane": 1, "driver": 7, "penalty": {"kind": "disqualified"}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json(), json!({"error": "run_under_way"}));
     }
 }

@@ -89,6 +89,111 @@ pub enum ClientMessage {
     },
     /// Draw a new random start order.
     DrawStartOrder,
+    /// Give a penalty to the driver of standings row `lane` (in
+    /// qualifying, the participant); in a race in heats in heat `heat`
+    /// (counting from 0), else the heat on show. `name` is the catalog
+    /// entry it came from, if any.
+    GivePenalty {
+        lane: usize,
+        #[serde(default)]
+        heat: Option<usize>,
+        penalty: PenaltyDto,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    /// Take back penalty `id`, of heat `heat` in a race in heats.
+    RevokePenalty {
+        #[serde(default)]
+        heat: Option<usize>,
+        id: usize,
+    },
+}
+
+/// A penalty; times in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PenaltyDto {
+    /// Added to the driver's total time.
+    Time {
+        time_ms: u64,
+    },
+    /// Taken off the driver's laps; in qualifying, the best laps struck.
+    Laps {
+        laps: usize,
+    },
+    /// Stand still at the lane's refuel point, or over start/finish.
+    StopAndGo,
+    Disqualified,
+}
+
+/// Where a penalty stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PenaltyStatusDto {
+    Active,
+    /// A stop-and-go still to serve.
+    Pending,
+    Served,
+    /// A stop-and-go not served in time: its replacement time applies.
+    Replaced,
+    Revoked,
+}
+
+/// Who gave a penalty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PenaltySourceDto {
+    RaceControl,
+    FalseStart,
+    Chaos,
+}
+
+/// A penalty given in the run under way or just over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PenaltyEntryDto {
+    pub id: usize,
+    /// The heat, counting from 0, in a race in heats.
+    pub heat: Option<usize>,
+    /// The standings row it is for: the lane, in qualifying the
+    /// participant.
+    pub lane: usize,
+    pub penalty: PenaltyDto,
+    pub status: PenaltyStatusDto,
+    /// The driver's laps when it was given.
+    pub lap: usize,
+    pub name: Option<String>,
+    pub source: PenaltySourceDto,
+}
+
+/// The penalties of the chosen race profile.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PenaltyRulesDto {
+    pub catalog: Vec<NamedPenaltyDto>,
+    pub stop_and_go: StopAndGoRulesDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NamedPenaltyDto {
+    pub name: String,
+    pub penalty: PenaltyDto,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StopAndGoRulesDto {
+    pub stand_ms: u64,
+    pub within_laps: usize,
+    pub replacement_ms: u64,
+}
+
+/// A stop-and-go a driver still has to serve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StopAndGoDto {
+    /// Laps the driver may still complete before it is replaced; 0: it
+    /// must be served on the lap under way.
+    pub laps_left: usize,
+    /// How long the car has stood still for it so far; `None` while it
+    /// does not stand there.
+    pub stand_ms: Option<u64>,
 }
 
 /// A driver and their car, by id.
@@ -195,6 +300,10 @@ pub struct Snapshot {
     /// The track controller and how the connection to it stands; filled
     /// in by the service.
     pub controller: Option<ControllerDto>,
+    /// The penalties of the run under way or just over (in a race in
+    /// heats, of every heat driven so far), in order.
+    pub penalties: Vec<PenaltyEntryDto>,
+    pub penalty_rules: PenaltyRulesDto,
 }
 
 /// The track controller and how the connection to it stands.
@@ -569,6 +678,15 @@ pub enum AnnouncementDto {
     FuelEmpty {
         lane: usize,
     },
+    /// The driver of `lane` got `penalty`.
+    Penalty {
+        lane: usize,
+        penalty: PenaltyDto,
+    },
+    /// The driver of `lane` served a stop-and-go.
+    StopAndGoServed {
+        lane: usize,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -596,6 +714,12 @@ pub struct StandingDto {
     /// The best lap before the last one, to show how the last lap compares;
     /// `None` before the second lap.
     pub previous_best_lap_ms: Option<u64>,
+    /// Laps taken off by penalties; `laps` is without them. In
+    /// qualifying, the best laps struck.
+    pub laps_deducted: usize,
+    pub disqualified: bool,
+    /// A stop-and-go still to serve.
+    pub stop_and_go: Option<StopAndGoDto>,
 }
 
 /// How many of each lane's last laps the snapshot carries.
@@ -670,6 +794,45 @@ mod tests {
     }
 
     #[test]
+    fn reads_penalty_commands() {
+        let message: ClientMessage = serde_json::from_value(json!({
+            "type": "give_penalty",
+            "lane": 1,
+            "penalty": {"kind": "time", "time_ms": 5000},
+            "name": "Pushing",
+        }))
+        .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::GivePenalty {
+                lane: 1,
+                heat: None,
+                penalty: PenaltyDto::Time { time_ms: 5_000 },
+                name: Some("Pushing".into()),
+            }
+        );
+        let message: ClientMessage = serde_json::from_value(json!({
+            "type": "give_penalty",
+            "lane": 0,
+            "heat": 2,
+            "penalty": {"kind": "stop_and_go"},
+        }))
+        .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::GivePenalty {
+                lane: 0,
+                heat: Some(2),
+                penalty: PenaltyDto::StopAndGo,
+                name: None,
+            }
+        );
+        let message: ClientMessage =
+            serde_json::from_value(json!({"type": "revoke_penalty", "id": 3})).unwrap();
+        assert_eq!(message, ClientMessage::RevokePenalty { heat: None, id: 3 });
+    }
+
+    #[test]
     fn rejects_unknown_commands() {
         let message = serde_json::from_value::<ClientMessage>(json!({"type": "fly"}));
         assert!(message.is_err());
@@ -737,6 +900,9 @@ mod tests {
                     penalty_ms: 0,
                     recent_laps_ms: vec![4_000, 4_100],
                     previous_best_lap_ms: Some(4_000),
+                    disqualified: false,
+                    laps_deducted: 0,
+                    stop_and_go: None,
                 },
                 StandingDto {
                     lane: 1,
@@ -749,6 +915,12 @@ mod tests {
                     penalty_ms: 2_000,
                     recent_laps_ms: vec![4_500],
                     previous_best_lap_ms: None,
+                    disqualified: false,
+                    laps_deducted: 1,
+                    stop_and_go: Some(StopAndGoDto {
+                        laps_left: 2,
+                        stand_ms: Some(1_500),
+                    }),
                 },
             ],
             profiles: ProfileLists {
@@ -787,6 +959,39 @@ mod tests {
                 error: Some(ControllerError::NoAnswer),
                 detail: Some("the controller does not answer".into()),
             }),
+            penalties: vec![
+                PenaltyEntryDto {
+                    id: 0,
+                    heat: None,
+                    lane: 1,
+                    penalty: PenaltyDto::Laps { laps: 1 },
+                    status: PenaltyStatusDto::Active,
+                    lap: 1,
+                    name: Some("Cutting".into()),
+                    source: PenaltySourceDto::RaceControl,
+                },
+                PenaltyEntryDto {
+                    id: 1,
+                    heat: None,
+                    lane: 1,
+                    penalty: PenaltyDto::StopAndGo,
+                    status: PenaltyStatusDto::Pending,
+                    lap: 1,
+                    name: None,
+                    source: PenaltySourceDto::Chaos,
+                },
+            ],
+            penalty_rules: PenaltyRulesDto {
+                catalog: vec![NamedPenaltyDto {
+                    name: "Pushing".into(),
+                    penalty: PenaltyDto::Time { time_ms: 5_000 },
+                }],
+                stop_and_go: StopAndGoRulesDto {
+                    stand_ms: 5_000,
+                    within_laps: 3,
+                    replacement_ms: 20_000,
+                },
+            },
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -813,11 +1018,13 @@ mod tests {
                      "fuel": {"percent": 64, "refuelling": true, "low": false, "empty": false,
                               "laps_left": 7, "low_level": 20},
                      "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
-                     "previous_best_lap_ms": 4000},
+                     "previous_best_lap_ms": 4000, "laps_deducted": 0, "disqualified": false,
+                     "stop_and_go": null},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
                      "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],
-                     "previous_best_lap_ms": null},
+                     "previous_best_lap_ms": null, "laps_deducted": 1, "disqualified": false,
+                     "stop_and_go": {"laps_left": 2, "stand_ms": 1500}},
                 ],
                 "profiles": {
                     "tracks": [{"id": "home", "name": "Home"}],
@@ -839,6 +1046,16 @@ mod tests {
                     "state": "failed",
                     "error": "no_answer",
                     "detail": "the controller does not answer"
+                },
+                "penalties": [
+                    {"id": 0, "heat": null, "lane": 1, "penalty": {"kind": "laps", "laps": 1},
+                     "status": "active", "lap": 1, "name": "Cutting", "source": "race_control"},
+                    {"id": 1, "heat": null, "lane": 1, "penalty": {"kind": "stop_and_go"},
+                     "status": "pending", "lap": 1, "name": null, "source": "chaos"},
+                ],
+                "penalty_rules": {
+                    "catalog": [{"name": "Pushing", "penalty": {"kind": "time", "time_ms": 5000}}],
+                    "stop_and_go": {"stand_ms": 5000, "within_laps": 3, "replacement_ms": 20000},
                 },
             })
         );
