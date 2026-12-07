@@ -489,6 +489,16 @@ impl Meeting {
             .is_some_and(|seat| race.at_refuel_point(seat))
     }
 
+    /// How long the car on track lane `lane` has stood still for a
+    /// stop-and-go due in the heat under way, see
+    /// [`Race::stop_and_go_stand`].
+    pub fn stop_and_go_stand(&self, lane: usize, now: Timestamp) -> Option<Duration> {
+        let race = self.current.as_ref()?;
+        let seats = &self.heats[self.next_heat].seats;
+        let seat = seats.iter().position(|seat| seat.lane == lane)?;
+        race.stop_and_go_stand(seat, now)
+    }
+
     /// The race of the heat under way and the seat on track lane `lane`
     /// in it, if anyone drives there.
     fn seat_race(&mut self, lane: usize) -> Option<(&mut Race, usize)> {
@@ -917,6 +927,20 @@ mod tests {
         assert_eq!((a.laps, a.time), (0, Duration::ZERO));
         meeting.revoke_penalty(0, id).unwrap();
         assert_eq!(order(&meeting.standings()), [A, B]);
+    }
+
+    #[test]
+    fn stop_and_go_stand_is_by_track_lane() {
+        let mut meeting =
+            Meeting::new(track(3), rules(5, ROTATION), vec![2, 0], vec![A, B]).unwrap();
+        meeting.start_heat(START).unwrap();
+        meeting.record(2, t(4_000));
+        meeting
+            .penalize(0, 2, Penalty::StopAndGo, t(4_500))
+            .unwrap();
+        meeting.record(2, t(8_000));
+        assert_eq!(meeting.stop_and_go_stand(2, t(9_000)), Some(ms(1_000)));
+        assert_eq!(meeting.stop_and_go_stand(0, t(9_000)), None);
     }
 
     #[test]
