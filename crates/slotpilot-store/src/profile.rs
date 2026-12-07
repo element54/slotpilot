@@ -329,9 +329,7 @@ impl TrackProfile {
             lanes: self
                 .lanes
                 .iter()
-                .map(|lane| LaneSettings {
-                    min_lap: lane.min_lap,
-                })
+                .map(|lane| LaneSettings::new(lane.min_lap))
                 .collect(),
         }
     }
@@ -1243,12 +1241,8 @@ mod tests {
         assert_eq!(
             settings.lanes,
             [
-                LaneSettings {
-                    min_lap: Duration::from_millis(1_500)
-                },
-                LaneSettings {
-                    min_lap: Duration::from_secs(2)
-                },
+                LaneSettings::new(Duration::from_millis(1_500)),
+                LaneSettings::new(Duration::from_secs(2)),
             ]
         );
         let mut before = track_json();

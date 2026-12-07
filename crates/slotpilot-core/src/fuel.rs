@@ -2,9 +2,10 @@
 //! while the car stands over its sensor.
 //!
 //! Amounts are percent of a full tank, the same for every car. A car
-//! refuels by stopping over the start/finish sensor: the pass that brings
-//! it there counts as usual, and once it has stood there for the delay the
-//! tank fills by the rules until the car leaves the sensor.
+//! refuels by stopping at its lane's refuel point: over the start/finish
+//! sensor (the pass that brings it there counts as usual), over a refuel
+//! sensor of its own or in a refuel zone. Once it has stood there for the
+//! delay the tank fills by the rules until the car leaves.
 
 use std::time::Duration;
 
@@ -73,13 +74,29 @@ pub struct Tank {
     stop: Option<Stop>,
 }
 
-/// A car standing over the sensor.
+/// A car standing at its refuel point.
 #[derive(Debug, Clone, Copy)]
 struct Stop {
     /// From when the stop is timed; `None` while the race is paused.
     since: Option<Timestamp>,
+    /// Whether the delay has been served since `since`, so fuel flows
+    /// from `since` on.
+    waited: bool,
     /// Whether an amount or a full tank has already been given this stop.
     given: bool,
+    /// Whether a lap was completed during the stop.
+    lapped: bool,
+}
+
+impl Stop {
+    fn new(at: Timestamp) -> Self {
+        Self {
+            since: Some(at),
+            waited: false,
+            given: false,
+            lapped: false,
+        }
+    }
 }
 
 impl Tank {
@@ -94,14 +111,11 @@ impl Tank {
 
     /// The level at `now`, including fuel taken in a stop under way.
     pub fn level(&self, now: Timestamp) -> f64 {
-        let Some(Stop {
-            since: Some(since),
-            given,
-        }) = self.stop
-        else {
+        let Some(flows_from) = self.flows_from() else {
             return self.level;
         };
-        let Some(flowing) = now.since(since + self.rules.delay) else {
+        let given = self.stop.is_some_and(|stop| stop.given);
+        let Some(flowing) = now.since(flows_from) else {
             return self.level;
         };
         let level = match self.rules.refuelling {
@@ -113,18 +127,25 @@ impl Tank {
         level.min(FULL_TANK)
     }
 
+    /// From when fuel flows in the stop under way, unless the race is
+    /// paused.
+    fn flows_from(&self) -> Option<Timestamp> {
+        let stop = self.stop?;
+        let since = stop.since?;
+        Some(if stop.waited {
+            since
+        } else {
+            since + self.rules.delay
+        })
+    }
+
     pub fn gauge(&self, now: Timestamp) -> FuelGauge {
         let level = self.level(now);
-        let refuelling = match self.stop {
-            Some(Stop {
-                since: Some(since), ..
-            }) => {
-                now >= since + self.rules.delay
-                    && level < FULL_TANK
-                    && matches!(self.rules.refuelling, Refuelling::Rate { .. })
-            }
-            _ => false,
-        };
+        let refuelling = self.flows_from().is_some_and(|from| {
+            now >= from
+                && level < FULL_TANK
+                && matches!(self.rules.refuelling, Refuelling::Rate { .. })
+        });
         FuelGauge {
             level,
             refuelling,
@@ -150,18 +171,38 @@ impl Tank {
         had_fuel
     }
 
-    /// The car reached the sensor at `at`; a stop begins unless one is
-    /// under way (e.g. a bouncing sensor).
+    /// Uses the fuel of a lap completed at `at` while the car may still
+    /// be at a refuel point away from start/finish, e.g. a refuel zone
+    /// that spans it. Returns whether the lap was driven with fuel, as
+    /// [`Tank::complete_lap`] does. A stop under way goes on with the fuel
+    /// taken so far; one that already went on across a lap ends without
+    /// more fuel, since the car must have left unnoticed.
+    pub fn complete_lap_during_stop(&mut self, at: Timestamp) -> bool {
+        let Some(stop) = self.stop.filter(|stop| !stop.lapped) else {
+            return self.complete_lap();
+        };
+        let level = self.level(at);
+        let flowing = self.flows_from().is_some_and(|from| at >= from);
+        self.stop = Some(Stop {
+            since: if flowing { Some(at) } else { stop.since },
+            waited: stop.waited || flowing,
+            given: stop.given || flowing,
+            lapped: true,
+        });
+        let had_fuel = level > 0.0;
+        self.level = (level - self.rules.consumption_per_lap).max(0.0);
+        had_fuel
+    }
+
+    /// The car reached its refuel point at `at`; a stop begins unless one
+    /// is under way (e.g. a bouncing sensor).
     pub fn arrive(&mut self, at: Timestamp) {
         if self.stop.is_none() {
-            self.stop = Some(Stop {
-                since: Some(at),
-                given: false,
-            });
+            self.stop = Some(Stop::new(at));
         }
     }
 
-    /// The car left the sensor at `at`: it keeps what it has taken.
+    /// The car left its refuel point at `at`: it keeps what it has taken.
     pub fn leave(&mut self, at: Timestamp) {
         self.level = self.level(at);
         self.stop = None;
@@ -170,10 +211,10 @@ impl Tank {
     /// The race is paused at `at`: no fuel flows until [`Tank::resume`].
     pub fn pause(&mut self, at: Timestamp) {
         let level = self.level(at);
+        let flowing = self.flows_from().is_some_and(|from| at >= from);
         if let Some(stop) = &mut self.stop {
-            if let Some(since) = stop.since.take() {
-                stop.given |= at >= since + self.rules.delay;
-            }
+            stop.since = None;
+            stop.given |= flowing;
             self.level = level;
         }
     }
@@ -183,6 +224,7 @@ impl Tank {
     pub fn resume(&mut self, at: Timestamp) {
         if let Some(stop) = &mut self.stop {
             stop.since = Some(at);
+            stop.waited = false;
         }
     }
 }
@@ -382,5 +424,59 @@ mod tests {
         tank.leave(at(3_000));
         tank.resume(at(4_000));
         assert_eq!(tank.level(at(9_000)), 55.0);
+    }
+
+    #[test]
+    fn a_lap_through_a_refuel_zone_keeps_the_stop_and_its_fuel() {
+        let mut tank = tank_at(5, RATE);
+        tank.arrive(at(0));
+        // Start/finish lies in the zone: 1 s of filling (55 %), then the lap.
+        assert!(tank.complete_lap_during_stop(at(2_000)));
+        assert_eq!(tank.level(at(2_000)), 45.0);
+        assert!(tank.gauge(at(2_000)).refuelling);
+        // The delay is not served again.
+        assert_eq!(tank.level(at(4_000)), 55.0);
+        tank.leave(at(5_000));
+        assert_eq!(tank.level(at(9_000)), 60.0);
+    }
+
+    #[test]
+    fn a_lap_through_a_refuel_zone_before_the_delay_keeps_waiting() {
+        let mut tank = tank_at(8, Refuelling::Amount(30.0));
+        tank.arrive(at(0));
+        tank.complete_lap_during_stop(at(500));
+        assert_eq!(tank.level(at(900)), 10.0);
+        assert_eq!(tank.level(at(1_000)), 40.0);
+    }
+
+    #[test]
+    fn an_amount_given_before_a_lap_through_a_refuel_zone_is_not_given_again() {
+        let mut tank = tank_at(8, Refuelling::Amount(30.0));
+        tank.arrive(at(0));
+        tank.complete_lap_during_stop(at(2_000));
+        assert_eq!(tank.level(at(5_000)), 40.0);
+        let mut tank = tank_at(1, Refuelling::Full);
+        tank.arrive(at(0));
+        tank.complete_lap_during_stop(at(2_000));
+        assert_eq!(tank.level(at(5_000)), 90.0);
+    }
+
+    #[test]
+    fn a_second_lap_during_a_stop_away_from_start_finish_ends_it() {
+        let mut tank = tank_at(5, RATE);
+        tank.arrive(at(0));
+        tank.complete_lap_during_stop(at(2_000)); // 55 - 10
+        tank.complete_lap_during_stop(at(6_000)); // the exit went unnoticed
+        assert_eq!(tank.level(at(6_000)), 35.0);
+        assert!(!tank.gauge(at(9_000)).refuelling);
+        assert_eq!(tank.level(at(9_000)), 35.0);
+    }
+
+    #[test]
+    fn a_lap_during_a_stop_away_from_start_finish_tells_whether_it_had_fuel() {
+        let mut tank = tank_at(10, RATE);
+        tank.arrive(at(0));
+        assert!(!tank.complete_lap_during_stop(at(500)));
+        assert_eq!(tank.level(at(500)), 0.0);
     }
 }

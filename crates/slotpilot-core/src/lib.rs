@@ -27,7 +27,8 @@ pub use qualifying::{
 };
 pub use race::{
     ControlError, FinishRule, Gap, LaneSettings, PauseRules, Race, RaceClockOnPause, RaceMode,
-    RacePass, RaceRejection, RaceRules, RaceState, RunningLapOnPause, Standing, TrackSettings,
+    RacePass, RaceRejection, RaceRules, RaceState, RefuelPoint, RunningLapOnPause, Standing,
+    TrackSettings,
 };
 pub use start_lights::{Lights, StartLights};
 pub use time::Timestamp;
