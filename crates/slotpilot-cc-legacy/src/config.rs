@@ -2,8 +2,6 @@
 
 use std::time::Duration;
 
-use crate::protocol::Board;
-
 /// Most lanes a track can have.
 pub const MAX_LANES: usize = 8;
 
@@ -109,8 +107,9 @@ impl LegacyConfig {
         }
     }
 
-    /// Checks the configuration against the board the controller reports.
-    pub fn validate(&self, board: Board) -> Result<(), ConfigError> {
+    /// Checks the configuration against a controller with `input_count`
+    /// inputs and `output_count` outputs.
+    pub fn validate(&self, input_count: u8, output_count: u8) -> Result<(), ConfigError> {
         if self.lanes.len() > MAX_LANES {
             return Err(ConfigError::TooManyLanes);
         }
@@ -125,7 +124,7 @@ impl LegacyConfig {
             })
             .chain(self.chaos_buttons.iter().map(|button| button.input));
         for input in inputs {
-            if input.number == 0 || input.number > board.inputs() {
+            if input.number == 0 || input.number > input_count {
                 return Err(ConfigError::NoSuchInput(input.number));
             }
         }
@@ -139,7 +138,7 @@ impl LegacyConfig {
             return Err(ConfigError::NoSuchLane(lane));
         }
         for output in self.lanes.iter().filter_map(|lane| lane.power) {
-            if output.number == 0 || output.number > board.outputs() {
+            if output.number == 0 || output.number > output_count {
                 return Err(ConfigError::NoSuchOutput(output.number));
             }
         }
@@ -265,46 +264,31 @@ mod tests {
                 lane: None,
             },
         ];
-        assert_eq!(config.validate(Board::Inputs32Outputs15), Ok(()));
+        assert_eq!(config.validate(32, 15), Ok(()));
         config.chaos_buttons[0].lane = Some(2);
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::NoSuchLane(2))
-        );
+        assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchLane(2)));
     }
 
     #[test]
     fn rejects_inputs_the_board_does_not_have() {
         let config = LegacyConfig::new(vec![lane(33, None)]);
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::NoSuchInput(33))
-        );
-        assert_eq!(config.validate(Board::Inputs47), Ok(()));
+        assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchInput(33)));
+        assert_eq!(config.validate(47, 0), Ok(()));
         let config = LegacyConfig::new(vec![lane(0, None)]);
-        assert_eq!(
-            config.validate(Board::Inputs47),
-            Err(ConfigError::NoSuchInput(0))
-        );
+        assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(0)));
     }
 
     #[test]
     fn rejects_refuel_inputs_the_board_does_not_have() {
         let mut config = LegacyConfig::new(vec![lane(1, None)]);
         config.lanes[0].refuel = Some(RefuelInputs::Sensor(low(40)));
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::NoSuchInput(40))
-        );
+        assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchInput(40)));
         config.lanes[0].refuel = Some(RefuelInputs::Zone {
             entry: low(2),
             exit: low(33),
         });
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::NoSuchInput(33))
-        );
-        assert_eq!(config.validate(Board::Inputs47), Ok(()));
+        assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchInput(33)));
+        assert_eq!(config.validate(47, 0), Ok(()));
     }
 
     #[test]
@@ -314,42 +298,27 @@ mod tests {
             input: low(48),
             lane: None,
         }];
-        assert_eq!(
-            config.validate(Board::Inputs47),
-            Err(ConfigError::NoSuchInput(48))
-        );
+        assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(48)));
     }
 
     #[test]
     fn rejects_outputs_the_board_does_not_have() {
         let config = LegacyConfig::new(vec![lane(1, Some((16, Level::High)))]);
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::NoSuchOutput(16))
-        );
+        assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchOutput(16)));
         let config = LegacyConfig::new(vec![lane(1, Some((1, Level::High)))]);
-        assert_eq!(
-            config.validate(Board::Inputs47),
-            Err(ConfigError::NoSuchOutput(1))
-        );
+        assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchOutput(1)));
     }
 
     #[test]
     fn rejects_more_than_eight_lanes() {
         let config = LegacyConfig::new((1..=9).map(|n| lane(n, None)).collect());
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::TooManyLanes)
-        );
+        assert_eq!(config.validate(32, 15), Err(ConfigError::TooManyLanes));
     }
 
     #[test]
     fn rejects_a_zero_tick() {
         let mut config = LegacyConfig::new(vec![]);
         config.tick = Duration::ZERO;
-        assert_eq!(
-            config.validate(Board::Inputs32Outputs15),
-            Err(ConfigError::ZeroTick)
-        );
+        assert_eq!(config.validate(32, 15), Err(ConfigError::ZeroTick));
     }
 }

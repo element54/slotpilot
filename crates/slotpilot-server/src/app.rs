@@ -1032,8 +1032,8 @@ pub(crate) mod tests {
     }
 
     fn wait_for_board(
-        board: &Arc<Mutex<slotpilot_cc_legacy::fake::FakeState>>,
-        condition: impl Fn(&slotpilot_cc_legacy::fake::FakeState) -> bool,
+        board: &Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>,
+        condition: impl Fn(&slotpilot_cc_legacy::due::fake::FakeState) -> bool,
     ) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !condition(&board.lock().unwrap()) {
@@ -1044,8 +1044,8 @@ pub(crate) mod tests {
 
     /// A car passes on `lane`'s sensor (inputs 1 and 2) a while after the
     /// last event, and leaves it.
-    fn fake_pass(board: &Arc<Mutex<slotpilot_cc_legacy::fake::FakeState>>, lane: u32) {
-        use slotpilot_cc_legacy::fake::IDLE;
+    fn fake_pass(board: &Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>, lane: u32) {
+        use slotpilot_cc_legacy::due::fake::IDLE;
         let mut board = board.lock().unwrap();
         board.now += 200;
         board.event(IDLE & !(1 << lane));
@@ -1424,7 +1424,7 @@ pub(crate) mod tests {
         choose_legacy_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
         wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
-        board.lock().unwrap().inputs = slotpilot_cc_legacy::fake::IDLE & !0b10;
+        board.lock().unwrap().inputs = slotpilot_cc_legacy::due::fake::IDLE & !0b10;
         assert_eq!(app.set_lane_power(1, false), Ok(()));
         wait_for_board(&board, |b| b.outputs.last() == Some(&0b0100));
         let deadline = Instant::now() + Duration::from_secs(5);

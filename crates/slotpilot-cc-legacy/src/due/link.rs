@@ -4,7 +4,7 @@
 use std::io::{self, ErrorKind, Read, Write};
 use std::time::{Duration, Instant};
 
-use crate::protocol::{Board, Command, Decoder, EventRecord, Response};
+use super::protocol::{Board, Command, Decoder, EventRecord, Response};
 
 /// Timeouts and intervals of the connection. The host clock is used only
 /// for these, never for race timing.

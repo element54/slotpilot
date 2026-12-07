@@ -1,9 +1,11 @@
-//! The legacy controller's serial protocol, without any I/O.
+//! The Arduino Due controller's serial protocol, without any I/O.
 //!
 //! The host asks and the controller answers; the controller never sends on
 //! its own. Every command is one ASCII letter, sometimes followed by
 //! parameter bytes, and every answer starts with an echo of that letter.
 //! Multi-byte values are little-endian.
+
+use crate::tracker::Sample;
 
 /// Line speed; the frame format is 8 data bits, no parity, 1 stop bit.
 pub const BAUD_RATE: u32 = 115_200;
@@ -110,6 +112,18 @@ pub struct EventRecord {
 }
 
 impl EventRecord {
+    /// The record as a sample for the tracker; the clock counts in
+    /// milliseconds.
+    pub fn sample(&self) -> Sample {
+        Sample {
+            polled_at: self.polled_at,
+            happened_at: self.happened_at,
+            inputs: self.inputs,
+            event: self.is_event(),
+            lost: self.lost,
+        }
+    }
+
     /// Whether this record reports a new event.
     pub fn is_event(&self) -> bool {
         self.sequence != 0
