@@ -12,7 +12,7 @@
   import type { Snapshot } from '../lib/protocol'
   import { gapLabel, sessionLabel } from '../lib/session'
   import { raceClock } from '../lib/views/clock'
-  import { fuelWarnings } from '../lib/views/phone'
+  import { fuelWarningKey, fuelWarnings } from '../lib/views/phone'
   import { viewRows } from '../lib/views/standings'
 
   let {
@@ -126,7 +126,7 @@
 
   {#each warnings as warning (warning.lane)}
     <p class="warning" role="alert">
-      {t(warning.empty ? 'phone.fuel_empty' : 'phone.fuel_low', {
+      {t(fuelWarningKey(warning, snapshot.track.lanes[warning.lane]?.refuel ?? 'start_finish'), {
         name: laneLabel(snapshot.track.lanes, warning.lane, laneNumber),
       })}
     </p>

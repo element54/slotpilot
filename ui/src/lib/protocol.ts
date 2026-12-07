@@ -68,7 +68,13 @@ export interface Lane {
   /** Who drives on this lane, if race control has assigned someone. */
   driver: DriverRef | null
   car: CarRef | null
+  /** Where the car refuels in a race with fuel. */
+  refuel: Refuel
 }
+
+/** Where a lane's car refuels: over the start/finish sensor, over a refuel
+ * sensor of its own, in a refuel zone, or not at all. */
+export type Refuel = 'start_finish' | 'sensor' | 'zone' | 'none'
 
 export interface ProfileRef {
   id: string
@@ -304,6 +310,9 @@ export type ClientMessage =
   | { type: 'chaos' }
   /** The car stays on the sensor (e.g. to refuel) until `sim_leave`. */
   | { type: 'sim_pass' | 'sim_leave'; lane: number }
+  /** The car of `lane` reaches its refuel sensor or refuel zone, until
+   * `sim_refuel_exit`; ignored on lanes that refuel elsewhere. */
+  | { type: 'sim_refuel_enter' | 'sim_refuel_exit'; lane: number }
   /** Simulates a chaos button: the one of `lane`, or without `lane` one
    * that belongs to no lane. */
   | { type: 'sim_chaos'; lane?: number }

@@ -4,7 +4,7 @@
 
 import { formatLapTime } from '../format'
 import type { MessageKey } from '../i18n'
-import type { Fuel, Gap, Mode, SessionKind, Standing } from '../protocol'
+import type { Fuel, Gap, Mode, Refuel, SessionKind, Standing } from '../protocol'
 import { gapBetween } from './standings'
 
 /** A lap this much slower than the personal best stands out, e.g. a
@@ -71,12 +71,30 @@ export function lapTarget(kind: SessionKind, mode: Mode, qualifying: Mode): numb
   return target?.kind === 'laps' ? target.laps : null
 }
 
-/** What the cockpit says below the tank. */
-export function fuelHint(fuel: Fuel): { key: MessageKey; params: { count?: number } } {
+const LOW_HINTS: Record<Refuel, MessageKey> = {
+  start_finish: 'cockpit.fuel_low',
+  sensor: 'cockpit.fuel_low_sensor',
+  zone: 'cockpit.fuel_low_zone',
+  none: 'cockpit.fuel_laps',
+}
+
+const EMPTY_HINTS: Record<Refuel, MessageKey> = {
+  start_finish: 'cockpit.fuel_empty',
+  sensor: 'cockpit.fuel_empty_sensor',
+  zone: 'cockpit.fuel_empty_zone',
+  none: 'cockpit.fuel_empty_none',
+}
+
+/** What the cockpit says below the tank: when low or empty, where to
+ * refuel (`refuel`), unless the lane does not. */
+export function fuelHint(
+  fuel: Fuel,
+  refuel: Refuel = 'start_finish',
+): { key: MessageKey; params: { count?: number } } {
   if (fuel.refuelling) return { key: 'cockpit.fuel_refuelling', params: {} }
-  if (fuel.empty) return { key: 'cockpit.fuel_empty', params: {} }
+  if (fuel.empty) return { key: EMPTY_HINTS[refuel], params: {} }
   return {
-    key: fuel.low ? 'cockpit.fuel_low' : 'cockpit.fuel_laps',
+    key: fuel.low ? LOW_HINTS[refuel] : 'cockpit.fuel_laps',
     params: { count: fuel.laps_left },
   }
 }

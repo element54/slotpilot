@@ -9,7 +9,7 @@
   import { formatRaceClock } from './lib/format'
   import type { MessageKey, Params } from './lib/i18n'
   import type { TrackFile } from './lib/profiles'
-  import { changedInputs, ioLabels, laneStates, type PinUse } from './lib/wiring'
+  import { changedInputs, ioLabels, laneStates, refuelStates, type PinUse } from './lib/wiring'
 
   interface Props {
     api: Api
@@ -79,6 +79,10 @@
 
   const labels = $derived(track ? ioLabels(track) : null)
   const states = $derived(track && diagnostics?.io ? laneStates(track, diagnostics.io) : null)
+  /** The inputs of each lane's refuel point, with their state if known. */
+  const refuelling = $derived(
+    track ? refuelStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : null,
+  )
   const notice = $derived(diagnostics ? controllerNotice(diagnostics.controller, t) : null)
 
   const laneName = (lane: number) =>
@@ -174,6 +178,17 @@
                 <span class="muted">{t('wiring.not_wired')}</span>
               {/if}
             </dd>
+            <dt>{t('wiring.refuel')}</dt>
+            <dd>{t(`profiles.refuel.${lane.refuel?.kind ?? 'start_finish'}`)}</dd>
+            {#each refuelling?.[index] ?? [] as pin (pin.kind)}
+              <dt>{t(`wiring.input.${pin.kind}`)}</dt>
+              <dd>
+                <span class="pin">{t('wiring.input', { number: pin.input })}</span>
+                <span class="state" class:active={pin.active}>
+                  {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
+                </span>
+              </dd>
+            {/each}
             <dt>{t('wiring.power')}</dt>
             <dd>
               {#if lane.power}

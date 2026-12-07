@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackFile } from './profiles'
-import { changedInputs, ioLabels, isActive, laneStates } from './wiring'
+import { changedInputs, ioLabels, isActive, laneStates, refuelStates } from './wiring'
 
 const track: TrackFile = {
   format: 'slotpilot.track',
@@ -71,5 +71,40 @@ describe('changedInputs', () => {
 
   it('has nothing to compare at first', () => {
     expect(changedInputs(null, inputs(8, [2]))).toEqual([])
+  })
+})
+
+describe('refuel points', () => {
+  const refuelling: TrackFile = {
+    ...track,
+    lanes: [
+      { ...track.lanes[0], refuel: { kind: 'sensor', sensor: { input: 9, active: 'low' } } },
+      {
+        ...track.lanes[1],
+        refuel: { kind: 'zone', entry: { input: 10, active: 'low' }, exit: { input: 11, active: 'high' } },
+      },
+    ],
+  }
+
+  it('names the inputs of refuel sensors and zones', () => {
+    const labels = ioLabels(refuelling)
+    expect(labels.inputs.get(9)).toEqual([{ kind: 'refuel', lane: 0 }])
+    expect(labels.inputs.get(10)).toEqual([{ kind: 'refuel_entry', lane: 1 }])
+    expect(labels.inputs.get(11)).toEqual([{ kind: 'refuel_exit', lane: 1 }])
+  })
+
+  it('reads the refuel inputs of each lane', () => {
+    const io = { inputs: inputs(32, [9, 11]), outputs: [] }
+    expect(refuelStates(refuelling, io)).toEqual([
+      [{ kind: 'refuel', input: 9, active: true }],
+      [
+        { kind: 'refuel_entry', input: 10, active: false },
+        { kind: 'refuel_exit', input: 11, active: false },
+      ],
+    ])
+    expect(refuelStates(track, io)).toEqual([[], []])
+    expect(refuelStates(refuelling, { inputs: [], outputs: [] })[0]).toEqual([
+      { kind: 'refuel', input: 9, active: null },
+    ])
   })
 })
