@@ -34,16 +34,24 @@ export function controllerNotice(
 ): ControllerNotice | null {
   if (controller === null || controller.state === 'connected') return null
   const port = controller.port ?? ''
+  const box = controller.box_number ?? 1
+  const usbBox = controller.kind === 'usb_box'
   if (controller.state === 'testing') {
     return { alert: false, text: t('controller.testing'), detail: null }
   }
   if (controller.state === 'connecting') {
-    return { alert: false, text: t('controller.connecting', { port }), detail: null }
+    return {
+      alert: false,
+      text: usbBox ? t('controller.connecting_box', { box }) : t('controller.connecting', { port }),
+      detail: null,
+    }
   }
   const reason = t(`controller.error.${controller.error ?? 'io'}`)
   return {
     alert: true,
-    text: t('controller.failed', { port, reason }),
+    text: usbBox
+      ? t('controller.failed_box', { box, reason })
+      : t('controller.failed', { port, reason }),
     detail: controller.detail,
   }
 }

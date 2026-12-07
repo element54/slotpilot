@@ -10,14 +10,14 @@
     type ProfileImport,
   } from './lib/transfer'
   import {
-    MAX_INPUT,
+    MAX_BOX_NUMBER,
     MAX_LANES,
-    MAX_OUTPUT,
     REFUEL_KINDS,
     addChaosButton,
     addLane,
     newRaceForm,
     newTrackForm,
+    pinLimits,
     raceFileFrom,
     raceFormFrom,
     raceProblems,
@@ -57,6 +57,7 @@
   /** Whether saving was tried, so the form shows its problems. */
   let trackTried = $state(false)
   const trackIssues = $derived(trackProblems(track))
+  const limits = $derived(pinLimits(track.controller))
 
   let editingRace = $state<string | null>(null)
   let race = $state<RaceForm>(newRaceForm())
@@ -354,6 +355,7 @@
           <select bind:value={track.controller}>
             <option value="simulator">{t('profiles.controller.simulator')}</option>
             <option value="legacy">{t('profiles.controller.legacy')}</option>
+            <option value="usb_box">{t('profiles.controller.usb_box')}</option>
           </select>
         </label>
         {#if track.controller === 'legacy'}
@@ -361,6 +363,19 @@
             <span>{t('profiles.port')}</span>
             <input bind:value={track.port} placeholder={t('profiles.port_hint')} autocomplete="off" />
           </label>
+        {:else if track.controller === 'usb_box'}
+          <label class="narrow">
+            <span>{t('profiles.box_number')}</span>
+            <input
+              type="number"
+              min="1"
+              max={MAX_BOX_NUMBER}
+              step="1"
+              value={track.boxNumber ?? ''}
+              oninput={(e) => (track.boxNumber = numberOf(e.currentTarget))}
+            />
+          </label>
+          <p class="hint">{t('profiles.box_number_hint')}</p>
         {/if}
         <fieldset>
           <legend>{t('profiles.lanes')}</legend>
@@ -415,16 +430,16 @@
               >
                 {t('profiles.remove_lane')}
               </button>
-              {#if track.controller === 'legacy'}
+              {#if track.controller !== 'simulator'}
                 <div class="wiring">
-                  {@render pin(lane.sensor, t('profiles.sensor'), 'profiles.level.active', MAX_INPUT)}
-                  {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', MAX_OUTPUT)}
-                  {@render pin(lane.chaos, t('profiles.chaos'), 'profiles.level.active', MAX_INPUT)}
+                  {@render pin(lane.sensor, t('profiles.sensor'), 'profiles.level.active', limits.input)}
+                  {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', limits.output)}
+                  {@render pin(lane.chaos, t('profiles.chaos'), 'profiles.level.active', limits.input)}
                   {#if lane.refuel === 'sensor'}
-                    {@render pin(lane.refuelSensor, t('profiles.refuel_sensor'), 'profiles.level.active', MAX_INPUT)}
+                    {@render pin(lane.refuelSensor, t('profiles.refuel_sensor'), 'profiles.level.active', limits.input)}
                   {:else if lane.refuel === 'zone'}
-                    {@render pin(lane.refuelEntry, t('profiles.refuel_entry'), 'profiles.level.active', MAX_INPUT)}
-                    {@render pin(lane.refuelExit, t('profiles.refuel_exit'), 'profiles.level.active', MAX_INPUT)}
+                    {@render pin(lane.refuelEntry, t('profiles.refuel_entry'), 'profiles.level.active', limits.input)}
+                    {@render pin(lane.refuelExit, t('profiles.refuel_exit'), 'profiles.level.active', limits.input)}
                   {/if}
                 </div>
               {/if}
@@ -440,7 +455,7 @@
             </button>
           </div>
         </fieldset>
-        {#if track.controller === 'legacy'}
+        {#if track.controller !== 'simulator'}
           <fieldset>
             <legend>{t('profiles.chaos_buttons')}</legend>
             <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
@@ -450,7 +465,7 @@
                   button,
                   t('profiles.chaos_button', { number: index + 1 }),
                   'profiles.level.active',
-                  MAX_INPUT,
+                  limits.input,
                 )}
                 <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
                   {t('profiles.remove_chaos_button')}

@@ -38,8 +38,8 @@ describe('appendLog', () => {
 
   it('starts again when a new test begins', () => {
     const old = [entry(5, { kind: 'lost' })]
-    expect(appendLog(old, [entry(0, { kind: 'connecting', port: null })])).toEqual([
-      entry(0, { kind: 'connecting', port: null }),
+    expect(appendLog(old, [entry(0, { kind: 'connecting', port: null, box_number: null })])).toEqual([
+      entry(0, { kind: 'connecting', port: null, box_number: null }),
     ])
   })
 })
@@ -99,11 +99,18 @@ describe('logLine', () => {
   })
 })
 
+describe('logLine for the USB box', () => {
+  it('names the box by its number', () => {
+    const line = logLine(entry(0, { kind: 'connecting', port: null, box_number: 2 }), t)
+    expect(line.text).toBe('Connecting to USB box 2 …')
+  })
+})
+
 describe('logText', () => {
   it('writes one line per entry for the download', () => {
     const text = logText(
       [
-        entry(0, { kind: 'connecting', port: '/dev/ttyACM0' }),
+        entry(0, { kind: 'connecting', port: '/dev/ttyACM0', box_number: null }),
         entry(1, { kind: 'pass', lane: 1, at_ms: 1_500 }),
       ],
       t,

@@ -63,10 +63,11 @@ export function logLine(entry: ConnectorLogEntry, t: Translate): LogLine {
   const lane = (index: number) => t('lane.name', { number: index + 1 })
   switch (entry.kind) {
     case 'connecting':
-      return line(
-        entry.port === null ? t('connector_test.log.starting') : t('connector_test.log.connecting', { port: entry.port }),
-        'info',
-      )
+      if (entry.port !== null) return line(t('connector_test.log.connecting', { port: entry.port }), 'info')
+      if (entry.box_number !== null) {
+        return line(t('controller.connecting_box', { box: entry.box_number }), 'info')
+      }
+      return line(t('connector_test.log.starting'), 'info')
     case 'connected':
       return line(
         entry.inputs + entry.outputs === 0

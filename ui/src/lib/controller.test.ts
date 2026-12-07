@@ -9,6 +9,7 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
 const legacy: ControllerStatus = {
   kind: 'legacy',
   port: '/dev/ttyACM0',
+  box_number: null,
   state: 'connected',
   error: null,
   detail: null,
@@ -77,5 +78,18 @@ describe('controllerNotice', () => {
     expect(
       controllerNotice({ ...legacy, state: 'failed', error: 'lost' }, t)?.text,
     ).toBe('Legacy controller on /dev/ttyACM0: the connection broke. Trying again every few seconds.')
+  })
+
+  it('names the USB box by its box number', () => {
+    const usbBox: ControllerStatus = { ...legacy, kind: 'usb_box', port: null, box_number: 2 }
+    expect(controllerNotice({ ...usbBox, state: 'connecting' }, t)?.text).toBe(
+      'Connecting to USB box 2 …',
+    )
+    expect(controllerNotice({ ...usbBox, state: 'failed', error: 'not_found' }, t)?.text).toBe(
+      'USB box 2: no USB box with this box number is plugged in. Trying again every few seconds.',
+    )
+    expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
+      'USB box 2: the service may not open the device; on Linux it needs a udev rule (see the README). Trying again every few seconds.',
+    )
   })
 })

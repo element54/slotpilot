@@ -117,7 +117,8 @@
       <dt>{t('wiring.controller')}</dt>
       <dd>
         {t(`wiring.kind.${diagnostics.controller.kind}`)}{#if diagnostics.controller.port}
-          · <code>{diagnostics.controller.port}</code>{/if}
+          · <code>{diagnostics.controller.port}</code>{/if}{#if diagnostics.controller.box_number !== null}
+          · {t('profiles.box_number')} {diagnostics.controller.box_number}{/if}
       </dd>
       <dt>{t('wiring.state')}</dt>
       <dd>

@@ -197,9 +197,13 @@ export interface Snapshot {
 
 /** The track controller and how the connection to it stands. */
 export interface ControllerStatus {
-  kind: 'simulator' | 'legacy'
+  /** `legacy`: the Arduino Due on a serial port; `usb_box`: the legacy
+   * USB box. */
+  kind: 'simulator' | 'legacy' | 'usb_box'
   /** The serial port of a controller that has one. */
   port: string | null
+  /** The box number of a USB box. */
+  box_number: number | null
   /** `failed` is tried again every few seconds. */
   /** `testing`: an administrator tests a connector, which may need the
    * port; the service connects again when the test is over. */
@@ -210,7 +214,15 @@ export interface ControllerStatus {
   detail: string | null
 }
 
-export type ControllerError = 'port' | 'io' | 'no_answer' | 'unknown_board' | 'wiring' | 'lost'
+export type ControllerError =
+  | 'port'
+  | 'not_found'
+  | 'access'
+  | 'io'
+  | 'no_answer'
+  | 'unknown_board'
+  | 'wiring'
+  | 'lost'
 
 /** Which start lights are on. */
 export interface StartLights {

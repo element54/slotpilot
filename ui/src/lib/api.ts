@@ -156,12 +156,22 @@ export type ConnectorTestSpec =
       active: 'low' | 'high'
       raw: boolean
     }
+  | {
+      kind: 'usb_box'
+      box_number: number
+      /** Each lane's start/finish sensor, by input number. */
+      sensors: number[]
+      /** Chaos buttons, by input number. */
+      chaos: number[]
+      active: 'low' | 'high'
+      raw: boolean
+    }
 
 /** What the connector test logs; mirrors `LogItem` in
  * crates/slotpilot-server/src/connector_test.rs. Lanes and chaos buttons
  * count from 0; `at_ms` is on the controller clock. */
 export type ConnectorLogItem =
-  | { kind: 'connecting'; port: string | null }
+  | { kind: 'connecting'; port: string | null; box_number: number | null }
   | { kind: 'connected'; inputs: number; outputs: number }
   | { kind: 'failed'; error: ControllerStatus['error']; detail: string | null }
   | { kind: 'lost' }
@@ -187,8 +197,9 @@ export type ConnectorTestState = 'idle' | 'connecting' | 'connected' | 'failed' 
 /** How the connector test stands; mirrors `TestStatus` in
  * crates/slotpilot-server/src/connector_test.rs. */
 export interface ConnectorTestStatus {
-  kind: 'simulator' | 'legacy' | null
+  kind: 'simulator' | 'legacy' | 'usb_box' | null
   port: string | null
+  box_number: number | null
   state: ConnectorTestState
   lanes: number
   io: IoLevels | null
