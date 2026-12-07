@@ -14,6 +14,20 @@ export function announcementText(
   session: SessionKind = 'race',
 ): string | null {
   // Practice and qualifying are not called a race.
+  if (session === 'qualifying') {
+    switch (event.kind) {
+      case 'fastest_lap':
+        return t('announce.qualifying_best', {
+          name: name(event.lane),
+          time: time(event.time_ms),
+        })
+      case 'race_over':
+        if (event.winner !== null) {
+          return t('announce.qualifying_over_pole', { name: name(event.winner) })
+        }
+        break
+    }
+  }
   if (session !== 'race') {
     const kind = t(`kind.${session}`)
     switch (event.kind) {
@@ -59,6 +73,11 @@ export function announcementText(
       })
     case 'stop_and_go_served':
       return t('announce.stop_and_go_served', { name: name(event.lane) })
+    case 'qualifying_run_over':
+      return t('announce.qualifying_run_over', {
+        name: name(event.lane),
+        position: event.position,
+      })
     case 'chaos_called':
       return event.lane === null
         ? t('announce.chaos_called_general')

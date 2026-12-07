@@ -36,6 +36,7 @@ export const toneOf = {
   fuel_empty: 'warning',
   penalty: 'warning',
   stop_and_go_served: null,
+  qualifying_run_over: 'finish',
 } as const satisfies Record<Announcement['kind'], Tone | null>
 
 /** A kind of race event that has a tone. */

@@ -326,6 +326,9 @@ export type Announcement =
   | { kind: 'penalty'; lane: number; penalty: Penalty }
   /** The driver of `lane` served a stop-and-go. */
   | { kind: 'stop_and_go_served'; lane: number }
+  /** In a qualifying one at a time, the run of the driver of `lane` is
+   * over; they stand in `position` (from 1) for now. */
+  | { kind: 'qualifying_run_over'; lane: number; position: number }
 
 export interface AnnouncementsMessage {
   type: 'announcements'
