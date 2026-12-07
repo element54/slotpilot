@@ -1810,8 +1810,19 @@ impl Session {
             }
             (Command::Discard, _) => {
                 self.forget_run(true);
-                if let Some(Heat::Race { announcer, .. }) = self.heat.take() {
-                    self.announce(announcer.discard(), &[], now);
+                match self.heat.take() {
+                    Some(Heat::Race { announcer, .. }) => {
+                        self.announce(announcer.discard(), &[], now);
+                    }
+                    Some(Heat::Practice { announcer, .. }) => {
+                        self.announce(announcer.discard(), &[], now);
+                    }
+                    Some(Heat::Qualifying { announcer, .. }) => {
+                        for event in announcer.discard() {
+                            self.say(qualifying_announcement_dto(event), now);
+                        }
+                    }
+                    Some(Heat::Meeting { .. }) | None => {}
                 }
                 return Ok(());
             }
@@ -1942,7 +1953,12 @@ impl Session {
         Ok(match kind {
             SessionKind::Practice => {
                 let practice = Practice::start(track, self.race_profile.practice_rules(), now);
-                let announcer = PracticeAnnouncer::new(&practice);
+                let (announcer, events) = if restart {
+                    PracticeAnnouncer::restart(&practice)
+                } else {
+                    PracticeAnnouncer::start(&practice)
+                };
+                self.announce(events, &[], now);
                 Heat::Practice {
                     practice,
                     announcer,
@@ -1963,7 +1979,14 @@ impl Session {
                     .iter()
                     .map(|entry| entry.driver.as_ref().map(|driver| driver.id))
                     .collect();
-                let announcer = QualifyingAnnouncer::new(&qualifying);
+                let (announcer, events) = if restart {
+                    QualifyingAnnouncer::restart(&qualifying)
+                } else {
+                    QualifyingAnnouncer::start(&qualifying)
+                };
+                for event in events {
+                    self.say(qualifying_announcement_dto(event), now);
+                }
                 Heat::Qualifying {
                     qualifying,
                     announcer,
@@ -3075,6 +3098,11 @@ fn mode(mode: RaceMode) -> Mode {
 fn qualifying_announcement_dto(event: QualifyingAnnouncement) -> AnnouncementDto {
     let lane = |participant: ParticipantId| participant.0 as usize;
     match event {
+        QualifyingAnnouncement::Started => AnnouncementDto::RaceStarted,
+        QualifyingAnnouncement::Restarted => AnnouncementDto::RaceRestarted,
+        QualifyingAnnouncement::Paused => AnnouncementDto::RacePaused,
+        QualifyingAnnouncement::Resumed => AnnouncementDto::RaceResumed,
+        QualifyingAnnouncement::Discarded => AnnouncementDto::RaceDiscarded,
         QualifyingAnnouncement::FastestLap { participant, time } => AnnouncementDto::FastestLap {
             lane: lane(participant),
             time_ms: millis(time),
@@ -3260,11 +3288,12 @@ mod tests {
         );
         setup.command_at(12_000, Command::End).unwrap();
         assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
-        // Best laps and the end, but no lap times: the very first lap only
-        // sets the mark.
+        // The start, best laps and the end, but no lap times: the very
+        // first lap only sets the mark.
         assert_eq!(
             setup.session.take_announcements(),
             [
+                AnnouncementDto::RaceStarted,
                 AnnouncementDto::FastestLap {
                     lane: 1,
                     time_ms: 4_000
@@ -3278,6 +3307,39 @@ mod tests {
                     time_ms: 3_000
                 },
                 AnnouncementDto::RaceOver { winner: Some(0) },
+            ]
+        );
+    }
+
+    #[test]
+    fn practice_and_qualifying_announce_pauses_and_discarding() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(1_000, Command::Pause).unwrap();
+        setup.command_at(2_000, Command::Resume).unwrap();
+        setup.command_at(3_000, Command::Discard).unwrap();
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::RaceStarted,
+                AnnouncementDto::RacePaused,
+                AnnouncementDto::RaceResumed,
+                AnnouncementDto::RaceDiscarded,
+            ]
+        );
+
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(4_000, Command::Start).unwrap();
+        setup.command_at(5_000, Command::Restart).unwrap();
+        setup.command_at(6_000, Command::Start).unwrap();
+        setup.command_at(7_000, Command::Pause).unwrap();
+        assert_eq!(
+            setup.session.take_announcements(),
+            [
+                AnnouncementDto::RaceStarted,
+                AnnouncementDto::RaceRestarted,
+                AnnouncementDto::RacePaused,
             ]
         );
     }
@@ -3449,6 +3511,7 @@ mod tests {
         assert_eq!(
             setup.session.take_announcements(),
             [
+                AnnouncementDto::RaceStarted,
                 AnnouncementDto::FastestLap {
                     lane: 1,
                     time_ms: 3_500
