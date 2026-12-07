@@ -69,8 +69,13 @@ fn result(
         length,
         entries: rows
             .into_iter()
-            // A lane nobody was put on and nobody drove is not a result.
-            .filter(|row| row.laps > 0 || row.entry.as_ref().is_some_and(|e| e.driver.is_some()))
+            // A lane nobody was put on and nobody drove is not a result;
+            // one penalised is, even with no laps left.
+            .filter(|row| {
+                row.laps + row.laps_deducted > 0
+                    || row.disqualified
+                    || row.entry.as_ref().is_some_and(|e| e.driver.is_some())
+            })
             .enumerate()
             .map(|(index, row)| {
                 let entry = row.entry.unwrap_or_default();

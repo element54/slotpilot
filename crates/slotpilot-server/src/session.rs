@@ -6094,6 +6094,24 @@ mod tests {
     }
 
     #[test]
+    fn a_lane_whose_laps_are_all_taken_off_stays_in_the_result() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 2_000);
+        setup.pass(0, 5_000);
+        give(&mut setup, 6_000, 0, PenaltyDto::Laps { laps: 2 });
+        give(&mut setup, 6_100, 1, PenaltyDto::Disqualified);
+        setup.command_at(7_000, Command::End).unwrap();
+        let (saved, _) = results(&mut setup);
+        let lanes: Vec<_> = saved[0]
+            .entries
+            .iter()
+            .map(|e| (e.lane, e.laps, e.laps_deducted, e.disqualified))
+            .collect();
+        assert_eq!(lanes, [(Some(1), 0, 2, false), (Some(2), 0, 0, true)]);
+    }
+
+    #[test]
     fn qualifying_takes_laps_and_disqualification_only() {
         let mut setup = Setup::new(RaceMode::Laps(10));
         setup.session.set_lane_entries(vec![driver(0), driver(1)]);
