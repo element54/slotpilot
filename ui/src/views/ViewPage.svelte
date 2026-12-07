@@ -3,9 +3,10 @@
   // language come from the link, else from this browser; neither is saved,
   // so a view does not change the settings of race control. With sound, the
   // view asks for a click first (browsers block audio until then) and then
-  // speaks the chosen events of its lanes and of the race. The side menu is
-  // there but closed, its button showing only while the mouse moves or the
-  // screen is touched; arrow keys and swipes move on to the next design.
+  // plays the chosen tones and speaks the chosen events of its lanes and of
+  // the race, the tone first. The side menu is there but closed, its button
+  // showing only while the mouse moves or the screen is touched; arrow keys
+  // and swipes move on to the next design.
   import { untrack } from 'svelte'
   import { announcementText } from '../lib/announcements'
   import { Api, type Me } from '../lib/api'
@@ -22,7 +23,7 @@
   import type { Announcement, StartLights } from '../lib/protocol'
   import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
   import { isCountingDown, lightsTone } from '../lib/startLights'
-  import { lightsBeep } from '../lib/tones'
+  import { lightsBeep, toneClip } from '../lib/tones'
   import { initialTheme, type Theme } from '../lib/theme'
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
   import {
@@ -32,6 +33,7 @@
     rememberedLanes,
   } from '../lib/views/phone'
   import { toggleLane, viewSearch, type Design, type ViewSettings } from '../lib/views/route'
+  import { eventClip } from '../lib/views/signals'
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
   import { usesKey } from '../lib/shortcuts'
@@ -195,10 +197,17 @@
     if (!on) speech.clear()
   }
 
-  function speak(event: Announcement) {
-    if (soundOn !== true || !settings.say.includes(event.kind)) return
-    const text = spokenText(event, spokenName, t, language, snapshot?.kind)
-    if (text !== null) speech.push(speechUrl(language, settings.voice, text))
+  /** Plays the chosen tone of `event`, then speaks it if chosen. */
+  function sound(event: Announcement) {
+    if (soundOn !== true) return
+    const clip = eventClip(event, settings, {
+      tone: toneClip,
+      speech: (event) => {
+        const text = spokenText(event, spokenName, t, language, snapshot?.kind)
+        return text === null ? null : audioClip(speechUrl(language, settings.voice, text))
+      },
+    })
+    if (clip !== null) speech.pushClip(clip)
   }
 
   // A beep for each red light and for the start, if this display plays the
@@ -228,7 +237,7 @@
         entries.length = 0
         speech.clear()
       }
-      speak(event)
+      sound(event)
       const text = announcementText(event, name, t, undefined, snapshot?.kind)
       if (text !== null) entries.push({ id: nextEntry++, at_ms, text })
     }

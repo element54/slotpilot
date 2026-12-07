@@ -1,5 +1,8 @@
-// Short tones made in the browser, e.g. for the start lights: no files and
-// no network needed.
+// Short tones made in the browser, for the start lights and the signal
+// tones of race events: no files and no network needed.
+
+import type { Clip } from './speech'
+import type { Tone } from './views/signals'
 
 let context: AudioContext | null = null
 
@@ -27,4 +30,109 @@ export function beep(hz: number, seconds: number): void {
 export function lightsBeep(tone: 'red' | 'go'): void {
   if (tone === 'red') beep(660, 0.15)
   else beep(1320, 0.6)
+}
+
+/** One note of a signal tone; times in seconds from its start. */
+interface Note {
+  hz: number
+  at: number
+  length: number
+  wave?: OscillatorType
+  volume?: number
+  /** Whether it dies away like a struck bell, rather than ending flat. */
+  ring?: boolean
+}
+
+/** The notes of each signal tone of a race event. */
+const signalNotes: Record<Tone, Note[]> = {
+  // A short quiet tick, for every lap.
+  click: [{ hz: 2_000, at: 0, length: 0.03, wave: 'triangle', volume: 0.25 }],
+  // A rising double tone.
+  best: [
+    { hz: 880, at: 0, length: 0.09 },
+    { hz: 1_175, at: 0.1, length: 0.14 },
+  ],
+  // Higher, brighter and with a third note.
+  fastest: [
+    { hz: 988, at: 0, length: 0.08, wave: 'triangle', volume: 0.5 },
+    { hz: 1_319, at: 0.09, length: 0.08, wave: 'triangle', volume: 0.5 },
+    { hz: 1_760, at: 0.18, length: 0.2, wave: 'triangle', volume: 0.5 },
+  ],
+  // A struck bell: a tone with an inharmonic overtone, dying away.
+  bell: [
+    { hz: 1_046, at: 0, length: 1.2, ring: true, volume: 0.45 },
+    { hz: 2_887, at: 0, length: 0.6, ring: true, volume: 0.15 },
+  ],
+  // Two notes up, for a driver at the finish.
+  finish: [
+    { hz: 784, at: 0, length: 0.1, wave: 'triangle' },
+    { hz: 1_046, at: 0.11, length: 0.3, wave: 'triangle' },
+  ],
+  // A short fanfare for the end of a race or heat.
+  fanfare: [
+    { hz: 523, at: 0, length: 0.1, wave: 'square', volume: 0.12 },
+    { hz: 659, at: 0.12, length: 0.1, wave: 'square', volume: 0.12 },
+    { hz: 784, at: 0.24, length: 0.1, wave: 'square', volume: 0.12 },
+    { hz: 1_046, at: 0.36, length: 0.5, wave: 'square', volume: 0.12 },
+  ],
+  // Two low falling beeps.
+  warning: [
+    { hz: 440, at: 0, length: 0.18, wave: 'sawtooth', volume: 0.15 },
+    { hz: 330, at: 0.22, length: 0.3, wave: 'sawtooth', volume: 0.15 },
+  ],
+}
+
+/** The pause after a tone before speech follows, in seconds. */
+const AFTER_TONE_S = 0.1
+
+/** The signal tone `tone` as a clip, to queue with speech. Browsers play it
+ * only after a click on the page. */
+export function toneClip(tone: Tone): Clip {
+  const notes = signalNotes[tone]
+  let oscillators: OscillatorNode[] = []
+  let finish = () => {}
+  return {
+    play: () =>
+      new Promise<void>((resolve) => {
+        context ??= new AudioContext()
+        const audio = context
+        void audio.resume()
+        const start = audio.currentTime + 0.01
+        oscillators = notes.map((note) => playNote(audio, note, start))
+        const seconds = Math.max(...notes.map((note) => note.at + note.length)) + AFTER_TONE_S
+        const timer = setTimeout(() => finish(), seconds * 1_000)
+        finish = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+      }),
+    stop: () => {
+      for (const oscillator of oscillators) oscillator.stop()
+      oscillators = []
+      finish()
+    },
+  }
+}
+
+function playNote(audio: AudioContext, note: Note, start: number): OscillatorNode {
+  const at = start + note.at
+  const end = at + note.length
+  const volume = note.volume ?? 0.35
+  const oscillator = audio.createOscillator()
+  const gain = audio.createGain()
+  oscillator.type = note.wave ?? 'sine'
+  oscillator.frequency.value = note.hz
+  // Fade in quickly so the note does not click.
+  gain.gain.setValueAtTime(0, at)
+  gain.gain.linearRampToValueAtTime(volume, at + 0.005)
+  if (note.ring) {
+    gain.gain.exponentialRampToValueAtTime(0.0001, end)
+  } else {
+    gain.gain.setValueAtTime(volume, Math.max(at + 0.005, end - 0.02))
+    gain.gain.linearRampToValueAtTime(0, end)
+  }
+  oscillator.connect(gain).connect(audio.destination)
+  oscillator.start(at)
+  oscillator.stop(end)
+  return oscillator
 }

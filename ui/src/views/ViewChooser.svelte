@@ -1,6 +1,6 @@
 <script lang="ts">
   // Builds the link of a race view: lanes first, then the design, theme,
-  // language and speech output. The link, or a preset saved in the service,
+  // language, speech output and signal tones. The link, or a preset saved in the service,
   // opens the view on any display without a login; both come with a QR code.
   import Logo from '../Logo.svelte'
   import { untrack } from 'svelte'
@@ -37,6 +37,7 @@
     type ViewSettings,
   } from '../lib/views/route'
   import { sayKinds, toggleSay, type SayKind } from '../lib/views/say'
+  import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals'
 
   let { initial }: { initial: ViewDraft } = $props()
 
@@ -64,8 +65,18 @@
   let sound = $state(start.sound)
   let voice = $state<string | null>(start.voice)
   let say = $state<SayKind[]>(start.say)
+  let tones = $state<ToneKind[]>(start.tones)
 
-  const settings: ViewSettings = $derived({ design, lanes, theme, language, sound, voice, say })
+  const settings: ViewSettings = $derived({
+    design,
+    lanes,
+    theme,
+    language,
+    sound,
+    voice,
+    say,
+    tones,
+  })
   const chosen = (lane: number) => lanes === null || lanes.includes(lane)
   const search = $derived(viewSearch(settings))
   const base = `${window.location.origin}${window.location.pathname}`
@@ -121,6 +132,7 @@
     sound = loaded.sound
     voice = loaded.voice
     say = loaded.say
+    tones = loaded.tones
     current = preset
     presetName = preset.name
     presetError = null
@@ -259,21 +271,55 @@
           </select>
         </label>
       </div>
-      <div class="say">
-        <span>{t('view.say')}</span>
-        <div class="options">
+      <table class="say">
+        <thead>
+          <tr>
+            <th scope="col">{t('view.say')}</th>
+            <th scope="col">{t('view.say.speech')}</th>
+            <th scope="col">{t('view.say.tone')}</th>
+          </tr>
+        </thead>
+        <tbody>
           {#each sayKinds as kind (kind)}
-            <label class="choice">
-              <input
-                type="checkbox"
-                checked={say.includes(kind)}
-                onchange={() => (say = toggleSay(say, kind))}
-              />
-              {t(`view.say.${kind}`)}
-            </label>
+            {@const label = t(`view.say.${kind}`)}
+            <tr>
+              <th scope="row">{label}</th>
+              {#if kind === 'start_lights'}
+                <!-- The start lights only beep; their choice stays in `say`
+                     so older links and presets keep working. -->
+                <td></td>
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`${label}: ${t('view.say.tone')}`}
+                    checked={say.includes(kind)}
+                    onchange={() => (say = toggleSay(say, kind))}
+                  />
+                </td>
+              {:else}
+                <td>
+                  <input
+                    type="checkbox"
+                    aria-label={`${label}: ${t('view.say.speech')}`}
+                    checked={say.includes(kind)}
+                    onchange={() => (say = toggleSay(say, kind))}
+                  />
+                </td>
+                <td>
+                  {#if isToneKind(kind)}
+                    <input
+                      type="checkbox"
+                      aria-label={`${label}: ${t('view.say.tone')}`}
+                      checked={tones.includes(kind)}
+                      onchange={() => (tones = toggleTone(tones, kind))}
+                    />
+                  {/if}
+                </td>
+              {/if}
+            </tr>
           {/each}
-        </div>
-      </div>
+        </tbody>
+      </table>
     {/if}
   </fieldset>
 
@@ -479,12 +525,30 @@
   }
 
   .say {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    border-collapse: collapse;
+    align-self: flex-start;
   }
 
-  .say > span,
+  .say th,
+  .say td {
+    padding: 4px 12px 4px 0;
+    text-align: left;
+    font-weight: normal;
+  }
+
+  .say td {
+    text-align: center;
+  }
+
+  .say input {
+    cursor: pointer;
+  }
+
+  .say tbody tr + tr {
+    border-top: 1px solid var(--border);
+  }
+
+  .say thead th,
   .save label {
     color: var(--muted);
     font-size: 15px;
