@@ -33,6 +33,8 @@ export interface LaneFile {
   /** `#rrggbb` */
   color: string
   min_lap_s: number
+  /** The length of one lap in whole centimetres; missing: unknown. */
+  length_cm?: number
   /** The start/finish sensor; needed by the legacy controller. */
   sensor?: InputFile
   /** The relay that switches the lane's track power. */
@@ -190,6 +192,8 @@ export interface LaneForm {
   name: string
   color: string
   minLapS: NumberField
+  /** Whole centimetres; empty: unknown. */
+  lengthCm: NumberField
   sensor: PinForm
   power: PinForm
   chaos: PinForm
@@ -325,6 +329,7 @@ function newLane(index: number): LaneForm {
     name: '',
     color: laneColors[index % laneColors.length],
     minLapS: DEFAULT_MIN_LAP_S,
+    lengthCm: null,
     sensor: unwired(),
     power: unwired(),
     chaos: unwired(),
@@ -357,6 +362,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       name: lane.name ?? '',
       color: lane.color,
       minLapS: lane.min_lap_s,
+      lengthCm: lane.length_cm ?? null,
       sensor: inputForm(lane.sensor),
       power: lane.power ? { number: lane.power.output, level: lane.power.on } : unwired(),
       chaos: inputForm(lane.chaos_button),
@@ -389,6 +395,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...(name ? { name } : {}),
         color: lane.color.toLowerCase(),
         min_lap_s: roundSeconds(lane.minLapS ?? 0),
+        ...(lane.lengthCm === null ? {} : { length_cm: lane.lengthCm }),
         ...(sensor ? { sensor } : {}),
         ...(lane.power.number === null
           ? {}
@@ -459,7 +466,12 @@ export function addLane(form: TrackForm): TrackForm {
   const used = new Set(form.lanes.map((lane) => lane.color.toLowerCase()))
   const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0]
   const last = form.lanes[form.lanes.length - 1]
-  const lane = { ...newLane(form.lanes.length), color, minLapS: last?.minLapS ?? DEFAULT_MIN_LAP_S }
+  const lane = {
+    ...newLane(form.lanes.length),
+    color,
+    minLapS: last?.minLapS ?? DEFAULT_MIN_LAP_S,
+    lengthCm: last?.lengthCm ?? null,
+  }
   return { ...form, lanes: [...form.lanes, lane] }
 }
 
@@ -482,6 +494,9 @@ export function trackProblems(form: TrackForm): Problem[] {
     }
     if (!positiveSeconds(lane.minLapS)) {
       problems.push({ key: 'profiles.problem.min_lap', params: { number } })
+    }
+    if (lane.lengthCm !== null && !(Number.isInteger(lane.lengthCm) && lane.lengthCm >= 1)) {
+      problems.push({ key: 'profiles.problem.length', params: { number } })
     }
   })
   problems.push(...wiringProblems(form))

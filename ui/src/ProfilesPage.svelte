@@ -389,6 +389,17 @@
                   oninput={(e) => (lane.minLapS = numberOf(e.currentTarget))}
                 />
               </label>
+              <label class="narrow">
+                <span>{t('profiles.length_cm')}</span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={lane.lengthCm ?? ''}
+                  placeholder={t('profiles.length_cm_hint')}
+                  oninput={(e) => (lane.lengthCm = numberOf(e.currentTarget))}
+                />
+              </label>
               <label>
                 <span>{t('profiles.refuel')}</span>
                 <select bind:value={lane.refuel}>

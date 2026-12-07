@@ -62,6 +62,33 @@ describe('track profiles', () => {
     expect(trackFileFrom(form).lanes[0].min_lap_s).toBe(1.235)
   })
 
+  it('keep a lane length in whole centimetres, or none', () => {
+    const file: TrackFile = {
+      ...trackFile,
+      lanes: [{ ...trackFile.lanes[0], length_cm: 1235 }, trackFile.lanes[1]],
+    }
+    const form = trackFormFrom(file)
+    expect(form.lanes[0].lengthCm).toBe(1235)
+    expect(form.lanes[1].lengthCm).toBeNull()
+    expect(trackFileFrom(form)).toEqual(file)
+    expect(trackProblems(form)).toEqual([])
+
+    for (const length of [0, -3, 12.5]) {
+      form.lanes[1].lengthCm = length
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.length', params: { number: 2 } },
+      ])
+    }
+  })
+
+  it('start new lanes without a length but copy the last one', () => {
+    let form = newTrackForm()
+    expect(form.lanes[0].lengthCm).toBeNull()
+    form.lanes[1].lengthCm = 980
+    form = addLane(form)
+    expect(form.lanes[2].lengthCm).toBe(980)
+  })
+
   it('start with two lanes in different colours', () => {
     const form = newTrackForm()
     expect(form.lanes).toHaveLength(2)

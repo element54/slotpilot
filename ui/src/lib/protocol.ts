@@ -121,6 +121,9 @@ export interface Lane {
   car: CarRef | null
   /** Where the car refuels in a race with fuel. */
   refuel: Refuel
+  /** The length of one lap on this lane in centimetres, if the track
+   * profile gives it. */
+  length_cm: number | null
 }
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
