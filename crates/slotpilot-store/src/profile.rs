@@ -10,9 +10,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{
     EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
-    LaneSettings, MeetingFormat, MeetingRules, PauseRules, PracticeEnd, PracticeRanking,
+    LaneSettings, MeetingFormat, MeetingRules, PauseRules, Penalty, PracticeEnd, PracticeRanking,
     PracticeRules, QualifyingLength, QualifyingRules, RaceClockOnPause, RaceMode, RaceRules,
-    RefuelPoint, Refuelling, RunningLapOnPause, TrackSettings,
+    RefuelPoint, Refuelling, RunningLapOnPause, StopAndGoRules, TrackSettings,
 };
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -162,6 +162,30 @@ pub struct RaceProfile {
     /// When start lights count down to the start; `None`: never, every
     /// start is at once.
     pub start_lights: Option<StartLightSettings>,
+    /// Penalties race control picks from, and those given automatically.
+    /// How a stop-and-go is served is in `rules.stop_and_go`.
+    pub penalties: PenaltySettings,
+}
+
+/// The penalties of a race profile. Default: no catalog and none given
+/// automatically.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PenaltySettings {
+    /// Named penalties race control picks from; it may also give any
+    /// other.
+    pub catalog: Vec<NamedPenalty>,
+    /// Given to a driver whose car passes start/finish while the start
+    /// lights are red.
+    pub false_start: Option<Penalty>,
+    /// Given to the driver whose lane's chaos button calls chaos.
+    pub chaos: Option<Penalty>,
+}
+
+/// A penalty of the catalog, e.g. "Pushing: 5 s".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedPenalty {
+    pub name: String,
+    pub penalty: Penalty,
 }
 
 /// When the start lights count down and what a false start means. The
@@ -440,7 +464,9 @@ impl RaceProfile {
         };
         let meeting = file.meeting.map(meeting_format).transpose()?;
         let fuel = file.fuel.map(fuel_rules).transpose()?;
+        let (stop_and_go, penalties) = penalty_settings(file.penalties)?;
         Ok(RaceProfile {
+            penalties,
             id: id.to_owned(),
             name,
             practice,
@@ -453,6 +479,7 @@ impl RaceProfile {
                 false_start: lights.false_start,
             }),
             rules: RaceRules {
+                stop_and_go,
                 mode,
                 finish_rule: match file.finish {
                     FinishFile::EachDriver => FinishRule::EachDriver,
@@ -561,6 +588,7 @@ impl RaceProfile {
                 resume: lights.resume,
                 false_start: lights.false_start,
             }),
+            penalties: penalties_file(rules.stop_and_go, &self.penalties),
         })
     }
 }
@@ -730,6 +758,162 @@ struct RaceFile {
     fuel: Option<FuelFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     start_lights: Option<StartLightsFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    penalties: Option<PenaltiesFile>,
+}
+
+/// Penalties: how a stop-and-go is served, the catalog, and those given
+/// automatically (none unless set).
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PenaltiesFile {
+    #[serde(default)]
+    stop_and_go: StopAndGoFile,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    catalog: Vec<NamedPenaltyFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    false_start: Option<PenaltyFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chaos: Option<PenaltyFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StopAndGoFile {
+    #[serde(default = "default_stand")]
+    stand_s: f64,
+    #[serde(default = "default_within_laps")]
+    within_laps: usize,
+    #[serde(default = "default_replacement")]
+    replacement_s: f64,
+}
+
+impl Default for StopAndGoFile {
+    fn default() -> Self {
+        stop_and_go_file(StopAndGoRules::default())
+    }
+}
+
+fn default_stand() -> f64 {
+    StopAndGoRules::default().stand.as_secs_f64()
+}
+
+fn default_within_laps() -> usize {
+    StopAndGoRules::default().within_laps
+}
+
+fn default_replacement() -> f64 {
+    StopAndGoRules::default().replacement.as_secs_f64()
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NamedPenaltyFile {
+    name: String,
+    penalty: PenaltyFile,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum PenaltyFile {
+    Time { time_s: f64 },
+    Laps { laps: usize },
+    StopAndGo {},
+    Disqualified {},
+}
+
+fn penalty(file: PenaltyFile, what: &str) -> Result<Penalty, ProfileError> {
+    match file {
+        PenaltyFile::Time { time_s } => positive_seconds(time_s)
+            .map(Penalty::Time)
+            .ok_or_else(|| invalid(format!("penalties: {what}: time_s must be above 0"))),
+        PenaltyFile::Laps { laps: 0 } => Err(invalid(format!(
+            "penalties: {what}: laps must be at least 1"
+        ))),
+        PenaltyFile::Laps { laps } => Ok(Penalty::Laps(laps)),
+        PenaltyFile::StopAndGo {} => Ok(Penalty::StopAndGo),
+        PenaltyFile::Disqualified {} => Ok(Penalty::Disqualified),
+    }
+}
+
+fn penalty_file(penalty: Penalty) -> PenaltyFile {
+    match penalty {
+        Penalty::Time(time) => PenaltyFile::Time {
+            time_s: time.as_secs_f64(),
+        },
+        Penalty::Laps(laps) => PenaltyFile::Laps { laps },
+        Penalty::StopAndGo => PenaltyFile::StopAndGo {},
+        Penalty::Disqualified => PenaltyFile::Disqualified {},
+    }
+}
+
+fn penalty_settings(
+    file: Option<PenaltiesFile>,
+) -> Result<(StopAndGoRules, PenaltySettings), ProfileError> {
+    let Some(file) = file else {
+        return Ok((StopAndGoRules::default(), PenaltySettings::default()));
+    };
+    let stop_and_go = StopAndGoRules {
+        stand: positive_seconds(file.stop_and_go.stand_s)
+            .ok_or_else(|| invalid("penalties: stop_and_go: stand_s must be above 0"))?,
+        within_laps: file.stop_and_go.within_laps,
+        replacement: positive_seconds(file.stop_and_go.replacement_s)
+            .ok_or_else(|| invalid("penalties: stop_and_go: replacement_s must be above 0"))?,
+    };
+    let catalog = file
+        .catalog
+        .into_iter()
+        .map(|named| {
+            let name = named.name.trim().to_owned();
+            if name.is_empty() {
+                return Err(invalid("penalties: catalog: every penalty needs a name"));
+            }
+            let penalty = penalty(named.penalty, &name)?;
+            Ok(NamedPenalty { name, penalty })
+        })
+        .collect::<Result<_, _>>()?;
+    Ok((
+        stop_and_go,
+        PenaltySettings {
+            catalog,
+            false_start: file
+                .false_start
+                .map(|file| penalty(file, "false_start"))
+                .transpose()?,
+            chaos: file.chaos.map(|file| penalty(file, "chaos")).transpose()?,
+        },
+    ))
+}
+
+fn stop_and_go_file(rules: StopAndGoRules) -> StopAndGoFile {
+    StopAndGoFile {
+        stand_s: rules.stand.as_secs_f64(),
+        within_laps: rules.within_laps,
+        replacement_s: rules.replacement.as_secs_f64(),
+    }
+}
+
+/// `None` when everything is the default, so the section is left out.
+fn penalties_file(
+    stop_and_go: StopAndGoRules,
+    settings: &PenaltySettings,
+) -> Option<PenaltiesFile> {
+    if stop_and_go == StopAndGoRules::default() && *settings == PenaltySettings::default() {
+        return None;
+    }
+    Some(PenaltiesFile {
+        stop_and_go: stop_and_go_file(stop_and_go),
+        catalog: settings
+            .catalog
+            .iter()
+            .map(|named| NamedPenaltyFile {
+                name: named.name.clone(),
+                penalty: penalty_file(named.penalty),
+            })
+            .collect(),
+        false_start: settings.false_start.map(penalty_file),
+        chaos: settings.chaos.map(penalty_file),
+    })
 }
 
 /// Start lights; a section that is there switches them on for every
@@ -1414,6 +1598,7 @@ mod tests {
         assert_eq!(
             profile.rules,
             RaceRules {
+                stop_and_go: Default::default(),
                 mode: RaceMode::Laps(10),
                 finish_rule: FinishRule::AfterLeader,
                 pause: PauseRules {
@@ -1590,6 +1775,81 @@ mod tests {
             let mut value = race_json();
             value["meeting"] = meeting.clone();
             assert!(race(value).is_err(), "{meeting}");
+        }
+    }
+
+    #[test]
+    fn penalties_default_to_none_and_standard_stop_and_go() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.penalties, PenaltySettings::default());
+        assert_eq!(profile.rules.stop_and_go, StopAndGoRules::default());
+        assert!(!profile.to_json().contains("penalties"));
+    }
+
+    #[test]
+    fn reads_every_penalty_setting() {
+        let mut value = race_json();
+        value["penalties"] = json!({
+            "stop_and_go": {"stand_s": 3, "within_laps": 2, "replacement_s": 12.5},
+            "catalog": [
+                {"name": "Pushing", "penalty": {"kind": "time", "time_s": 5}},
+                {"name": "Cutting", "penalty": {"kind": "laps", "laps": 1}},
+                {"name": "Drive-through", "penalty": {"kind": "stop_and_go"}},
+                {"name": "Black flag", "penalty": {"kind": "disqualified"}},
+            ],
+            "false_start": {"kind": "time", "time_s": 10},
+            "chaos": {"kind": "stop_and_go"},
+        });
+        let profile = race(value).unwrap();
+        assert_eq!(
+            profile.rules.stop_and_go,
+            StopAndGoRules {
+                stand: Duration::from_secs(3),
+                within_laps: 2,
+                replacement: Duration::from_millis(12_500),
+            }
+        );
+        let catalog: Vec<_> = profile
+            .penalties
+            .catalog
+            .iter()
+            .map(|named| (named.name.as_str(), named.penalty))
+            .collect();
+        assert_eq!(
+            catalog,
+            [
+                ("Pushing", Penalty::Time(Duration::from_secs(5))),
+                ("Cutting", Penalty::Laps(1)),
+                ("Drive-through", Penalty::StopAndGo),
+                ("Black flag", Penalty::Disqualified),
+            ]
+        );
+        assert_eq!(
+            profile.penalties.false_start,
+            Some(Penalty::Time(Duration::from_secs(10)))
+        );
+        assert_eq!(profile.penalties.chaos, Some(Penalty::StopAndGo));
+        let written = profile.to_json();
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+    }
+
+    #[test]
+    fn rejects_invalid_penalties() {
+        for penalties in [
+            json!({"stop_and_go": {"stand_s": 0}}),
+            json!({"stop_and_go": {"replacement_s": 0}}),
+            json!({"stop_and_go": {"within_laps": -1}}),
+            json!({"catalog": [{"name": "", "penalty": {"kind": "laps", "laps": 1}}]}),
+            json!({"catalog": [{"name": "X", "penalty": {"kind": "laps", "laps": 0}}]}),
+            json!({"catalog": [{"name": "X", "penalty": {"kind": "time", "time_s": 0}}]}),
+            json!({"catalog": [{"name": "X", "penalty": {"kind": "flag"}}]}),
+            json!({"false_start": {"kind": "time"}}),
+            json!({"chaos": {"kind": "stop_and_go", "time_s": 3}}),
+            json!({"auto": true}),
+        ] {
+            let mut value = race_json();
+            value["penalties"] = penalties.clone();
+            assert!(race(value).is_err(), "{penalties}");
         }
     }
 

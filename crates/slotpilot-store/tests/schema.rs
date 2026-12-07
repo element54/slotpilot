@@ -569,6 +569,52 @@ fn schema_and_parser_agree_on_start_lights() {
     }
 }
 
+#[test]
+fn schema_and_parser_agree_on_penalties() {
+    let kind = race();
+    let base = race_sample();
+    let penalties = |value: Value| set(&base, "penalties", value);
+    for valid in [
+        penalties(Value::Null),
+        penalties(json!({})),
+        penalties(json!({
+            "stop_and_go": {"stand_s": 2.5, "within_laps": 0, "replacement_s": 30},
+            "catalog": [
+                {"name": "Pushing", "penalty": {"kind": "time", "time_s": 5}},
+                {"name": "Cutting", "penalty": {"kind": "laps", "laps": 2}},
+                {"name": "Drive-through", "penalty": {"kind": "stop_and_go"}},
+                {"name": "Black flag", "penalty": {"kind": "disqualified"}},
+            ],
+            "false_start": {"kind": "time", "time_s": 10},
+            "chaos": {"kind": "laps", "laps": 1},
+        })),
+        penalties(json!({"stop_and_go": {}})),
+        penalties(json!({"chaos": {"kind": "disqualified"}})),
+        penalties(json!({"chaos": null, "false_start": null})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        penalties(json!(true)),
+        penalties(json!({"auto": {}})),
+        penalties(json!({"stop_and_go": {"stand_s": 0}})),
+        penalties(json!({"stop_and_go": {"within_laps": -1}})),
+        penalties(json!({"stop_and_go": {"within_laps": 1.5}})),
+        penalties(json!({"stop_and_go": {"replacement_s": 0}})),
+        penalties(json!({"stop_and_go": {"drive_s": 3}})),
+        penalties(json!({"catalog": [{"name": " ", "penalty": {"kind": "stop_and_go"}}]})),
+        penalties(json!({"catalog": [{"penalty": {"kind": "stop_and_go"}}]})),
+        penalties(json!({"catalog": [{"name": "X"}]})),
+        penalties(json!({"catalog": [{"name": "X", "penalty": {"kind": "laps", "laps": 0}}]})),
+        penalties(json!({"catalog": [{"name": "X", "penalty": {"kind": "time", "time_s": -1}}]})),
+        penalties(json!({"false_start": {"kind": "time"}})),
+        penalties(json!({"false_start": {"kind": "warning"}})),
+        penalties(json!({"chaos": {"kind": "stop_and_go", "time_s": 3}})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 
 fn result_sample() -> slotpilot_store::RaceResult {
@@ -616,6 +662,8 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 finished: true,
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
+                disqualified: false,
+                laps_deducted: 0,
             },
             ResultEntry {
                 position: 2,
@@ -629,6 +677,8 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 finished: false,
                 heats: Some(3),
                 lap_times_s: vec![],
+                disqualified: false,
+                laps_deducted: 0,
             },
         ],
         events: vec![
@@ -642,6 +692,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 position: None,
                 pass: None,
                 place: None,
+                penalty: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -653,6 +704,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 position: None,
                 pass: None,
                 place: None,
+                penalty: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -664,6 +716,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 position: None,
                 pass: Some(PassStatus::Lap),
                 place: None,
+                penalty: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -675,6 +728,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 position: Some(1),
                 pass: None,
                 place: None,
+                penalty: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -686,8 +740,10 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 position: None,
                 pass: None,
                 place: Some(slotpilot_store::RefuelPlace::Sensor),
+                penalty: None,
             },
         ],
+        penalties: Vec::new(),
     }
 }
 
@@ -712,6 +768,43 @@ fn written_results_match_the_schema() {
     assert!(validator.is_valid(&old), "{old:#}");
 }
 
+/// The sample with penalties of every kind, given after the run.
+fn penalised_sample() -> slotpilot_store::RaceResult {
+    use slotpilot_store::{PenaltyTarget, ResultPenaltyKind};
+    let mut result = result_sample();
+    let first = &result.entries[0];
+    let target = PenaltyTarget {
+        lane: first.lane,
+        driver: first.driver.as_ref().map(|driver| driver.id),
+    };
+    for penalty in [
+        ResultPenaltyKind::Time { time_s: 2.5 },
+        ResultPenaltyKind::Laps { laps: 1 },
+        ResultPenaltyKind::StopAndGo {
+            replacement_s: 10.0,
+        },
+        ResultPenaltyKind::Disqualified {},
+    ] {
+        result
+            .give_penalty(target, penalty, Some("Catalog".to_owned()))
+            .unwrap();
+    }
+    result.revoke_penalty(0).unwrap();
+    result
+}
+
+#[test]
+fn results_with_penalties_match_the_schema() {
+    let validator = validator(RESULT_SCHEMA);
+    let value: Value = serde_json::from_str(&penalised_sample().to_json()).unwrap();
+    assert!(
+        value["penalties"]
+            .as_array()
+            .is_some_and(|all| all.len() == 4)
+    );
+    assert!(validator.is_valid(&value), "{value:#}");
+}
+
 #[test]
 fn the_result_schema_refuses_what_the_reader_refuses() {
     let validator = validator(RESULT_SCHEMA);
@@ -732,6 +825,25 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "events/2/pass", json!("wheelspin")),
         set(&base, "events/4/place", json!("pit_lane")),
         set(&base, "events/4/kind", json!("refuel_stop")),
+    ] {
+        assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
+        assert!(!reads(&invalid), "reader accepts {invalid:#}");
+    }
+    let penalised: Value = serde_json::from_str(&penalised_sample().to_json()).unwrap();
+    for invalid in [
+        set(&penalised, "penalties/0/extra", json!(1)),
+        set(&penalised, "penalties/0/status", json!("forgiven")),
+        set(&penalised, "penalties/0/source", json!("marshal")),
+        set(&penalised, "penalties/0/penalty", json!({"kind": "time"})),
+        set(
+            &penalised,
+            "penalties/2/penalty",
+            json!({"kind": "stop_and_go"}),
+        ),
+        set(&penalised, "penalties/1/penalty/kind", json!("warning")),
+        without(&penalised, "penalties/0/lap"),
+        set(&penalised, "entries/0/disqualified", json!("yes")),
+        set(&penalised, "entries/0/laps_deducted", json!(-1)),
     ] {
         assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
         assert!(!reads(&invalid), "reader accepts {invalid:#}");

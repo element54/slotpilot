@@ -78,6 +78,11 @@
       "description": "Race events in the order they happened, for the analysis. Missing in results saved before they were kept.",
       "type": "array",
       "items": { "$ref": "#/$defs/event" }
+    },
+    "penalties": {
+      "description": "Every penalty given in the run or afterwards, in order, also those taken back. Missing when there were none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/penalty" }
     }
   },
   "$defs": {
@@ -175,6 +180,85 @@
           "description": "Every counted lap, in order; empty in the overall result of a race in heats.",
           "type": "array",
           "items": { "$ref": "#/$defs/seconds" }
+        },
+        "laps_deducted": {
+          "description": "Laps taken off by penalties; laps is without them. In qualifying, the best laps struck: best_lap_s is the best of the rest. Missing: none.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "disqualified": {
+          "description": "Disqualified by a penalty: classified last. Missing: false.",
+          "type": "boolean"
+        }
+      }
+    },
+    "penalty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "lane", "driver", "penalty", "status", "lap", "at_s", "source"],
+      "properties": {
+        "id": { "description": "Counting from 0 in the order given; events refer to it.", "type": "integer", "minimum": 0 },
+        "lane": {
+          "description": "The lane of the entry it is for, counting from 1; null in the overall result of a race in heats.",
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 8
+        },
+        "driver": {
+          "description": "The driver of the entry it is for, as in the entries.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name", "short_name"],
+              "properties": {
+                "id": { "type": "integer" },
+                "name": { "type": "string" },
+                "short_name": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "penalty": {
+          "description": "time: time_s added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_s added if it is not served; disqualified: classified last.",
+          "type": "object",
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "required": ["kind", "time_s"],
+              "properties": { "kind": { "const": "time" }, "time_s": { "type": "number", "exclusiveMinimum": 0 } }
+            },
+            {
+              "additionalProperties": false,
+              "required": ["kind", "laps"],
+              "properties": { "kind": { "const": "laps" }, "laps": { "type": "integer", "minimum": 1 } }
+            },
+            {
+              "additionalProperties": false,
+              "required": ["kind", "replacement_s"],
+              "properties": { "kind": { "const": "stop_and_go" }, "replacement_s": { "type": "number", "exclusiveMinimum": 0 } }
+            },
+            {
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": { "kind": { "const": "disqualified" } }
+            }
+          ]
+        },
+        "status": {
+          "description": "active: in force; pending: a stop-and-go still to serve (only while the run is under way); served: a stop-and-go served; replaced: a stop-and-go not served, its replacement time applies; revoked: taken back, no effect.",
+          "enum": ["active", "pending", "served", "replaced", "revoked"]
+        },
+        "lap": { "description": "The driver's laps when it was given.", "type": "integer", "minimum": 0 },
+        "at_s": {
+          "description": "The race clock when it was given; null if given after the run.",
+          "type": ["number", "null"]
+        },
+        "name": { "description": "The name of the catalog entry it came from. Missing: none.", "type": "string" },
+        "source": {
+          "description": "race_control, or the race profile for a false_start or for pressing the lane's chaos button (chaos).",
+          "enum": ["race_control", "false_start", "chaos"]
         }
       }
     },
@@ -184,7 +268,7 @@
       "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
       "properties": {
         "kind": {
-          "description": "pause: race control paused the run; chaos: a chaos button did; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched. The others are the race events of the same name.",
+          "description": "pause: race control paused the run; chaos: a chaos button did; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty). The others are the race events of the same name.",
           "enum": [
             "pause",
             "chaos",
@@ -213,7 +297,11 @@
             "countdown_aborted",
             "power_on",
             "power_off",
-            "connection_restored"
+            "connection_restored",
+            "penalty",
+            "penalty_revoked",
+            "stop_and_go_served",
+            "stop_and_go_replaced"
           ]
         },
         "at_s": {
@@ -248,8 +336,13 @@
           "description": "Only for refuel, refuel_enter and refuel_exit, and missing in results saved before refuel points apart from start/finish: where the car refuelled. start_finish: over the start/finish sensor; sensor: over a refuel sensor of its own; zone: in a refuel zone.",
           "enum": ["start_finish", "sensor", "zone"]
         },
+        "penalty": {
+          "description": "Only for penalty, penalty_revoked, stop_and_go_served and stop_and_go_replaced: the id of the penalty in penalties.",
+          "type": "integer",
+          "minimum": 0
+        },
         "pass": {
-          "description": "Only for a pass: what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats).",
+          "description": "Only for a pass: what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).",
           "enum": [
             "started",
             "lap",
@@ -262,7 +355,8 @@
             "over",
             "empty_tank",
             "not_in_run",
-            "between_runs"
+            "between_runs",
+            "disqualified"
           ]
         }
       }

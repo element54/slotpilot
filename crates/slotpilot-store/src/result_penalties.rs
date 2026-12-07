@@ -1,0 +1,491 @@
+//! Penalties in results: those given during a run, as saved with it, and
+//! those race control gives or takes back after the run, which change the
+//! saved result at once.
+
+use std::cmp::Reverse;
+
+use serde::{Deserialize, Serialize};
+
+use crate::results::{
+    RaceResult, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultKind,
+};
+
+/// What a penalty takes.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResultPenaltyKind {
+    /// Added to the driver's total time.
+    Time { time_s: f64 },
+    /// Taken off the driver's laps; in qualifying, the best laps struck.
+    Laps { laps: usize },
+    /// A stop-and-go; `replacement_s` is added to the total if it is not
+    /// served.
+    StopAndGo { replacement_s: f64 },
+    /// Classified last.
+    Disqualified {},
+}
+
+/// Where a penalty stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultPenaltyStatus {
+    /// In force.
+    Active,
+    /// A stop-and-go still to serve (only while the run is under way).
+    Pending,
+    /// A stop-and-go the driver served.
+    Served,
+    /// A stop-and-go not served: its replacement time applies.
+    Replaced,
+    /// Taken back; it has no effect.
+    Revoked,
+}
+
+/// Who gave a penalty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PenaltySource {
+    RaceControl,
+    /// The race profile, for a false start.
+    FalseStart,
+    /// The race profile, for pressing the lane's chaos button.
+    Chaos,
+}
+
+/// A penalty in a result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultPenalty {
+    /// Counting from 0 in the order given.
+    pub id: usize,
+    /// The entry it is for: its lane (counting from 1; `None` in the
+    /// overall result of a race in heats) and driver.
+    pub lane: Option<usize>,
+    pub driver: Option<ResultDriver>,
+    pub penalty: ResultPenaltyKind,
+    pub status: ResultPenaltyStatus,
+    /// The driver's laps when it was given.
+    pub lap: usize,
+    /// The race clock when it was given; `None` if given after the run.
+    pub at_s: Option<f64>,
+    /// The name of the catalog entry it came from, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub source: PenaltySource,
+}
+
+/// The entry of a result a penalty is for: its lane and driver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PenaltyTarget {
+    /// Counting from 1; `None` in the overall result of a race in heats.
+    pub lane: Option<usize>,
+    pub driver: Option<i64>,
+}
+
+impl PenaltyTarget {
+    fn matches(&self, lane: Option<usize>, driver: Option<&ResultDriver>) -> bool {
+        self.lane == lane && self.driver == driver.map(|driver| driver.id)
+    }
+}
+
+/// Why a penalty could not be given or taken back in a result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultPenaltyError {
+    /// Practice has no penalties.
+    NoPenalties,
+    /// This kind of penalty does not exist in this kind of result: time
+    /// penalties and stop-and-gos in qualifying; anything but
+    /// disqualification in the overall result of a race in heats (time and
+    /// laps go on its heats).
+    NotAllowed,
+    UnknownEntry,
+    UnknownPenalty,
+    /// The penalty was already taken back.
+    Revoked,
+}
+
+impl RaceResult {
+    /// Gives `penalty` after the run to the entry `target`, and classifies
+    /// the result again. A stop-and-go can no longer be served, so its
+    /// replacement applies at once. Returns the penalty's id.
+    pub fn give_penalty(
+        &mut self,
+        target: PenaltyTarget,
+        penalty: ResultPenaltyKind,
+        name: Option<String>,
+    ) -> Result<usize, ResultPenaltyError> {
+        let allowed = match (self.kind, penalty) {
+            (ResultKind::Practice, _) => return Err(ResultPenaltyError::NoPenalties),
+            (_, ResultPenaltyKind::Disqualified {}) => true,
+            (ResultKind::Meeting, _) => false,
+            (
+                ResultKind::Qualifying,
+                ResultPenaltyKind::Time { .. } | ResultPenaltyKind::StopAndGo { .. },
+            ) => false,
+            _ => true,
+        };
+        if !allowed {
+            return Err(ResultPenaltyError::NotAllowed);
+        }
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| target.matches(entry.lane, entry.driver.as_ref()))
+            .ok_or(ResultPenaltyError::UnknownEntry)?;
+        let entry = &self.entries[index];
+        let id = self.penalties.len();
+        let status = match penalty {
+            ResultPenaltyKind::StopAndGo { .. } => ResultPenaltyStatus::Replaced,
+            _ => ResultPenaltyStatus::Active,
+        };
+        let lap = gross_laps(self.kind, entry);
+        self.penalties.push(ResultPenalty {
+            id,
+            lane: entry.lane,
+            driver: entry.driver.clone(),
+            penalty,
+            status,
+            lap,
+            at_s: None,
+            name,
+            source: PenaltySource::RaceControl,
+        });
+        self.add_time(index, effect_time(penalty, status));
+        self.log_after(ResultEventKind::Penalty, index, id);
+        self.classify(index);
+        Ok(id)
+    }
+
+    /// Takes the penalty `id` back after the run and classifies the result
+    /// again.
+    pub fn revoke_penalty(&mut self, id: usize) -> Result<(), ResultPenaltyError> {
+        let record = self
+            .penalties
+            .get(id)
+            .ok_or(ResultPenaltyError::UnknownPenalty)?;
+        if record.status == ResultPenaltyStatus::Revoked {
+            return Err(ResultPenaltyError::Revoked);
+        }
+        let time = effect_time(record.penalty, record.status);
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.lane == record.lane && entry.driver == record.driver);
+        self.penalties[id].status = ResultPenaltyStatus::Revoked;
+        if let Some(index) = index {
+            self.add_time(index, -time);
+            self.log_after(ResultEventKind::PenaltyRevoked, index, id);
+            self.classify(index);
+        }
+        Ok(())
+    }
+
+    /// Adds `seconds` (negative: takes them off) to an entry's penalty
+    /// time and total.
+    fn add_time(&mut self, index: usize, seconds: f64) {
+        if seconds == 0.0 {
+            return;
+        }
+        let entry = &mut self.entries[index];
+        entry.penalty_s = round_ms((entry.penalty_s + seconds).max(0.0));
+        entry.time_s = entry.time_s.map(|time| round_ms(time + seconds));
+    }
+
+    /// An event after the run, at the race clock it ended with.
+    fn log_after(&mut self, kind: ResultEventKind, index: usize, penalty: usize) {
+        let entry = &self.entries[index];
+        let at_s = self
+            .events
+            .iter()
+            .map(|event| event.at_s)
+            .fold(0.0, f64::max);
+        self.events.push(ResultEvent {
+            kind,
+            at_s,
+            lap: gross_laps(self.kind, entry),
+            lane: entry.lane,
+            time_s: None,
+            duration_s: None,
+            position: None,
+            pass: None,
+            place: None,
+            penalty: Some(penalty),
+        });
+    }
+
+    /// Brings entry `index` in line with its penalties (laps taken off or
+    /// struck, disqualification), then orders the entries again and
+    /// renumbers them.
+    fn classify(&mut self, index: usize) {
+        let kind = self.kind;
+        let (laps, disqualified) = {
+            let entry = &self.entries[index];
+            let mine = self.penalties.iter().filter(|penalty| {
+                penalty.lane == entry.lane
+                    && penalty.driver == entry.driver
+                    && penalty.status == ResultPenaltyStatus::Active
+            });
+            let mut laps = 0;
+            let mut disqualified = false;
+            for penalty in mine {
+                match penalty.penalty {
+                    ResultPenaltyKind::Laps { laps: more } => laps += more,
+                    ResultPenaltyKind::Disqualified {} => disqualified = true,
+                    _ => {}
+                }
+            }
+            (laps, disqualified)
+        };
+        let entry = &mut self.entries[index];
+        let gross = gross_laps(kind, entry);
+        entry.laps_deducted = laps;
+        entry.disqualified = disqualified;
+        if kind == ResultKind::Qualifying {
+            let mut lap_times = entry.lap_times_s.clone();
+            lap_times.sort_by(f64::total_cmp);
+            entry.best_lap_s = lap_times.get(laps).copied();
+        } else if kind != ResultKind::Meeting {
+            entry.laps = gross.saturating_sub(laps);
+        }
+        let mut order: Vec<(usize, ResultEntry)> = std::mem::take(&mut self.entries)
+            .into_iter()
+            .enumerate()
+            .collect();
+        order.sort_by(|(a_position, a), (b_position, b)| {
+            let rank = match kind {
+                ResultKind::Qualifying => a.best_lap_s.is_none().cmp(&b.best_lap_s.is_none()).then(
+                    a.best_lap_s
+                        .unwrap_or_default()
+                        .total_cmp(&b.best_lap_s.unwrap_or_default()),
+                ),
+                // Its order comes from heats and final; only
+                // disqualification moves a driver.
+                ResultKind::Meeting => std::cmp::Ordering::Equal,
+                _ => Reverse(a.laps)
+                    .cmp(&Reverse(b.laps))
+                    .then(a.time_s.is_none().cmp(&b.time_s.is_none()))
+                    .then(
+                        a.time_s
+                            .unwrap_or_default()
+                            .total_cmp(&b.time_s.unwrap_or_default()),
+                    ),
+            };
+            a.disqualified
+                .cmp(&b.disqualified)
+                .then(rank)
+                .then(a_position.cmp(b_position))
+        });
+        self.entries = order
+            .into_iter()
+            .enumerate()
+            .map(|(position, (_, mut entry))| {
+                entry.position = position + 1;
+                entry
+            })
+            .collect();
+    }
+}
+
+/// An entry's laps before any were taken off.
+fn gross_laps(kind: ResultKind, entry: &ResultEntry) -> usize {
+    match kind {
+        ResultKind::Race | ResultKind::Heat => entry.lap_times_s.len(),
+        _ => entry.laps,
+    }
+}
+
+/// The time a penalty in `status` adds to the total.
+fn effect_time(penalty: ResultPenaltyKind, status: ResultPenaltyStatus) -> f64 {
+    match (penalty, status) {
+        (ResultPenaltyKind::Time { time_s }, ResultPenaltyStatus::Active) => time_s,
+        (ResultPenaltyKind::StopAndGo { replacement_s }, ResultPenaltyStatus::Replaced) => {
+            replacement_s
+        }
+        _ => 0.0,
+    }
+}
+
+fn round_ms(seconds: f64) -> f64 {
+    (seconds * 1_000.0).round() / 1_000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::results::tests::sample;
+
+    /// The sample's second entry: lane 1, no driver.
+    const SECOND: PenaltyTarget = PenaltyTarget {
+        lane: Some(1),
+        driver: None,
+    };
+    /// The sample's winner: lane 2, driver 7.
+    const WINNER: PenaltyTarget = PenaltyTarget {
+        lane: Some(2),
+        driver: Some(7),
+    };
+
+    fn lanes(result: &RaceResult) -> Vec<Option<usize>> {
+        result.entries.iter().map(|entry| entry.lane).collect()
+    }
+
+    #[test]
+    fn time_penalty_adds_to_total_and_logs_it() {
+        let mut result = sample();
+        let id = result
+            .give_penalty(WINNER, ResultPenaltyKind::Time { time_s: 2.5 }, None)
+            .unwrap();
+        assert_eq!(id, 0);
+        let winner = &result.entries[0];
+        assert_eq!((winner.time_s, winner.penalty_s), (Some(10.6), 2.5));
+        let penalty = &result.penalties[0];
+        assert_eq!(penalty.status, ResultPenaltyStatus::Active);
+        assert_eq!((penalty.lap, penalty.at_s), (2, None));
+        let event = result.events.last().unwrap();
+        assert_eq!(
+            (event.kind, event.lane, event.penalty),
+            (ResultEventKind::Penalty, Some(2), Some(0))
+        );
+    }
+
+    #[test]
+    fn lap_penalty_reorders_the_result() {
+        let mut result = sample();
+        result
+            .give_penalty(
+                WINNER,
+                ResultPenaltyKind::Laps { laps: 1 },
+                Some("Cutting".to_owned()),
+            )
+            .unwrap();
+        // Both have one lap now; 8.1 s beats 9.5 s.
+        assert_eq!(lanes(&result), [Some(2), Some(1)]);
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 1 }, None)
+            .unwrap();
+        assert_eq!(lanes(&result), [Some(1), Some(2)]);
+        let winner = &result.entries[1];
+        assert_eq!(
+            (winner.laps, winner.laps_deducted, winner.position),
+            (0, 2, 2)
+        );
+        assert_eq!(result.penalties[0].name.as_deref(), Some("Cutting"));
+    }
+
+    #[test]
+    fn disqualified_entry_comes_last_until_taken_back() {
+        let mut result = sample();
+        let id = result
+            .give_penalty(WINNER, ResultPenaltyKind::Disqualified {}, None)
+            .unwrap();
+        assert_eq!(lanes(&result), [Some(1), Some(2)]);
+        assert!(result.entries[1].disqualified);
+        result.revoke_penalty(id).unwrap();
+        assert_eq!(lanes(&result), [Some(2), Some(1)]);
+        assert!(!result.entries[0].disqualified);
+        assert_eq!(result.penalties[0].status, ResultPenaltyStatus::Revoked);
+        assert_eq!(
+            result.events.last().map(|event| event.kind),
+            Some(ResultEventKind::PenaltyRevoked)
+        );
+        assert_eq!(result.revoke_penalty(id), Err(ResultPenaltyError::Revoked));
+        assert_eq!(
+            result.revoke_penalty(5),
+            Err(ResultPenaltyError::UnknownPenalty)
+        );
+    }
+
+    #[test]
+    fn stop_and_go_after_the_run_is_replaced_at_once() {
+        let mut result = sample();
+        let id = result
+            .give_penalty(
+                SECOND,
+                ResultPenaltyKind::StopAndGo {
+                    replacement_s: 10.0,
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(result.penalties[id].status, ResultPenaltyStatus::Replaced);
+        assert_eq!(result.entries[1].time_s, Some(19.5));
+        assert_eq!(result.entries[1].penalty_s, 15.0);
+        result.revoke_penalty(id).unwrap();
+        assert_eq!(result.entries[1].time_s, Some(9.5));
+        assert_eq!(result.entries[1].penalty_s, 5.0);
+    }
+
+    #[test]
+    fn revoking_a_penalty_of_the_run_takes_its_time_back() {
+        let mut result = sample();
+        result.penalties.push(ResultPenalty {
+            id: 0,
+            lane: Some(1),
+            driver: None,
+            penalty: ResultPenaltyKind::Time { time_s: 5.0 },
+            status: ResultPenaltyStatus::Active,
+            lap: 1,
+            at_s: Some(6.0),
+            name: None,
+            source: PenaltySource::FalseStart,
+        });
+        result.revoke_penalty(0).unwrap();
+        assert_eq!(result.entries[1].penalty_s, 0.0);
+        assert_eq!(result.entries[1].time_s, Some(4.5));
+    }
+
+    #[test]
+    fn qualifying_strikes_best_laps() {
+        let mut result = sample();
+        result.kind = ResultKind::Qualifying;
+        result.entries[0].lap_times_s = vec![4.1, 4.0, 4.3];
+        result.entries[0].laps = 3;
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 1 }, None)
+            .unwrap();
+        let winner = &result.entries[0];
+        assert_eq!((winner.laps, winner.best_lap_s), (3, Some(4.1)));
+        // 4.1 s still beats 4.5 s; striking the other two leaves no lap.
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 2 }, None)
+            .unwrap();
+        assert_eq!(result.entries[1].best_lap_s, None);
+        assert_eq!(lanes(&result), [Some(1), Some(2)]);
+        assert_eq!(
+            result.give_penalty(WINNER, ResultPenaltyKind::Time { time_s: 1.0 }, None),
+            Err(ResultPenaltyError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn practice_and_unknown_entries_take_no_penalties() {
+        let mut result = sample();
+        let unknown = PenaltyTarget {
+            lane: Some(2),
+            driver: None,
+        };
+        assert_eq!(
+            result.give_penalty(unknown, ResultPenaltyKind::Laps { laps: 1 }, None),
+            Err(ResultPenaltyError::UnknownEntry)
+        );
+        result.kind = ResultKind::Practice;
+        assert_eq!(
+            result.give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 1 }, None),
+            Err(ResultPenaltyError::NoPenalties)
+        );
+    }
+
+    #[test]
+    fn overall_result_of_heats_only_takes_disqualification() {
+        let mut result = sample();
+        result.kind = ResultKind::Meeting;
+        assert_eq!(
+            result.give_penalty(WINNER, ResultPenaltyKind::Laps { laps: 1 }, None),
+            Err(ResultPenaltyError::NotAllowed)
+        );
+        result
+            .give_penalty(WINNER, ResultPenaltyKind::Disqualified {}, None)
+            .unwrap();
+        assert_eq!(lanes(&result), [Some(1), Some(2)]);
+    }
+}
