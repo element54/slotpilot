@@ -77,7 +77,7 @@
           "exclusiveMinimum": 0
         },
         "sensor": {
-          "description": "The start/finish sensor, which is also the refuel point.",
+          "description": "The start/finish sensor, which is also the refuel point unless refuel says otherwise.",
           "$ref": "#/$defs/input"
         },
         "power": {
@@ -87,8 +87,55 @@
         "chaos_button": {
           "description": "The driver's chaos button, which pauses the race.",
           "$ref": "#/$defs/input"
+        },
+        "refuel": {
+          "description": "Where the car refuels. Missing: over the start/finish sensor.",
+          "$ref": "#/$defs/refuel"
         }
       }
+    },
+    "refuel": {
+      "oneOf": [
+        {
+          "description": "Over the start/finish sensor, while the car stands on it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "start_finish" }
+          }
+        },
+        {
+          "description": "Over a refuel sensor of its own, while the car stands on it; start/finish only counts laps.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "sensor" },
+            "sensor": { "$ref": "#/$defs/input" }
+          }
+        },
+        {
+          "description": "In a refuel zone, from passing its entry sensor until passing its exit sensor.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "zone" },
+            "entry": { "$ref": "#/$defs/input" },
+            "exit": { "$ref": "#/$defs/input" }
+          }
+        },
+        {
+          "description": "Nowhere: the lane does not refuel.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "none" }
+          }
+        }
+      ]
     },
     "level": {
       "enum": ["low", "high"]
@@ -130,7 +177,7 @@
   },
   "allOf": [
     {
-      "description": "A controller other than the simulator needs a sensor on every lane.",
+      "description": "A controller other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone.",
       "if": {
         "required": ["controller"],
         "properties": {
@@ -145,7 +192,21 @@
         "properties": {
           "lanes": {
             "items": {
-              "required": ["sensor"]
+              "required": ["sensor"],
+              "properties": {
+                "refuel": {
+                  "if": {
+                    "properties": { "kind": { "const": "sensor" } }
+                  },
+                  "then": { "required": ["sensor"] },
+                  "else": {
+                    "if": {
+                      "properties": { "kind": { "const": "zone" } }
+                    },
+                    "then": { "required": ["entry", "exit"] }
+                  }
+                }
+              }
             }
           }
         }
