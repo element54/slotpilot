@@ -6,8 +6,9 @@
 //! and hands the service a [`Connection`]:
 //!
 //! - [`Connection::events`], a channel of [`TrackEvent`]s: what happens on
-//!   the track (a car passes start/finish, leaves the sensor, a chaos
-//!   button is pressed), each stamped with the time it happened;
+//!   the track (a car passes start/finish, leaves the sensor, reaches or
+//!   leaves its refuel point, a chaos button is pressed), each stamped
+//!   with the time it happened;
 //! - [`Connection::controller`], a [`Controller`]: the controller's clock,
 //!   the track power and, for testing the wiring, the levels of its inputs
 //!   and outputs.
@@ -47,10 +48,23 @@
 //! what is plainly not a pass, e.g. electrical glitches shorter than the
 //! device can tell apart.
 //!
-//! The start/finish sensor is also where a car refuels: between a
-//! [`TrackEvent::Pass`] and the following [`TrackEvent::Leave`] the car
-//! stands on it. Every pass must be followed by a leave; a connector that
-//! cannot tell when the car moves on reports the leave at once.
+//! Between a [`TrackEvent::Pass`] and the following [`TrackEvent::Leave`]
+//! the car stands on the start/finish sensor, which is where it refuels
+//! unless the track profile gives the lane a refuel point of its own.
+//! Every pass must be followed by a leave; a connector that cannot tell
+//! when the car moves on reports the leave at once.
+//!
+//! # Refuel points
+//!
+//! A lane may refuel apart from start/finish, as its track profile says:
+//! over a refuel sensor the car stands on, or in a refuel zone between an
+//! entry and an exit sensor. The connector knows the wiring and reports
+//! both alike: [`TrackEvent::RefuelEnter`] when the car reaches the refuel
+//! point (the refuel sensor becomes active, or the car passes the zone's
+//! entry) and [`TrackEvent::RefuelExit`] when it leaves (the refuel sensor
+//! is free again, or the car passes the zone's exit). The race logic
+//! ignores them on lanes that refuel elsewhere, and a repeated enter or
+//! exit does no harm. Connectors without refuel sensors never send them.
 //!
 //! # Threading and blocking
 //!
@@ -118,6 +132,13 @@ pub enum TrackEvent {
     /// A connector must report it after every pass, at once if it cannot
     /// tell how long the car stood there.
     Leave { lane: usize, at: Timestamp },
+    /// The car of `lane` reached its refuel point apart from start/finish:
+    /// its refuel sensor became active, or it passed the entry of its
+    /// refuel zone. It stands there until [`TrackEvent::RefuelExit`].
+    RefuelEnter { lane: usize, at: Timestamp },
+    /// The car of `lane` left its refuel point: its refuel sensor is free
+    /// again, or it passed the exit of its refuel zone.
+    RefuelExit { lane: usize, at: Timestamp },
     /// A chaos button was pressed: the driver of `lane` calls a stop, or
     /// someone without a lane (`None`), e.g. a marshal or race control.
     /// The service pauses what runs. Report one event per press, not one
@@ -131,6 +152,8 @@ impl TrackEvent {
         match self {
             TrackEvent::Pass { at, .. }
             | TrackEvent::Leave { at, .. }
+            | TrackEvent::RefuelEnter { at, .. }
+            | TrackEvent::RefuelExit { at, .. }
             | TrackEvent::Chaos { at, .. } => at,
         }
     }
