@@ -89,7 +89,8 @@ pub struct LegacyConfig {
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
     pub chaos_buttons: Vec<ChaosButton>,
-    /// Length of one controller clock tick.
+    /// Length of one controller clock tick. Only the Arduino Due's clock is
+    /// set by it; the USB box's clock runs at a rate of its own.
     pub tick: Duration,
 }
 

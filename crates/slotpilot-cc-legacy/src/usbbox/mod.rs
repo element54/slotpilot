@@ -1,0 +1,771 @@
+//! The USB box (8 inputs / 8 outputs, 12 inputs / 4 outputs, 16 inputs or
+//! 16 outputs), running its original firmware and connected over USB with
+//! two interrupt endpoints.
+//!
+//! The layers, from the wire up:
+//! - [`protocol`] encodes requests and decodes answers, without I/O.
+//! - a [`Transport`] sends one request and returns its answer: [`usb`]
+//!   over USB, or a fake box in tests.
+//! - the shared [`tracker`](crate::tracker) turns the box's input changes
+//!   into passes and button presses on the box clock.
+//! - [`start`] and [`open`] run the connection on a thread of its own and
+//!   hand out a [`UsbBox`]: the common [`Connection`] plus the events and
+//!   controls specific to this controller.
+//!
+//! Each poll sends the outputs and fetches the buffered input events, each
+//! stamped by the box clock (46,875 ticks a second); the answer ends with a
+//! record of the current time once the buffer is empty.
+
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
+pub mod protocol;
+pub mod usb;
+
+use std::io::{self, ErrorKind};
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::Duration;
+
+use slotpilot_cc::{Connection, Controller, Io, TrackEvent};
+use slotpilot_core::Timestamp;
+
+use crate::clock::ControllerClock;
+use crate::shared::{Shared, forward, levels};
+use crate::tracker::Tracker;
+use crate::{ConfigError, LaneConfig, LegacyConfig, LegacyEvent, PowerError};
+use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
+
+/// Most polls at start to empty the box's event buffer.
+const MAX_STALE_POLLS: usize = 64;
+
+/// How long to wait for one answer over USB.
+pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(200);
+
+/// Sends one request to the box and returns its answer.
+pub trait Transport {
+    /// Fails with [`ErrorKind::TimedOut`] if no answer arrives in time.
+    fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>>;
+}
+
+impl<T: Transport + ?Sized> Transport for Box<T> {
+    fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
+        (**self).transfer(request)
+    }
+}
+
+/// Intervals of the connection. The host clock is used only for these,
+/// never for race timing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// Pause between polls while no events are buffered.
+    pub idle_poll: Duration,
+    /// Unanswered requests in a row after which the box counts as
+    /// disconnected.
+    pub max_missed: u32,
+}
+
+impl Default for Timing {
+    fn default() -> Timing {
+        Timing {
+            idle_poll: Duration::from_millis(5),
+            max_missed: 5,
+        }
+    }
+}
+
+/// An open connection to a USB box.
+pub struct UsbBox {
+    /// Passes and freed sensors on the box clock, as every connector
+    /// delivers them.
+    pub connection: Connection,
+    /// The same controller as in `connection`, with its extra controls.
+    pub controller: Arc<UsbBoxController>,
+    /// Everything else the box reports, as for the Arduino Due controller:
+    /// sensors freed, refuel points, chaos buttons, raw input changes and
+    /// lost events. Nobody has to read this; it may be dropped.
+    pub inputs: Receiver<LegacyEvent>,
+}
+
+/// Why a box could not be opened.
+#[derive(Debug)]
+pub enum OpenError {
+    /// No USB box is plugged in.
+    NotFound,
+    /// No box plugged in has this box number.
+    NoSuchBox(u8),
+    /// Talking to the box failed.
+    Io(io::Error),
+    /// The box gave an answer that does not fit the request.
+    Answer(AnswerError),
+    /// The box is a kind of device this connector does not drive.
+    UnknownKind(u8),
+    /// The configuration does not fit the box.
+    Config(ConfigError),
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OpenError::NotFound => write!(f, "no USB box is plugged in"),
+            OpenError::NoSuchBox(n) => write!(f, "no USB box has box number {n}"),
+            OpenError::Io(e) if e.kind() == ErrorKind::TimedOut => {
+                write!(f, "the USB box does not answer")
+            }
+            OpenError::Io(e) => write!(f, "USB I/O failed: {e}"),
+            OpenError::Answer(e) => write!(f, "{e}"),
+            OpenError::UnknownKind(code) => write!(f, "unknown kind of box {code}"),
+            OpenError::Config(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+impl From<io::Error> for OpenError {
+    fn from(e: io::Error) -> OpenError {
+        OpenError::Io(e)
+    }
+}
+
+impl From<AnswerError> for OpenError {
+    fn from(e: AnswerError) -> OpenError {
+        OpenError::Answer(e)
+    }
+}
+
+/// Opens the USB box with box number `box_number` (1 for a single box)
+/// and starts reading it. A box whose firmware does not know its number
+/// counts as number 1.
+pub fn open(box_number: u8, config: LegacyConfig) -> Result<UsbBox, OpenError> {
+    let found = usb::find()?;
+    if found.is_empty() {
+        return Err(OpenError::NotFound);
+    }
+    for candidate in found {
+        // A box in use by another program cannot be opened; try the next.
+        let Ok(mut transport) = candidate.open(RESPONSE_TIMEOUT) else {
+            continue;
+        };
+        if identify(&mut transport)?.box_number.unwrap_or(1) == box_number {
+            return start(transport, config, Timing::default());
+        }
+    }
+    Err(OpenError::NoSuchBox(box_number))
+}
+
+/// What a box says about itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Identity {
+    pub kind: Kind,
+    pub version: Version,
+    /// `None` if the firmware is too old to know it.
+    pub box_number: Option<u8>,
+}
+
+/// Asks the box what it is.
+pub fn identify<T: Transport>(transport: &mut T) -> Result<Identity, OpenError> {
+    let version = protocol::parse_version(&transport.transfer(&Command::Version.encode())?)?;
+    let kind = protocol::parse_kind(&transport.transfer(&Command::Kind.encode())?)?;
+    let box_number = if version.has_box_number() {
+        Some(protocol::parse_box_number(
+            &transport.transfer(&Command::BoxNumber.encode())?,
+        )?)
+    } else {
+        None
+    };
+    Ok(Identity {
+        kind,
+        version,
+        box_number,
+    })
+}
+
+/// Sets up the box on an open transport and starts reading it on a thread
+/// of its own.
+///
+/// Asks what the box is, checks `config` against it, turns its inputs into
+/// plain analog inputs, drops events buffered from before and switches all
+/// lane power on.
+pub fn start<T>(mut transport: T, config: LegacyConfig, timing: Timing) -> Result<UsbBox, OpenError>
+where
+    T: Transport + Send + 'static,
+{
+    let identity = identify(&mut transport)?;
+    let kind = identity.kind;
+    if let Kind::Unknown(code) = kind {
+        return Err(OpenError::UnknownKind(code));
+    }
+    config
+        .validate(kind.inputs(), kind.outputs())
+        .map_err(OpenError::Config)?;
+    if kind.inputs() > 0 {
+        let commands = [
+            Command::NoDigitalInputs {
+                wide: identity.version.wide_digital_mask(),
+            },
+            Command::Mode(0),
+        ];
+        for command in commands {
+            protocol::parse_echo(command, &transport.transfer(&command.encode())?)?;
+        }
+    }
+
+    let shared = Arc::new(Shared::new(
+        config.lanes.len(),
+        Timestamp::from_millis(0),
+        0,
+    ));
+    let mut worker = Worker {
+        transport,
+        tracker: Tracker::new(&config, ControllerClock::per_second(TICKS_PER_SECOND)),
+        sequence: Sequence::default(),
+        config,
+        kind,
+        timing,
+        shared: shared.clone(),
+    };
+    worker.drop_stale_events()?;
+    let controller = Arc::new(UsbBoxController {
+        shared,
+        identity,
+        lanes: worker.config.lanes.clone(),
+    });
+
+    let (passes, passes_rx) = mpsc::channel();
+    let (inputs, inputs_rx) = mpsc::channel();
+    thread::Builder::new()
+        .name("legacy-usb-box".into())
+        .spawn(move || worker.run(&passes, &inputs))
+        .map_err(OpenError::Io)?;
+    Ok(UsbBox {
+        connection: Connection {
+            controller: controller.clone(),
+            events: passes_rx,
+        },
+        controller,
+        inputs: inputs_rx,
+    })
+}
+
+/// The USB box: its clock and its lane power relays.
+pub struct UsbBoxController {
+    shared: Arc<Shared>,
+    identity: Identity,
+    lanes: Vec<LaneConfig>,
+}
+
+impl Controller for UsbBoxController {
+    /// The box time of the latest answer. It advances with every poll, a
+    /// few milliseconds apart, and never reads the host clock.
+    fn now(&self) -> Timestamp {
+        self.shared.now()
+    }
+
+    /// Switches the relays of the lanes that have one; the rest of `power`
+    /// is ignored.
+    fn set_power(&self, power: &[bool]) {
+        self.shared.request_power(power);
+    }
+
+    fn io(&self) -> Option<Io> {
+        Some(Io {
+            inputs: levels(self.inputs(), self.identity.kind.inputs()),
+            outputs: levels(u64::from(self.outputs()), self.identity.kind.outputs()),
+        })
+    }
+}
+
+impl UsbBoxController {
+    /// What the box said about itself.
+    pub fn identity(&self) -> Identity {
+        self.identity
+    }
+
+    /// The latest state of all inputs: input `n` is bit `n - 1`. For
+    /// showing the inputs live while wiring a track.
+    pub fn inputs(&self) -> u64 {
+        self.shared.inputs()
+    }
+
+    /// Switches the track power of `lane` (counting from 0) on or off with
+    /// the next poll.
+    pub fn set_power(&self, lane: usize, on: bool) -> Result<(), PowerError> {
+        self.shared.set_lane_power(&self.lanes, lane, on)
+    }
+
+    /// Switches the track power of all lanes with a relay on or off.
+    pub fn set_all_power(&self, on: bool) {
+        self.shared.set_all_power(on);
+    }
+
+    /// The output mask last sent: output `n` is bit `n - 1`, set for on.
+    pub fn outputs(&self) -> u16 {
+        self.shared.outputs()
+    }
+
+    /// Sets every output directly to `mask` (output `n` is bit `n - 1`,
+    /// set for on), e.g. to find out where a relay is wired, until `None`
+    /// hands the outputs back to the lane power.
+    pub fn set_outputs(&self, mask: Option<u16>) {
+        self.shared.set_direct_outputs(mask);
+    }
+
+    /// Whether the power of `lane` is requested on.
+    pub fn power(&self, lane: usize) -> Option<bool> {
+        self.shared.power(&self.lanes, lane)
+    }
+}
+
+/// The reader thread's state.
+struct Worker<T> {
+    transport: T,
+    tracker: Tracker,
+    sequence: Sequence,
+    config: LegacyConfig,
+    kind: Kind,
+    timing: Timing,
+    shared: Arc<Shared>,
+}
+
+impl<T: Transport> Worker<T> {
+    /// Polls until the box has no more buffered events and takes only the
+    /// final state, so events from before the start are not reported.
+    fn drop_stale_events(&mut self) -> Result<(), OpenError> {
+        for _ in 0..MAX_STALE_POLLS {
+            let records = self.poll_records()?;
+            for record in records.iter().filter(|record| record.is_event()) {
+                self.sequence.next(record.sequence);
+            }
+            if let Some(now) = records.iter().find(|record| !record.is_event()) {
+                self.take(&[*now]);
+                return Ok(());
+            }
+        }
+        Err(OpenError::Io(ErrorKind::InvalidData.into()))
+    }
+
+    /// Sends the outputs and returns the records of the answer.
+    fn poll_records(&mut self) -> io::Result<Vec<Record>> {
+        let outputs = if self.kind.outputs() > 0 {
+            self.shared.wanted_outputs(&self.config)
+        } else {
+            0
+        };
+        let command = Command::Poll {
+            outputs,
+            bytes: self.kind.output_bytes(),
+        };
+        let answer = self.transport.transfer(&command.encode())?;
+        self.shared.sent_outputs(outputs);
+        protocol::parse_poll(&answer).map_err(|e| io::Error::new(ErrorKind::InvalidData, e))
+    }
+
+    /// Feeds records to the tracker and returns what they report.
+    fn take(&mut self, records: &[Record]) -> Vec<LegacyEvent> {
+        let mut events = Vec::new();
+        for record in records {
+            let lost = if record.is_event() {
+                self.sequence.next(record.sequence)
+            } else {
+                0
+            };
+            events.extend(self.tracker.sample(&record.sample(lost)));
+        }
+        if let Some(now) = self.tracker.now() {
+            self.shared.set_now(now);
+        }
+        if let Some(inputs) = self.tracker.inputs() {
+            self.shared.set_inputs(inputs);
+        }
+        events
+    }
+
+    /// Polls the box until it stops answering, the transfer fails or
+    /// nobody uses the connection any more. Dropping the senders then ends
+    /// the connection's event streams.
+    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+        let mut missed = 0;
+        // The worker holds one reference; the controller handle the other.
+        while Arc::strong_count(&self.shared) > 1 {
+            let records = match self.poll_records() {
+                Ok(records) => records,
+                Err(e) if e.kind() == ErrorKind::TimedOut => {
+                    missed += 1;
+                    if missed >= self.timing.max_missed {
+                        return;
+                    }
+                    continue;
+                }
+                Err(_) => return,
+            };
+            missed = 0;
+            let more = records.last().is_some_and(Record::is_event);
+            let events = self.take(&records);
+            if !forward(events, &self.config, passes, inputs) {
+                return;
+            }
+            if !more {
+                thread::sleep(self.timing.idle_poll);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Mutex, MutexGuard};
+    use std::time::Instant;
+
+    use super::*;
+    use crate::{ChaosButton, Input, Level, Output, Tap, Traffic};
+    use fake::{FakeBox, FakeBoxState, IDLE, TICKS_PER_POLL};
+
+    const WAIT: Duration = Duration::from_secs(2);
+
+    fn timing() -> Timing {
+        Timing {
+            idle_poll: Duration::from_millis(1),
+            max_missed: 3,
+        }
+    }
+
+    fn low(number: u8) -> Input {
+        Input {
+            number,
+            active: Level::Low,
+        }
+    }
+
+    /// Two lanes on inputs 1 and 2 with relays on outputs 3 and 4 (on =
+    /// power on), chaos buttons on inputs 5 (lane 2) and 6 (no lane).
+    fn config() -> LegacyConfig {
+        let lane = |sensor, relay| LaneConfig {
+            sensor: low(sensor),
+            power: Some(Output {
+                number: relay,
+                on: Level::High,
+            }),
+            refuel: None,
+        };
+        let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
+        config.chaos_buttons = vec![
+            ChaosButton {
+                input: low(5),
+                lane: Some(1),
+            },
+            ChaosButton {
+                input: low(6),
+                lane: None,
+            },
+        ];
+        config
+    }
+
+    fn lock(state: &Arc<Mutex<FakeBoxState>>) -> MutexGuard<'_, FakeBoxState> {
+        state.lock().unwrap()
+    }
+
+    fn wait_for(state: &Arc<Mutex<FakeBoxState>>, condition: impl Fn(&FakeBoxState) -> bool) {
+        let deadline = Instant::now() + WAIT;
+        while !condition(&lock(state)) {
+            assert!(Instant::now() < deadline, "condition not met in time");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The timestamp of `ticks` on the box clock.
+    fn at(ticks: u32) -> Timestamp {
+        Timestamp::from_duration(Duration::from_nanos(
+            u64::from(ticks) * 1_000_000_000 / u64::from(TICKS_PER_SECOND),
+        ))
+    }
+
+    #[test]
+    fn start_sets_up_the_box() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        let identity = usb_box.controller.identity();
+        assert_eq!(identity.kind, Kind::Inputs8Outputs8);
+        assert_eq!(identity.version.to_string(), "3.10");
+        assert_eq!(identity.box_number, Some(1));
+        let state = lock(&state);
+        assert_eq!(state.commands()[..6], [0x00, b'B', b'E', b'?', b'C', b'>']);
+        assert_eq!(state.requests[3], [b'?', 0]);
+        assert_eq!(state.requests[4], [b'C', 0]);
+        // All lane power on: outputs 3 and 4.
+        assert_eq!(state.requests[5], [b'>', 0b1100]);
+    }
+
+    #[test]
+    fn newer_firmware_takes_a_wide_digital_mask() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).firmware = (10, 12);
+        start(fake, config(), timing()).unwrap();
+        assert_eq!(lock(&state).requests[3], [b'?', 0, 0]);
+    }
+
+    #[test]
+    fn old_firmware_has_no_box_number() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).firmware = (3, 5);
+        let usb_box = start(fake, config(), timing()).unwrap();
+        assert_eq!(usb_box.controller.identity().box_number, None);
+        assert!(!lock(&state).commands().contains(&b'E'));
+    }
+
+    #[test]
+    fn refuses_an_unknown_kind_of_box() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).kind = 15;
+        assert!(matches!(
+            start(fake, config(), timing()),
+            Err(OpenError::UnknownKind(15))
+        ));
+    }
+
+    #[test]
+    fn refuses_a_config_that_does_not_fit_the_box() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).kind = 5;
+        assert!(matches!(
+            start(fake, config(), timing()),
+            Err(OpenError::Config(ConfigError::NoSuchOutput(3)))
+        ));
+    }
+
+    #[test]
+    fn gives_up_when_the_box_never_answers() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).unplugged = true;
+        assert!(matches!(
+            start(fake, config(), timing()),
+            Err(OpenError::Io(e)) if e.kind() == ErrorKind::TimedOut
+        ));
+    }
+
+    #[test]
+    fn a_box_without_inputs_is_not_set_up_for_them() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).kind = 10;
+        let config = LegacyConfig::new(vec![]);
+        start(fake, config, timing()).unwrap();
+        let commands = lock(&state).commands();
+        assert!(!commands.contains(&b'?') && !commands.contains(&b'C'));
+        // Two bytes of outputs.
+        assert_eq!(lock(&state).requests[3], [b'>', 0, 0]);
+    }
+
+    #[test]
+    fn reports_a_pass_with_the_box_time() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        let now = {
+            let mut state = lock(&state);
+            state.event(IDLE & !0b10);
+            state.now
+        };
+        assert_eq!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass {
+                lane: 1,
+                at: at(now)
+            })
+        );
+    }
+
+    #[test]
+    fn reports_a_car_leaving_the_sensor() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        lock(&state).event(IDLE & !0b01);
+        lock(&state).now += 2_000;
+        let now = {
+            let mut state = lock(&state);
+            state.event(IDLE);
+            state.now
+        };
+        let events = &usb_box.connection.events;
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+        assert_eq!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Leave {
+                lane: 0,
+                at: at(now)
+            })
+        );
+    }
+
+    #[test]
+    fn drops_events_buffered_before_the_start() {
+        let (fake, state) = FakeBox::new();
+        {
+            let mut state = lock(&state);
+            state.max_records = 2;
+            state.event(IDLE & !0b01);
+            state.event(IDLE);
+            state.event(IDLE & !0b10);
+        }
+        let usb_box = start(fake, config(), timing()).unwrap();
+        assert_eq!(usb_box.controller.inputs(), u64::from(IDLE & !0b10));
+        lock(&state).event(IDLE);
+        assert!(matches!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Leave { lane: 1, .. })
+        ));
+        // No stale pass, and no events counted as lost.
+        let extra: Vec<LegacyEvent> = usb_box.inputs.try_iter().collect();
+        assert!(
+            !extra
+                .iter()
+                .any(|e| matches!(e, LegacyEvent::EventsLost { .. }))
+        );
+    }
+
+    #[test]
+    fn fetches_more_events_than_fit_in_one_answer() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        {
+            let mut state = lock(&state);
+            state.max_records = 2;
+            for _ in 0..3 {
+                state.event(IDLE & !0b01);
+                state.now += 100;
+                state.event(IDLE);
+                state.now += 100;
+            }
+        }
+        let passes = std::iter::from_fn(|| usb_box.connection.events.recv_timeout(WAIT).ok())
+            .filter(|e| matches!(e, TrackEvent::Pass { .. }))
+            .take(3)
+            .count();
+        assert_eq!(passes, 3);
+    }
+
+    #[test]
+    fn reports_lost_events_by_their_sequence_numbers() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        {
+            let mut state = lock(&state);
+            state.event(IDLE & !0b01);
+            state.skip = 2;
+            state.event(IDLE);
+        }
+        let lost = std::iter::from_fn(|| usb_box.inputs.recv_timeout(WAIT).ok())
+            .find(|e| matches!(e, LegacyEvent::EventsLost { .. }));
+        assert_eq!(lost, Some(LegacyEvent::EventsLost { count: 2 }));
+    }
+
+    #[test]
+    fn chaos_buttons_are_track_events_with_their_lane() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        {
+            let mut state = lock(&state);
+            state.event(IDLE & !0b1_0000);
+            state.event(IDLE);
+            state.event(IDLE & !0b10_0000);
+        }
+        let events = &usb_box.connection.events;
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Chaos { lane: Some(1), .. })
+        ));
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Chaos { lane: None, .. })
+        ));
+    }
+
+    #[test]
+    fn switches_lane_power_with_the_next_poll() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        usb_box.connection.controller.set_power(&[false, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
+        assert_eq!(usb_box.controller.power(0), Some(false));
+        usb_box.controller.set_all_power(false);
+        wait_for(&state, |s| s.outputs.last() == Some(&0));
+        assert_eq!(
+            usb_box.controller.set_power(2, true),
+            Err(PowerError::UnknownLane)
+        );
+    }
+
+    #[test]
+    fn outputs_can_be_set_directly() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        usb_box.controller.set_outputs(Some(0x81));
+        wait_for(&state, |s| s.outputs.last() == Some(&0x81));
+        assert_eq!(usb_box.controller.outputs(), 0x81);
+        usb_box.controller.set_outputs(None);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
+    }
+
+    #[test]
+    fn shows_inputs_and_outputs_as_every_controller_does() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).inputs = IDLE & !0b1;
+        let usb_box = start(fake, config(), timing()).unwrap();
+        let io = usb_box.connection.controller.io().unwrap();
+        assert_eq!(io.inputs.len(), 8);
+        assert_eq!(io.inputs[..3], [false, true, true]);
+        assert_eq!(io.outputs.len(), 8);
+        assert_eq!(io.outputs[..5], [false, false, true, true, false]);
+    }
+
+    #[test]
+    fn now_follows_the_box_clock() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).now = 46_875 * 60;
+        let usb_box = start(fake, config(), timing()).unwrap();
+        let first = usb_box.connection.controller.now();
+        assert!(first >= Timestamp::from_millis(60_000));
+        wait_for(&state, |s| s.now > 46_875 * 60 + 10 * TICKS_PER_POLL);
+        let later = usb_box.connection.controller.now();
+        assert!(later > first);
+        assert!(later <= at(lock(&state).now));
+    }
+
+    #[test]
+    fn a_tap_sees_every_request_and_answer() {
+        let (fake, _state) = FakeBox::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = seen.clone();
+        let tap = Tap::new(fake, move |traffic| sink.lock().unwrap().push(traffic));
+        let _usb_box = start(tap, config(), timing()).unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0], Traffic::Sent(vec![0x00]));
+        assert_eq!(seen[1], Traffic::Received(vec![0x00, 0x00, 10, 3]));
+    }
+
+    #[test]
+    fn ends_the_connection_when_the_box_stops_answering() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        lock(&state).unplugged = true;
+        assert_eq!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+    }
+
+    #[test]
+    fn stops_polling_when_the_connection_is_dropped() {
+        let (fake, state) = FakeBox::new();
+        let usb_box = start(fake, config(), timing()).unwrap();
+        drop(usb_box);
+        let deadline = Instant::now() + WAIT;
+        // The reader thread owns the fake; it is dropped when it ends.
+        while Arc::strong_count(&state) > 1 {
+            assert!(Instant::now() < deadline, "reader thread still running");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
