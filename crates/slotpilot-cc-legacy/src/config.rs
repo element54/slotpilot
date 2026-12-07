@@ -46,10 +46,33 @@ pub struct Output {
 /// The inputs and outputs of one lane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LaneConfig {
-    /// The start/finish sensor, which is also the refuel point.
+    /// The start/finish sensor, which is also the refuel point unless
+    /// `refuel` names one of its own.
     pub sensor: Input,
     /// The relay that switches the lane's track power, if wired.
     pub power: Option<Output>,
+    /// The lane's refuel point apart from start/finish, if it has one.
+    pub refuel: Option<RefuelInputs>,
+}
+
+/// The inputs of a refuel point apart from start/finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefuelInputs {
+    /// A sensor the car stands over while it refuels.
+    Sensor(Input),
+    /// A refuel zone: the car is in it from passing the entry sensor
+    /// until passing the exit sensor.
+    Zone { entry: Input, exit: Input },
+}
+
+impl RefuelInputs {
+    /// The inputs it uses.
+    pub fn inputs(self) -> Vec<Input> {
+        match self {
+            RefuelInputs::Sensor(input) => vec![input],
+            RefuelInputs::Zone { entry, exit } => vec![entry, exit],
+        }
+    }
 }
 
 /// A chaos button: its input and the lane whose driver presses it, or
@@ -97,7 +120,9 @@ impl LegacyConfig {
         let inputs = self
             .lanes
             .iter()
-            .map(|lane| lane.sensor)
+            .flat_map(|lane| {
+                std::iter::once(lane.sensor).chain(lane.refuel.into_iter().flat_map(|r| r.inputs()))
+            })
             .chain(self.chaos_buttons.iter().map(|button| button.input));
         for input in inputs {
             if input.number == 0 || input.number > board.inputs() {
@@ -185,6 +210,7 @@ mod tests {
         LaneConfig {
             sensor: low(sensor),
             power: relay.map(|(number, on)| Output { number, on }),
+            refuel: None,
         }
     }
 
@@ -260,6 +286,25 @@ mod tests {
             config.validate(Board::Inputs47),
             Err(ConfigError::NoSuchInput(0))
         );
+    }
+
+    #[test]
+    fn rejects_refuel_inputs_the_board_does_not_have() {
+        let mut config = LegacyConfig::new(vec![lane(1, None)]);
+        config.lanes[0].refuel = Some(RefuelInputs::Sensor(low(40)));
+        assert_eq!(
+            config.validate(Board::Inputs32Outputs15),
+            Err(ConfigError::NoSuchInput(40))
+        );
+        config.lanes[0].refuel = Some(RefuelInputs::Zone {
+            entry: low(2),
+            exit: low(33),
+        });
+        assert_eq!(
+            config.validate(Board::Inputs32Outputs15),
+            Err(ConfigError::NoSuchInput(33))
+        );
+        assert_eq!(config.validate(Board::Inputs47), Ok(()));
     }
 
     #[test]

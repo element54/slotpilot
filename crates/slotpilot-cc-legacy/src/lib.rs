@@ -29,7 +29,9 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, Io, TrackEvent};
 use slotpilot_core::Timestamp;
 
-pub use config::{ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output};
+pub use config::{
+    ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs,
+};
 pub use link::Timing;
 pub use protocol::Board;
 pub use tap::{Tap, Traffic};
@@ -50,10 +52,11 @@ pub struct Legacy {
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
     pub controller: Arc<LegacyController>,
-    /// Everything else the controller reports: sensors freed, chaos
-    /// buttons pressed and released, raw input changes and lost events.
-    /// Passes are only in `connection`; freed sensors and pressed chaos
-    /// buttons are in both. Nobody has to read this; it may be dropped.
+    /// Everything else the controller reports: sensors freed, refuel
+    /// points reached and left, chaos buttons pressed and released, raw
+    /// input changes and lost events. Passes are only in `connection`;
+    /// freed sensors, refuel points and pressed chaos buttons are in both.
+    /// Nobody has to read this; it may be dropped.
     pub inputs: Receiver<LegacyEvent>,
 }
 
@@ -403,6 +406,8 @@ impl<P: Read + Write> Worker<P> {
             let track_event = match event {
                 LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
                 LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
+                LegacyEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
+                LegacyEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
                 LegacyEvent::ChaosPressed { button, at } => self
                     .config
                     .chaos_buttons
@@ -516,6 +521,7 @@ mod tests {
                 number: relay,
                 on: Level::High,
             }),
+            refuel: None,
         };
         let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
         config.chaos_buttons = vec![
@@ -712,6 +718,24 @@ mod tests {
         assert!(matches!(
             legacy.connection.events.try_recv(),
             Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+    }
+
+    #[test]
+    fn reports_a_car_at_its_refuel_sensor() {
+        let (board, state) = fake();
+        let mut config = config();
+        config.lanes[1].refuel = Some(RefuelInputs::Sensor(low(8)));
+        let legacy = start(board, config, timing()).unwrap();
+        lock(&state).event(IDLE & !0b1000_0000);
+        assert!(matches!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::RefuelEnter { lane: 1, .. })
+        ));
+        lock(&state).event(IDLE);
+        assert!(matches!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::RefuelExit { lane: 1, .. })
         ));
     }
 

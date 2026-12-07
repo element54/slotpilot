@@ -82,6 +82,7 @@ fn config(args: &Args) -> LegacyConfig {
                 number: *number,
                 on: Level::High,
             }),
+            refuel: None,
         })
         .collect();
     let mut config = LegacyConfig::new(lanes);
@@ -186,6 +187,8 @@ fn main() -> ExitCode {
         match event {
             TrackEvent::Pass { lane, at } => println!("{at:?}  PASS lane {}", lane + 1),
             TrackEvent::Leave { lane, at } => println!("{at:?}  FREE lane {}", lane + 1),
+            TrackEvent::RefuelEnter { lane, at } => println!("{at:?}  REFUEL IN lane {}", lane + 1),
+            TrackEvent::RefuelExit { lane, at } => println!("{at:?}  REFUEL OUT lane {}", lane + 1),
             TrackEvent::Chaos {
                 lane: Some(lane),
                 at,
