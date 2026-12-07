@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::lap::Rejection;
+use crate::penalty::{Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord};
 use crate::race::{
     ControlError, FinishRule, PauseRules, Race, RaceMode, RacePass, RaceRejection, RaceRules,
     RaceState, TrackSettings,
@@ -111,6 +112,8 @@ pub enum QualifyingRejection {
     LaneNotInRun,
     /// The qualifying is over.
     Over,
+    /// The participant on this lane is disqualified.
+    Disqualified,
 }
 
 /// One row of the qualifying result.
@@ -124,6 +127,10 @@ pub struct QualifyingStanding {
     pub best_lap: Option<Duration>,
     /// When the best lap was first set (controller time).
     pub best_lap_at: Option<Timestamp>,
+    /// The participant's best laps struck by penalties; `best_lap` is the
+    /// best of the rest.
+    pub struck_laps: usize,
+    pub disqualified: bool,
 }
 
 /// One participant and what they have driven so far.
@@ -133,10 +140,9 @@ struct Entry {
     lane: usize,
     laps: usize,
     last_lap: Option<Duration>,
-    /// The best lap so far and when it was first set.
-    best: Option<(Duration, Timestamp)>,
-    /// Every lap, in order.
+    /// Every lap, in order, and when it was completed.
     lap_times: Vec<Duration>,
+    lap_ends: Vec<Timestamp>,
 }
 
 /// The run under way.
@@ -171,6 +177,8 @@ pub struct Qualifying {
     current: Option<Run>,
     /// Race control ended the whole qualifying.
     ended: bool,
+    /// Per entry (its index stands for the lane).
+    penalties: PenaltyBook,
 }
 
 impl Qualifying {
@@ -210,8 +218,8 @@ impl Qualifying {
                 lane,
                 laps: 0,
                 last_lap: None,
-                best: None,
                 lap_times: Vec::new(),
+                lap_ends: Vec::new(),
             })
             .collect();
         let runs = match format {
@@ -227,6 +235,7 @@ impl Qualifying {
             next_run: 0,
             current: None,
             ended: false,
+            penalties: PenaltyBook::default(),
         })
     }
 
@@ -281,6 +290,7 @@ impl Qualifying {
             QualifyingLength::Laps(laps) => RaceMode::Laps(laps),
         };
         let rules = RaceRules {
+            stop_and_go: Default::default(),
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: self.rules.pause,
@@ -364,6 +374,9 @@ impl Qualifying {
         else {
             return QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun);
         };
+        if self.penalties.disqualified(run.entries[seat]) {
+            return QualifyingPass::Rejected(QualifyingRejection::Disqualified);
+        }
         let (lap, pass) = match run.race.record(seat, at) {
             RacePass::Started => return QualifyingPass::Started,
             RacePass::Rejected(why) => return QualifyingPass::Rejected(map_rejection(why)),
@@ -374,13 +387,90 @@ impl Qualifying {
         entry.laps += 1;
         entry.last_lap = Some(lap);
         entry.lap_times.push(lap);
-        if entry.best.is_none_or(|(best, _)| lap < best) {
-            entry.best = Some((lap, at));
-        }
+        entry.lap_ends.push(at);
         if run.race.is_over() {
             self.finish_run();
+        } else {
+            self.finish_run_if_done(at);
         }
         pass
+    }
+
+    /// The best lap of entry `index` and when it was first set, without
+    /// the best laps its penalties strike.
+    fn best(&self, index: usize) -> Option<(Duration, Timestamp)> {
+        let entry = &self.entries[index];
+        let mut laps: Vec<(Duration, Timestamp)> = entry
+            .lap_times
+            .iter()
+            .copied()
+            .zip(entry.lap_ends.iter().copied())
+            .collect();
+        laps.sort();
+        laps.get(self.penalties.laps(index)).copied()
+    }
+
+    /// Gives `penalty` to `participant` at `at`, also between runs and
+    /// after the qualifying. Laps strike the participant's best laps;
+    /// time penalties and stop-and-gos do not exist in qualifying.
+    pub fn penalize(
+        &mut self,
+        participant: ParticipantId,
+        penalty: Penalty,
+        at: Timestamp,
+    ) -> Result<PenaltyId, PenaltyError> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.participant == participant)
+            .ok_or(PenaltyError::UnknownLane)?;
+        if matches!(penalty, Penalty::Time(_) | Penalty::StopAndGo) {
+            return Err(PenaltyError::NotAllowed);
+        }
+        let laps = self.entries[index].laps;
+        let id = self.penalties.give(index, penalty, laps, false);
+        if penalty == Penalty::Disqualified {
+            self.finish_run_if_done(at);
+        }
+        Ok(id)
+    }
+
+    /// Takes the penalty `id` back.
+    pub fn revoke_penalty(&mut self, id: PenaltyId) -> Result<PenaltyRecord, PenaltyError> {
+        self.penalties.revoke(id)
+    }
+
+    /// Every penalty given, with its participant, in order.
+    pub fn penalties(&self) -> Vec<(ParticipantId, PenaltyRecord)> {
+        self.penalties
+            .records()
+            .iter()
+            .map(|record| (self.entries[record.lane].participant, *record))
+            .collect()
+    }
+
+    /// Ends the run under way at `at` once each of its participants has
+    /// finished or is disqualified.
+    fn finish_run_if_done(&mut self, at: Timestamp) {
+        let Some(run) = &mut self.current else {
+            return;
+        };
+        let finished: Vec<bool> = {
+            let mut finished = vec![false; run.entries.len()];
+            for standing in run.race.standings() {
+                finished[standing.lane] = standing.finished;
+            }
+            finished
+        };
+        let done = run
+            .entries
+            .iter()
+            .zip(finished)
+            .all(|(&index, finished)| finished || self.penalties.disqualified(index));
+        if done {
+            let _ = run.race.end(at);
+            self.finish_run();
+        }
     }
 
     fn finish_run(&mut self) {
@@ -392,22 +482,22 @@ impl Qualifying {
     /// time first (controller time). Participants without a lap come last
     /// in their given order, which also breaks any remaining tie.
     pub fn standings(&self) -> Vec<QualifyingStanding> {
-        let mut order: Vec<usize> = (0..self.entries.len()).collect();
-        order.sort_by_key(|&i| {
-            let best = self.entries[i].best;
-            (best.is_none(), best, i)
-        });
+        let mut order: Vec<(usize, Option<(Duration, Timestamp)>)> =
+            (0..self.entries.len()).map(|i| (i, self.best(i))).collect();
+        order.sort_by_key(|&(i, best)| (self.penalties.disqualified(i), best.is_none(), best, i));
         order
             .into_iter()
-            .map(|i| {
+            .map(|(i, best)| {
                 let entry = &self.entries[i];
                 QualifyingStanding {
                     participant: entry.participant,
                     lane: entry.lane,
                     laps: entry.laps,
                     last_lap: entry.last_lap,
-                    best_lap: entry.best.map(|(lap, _)| lap),
-                    best_lap_at: entry.best.map(|(_, at)| at),
+                    best_lap: best.map(|(lap, _)| lap),
+                    best_lap_at: best.map(|(_, at)| at),
+                    struck_laps: self.penalties.laps(i),
+                    disqualified: self.penalties.disqualified(i),
                 }
             })
             .collect()
@@ -443,6 +533,7 @@ fn map_rejection(rejection: RaceRejection) -> QualifyingRejection {
         // Qualifying runs without fuel, so no tank is ever empty.
         RaceRejection::Over | RaceRejection::EmptyTank => QualifyingRejection::Over,
         RaceRejection::UnknownLane => QualifyingRejection::LaneNotInRun,
+        RaceRejection::Disqualified => QualifyingRejection::Disqualified,
     }
 }
 
@@ -510,6 +601,84 @@ mod tests {
             .iter()
             .map(|s| (s.participant, s.best_lap))
             .collect()
+    }
+
+    // Penalties.
+
+    #[test]
+    fn lap_penalty_strikes_the_best_laps() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A), Some(B)]);
+        q.record(0, t(4_000));
+        q.record(0, t(7_500)); // 3.5 s, A's best
+        q.record(0, t(11_200)); // 3.7 s
+        q.record(1, t(3_600)); // 3.6 s, B's best
+        assert_eq!(q.penalize(A, Penalty::Laps(1), t(12_000)), Ok(PenaltyId(0)));
+        assert_eq!(best_laps(&q), [(B, Some(ms(3_600))), (A, Some(ms(3_700)))]);
+        let a = &q.standings()[1];
+        assert_eq!((a.laps, a.struck_laps), (3, 1));
+        assert_eq!(a.best_lap_at, Some(t(11_200)));
+    }
+
+    #[test]
+    fn struck_laps_beyond_all_laps_leave_no_best() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A)]);
+        q.record(0, t(4_000));
+        q.penalize(A, Penalty::Laps(2), t(5_000)).unwrap();
+        assert_eq!(best_laps(&q), [(A, None)]);
+    }
+
+    #[test]
+    fn time_and_stop_and_go_do_not_exist_in_qualifying() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A)]);
+        assert_eq!(
+            q.penalize(A, Penalty::Time(ms(1_000)), t(1_000)),
+            Err(PenaltyError::NotAllowed)
+        );
+        assert_eq!(
+            q.penalize(A, Penalty::StopAndGo, t(1_000)),
+            Err(PenaltyError::NotAllowed)
+        );
+        assert_eq!(
+            q.penalize(C, Penalty::Laps(1), t(1_000)),
+            Err(PenaltyError::UnknownLane)
+        );
+    }
+
+    #[test]
+    fn disqualified_participant_comes_last_and_drives_no_more() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A), Some(B)]);
+        q.record(0, t(3_000));
+        q.record(1, t(4_000));
+        q.penalize(A, Penalty::Disqualified, t(5_000)).unwrap();
+        assert_eq!(q.grid(), [B, A]);
+        assert!(q.standings()[1].disqualified);
+        assert_eq!(
+            q.record(0, t(6_500)),
+            QualifyingPass::Rejected(QualifyingRejection::Disqualified)
+        );
+    }
+
+    #[test]
+    fn run_ends_when_everyone_left_is_disqualified() {
+        let mut q = one_at_a_time(QualifyingLength::Laps(5), &[A, B]);
+        q.start_run(START).unwrap();
+        q.record(1, t(4_000));
+        q.penalize(A, Penalty::Disqualified, t(5_000)).unwrap();
+        assert_eq!(q.state(), QualifyingState::BetweenRuns);
+        assert_eq!(q.run_participants(), [B]);
+    }
+
+    #[test]
+    fn penalties_can_be_given_and_taken_back_after_the_qualifying() {
+        let mut q = simultaneous(QualifyingLength::Laps(1), &[Some(A), Some(B)]);
+        q.record(0, t(3_000));
+        q.record(1, t(4_000));
+        assert!(q.is_over());
+        let id = q.penalize(A, Penalty::Disqualified, t(9_000)).unwrap();
+        assert_eq!(q.grid(), [B, A]);
+        assert_eq!(q.penalties()[0].0, A);
+        q.revoke_penalty(id).unwrap();
+        assert_eq!(q.grid(), [A, B]);
     }
 
     #[test]
