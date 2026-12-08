@@ -400,23 +400,29 @@ pub struct Opened {
     pub connection: Connection,
     /// The box number of a USB box.
     pub box_number: Option<u8>,
+    /// Why the connection ended, in the connector's words, once it has.
+    pub ended: Box<dyn Fn() -> Option<String> + Send>,
 }
 
 impl From<due::Legacy> for Opened {
     fn from(legacy: due::Legacy) -> Opened {
+        let controller = legacy.controller;
         Opened {
             connection: legacy.connection,
             box_number: None,
+            ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
         }
     }
 }
 
 impl From<usbbox::UsbBox> for Opened {
     fn from(usb_box: usbbox::UsbBox) -> Opened {
+        let controller = usb_box.controller;
         Opened {
             // A box whose firmware does not know its number is number 1.
-            box_number: Some(usb_box.controller.identity().box_number.unwrap_or(1)),
+            box_number: Some(controller.identity().box_number.unwrap_or(1)),
             connection: usb_box.connection,
+            ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
         }
     }
 }
@@ -485,6 +491,7 @@ pub fn run(
                 Ok(Opened {
                     connection,
                     box_number,
+                    ended,
                 }) if link.is_current(generation) => {
                     match box_number {
                         Some(number) => {
@@ -497,10 +504,14 @@ pub fn run(
                     link.set_state_found(generation, State::Connected, box_number);
                     target.changed();
                     if read(link, generation, &connection.events, target) == Read::Lost {
-                        tracing::warn!("controller connection lost: {device:?}");
+                        let detail = ended();
+                        tracing::warn!(
+                            "controller connection lost: {device:?}: {}",
+                            detail.as_deref().unwrap_or("no reason given")
+                        );
                         let failure = Failure {
                             error: ControllerError::Lost,
-                            detail: None,
+                            detail,
                         };
                         last_failure = Some((device, failure.clone()));
                         link.set_state(generation, State::Failed(failure));
@@ -1026,6 +1037,9 @@ pub(crate) mod tests {
         let status = harness.link.status();
         assert_eq!(status.state, ControllerState::Failed);
         assert_eq!(status.error, Some(ControllerError::Lost));
+        // Why, in the connector's words.
+        let detail = status.detail.expect("a reason");
+        assert!(detail.contains("no answer"), "{detail}");
         // Plugged in again: a new board answers.
         harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);

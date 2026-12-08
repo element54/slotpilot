@@ -194,7 +194,7 @@ export type ConnectorLogItem =
   /** `box_number`: the USB box's own. */
   | { kind: 'connected'; inputs: number; outputs: number; box_number: number | null }
   | { kind: 'failed'; error: ControllerStatus['error']; detail: string | null }
-  | { kind: 'lost' }
+  | { kind: 'lost'; detail: string | null }
   | { kind: 'stopped'; idle: boolean }
   | { kind: 'pass'; lane: number; at_ms: number }
   | { kind: 'leave'; lane: number; at_ms: number }
