@@ -194,7 +194,10 @@ pub enum LogItem {
         error: ControllerError,
         detail: Option<String>,
     },
-    Lost,
+    /// `detail` says why, in the connector's words.
+    Lost {
+        detail: Option<String>,
+    },
     /// Ended by the administrator, or `idle` because nobody looked.
     Stopped {
         idle: bool,
@@ -295,6 +298,15 @@ impl Hardware {
             Hardware::Due(due) => due.inputs(),
             Hardware::UsbBox(usb_box) => usb_box.inputs(),
         }
+    }
+
+    /// Why the connection ended, once it has.
+    fn ended(&self) -> Option<String> {
+        match self {
+            Hardware::Due(due) => due.ended(),
+            Hardware::UsbBox(usb_box) => usb_box.ended(),
+        }
+        .map(|ended| ended.to_string())
     }
 
     fn set_outputs(&self, mask: Option<u16>) {
@@ -785,7 +797,8 @@ impl ConnectorTest {
                 }
             }
             if lost {
-                break (TestState::Lost, LogItem::Lost);
+                let detail = legacy.ended();
+                break (TestState::Lost, LogItem::Lost { detail });
             }
             thread::sleep(POLL);
         };
@@ -1019,6 +1032,20 @@ mod tests {
 
     fn has(status: &TestStatus, matches: impl Fn(&LogItem) -> bool) -> bool {
         status.entries.iter().any(|entry| matches(&entry.item))
+    }
+
+    #[test]
+    fn a_lost_connection_is_logged_with_its_reason() {
+        let (test, _link, boards) = fixture(WAIT);
+        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        let board = boards.recv_timeout(WAIT).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        board.lock().unwrap().unplugged = true;
+        let status = wait_for(&test, |s| s.state == TestState::Lost);
+        assert!(has(&status, |item| matches!(
+            item,
+            LogItem::Lost { detail: Some(detail) } if detail.contains("no answer")
+        )));
     }
 
     #[test]

@@ -29,15 +29,15 @@ describe('parseInputs', () => {
 
 describe('appendLog', () => {
   it('keeps the newest entries up to the limit', () => {
-    const old = Array.from({ length: LOG_LIMIT }, (_, seq) => entry(seq, { kind: 'lost' }))
-    const next = appendLog(old, [entry(LOG_LIMIT, { kind: 'lost' })])
+    const old = Array.from({ length: LOG_LIMIT }, (_, seq) => entry(seq, { kind: 'lost', detail: null }))
+    const next = appendLog(old, [entry(LOG_LIMIT, { kind: 'lost', detail: null })])
     expect(next).toHaveLength(LOG_LIMIT)
     expect(next[0].seq).toBe(1)
     expect(next.at(-1)!.seq).toBe(LOG_LIMIT)
   })
 
   it('starts again when a new test begins', () => {
-    const old = [entry(5, { kind: 'lost' })]
+    const old = [entry(5, { kind: 'lost', detail: null })]
     const connecting = { kind: 'connecting', controller: 'simulator', port: null, box_number: null } as const
     expect(appendLog(old, [entry(0, connecting)])).toEqual([
       entry(0, connecting),
@@ -97,6 +97,14 @@ describe('logLine', () => {
     )
     expect(line.tone).toBe('alert')
     expect(line.text).toBe('Could not connect: the controller does not answer. (timed out)')
+  })
+
+  it('says why a connection was lost, if known', () => {
+    const lost = t('connector_test.log.lost')
+    const line = logLine(entry(1, { kind: 'lost', detail: 'no answer to 5 requests in a row' }), t)
+    expect(line.tone).toBe('alert')
+    expect(line.text).toBe(`${lost} (no answer to 5 requests in a row)`)
+    expect(logLine(entry(2, { kind: 'lost', detail: null }), t).text).toBe(lost)
   })
 })
 

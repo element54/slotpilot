@@ -91,8 +91,10 @@ export function logLine(entry: ConnectorLogEntry, t: Translate): LogLine {
       const detail = entry.detail === null ? '' : ` (${entry.detail})`
       return line(t('connector_test.log.failed', { reason }) + detail, 'alert')
     }
-    case 'lost':
-      return line(t('connector_test.log.lost'), 'alert')
+    case 'lost': {
+      const detail = entry.detail === null ? '' : ` (${entry.detail})`
+      return line(t('connector_test.log.lost') + detail, 'alert')
+    }
     case 'stopped':
       return line(t(entry.idle ? 'connector_test.log.stopped_idle' : 'connector_test.log.stopped'), 'info')
     case 'pass':
