@@ -1,16 +1,24 @@
-//! The console log: warnings and errors always, more with `-v`, or what
-//! `RUST_LOG` says.
+//! The log: on the console warnings and errors always, more with `-v`, or
+//! what `RUST_LOG` says; with `--log-dir` also in a file per day, as
+//! detailed as `--log-level` says.
 
 use std::io::IsTerminal;
+use std::path::Path;
 use std::str::FromStr;
 
+use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
+use tracing_subscriber::Layer;
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
 /// The prefix of the targets of SlotPilot's own crates.
 const OWN: &str = "slotpilot";
+/// How many daily files are kept; older ones are deleted.
+pub const KEEP_FILES: usize = 30;
 
 /// What is logged for the number of `-v`: the service's own crates one
 /// level more than the libraries it uses, whose details are rarely wanted.
@@ -40,16 +48,77 @@ pub fn choose(verbosity: u8, rust_log: Option<&str>) -> (Targets, Option<String>
     }
 }
 
-/// Starts the console log on stderr.
-pub fn init(verbosity: u8) {
+/// What the log file gets: `level` as `--log-level` gave it (a level such
+/// as `debug`, or targets such as `info,slotpilot=debug`), or without it
+/// everything of SlotPilot and what the libraries say at info.
+pub fn file_filter(level: Option<&str>) -> Result<Targets, String> {
+    match level {
+        None => Ok(Targets::new()
+            .with_default(LevelFilter::INFO)
+            .with_target(OWN, LevelFilter::TRACE)),
+        Some(level) => {
+            let level = level.trim();
+            let invalid = |error: &dyn std::fmt::Display| {
+                format!("--log-level {level} is not a level: {error}")
+            };
+            // A single word is a level, not a target: catches typos.
+            if !level.contains(['=', ',']) {
+                let level = LevelFilter::from_str(level).map_err(|error| invalid(&error))?;
+                return Ok(Targets::new().with_default(level));
+            }
+            Targets::from_str(level).map_err(|error| invalid(&error))
+        }
+    }
+}
+
+/// The log files: one per day in a folder, the oldest deleted beyond
+/// [`KEEP_FILES`]. Every line is written at once.
+pub struct FileLog {
+    appender: RollingFileAppender,
+    targets: Targets,
+}
+
+impl FileLog {
+    /// Opens today's file in `folder`, creating the folder if needed.
+    pub fn open(folder: &Path, targets: Targets) -> Result<FileLog, String> {
+        // Created first: the appender complains while it looks for old
+        // files to delete in a folder that does not exist yet.
+        std::fs::create_dir_all(folder)
+            .map_err(|error| format!("cannot create {}: {error}", folder.display()))?;
+        let appender = RollingFileAppender::builder()
+            .rotation(Rotation::DAILY)
+            .filename_prefix("slotpilot")
+            .filename_suffix("log")
+            .max_log_files(KEEP_FILES)
+            .build(folder)
+            .map_err(|error| format!("cannot log to {}: {error}", folder.display()))?;
+        Ok(FileLog { appender, targets })
+    }
+
+    /// The layer that writes to the files.
+    pub fn layer<S>(self) -> Box<dyn Layer<S> + Send + Sync>
+    where
+        S: Subscriber + for<'a> LookupSpan<'a>,
+    {
+        tracing_subscriber::fmt::layer()
+            .with_writer(self.appender)
+            .with_ansi(false)
+            .with_filter(self.targets)
+            .boxed()
+    }
+}
+
+/// Starts the log: on the console (stderr), and in `file` if given.
+pub fn init(verbosity: u8, file: Option<FileLog>) {
     let rust_log = std::env::var("RUST_LOG").ok();
     let (targets, problem) = choose(verbosity, rust_log.as_deref());
     let console = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal());
+        .with_ansi(std::io::stderr().is_terminal())
+        .with_filter(targets);
     tracing_subscriber::registry()
-        .with(targets)
         .with(console)
+        .with(file.map(FileLog::layer))
         .init();
     if let Some(problem) = problem {
         tracing::warn!("{problem}");
@@ -104,6 +173,43 @@ mod tests {
         let (targets, problem) = choose(1, Some("  "));
         assert!(problem.is_none());
         assert_eq!(targets, filter(1));
+    }
+
+    #[test]
+    fn the_file_gets_everything_of_slotpilot_unless_told_otherwise() {
+        let all = file_filter(None).unwrap();
+        assert!(shows(&all, "slotpilot_cc_legacy::shared", Level::TRACE));
+        assert!(shows(&all, "hyper", Level::INFO));
+        assert!(!shows(&all, "hyper", Level::DEBUG));
+
+        let info = file_filter(Some("info")).unwrap();
+        assert!(shows(&info, "slotpilot_server", Level::INFO));
+        assert!(!shows(&info, "slotpilot_server", Level::DEBUG));
+        let targets = file_filter(Some("warn,slotpilot_server=debug")).unwrap();
+        assert!(shows(&targets, "slotpilot_server::app", Level::DEBUG));
+        assert!(file_filter(Some("loud")).is_err());
+    }
+
+    #[test]
+    fn the_file_is_one_per_day_in_the_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = FileLog::open(folder.path(), file_filter(None).unwrap()).unwrap();
+        let subscriber = tracing_subscriber::registry().with(file.layer());
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::trace!(target: "slotpilot_server::test", "written to the file");
+            tracing::debug!(target: "hyper", "left out");
+        });
+        let names: Vec<String> = std::fs::read_dir(folder.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert!(names[0].starts_with("slotpilot.") && names[0].ends_with(".log"));
+        let text = std::fs::read_to_string(folder.path().join(&names[0])).unwrap();
+        assert!(text.contains("written to the file"), "{text}");
+        assert!(!text.contains("left out"), "{text}");
+        // No colour codes in a file.
+        assert!(!text.contains('\u{1b}'), "{text}");
     }
 
     #[test]
