@@ -67,7 +67,7 @@
     "chaos_buttons": {
       "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
       "type": "array",
-      "items": { "$ref": "#/$defs/input" }
+      "items": { "$ref": "#/$defs/chaosInput" }
     },
     "start_lights": {
       "description": "Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only.",
@@ -137,7 +137,7 @@
         },
         "chaos_button": {
           "description": "The driver's chaos button, which pauses the race.",
-          "$ref": "#/$defs/input"
+          "$ref": "#/$defs/chaosInput"
         },
         "refuel": {
           "description": "Where the car refuels. Missing: over the start/finish sensor.",
@@ -205,6 +205,27 @@
         "active": {
           "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it.",
           "$ref": "#/$defs/level"
+        }
+      }
+    },
+    "chaosInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input", "active"],
+      "properties": {
+        "input": {
+          "description": "Input number, counting from 1; whether the controller has it is checked when connecting.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "active": {
+          "description": "The level at which the input counts as active: pressed, or switched on.",
+          "$ref": "#/$defs/level"
+        },
+        "kind": {
+          "description": "button: pressing it pauses what runs and race control resumes. switch: switching it on pauses what runs; switching it off resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.",
+          "enum": ["button", "switch"]
         }
       }
     },

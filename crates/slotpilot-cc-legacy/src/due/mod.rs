@@ -454,10 +454,12 @@ mod tests {
             ChaosButton {
                 input: low(5),
                 lane: Some(1),
+                switch: false,
             },
             ChaosButton {
                 input: low(6),
                 lane: None,
+                switch: false,
             },
         ];
         config

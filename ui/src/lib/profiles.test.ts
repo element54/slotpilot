@@ -140,7 +140,10 @@ const wiredFile: TrackFile = {
     },
     { ...trackFile.lanes[1], sensor: { input: 2, active: 'high' } },
   ],
-  chaos_buttons: [{ input: 7, active: 'low' }],
+  chaos_buttons: [
+    { input: 7, active: 'low' },
+    { input: 8, active: 'high', kind: 'switch' },
+  ],
 }
 
 describe('track wiring', () => {
@@ -216,6 +219,18 @@ describe('track wiring', () => {
     form.boxNumber = 1
     form.port = ''
     expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.port' })
+  })
+
+  it('keeps whether a chaos input is a button or a switch', () => {
+    const form = trackFormFrom(wiredFile)
+    expect(form.lanes[0].chaos.switch).toBe(false)
+    expect(form.chaosButtons.map((button) => button.switch)).toEqual([false, true])
+    form.lanes[0].chaos.switch = true
+    expect(trackFileFrom(form).lanes[0].chaos_button).toEqual({
+      input: 3,
+      active: 'low',
+      kind: 'switch',
+    })
   })
 
   it('adds and removes chaos buttons without a lane, leaving empty ones out', () => {

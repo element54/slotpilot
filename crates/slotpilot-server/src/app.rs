@@ -672,7 +672,13 @@ impl App {
                 return self.sim.refuel_exit(lane).map_err(sim_error);
             }
             ClientMessage::SimChaos { lane } => {
-                return self.sim.chaos(lane).map_err(sim_error);
+                // A switch in the track profile toggles: on, or off again.
+                let switch_on = self.session().chaos_switch_toggled(lane);
+                return match switch_on {
+                    Some(on) => self.sim.chaos_switch(lane, on),
+                    None => self.sim.chaos(lane),
+                }
+                .map_err(sim_error);
             }
             ClientMessage::GivePenalty {
                 lane,
@@ -926,6 +932,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::NoProfiles => ErrorCode::NoProfiles,
         SessionError::UnknownLane => ErrorCode::UnknownLane,
         SessionError::NoEntrants => ErrorCode::NoEntrants,
+        SessionError::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
     }
 }
 
@@ -1387,6 +1394,50 @@ pub(crate) mod tests {
             Err(ErrorCode::Unauthorized)
         );
     }
+
+    #[test]
+    fn a_simulated_chaos_switch_toggles() {
+        let (app, events, folder) = app();
+        fs::write(folder.path().join("tracks/switch.json"), SWITCH_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"switch"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"sim_chaos","lane":0}"#, STAFF)
+            .unwrap();
+        app.track_event(events.try_recv().unwrap());
+        let state = snapshot(&app);
+        assert_eq!(state["state"], "paused");
+        assert_eq!(state["chaos_switches"], json!([0]));
+        assert_eq!(
+            app.handle(r#"{"type":"resume"}"#, STAFF),
+            Err(ErrorCode::ChaosSwitchOn)
+        );
+        app.handle(r#"{"type":"sim_chaos","lane":0}"#, STAFF)
+            .unwrap();
+        app.track_event(events.try_recv().unwrap());
+        let state = snapshot(&app);
+        assert_eq!(state["state"], "running");
+        assert_eq!(state["chaos_switches"], json!([]));
+        // Lane 2's chaos input is a button.
+        app.handle(r#"{"type":"sim_chaos","lane":1}"#, STAFF)
+            .unwrap();
+        assert!(matches!(
+            events.try_recv().unwrap(),
+            TrackEvent::Chaos { lane: Some(1), .. }
+        ));
+    }
+
+    /// A simulated track whose lane 1 has a chaos switch.
+    const SWITCH_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 1, "name": "Switch",
+        "grid": "past_line",
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "chaos_button": {"input": 3, "active": "low", "kind": "switch"}},
+            {"color": "#ef4444", "min_lap_s": 0.05}
+        ]
+    }"##;
 
     /// A simulated track with a relay on lane 1 only.
     const RELAY_TRACK: &str = r##"{

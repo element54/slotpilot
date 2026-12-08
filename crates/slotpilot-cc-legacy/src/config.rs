@@ -75,13 +75,16 @@ impl RefuelInputs {
     }
 }
 
-/// A chaos button: its input and the lane whose driver presses it, or
-/// `None` for one that belongs to no lane, e.g. a marshal's.
+/// A chaos button or switch: its input and the lane whose driver presses
+/// it, or `None` for one that belongs to no lane, e.g. a marshal's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ChaosButton {
     pub input: Input,
     /// Counting from 0.
     pub lane: Option<usize>,
+    /// A switch that stays on until switched off, rather than a button:
+    /// reported on and off, and at the first sample if it is on.
+    pub switch: bool,
 }
 
 /// The outputs of start lights wired to the controller; each lamp is
@@ -361,10 +364,12 @@ mod tests {
             ChaosButton {
                 input: low(5),
                 lane: Some(1),
+                switch: false,
             },
             ChaosButton {
                 input: low(6),
                 lane: None,
+                switch: false,
             },
         ];
         assert_eq!(config.validate(32, 15), Ok(()));
@@ -400,6 +405,7 @@ mod tests {
         config.chaos_buttons = vec![ChaosButton {
             input: low(48),
             lane: None,
+            switch: false,
         }];
         assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(48)));
     }

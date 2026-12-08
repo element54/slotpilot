@@ -18,9 +18,9 @@ use slotpilot_core::{
     Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
-    FalseStart, LaneRefuel, PassStatus, PenaltySource, QualifyingStyle, RaceProfile, RaceResult,
-    RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDriver, ResultEventKind, ResultKind,
-    ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
+    ChaosKind, FalseStart, LaneRefuel, PassStatus, PenaltySource, QualifyingStyle, RaceProfile,
+    RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDriver, ResultEventKind,
+    ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
     TrackProfile,
 };
 
@@ -114,6 +114,8 @@ pub enum SessionError {
     UnknownLane,
     /// A race in heats needs at least one driver.
     NoEntrants,
+    /// A chaos switch is on: nothing starts or resumes until it is off.
+    ChaosSwitchOn,
 }
 
 /// What runs.
@@ -239,6 +241,12 @@ pub struct Session {
     /// The race clock when each correction of the run was made, by heat
     /// (in a race in heats) and id.
     correction_at: HashMap<PenaltyKey, u64>,
+    /// The chaos switches that are on, by lane (`None`: one without a
+    /// lane); as the controller reported them since it connected.
+    chaos_switches: Vec<Option<usize>>,
+    /// Whether a chaos switch made the pause under way, so switching the
+    /// last one off resumes.
+    switch_paused: bool,
 }
 
 /// A penalty of the run: the heat of a race in heats it belongs to, and
@@ -364,6 +372,8 @@ impl Session {
             penalty_seen: HashMap::new(),
             pending_penalties: Vec::new(),
             correction_at: HashMap::new(),
+            chaos_switches: Vec::new(),
+            switch_paused: false,
         })
     }
 
@@ -1706,6 +1716,8 @@ impl Session {
             session_at,
         });
         self.controller = controller;
+        // It reports the switches that are on as it connects.
+        self.chaos_switches.clear();
         if self.run.is_some() {
             self.log_event(ResultEventKind::ConnectionRestored, None, session_at, true);
         }
@@ -1792,6 +1804,12 @@ impl Session {
     /// A start or resume may wait for the start lights; any other command
     /// calls their countdown off.
     pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
+        if matches!(command, Command::Start | Command::Resume) && !self.chaos_switches.is_empty() {
+            return Err(SessionError::ChaosSwitchOn);
+        }
+        if command != Command::Pause {
+            self.switch_paused = false;
+        }
         let now = self.now();
         self.check_power(now, false);
         self.advance(now);
@@ -2333,6 +2351,10 @@ impl Session {
             self.chaos_button(lane);
             return;
         }
+        if let TrackEvent::ChaosSwitch { lane, on, .. } = event {
+            self.chaos_switch(lane, on);
+            return;
+        }
         let event = match event {
             TrackEvent::Pass { lane, at } => TrackEvent::Pass {
                 lane,
@@ -2350,7 +2372,7 @@ impl Session {
                 lane,
                 at: self.shifted(at),
             },
-            TrackEvent::Chaos { .. } => return,
+            TrackEvent::Chaos { .. } | TrackEvent::ChaosSwitch { .. } => return,
         };
         let at = event.at();
         self.advance(at);
@@ -2376,16 +2398,57 @@ impl Session {
                     lane,
                     at_ms: millis_of(at),
                 },
-                TrackEvent::Chaos { .. } => return,
+                TrackEvent::Chaos { .. } | TrackEvent::ChaosSwitch { .. } => return,
             });
         }
         self.apply_event(event);
     }
 
+    /// For a simulated chaos input of `lane` (`None`: the first without a
+    /// lane): if the track profile makes it a switch, whether pressing it
+    /// switches it on (else off again); `None` for a button.
+    pub fn chaos_switch_toggled(&self, lane: Option<usize>) -> Option<bool> {
+        let input = match lane {
+            Some(lane) => self.track.lanes.get(lane)?.chaos_button,
+            None => self.track.chaos_buttons.first().copied(),
+        }?;
+        (input.kind == ChaosKind::Switch).then(|| !self.chaos_switches.contains(&lane))
+    }
+
+    /// A chaos switch of `lane` (or of none) was switched on or off. On,
+    /// it pauses as a button does and holds every start and resume; the
+    /// last one off resumes, as race control would, if a switch made the
+    /// pause.
+    fn chaos_switch(&mut self, lane: Option<usize>, on: bool) {
+        let now = self.now();
+        if on {
+            self.chaos_switches.push(lane);
+            if self.chaos_button(lane) {
+                self.switch_paused = true;
+            }
+            self.check_power(now, false);
+            return;
+        }
+        let Some(index) = self.chaos_switches.iter().position(|&l| l == lane) else {
+            return;
+        };
+        self.chaos_switches.remove(index);
+        if self.run.is_some() {
+            self.log_event(ResultEventKind::ChaosOff, lane, now, true);
+        }
+        if self.chaos_switches.is_empty() {
+            if self.switch_paused && self.snapshot().state == RaceStatus::Paused {
+                let _ = self.command(Command::Resume);
+            }
+            self.switch_paused = false;
+        }
+        self.check_power(now, false);
+    }
+
     /// A chaos button was pressed, of `lane` or of none: a pause, as race
     /// control gives it, announced with the lane. Nothing while nothing
-    /// runs or counts down.
-    fn chaos_button(&mut self, lane: Option<usize>) {
+    /// runs or counts down. Returns whether it paused.
+    fn chaos_button(&mut self, lane: Option<usize>) -> bool {
         let running = self.counting_down()
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         let now = self.now();
@@ -2407,7 +2470,9 @@ impl Session {
                         .push((lane, penalty, PenaltySourceDto::Chaos)),
                 }
             }
+            return true;
         }
+        false
     }
 
     /// Where the car on track lane `lane` refuels; `None` for a lane that
@@ -2519,7 +2584,7 @@ impl Session {
                 }
             }
             // Handled before, as a command.
-            TrackEvent::Chaos { .. } => {}
+            TrackEvent::Chaos { .. } | TrackEvent::ChaosSwitch { .. } => {}
         }
     }
 
@@ -2671,11 +2736,18 @@ impl Session {
             start_lights: self.start_lights_dto(state, now),
             track_power: self.recovery.is_none()
                 && self.countdown.is_none()
+                && self.chaos_switches.is_empty()
                 && matches!(
                     state,
                     RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                 ),
             controller: None,
+            chaos_switches: {
+                let mut on = self.chaos_switches.clone();
+                on.sort();
+                on.dedup();
+                on
+            },
             penalties: self.penalty_entries(),
             corrections: self
                 .correction_views()
@@ -5464,6 +5536,125 @@ mod tests {
                 .take_announcements()
                 .contains(&AnnouncementDto::ChaosCalled { lane: None })
         );
+    }
+
+    fn switch(setup: &mut Setup, lane: impl Into<Option<usize>>, on: bool, millis: u64) {
+        setup.at(millis);
+        setup.sim.chaos_switch(lane.into(), on).unwrap();
+        let event = setup.events.try_recv().unwrap();
+        setup.session.track_event(event);
+    }
+
+    #[test]
+    fn chaos_switches_pause_until_the_last_is_off() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        switch(&mut setup, 1, true, 3_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Paused);
+        assert_eq!(snapshot.chaos_switches, [Some(1)]);
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::ChaosCalled { lane: Some(1) })
+        );
+        switch(&mut setup, None, true, 3_500);
+        // Race control cannot resume while one is on.
+        setup.at(4_000);
+        assert_eq!(
+            setup.session.command(Command::Resume),
+            Err(SessionError::ChaosSwitchOn)
+        );
+        switch(&mut setup, 1, false, 5_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        switch(&mut setup, None, false, 6_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.chaos_switches, []);
+        let kinds: Vec<_> = setup
+            .session
+            .run_result()
+            .unwrap()
+            .1
+            .events
+            .iter()
+            .map(|event| (event.kind, event.lane))
+            .filter(|(kind, _)| {
+                matches!(
+                    kind,
+                    ResultEventKind::Chaos | ResultEventKind::ChaosOff | ResultEventKind::Resume
+                )
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (ResultEventKind::Chaos, Some(2)),
+                (ResultEventKind::ChaosOff, Some(2)),
+                (ResultEventKind::ChaosOff, None),
+                (ResultEventKind::Resume, None),
+            ]
+        );
+    }
+
+    #[test]
+    fn switching_off_resumes_only_a_pause_a_switch_made() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.command_at(2_000, Command::Pause).unwrap();
+        switch(&mut setup, 0, true, 3_000);
+        switch(&mut setup, 0, false, 4_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        // A button's pause, too, waits for race control.
+        setup.command_at(5_000, Command::Resume).unwrap();
+        chaos(&mut setup, 0, 6_000);
+        switch(&mut setup, 1, true, 7_000);
+        switch(&mut setup, 1, false, 8_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    #[test]
+    fn a_switch_on_in_setup_holds_the_start_and_the_power() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        switch(&mut setup, 0, true, 1_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Setup);
+        assert!(!snapshot.track_power);
+        assert_eq!(
+            setup.command_at(2_000, Command::Start),
+            Err(SessionError::ChaosSwitchOn)
+        );
+        switch(&mut setup, 0, false, 3_000);
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Setup, "it does not start");
+        assert!(snapshot.track_power);
+        setup.command_at(4_000, Command::Start).unwrap();
+    }
+
+    #[test]
+    fn switching_off_resumes_through_the_start_lights() {
+        let mut setup = with_lights(FalseStart::Report);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        switch(&mut setup, 0, true, 6_000);
+        switch(&mut setup, 0, false, 7_000);
+        // The countdown to resuming begins.
+        assert_eq!(shown_lights(&setup), red(1));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        tick_at(&mut setup, 11_200);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    #[test]
+    fn a_new_controller_reports_its_switches_again() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        switch(&mut setup, 0, true, 1_000);
+        let (_sim, connection) = Simulator::new(2);
+        setup.session.replace_controller(connection.controller);
+        assert_eq!(setup.session.snapshot().chaos_switches, []);
     }
 
     #[test]

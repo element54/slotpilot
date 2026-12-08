@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { commandLabel, commandsFor, needsController } from './commands'
+import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './commands'
+import { translate } from './i18n'
 
 describe('commandsFor', () => {
   it('offers the race commands that fit the state', () => {
@@ -112,5 +113,18 @@ describe('needsController', () => {
     for (const command of ['pause', 'end', 'end_run', 'restart', 'discard', 'back_to_setup'] as const) {
       expect(needsController(command)).toBe(false)
     }
+  })
+})
+
+describe('chaosSwitchNotice', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('en', key, params)
+  const lane = (index: number) => ['Anna', 'Ben'][index]
+
+  it('names the switches that are on, and nothing while none is', () => {
+    expect(chaosSwitchNotice([], lane, t)).toBeNull()
+    expect(chaosSwitchNotice([1, null], lane, t)).toBe(
+      'Chaos switch on: Ben, without a lane. The race goes on once it is off.',
+    )
   })
 })

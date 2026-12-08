@@ -418,6 +418,7 @@ export interface GivePenalty {
 export type ResultEventKind =
   | 'pause'
   | 'chaos'
+  | 'chaos_off'
   | 'connection_lost'
   | 'false_start'
   | 'time_up'

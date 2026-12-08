@@ -148,14 +148,30 @@ pub(crate) fn forward(
             LegacyEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
             LegacyEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
             LegacyEvent::ChaosPressed { button, at } => {
-                config
-                    .chaos_buttons
-                    .get(button)
-                    .map(|button| TrackEvent::Chaos {
-                        lane: button.lane,
-                        at,
-                    })
+                config.chaos_buttons.get(button).map(|button| {
+                    if button.switch {
+                        TrackEvent::ChaosSwitch {
+                            lane: button.lane,
+                            on: true,
+                            at,
+                        }
+                    } else {
+                        TrackEvent::Chaos {
+                            lane: button.lane,
+                            at,
+                        }
+                    }
+                })
             }
+            LegacyEvent::ChaosReleased { button, at } => config
+                .chaos_buttons
+                .get(button)
+                .filter(|button| button.switch)
+                .map(|button| TrackEvent::ChaosSwitch {
+                    lane: button.lane,
+                    on: false,
+                    at,
+                }),
             _ => None,
         };
         if let Some(track_event) = track_event
@@ -169,4 +185,54 @@ pub(crate) fn forward(
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::*;
+    use crate::{ChaosButton, Input, Level};
+
+    #[test]
+    fn chaos_switches_are_handed_on_and_off_buttons_only_pressed() {
+        let mut config = LegacyConfig::new(Vec::new());
+        config.chaos_buttons = [(Some(1), false), (None, true)]
+            .map(|(lane, switch)| ChaosButton {
+                input: Input {
+                    number: 5,
+                    active: Level::Low,
+                },
+                lane,
+                switch,
+            })
+            .to_vec();
+        let (passes, events) = channel();
+        let (inputs, _raw) = channel();
+        let at = Timestamp::from_millis(500);
+        let reported = [
+            LegacyEvent::ChaosPressed { button: 0, at },
+            LegacyEvent::ChaosReleased { button: 0, at },
+            LegacyEvent::ChaosPressed { button: 1, at },
+            LegacyEvent::ChaosReleased { button: 1, at },
+        ];
+        assert!(forward(reported.to_vec(), &config, &passes, &inputs));
+        drop(passes);
+        assert_eq!(
+            events.iter().collect::<Vec<_>>(),
+            [
+                TrackEvent::Chaos { lane: Some(1), at },
+                TrackEvent::ChaosSwitch {
+                    lane: None,
+                    on: true,
+                    at
+                },
+                TrackEvent::ChaosSwitch {
+                    lane: None,
+                    on: false,
+                    at
+                },
+            ]
+        );
+    }
 }

@@ -156,6 +156,17 @@ pub enum TrackEvent {
     /// The service pauses what runs. Report one event per press, not one
     /// per moment the button is held.
     Chaos { lane: Option<usize>, at: Timestamp },
+    /// A chaos switch was switched on (`on`) or off again: the one of
+    /// `lane`, or one without a lane (`None`). While one is on, the
+    /// service pauses what runs and lets nothing start or resume;
+    /// switching the last one off resumes if a switch made the pause.
+    /// Report one event per change, and every switch that is on when the
+    /// connection is made.
+    ChaosSwitch {
+        lane: Option<usize>,
+        on: bool,
+        at: Timestamp,
+    },
 }
 
 impl TrackEvent {
@@ -166,7 +177,8 @@ impl TrackEvent {
             | TrackEvent::Leave { at, .. }
             | TrackEvent::RefuelEnter { at, .. }
             | TrackEvent::RefuelExit { at, .. }
-            | TrackEvent::Chaos { at, .. } => at,
+            | TrackEvent::Chaos { at, .. }
+            | TrackEvent::ChaosSwitch { at, .. } => at,
         }
     }
 }

@@ -118,6 +118,8 @@ impl TestSpec {
             .map(|number| ChaosButton {
                 input: input(*number),
                 lane: None,
+                // The log shows a switch's changes as presses and releases.
+                switch: false,
             })
             .collect();
         Some(config)
@@ -766,6 +768,7 @@ impl ConnectorTest {
                     // test wires no refuel points.
                     Ok(
                         TrackEvent::Chaos { .. }
+                        | TrackEvent::ChaosSwitch { .. }
                         | TrackEvent::RefuelEnter { .. }
                         | TrackEvent::RefuelExit { .. },
                     ) => {}
@@ -827,7 +830,9 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             lane,
             at_ms: clock_ms(at),
         },
-        TrackEvent::RefuelEnter { .. } | TrackEvent::RefuelExit { .. } => return None,
+        TrackEvent::RefuelEnter { .. }
+        | TrackEvent::RefuelExit { .. }
+        | TrackEvent::ChaosSwitch { .. } => return None,
     })
 }
 

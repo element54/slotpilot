@@ -271,7 +271,9 @@ export function eventLabel(
   let text =
     event.kind === 'chaos' && event.lane !== null
       ? t('analysis.event.chaos_lane', { lane: event.lane })
-      : t(`analysis.event.${event.kind}`, params)
+      : event.kind === 'chaos_off' && event.lane === null
+        ? t('analysis.event.chaos_off_general')
+        : t(`analysis.event.${event.kind}`, params)
   if (PAUSES.includes(event.kind) && event.duration_s !== null) {
     text = t('analysis.event.stood', { text, duration: params.duration })
   }

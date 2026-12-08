@@ -42,6 +42,7 @@ describe('logGroup', () => {
     expect(logGroup('penalty')).toBe('penalties')
     expect(logGroup('stop_and_go_replaced')).toBe('penalties')
     expect(logGroup('correction_revoked')).toBe('corrections')
+    expect(logGroup('chaos_off')).toBe('chaos')
   })
 
   it('lists the groups in the order of the filter', () => {

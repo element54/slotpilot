@@ -303,6 +303,8 @@ pub enum ErrorCode {
     NotConnected,
     /// The simulator is not the track's controller.
     NotSimulated,
+    /// A chaos switch is on: nothing starts or resumes until it is off.
+    ChaosSwitchOn,
 }
 
 /// Everything a race view needs to show the race.
@@ -347,6 +349,9 @@ pub struct Snapshot {
     pub controller: Option<ControllerDto>,
     /// The penalties of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
+    /// The chaos switches that are on, by lane (`null`: one without a
+    /// lane): nothing starts or resumes until they are off.
+    pub chaos_switches: Vec<Option<usize>>,
     pub penalties: Vec<PenaltyEntryDto>,
     pub penalty_rules: PenaltyRulesDto,
     /// The corrections of the run under way or just over (in a race in
@@ -1065,6 +1070,7 @@ mod tests {
                     replacement_ms: 20_000,
                 },
             },
+            chaos_switches: vec![Some(1), None],
             corrections: vec![CorrectionEntryDto {
                 id: 0,
                 heat: None,
@@ -1142,6 +1148,7 @@ mod tests {
                     "catalog": [{"name": "Pushing", "penalty": {"kind": "time", "time_ms": 5000}}],
                     "stop_and_go": {"stand_ms": 5000, "within_laps": 3, "replacement_ms": 20000},
                 },
+                "chaos_switches": [1, null],
                 "corrections": [
                     {"id": 0, "heat": null, "lane": 1,
                      "correction": {"kind": "set_lap_time", "lap": 2, "time_ms": 4250},

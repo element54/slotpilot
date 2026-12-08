@@ -31,6 +31,13 @@ export interface InputFile {
   active: Level
 }
 
+/** A chaos input: a button pressed to pause, or a switch that pauses
+ * while it is on and resumes when switched off. */
+export interface ChaosInputFile extends InputFile {
+  /** Missing: a button. */
+  kind?: 'button' | 'switch'
+}
+
 /** A controller output and the level that switches its load on. */
 export interface OutputFile {
   output: number
@@ -49,7 +56,7 @@ export interface LaneFile {
   sensor?: InputFile
   /** The relay that switches the lane's track power. */
   power?: OutputFile
-  chaos_button?: InputFile
+  chaos_button?: ChaosInputFile
   /** Where the car refuels; missing: at start/finish. */
   refuel?: LaneRefuelFile
 }
@@ -83,7 +90,7 @@ export interface TrackFile {
   lanes: LaneFile[]
   controller?: ControllerFile
   /** Chaos buttons that belong to no lane, e.g. a marshal's. */
-  chaos_buttons?: InputFile[]
+  chaos_buttons?: ChaosInputFile[]
   /** Start lights on the controller's outputs; missing: on screen only. */
   start_lights?: StartLightsWiringFile
 }
@@ -217,6 +224,12 @@ export interface PinForm {
   level: Level
 }
 
+/** A chaos input as the form edits it: a pin, and whether it is a switch
+ * rather than a button. */
+export interface ChaosForm extends PinForm {
+  switch: boolean
+}
+
 export interface LaneForm {
   /** Empty: the lane is shown by its number. */
   name: string
@@ -226,7 +239,7 @@ export interface LaneForm {
   lengthCm: NumberField
   sensor: PinForm
   power: PinForm
-  chaos: PinForm
+  chaos: ChaosForm
   refuel: RefuelKind
   /** The inputs of each kind of refuel point; those of kinds not chosen
    * are kept for switching back. */
@@ -247,7 +260,7 @@ export interface TrackForm {
    * while another controller is chosen. */
   boxNumber: NumberField
   /** Chaos buttons without a lane; empty ones are left out. */
-  chaosButtons: PinForm[]
+  chaosButtons: ChaosForm[]
   startLights: TrackLightsForm
 }
 
@@ -367,6 +380,18 @@ const seconds = (minutes: number) => roundSeconds(minutes * 60)
 /** Nothing wired; sensors and buttons usually pull their input low. */
 const unwired = (): PinForm => ({ number: null, level: 'low' })
 
+const noChaos = (): ChaosForm => ({ ...unwired(), switch: false })
+
+const chaosForm = (input?: ChaosInputFile): ChaosForm => ({
+  ...inputForm(input),
+  switch: input?.kind === 'switch',
+})
+
+const chaosFile = (form: ChaosForm): ChaosInputFile | undefined => {
+  const input = inputFile(form)
+  return input && form.switch ? { ...input, kind: 'switch' } : input
+}
+
 const outputForm = (pin?: OutputFile): PinForm =>
   pin ? { number: pin.output, level: pin.on } : unwired()
 
@@ -388,7 +413,7 @@ function newLane(index: number): LaneForm {
     lengthCm: null,
     sensor: unwired(),
     power: unwired(),
-    chaos: unwired(),
+    chaos: noChaos(),
     refuel: 'start_finish',
     refuelSensor: unwired(),
     refuelEntry: unwired(),
@@ -423,7 +448,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       lengthCm: lane.length_cm ?? null,
       sensor: inputForm(lane.sensor),
       power: outputForm(lane.power),
-      chaos: inputForm(lane.chaos_button),
+      chaos: chaosForm(lane.chaos_button),
       refuel: lane.refuel?.kind ?? 'start_finish',
       refuelSensor: inputForm(lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined),
       refuelEntry: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.entry : undefined),
@@ -432,7 +457,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy' ? file.controller.port : '',
     boxNumber: file.controller?.kind === 'usb_box' ? (file.controller.box ?? null) : null,
-    chaosButtons: (file.chaos_buttons ?? []).map(inputForm),
+    chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
     startLights: trackLightsForm(file.start_lights),
   }
 }
@@ -454,7 +479,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
       const name = lane.name.trim()
       const sensor = inputFile(lane.sensor)
       const power = outputFile(lane.power)
-      const chaos = inputFile(lane.chaos)
+      const chaos = chaosFile(lane.chaos)
       return {
         ...(name ? { name } : {}),
         color: lane.color.toLowerCase(),
@@ -537,14 +562,14 @@ export function refuelPins(lane: LaneForm): PinForm[] {
   }
 }
 
-function chaosButtonsFile(buttons: PinForm[]): Pick<TrackFile, 'chaos_buttons'> {
-  const wired = buttons.map(inputFile).filter((pin) => pin !== undefined)
+function chaosButtonsFile(buttons: ChaosForm[]): Pick<TrackFile, 'chaos_buttons'> {
+  const wired = buttons.map(chaosFile).filter((pin) => pin !== undefined)
   return wired.length > 0 ? { chaos_buttons: wired } : {}
 }
 
 /** Adds a chaos button without a lane, not yet wired. */
 export function addChaosButton(form: TrackForm): TrackForm {
-  return { ...form, chaosButtons: [...form.chaosButtons, unwired()] }
+  return { ...form, chaosButtons: [...form.chaosButtons, noChaos()] }
 }
 
 export function removeChaosButton(form: TrackForm, index: number): TrackForm {

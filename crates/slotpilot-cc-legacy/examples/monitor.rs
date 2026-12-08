@@ -92,6 +92,7 @@ fn config(args: &Args) -> LegacyConfig {
         .map(|n| slotpilot_cc_legacy::ChaosButton {
             input: input(*n),
             lane: None,
+            switch: false,
         })
         .collect();
     config
@@ -194,6 +195,12 @@ fn main() -> ExitCode {
                 at,
             } => println!("{at:?}  CHAOS lane {}", lane + 1),
             TrackEvent::Chaos { lane: None, at } => println!("{at:?}  CHAOS"),
+            TrackEvent::ChaosSwitch { lane, on, at } => println!(
+                "{at:?}  CHAOS SWITCH {}{}",
+                if on { "ON" } else { "OFF" },
+                lane.map(|lane| format!(" lane {}", lane + 1))
+                    .unwrap_or_default()
+            ),
         }
     }
     eprintln!("controller disconnected");

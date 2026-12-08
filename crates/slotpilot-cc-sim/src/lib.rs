@@ -128,6 +128,24 @@ impl Simulator {
         }
     }
 
+    /// Simulates a chaos switch switched on (`on`) or off now: the one of
+    /// `lane`, or one without a lane (`None`).
+    pub fn chaos_switch(&self, lane: Option<usize>, on: bool) -> Result<(), SimError> {
+        match lane {
+            Some(lane) => self.send(lane, |lane, at| TrackEvent::ChaosSwitch {
+                lane: Some(lane),
+                on,
+                at,
+            }),
+            None => {
+                let at = Timestamp::from_duration((self.clock)());
+                self.events
+                    .send(TrackEvent::ChaosSwitch { lane: None, on, at })
+                    .map_err(|_| SimError::Disconnected)
+            }
+        }
+    }
+
     /// The track power as last switched, by lane; empty before the first
     /// switch.
     pub fn power(&self) -> Vec<bool> {
@@ -228,6 +246,33 @@ mod tests {
             })
         );
         assert_eq!(sim.chaos(Some(2)), Err(SimError::UnknownLane));
+    }
+
+    #[test]
+    fn chaos_switches_are_reported_on_and_off() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(3_000);
+        assert_eq!(sim.chaos_switch(Some(0), true), Ok(()));
+        assert_eq!(sim.chaos_switch(None, false), Ok(()));
+        let at = Timestamp::from_millis(3_000);
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::ChaosSwitch {
+                lane: Some(0),
+                on: true,
+                at
+            })
+        );
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::ChaosSwitch {
+                lane: None,
+                on: false,
+                at
+            })
+        );
+        assert_eq!(sim.chaos_switch(Some(2), true), Err(SimError::UnknownLane));
     }
 
     #[test]
