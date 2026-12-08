@@ -1,4 +1,4 @@
-import type { MessageKey } from './i18n'
+import type { MessageKey, Params } from './i18n'
 import type { RaceCommand, RaceStatus, SessionKind } from './protocol'
 
 /** The commands race control can give, in button order. Qualifying and a
@@ -54,4 +54,17 @@ export function commandLabel(
  * test has the port), while pausing, ending and discarding always work. */
 export function needsController(command: RaceCommand): boolean {
   return command === 'start' || command === 'resume'
+}
+
+/** What race control's notice says while chaos switches are on (`lane`
+ * names a lane counted from 0; `null` in `switches` is one without a
+ * lane); `null` while none is. Starting and resuming wait for them. */
+export function chaosSwitchNotice(
+  switches: readonly (number | null)[],
+  lane: (index: number) => string,
+  t: (key: MessageKey, params?: Params) => string,
+): string | null {
+  if (switches.length === 0) return null
+  const names = switches.map((index) => (index === null ? t('chaos_switch.general') : lane(index)))
+  return t('chaos_switch.on', { names: names.join(', ') })
 }

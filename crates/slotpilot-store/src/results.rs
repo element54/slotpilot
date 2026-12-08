@@ -165,6 +165,8 @@ pub enum ResultEventKind {
     Pause,
     /// A chaos button paused the run.
     Chaos,
+    /// A chaos switch was switched off again, of `lane` or of none.
+    ChaosOff,
     /// The connection to the track controller broke, which paused the run.
     ConnectionLost,
     /// A car passed start/finish while the start lights were red.

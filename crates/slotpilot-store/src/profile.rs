@@ -39,7 +39,7 @@ pub struct TrackProfile {
     /// The track controller the service connects to.
     pub controller: ControllerChoice,
     /// Chaos buttons that belong to no lane, e.g. a marshal's.
-    pub chaos_buttons: Vec<InputPin>,
+    pub chaos_buttons: Vec<ChaosInput>,
     /// Start lights on the controller's outputs, if wired.
     pub start_lights: Option<StartLightWiring>,
 }
@@ -89,7 +89,7 @@ pub struct LaneProfile {
     /// The relay that switches the lane's track power, if wired.
     pub power: Option<OutputPin>,
     /// The driver's chaos button, if wired.
-    pub chaos_button: Option<InputPin>,
+    pub chaos_button: Option<ChaosInput>,
     /// Where the car refuels.
     pub refuel: LaneRefuel,
 }
@@ -189,6 +189,56 @@ pub struct InputPin {
     /// Counting from 1.
     pub input: u8,
     pub active: Level,
+}
+
+/// A chaos input: the controller input, its active level and whether it
+/// is a button or a switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChaosInput {
+    /// Counting from 1.
+    pub input: u8,
+    pub active: Level,
+    /// Missing: a button.
+    #[serde(default, skip_serializing_if = "ChaosKind::is_button")]
+    pub kind: ChaosKind,
+}
+
+impl ChaosInput {
+    /// A button on `input`.
+    pub fn button(input: u8, active: Level) -> ChaosInput {
+        ChaosInput {
+            input,
+            active,
+            kind: ChaosKind::Button,
+        }
+    }
+
+    pub fn pin(&self) -> InputPin {
+        InputPin {
+            input: self.input,
+            active: self.active,
+        }
+    }
+}
+
+/// How a chaos input stops the race and lets it go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChaosKind {
+    /// Pressing it pauses what runs; race control resumes.
+    #[default]
+    Button,
+    /// Switching it on pauses what runs; switching it off again resumes,
+    /// once no switch is on any more. Race control cannot start or resume
+    /// while one is on.
+    Switch,
+}
+
+impl ChaosKind {
+    fn is_button(&self) -> bool {
+        *self == ChaosKind::Button
+    }
 }
 
 /// A controller output and the level that switches its load on.
@@ -713,7 +763,7 @@ struct TrackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     controller: Option<ControllerFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    chaos_buttons: Vec<InputPin>,
+    chaos_buttons: Vec<ChaosInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     start_lights: Option<StartLightsWiringFile>,
 }
@@ -779,7 +829,7 @@ struct LaneFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     power: Option<OutputPin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    chaos_button: Option<InputPin>,
+    chaos_button: Option<ChaosInput>,
     /// Missing: at start/finish.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     refuel: Option<RefuelPointFile>,
@@ -828,7 +878,7 @@ impl RefuelPointFile {
 /// every refuel point.
 fn check_wiring(
     lanes: &[LaneProfile],
-    chaos_buttons: &[InputPin],
+    chaos_buttons: &[ChaosInput],
     start_lights: Option<&StartLightWiring>,
     controller: &ControllerChoice,
 ) -> Result<(), ProfileError> {
@@ -863,7 +913,8 @@ fn check_wiring(
                 "lane {number}: the controller needs a sensor"
             )));
         }
-        for pin in [lane.sensor, lane.chaos_button].into_iter().flatten() {
+        let chaos = lane.chaos_button.map(|button| button.pin());
+        for pin in [lane.sensor, chaos].into_iter().flatten() {
             use_input(pin, &format!("lane {number}"))?;
         }
         for (what, pin) in lane.refuel.inputs() {
@@ -881,8 +932,8 @@ fn check_wiring(
             use_output(pin, &format!("lane {number}: power"))?;
         }
     }
-    for pin in chaos_buttons {
-        use_input(*pin, "chaos_buttons")?;
+    for button in chaos_buttons {
+        use_input(button.pin(), "chaos_buttons")?;
     }
     for (what, pin) in start_lights.into_iter().flat_map(StartLightWiring::outputs) {
         use_output(pin, what)?;
@@ -1561,17 +1612,34 @@ mod tests {
                 on: Level::High
             })
         );
-        assert_eq!(
-            lane.chaos_button,
-            Some(InputPin {
-                input: 4,
-                active: Level::Low
-            })
-        );
+        assert_eq!(lane.chaos_button, Some(ChaosInput::button(4, Level::Low)));
         assert!(profile.has_power_relays());
         assert!(profile.has_chaos_buttons());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn chaos_inputs_are_buttons_or_switches() {
+        let mut value = wired_track_json();
+        value["lanes"][0]["chaos_button"]["kind"] = json!("switch");
+        value["chaos_buttons"] = json!([{"input": 7, "active": "low", "kind": "button"}]);
+        let profile = track(value.clone()).unwrap();
+        assert_eq!(
+            profile.lanes[0].chaos_button.unwrap().kind,
+            ChaosKind::Switch
+        );
+        assert_eq!(
+            profile.lanes[1].chaos_button.unwrap().kind,
+            ChaosKind::Button
+        );
+        assert_eq!(profile.chaos_buttons[0].kind, ChaosKind::Button);
+        let written = profile.to_json();
+        assert!(written.contains("\"switch\""));
+        assert!(!written.contains("\"button\""), "a button is the default");
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        value["lanes"][0]["chaos_button"]["kind"] = json!("lever");
+        assert!(track(value).is_err());
     }
 
     #[test]
@@ -1590,14 +1658,8 @@ mod tests {
         assert_eq!(
             profile.chaos_buttons,
             [
-                InputPin {
-                    input: 5,
-                    active: Level::Low
-                },
-                InputPin {
-                    input: 6,
-                    active: Level::High
-                }
+                ChaosInput::button(5, Level::Low),
+                ChaosInput::button(6, Level::High)
             ]
         );
         assert!(profile.has_chaos_buttons());

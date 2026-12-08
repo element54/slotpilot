@@ -16,7 +16,7 @@ use slotpilot_cc_legacy::{
     ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, StartLightOutputs,
     due, usbbox,
 };
-use slotpilot_store::{ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
+use slotpilot_store::{ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
 use crate::protocol::{ControllerDto, ControllerError, ControllerKind, ControllerState};
 
@@ -128,14 +128,16 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         .iter()
         .enumerate()
         .filter_map(|(lane, profile)| {
-            profile.chaos_button.map(|pin| ChaosButton {
-                input: input(pin),
+            profile.chaos_button.map(|button| ChaosButton {
+                input: input(button.pin()),
                 lane: Some(lane),
+                switch: button.kind == ChaosKind::Switch,
             })
         })
-        .chain(track.chaos_buttons.iter().map(|pin| ChaosButton {
-            input: input(*pin),
+        .chain(track.chaos_buttons.iter().map(|button| ChaosButton {
+            input: input(button.pin()),
             lane: None,
+            switch: button.kind == ChaosKind::Switch,
         }))
         .collect();
     if let Some(lights) = &track.start_lights {
@@ -534,7 +536,7 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_sim::Simulator;
-    use slotpilot_store::{Grid, LaneProfile, StartLightWiring};
+    use slotpilot_store::{ChaosInput, Grid, LaneProfile, StartLightWiring};
 
     use super::*;
 
@@ -587,14 +589,17 @@ pub(crate) mod tests {
             ..LaneProfile::default()
         };
         let mut second = lane(2, 4);
-        second.chaos_button = Some(pin(5));
+        second.chaos_button = Some(ChaosInput {
+            kind: ChaosKind::Switch,
+            ..ChaosInput::button(5, slotpilot_store::Level::Low)
+        });
         TrackProfile {
             id: "t".into(),
             name: "Track".into(),
             grid: Grid::BeforeLine,
             lanes: vec![lane(1, 3), second],
             controller: ControllerChoice::Legacy { port: port.into() },
-            chaos_buttons: vec![pin(6)],
+            chaos_buttons: vec![ChaosInput::button(6, slotpilot_store::Level::Low)],
             start_lights: None,
         }
     }
@@ -653,9 +658,9 @@ pub(crate) mod tests {
         let buttons: Vec<_> = config
             .chaos_buttons
             .iter()
-            .map(|button| (button.input.number, button.lane))
+            .map(|button| (button.input.number, button.lane, button.switch))
             .collect();
-        assert_eq!(buttons, [(5, Some(1)), (6, None)]);
+        assert_eq!(buttons, [(5, Some(1), true), (6, None, false)]);
 
         assert_eq!(config.lanes[0].refuel, None);
 

@@ -200,6 +200,8 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!([{"input": 5, "active": "low"}]),
         ),
         set(&wired, "chaos_buttons", json!([])),
+        set(&wired, "lanes/0/chaos_button/kind", json!("switch")),
+        set(&wired, "chaos_buttons/0/kind", json!("button")),
         set(&wired, "controller", json!({"kind": "usb_box"})),
         set(&wired, "controller", json!({"kind": "usb_box", "box": 1})),
         set(&wired, "controller", json!({"kind": "usb_box", "box": 255})),
@@ -281,6 +283,7 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!([{"input": 0, "active": "low"}]),
         ),
         set(&wired, "chaos_buttons", json!([{"input": 5}])),
+        set(&wired, "lanes/0/chaos_button/kind", json!("lever")),
     ] {
         kind.agree(&invalid, false);
     }

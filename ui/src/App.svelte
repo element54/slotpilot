@@ -18,7 +18,7 @@
   import ConnectorTestPage from './ConnectorTestPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
-  import { commandLabel, commandsFor, needsController } from './lib/commands'
+  import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands'
   import { isCountingDown } from './lib/startLights'
   import StartLightsPanel from './StartLightsPanel.svelte'
   import { Connection, serviceUrl } from './lib/connection.svelte'
@@ -154,7 +154,8 @@
   /** Commands held back while the controller is not connected; the
    * notice above says why. */
   const blocked = (command: Command) =>
-    needsController(command) && !connected(snapshot?.controller ?? null)
+    needsController(command) &&
+    (!connected(snapshot?.controller ?? null) || (snapshot?.chaos_switches.length ?? 0) > 0)
   const canSimulate = $derived(can(role, 'simulate') && simulated(snapshot?.controller ?? null))
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
@@ -348,6 +349,10 @@
       <p class="notice" role="alert">{t(`error.${connection.error}`)}</p>
     {/if}
     {#if snapshot && can(role, 'control_race')}
+      {@const switchNotice = chaosSwitchNotice(snapshot.chaos_switches, lane, t)}
+      {#if switchNotice}
+        <p class="notice failed" role="alert">{switchNotice}</p>
+      {/if}
       {@const notice = controllerNotice(snapshot.controller, t)}
       {#if notice}
         <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>

@@ -26,6 +26,7 @@
     trackFileFrom,
     trackFormFrom,
     trackProblems,
+    type ChaosForm,
     type PinForm,
     type Problem,
     type Profile,
@@ -265,6 +266,23 @@
   </fieldset>
 {/snippet}
 
+{#snippet chaosPin(form: ChaosForm, label: string, max: number)}
+  <div class="chaos-pin">
+    {@render pin(form, label, 'profiles.level.active', max)}
+    <label>
+      <span>{t('profiles.chaos_kind')}</span>
+      <select
+        value={form.switch ? 'switch' : 'button'}
+        onchange={(e) => (form.switch = e.currentTarget.value === 'switch')}
+        title={t('profiles.chaos_kind_hint')}
+      >
+        <option value="button">{t('profiles.chaos_kind.button')}</option>
+        <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+      </select>
+    </label>
+  </div>
+{/snippet}
+
 {#if error}
   <p class="error" role="alert">{error}</p>
 {/if}
@@ -435,7 +453,7 @@
                 <div class="wiring">
                   {@render pin(lane.sensor, t('profiles.sensor'), 'profiles.level.active', limits.input)}
                   {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', limits.output)}
-                  {@render pin(lane.chaos, t('profiles.chaos'), 'profiles.level.active', limits.input)}
+                  {@render chaosPin(lane.chaos, t('profiles.chaos'), limits.input)}
                   {#if lane.refuel === 'sensor'}
                     {@render pin(lane.refuelSensor, t('profiles.refuel_sensor'), 'profiles.level.active', limits.input)}
                   {:else if lane.refuel === 'zone'}
@@ -462,12 +480,7 @@
             <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
             {#each track.chaosButtons as button, index (index)}
               <div class="chaos-button">
-                {@render pin(
-                  button,
-                  t('profiles.chaos_button', { number: index + 1 }),
-                  'profiles.level.active',
-                  limits.input,
-                )}
+                {@render chaosPin(button, t('profiles.chaos_button', { number: index + 1 }), limits.input)}
                 <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
                   {t('profiles.remove_chaos_button')}
                 </button>
@@ -1203,6 +1216,21 @@
   .pair {
     display: flex;
     gap: 12px;
+  }
+
+  .chaos-pin {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+  }
+
+  .chaos-pin > label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--muted);
   }
 
   .chaos-button {

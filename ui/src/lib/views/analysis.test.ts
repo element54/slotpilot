@@ -183,6 +183,8 @@ describe('eventLabel', () => {
     expect(eventLabel({ ...event('pass', 4, 2), pass: 'too_soon' }, name, t)).toBe('Mia passes')
     expect(eventLabel(event('countdown', 0), name, t)).toBe('start lights count down')
     expect(eventLabel(event('power_off', 3), name, t)).toBe('track power off')
+    expect(eventLabel(event('chaos_off', 3, 2), name, t)).toBe('chaos switch Mia off')
+    expect(eventLabel(event('chaos_off', 3), name, t)).toBe('chaos switch off')
   })
 
   it('says which penalty an event is about', () => {

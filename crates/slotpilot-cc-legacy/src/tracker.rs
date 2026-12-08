@@ -63,6 +63,8 @@ pub struct Tracker {
     /// By lane.
     refuel: Vec<Option<RefuelInputs>>,
     chaos_buttons: Vec<Input>,
+    /// By chaos button: whether it is a switch.
+    chaos_switches: Vec<bool>,
     clock: ControllerClock,
     inputs: Option<u64>,
 }
@@ -78,6 +80,11 @@ impl Tracker {
                 .chaos_buttons
                 .iter()
                 .map(|button| button.input)
+                .collect(),
+            chaos_switches: config
+                .chaos_buttons
+                .iter()
+                .map(|button| button.switch)
                 .collect(),
             clock,
             inputs: None,
@@ -97,7 +104,8 @@ impl Tracker {
     /// Takes in one sample and returns what it reports.
     ///
     /// The first sample only sets the input state, because nothing is
-    /// known about the state before it. A sample without a new event
+    /// known about the state before it; but it reports the chaos switches
+    /// that are on, as pressed at the time it was polled. A sample without a new event
     /// updates the state silently: all events have been fetched by then,
     /// so it can only differ after lost events, whose time is unknown.
     pub fn sample(&mut self, record: &Sample) -> Vec<LegacyEvent> {
@@ -107,6 +115,15 @@ impl Tracker {
             events.push(LegacyEvent::EventsLost { count: record.lost });
         }
         let previous = self.inputs.replace(record.inputs);
+        if previous.is_none()
+            && let Some(at) = self.clock.now()
+        {
+            for (button, input) in self.chaos_buttons.iter().enumerate() {
+                if self.chaos_switches[button] && input.is_active(record.inputs) {
+                    events.push(LegacyEvent::ChaosPressed { button, at });
+                }
+            }
+        }
         let Some(previous) = previous.filter(|_| record.event) else {
             return events;
         };
@@ -202,6 +219,7 @@ mod tests {
             .map(|input| ChaosButton {
                 input: low(input),
                 lane: None,
+                switch: false,
             })
             .to_vec();
         Tracker::new(&config, ControllerClock::new(config.tick))
@@ -313,6 +331,28 @@ mod tests {
                 at: ms(700)
             }]
         );
+    }
+
+    #[test]
+    fn chaos_switches_on_at_the_first_sample_are_reported() {
+        let mut config = LegacyConfig::new(Vec::new());
+        config.chaos_buttons = [(5, true), (6, false), (7, true)]
+            .map(|(input, switch)| ChaosButton {
+                input: low(input),
+                lane: None,
+                switch,
+            })
+            .to_vec();
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        // Inputs 5 and 6 active, 7 not: only the switch on input 5 is on.
+        assert_eq!(
+            tracker.sample(&record(0, 100, IDLE & !0b11_0000)),
+            vec![LegacyEvent::ChaosPressed {
+                button: 0,
+                at: ms(102)
+            }]
+        );
+        assert_eq!(tracker.sample(&record(0, 200, IDLE & !0b11_0000)), vec![]);
     }
 
     #[test]

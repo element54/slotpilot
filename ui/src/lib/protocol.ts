@@ -212,6 +212,9 @@ export interface Snapshot {
   track_power: boolean
   /** The track controller and how the connection to it stands. */
   controller: ControllerStatus | null
+  /** The chaos switches that are on, by lane counted from 0 (`null`: one
+   * without a lane); nothing starts or resumes until they are off. */
+  chaos_switches: (number | null)[]
   /** The penalties of the run under way or just over, also those taken
    * back; in a race in heats those of every heat. */
   penalties: PenaltyEntry[]
@@ -392,6 +395,7 @@ export type ErrorCode =
   | 'not_connected'
   /** The simulator is not the track's controller. */
   | 'not_simulated'
+  | 'chaos_switch_on'
 
 export interface ErrorMessage {
   type: 'error'

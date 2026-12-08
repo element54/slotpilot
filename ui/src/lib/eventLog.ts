@@ -33,6 +33,7 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   restarted: 'control',
   heat_discarded: 'control',
   chaos: 'chaos',
+  chaos_off: 'chaos',
   connection_lost: 'chaos',
   connection_restored: 'chaos',
   countdown: 'lights',
