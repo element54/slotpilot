@@ -74,6 +74,9 @@ use crate::ui::UiSource;
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
 /// How often a running race is sent to the browsers, for the race clock.
 const LIVE_INTERVAL: Duration = Duration::from_millis(100);
+/// How often the start lights on the controller are brought up to date, so
+/// that they go out within milliseconds of the start.
+const LIGHTS_INTERVAL: Duration = Duration::from_millis(10);
 
 /// Where the profiles live: `SLOTPILOT_DATA_DIR`, else the system's
 /// configuration folder.
@@ -228,6 +231,16 @@ async fn serve() {
             if live_app.is_live() {
                 live_app.tick();
             }
+        }
+    });
+
+    let lights_app = app.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(LIGHTS_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            lights_app.switch_lights();
         }
     });
 

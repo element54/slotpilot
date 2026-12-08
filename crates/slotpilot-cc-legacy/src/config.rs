@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use slotpilot_cc::Lights;
+
 /// Most lanes a track can have.
 pub const MAX_LANES: usize = 8;
 
@@ -82,6 +84,30 @@ pub struct ChaosButton {
     pub lane: Option<usize>,
 }
 
+/// The outputs of start lights wired to the controller; each lamp is
+/// optional. `Default` has none.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StartLightOutputs {
+    /// The red lights in the order they come on. With fewer than five,
+    /// red light `n` comes on with the `n`-th red of the countdown and
+    /// the last stays on until the start.
+    pub red: Vec<Output>,
+    pub green: Option<Output>,
+    pub yellow: Option<Output>,
+}
+
+impl StartLightOutputs {
+    /// Each output with whether it is on for `lights`.
+    fn switched(&self, lights: Lights) -> impl Iterator<Item = (Output, bool)> + '_ {
+        self.red
+            .iter()
+            .enumerate()
+            .map(move |(index, output)| (*output, index < usize::from(lights.red)))
+            .chain(self.green.map(|output| (output, lights.green)))
+            .chain(self.yellow.map(|output| (output, lights.yellow)))
+    }
+}
+
 /// How the track is wired to the controller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegacyConfig {
@@ -89,6 +115,8 @@ pub struct LegacyConfig {
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
     pub chaos_buttons: Vec<ChaosButton>,
+    /// The start lights, if wired.
+    pub start_lights: StartLightOutputs,
     /// Length of one controller clock tick. Only the Arduino Due's clock is
     /// set by it; the USB box's clock runs at a rate of its own.
     pub tick: Duration,
@@ -104,6 +132,7 @@ impl LegacyConfig {
         LegacyConfig {
             lanes,
             chaos_buttons: Vec::new(),
+            start_lights: StartLightOutputs::default(),
             tick: DEFAULT_TICK,
         }
     }
@@ -138,7 +167,16 @@ impl LegacyConfig {
         {
             return Err(ConfigError::NoSuchLane(lane));
         }
-        for output in self.lanes.iter().filter_map(|lane| lane.power) {
+        let lights = self
+            .start_lights
+            .switched(Lights::default())
+            .map(|(output, _)| output);
+        for output in self
+            .lanes
+            .iter()
+            .filter_map(|lane| lane.power)
+            .chain(lights)
+        {
             if output.number == 0 || output.number > output_count {
                 return Err(ConfigError::NoSuchOutput(output.number));
             }
@@ -147,20 +185,17 @@ impl LegacyConfig {
     }
 
     /// The output mask that switches each lane's power as in `power`
-    /// (indexed by lane; missing entries mean off). Outputs not used for
-    /// lane power stay low.
-    pub fn output_mask(&self, power: &[bool]) -> u16 {
-        let mut mask = 0;
-        for (lane, config) in self.lanes.iter().enumerate() {
-            let Some(output) = config.power else {
-                continue;
-            };
+    /// (indexed by lane; missing entries mean off) and shows `lights` on
+    /// the start lights. Outputs used for neither stay low.
+    pub fn output_mask(&self, power: &[bool], lights: Lights) -> u16 {
+        let relays = self.lanes.iter().enumerate().filter_map(|(lane, config)| {
             let on = power.get(lane).copied().unwrap_or(false);
-            if on == (output.on == Level::High) {
-                mask |= 1 << (output.number - 1);
-            }
-        }
-        mask
+            config.power.map(|output| (output, on))
+        });
+        relays
+            .chain(self.start_lights.switched(lights))
+            .filter(|(output, on)| *on == (output.on == Level::High))
+            .fold(0, |mask, (output, _)| mask | 1 << (output.number - 1))
     }
 }
 
@@ -237,16 +272,83 @@ mod tests {
             lane(1, Some((3, Level::High))),
             lane(2, Some((4, Level::Low))),
         ]);
-        assert_eq!(config.output_mask(&[true, true]), 0b0100);
-        assert_eq!(config.output_mask(&[false, false]), 0b1000);
-        assert_eq!(config.output_mask(&[true, false]), 0b1100);
-        assert_eq!(config.output_mask(&[]), 0b1000);
+        assert_eq!(config.output_mask(&[true, true], Lights::default()), 0b0100);
+        assert_eq!(
+            config.output_mask(&[false, false], Lights::default()),
+            0b1000
+        );
+        assert_eq!(
+            config.output_mask(&[true, false], Lights::default()),
+            0b1100
+        );
+        assert_eq!(config.output_mask(&[], Lights::default()), 0b1000);
+    }
+
+    fn high(number: u8) -> Output {
+        Output {
+            number,
+            on: Level::High,
+        }
+    }
+
+    fn lights(red: u8, green: bool, yellow: bool) -> Lights {
+        Lights { red, green, yellow }
+    }
+
+    #[test]
+    fn output_mask_shows_the_start_lights() {
+        let mut config = LegacyConfig::new(vec![lane(1, Some((1, Level::High)))]);
+        config.start_lights = StartLightOutputs {
+            red: vec![high(2), high(3), high(4), high(5), high(6)],
+            green: Some(high(7)),
+            yellow: Some(Output {
+                number: 8,
+                on: Level::Low,
+            }),
+        };
+        // Yellow is on when its output is low.
+        let off = 0b1000_0000;
+        assert_eq!(config.output_mask(&[false], lights(0, false, false)), off);
+        assert_eq!(
+            config.output_mask(&[false], lights(1, false, false)),
+            off | 0b10
+        );
+        assert_eq!(
+            config.output_mask(&[true], lights(5, false, false)),
+            off | 0b11_1111
+        );
+        assert_eq!(
+            config.output_mask(&[true], lights(0, true, false)),
+            off | 0b100_0001
+        );
+        assert_eq!(config.output_mask(&[false], lights(0, false, true)), 0);
+    }
+
+    #[test]
+    fn fewer_red_lights_come_on_in_turn_and_stay_until_the_start() {
+        let mut config = LegacyConfig::new(vec![]);
+        config.start_lights.red = vec![high(1), high(2)];
+        let mask = |red| config.output_mask(&[], lights(red, false, false));
+        assert_eq!(mask(0), 0b00);
+        assert_eq!(mask(1), 0b01);
+        assert_eq!(mask(2), 0b11);
+        assert_eq!(mask(5), 0b11);
+    }
+
+    #[test]
+    fn rejects_start_lights_the_board_does_not_have() {
+        let mut config = LegacyConfig::new(vec![]);
+        config.start_lights.green = Some(high(9));
+        assert_eq!(config.validate(16, 8), Err(ConfigError::NoSuchOutput(9)));
+        assert_eq!(config.validate(16, 16), Ok(()));
+        config.start_lights.red = vec![high(0)];
+        assert_eq!(config.validate(16, 16), Err(ConfigError::NoSuchOutput(0)));
     }
 
     #[test]
     fn lanes_without_relay_leave_the_mask_alone() {
         let config = LegacyConfig::new(vec![lane(1, None)]);
-        assert_eq!(config.output_mask(&[true]), 0);
+        assert_eq!(config.output_mask(&[true], Lights::default()), 0);
     }
 
     #[test]

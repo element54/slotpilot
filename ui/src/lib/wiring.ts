@@ -1,7 +1,7 @@
 // Testing a track profile's wiring: what each input and output of the
 // controller is for, and what the levels the controller reports mean.
 
-import type { InputFile, LaneFile, Level, TrackFile } from './profiles'
+import type { InputFile, LaneFile, Level, OutputFile, TrackFile } from './profiles'
 
 /** The levels of a controller's inputs and outputs: `true` is high; input
  * or output `n` is entry `n - 1`. */
@@ -11,11 +11,43 @@ export interface IoLevels {
 }
 
 /** What a pin is for: a lane's sensor, chaos button, relay, refuel
- * sensor or refuel zone entry or exit (`lane` counting from 0), or a chaos
- * button of no lane. */
+ * sensor or refuel zone entry or exit (`lane` counting from 0), a chaos
+ * button of no lane, or a lamp of the start lights (`light`: which red,
+ * counting from 1). */
 export type PinUse =
   | { kind: 'sensor' | 'power' | RefuelInput; lane: number }
   | { kind: 'chaos'; lane: number | null }
+  | { kind: LightKind; light: number | null; lane: null }
+
+/** A lamp of the start lights on the controller. */
+export type LightKind = 'light_red' | 'light_green' | 'light_yellow'
+
+/** The lamps of the track's start lights, in order: the reds, green, yellow. */
+function lamps(track: TrackFile): { kind: LightKind; light: number | null; pin: OutputFile }[] {
+  const lights = track.start_lights
+  if (!lights) return []
+  return [
+    ...(lights.red ?? []).map((pin, index) => ({
+      kind: 'light_red' as const,
+      light: index + 1,
+      pin,
+    })),
+    ...(lights.green ? [{ kind: 'light_green' as const, light: null, pin: lights.green }] : []),
+    ...(lights.yellow ? [{ kind: 'light_yellow' as const, light: null, pin: lights.yellow }] : []),
+  ]
+}
+
+/** Each lamp of the start lights with its output and whether it is on;
+ * `null` where the controller does not report the output. */
+export function lightStates(
+  track: TrackFile,
+  io: IoLevels,
+): { kind: LightKind; light: number | null; output: number; on: boolean | null }[] {
+  return lamps(track).map(({ kind, light, pin }) => {
+    const level = io.outputs[pin.output - 1]
+    return { kind, light, output: pin.output, on: level === undefined ? null : isActive(level, pin.on) }
+  })
+}
 
 /** What an input of a refuel point is for. */
 export type RefuelInput = 'refuel' | 'refuel_entry' | 'refuel_exit'
@@ -93,6 +125,9 @@ export function ioLabels(track: TrackFile): {
   })
   for (const button of track.chaos_buttons ?? []) {
     add(inputs, button.input, { kind: 'chaos', lane: null })
+  }
+  for (const { kind, light, pin } of lamps(track)) {
+    add(outputs, pin.output, { kind, light, lane: null })
   }
   return { inputs, outputs }
 }

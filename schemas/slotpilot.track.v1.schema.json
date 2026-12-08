@@ -68,6 +68,37 @@
       "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
       "type": "array",
       "items": { "$ref": "#/$defs/input" }
+    },
+    "start_lights": {
+      "description": "Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only.",
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["red"] },
+        { "required": ["green"] },
+        { "required": ["yellow"] }
+      ],
+      "properties": {
+        "red": {
+          "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/output" }
+        },
+        "green": {
+          "description": "On for a few seconds after the start.",
+          "$ref": "#/$defs/output"
+        },
+        "yellow": {
+          "description": "On during a pause or chaos.",
+          "$ref": "#/$defs/output"
+        },
+        "yellow_blinks": {
+          "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
+          "type": "boolean"
+        }
+      }
     }
   },
   "$defs": {

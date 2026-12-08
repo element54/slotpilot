@@ -479,6 +479,26 @@
               </button>
             </div>
           </fieldset>
+          <fieldset>
+            <legend>{t('profiles.track_lights')}</legend>
+            <p class="hint">{t('profiles.track_lights_hint')}</p>
+            <div class="wiring">
+              {#each track.startLights.red as red, index (index)}
+                {@render pin(
+                  red,
+                  t('profiles.light_red', { number: index + 1 }),
+                  'profiles.level.on',
+                  limits.output,
+                )}
+              {/each}
+              {@render pin(track.startLights.green, t('profiles.light_green'), 'profiles.level.on', limits.output)}
+              {@render pin(track.startLights.yellow, t('profiles.light_yellow'), 'profiles.level.on', limits.output)}
+            </div>
+            <label class="check">
+              <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
+              <span>{t('profiles.light_yellow_blinks')}</span>
+            </label>
+          </fieldset>
         {/if}
         {#if trackTried && trackIssues.length > 0}
           <ul class="problems" role="alert">

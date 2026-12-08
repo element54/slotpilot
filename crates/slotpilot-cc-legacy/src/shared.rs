@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
-use slotpilot_cc::TrackEvent;
+use slotpilot_cc::{Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 use crate::{LaneConfig, LegacyConfig, LegacyEvent, PowerError};
@@ -21,6 +21,8 @@ pub(crate) struct Shared {
     outputs: AtomicU64,
     /// Requested power per lane.
     power: Mutex<Vec<bool>>,
+    /// The start lights to show.
+    lights: Mutex<Lights>,
     /// An output mask set directly, which wins over the lane power.
     direct_outputs: Mutex<Option<u16>>,
 }
@@ -33,6 +35,7 @@ impl Shared {
             inputs: AtomicU64::new(inputs),
             outputs: AtomicU64::new(0),
             power: Mutex::new(vec![true; lanes]),
+            lights: Mutex::new(Lights::default()),
             direct_outputs: Mutex::new(None),
         };
         shared.set_now(now);
@@ -75,6 +78,11 @@ impl Shared {
         }
     }
 
+    /// Takes the start lights to show.
+    pub(crate) fn request_lights(&self, lights: Lights) {
+        *self.lights.lock().unwrap() = lights;
+    }
+
     /// Switches the power of `lane`, if it has a relay in `lanes`.
     pub(crate) fn set_lane_power(
         &self,
@@ -108,10 +116,13 @@ impl Shared {
     }
 
     /// The output mask to send now: the one set directly, else the one
-    /// that switches the lanes' power as requested.
+    /// that switches the lanes' power and the start lights as requested.
     pub(crate) fn wanted_outputs(&self, config: &LegacyConfig) -> u16 {
         let direct = *self.direct_outputs.lock().unwrap();
-        direct.unwrap_or_else(|| config.output_mask(&self.power.lock().unwrap()))
+        direct.unwrap_or_else(|| {
+            let lights = *self.lights.lock().unwrap();
+            config.output_mask(&self.power.lock().unwrap(), lights)
+        })
     }
 }
 

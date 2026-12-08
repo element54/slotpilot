@@ -21,7 +21,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, Io, TrackEvent};
+use slotpilot_cc::{Connection, Controller, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use link::Timing;
@@ -247,6 +247,11 @@ impl Controller for LegacyController {
     /// is ignored.
     fn set_power(&self, power: &[bool]) {
         self.shared.request_power(power);
+    }
+
+    /// Switches the outputs of the start lights the wiring has.
+    fn set_lights(&self, lights: Lights) {
+        self.shared.request_lights(lights);
     }
 
     fn io(&self) -> Option<Io> {
@@ -693,6 +698,42 @@ mod tests {
         // Lanes past the end are ignored.
         legacy.connection.controller.set_power(&[true, true, false]);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
+    }
+
+    #[test]
+    fn shows_the_start_lights_on_their_outputs() {
+        let (board, state) = fake();
+        let mut config = config();
+        config.start_lights.red = vec![
+            Output {
+                number: 1,
+                on: Level::High,
+            },
+            Output {
+                number: 2,
+                on: Level::High,
+            },
+        ];
+        config.start_lights.green = Some(Output {
+            number: 5,
+            on: Level::High,
+        });
+        let legacy = start(board, config, timing()).unwrap();
+        let controller = &legacy.connection.controller;
+        controller.set_power(&[false, false]);
+        controller.set_lights(Lights {
+            red: 2,
+            green: false,
+            yellow: false,
+        });
+        wait_for(&state, |s| s.outputs.last() == Some(&0b0_0011));
+        controller.set_power(&[true, true]);
+        controller.set_lights(Lights {
+            red: 0,
+            green: true,
+            yellow: false,
+        });
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1_1100));
     }
 
     #[test]

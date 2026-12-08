@@ -84,6 +84,22 @@ export interface TrackFile {
   controller?: ControllerFile
   /** Chaos buttons that belong to no lane, e.g. a marshal's. */
   chaos_buttons?: InputFile[]
+  /** Start lights on the controller's outputs; missing: on screen only. */
+  start_lights?: StartLightsWiringFile
+}
+
+/** The most red lights start lights have. */
+export const RED_LIGHTS = 5
+
+/** Start lights wired to the controller; each lamp optional, at least one
+ * needed. */
+export interface StartLightsWiringFile {
+  /** In the order they come on; at most five. */
+  red?: OutputFile[]
+  green?: OutputFile
+  yellow?: OutputFile
+  /** Missing: yellow flashes. */
+  yellow_blinks?: boolean
 }
 
 export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
@@ -232,6 +248,16 @@ export interface TrackForm {
   boxNumber: NumberField
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: PinForm[]
+  startLights: TrackLightsForm
+}
+
+/** Start lights on the controller as the form edits them: five red slots
+ * whose empty ones are left out, green and yellow. */
+export interface TrackLightsForm {
+  red: PinForm[]
+  green: PinForm
+  yellow: PinForm
+  yellowBlinks: boolean
 }
 
 /** A race profile as the form edits it. Fields of choices not taken keep
@@ -341,6 +367,19 @@ const seconds = (minutes: number) => roundSeconds(minutes * 60)
 /** Nothing wired; sensors and buttons usually pull their input low. */
 const unwired = (): PinForm => ({ number: null, level: 'low' })
 
+const outputForm = (pin?: OutputFile): PinForm =>
+  pin ? { number: pin.output, level: pin.on } : unwired()
+
+function trackLightsForm(file?: StartLightsWiringFile): TrackLightsForm {
+  const red = file?.red ?? []
+  return {
+    red: Array.from({ length: RED_LIGHTS }, (_, index) => outputForm(red[index])),
+    green: outputForm(file?.green),
+    yellow: outputForm(file?.yellow),
+    yellowBlinks: file?.yellow_blinks ?? true,
+  }
+}
+
 function newLane(index: number): LaneForm {
   return {
     name: '',
@@ -366,6 +405,7 @@ export function newTrackForm(): TrackForm {
     port: '',
     boxNumber: null,
     chaosButtons: [],
+    startLights: trackLightsForm(),
   }
 }
 
@@ -382,7 +422,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       minLapS: lane.min_lap_s,
       lengthCm: lane.length_cm ?? null,
       sensor: inputForm(lane.sensor),
-      power: lane.power ? { number: lane.power.output, level: lane.power.on } : unwired(),
+      power: outputForm(lane.power),
       chaos: inputForm(lane.chaos_button),
       refuel: lane.refuel?.kind ?? 'start_finish',
       refuelSensor: inputForm(lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined),
@@ -393,11 +433,15 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     port: file.controller?.kind === 'legacy' ? file.controller.port : '',
     boxNumber: file.controller?.kind === 'usb_box' ? (file.controller.box ?? null) : null,
     chaosButtons: (file.chaos_buttons ?? []).map(inputForm),
+    startLights: trackLightsForm(file.start_lights),
   }
 }
 
 const inputFile = (pin: PinForm): InputFile | undefined =>
   pin.number === null ? undefined : { input: pin.number, active: pin.level }
+
+const outputFile = (pin: PinForm): OutputFile | undefined =>
+  pin.number === null ? undefined : { output: pin.number, on: pin.level }
 
 /** The file for a form without problems. */
 export function trackFileFrom(form: TrackForm): TrackFile {
@@ -409,6 +453,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
     lanes: form.lanes.map((lane) => {
       const name = lane.name.trim()
       const sensor = inputFile(lane.sensor)
+      const power = outputFile(lane.power)
       const chaos = inputFile(lane.chaos)
       return {
         ...(name ? { name } : {}),
@@ -416,15 +461,30 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         min_lap_s: roundSeconds(lane.minLapS ?? 0),
         ...(lane.lengthCm === null ? {} : { length_cm: lane.lengthCm }),
         ...(sensor ? { sensor } : {}),
-        ...(lane.power.number === null
-          ? {}
-          : { power: { output: lane.power.number, on: lane.power.level } }),
+        ...(power ? { power } : {}),
         ...(chaos ? { chaos_button: chaos } : {}),
         ...refuelFile(lane),
       }
     }),
     ...controllerFile(form),
     ...chaosButtonsFile(form.chaosButtons),
+    ...trackLightsFile(form.startLights),
+  }
+}
+
+/** The start lights section: none without any lamp wired. */
+function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'> {
+  const red = form.red.map(outputFile).filter((pin) => pin !== undefined)
+  const green = outputFile(form.green)
+  const yellow = outputFile(form.yellow)
+  if (red.length === 0 && !green && !yellow) return {}
+  return {
+    start_lights: {
+      ...(red.length > 0 ? { red } : {}),
+      ...(green ? { green } : {}),
+      ...(yellow ? { yellow } : {}),
+      ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
+    },
   }
 }
 
@@ -554,6 +614,16 @@ function wiringProblems(form: TrackForm): Problem[] {
   const outputs = new Set<number>()
   const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
   /** Takes an input in range; false if it is out of range. */
+  /** Takes an output in range; false if it is out of range. */
+  const useOutput = (output: number): boolean => {
+    if (!inRange(output, limits.output)) return false
+    if (outputs.has(output)) {
+      problems.push({ key: 'profiles.problem.output_twice', params: { output } })
+    } else {
+      outputs.add(output)
+    }
+    return true
+  }
   const useInput = (input: number): boolean => {
     if (!inRange(input, limits.input)) return false
     if (inputs.has(input)) {
@@ -578,18 +648,19 @@ function wiringProblems(form: TrackForm): Problem[] {
       }
     }
     const output = lane.power.number
-    if (output === null) return
-    if (!inRange(output, limits.output)) {
+    if (output !== null && !useOutput(output)) {
       problems.push({ key: 'profiles.problem.output', params: { number, max: limits.output } })
-    } else if (outputs.has(output)) {
-      problems.push({ key: 'profiles.problem.output_twice', params: { output } })
-    } else {
-      outputs.add(output)
     }
   })
   for (const pin of form.chaosButtons) {
     if (pin.number !== null && !useInput(pin.number)) {
       problems.push({ key: 'profiles.problem.chaos_input', params: { max: limits.input } })
+    }
+  }
+  const lights = form.startLights
+  for (const pin of [...lights.red, lights.green, lights.yellow]) {
+    if (pin.number !== null && !useOutput(pin.number)) {
+      problems.push({ key: 'profiles.problem.light_output', params: { max: limits.output } })
     }
   }
   return problems

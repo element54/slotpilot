@@ -16,8 +16,9 @@ A connector opens the device and returns a `Connection`:
   running race and opens the device again every few seconds.
 - `controller`: an `Arc<dyn Controller>` with `now()` (the controller's
   clock, which stamps every race control command), `set_power` (track power
-  per lane) and `io` (input and output levels for testing the wiring). It
-  is called from several threads and must never block on the device.
+  per lane), `set_lights` (start lights: red lights on, green, yellow) and
+  `io` (input and output levels for testing the wiring). It is called from
+  several threads and must never block on the device.
 
 Lap times come only from these timestamps, never from the host clock. Report
 every pass; the race logic debounces with the track profile's minimum lap
@@ -54,8 +55,8 @@ impl Controller for LineController {
         let (device, seen) = *self.last.lock().unwrap();
         Timestamp::from_duration(device + seen.elapsed())
     }
-    // No relays and no inputs to show: `set_power` and `io` keep their
-    // defaults.
+    // No relays, no start lights and no inputs to show: `set_power`,
+    // `set_lights` and `io` keep their defaults.
 }
 
 /// Opens a connection that reads `input` on a thread of its own.

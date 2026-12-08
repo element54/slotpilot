@@ -27,7 +27,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use slotpilot_cc::{Connection, Controller, Io, TrackEvent};
+use slotpilot_cc::{Connection, Controller, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
@@ -318,6 +318,11 @@ impl Controller for UsbBoxController {
     /// is ignored.
     fn set_power(&self, power: &[bool]) {
         self.shared.request_power(power);
+    }
+
+    /// Switches the outputs of the start lights the wiring has.
+    fn set_lights(&self, lights: Lights) {
+        self.shared.request_lights(lights);
     }
 
     fn io(&self) -> Option<Io> {
@@ -814,6 +819,27 @@ mod tests {
             usb_box.controller.set_power(2, true),
             Err(PowerError::UnknownLane)
         );
+    }
+
+    #[test]
+    fn shows_the_start_lights_with_the_next_poll() {
+        let (fake, state) = FakeBox::new();
+        let mut config = config();
+        config.start_lights.yellow = Some(Output {
+            number: 8,
+            on: Level::High,
+        });
+        let usb_box = start(fake, config, timing()).unwrap();
+        let controller = &usb_box.connection.controller;
+        controller.set_power(&[false, false]);
+        controller.set_lights(Lights {
+            red: 0,
+            green: false,
+            yellow: true,
+        });
+        wait_for(&state, |s| s.outputs.last() == Some(&0x80));
+        controller.set_lights(Lights::default());
+        wait_for(&state, |s| s.outputs.last() == Some(&0));
     }
 
     #[test]

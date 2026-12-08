@@ -9,7 +9,15 @@
   import { formatRaceClock } from './lib/format'
   import type { MessageKey, Params } from './lib/i18n'
   import type { TrackFile } from './lib/profiles'
-  import { changedInputs, ioLabels, laneStates, refuelStates, type PinUse } from './lib/wiring'
+  import {
+    changedInputs,
+    ioLabels,
+    laneStates,
+    lightStates,
+    refuelStates,
+    type LightKind,
+    type PinUse,
+  } from './lib/wiring'
 
   interface Props {
     api: Api
@@ -88,7 +96,16 @@
   const laneName = (lane: number) =>
     track?.lanes[lane]?.name || t('lane.name', { number: lane + 1 })
 
+  /** The lamps of the start lights with their state, if the track has any. */
+  const lights = $derived(
+    track ? lightStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : [],
+  )
+
+  const lightName = (kind: LightKind, light: number | null) =>
+    t(`wiring.${kind}`, { number: light ?? 1 })
+
   function useText(use: PinUse): string {
+    if ('light' in use) return lightName(use.kind, use.light)
     const lane = use.lane === null ? t('wiring.no_lane') : laneName(use.lane)
     return t(`wiring.use.${use.kind}`, { lane })
   }
@@ -212,6 +229,20 @@
     </section>
     {#if track.lanes.some((lane) => lane.power) && !diagnostics.can_switch}
       <p class="muted">{t('wiring.switch_hint')}</p>
+    {/if}
+    {#if lights.length > 0}
+      <section class="panel">
+        <h3>{t('wiring.lights')}</h3>
+        <dl>
+          {#each lights as lamp (lamp.output)}
+            <dt>{lightName(lamp.kind, lamp.light)}</dt>
+            <dd>
+              <span class="pin">{t('wiring.output', { number: lamp.output })}</span>
+              {yesNo(lamp.on, 'wiring.on', 'wiring.off')}
+            </dd>
+          {/each}
+        </dl>
+      </section>
     {/if}
   {/if}
 

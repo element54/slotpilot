@@ -255,6 +255,62 @@ describe('track wiring', () => {
   })
 })
 
+describe('start lights on the controller', () => {
+  const lit: TrackFile = {
+    ...wiredFile,
+    start_lights: {
+      red: [
+        { output: 3, on: 'high' },
+        { output: 4, on: 'high' },
+      ],
+      green: { output: 5, on: 'low' },
+      yellow: { output: 6, on: 'high' },
+      yellow_blinks: false,
+    },
+  }
+
+  it('are none without a start_lights section', () => {
+    const form = trackFormFrom(wiredFile)
+    expect(form.startLights.red).toHaveLength(5)
+    expect(form.startLights.red.every((pin) => pin.number === null)).toBe(true)
+    expect(form.startLights.yellowBlinks).toBe(true)
+    expect(trackFileFrom(form).start_lights).toBeUndefined()
+  })
+
+  it('survive the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(lit))).toEqual(lit)
+  })
+
+  it('write the reds in order, leaving empty ones out, and blinking only when off', () => {
+    const form = newTrackForm()
+    form.startLights.red[1].number = 7
+    form.startLights.red[3].number = 8
+    form.startLights.red[3].level = 'high'
+    expect(trackFileFrom(form).start_lights).toEqual({
+      red: [
+        { output: 7, on: 'low' },
+        { output: 8, on: 'high' },
+      ],
+    })
+    form.startLights.red[1].number = null
+    form.startLights.red[3].number = null
+    form.startLights.yellowBlinks = false
+    // Without any lamp there is no section.
+    expect(trackFileFrom(form).start_lights).toBeUndefined()
+  })
+
+  it('need outputs in range, none used twice', () => {
+    const form = trackFormFrom(lit)
+    expect(trackProblems(form)).toEqual([])
+    form.startLights.green.number = 1
+    form.startLights.yellow.number = 17
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.output_twice', params: { output: 1 } },
+      { key: 'profiles.problem.light_output', params: { max: 16 } },
+    ])
+  })
+})
+
 describe('race profiles', () => {
   it('survive the form unchanged', () => {
     const form = raceFormFrom(raceFile)

@@ -7,7 +7,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use slotpilot_cc::{Controller, TrackEvent};
+use slotpilot_cc::{Controller, Lights, TrackEvent};
 use slotpilot_core::{
     Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
     MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
@@ -146,7 +146,30 @@ impl Heat {
             Heat::Race { .. } | Heat::Meeting { .. } => SessionKind::Race,
         }
     }
+
+    /// Where it stands, as the snapshot says.
+    fn status(&self) -> RaceStatus {
+        match self {
+            Heat::Practice { practice, .. } => status(practice.state()),
+            Heat::Qualifying { qualifying, .. } => match qualifying.state() {
+                QualifyingState::BetweenRuns => RaceStatus::BetweenRuns,
+                QualifyingState::Running => RaceStatus::Running,
+                QualifyingState::Paused => RaceStatus::Paused,
+                QualifyingState::Over => RaceStatus::Over,
+            },
+            Heat::Race { race, .. } => status(race.state()),
+            Heat::Meeting { meeting, .. } => match meeting.state() {
+                MeetingState::BetweenHeats => RaceStatus::BetweenRuns,
+                MeetingState::Running => RaceStatus::Running,
+                MeetingState::Paused => RaceStatus::Paused,
+                MeetingState::Over => RaceStatus::Over,
+            },
+        }
+    }
 }
+
+/// How long a flashing light stays on, and then off, in ms.
+const FLASH_MS: u128 = 500;
 
 pub struct Session {
     controller: Arc<dyn Controller>,
@@ -2286,14 +2309,10 @@ impl Session {
 
     /// The race as the browsers see it at `now` on the race clock.
     fn snapshot_at(&self, now: Timestamp) -> Snapshot {
-        let (state, elapsed_ms, standings) = match &self.heat {
-            None => (
-                RaceStatus::Setup,
-                0,
-                (0..self.track.lanes.len()).map(empty_standing).collect(),
-            ),
+        let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
+        let (elapsed_ms, standings) = match &self.heat {
+            None => (0, (0..self.track.lanes.len()).map(empty_standing).collect()),
             Some(Heat::Practice { practice, .. }) => (
-                status(practice.state()),
                 millis(practice.elapsed(now)),
                 practice
                     .standings()
@@ -2312,12 +2331,6 @@ impl Session {
                     .collect(),
             ),
             Some(Heat::Qualifying { qualifying, .. }) => (
-                match qualifying.state() {
-                    QualifyingState::BetweenRuns => RaceStatus::BetweenRuns,
-                    QualifyingState::Running => RaceStatus::Running,
-                    QualifyingState::Paused => RaceStatus::Paused,
-                    QualifyingState::Over => RaceStatus::Over,
-                },
                 millis(qualifying.run_elapsed(now)),
                 qualifying
                     .standings()
@@ -2337,7 +2350,6 @@ impl Session {
                     .collect(),
             ),
             Some(Heat::Race { race, .. }) => (
-                status(race.state()),
                 millis(race.elapsed(now)),
                 race.standings()
                     .iter()
@@ -2349,12 +2361,6 @@ impl Session {
                     .collect(),
             ),
             Some(Heat::Meeting { meeting, .. }) => (
-                match meeting.state() {
-                    MeetingState::BetweenHeats => RaceStatus::BetweenRuns,
-                    MeetingState::Running => RaceStatus::Running,
-                    MeetingState::Paused => RaceStatus::Paused,
-                    MeetingState::Over => RaceStatus::Over,
-                },
                 millis(meeting.heat_elapsed(now)),
                 shown_standings(meeting, now),
             ),
@@ -2489,15 +2495,39 @@ impl Session {
             .collect()
     }
 
+    /// The lamps of the start lights on the controller right now: the
+    /// start lights as on screen, with yellow flashing unless the track
+    /// profile wants it steady. All off when the track has none.
+    pub fn lamps(&self) -> Lights {
+        let Some(wiring) = &self.track.start_lights else {
+            return Lights::default();
+        };
+        let now = self.now();
+        let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
+        let Some(shown) = self.start_lights_dto(state, now) else {
+            return Lights::default();
+        };
+        let since_origin = now.since(Timestamp::from_millis(0)).unwrap_or_default();
+        let flash_on = (since_origin.as_millis() / FLASH_MS).is_multiple_of(2);
+        Lights {
+            red: shown.red,
+            green: shown.green,
+            yellow: shown.yellow && (!wiring.yellow_blinks || flash_on),
+        }
+    }
+
     /// The start lights while they count down, show green after a start,
     /// or yellow during a pause; `None` otherwise and when the race
     /// profile has none.
     fn start_lights_dto(&self, state: RaceStatus, now: Timestamp) -> Option<StartLightsDto> {
         self.race_profile.start_lights?;
         if let Some(countdown) = &self.countdown {
+            // Green from the moment the lights go out, even before the
+            // start is applied.
+            let lights = countdown.lights.lights(now);
             return Some(StartLightsDto {
-                red: countdown.lights.lights(now).red,
-                green: false,
+                red: lights.red,
+                green: lights.green,
                 yellow: false,
             });
         }
@@ -3173,8 +3203,8 @@ mod tests {
         RaceClockOnPause, RaceRules, RunningLapOnPause,
     };
     use slotpilot_store::{
-        Grid, LaneProfile, PracticeSettings, QualifyingSettings, QualifyingStyle,
-        StartLightSettings,
+        Grid, LaneProfile, OutputPin, PracticeSettings, QualifyingSettings, QualifyingStyle,
+        StartLightSettings, StartLightWiring,
     };
 
     use super::*;
@@ -3201,6 +3231,7 @@ mod tests {
                 .collect(),
             controller: slotpilot_store::ControllerChoice::Simulator,
             chaos_buttons: Vec::new(),
+            start_lights: None,
         }
     }
 
@@ -5413,6 +5444,70 @@ mod tests {
         assert_eq!(shown_lights(&setup), red(1));
         tick_at(&mut setup, 24_200);
         assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    }
+
+    fn lamps(red: u8, green: bool, yellow: bool) -> Lights {
+        Lights { red, green, yellow }
+    }
+
+    /// `with_lights` with start lights on the controller; yellow flashes
+    /// if `yellow_blinks`.
+    fn with_wired_lights(yellow_blinks: bool) -> Setup {
+        let mut setup = with_lights(FalseStart::Abort);
+        let out = |output| OutputPin {
+            output,
+            on: slotpilot_store::Level::High,
+        };
+        setup.session.track.start_lights = Some(StartLightWiring {
+            red: vec![out(1)],
+            green: None,
+            yellow: Some(out(2)),
+            yellow_blinks,
+        });
+        setup
+    }
+
+    #[test]
+    fn the_controller_lamps_follow_the_start_lights() {
+        let mut setup = with_wired_lights(true);
+        assert_eq!(setup.session.lamps(), Lights::default());
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.lamps(), lamps(1, false, false));
+        setup.at(4_199);
+        assert_eq!(setup.session.lamps(), lamps(5, false, false));
+        // Green shows the moment the lights go out, even before the tick
+        // that starts the race.
+        setup.at(4_200);
+        assert_eq!(setup.session.lamps(), lamps(0, true, false));
+        tick_at(&mut setup, 4_300);
+        assert_eq!(setup.session.lamps(), lamps(0, true, false));
+        tick_at(&mut setup, 7_200);
+        assert_eq!(setup.session.lamps(), Lights::default());
+    }
+
+    #[test]
+    fn the_yellow_lamp_flashes_during_a_pause_unless_it_is_steady() {
+        let mut setup = with_wired_lights(true);
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_200);
+        setup.command_at(10_000, Command::Pause).unwrap();
+        let yellow = |setup: &mut Setup, millis| {
+            setup.at(millis);
+            setup.session.lamps().yellow
+        };
+        assert!(yellow(&mut setup, 10_000));
+        assert!(yellow(&mut setup, 10_499));
+        assert!(!yellow(&mut setup, 10_500));
+        assert!(!yellow(&mut setup, 10_999));
+        assert!(yellow(&mut setup, 11_000));
+
+        let mut steady = with_wired_lights(false);
+        steady.command_at(0, Command::Start).unwrap();
+        tick_at(&mut steady, 4_200);
+        steady.command_at(10_000, Command::Pause).unwrap();
+        assert!(yellow(&mut steady, 10_500));
+        steady.command_at(11_000, Command::Resume).unwrap();
+        assert_eq!(steady.session.lamps(), lamps(1, false, false));
     }
 
     #[test]

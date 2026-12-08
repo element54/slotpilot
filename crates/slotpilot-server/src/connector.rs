@@ -13,7 +13,8 @@ use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, due, usbbox,
+    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, StartLightOutputs,
+    due, usbbox,
 };
 use slotpilot_store::{ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
@@ -137,6 +138,13 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             lane: None,
         }))
         .collect();
+    if let Some(lights) = &track.start_lights {
+        config.start_lights = StartLightOutputs {
+            red: lights.red.iter().copied().map(output).collect(),
+            green: lights.green.map(output),
+            yellow: lights.yellow.map(output),
+        };
+    }
     Wanted::Legacy { device, config }
 }
 
@@ -526,7 +534,7 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_sim::Simulator;
-    use slotpilot_store::{Grid, LaneProfile};
+    use slotpilot_store::{Grid, LaneProfile, StartLightWiring};
 
     use super::*;
 
@@ -587,7 +595,42 @@ pub(crate) mod tests {
             lanes: vec![lane(1, 3), second],
             controller: ControllerChoice::Legacy { port: port.into() },
             chaos_buttons: vec![pin(6)],
+            start_lights: None,
         }
+    }
+
+    #[test]
+    fn a_track_hands_its_start_lights_to_the_controller() {
+        let mut track = legacy_track("/dev/ttyACM0");
+        let Wanted::Legacy { config, .. } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(config.start_lights, StartLightOutputs::default());
+        let out = |output| OutputPin {
+            output,
+            on: slotpilot_store::Level::Low,
+        };
+        track.start_lights = Some(StartLightWiring {
+            red: vec![out(5), out(6)],
+            green: Some(out(7)),
+            yellow: None,
+            yellow_blinks: true,
+        });
+        let Wanted::Legacy { config, .. } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        let low = |number| Output {
+            number,
+            on: Level::Low,
+        };
+        assert_eq!(
+            config.start_lights,
+            StartLightOutputs {
+                red: vec![low(5), low(6)],
+                green: Some(low(7)),
+                yellow: None,
+            }
+        );
     }
 
     #[test]
