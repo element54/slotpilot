@@ -5,14 +5,20 @@ use std::path::PathBuf;
 
 pub const USAGE: &str = "\
 usage:
-  slotpilot-server [-v] [--controller-log <folder>]  start the service
-  slotpilot-server reset-password <username>         give a user a new random password
-  slotpilot-server help                              show this text
+  slotpilot-server [options]                  start the service
+  slotpilot-server reset-password <username>  give a user a new random password
+  slotpilot-server help                       show this text
 
-options:
+options for starting the service:
   -v, --verbose  log more on the console: -v what happens, -vv details,
                  -vvv everything; warnings and errors are always shown.
                  RUST_LOG (e.g. slotpilot_server=debug) overrides it
+  --log-dir <folder>
+                 also log to a file per day in <folder>, kept for 30 days
+  --log-level <level>
+                 what the file gets: error, warn, info, debug, trace, or
+                 targets such as info,slotpilot=debug; without it,
+                 everything of SlotPilot and info of the libraries
   --controller-log <folder>
                  write everything said with the track controller (bytes
                  and what became of them) to a new file in <folder>";
@@ -25,6 +31,10 @@ pub struct Cli {
     pub verbosity: u8,
     /// The folder for the controller log, if one is wanted.
     pub controller_log: Option<PathBuf>,
+    /// The folder for the log files, if wanted.
+    pub log_dir: Option<PathBuf>,
+    /// What the log files get, as given; `None`: the default.
+    pub log_level: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,35 +49,53 @@ pub enum Command {
 }
 
 const CONTROLLER_LOG: &str = "--controller-log";
+const LOG_DIR: &str = "--log-dir";
+const LOG_LEVEL: &str = "--log-level";
+/// Options that take a value, as `--name value` or `--name=value`.
+const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
 
 /// Reads the arguments after the program name. Options may stand
 /// anywhere; `-v` also repeated as `-vv`.
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut verbosity: u8 = 0;
-    let mut controller_log = None;
+    let mut values: [Option<String>; 3] = Default::default();
     let mut words = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--verbose" {
             verbosity = verbosity.saturating_add(1);
-        } else if let Some(flags) = arg.strip_prefix('-')
+            continue;
+        }
+        if let Some(flags) = arg.strip_prefix('-')
             && !flags.is_empty()
             && flags.chars().all(|flag| flag == 'v')
         {
             verbosity = verbosity.saturating_add(u8::try_from(flags.len()).unwrap_or(u8::MAX));
-        } else if arg == CONTROLLER_LOG || arg.starts_with("--controller-log=") {
-            let folder = match arg.strip_prefix("--controller-log=") {
-                Some(folder) => folder.to_owned(),
-                None => args.next().unwrap_or_default(),
-            };
-            if folder.is_empty() {
-                return Err(format!("{CONTROLLER_LOG} needs a folder"));
-            }
-            if controller_log.replace(PathBuf::from(folder)).is_some() {
-                return Err(format!("{CONTROLLER_LOG} given twice"));
-            }
-        } else {
+            continue;
+        }
+        let option = VALUE_OPTIONS.iter().position(|name| {
+            arg == *name
+                || arg
+                    .strip_prefix(name)
+                    .is_some_and(|rest| rest.starts_with('='))
+        });
+        let Some(option) = option else {
             words.push(arg);
+            continue;
+        };
+        let name = VALUE_OPTIONS[option];
+        let value = match arg
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix('='))
+        {
+            Some(value) => value.to_owned(),
+            None => args.next().unwrap_or_default(),
+        };
+        if value.is_empty() {
+            return Err(format!("{name} needs a value"));
+        }
+        if values[option].replace(value).is_some() {
+            return Err(format!("{name} given twice"));
         }
     }
     let mut words = words.into_iter();
@@ -84,13 +112,26 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     if let Some(extra) = words.next() {
         return Err(format!("unexpected argument: {extra}"));
     }
-    if controller_log.is_some() && command != Command::Serve {
-        return Err(format!("{CONTROLLER_LOG} is only for starting the service"));
+    let [controller_log, log_dir, log_level] = values;
+    if let Some(index) = [&controller_log, &log_dir, &log_level]
+        .iter()
+        .position(|value| value.is_some())
+        && command != Command::Serve
+    {
+        return Err(format!(
+            "{} is only for starting the service",
+            VALUE_OPTIONS[index]
+        ));
+    }
+    if log_level.is_some() && log_dir.is_none() {
+        return Err(format!("{LOG_LEVEL} needs {LOG_DIR}"));
     }
     Ok(Cli {
         command,
         verbosity,
-        controller_log,
+        controller_log: controller_log.map(PathBuf::from),
+        log_dir: log_dir.map(PathBuf::from),
+        log_level,
     })
 }
 
@@ -159,6 +200,8 @@ mod tests {
                 command: Command::Serve,
                 verbosity: 1,
                 controller_log: Some(PathBuf::from("race logs")),
+                log_dir: None,
+                log_level: None,
             }
         );
         assert!(parse_str(&["--controller-log"]).is_err());
@@ -166,6 +209,22 @@ mod tests {
         assert!(parse_str(&["--controller-log", "a", "--controller-log", "b"]).is_err());
         // Only the service talks to a controller.
         assert!(parse_str(&["reset-password", "Anna", "--controller-log", "logs"]).is_err());
+    }
+
+    #[test]
+    fn the_log_file_takes_a_folder_and_its_own_level() {
+        let cli = parse_str(&[]).unwrap();
+        assert_eq!((cli.log_dir, cli.log_level), (None, None));
+        let cli = parse_str(&["--log-dir", "logs"]).unwrap();
+        assert_eq!(cli.log_dir, Some(PathBuf::from("logs")));
+        assert_eq!(cli.log_level, None);
+        let cli = parse_str(&["--log-dir=logs", "--log-level", "info,slotpilot=debug"]).unwrap();
+        assert_eq!(cli.log_level.as_deref(), Some("info,slotpilot=debug"));
+        assert!(parse_str(&["--log-dir"]).is_err());
+        assert!(parse_str(&["--log-dir", "a", "--log-dir", "b"]).is_err());
+        // A level for no file is a mistake.
+        assert!(parse_str(&["--log-level", "debug"]).is_err());
+        assert!(parse_str(&["reset-password", "Anna", "--log-dir", "logs"]).is_err());
     }
 
     #[test]

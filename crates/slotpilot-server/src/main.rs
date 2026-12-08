@@ -14,7 +14,8 @@
 //! `slotpilot-server reset-password <username>` gives a user a new random
 //! password without starting the service. `--controller-log <folder>`
 //! writes everything said with the track controller to a new file there
-//! (see `controller_log.rs`); `-v` logs more on the console.
+//! (see `controller_log.rs`); `-v` logs more on the console, `--log-dir`
+//! also to a file per day (see `logging.rs`).
 
 mod api;
 mod app;
@@ -126,11 +127,23 @@ fn main() {
     match cli.command {
         Command::Help => println!("{}", cli::USAGE),
         Command::ResetPassword { name } => {
-            logging::init(cli.verbosity);
+            logging::init(cli.verbosity, None);
             reset_password(&name);
         }
         Command::Serve => {
-            logging::init(cli.verbosity);
+            let file = cli.log_dir.as_deref().map(|folder| {
+                logging::file_filter(cli.log_level.as_deref())
+                    .and_then(|targets| logging::FileLog::open(folder, targets))
+                    .unwrap_or_else(|message| {
+                        eprintln!("error: {message}");
+                        std::process::exit(1);
+                    })
+            });
+            logging::init(cli.verbosity, file);
+            if let Some(folder) = &cli.log_dir {
+                // Always shown, so that it can be found later.
+                println!("log files: {}", folder.display());
+            }
             serve(cli.controller_log);
         }
     }
