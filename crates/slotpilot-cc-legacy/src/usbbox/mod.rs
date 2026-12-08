@@ -466,6 +466,7 @@ impl<T: Transport> Worker<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::sync::{Mutex, MutexGuard};
     use std::time::Instant;
 
@@ -861,6 +862,86 @@ mod tests {
         let seen = seen.lock().unwrap();
         assert_eq!(seen[0], Traffic::Sent(vec![0x00]));
         assert_eq!(seen[1], Traffic::Received(vec![0x00, 0x00, 10, 3]));
+    }
+
+    /// Plays back requests and answers recorded from a real box, then
+    /// stops answering. A request other than the recorded one gets no
+    /// answer either.
+    type Script = VecDeque<(&'static [u8], &'static [u8])>;
+
+    struct Recorded(Arc<Mutex<Script>>);
+
+    impl Transport for Recorded {
+        fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
+            let mut script = self.0.lock().unwrap();
+            match script.front() {
+                Some((expected, answer)) if *expected == request => {
+                    let answer = answer.to_vec();
+                    script.pop_front();
+                    Ok(answer)
+                }
+                _ => Err(ErrorKind::TimedOut.into()),
+            }
+        }
+    }
+
+    #[test]
+    fn connects_as_a_real_box_answered() {
+        // Recorded in the connector test from an 8-input, 8-output box with
+        // firmware 3.10 and box number 2, nothing configured: the first
+        // poll brings one event from before the connection.
+        let script: Script = VecDeque::from([
+            (&[0x00][..], &[0x00, 0x00, 0x0a, 0x03][..]),
+            (&[0x42], &[0x42, 0x01]),
+            (&[0x45], &[0x45, 0x02]),
+            (&[0x3f, 0x00], &[0x3f]),
+            (&[0x43, 0x00], &[0x43]),
+            (
+                &[0x3e, 0x00],
+                &[
+                    0x3e, 0x03, 0x00, 0x3f, 0x00, 0x84, 0x11, 0x12, 0x00, //
+                    0x00, 0x00, 0x3f, 0x00, 0xf2, 0x28, 0x12, 0x00,
+                ],
+            ),
+            (
+                &[0x3e, 0x00],
+                &[0x3e, 0x00, 0x00, 0x3f, 0x00, 0xaa, 0x34, 0x12, 0x00],
+            ),
+            (
+                &[0x3e, 0x00],
+                &[0x3e, 0x00, 0x00, 0x3f, 0x00, 0x62, 0x40, 0x12, 0x00],
+            ),
+            (
+                &[0x3e, 0x00],
+                &[0x3e, 0x00, 0x00, 0x3f, 0x00, 0x1a, 0x4c, 0x12, 0x00],
+            ),
+        ]);
+        let script = Arc::new(Mutex::new(script));
+        let usb_box = start(
+            Recorded(script.clone()),
+            LegacyConfig::new(vec![]),
+            timing(),
+        )
+        .unwrap();
+        let identity = usb_box.controller.identity();
+        assert_eq!(identity.kind, Kind::Inputs8Outputs8);
+        assert_eq!(identity.version.to_string(), "3.10");
+        assert_eq!(identity.box_number, Some(2));
+
+        // The event from before the connection is dropped, and nothing
+        // else happens until the recording ends.
+        assert_eq!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert!(script.lock().unwrap().is_empty());
+        assert_eq!(usb_box.controller.inputs(), 0x3f);
+        // 3000 ticks between polls: 64 ms on the box clock.
+        assert_eq!(usb_box.connection.controller.now(), at(0x0012_4c1a));
+        assert_eq!(
+            at(0x0012_4c1a).since(at(0x0012_4062)),
+            Some(Duration::from_millis(64))
+        );
     }
 
     #[test]
