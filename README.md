@@ -73,6 +73,10 @@ cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 
 The service prints the address it listens on and writes warnings and errors to the console (stderr). Start it with `-v` to see what happens as well (which controller was found, connected or lost and why, logins, race control's commands), `-vv` for details such as every pass from the track, and `-vvv` for everything, such as every change at the controller's inputs and outputs, including the libraries it uses. `RUST_LOG` overrides this, e.g. `RUST_LOG=slotpilot_server=debug,warn`.
 
+### Controller log
+
+To keep a record of everything said with the track controller during a race, start the service with `--controller-log <folder>`. Each start writes a new file there, named after the start time in UTC, with one line per entry separated by tabs: the time on the computer, the controller's clock in milliseconds, and the text. The text is either the bytes sent (`→`) and received (`←`) in hex or what the service made of them: connected, passes, input changes, chaos buttons, lost events and why a connection ended. Since the controller is asked several times a second even when nothing happens, expect several megabytes per hour. The simulator writes nothing.
+
 ### Access to the controller on Linux
 
 The service needs the rights to open the controller. For the legacy controller on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux). For the legacy USB box, install a udev rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:

@@ -1,0 +1,380 @@
+//! The controller log (`--controller-log <folder>`): everything said with
+//! the track controller, the bytes both ways and what the connector made
+//! of them, in a new text file per start of the service.
+//!
+//! One line per entry, separated by tabs: the host time in UTC with
+//! milliseconds, the controller clock in milliseconds (empty for bytes and
+//! notes, which have none), and the text. Bytes are `→` sent and `←`
+//! received, in hex. Every line is written at once, so a crash loses
+//! nothing.
+
+use std::fmt::Write as _;
+use std::fs::{self, File};
+use std::io::{self, LineWriter, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::SystemTime;
+
+use slotpilot_cc::TrackEvent;
+use slotpilot_cc_legacy::{LegacyEvent, Traffic};
+use slotpilot_core::Timestamp;
+use slotpilot_store::utc_timestamp;
+
+/// The log file, shared by the threads that write to it.
+#[derive(Clone)]
+pub struct ControllerLog {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    path: PathBuf,
+    file: Mutex<LineWriter<File>>,
+    /// Whether a failed write was reported; it is reported once.
+    failed: AtomicBool,
+}
+
+impl ControllerLog {
+    /// Starts a new file in `folder`, creating the folder if needed,
+    /// named after `now`.
+    pub fn create(folder: &Path, now: SystemTime) -> io::Result<ControllerLog> {
+        fs::create_dir_all(folder)?;
+        // Two starts within a second get a number after the time.
+        let name = file_name(now);
+        let mut path = folder.join(&name);
+        let mut number = 1;
+        let file = loop {
+            match File::options().create_new(true).write(true).open(&path) {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < 100 => {
+                    number += 1;
+                    let stem = name.trim_end_matches(".log");
+                    path = folder.join(format!("{stem}-{number}.log"));
+                }
+                opened => break opened?,
+            }
+        };
+        let log = ControllerLog {
+            inner: Arc::new(Inner {
+                path,
+                file: Mutex::new(LineWriter::new(file)),
+                failed: AtomicBool::new(false),
+            }),
+        };
+        log.write(&format!(
+            "# SlotPilot {}, controller log; host time (UTC)\tcontroller clock (ms)\ttext",
+            env!("CARGO_PKG_VERSION")
+        ));
+        Ok(log)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.inner.path
+    }
+
+    /// Writes a line of the service's own, e.g. which controller it opens.
+    pub fn note(&self, text: &str) {
+        self.entry(None, text);
+    }
+
+    /// A sink for a [`Tap`](slotpilot_cc_legacy::Tap) that writes every
+    /// byte.
+    pub fn sink(&self) -> impl FnMut(Traffic) + Send + 'static {
+        let log = self.clone();
+        move |traffic| log.entry(None, &traffic_text(&traffic))
+    }
+
+    /// Writes what the connector reports on `events` on a thread of its
+    /// own, and once they end, why the connection ended as `ended` says.
+    pub fn watch(
+        &self,
+        events: Receiver<LegacyEvent>,
+        ended: impl Fn() -> Option<String> + Send + 'static,
+    ) {
+        let log = self.clone();
+        let spawned = thread::Builder::new()
+            .name("controller-log".into())
+            .spawn(move || {
+                for event in events {
+                    let (clock, text) = event_text(&event);
+                    log.entry(clock, &text);
+                }
+                let reason = ended().unwrap_or_else(|| "no reason given".to_owned());
+                log.note(&format!("connection ended: {reason}"));
+            });
+        if let Err(error) = spawned {
+            tracing::error!("cannot start writing the controller log: {error}");
+        }
+    }
+
+    /// Hands on the track events of a connection and writes its passes,
+    /// which only come this way; the rest is also among the events
+    /// [`watch`](Self::watch) writes.
+    pub fn relay(&self, events: Receiver<TrackEvent>) -> Receiver<TrackEvent> {
+        let (sender, relayed) = mpsc::channel();
+        let log = self.clone();
+        let spawned = thread::Builder::new()
+            .name("controller-log-passes".into())
+            .spawn(move || {
+                for event in events {
+                    if let TrackEvent::Pass { lane, at } = event {
+                        let (clock, text) = event_text(&LegacyEvent::Pass { lane, at });
+                        log.entry(clock, &text);
+                    }
+                    if sender.send(event).is_err() {
+                        break;
+                    }
+                }
+            });
+        match spawned {
+            Ok(_) => relayed,
+            Err(error) => {
+                tracing::error!("cannot start writing the controller log: {error}");
+                // Without the thread nothing is handed on: the connection
+                // counts as lost and is opened again.
+                relayed
+            }
+        }
+    }
+
+    fn entry(&self, clock_ms: Option<u64>, text: &str) {
+        let clock = clock_ms.map(|ms| ms.to_string()).unwrap_or_default();
+        self.write(&format!(
+            "{}\t{clock}\t{text}",
+            host_time(SystemTime::now())
+        ));
+    }
+
+    fn write(&self, line: &str) {
+        let written = {
+            let mut file = self.inner.file.lock().unwrap_or_else(|e| e.into_inner());
+            writeln!(file, "{line}")
+        };
+        if let Err(error) = written
+            && !self.inner.failed.swap(true, Ordering::Relaxed)
+        {
+            tracing::error!(
+                "cannot write the controller log {}: {error}",
+                self.inner.path.display()
+            );
+        }
+    }
+}
+
+/// `controller-<UTC start time>.log`, without colons, which Windows does
+/// not allow in file names.
+pub fn file_name(now: SystemTime) -> String {
+    format!("controller-{}.log", utc_timestamp(now).replace(':', "-"))
+}
+
+/// `time` in UTC with milliseconds, e.g. `2026-12-08T19:39:54.884Z`.
+pub fn host_time(time: SystemTime) -> String {
+    let millis = time
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.subsec_millis());
+    let seconds = utc_timestamp(time);
+    let seconds = seconds.trim_end_matches('Z');
+    format!("{seconds}.{millis:03}Z")
+}
+
+/// `→` or `←` and the bytes in hex.
+pub fn traffic_text(traffic: &Traffic) -> String {
+    let (arrow, bytes) = match traffic {
+        Traffic::Sent(bytes) => ('→', bytes),
+        Traffic::Received(bytes) => ('←', bytes),
+    };
+    let mut text = arrow.to_string();
+    for byte in bytes {
+        let _ = write!(text, " {byte:02x}");
+    }
+    text
+}
+
+/// The controller clock in milliseconds, if the event has one, and what
+/// happened; lanes and buttons count from 1.
+pub fn event_text(event: &LegacyEvent) -> (Option<u64>, String) {
+    let ms = |at: &Timestamp| {
+        let since = at.since(Timestamp::from_millis(0)).unwrap_or_default();
+        Some(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+    };
+    match event {
+        LegacyEvent::Pass { lane, at } => (ms(at), format!("pass, lane {}", lane + 1)),
+        LegacyEvent::SensorFree { lane, at } => (ms(at), format!("sensor free, lane {}", lane + 1)),
+        LegacyEvent::RefuelEnter { lane, at } => {
+            (ms(at), format!("refuel point reached, lane {}", lane + 1))
+        }
+        LegacyEvent::RefuelExit { lane, at } => {
+            (ms(at), format!("refuel point left, lane {}", lane + 1))
+        }
+        LegacyEvent::ChaosPressed { button, at } => {
+            (ms(at), format!("chaos button {} pressed", button + 1))
+        }
+        LegacyEvent::ChaosReleased { button, at } => {
+            (ms(at), format!("chaos button {} released", button + 1))
+        }
+        LegacyEvent::InputsChanged { inputs, at } => (ms(at), format!("inputs {inputs:#x}")),
+        LegacyEvent::EventsLost { count } => (None, format!("the controller lost {count} events")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use slotpilot_cc_legacy::due::fake::{FakeBoard, IDLE};
+    use slotpilot_cc_legacy::due::{Timing, start};
+    use slotpilot_cc_legacy::{Input, LaneConfig, LegacyConfig, Level, Tap};
+
+    use super::*;
+
+    const WAIT: Duration = Duration::from_secs(3);
+
+    fn at(ms: u64) -> Timestamp {
+        Timestamp::from_millis(ms)
+    }
+
+    #[test]
+    fn file_names_carry_the_start_time_and_fit_every_system() {
+        let time = UNIX_EPOCH + Duration::from_millis(1_796_758_794_884);
+        assert_eq!(file_name(time), "controller-2026-12-08T19-39-54Z.log");
+        assert_eq!(host_time(time), "2026-12-08T19:39:54.884Z");
+    }
+
+    #[test]
+    fn a_second_start_within_the_same_second_gets_a_file_of_its_own() {
+        let folder = tempfile::tempdir().unwrap();
+        let time = UNIX_EPOCH + Duration::from_secs(1_796_758_794);
+        let first = ControllerLog::create(folder.path(), time).unwrap();
+        let second = ControllerLog::create(folder.path(), time).unwrap();
+        assert_ne!(first.path(), second.path());
+        assert!(
+            second
+                .path()
+                .ends_with("controller-2026-12-08T19-39-54Z-2.log")
+        );
+    }
+
+    #[test]
+    fn bytes_are_written_as_hex_with_their_direction() {
+        assert_eq!(traffic_text(&Traffic::Sent(vec![0x3e, 0x00])), "→ 3e 00");
+        assert_eq!(traffic_text(&Traffic::Received(vec![0x3f])), "← 3f");
+    }
+
+    #[test]
+    fn events_are_written_with_lanes_from_1_and_the_controller_clock() {
+        let line = |event| event_text(&event);
+        assert_eq!(
+            line(LegacyEvent::Pass {
+                lane: 0,
+                at: at(1500)
+            }),
+            (Some(1500), "pass, lane 1".to_owned())
+        );
+        assert_eq!(
+            line(LegacyEvent::SensorFree {
+                lane: 1,
+                at: at(1600)
+            })
+            .1,
+            "sensor free, lane 2"
+        );
+        assert_eq!(
+            line(LegacyEvent::RefuelEnter { lane: 0, at: at(1) }).1,
+            "refuel point reached, lane 1"
+        );
+        assert_eq!(
+            line(LegacyEvent::RefuelExit { lane: 0, at: at(1) }).1,
+            "refuel point left, lane 1"
+        );
+        assert_eq!(
+            line(LegacyEvent::ChaosPressed {
+                button: 0,
+                at: at(1)
+            })
+            .1,
+            "chaos button 1 pressed"
+        );
+        assert_eq!(
+            line(LegacyEvent::ChaosReleased {
+                button: 2,
+                at: at(1)
+            })
+            .1,
+            "chaos button 3 released"
+        );
+        assert_eq!(
+            line(LegacyEvent::InputsChanged {
+                inputs: 0x3e,
+                at: at(7)
+            }),
+            (Some(7), "inputs 0x3e".to_owned())
+        );
+        assert_eq!(
+            line(LegacyEvent::EventsLost { count: 3 }),
+            (None, "the controller lost 3 events".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_connection_is_logged_from_its_bytes_to_its_end() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::create(folder.path(), SystemTime::now()).unwrap();
+        assert!(log.path().starts_with(folder.path()));
+        log.note("opening the fake");
+
+        let (board, state) = FakeBoard::new();
+        let lanes = vec![LaneConfig {
+            sensor: Input {
+                number: 1,
+                active: Level::Low,
+            },
+            power: None,
+            refuel: None,
+        }];
+        let timing = Timing {
+            response_timeout: Duration::from_millis(30),
+            startup_timeout: Duration::from_millis(300),
+            idle_poll: Duration::from_millis(1),
+            output_refresh: Duration::from_millis(20),
+            max_missed: 3,
+        };
+        let legacy = start(
+            Tap::new(board, log.sink()),
+            LegacyConfig::new(lanes),
+            timing,
+        )
+        .unwrap();
+        let controller = legacy.controller.clone();
+        log.watch(legacy.inputs, move || {
+            controller.ended().map(|ended| ended.to_string())
+        });
+        let events = log.relay(legacy.connection.events);
+        state.lock().unwrap().event(IDLE & !0b1);
+        assert!(matches!(
+            events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+        state.lock().unwrap().unplugged = true;
+
+        let deadline = std::time::Instant::now() + WAIT;
+        let text = loop {
+            let text = std::fs::read_to_string(log.path()).unwrap();
+            if text.contains("connection ended") {
+                break text;
+            }
+            assert!(std::time::Instant::now() < deadline, "{text}");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(lines[0].starts_with("# SlotPilot "), "{text}");
+        assert!(lines[1].ends_with("\t\topening the fake"), "{text}");
+        assert!(text.contains("\t\t→ "), "{text}");
+        assert!(text.contains("\t\t← "), "{text}");
+        assert!(text.contains("\tpass, lane 1\n"), "{text}");
+        assert!(
+            text.contains("connection ended: no answer to 3 requests in a row"),
+            "{text}"
+        );
+    }
+}

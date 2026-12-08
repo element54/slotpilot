@@ -1,16 +1,21 @@
 //! The command line: without arguments the service starts; tasks for the
 //! service machine are subcommands.
 
+use std::path::PathBuf;
+
 pub const USAGE: &str = "\
 usage:
-  slotpilot-server [-v]                       start the service
-  slotpilot-server reset-password <username>  give a user a new random password
-  slotpilot-server help                       show this text
+  slotpilot-server [-v] [--controller-log <folder>]  start the service
+  slotpilot-server reset-password <username>         give a user a new random password
+  slotpilot-server help                              show this text
 
 options:
   -v, --verbose  log more on the console: -v what happens, -vv details,
                  -vvv everything; warnings and errors are always shown.
-                 RUST_LOG (e.g. slotpilot_server=debug) overrides it";
+                 RUST_LOG (e.g. slotpilot_server=debug) overrides it
+  --controller-log <folder>
+                 write everything said with the track controller (bytes
+                 and what became of them) to a new file in <folder>";
 
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +23,8 @@ pub struct Cli {
     pub command: Command,
     /// How often `-v` was given.
     pub verbosity: u8,
+    /// The folder for the controller log, if one is wanted.
+    pub controller_log: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,12 +38,16 @@ pub enum Command {
     Help,
 }
 
-/// Reads the arguments after the program name. `-v` may stand anywhere,
-/// also repeated as `-vv`.
+const CONTROLLER_LOG: &str = "--controller-log";
+
+/// Reads the arguments after the program name. Options may stand
+/// anywhere; `-v` also repeated as `-vv`.
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut verbosity: u8 = 0;
+    let mut controller_log = None;
     let mut words = Vec::new();
-    for arg in args {
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
         if arg == "--verbose" {
             verbosity = verbosity.saturating_add(1);
         } else if let Some(flags) = arg.strip_prefix('-')
@@ -44,6 +55,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
             && flags.chars().all(|flag| flag == 'v')
         {
             verbosity = verbosity.saturating_add(u8::try_from(flags.len()).unwrap_or(u8::MAX));
+        } else if arg == CONTROLLER_LOG || arg.starts_with("--controller-log=") {
+            let folder = match arg.strip_prefix("--controller-log=") {
+                Some(folder) => folder.to_owned(),
+                None => args.next().unwrap_or_default(),
+            };
+            if folder.is_empty() {
+                return Err(format!("{CONTROLLER_LOG} needs a folder"));
+            }
+            if controller_log.replace(PathBuf::from(folder)).is_some() {
+                return Err(format!("{CONTROLLER_LOG} given twice"));
+            }
         } else {
             words.push(arg);
         }
@@ -59,10 +81,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         Some(other) if other.starts_with('-') => return Err(format!("unknown option: {other}")),
         Some(other) => return Err(format!("unknown command: {other}")),
     };
-    match words.next() {
-        Some(extra) => Err(format!("unexpected argument: {extra}")),
-        None => Ok(Cli { command, verbosity }),
+    if let Some(extra) = words.next() {
+        return Err(format!("unexpected argument: {extra}"));
     }
+    if controller_log.is_some() && command != Command::Serve {
+        return Err(format!("{CONTROLLER_LOG} is only for starting the service"));
+    }
+    Ok(Cli {
+        command,
+        verbosity,
+        controller_log,
+    })
 }
 
 #[cfg(test)]
@@ -113,6 +142,30 @@ mod tests {
         );
         assert!(parse_str(&["-vx"]).is_err());
         assert!(parse_str(&["-x"]).is_err());
+    }
+
+    #[test]
+    fn the_controller_log_takes_a_folder() {
+        assert_eq!(parse_str(&[]).unwrap().controller_log, None);
+        assert_eq!(
+            parse_str(&["--controller-log", "logs"])
+                .unwrap()
+                .controller_log,
+            Some(PathBuf::from("logs"))
+        );
+        assert_eq!(
+            parse_str(&["-v", "--controller-log=race logs"]).unwrap(),
+            Cli {
+                command: Command::Serve,
+                verbosity: 1,
+                controller_log: Some(PathBuf::from("race logs")),
+            }
+        );
+        assert!(parse_str(&["--controller-log"]).is_err());
+        assert!(parse_str(&["--controller-log="]).is_err());
+        assert!(parse_str(&["--controller-log", "a", "--controller-log", "b"]).is_err());
+        // Only the service talks to a controller.
+        assert!(parse_str(&["reset-password", "Anna", "--controller-log", "logs"]).is_err());
     }
 
     #[test]
