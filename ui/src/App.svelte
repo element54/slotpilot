@@ -47,8 +47,10 @@
     Snapshot,
   } from './lib/protocol'
   import { initialTheme, type Theme } from './lib/theme'
+  import { displayName } from './lib/probe'
 
   const connection = new Connection(serviceUrl(window.location))
+  connection.display = displayName(null, null)
   const api = new Api()
 
   /** The login of this browser; `null` until the service answered. */

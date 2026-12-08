@@ -8,7 +8,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use slotpilot_store::Role;
@@ -31,6 +31,7 @@ pub fn router(state: DiagState) -> Router {
         .route("/api/diagnostics/track", get(track))
         .route("/api/diagnostics/track/power", post(power))
         .route("/api/diagnostics/ports", get(ports))
+        .route("/api/diagnostics/latency", delete(clear_latency))
         .route(
             "/api/diagnostics/connector",
             get(test_status).post(test_start).delete(test_stop),
@@ -66,6 +67,18 @@ async fn admin<T: Send + 'static>(
 /// outputs.
 async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Diagnostics>> {
     admin(&state, &headers, |state| Ok(Json(state.app.diagnostics()))).await
+}
+
+/// Forgets how long passes took to show, e.g. before a race.
+async fn clear_latency(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    admin(&state, &headers, |state| {
+        state.app.clear_latency();
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
 }
 
 #[derive(Debug, Deserialize)]
@@ -341,6 +354,7 @@ mod tests {
 
     struct Fixture {
         service: Router,
+        app: App,
         admin: String,
         race_control: String,
         _folder: TempDir,
@@ -364,7 +378,12 @@ mod tests {
             crate::connector_test::TestTiming::default(),
         );
         Fixture {
-            service: router(DiagState { auth, app, test }),
+            service: router(DiagState {
+                auth,
+                app: app.clone(),
+                test,
+            }),
+            app,
             admin,
             race_control,
             _folder: folder,
@@ -420,6 +439,49 @@ mod tests {
         assert_eq!(json["power"], json!([true, true]));
         assert_eq!(json["can_switch"], false);
         assert!(json["clock_ms"].is_u64());
+    }
+
+    #[tokio::test]
+    async fn administrators_see_and_clear_how_long_passes_take_to_show() {
+        let f = fixture();
+        let clock_ms = f.app.diagnostics().clock_ms.unwrap();
+        let at = slotpilot_core::Timestamp::from_millis(clock_ms);
+        let mut updates = f.app.subscribe();
+        f.app
+            .track_event(slotpilot_cc::TrackEvent::Pass { lane: 0, at });
+        let _snapshot = updates.try_recv().unwrap();
+        let probe: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        let ack = json!({"type": "probe_ack", "id": probe["id"], "display": "tv"});
+        f.app.handle(&ack.to_string(), None).unwrap();
+
+        let (_, json) = f
+            .send(Some(&f.admin), Method::GET, "/api/diagnostics/track", None)
+            .await;
+        assert_eq!(json["latency"][0]["display"], "tv");
+        assert_eq!(json["latency"][0]["count"], 1);
+
+        let (status, _) = f
+            .send(
+                Some(&f.race_control),
+                Method::DELETE,
+                "/api/diagnostics/latency",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = f
+            .send(
+                Some(&f.admin),
+                Method::DELETE,
+                "/api/diagnostics/latency",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, json) = f
+            .send(Some(&f.admin), Method::GET, "/api/diagnostics/track", None)
+            .await;
+        assert_eq!(json["latency"], json!([]));
     }
 
     #[tokio::test]

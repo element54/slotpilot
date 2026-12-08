@@ -47,6 +47,7 @@
   import VintageView from './VintageView.svelte'
   import SideMenu from '../SideMenu.svelte'
   import StartLightsPanel from '../StartLightsPanel.svelte'
+  import { displayName } from '../lib/probe'
 
   let { settings: initial }: { settings: ViewSettings } = $props()
 
@@ -93,6 +94,9 @@
   const phoneChoice = $derived(phoneLanes(settings.lanes, remembered))
   const choosing = $derived(phone && (picking || phoneChoice === null))
   const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes)
+  $effect(() => {
+    connection.display = displayName(settings.design, chosenLanes)
+  })
   const lanes = $derived(shownLanes(chosenLanes, snapshot?.track.lanes.length ?? 0))
   /** The lanes ticked in the picker; `null`: all. */
   let picked = $state<number[] | null>([])

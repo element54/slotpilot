@@ -247,6 +247,35 @@ export interface TrackDiagnostics {
   power: boolean[]
   /** Whether relays may be switched now. */
   can_switch: boolean
+  /** How long passes took to show, per display. */
+  latency: DisplayLatency[]
+}
+
+/** One pass shown on one display, all times in ms; mirrors `Measurement`
+ * in crates/slotpilot-server/src/latency.rs. */
+export interface LatencyMeasurement {
+  display: string
+  /** Counting from 0. */
+  lane: number
+  /** How old the pass was when it arrived from the controller. */
+  controller_ms: number
+  /** From its arrival until the service sent the snapshot. */
+  service_ms: number
+  /** From sending until the browser said it drew it. */
+  round_trip_ms: number
+  /** The sum: at most this long until it showed. */
+  total_ms: number
+}
+
+/** A display's measurements summed up, in ms. */
+export interface DisplayLatency {
+  display: string
+  count: number
+  median_ms: number
+  max_ms: number
+  /** How many took longer than the 200 ms allowed. */
+  over_limit: number
+  last: LatencyMeasurement
 }
 
 /** The largest photo the service takes, in bytes. */
@@ -872,6 +901,11 @@ export class Api {
 
   /** Switches a lane's relay (`lane` counting from 0) to test the wiring;
    * in setup only. */
+  /** Forgets how long passes took to show. Administrators only. */
+  clearLatency(): Promise<void> {
+    return this.#request('DELETE', '/api/diagnostics/latency')
+  }
+
   testLanePower(lane: number, on: boolean): Promise<TrackDiagnostics> {
     return this.#request('POST', '/api/diagnostics/track/power', { lane, on })
   }

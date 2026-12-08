@@ -61,6 +61,12 @@ pub enum ClientMessage {
         #[serde(default)]
         lane: Option<usize>,
     },
+    /// The browser drew the snapshot before the `probe` with `id`;
+    /// `display` names what it shows, e.g. `tv`. Needs no login.
+    ProbeAck {
+        id: u64,
+        display: String,
+    },
     /// Choose the track profile for the next race.
     SelectTrack {
         id: String,
@@ -270,6 +276,11 @@ pub enum ServerMessage {
     /// What just happened in the race, for announcements; in order.
     Announcements {
         events: Vec<AnnouncementDto>,
+    },
+    /// Follows a snapshot with a pass: browsers answer with `probe_ack`
+    /// once they drew it, to measure how long a pass takes to show.
+    Probe {
+        id: u64,
     },
     /// A browser's message was refused.
     Error {

@@ -19,6 +19,7 @@ use tokio::sync::broadcast;
 
 use crate::connector::{self, Link, Target};
 use crate::journal::{JournalChange, JournalEntry};
+use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
 use crate::protocol::{
@@ -51,6 +52,8 @@ pub struct App {
     /// Relays switched by an administrator in setup to test the wiring;
     /// the race takes the power back once it leaves setup.
     power_test: Arc<Mutex<Option<Vec<bool>>>>,
+    /// How long passes take to show in the browsers.
+    latency: Arc<Mutex<Latency>>,
 }
 
 /// What the page for testing the track profile shows.
@@ -68,6 +71,8 @@ pub struct Diagnostics {
     /// Whether relays may be switched now: in setup, with a connected
     /// controller and a track with relays.
     pub can_switch: bool,
+    /// How long passes took to show, per display.
+    pub latency: Vec<DisplayLatency>,
 }
 
 /// The levels of a controller's inputs and outputs: `true` is high; input
@@ -133,6 +138,7 @@ impl App {
             clock_written: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
+            latency: Arc::default(),
             lights_switched: Arc::default(),
             power_test: Arc::default(),
         };
@@ -536,6 +542,38 @@ impl App {
             can_switch: connected
                 && in_setup(&snapshot, counting_down)
                 && relays.iter().any(|relay| *relay),
+            latency: lock(&self.latency).report(),
+        }
+    }
+
+    /// Forgets how long passes took to show, e.g. to start afresh.
+    pub fn clear_latency(&self) {
+        lock(&self.latency).clear();
+    }
+
+    /// A browser drew the snapshot of probe `id`: measures and logs how
+    /// long its pass took to show there.
+    fn probe_ack(&self, id: u64, display: &str) {
+        let Some(measured) = lock(&self.latency).ack(id, display, Instant::now()) else {
+            return;
+        };
+        let Measurement {
+            display,
+            lane,
+            controller_ms,
+            service_ms,
+            round_trip_ms,
+            total_ms,
+        } = measured;
+        let text = format!(
+            "{display}: pass of lane {} shown within {total_ms} ms \
+             (controller {controller_ms}, service {service_ms}, browser round trip {round_trip_ms})",
+            lane + 1
+        );
+        if Duration::from_millis(total_ms) > latency::LIMIT {
+            tracing::warn!("{text}, over {} ms", latency::LIMIT.as_millis());
+        } else {
+            tracing::debug!("{text}");
         }
     }
 
@@ -630,8 +668,22 @@ impl App {
     }
 
     pub fn track_event(&self, event: TrackEvent) {
-        self.session().track_event(event);
+        let received = Instant::now();
+        let pass = {
+            let mut session = self.session();
+            // The controller clock of its latest answer, which brought it.
+            let now = session.controller().now();
+            session.track_event(event);
+            match event {
+                TrackEvent::Pass { lane, at } => Some((lane, now.since(at).unwrap_or_default())),
+                _ => None,
+            }
+        };
         self.publish();
+        if let Some((lane, age)) = pass {
+            let id = lock(&self.latency).probe(lane, age, received, Instant::now());
+            let _ = self.updates.send(to_json(&ServerMessage::Probe { id }));
+        }
     }
 
     /// Handles a message from a browser whose user has `role` (`None`: not
@@ -666,6 +718,10 @@ impl App {
             return Err(ErrorCode::NotConnected);
         }
         let command = match message {
+            ClientMessage::ProbeAck { id, display } => {
+                self.probe_ack(id, &display);
+                return Ok(());
+            }
             ClientMessage::SimPass { lane } => {
                 // The pass comes back as a track event, which publishes it.
                 return self.sim.pass(lane).map_err(sim_error);
@@ -882,7 +938,7 @@ fn millis(at: slotpilot_core::Timestamp) -> u64 {
 fn required_role(message: &ClientMessage) -> Option<Role> {
     let race_control = Some(Role::RaceControl);
     match message {
-        ClientMessage::Chaos => None,
+        ClientMessage::Chaos | ClientMessage::ProbeAck { .. } => None,
         ClientMessage::Start
         | ClientMessage::Pause
         | ClientMessage::Resume
@@ -956,6 +1012,10 @@ fn log_message(message: &ClientMessage, role: Option<Role>, outcome: Result<(), 
             | ClientMessage::SimRefuelExit { .. }
             | ClientMessage::SimChaos { .. }
     );
+    // Measured and logged where they arrive.
+    if matches!(message, ClientMessage::ProbeAck { .. }) {
+        return;
+    }
     let by = role.map_or_else(|| "no login".to_owned(), |role| format!("{role:?}"));
     match outcome {
         Ok(()) if simulated => tracing::trace!("{message:?} ({by})"),
@@ -1205,6 +1265,39 @@ pub(crate) mod tests {
         let third: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(third["type"], "snapshot");
         assert!(updates.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_pass_is_followed_by_a_probe_that_browsers_answer() {
+        let (app, _events, _folder) = app();
+        let mut updates = app.subscribe();
+        let at = app.session().controller().now();
+        app.track_event(TrackEvent::Pass { lane: 1, at });
+        let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(first["type"], "snapshot");
+        let probe: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(probe["type"], "probe");
+        let id = probe["id"].as_u64().unwrap();
+        // Other changes send no probe.
+        app.tick();
+        let _snapshot = updates.try_recv().unwrap();
+        assert!(updates.try_recv().is_err());
+
+        // Any browser answers, also without a login.
+        let ack = json!({"type": "probe_ack", "id": id, "display": "tv"}).to_string();
+        app.handle(&ack, None).unwrap();
+        let latency = app.diagnostics().latency;
+        assert_eq!(latency.len(), 1);
+        assert_eq!(latency[0].display, "tv");
+        assert_eq!(latency[0].count, 1);
+        assert_eq!(latency[0].last.lane, 1);
+        // An unknown probe changes nothing and is no error.
+        let unknown = json!({"type": "probe_ack", "id": id + 7, "display": "tv"}).to_string();
+        app.handle(&unknown, None).unwrap();
+        assert_eq!(app.diagnostics().latency[0].count, 1);
+
+        app.clear_latency();
+        assert!(app.diagnostics().latency.is_empty());
     }
 
     #[test]

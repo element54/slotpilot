@@ -71,7 +71,7 @@ cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 
 ### Console log
 
-The service prints the address it listens on and writes warnings and errors to the console (stderr). Start it with `-v` to see what happens as well (which controller was found, connected or lost and why, logins, race control's commands), `-vv` for details such as every pass from the track, and `-vvv` for everything, such as every change at the controller's inputs and outputs, including the libraries it uses. `RUST_LOG` overrides this, e.g. `RUST_LOG=slotpilot_server=debug,warn`.
+The service prints the address it listens on and writes warnings and errors to the console (stderr). Start it with `-v` to see what happens as well (which controller was found, connected or lost and why, logins, race control's commands), `-vv` for details such as every pass from the track, and `-vvv` for everything, such as every change at the controller's inputs and outputs, including the libraries it uses. `RUST_LOG` overrides this, e.g. `RUST_LOG=slotpilot_server=debug,warn`. A pass that took more than 200 ms to show on a display is always logged as a warning; administrators see these times per display on the page for testing the track profile.
 
 ### Controller log
 

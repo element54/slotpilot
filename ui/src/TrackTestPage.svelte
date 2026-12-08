@@ -119,6 +119,16 @@
     }
   }
 
+  async function clearLatency() {
+    try {
+      await api.clearLatency()
+      error = null
+      await poll()
+    } catch (reason) {
+      failed(reason)
+    }
+  }
+
   const yesNo = (value: boolean | null, yes: MessageKey, no: MessageKey) =>
     value === null ? '–' : t(value ? yes : no)
 </script>
@@ -293,9 +303,79 @@
       </section>
     {/if}
   {/if}
+
+  <section class="panel latency">
+    <h3>{t('wiring.latency')}</h3>
+    <p class="muted">{t('wiring.latency_hint')}</p>
+    {#if diagnostics.latency.length === 0}
+      <p class="muted">{t('wiring.latency_none')}</p>
+    {:else}
+      <table>
+        <thead>
+          <tr>
+            <th>{t('wiring.latency_display')}</th>
+            <th class="value">{t('wiring.latency_count')}</th>
+            <th class="value">{t('wiring.latency_median')}</th>
+            <th class="value">{t('wiring.latency_max')}</th>
+            <th class="value">{t('wiring.latency_over')}</th>
+            <th class="value">{t('wiring.latency_last')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each diagnostics.latency as display (display.display)}
+            <tr>
+              <td>{display.display}</td>
+              <td class="value">{display.count}</td>
+              <td class="value">{t('wiring.latency_ms', { ms: display.median_ms })}</td>
+              <td class="value" class:alert={display.max_ms > 200}>
+                {t('wiring.latency_ms', { ms: display.max_ms })}
+              </td>
+              <td class="value" class:alert={display.over_limit > 0}>{display.over_limit}</td>
+              <td class="value">
+                {t('wiring.latency_parts', {
+                  controller: display.last.controller_ms,
+                  service: display.last.service_ms,
+                  round_trip: display.last.round_trip_ms,
+                })}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      <button onclick={clearLatency}>{t('wiring.latency_clear')}</button>
+    {/if}
+  </section>
 {/if}
 
 <style>
+  .latency table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+  }
+
+  .latency th {
+    text-align: left;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 4px 10px;
+  }
+
+  .latency td {
+    padding: 6px 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .latency .value {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .latency .alert {
+    font-weight: 600;
+  }
+
   .overview,
   .io {
     max-width: none;
