@@ -690,6 +690,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 finished: true,
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
+                timed_laps: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
             },
@@ -705,6 +706,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 finished: false,
                 heats: Some(3),
                 lap_times_s: vec![],
+                timed_laps: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
             },
@@ -721,6 +723,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pass: None,
                 place: None,
                 penalty: None,
+                correction: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -733,6 +736,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pass: None,
                 place: None,
                 penalty: None,
+                correction: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -745,6 +749,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pass: Some(PassStatus::Lap),
                 place: None,
                 penalty: None,
+                correction: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -757,6 +762,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pass: None,
                 place: None,
                 penalty: None,
+                correction: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -769,9 +775,11 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pass: None,
                 place: Some(slotpilot_store::RefuelPlace::Sensor),
                 penalty: None,
+                correction: None,
             },
         ],
         penalties: Vec::new(),
+        corrections: Vec::new(),
     }
 }
 
@@ -831,6 +839,80 @@ fn results_with_penalties_match_the_schema() {
             .is_some_and(|all| all.len() == 4)
     );
     assert!(validator.is_valid(&value), "{value:#}");
+}
+
+/// The sample with a correction of every kind, the first taken back.
+fn corrected_sample() -> slotpilot_store::RaceResult {
+    use slotpilot_store::{ResultCorrection, ResultCorrectionKind, ResultEvent, ResultEventKind};
+    let mut result = result_sample();
+    result.entries[0].timed_laps = vec![slotpilot_store::ResultTimedLap {
+        time_s: 4.1,
+        end_s: 4.1,
+    }];
+    let first = result.entries[0].clone();
+    for (id, correction) in [
+        ResultCorrectionKind::SplitLap { lap: 1 },
+        ResultCorrectionKind::RemoveLap { lap: 2 },
+        ResultCorrectionKind::SetLapTime {
+            lap: 1,
+            time_s: 4.25,
+        },
+        ResultCorrectionKind::AdjustLaps { laps: -1 },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        result.corrections.push(ResultCorrection {
+            id,
+            lane: first.lane,
+            driver: first.driver.clone(),
+            correction,
+            revoked: id == 0,
+            at_s: Some(12.5),
+        });
+    }
+    let mut event = result.events[0].clone();
+    event.kind = ResultEventKind::Correction;
+    event.lane = first.lane;
+    event.correction = Some(1);
+    result.events.push(ResultEvent {
+        kind: ResultEventKind::CorrectionRevoked,
+        correction: Some(0),
+        ..event.clone()
+    });
+    result.events.push(event);
+    result
+}
+
+#[test]
+fn results_with_corrections_match_the_schema() {
+    let validator = validator(RESULT_SCHEMA);
+    let value: Value = serde_json::from_str(&corrected_sample().to_json()).unwrap();
+    assert_eq!(value["corrections"].as_array().map(Vec::len), Some(4));
+    assert!(validator.is_valid(&value), "{value:#}");
+    let reads = |value: &Value| {
+        serde_json::from_value::<slotpilot_store::RaceResult>(value.clone()).is_ok()
+    };
+    for invalid in [
+        set(&value, "corrections/0/extra", json!(1)),
+        without(&value, "corrections/0/revoked"),
+        set(
+            &value,
+            "corrections/0/correction",
+            json!({"kind": "split_lap"}),
+        ),
+        set(
+            &value,
+            "corrections/2/correction",
+            json!({"kind": "set_lap_time", "lap": 1}),
+        ),
+        set(&value, "corrections/3/correction/kind", json!("set_laps")),
+        without(&value, "entries/0/timed_laps/0/end_s"),
+        set(&value, "entries/0/timed_laps/0/lap", json!(1)),
+    ] {
+        assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
+        assert!(!reads(&invalid), "reader accepts {invalid:#}");
+    }
 }
 
 #[test]

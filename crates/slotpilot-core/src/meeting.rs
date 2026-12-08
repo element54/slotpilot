@@ -4,6 +4,7 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::correction::{Correction, CorrectionError, CorrectionId, CorrectionRecord};
 use crate::fuel::FuelGauge;
 use crate::heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 use crate::lap::Rejection;
@@ -550,7 +551,9 @@ impl Meeting {
         self.races.get_mut(heat)?.as_mut()
     }
 
-    fn heat_race_of(&self, heat: usize) -> Option<&Race> {
+    /// The race of heat `heat`, under way or driven; its lane `i` is seat
+    /// `i` of the heat.
+    pub fn heat_race_of(&self, heat: usize) -> Option<&Race> {
         if heat == self.next_heat && self.current.is_some() {
             return self.current.as_ref();
         }
@@ -614,6 +617,65 @@ impl Meeting {
         let record = race.revoke_penalty(id)?;
         self.sync(heat);
         Ok(record)
+    }
+
+    /// Corrects the laps of whoever drives on track lane `lane` in heat
+    /// `heat`, at `at`: the heat under way or one already driven.
+    pub fn correct(
+        &mut self,
+        heat: usize,
+        lane: usize,
+        correction: Correction,
+        at: Timestamp,
+    ) -> Result<CorrectionId, CorrectionError> {
+        let seat = self
+            .heats
+            .get(heat)
+            .ok_or(CorrectionError::NotAllowed)?
+            .seats
+            .iter()
+            .position(|seat| seat.lane == lane);
+        let race = self
+            .heat_race_mut(heat)
+            .ok_or(CorrectionError::NotAllowed)?;
+        let id = race.correct(seat.ok_or(CorrectionError::UnknownLane)?, correction, at)?;
+        let over = race.is_over();
+        self.sync(heat);
+        if over && heat == self.next_heat && self.current.is_some() {
+            self.finish_heat();
+        }
+        Ok(id)
+    }
+
+    /// Takes back the correction `id` of heat `heat`.
+    pub fn revoke_correction(
+        &mut self,
+        heat: usize,
+        id: CorrectionId,
+    ) -> Result<CorrectionRecord, CorrectionError> {
+        let race = self
+            .heat_race_mut(heat)
+            .ok_or(CorrectionError::NotAllowed)?;
+        let record = race.revoke_correction(id)?;
+        self.sync(heat);
+        Ok(record)
+    }
+
+    /// The corrections of heat `heat` in order, each with its participant
+    /// and track lane.
+    pub fn corrections(&self, heat: usize) -> Vec<(ParticipantId, usize, CorrectionRecord)> {
+        let Some(race) = self.heat_race_of(heat) else {
+            return Vec::new();
+        };
+        let seats = &self.heats[heat].seats;
+        race.corrections()
+            .records()
+            .iter()
+            .map(|record| {
+                let seat = seats[record.lane];
+                (seat.participant, seat.lane, *record)
+            })
+            .collect()
     }
 
     /// The penalties of heat `heat` in order, each with its participant
@@ -941,6 +1003,34 @@ mod tests {
         meeting.record(2, t(8_000));
         assert_eq!(meeting.stop_and_go_stand(2, t(9_000)), Some(ms(1_000)));
         assert_eq!(meeting.stop_and_go_stand(0, t(9_000)), None);
+    }
+
+    #[test]
+    fn corrections_change_a_heat_under_way_or_driven() {
+        let mut meeting = two_heats();
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[4_000, 4_000]), (1, &[4_500, 4_500])],
+        );
+        assert_eq!(order(&meeting.standings()), [A, B]);
+        let id = meeting
+            .correct(0, 0, Correction::RemoveLap { lap: 2 }, t(20_000))
+            .unwrap();
+        assert_eq!(meeting.heat_results(0).unwrap()[0].laps, 1);
+        assert_eq!(order(&meeting.standings()), [B, A]);
+        assert_eq!(meeting.corrections(0)[0].0, A);
+        assert_eq!(meeting.corrections(0)[0].1, 0);
+        meeting.revoke_correction(0, id).unwrap();
+        assert_eq!(order(&meeting.standings()), [A, B]);
+        assert_eq!(
+            meeting.correct(1, 0, Correction::AdjustLaps(1), t(0)),
+            Err(CorrectionError::NotAllowed)
+        );
+        assert_eq!(
+            meeting.correct(0, 3, Correction::AdjustLaps(1), t(0)),
+            Err(CorrectionError::UnknownLane)
+        );
     }
 
     #[test]

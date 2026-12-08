@@ -27,6 +27,15 @@
     type PenaltyKind,
   } from './lib/penalties'
   import { analysisSearch } from './lib/views/route'
+  import {
+    CORRECTION_KINDS,
+    correctionFromInput,
+    resultCorrectable,
+    resultCorrection,
+    resultCorrectionText,
+    revocableResultCorrections,
+    type CorrectionKind,
+  } from './lib/corrections'
 
   interface Props {
     api: Api
@@ -53,6 +62,7 @@
     t('lane.name', { number: lane + 1 })
   const mayDelete = $derived(can(role, 'delete_results'))
   const mayPenalize = $derived(can(role, 'give_penalties'))
+  const mayCorrect = $derived(can(role, 'correct_laps'))
 
   /** The penalty form: the entry (by index), its kind and amount. */
   let target = $state(0)
@@ -95,6 +105,41 @@
     error = null
     try {
       open = await api.revokePenalty(open.id, id)
+    } catch (problem) {
+      failed(problem)
+    }
+  }
+
+  /** The correction form: the entry (by index), its kind, lap and value. */
+  let correctTarget = $state(0)
+  let correctKind = $state<CorrectionKind>('split_lap')
+  let correctLap = $state(1)
+  let correctValue = $state(1)
+  const correction = $derived(correctionFromInput(correctKind, correctLap, correctValue))
+  const correctable = $derived(open !== null && resultCorrectable(open.result.kind))
+  const revocableCorrections = $derived(revocableResultCorrections(open?.result.corrections ?? []))
+
+  async function correct(event: SubmitEvent) {
+    event.preventDefault()
+    const entry = open?.result.entries[correctTarget]
+    if (!open || !entry || correction === null) return
+    error = null
+    try {
+      open = await api.correct(open.id, {
+        lane: entry.lane,
+        driver: entry.driver?.id ?? null,
+        correction: resultCorrection(correction),
+      })
+    } catch (problem) {
+      failed(problem)
+    }
+  }
+
+  async function revokeCorrection(id: number) {
+    if (!open || !confirm(t('corrections.confirm_revoke'))) return
+    error = null
+    try {
+      open = await api.revokeCorrection(open.id, id)
     } catch (problem) {
       failed(problem)
     }
@@ -295,6 +340,67 @@
         {/if}
       {/if}
 
+      {#if (result.corrections ?? []).length > 0 || (mayCorrect && correctable)}
+        <h3>{t('corrections.title')}</h3>
+        {#if (result.corrections ?? []).length > 0}
+          <table class="penalty-table">
+            <tbody>
+              {#each result.corrections ?? [] as made (made.id)}
+                <tr class:revoked={made.revoked}>
+                  <td>{made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1))}</td>
+                  <td class="what">{resultCorrectionText(made.correction, t)}</td>
+                  <td class="muted">
+                    {made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s)}
+                    {#if made.revoked}· {t('corrections.revoked')}{/if}
+                  </td>
+                  {#if mayCorrect}
+                    <td class="no-print">
+                      {#if revocableCorrections.has(made.id)}
+                        <button onclick={() => revokeCorrection(made.id)}>{t('corrections.revoke')}</button>
+                      {/if}
+                    </td>
+                  {/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+        {#if mayCorrect && correctable}
+          <form class="give-penalty no-print" onsubmit={correct}>
+            <select bind:value={correctTarget} aria-label={t('corrections.driver')}>
+              {#each result.entries as entry, index (entry.position)}
+                <option value={index}>
+                  {entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
+                </option>
+              {/each}
+            </select>
+            <select bind:value={correctKind} aria-label={t('corrections.kind')}>
+              {#each CORRECTION_KINDS as k (k)}
+                <option value={k}>{t(`corrections.kind.${k}`)}</option>
+              {/each}
+            </select>
+            {#if correctKind !== 'adjust_laps'}
+              <label class="amount">
+                {t('corrections.lap')}
+                <input type="number" min="1" step="1" bind:value={correctLap} />
+              </label>
+            {/if}
+            {#if correctKind === 'set_lap_time'}
+              <label class="amount">
+                {t('corrections.seconds')}
+                <input type="number" min="0.001" step="0.001" bind:value={correctValue} />
+              </label>
+            {:else if correctKind === 'adjust_laps'}
+              <label class="amount">
+                {t('corrections.laps')}
+                <input type="number" step="1" bind:value={correctValue} />
+              </label>
+            {/if}
+            <button class="primary" disabled={correction === null}>{t('corrections.correct')}</button>
+          </form>
+        {/if}
+      {/if}
+
       {#if !overall && result.entries.some((entry) => entry.lap_times_s.length > 0)}
         <h3>{t('results.lap_times')}</h3>
         <div class="laps">
@@ -326,7 +432,7 @@
               <tr>
                 <td class="num muted">{formatLogClock(event.at_s)}</td>
                 <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
-                <td>{eventLabel(event, nameOf, t, open?.result.penalties)}</td>
+                <td>{eventLabel(event, nameOf, t, open?.result.penalties, open?.result.corrections)}</td>
               </tr>
             {/each}
           </tbody>

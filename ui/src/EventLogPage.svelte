@@ -199,7 +199,7 @@
                   {event.lane}
                 {/if}
               </td>
-              <td>{eventLabel(event, nameOf, t, result?.penalties)}</td>
+              <td>{eventLabel(event, nameOf, t, result?.penalties, result?.corrections)}</td>
               <td>{passDetail(event, t)}</td>
             </tr>
           {/each}

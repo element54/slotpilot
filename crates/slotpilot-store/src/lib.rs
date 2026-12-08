@@ -27,6 +27,7 @@ pub mod presets;
 pub mod profile;
 pub mod profile_dir;
 pub mod record;
+pub mod result_corrections;
 pub mod result_penalties;
 pub mod results;
 pub mod roster_file;
@@ -52,11 +53,12 @@ pub use profile::{
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
+pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultCar, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultHeat,
     ResultId, ResultKind, ResultLength, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
-    ResultPenaltyStatus, ResultProfile, ResultRound, SavedResult, utc_timestamp,
+    ResultPenaltyStatus, ResultProfile, ResultRound, ResultTimedLap, SavedResult, utc_timestamp,
 };
 pub use roster_file::{
     ImportCounts, ImportError, ImportReport, ROSTER_FORMAT, ROSTER_VERSION, Replace, RosterCar,

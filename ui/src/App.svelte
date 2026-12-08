@@ -5,6 +5,7 @@
   import Logo from './Logo.svelte'
   import MeetingPanel from './MeetingPanel.svelte'
   import PenaltyPanel from './PenaltyPanel.svelte'
+  import CorrectionPanel from './CorrectionPanel.svelte'
   import MeetingSetup from './MeetingSetup.svelte'
   import ProfilesPage from './ProfilesPage.svelte'
   import ResultsPage from './ResultsPage.svelte'
@@ -636,6 +637,9 @@
 
         {#if can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
           <PenaltyPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
+        {/if}
+        {#if can(role, 'correct_laps') && snapshot.kind !== 'practice' && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
+          <CorrectionPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
         {/if}
 
         {#if snapshot.meeting && heats}

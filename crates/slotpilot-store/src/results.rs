@@ -14,6 +14,7 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+use crate::result_corrections::ResultCorrection;
 pub use crate::result_penalties::{
     PenaltySource, PenaltyTarget, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
     ResultPenaltyStatus,
@@ -123,6 +124,13 @@ pub struct ResultEntry {
     /// Every counted lap, in order; empty in the overall result of a race
     /// in heats, whose heats have their own results.
     pub lap_times_s: Vec<f64>,
+    /// The laps as timed, before race control corrected them, each with
+    /// the race clock it was completed at (in qualifying the time since
+    /// the driver's first pass); to correct them again after the run.
+    /// Missing in practice, in the overall result of a race in heats and
+    /// in results saved before corrections were kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timed_laps: Vec<ResultTimedLap>,
     /// Laps taken off by penalties; `laps` is without them. In
     /// qualifying, the best laps struck: `best_lap_s` is the best of the
     /// rest.
@@ -131,6 +139,14 @@ pub struct ResultEntry {
     /// Disqualified: classified last.
     #[serde(default, skip_serializing_if = "is_false")]
     pub disqualified: bool,
+}
+
+/// A lap as timed: how long it took and the race clock it ended at.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultTimedLap {
+    pub time_s: f64,
+    pub end_s: f64,
 }
 
 fn is_zero(value: &usize) -> bool {
@@ -207,6 +223,10 @@ pub enum ResultEventKind {
     StopAndGoServed,
     /// A stop-and-go was not served in time and became a time penalty.
     StopAndGoReplaced,
+    /// Race control corrected a lane's laps; `correction` says how.
+    Correction,
+    /// Race control took a correction back; `correction` says which.
+    CorrectionRevoked,
 }
 
 /// What became of a pass at start/finish.
@@ -290,6 +310,10 @@ pub struct ResultEvent {
     /// penalty is about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub penalty: Option<usize>,
+    /// The correction (its id in the result's `corrections`) an event
+    /// about a correction is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction: Option<usize>,
 }
 
 /// The result of one finished run, best first.
@@ -318,6 +342,10 @@ pub struct RaceResult {
     /// taken back.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub penalties: Vec<ResultPenalty>,
+    /// Every correction of laps made in the run, in order, also those
+    /// taken back; the entries show the laps corrected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corrections: Vec<ResultCorrection>,
 }
 
 /// A saved result, as results are listed.
@@ -652,6 +680,7 @@ pub(crate) mod tests {
                     finished: true,
                     heats: None,
                     lap_times_s: vec![4.1, 4.0],
+                    timed_laps: Vec::new(),
                     disqualified: false,
                     laps_deducted: 0,
                 },
@@ -667,6 +696,7 @@ pub(crate) mod tests {
                     finished: false,
                     heats: None,
                     lap_times_s: vec![4.5],
+                    timed_laps: Vec::new(),
                     disqualified: false,
                     laps_deducted: 0,
                 },
@@ -683,6 +713,7 @@ pub(crate) mod tests {
                     pass: None,
                     place: None,
                     penalty: None,
+                    correction: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -695,6 +726,7 @@ pub(crate) mod tests {
                     pass: None,
                     place: None,
                     penalty: None,
+                    correction: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -707,6 +739,7 @@ pub(crate) mod tests {
                     pass: None,
                     place: None,
                     penalty: None,
+                    correction: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -719,6 +752,7 @@ pub(crate) mod tests {
                     pass: Some(PassStatus::Lap),
                     place: None,
                     penalty: None,
+                    correction: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -731,9 +765,11 @@ pub(crate) mod tests {
                     pass: Some(PassStatus::TooSoon),
                     place: None,
                     penalty: None,
+                    correction: None,
                 },
             ],
             penalties: Vec::new(),
+            corrections: Vec::new(),
         }
     }
 
@@ -874,6 +910,7 @@ pub(crate) mod tests {
                 pass: None,
                 place: Some(RefuelPlace::Zone),
                 penalty: None,
+                correction: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -886,6 +923,7 @@ pub(crate) mod tests {
                 pass: None,
                 place: Some(RefuelPlace::Zone),
                 penalty: None,
+                correction: None,
             },
         ];
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();

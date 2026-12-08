@@ -107,6 +107,51 @@ pub enum ClientMessage {
         heat: Option<usize>,
         id: usize,
     },
+    /// Correct the laps of standings row `lane` (in qualifying, the
+    /// participant); in a race in heats in heat `heat`, else the heat on
+    /// show.
+    Correct {
+        lane: usize,
+        #[serde(default)]
+        heat: Option<usize>,
+        correction: CorrectionDto,
+    },
+    /// Take back correction `id`, of heat `heat` in a race in heats; only
+    /// the latest of its lane.
+    RevokeCorrection {
+        #[serde(default)]
+        heat: Option<usize>,
+        id: usize,
+    },
+}
+
+/// A correction of a lane's laps; laps count from 1 as the corrected laps
+/// stand, times in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CorrectionDto {
+    /// The lap held a pass the sensor missed: it becomes two laps.
+    SplitLap { lap: usize },
+    /// The lap was no lap: its time goes into the next.
+    RemoveLap { lap: usize },
+    /// The lap took `time_ms`; the next lap gets the difference.
+    SetLapTime { lap: usize, time_ms: u64 },
+    /// Laps added (taken off, if negative) without times.
+    AdjustLaps { laps: i64 },
+}
+
+/// A correction made in the run under way or just over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CorrectionEntryDto {
+    pub id: usize,
+    /// The heat, counting from 0, in a race in heats.
+    pub heat: Option<usize>,
+    /// The standings row it is for: the lane, in qualifying the
+    /// participant.
+    pub lane: usize,
+    pub correction: CorrectionDto,
+    /// Taken back; it has no effect.
+    pub revoked: bool,
 }
 
 /// A penalty; times in milliseconds.
@@ -304,6 +349,9 @@ pub struct Snapshot {
     /// heats, of every heat driven so far), in order.
     pub penalties: Vec<PenaltyEntryDto>,
     pub penalty_rules: PenaltyRulesDto,
+    /// The corrections of the run under way or just over (in a race in
+    /// heats, of every heat driven so far), in order.
+    pub corrections: Vec<CorrectionEntryDto>,
 }
 
 /// The track controller and how the connection to it stands.
@@ -1017,6 +1065,16 @@ mod tests {
                     replacement_ms: 20_000,
                 },
             },
+            corrections: vec![CorrectionEntryDto {
+                id: 0,
+                heat: None,
+                lane: 1,
+                correction: CorrectionDto::SetLapTime {
+                    lap: 2,
+                    time_ms: 4_250,
+                },
+                revoked: false,
+            }],
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -1084,7 +1142,40 @@ mod tests {
                     "catalog": [{"name": "Pushing", "penalty": {"kind": "time", "time_ms": 5000}}],
                     "stop_and_go": {"stand_ms": 5000, "within_laps": 3, "replacement_ms": 20000},
                 },
+                "corrections": [
+                    {"id": 0, "heat": null, "lane": 1,
+                     "correction": {"kind": "set_lap_time", "lap": 2, "time_ms": 4250},
+                     "revoked": false},
+                ],
             })
+        );
+    }
+
+    #[test]
+    fn reads_corrections() {
+        let message: ClientMessage = serde_json::from_value(json!({
+            "type": "correct",
+            "lane": 1,
+            "correction": {"kind": "adjust_laps", "laps": -2},
+        }))
+        .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::Correct {
+                lane: 1,
+                heat: None,
+                correction: CorrectionDto::AdjustLaps { laps: -2 },
+            }
+        );
+        let message: ClientMessage =
+            serde_json::from_value(json!({"type": "revoke_correction", "heat": 2, "id": 0}))
+                .unwrap();
+        assert_eq!(
+            message,
+            ClientMessage::RevokeCorrection {
+                heat: Some(2),
+                id: 0
+            }
         );
     }
 

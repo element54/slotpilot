@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+use crate::correction::{
+    Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
+};
 use crate::lap::Rejection;
 use crate::penalty::{Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord};
 use crate::race::{
@@ -138,8 +141,6 @@ pub struct QualifyingStanding {
 struct Entry {
     participant: ParticipantId,
     lane: usize,
-    laps: usize,
-    last_lap: Option<Duration>,
     /// Every lap, in order, and when it was completed.
     lap_times: Vec<Duration>,
     lap_ends: Vec<Timestamp>,
@@ -179,6 +180,8 @@ pub struct Qualifying {
     ended: bool,
     /// Per entry (its index stands for the lane).
     penalties: PenaltyBook,
+    /// Per entry, like the penalties.
+    corrections: CorrectionBook,
 }
 
 impl Qualifying {
@@ -216,8 +219,6 @@ impl Qualifying {
             .map(|(participant, lane)| Entry {
                 participant,
                 lane,
-                laps: 0,
-                last_lap: None,
                 lap_times: Vec::new(),
                 lap_ends: Vec::new(),
             })
@@ -236,6 +237,7 @@ impl Qualifying {
             current: None,
             ended: false,
             penalties: PenaltyBook::default(),
+            corrections: CorrectionBook::new(),
         })
     }
 
@@ -390,8 +392,6 @@ impl Qualifying {
             RacePass::Finished(lap) => (lap, QualifyingPass::Finished(lap)),
         };
         let entry = &mut self.entries[run.entries[seat]];
-        entry.laps += 1;
-        entry.last_lap = Some(lap);
         entry.lap_times.push(lap);
         entry.lap_ends.push(at);
         if run.race.is_over() {
@@ -405,12 +405,10 @@ impl Qualifying {
     /// The best lap of entry `index` and when it was first set, without
     /// the best laps its penalties strike.
     fn best(&self, index: usize) -> Option<(Duration, Timestamp)> {
-        let entry = &self.entries[index];
-        let mut laps: Vec<(Duration, Timestamp)> = entry
-            .lap_times
+        let mut laps: Vec<(Duration, Timestamp)> = self
+            .timed_laps(index)
             .iter()
-            .copied()
-            .zip(entry.lap_ends.iter().copied())
+            .map(|lap| (lap.time, lap.end))
             .collect();
         laps.sort();
         laps.get(self.penalties.laps(index)).copied()
@@ -433,7 +431,7 @@ impl Qualifying {
         if matches!(penalty, Penalty::Time(_) | Penalty::StopAndGo) {
             return Err(PenaltyError::NotAllowed);
         }
-        let laps = self.entries[index].laps;
+        let laps = self.lap_count(index);
         let id = self.penalties.give(index, penalty, laps, false);
         if penalty == Penalty::Disqualified {
             self.finish_run_if_done(at);
@@ -449,6 +447,60 @@ impl Qualifying {
     /// Every penalty given, with its participant, in order.
     pub fn penalties(&self) -> Vec<(ParticipantId, PenaltyRecord)> {
         self.penalties
+            .records()
+            .iter()
+            .map(|record| (self.entries[record.lane].participant, *record))
+            .collect()
+    }
+
+    /// Entry `index`'s laps as corrected, with when each was completed.
+    fn timed_laps(&self, index: usize) -> Vec<TimedLap> {
+        let entry = &self.entries[index];
+        let timed: Vec<TimedLap> = entry
+            .lap_times
+            .iter()
+            .zip(&entry.lap_ends)
+            .map(|(&time, &end)| TimedLap { time, end })
+            .collect();
+        self.corrections.apply(index, &timed)
+    }
+
+    /// Entry `index`'s laps, corrected and with those set by hand.
+    fn lap_count(&self, index: usize) -> usize {
+        let count = self.timed_laps(index).len() as i64 + self.corrections.lap_adjustment(index);
+        usize::try_from(count).unwrap_or(0)
+    }
+
+    /// Corrects the laps of `participant` at `at`, also between runs and
+    /// after the qualifying. It changes the participant's laps and best
+    /// lap, not when a run under way ends.
+    pub fn correct(
+        &mut self,
+        participant: ParticipantId,
+        correction: Correction,
+        at: Timestamp,
+    ) -> Result<CorrectionId, CorrectionError> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.participant == participant)
+            .ok_or(CorrectionError::UnknownLane)?;
+        let laps = self.timed_laps(index);
+        CorrectionBook::check(correction, &laps, self.lap_count(index) as i64, at)?;
+        Ok(self.corrections.give(index, correction))
+    }
+
+    /// Takes the correction `id` back; only the latest of its participant.
+    pub fn revoke_correction(
+        &mut self,
+        id: CorrectionId,
+    ) -> Result<CorrectionRecord, CorrectionError> {
+        self.corrections.revoke(id)
+    }
+
+    /// Every correction made, with its participant, in order.
+    pub fn corrections(&self) -> Vec<(ParticipantId, CorrectionRecord)> {
+        self.corrections
             .records()
             .iter()
             .map(|record| (self.entries[record.lane].participant, *record))
@@ -498,8 +550,8 @@ impl Qualifying {
                 QualifyingStanding {
                     participant: entry.participant,
                     lane: entry.lane,
-                    laps: entry.laps,
-                    last_lap: entry.last_lap,
+                    laps: self.lap_count(i),
+                    last_lap: self.timed_laps(i).last().map(|lap| lap.time),
                     best_lap: best.map(|(lap, _)| lap),
                     best_lap_at: best.map(|(_, at)| at),
                     struck_laps: self.penalties.laps(i),
@@ -509,12 +561,38 @@ impl Qualifying {
             .collect()
     }
 
-    /// The times of the laps `participant` has driven, in order.
-    pub fn lap_times(&self, participant: ParticipantId) -> &[Duration] {
+    /// The times of the laps `participant` has driven, in order, as
+    /// corrected.
+    pub fn lap_times(&self, participant: ParticipantId) -> Vec<Duration> {
         self.entries
             .iter()
-            .find(|entry| entry.participant == participant)
-            .map_or(&[], |entry| entry.lap_times.as_slice())
+            .position(|entry| entry.participant == participant)
+            .map_or_else(Vec::new, |index| {
+                self.timed_laps(index).iter().map(|lap| lap.time).collect()
+            })
+    }
+
+    /// The laps `participant` has driven as timed, before any correction,
+    /// each ending at the time since their first pass (a [`Timestamp`]).
+    pub fn raw_laps(&self, participant: ParticipantId) -> Vec<TimedLap> {
+        let Some(entry) = self.entries.iter().find(|e| e.participant == participant) else {
+            return Vec::new();
+        };
+        let origin = entry
+            .lap_times
+            .first()
+            .zip(entry.lap_ends.first())
+            .and_then(|(&time, end)| end.since(Timestamp::from_duration(time)));
+        let origin = Timestamp::from_duration(origin.unwrap_or_default());
+        entry
+            .lap_times
+            .iter()
+            .zip(&entry.lap_ends)
+            .map(|(&time, end)| TimedLap {
+                time,
+                end: Timestamp::from_duration(end.since(origin).unwrap_or_default()),
+            })
+            .collect()
     }
 
     /// The grid for the following race, pole position first.
@@ -685,6 +763,34 @@ mod tests {
         assert_eq!(q.penalties()[0].0, A);
         q.revoke_penalty(id).unwrap();
         assert_eq!(q.grid(), [A, B]);
+    }
+
+    #[test]
+    fn corrections_change_the_laps_and_the_best_lap() {
+        let mut q = simultaneous(QualifyingLength::Laps(5), &[Some(A), Some(B)]);
+        q.record(0, t(4_000));
+        q.record(0, t(11_000)); // 7 s: a pass was missed
+        q.record(1, t(3_800));
+        assert_eq!(best_laps(&q), [(B, Some(ms(3_800))), (A, Some(ms(4_000)))]);
+        let id = q
+            .correct(A, Correction::SplitLap { lap: 2 }, t(12_000))
+            .unwrap();
+        assert_eq!(best_laps(&q), [(A, Some(ms(3_500))), (B, Some(ms(3_800)))]);
+        assert_eq!(q.lap_times(A), [ms(4_000), ms(3_500), ms(3_500)]);
+        assert_eq!(q.standings()[0].laps, 3);
+        assert_eq!(q.standings()[0].best_lap_at, Some(t(7_500)));
+        assert_eq!(q.corrections()[0].0, A);
+        q.revoke_correction(id).unwrap();
+        assert_eq!(best_laps(&q)[0].0, B);
+        assert_eq!(
+            q.correct(C, Correction::AdjustLaps(1), t(12_000)),
+            Err(CorrectionError::UnknownLane)
+        );
+        // A lap that was none goes into the next.
+        q.record(1, t(7_600));
+        q.correct(B, Correction::RemoveLap { lap: 1 }, t(12_000))
+            .unwrap();
+        assert_eq!(q.lap_times(B), [ms(7_600)]);
     }
 
     #[test]

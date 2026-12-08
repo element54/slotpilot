@@ -4,10 +4,12 @@
 use std::cmp::Reverse;
 use std::time::{Duration, SystemTime};
 
-use slotpilot_core::{Meeting, ParticipantId, Practice, Qualifying, Race, RaceMode, Round};
+use slotpilot_core::{
+    Meeting, ParticipantId, Practice, Qualifying, Race, RaceMode, Round, TimedLap, Timestamp,
+};
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
-    ResultKind, ResultLength, ResultProfile, ResultRound, utc_timestamp,
+    ResultKind, ResultLength, ResultProfile, ResultRound, ResultTimedLap, utc_timestamp,
 };
 
 use crate::protocol::{EntrantDto, LaneEntry};
@@ -46,6 +48,9 @@ struct Row {
     finished: bool,
     heats: Option<usize>,
     lap_times: Vec<Duration>,
+    /// The laps as timed, before corrections; empty where they cannot be
+    /// corrected.
+    timed: Vec<TimedLap>,
     laps_deducted: usize,
     disqualified: bool,
 }
@@ -98,6 +103,16 @@ fn result(
                     finished: row.finished,
                     heats: row.heats,
                     lap_times_s: row.lap_times.into_iter().map(seconds).collect(),
+                    timed_laps: row
+                        .timed
+                        .iter()
+                        .map(|lap| ResultTimedLap {
+                            time_s: seconds(lap.time),
+                            end_s: seconds(
+                                lap.end.since(Timestamp::from_millis(0)).unwrap_or_default(),
+                            ),
+                        })
+                        .collect(),
                     laps_deducted: row.laps_deducted,
                     disqualified: row.disqualified,
                 }
@@ -105,6 +120,7 @@ fn result(
             .collect(),
         events: Vec::new(),
         penalties: Vec::new(),
+        corrections: Vec::new(),
     }
 }
 
@@ -143,7 +159,8 @@ pub fn practice_result(
             penalty: Duration::ZERO,
             finished: s.finished,
             heats: None,
-            lap_times: practice.laps(s.lane).to_vec(),
+            lap_times: practice.laps(s.lane),
+            timed: Vec::new(),
             laps_deducted: 0,
             disqualified: false,
         })
@@ -171,7 +188,8 @@ pub fn qualifying_result(
             penalty: Duration::ZERO,
             finished: false,
             heats: None,
-            lap_times: qualifying.lap_times(s.participant).to_vec(),
+            lap_times: qualifying.lap_times(s.participant),
+            timed: qualifying.raw_laps(s.participant),
             laps_deducted: s.struck_laps,
             disqualified: s.disqualified,
         })
@@ -192,7 +210,8 @@ pub fn race_result(info: &RunInfo, race: &Race, lanes: &[LaneEntry]) -> RaceResu
             penalty: s.penalty,
             finished: s.finished,
             heats: None,
-            lap_times: race.laps(s.lane).to_vec(),
+            lap_times: race.laps(s.lane),
+            timed: race.raw_laps(s.lane),
             laps_deducted: s.laps_deducted,
             disqualified: s.disqualified,
         })
@@ -219,7 +238,7 @@ pub fn heat_result(
     results.sort_by_key(|(seat, r)| (r.disqualified, Reverse(r.laps), r.last_lap_completed, *seat));
     let rows = results
         .into_iter()
-        .map(|(_, r)| Row {
+        .map(|(seat, r)| Row {
             lane: Some(r.lane),
             entry: entrant_entry(entrants, r.participant),
             laps: r.laps,
@@ -229,6 +248,9 @@ pub fn heat_result(
             finished: r.finished,
             heats: None,
             lap_times: r.lap_times.clone(),
+            timed: meeting
+                .heat_race_of(index)
+                .map_or_else(Vec::new, |race| race.raw_laps(seat)),
             laps_deducted: r.laps_deducted,
             disqualified: r.disqualified,
         })
@@ -264,7 +286,8 @@ pub fn running_heat_result(
                 penalty: s.penalty,
                 finished: s.finished,
                 heats: None,
-                lap_times: race.laps(s.lane).to_vec(),
+                lap_times: race.laps(s.lane),
+                timed: race.raw_laps(s.lane),
                 laps_deducted: s.laps_deducted,
                 disqualified: s.disqualified,
             }
@@ -308,6 +331,7 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
                 finished: s.heats > 0,
                 heats: Some(s.heats),
                 lap_times: Vec::new(),
+                timed: Vec::new(),
                 laps_deducted: 0,
                 disqualified: false,
             }

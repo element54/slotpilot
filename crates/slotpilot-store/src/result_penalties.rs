@@ -83,7 +83,7 @@ pub struct PenaltyTarget {
 }
 
 impl PenaltyTarget {
-    fn matches(&self, lane: Option<usize>, driver: Option<&ResultDriver>) -> bool {
+    pub(crate) fn matches(&self, lane: Option<usize>, driver: Option<&ResultDriver>) -> bool {
         self.lane == lane && self.driver == driver.map(|driver| driver.id)
     }
 }
@@ -138,7 +138,7 @@ impl RaceResult {
             ResultPenaltyKind::StopAndGo { .. } => ResultPenaltyStatus::Replaced,
             _ => ResultPenaltyStatus::Active,
         };
-        let lap = gross_laps(self.kind, entry);
+        let lap = self.gross_laps(index);
         self.penalties.push(ResultPenalty {
             id,
             lane: entry.lane,
@@ -151,7 +151,7 @@ impl RaceResult {
             source: PenaltySource::RaceControl,
         });
         self.add_time(index, effect_time(penalty, status));
-        self.log_after(ResultEventKind::Penalty, index, id);
+        self.log_after(ResultEventKind::Penalty, index, Some(id), None);
         self.classify(index);
         Ok(id)
     }
@@ -174,7 +174,7 @@ impl RaceResult {
         self.penalties[id].status = ResultPenaltyStatus::Revoked;
         if let Some(index) = index {
             self.add_time(index, -time);
-            self.log_after(ResultEventKind::PenaltyRevoked, index, id);
+            self.log_after(ResultEventKind::PenaltyRevoked, index, Some(id), None);
             self.classify(index);
         }
         Ok(())
@@ -191,8 +191,16 @@ impl RaceResult {
         entry.time_s = entry.time_s.map(|time| round_ms(time + seconds));
     }
 
-    /// An event after the run, at the race clock it ended with.
-    fn log_after(&mut self, kind: ResultEventKind, index: usize, penalty: usize) {
+    /// An event after the run about a penalty or a correction, at the
+    /// race clock the run ended with.
+    pub(crate) fn log_after(
+        &mut self,
+        kind: ResultEventKind,
+        index: usize,
+        penalty: Option<usize>,
+        correction: Option<usize>,
+    ) {
+        let lap = self.gross_laps(index);
         let entry = &self.entries[index];
         let at_s = self
             .events
@@ -202,22 +210,24 @@ impl RaceResult {
         self.events.push(ResultEvent {
             kind,
             at_s,
-            lap: gross_laps(self.kind, entry),
+            lap,
             lane: entry.lane,
             time_s: None,
             duration_s: None,
             position: None,
             pass: None,
             place: None,
-            penalty: Some(penalty),
+            penalty,
+            correction,
         });
     }
 
     /// Brings entry `index` in line with its penalties (laps taken off or
     /// struck, disqualification), then orders the entries again and
     /// renumbers them.
-    fn classify(&mut self, index: usize) {
+    pub(crate) fn classify(&mut self, index: usize) {
         let kind = self.kind;
+        let gross = self.gross_laps(index);
         let (laps, disqualified) = {
             let entry = &self.entries[index];
             let mine = self.penalties.iter().filter(|penalty| {
@@ -237,7 +247,6 @@ impl RaceResult {
             (laps, disqualified)
         };
         let entry = &mut self.entries[index];
-        let gross = gross_laps(kind, entry);
         entry.laps_deducted = laps;
         entry.disqualified = disqualified;
         if kind == ResultKind::Qualifying {
@@ -286,11 +295,19 @@ impl RaceResult {
     }
 }
 
-/// An entry's laps before any were taken off.
-fn gross_laps(kind: ResultKind, entry: &ResultEntry) -> usize {
-    match kind {
-        ResultKind::Race | ResultKind::Heat => entry.lap_times_s.len(),
-        _ => entry.laps,
+impl RaceResult {
+    /// Entry `index`'s laps before any were taken off by penalties: in
+    /// races and heats its lap times and the laps race control added or
+    /// took off by hand.
+    fn gross_laps(&self, index: usize) -> usize {
+        let entry = &self.entries[index];
+        match self.kind {
+            ResultKind::Race | ResultKind::Heat => {
+                let count = entry.lap_times_s.len() as i64 + self.lap_adjustment(index);
+                usize::try_from(count).unwrap_or(0)
+            }
+            _ => entry.laps,
+        }
     }
 }
 

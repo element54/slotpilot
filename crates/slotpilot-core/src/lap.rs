@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::correction::TimedLap;
 use crate::time::Timestamp;
 
 /// What happened to a pass reported for a lane.
@@ -131,6 +132,15 @@ impl LaneTimer {
 
     pub fn best_lap(&self) -> Option<Duration> {
         self.laps.iter().min().copied()
+    }
+
+    /// All completed laps with when each was completed, in order.
+    pub fn timed_laps(&self) -> Vec<TimedLap> {
+        self.laps
+            .iter()
+            .zip(&self.lap_ends)
+            .map(|(&time, &end)| TimedLap { time, end })
+            .collect()
     }
 }
 

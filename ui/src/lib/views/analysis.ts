@@ -3,9 +3,10 @@
 // `slotpilot.result` format: the run under way from the service, or a
 // saved one.
 
-import type { ResultEntry, ResultEvent, ResultPenalty } from '../api'
+import type { ResultCorrection, ResultEntry, ResultEvent, ResultPenalty } from '../api'
 import { formatLapTime } from '../format'
 import type { MessageKey, Params } from '../i18n'
+import { resultCorrectionText } from '../corrections'
 import { resultPenaltyText } from '../penalties'
 import type { Snapshot } from '../protocol'
 
@@ -194,6 +195,8 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'penalty_revoked',
   'stop_and_go_served',
   'stop_and_go_replaced',
+  'correction',
+  'correction_revoked',
   'refuel',
 ]
 
@@ -223,18 +226,23 @@ export function eventText(
   name: (lane: number) => string,
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
+  corrections: readonly ResultCorrection[] = [],
 ): string {
-  return t('analysis.event_lap', { lap: event.lap, text: eventLabel(event, name, t, penalties) })
+  return t('analysis.event_lap', {
+    lap: event.lap,
+    text: eventLabel(event, name, t, penalties, corrections),
+  })
 }
 
 /** What happened, without the lap; `name` names a track lane counted
- * from 0; `penalties` are the result's, to say which penalty an event is
- * about. */
+ * from 0; `penalties` and `corrections` are the result's, to say which
+ * penalty or correction an event is about. */
 export function eventLabel(
   event: ResultEvent,
   name: (lane: number) => string,
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
+  corrections: readonly ResultCorrection[] = [],
 ): string {
   const lane = eventLane(event)
   const params: Params = {
@@ -248,6 +256,16 @@ export function eventLabel(
     return t('analysis.event.penalty_which', {
       text: t(`analysis.event.${event.kind}`, params),
       penalty: resultPenaltyText(penalty.penalty, t),
+    })
+  }
+  const correction = corrections.find((c) => c.id === event.correction)
+  if (
+    correction !== undefined &&
+    (event.kind === 'correction' || event.kind === 'correction_revoked')
+  ) {
+    return t('analysis.event.correction_which', {
+      text: t(`analysis.event.${event.kind}`, params),
+      correction: resultCorrectionText(correction.correction, t),
     })
   }
   let text =

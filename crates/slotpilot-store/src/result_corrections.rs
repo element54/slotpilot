@@ -1,0 +1,454 @@
+//! Corrections in results: what race control corrected of a lane's laps
+//! (a pass the sensor missed, a pass that was no lap, a lap time that was
+//! off, laps set by hand), during the run as saved with it, or after the
+//! run, which changes the saved result at once. The laps and times of the
+//! entries are those corrected; each entry keeps its laps as timed, so
+//! corrections apply to them again when one is made or taken back.
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use slotpilot_core::{Correction, CorrectionBook, CorrectionError, TimedLap, Timestamp};
+
+use crate::results::{
+    PenaltyTarget, RaceResult, ResultDriver, ResultEventKind, ResultKind, ResultTimedLap,
+};
+
+/// What a correction did. Laps count from 1, as the corrected laps stood
+/// when it was made.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResultCorrectionKind {
+    /// The lap held a pass the sensor missed: it became two laps of half
+    /// its time each.
+    SplitLap { lap: usize },
+    /// The lap was no lap: its time went into the next lap.
+    RemoveLap { lap: usize },
+    /// The lap took `time_s`; the next lap got the difference.
+    SetLapTime { lap: usize, time_s: f64 },
+    /// Laps added (taken off, if negative) without times.
+    AdjustLaps { laps: i64 },
+}
+
+/// A correction in a result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultCorrection {
+    /// Counting from 0 in the order made; events refer to it.
+    pub id: usize,
+    /// The lane of the entry it is for, counting from 1.
+    pub lane: Option<usize>,
+    /// The driver of the entry it is for.
+    pub driver: Option<ResultDriver>,
+    pub correction: ResultCorrectionKind,
+    /// Taken back; it has no effect.
+    pub revoked: bool,
+    /// The race clock when it was made.
+    pub at_s: Option<f64>,
+}
+
+/// Why a correction could not be made or taken back in a result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultCorrectionError {
+    /// Practice and the overall result of a race in heats have none
+    /// (correct the heats).
+    NoCorrections,
+    UnknownEntry,
+    /// The entry has no such lap.
+    NoSuchLap,
+    /// The lap time must be above 0 and end before the next lap does.
+    InvalidTime,
+    /// Laps to add or take off must not be 0 nor leave fewer than none.
+    InvalidLaps,
+    UnknownCorrection,
+    /// Only the latest correction of an entry still in force can be taken
+    /// back.
+    NotLatest,
+}
+
+impl RaceResult {
+    /// Makes `correction` after the run for the entry `target`, and
+    /// classifies the result again. Returns the correction's id.
+    pub fn correct(
+        &mut self,
+        target: PenaltyTarget,
+        correction: ResultCorrectionKind,
+    ) -> Result<usize, ResultCorrectionError> {
+        if !matches!(
+            self.kind,
+            ResultKind::Race | ResultKind::Heat | ResultKind::Qualifying
+        ) {
+            return Err(ResultCorrectionError::NoCorrections);
+        }
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| target.matches(entry.lane, entry.driver.as_ref()))
+            .ok_or(ResultCorrectionError::UnknownEntry)?;
+        self.keep_timed_laps(index);
+        let laps = self.book(index).apply(0, &self.raw_laps(index));
+        let count = laps.len() as i64 + self.lap_adjustment(index);
+        // After the run any lap may end later; only the next lap bounds it.
+        let open = Timestamp::from_millis(u64::MAX / 4);
+        CorrectionBook::check(core_correction(correction), &laps, count, open).map_err(
+            |error| match error {
+                CorrectionError::NoSuchLap => ResultCorrectionError::NoSuchLap,
+                CorrectionError::InvalidTime => ResultCorrectionError::InvalidTime,
+                _ => ResultCorrectionError::InvalidLaps,
+            },
+        )?;
+        let entry = &self.entries[index];
+        let id = self.corrections.len();
+        self.corrections.push(ResultCorrection {
+            id,
+            lane: entry.lane,
+            driver: entry.driver.clone(),
+            correction,
+            revoked: false,
+            at_s: None,
+        });
+        self.apply_corrections(index);
+        self.log_after(ResultEventKind::Correction, index, None, Some(id));
+        self.classify(index);
+        Ok(id)
+    }
+
+    /// Takes the correction `id` back after the run, the latest of its
+    /// entry still in force, and classifies the result again.
+    pub fn revoke_correction(&mut self, id: usize) -> Result<(), ResultCorrectionError> {
+        let record = self
+            .corrections
+            .get(id)
+            .ok_or(ResultCorrectionError::UnknownCorrection)?;
+        let latest = self
+            .corrections
+            .iter()
+            .rev()
+            .find(|other| {
+                other.lane == record.lane && other.driver == record.driver && !other.revoked
+            })
+            .map(|latest| latest.id);
+        if latest != Some(id) {
+            return Err(ResultCorrectionError::NotLatest);
+        }
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.lane == record.lane && entry.driver == record.driver);
+        self.corrections[id].revoked = true;
+        if let Some(index) = index {
+            self.keep_timed_laps(index);
+            self.apply_corrections(index);
+            self.log_after(ResultEventKind::CorrectionRevoked, index, None, Some(id));
+            self.classify(index);
+        }
+        Ok(())
+    }
+
+    /// Laps entry `index` got or lost by hand, by the corrections in force.
+    pub(crate) fn lap_adjustment(&self, index: usize) -> i64 {
+        self.book(index).lap_adjustment(0)
+    }
+
+    /// The corrections in force for entry `index`, as the race logic
+    /// applies them, on lane 0.
+    fn book(&self, index: usize) -> CorrectionBook {
+        let entry = &self.entries[index];
+        let mut book = CorrectionBook::new();
+        for record in &self.corrections {
+            if record.lane == entry.lane && record.driver == entry.driver && !record.revoked {
+                book.give(0, core_correction(record.correction));
+            }
+        }
+        book
+    }
+
+    /// Entry `index`'s laps as timed.
+    fn raw_laps(&self, index: usize) -> Vec<TimedLap> {
+        self.entries[index]
+            .timed_laps
+            .iter()
+            .map(|lap| TimedLap {
+                time: millis(lap.time_s),
+                end: Timestamp::from_duration(millis(lap.end_s)),
+            })
+            .collect()
+    }
+
+    /// Makes sure entry `index` keeps its laps as timed. Results saved
+    /// before they were kept had no corrections, so their lap times are
+    /// as timed; each lap ends where the next began, the last when the
+    /// total says (in qualifying, from the first pass).
+    fn keep_timed_laps(&mut self, index: usize) {
+        let entry = &mut self.entries[index];
+        if !entry.timed_laps.is_empty() || entry.lap_times_s.is_empty() {
+            return;
+        }
+        let sum: f64 = entry.lap_times_s.iter().sum();
+        let last = match (self.kind, entry.time_s) {
+            (ResultKind::Race | ResultKind::Heat, Some(time)) => time - entry.penalty_s,
+            _ => sum,
+        };
+        let mut end = round_ms(last - sum);
+        entry.timed_laps = entry
+            .lap_times_s
+            .iter()
+            .map(|&time_s| {
+                end = round_ms(end + time_s);
+                ResultTimedLap { time_s, end_s: end }
+            })
+            .collect();
+    }
+
+    /// Brings entry `index`'s lap times, best lap, total and (in
+    /// qualifying) laps in line with its corrections in force; laps in
+    /// races and heats follow when it is classified.
+    fn apply_corrections(&mut self, index: usize) {
+        let book = self.book(index);
+        let laps = book.apply(0, &self.raw_laps(index));
+        let adjustment = book.lap_adjustment(0);
+        let kind = self.kind;
+        let entry = &mut self.entries[index];
+        entry.lap_times_s = laps.iter().map(|lap| seconds(lap.time)).collect();
+        entry.best_lap_s = entry.lap_times_s.iter().copied().reduce(f64::min);
+        match kind {
+            ResultKind::Qualifying => {
+                let count = laps.len() as i64 + adjustment;
+                entry.laps = usize::try_from(count).unwrap_or(0);
+            }
+            _ => {
+                entry.time_s = laps.last().map(|lap| {
+                    let end = lap.end.since(Timestamp::from_millis(0)).unwrap_or_default();
+                    round_ms(seconds(end) + entry.penalty_s)
+                });
+            }
+        }
+    }
+}
+
+/// The correction for the race logic.
+fn core_correction(correction: ResultCorrectionKind) -> Correction {
+    match correction {
+        ResultCorrectionKind::SplitLap { lap } => Correction::SplitLap { lap },
+        ResultCorrectionKind::RemoveLap { lap } => Correction::RemoveLap { lap },
+        ResultCorrectionKind::SetLapTime { lap, time_s } => Correction::SetLapTime {
+            lap,
+            time: millis(time_s),
+        },
+        ResultCorrectionKind::AdjustLaps { laps } => Correction::AdjustLaps(laps),
+    }
+}
+
+fn millis(seconds: f64) -> Duration {
+    Duration::from_millis((seconds.max(0.0) * 1_000.0).round() as u64)
+}
+
+fn seconds(duration: Duration) -> f64 {
+    duration.as_millis() as f64 / 1_000.0
+}
+
+fn round_ms(seconds: f64) -> f64 {
+    (seconds * 1_000.0).round() / 1_000.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::results::tests::sample;
+
+    /// The sample's winner: lane 2, driver 7, laps of 4.1 and 4.0 s, done
+    /// at 8.1 s.
+    const WINNER: PenaltyTarget = PenaltyTarget {
+        lane: Some(2),
+        driver: Some(7),
+    };
+    /// The second: lane 1, one lap of 4.5 s, 5 s penalty, 9.5 s in all.
+    const SECOND: PenaltyTarget = PenaltyTarget {
+        lane: Some(1),
+        driver: None,
+    };
+
+    fn entry(result: &RaceResult, lane: usize) -> &crate::results::ResultEntry {
+        result
+            .entries
+            .iter()
+            .find(|entry| entry.lane == Some(lane))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_split_lap_after_the_run_reorders_the_result() {
+        let mut result = sample();
+        let id = result
+            .correct(SECOND, ResultCorrectionKind::SplitLap { lap: 1 })
+            .unwrap();
+        assert_eq!(id, 0);
+        let second = entry(&result, 1);
+        assert_eq!(second.lap_times_s, [2.25, 2.25]);
+        assert_eq!(second.laps, 2);
+        assert_eq!(second.best_lap_s, Some(2.25));
+        assert_eq!(second.time_s, Some(9.5));
+        assert_eq!(second.timed_laps.len(), 1, "the laps as timed stay");
+        // Two laps each; lane 2 got there first.
+        assert_eq!(result.entries[0].lane, Some(2));
+        let event = result.events.last().unwrap();
+        assert_eq!(
+            (event.kind, event.lane, event.correction),
+            (ResultEventKind::Correction, Some(1), Some(0))
+        );
+        assert_eq!(result.corrections[0].at_s, None);
+    }
+
+    #[test]
+    fn laps_by_hand_and_lap_times_change_laps_and_total() {
+        let mut result = sample();
+        result
+            .correct(SECOND, ResultCorrectionKind::AdjustLaps { laps: 2 })
+            .unwrap();
+        assert_eq!(entry(&result, 1).laps, 3);
+        assert_eq!(result.entries[0].lane, Some(1));
+        result
+            .correct(
+                WINNER,
+                ResultCorrectionKind::SetLapTime {
+                    lap: 2,
+                    time_s: 3.5,
+                },
+            )
+            .unwrap();
+        let winner = entry(&result, 2);
+        assert_eq!(winner.lap_times_s, [4.1, 3.5]);
+        assert_eq!(winner.time_s, Some(7.6));
+        assert_eq!(
+            result.correct(WINNER, ResultCorrectionKind::RemoveLap { lap: 3 }),
+            Err(ResultCorrectionError::NoSuchLap)
+        );
+        assert_eq!(
+            result.correct(WINNER, ResultCorrectionKind::AdjustLaps { laps: -3 }),
+            Err(ResultCorrectionError::InvalidLaps)
+        );
+        assert_eq!(
+            result.correct(
+                WINNER,
+                ResultCorrectionKind::SetLapTime {
+                    lap: 1,
+                    time_s: 8.0
+                }
+            ),
+            Err(ResultCorrectionError::InvalidTime)
+        );
+    }
+
+    #[test]
+    fn only_the_latest_correction_of_an_entry_is_taken_back() {
+        let mut result = sample();
+        result
+            .correct(WINNER, ResultCorrectionKind::RemoveLap { lap: 2 })
+            .unwrap();
+        assert_eq!(entry(&result, 2).time_s, Some(4.1));
+        assert_eq!(entry(&result, 2).laps, 1);
+        result
+            .correct(SECOND, ResultCorrectionKind::SplitLap { lap: 1 })
+            .unwrap();
+        result
+            .correct(WINNER, ResultCorrectionKind::SplitLap { lap: 1 })
+            .unwrap();
+        assert_eq!(
+            result.revoke_correction(0),
+            Err(ResultCorrectionError::NotLatest)
+        );
+        result.revoke_correction(2).unwrap();
+        result.revoke_correction(0).unwrap();
+        let winner = entry(&result, 2);
+        assert_eq!(winner.lap_times_s, [4.1, 4.0]);
+        assert_eq!((winner.laps, winner.time_s), (2, Some(8.1)));
+        assert_eq!(
+            result.revoke_correction(0),
+            Err(ResultCorrectionError::NotLatest)
+        );
+        assert_eq!(
+            result.revoke_correction(9),
+            Err(ResultCorrectionError::UnknownCorrection)
+        );
+        let kinds: Vec<_> = result
+            .events
+            .iter()
+            .filter(|event| event.correction.is_some())
+            .map(|event| event.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ResultEventKind::Correction,
+                ResultEventKind::Correction,
+                ResultEventKind::Correction,
+                ResultEventKind::CorrectionRevoked,
+                ResultEventKind::CorrectionRevoked,
+            ]
+        );
+    }
+
+    #[test]
+    fn penalties_count_on_top_of_laps_by_hand() {
+        let mut result = sample();
+        result
+            .correct(WINNER, ResultCorrectionKind::AdjustLaps { laps: 1 })
+            .unwrap();
+        result
+            .give_penalty(WINNER, crate::ResultPenaltyKind::Laps { laps: 1 }, None)
+            .unwrap();
+        assert_eq!(entry(&result, 2).laps, 2);
+        assert_eq!(result.penalties[0].lap, 3);
+    }
+
+    #[test]
+    fn practice_and_the_overall_result_take_no_corrections() {
+        for kind in [ResultKind::Practice, ResultKind::Meeting] {
+            let mut result = sample();
+            result.kind = kind;
+            assert_eq!(
+                result.correct(WINNER, ResultCorrectionKind::AdjustLaps { laps: 1 }),
+                Err(ResultCorrectionError::NoCorrections)
+            );
+        }
+    }
+
+    #[test]
+    fn qualifying_corrections_change_laps_and_best_lap() {
+        let mut result = sample();
+        result.kind = ResultKind::Qualifying;
+        result
+            .correct(WINNER, ResultCorrectionKind::SplitLap { lap: 2 })
+            .unwrap();
+        let winner = entry(&result, 2);
+        assert_eq!(winner.laps, 3);
+        assert_eq!(winner.best_lap_s, Some(2.0));
+        assert_eq!(
+            winner.time_s,
+            Some(8.1),
+            "qualifying has no total to change"
+        );
+    }
+
+    #[test]
+    fn corrections_are_written_with_their_kind() {
+        let correction = ResultCorrection {
+            id: 0,
+            lane: Some(2),
+            driver: None,
+            correction: ResultCorrectionKind::SetLapTime {
+                lap: 3,
+                time_s: 4.25,
+            },
+            revoked: false,
+            at_s: Some(61.5),
+        };
+        let json = serde_json::to_value(&correction).unwrap();
+        assert_eq!(
+            json["correction"],
+            serde_json::json!({"kind": "set_lap_time", "lap": 3, "time_s": 4.25})
+        );
+        let read: ResultCorrection = serde_json::from_value(json).unwrap();
+        assert_eq!(read, correction);
+    }
+}

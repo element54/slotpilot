@@ -23,6 +23,8 @@ export type Action =
   | 'delete_results'
   /** Give and take back penalties, during a run and in saved results. */
   | 'give_penalties'
+  /** Correct laps and lap times and take corrections back. */
+  | 'correct_laps'
   /** Test the wiring of the track and connectors to track controllers. */
   | 'test_wiring'
   /** Download a backup of everything and restore one. */
@@ -43,6 +45,7 @@ const needs: Record<Action, Role | null> = {
   edit_track_profiles: 'admin',
   delete_results: 'race_control',
   give_penalties: 'race_control',
+  correct_laps: 'race_control',
   test_wiring: 'admin',
   manage_backups: 'admin',
   call_chaos: null,

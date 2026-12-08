@@ -3,6 +3,9 @@
 use std::cmp::Reverse;
 use std::time::Duration;
 
+use crate::correction::{
+    Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
+};
 use crate::fuel::{EmptyTank, FuelGauge, FuelRules, Tank};
 use crate::lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 use crate::penalty::{
@@ -194,8 +197,9 @@ struct Lane {
     /// `None` in a race without fuel.
     tank: Option<Tank>,
     penalty: Duration,
-    /// The race clock when the last counted lap was completed.
-    last_lap_clock: Option<Duration>,
+    /// The race clock when each counted lap was completed; parallel to
+    /// the timer's laps.
+    lap_clocks: Vec<Duration>,
     refuel_point: RefuelPoint,
     /// Whether the car stands at its lane's refuel point.
     at_refuel_point: bool,
@@ -221,6 +225,7 @@ pub struct Race {
     /// When the race ended, if it is over.
     ended_at: Option<Timestamp>,
     penalties: PenaltyBook,
+    corrections: CorrectionBook,
 }
 
 impl Race {
@@ -234,7 +239,7 @@ impl Race {
                 finished: false,
                 tank: rules.fuel.map(Tank::full),
                 penalty: Duration::ZERO,
-                last_lap_clock: None,
+                lap_clocks: Vec::new(),
                 refuel_point: lane.refuel_point,
                 at_refuel_point: false,
                 at_penalty_point: false,
@@ -250,6 +255,7 @@ impl Race {
             paused_total: Duration::ZERO,
             ended_at: None,
             penalties: PenaltyBook::new(rules.stop_and_go),
+            corrections: CorrectionBook::new(),
             rules,
         }
     }
@@ -432,7 +438,7 @@ impl Race {
             }
         }
         let clock = self.elapsed(at);
-        self.lanes[lane].last_lap_clock = Some(clock);
+        self.lanes[lane].lap_clocks.push(clock);
         let count = self.lanes[lane].timer.lap_count();
         self.penalties.lap_completed(lane, count);
         if !self.finishes(lane, at) {
@@ -544,12 +550,93 @@ impl Race {
         }
     }
 
-    /// `lane`'s laps without those taken off by penalties.
+    /// `lane`'s laps, corrected, with those set by hand and without those
+    /// taken off by penalties.
     fn net_laps(&self, lane: usize) -> usize {
-        self.lanes[lane]
-            .timer
-            .lap_count()
+        self.counted_laps(lane)
             .saturating_sub(self.penalties.laps(lane))
+    }
+
+    /// `lane`'s laps, corrected and with those set by hand.
+    fn counted_laps(&self, lane: usize) -> usize {
+        let timed = self.timed_laps(lane).len() as i64;
+        let count = timed + self.corrections.lap_adjustment(lane);
+        usize::try_from(count).unwrap_or(0)
+    }
+
+    /// `lane`'s completed laps as corrected, with when each was completed.
+    fn timed_laps(&self, lane: usize) -> Vec<TimedLap> {
+        self.lanes.get(lane).map_or_else(Vec::new, |state| {
+            self.corrections.apply(lane, &state.timer.timed_laps())
+        })
+    }
+
+    /// The race clock at `at`, a moment `lane` completed a lap (or one a
+    /// correction moved it to): from the clock of the lap timed then or
+    /// just after.
+    fn clock_at(&self, lane: usize, at: Timestamp) -> Duration {
+        let state = &self.lanes[lane];
+        let timed = state.timer.timed_laps();
+        let laps = timed.iter().zip(&state.lap_clocks);
+        let after = laps.clone().find(|(lap, _)| lap.end >= at);
+        match after.or_else(|| laps.clone().next_back()) {
+            Some((lap, &clock)) => match lap.end.since(at) {
+                Some(before) => clock.saturating_sub(before),
+                None => clock + at.since(lap.end).unwrap_or_default(),
+            },
+            None => self.elapsed(at),
+        }
+    }
+
+    /// Corrects the laps of `lane` at `at`, e.g. after a pass the sensor
+    /// missed; also after the race is over. A lane the correction brings
+    /// to its goal finishes with its last counted lap.
+    pub fn correct(
+        &mut self,
+        lane: usize,
+        correction: Correction,
+        at: Timestamp,
+    ) -> Result<CorrectionId, CorrectionError> {
+        if lane >= self.lanes.len() {
+            return Err(CorrectionError::UnknownLane);
+        }
+        let laps = self.timed_laps(lane);
+        let count = self.counted_laps(lane) as i64;
+        CorrectionBook::check(correction, &laps, count, at)?;
+        let id = self.corrections.give(lane, correction);
+        self.finish_if_corrected_to_goal(lane);
+        Ok(id)
+    }
+
+    /// Finishes `lane` with its last counted lap if a correction brought
+    /// it to its goal while it was still driving.
+    fn finish_if_corrected_to_goal(&mut self, lane: usize) {
+        if self.is_over() || self.lanes[lane].finished || self.penalties.disqualified(lane) {
+            return;
+        }
+        let Some(last) = self.timed_laps(lane).last().map(|lap| lap.end) else {
+            return;
+        };
+        if self.finishes(lane, last) {
+            self.lanes[lane].finished = true;
+            self.lanes[lane].stand_since = None;
+            self.penalties.close(lane);
+            self.first_finish.get_or_insert(last);
+            self.end_if_everyone_is_done(last);
+        }
+    }
+
+    /// Takes the correction `id` back; only the latest of its lane.
+    pub fn revoke_correction(
+        &mut self,
+        id: CorrectionId,
+    ) -> Result<CorrectionRecord, CorrectionError> {
+        self.corrections.revoke(id)
+    }
+
+    /// The corrections of this race.
+    pub fn corrections(&self) -> &CorrectionBook {
+        &self.corrections
     }
 
     /// The car on `lane` reached its refuel point apart from start/finish
@@ -605,17 +692,36 @@ impl Race {
             .is_some_and(|lane| lane.at_refuel_point)
     }
 
-    /// The times of the laps `lane` has completed, in order.
-    pub fn laps(&self, lane: usize) -> &[Duration] {
-        self.lanes.get(lane).map_or(&[], |lane| lane.timer.laps())
+    /// The times of the laps `lane` has completed, in order, as
+    /// corrected.
+    pub fn laps(&self, lane: usize) -> Vec<Duration> {
+        self.timed_laps(lane).iter().map(|lap| lap.time).collect()
+    }
+
+    /// `lane`'s laps as timed, before any correction, each ending at the
+    /// race clock it was completed at (a [`Timestamp`] from the start
+    /// signal), e.g. to correct them again in a saved result.
+    pub fn raw_laps(&self, lane: usize) -> Vec<TimedLap> {
+        self.lanes.get(lane).map_or_else(Vec::new, |state| {
+            state
+                .timer
+                .timed_laps()
+                .iter()
+                .zip(&state.lap_clocks)
+                .map(|(lap, &clock)| TimedLap {
+                    time: lap.time,
+                    end: Timestamp::from_duration(clock),
+                })
+                .collect()
+        })
     }
 
     /// `lane`'s total so far: the race clock when its last counted lap was
     /// completed (from the start signal, without pauses if the clock stops
     /// during them), plus its penalties. `None` before its first lap.
     pub fn total_time(&self, lane: usize) -> Option<Duration> {
-        let state = self.lanes.get(lane)?;
-        state.last_lap_clock.map(|clock| clock + self.penalty(lane))
+        let last = self.timed_laps(lane).last()?.end;
+        Some(self.clock_at(lane, last) + self.penalty(lane))
     }
 
     /// Penalty time added to `lane`'s total so far.
@@ -671,10 +777,9 @@ impl Race {
 
     /// When `lane` completed its last counted lap, with its penalties added.
     fn crossed(&self, lane: usize) -> Option<Timestamp> {
-        let timer = &self.lanes[lane].timer;
-        timer
-            .lap_completed_at(timer.lap_count())
-            .map(|at| at + self.penalty(lane))
+        self.timed_laps(lane)
+            .last()
+            .map(|lap| lap.end + self.penalty(lane))
     }
 
     /// Current standings, leader first.
@@ -691,6 +796,7 @@ impl Race {
             .map(|(position, &lane)| {
                 let state = &self.lanes[lane];
                 let timer = &state.timer;
+                let timed = self.laps(lane);
                 let laps = self.net_laps(lane);
                 let disqualified = self.penalties.disqualified(lane);
                 let gap = if position == 0 || leader_laps == 0 || disqualified {
@@ -706,8 +812,8 @@ impl Race {
                 Standing {
                     lane,
                     laps,
-                    last_lap: timer.last_lap(),
-                    best_lap: timer.best_lap(),
+                    last_lap: timed.last().copied(),
+                    best_lap: timed.iter().min().copied(),
                     finished: state.finished,
                     gap,
                     penalty: self.penalty(lane),
@@ -812,6 +918,161 @@ mod tests {
             race.record(2, t(4_000)),
             RacePass::Rejected(RaceRejection::UnknownLane)
         );
+    }
+
+    fn standing(race: &Race, lane: usize) -> Standing {
+        race.standings()
+            .into_iter()
+            .find(|standing| standing.lane == lane)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_missed_pass_is_added_by_splitting_the_long_lap() {
+        let mut race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(12_000));
+        race.record(1, t(4_000));
+        race.record(1, t(8_000));
+        race.record(1, t(12_500));
+        assert_eq!(order(&race), [1, 0]);
+        let id = race
+            .correct(0, Correction::SplitLap { lap: 2 }, t(13_000))
+            .unwrap();
+        assert_eq!(id, CorrectionId(0));
+        assert_eq!(race.laps(0), [ms(4_000), ms(4_000), ms(4_000)]);
+        let corrected = standing(&race, 0);
+        assert_eq!(corrected.laps, 3);
+        assert_eq!(corrected.best_lap, Some(ms(4_000)));
+        assert_eq!(race.total_time(0), Some(ms(12_000)));
+        // Lane 0 completed its third lap before lane 1 did.
+        assert_eq!(order(&race), [0, 1]);
+        // Laps after it come on top.
+        race.record(0, t(16_100));
+        assert_eq!(race.laps(0).len(), 4);
+        assert_eq!(race.laps(0)[3], ms(4_100));
+    }
+
+    #[test]
+    fn a_removed_lap_goes_into_the_next_one() {
+        let mut race = race(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(5_600));
+        race.correct(0, Correction::RemoveLap { lap: 2 }, t(6_000))
+            .unwrap();
+        assert_eq!(race.laps(0), [ms(4_000)]);
+        assert_eq!(race.total_time(0), Some(ms(4_000)));
+        race.record(0, t(8_100));
+        assert_eq!(race.laps(0), [ms(4_000), ms(4_100)]);
+        assert_eq!(standing(&race, 0).laps, 2);
+        assert_eq!(race.total_time(0), Some(ms(8_100)));
+    }
+
+    #[test]
+    fn a_lap_time_set_moves_the_pass() {
+        let mut race = race(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(8_000));
+        let set = Correction::SetLapTime {
+            lap: 2,
+            time: ms(3_500),
+        };
+        race.correct(0, set, t(9_000)).unwrap();
+        assert_eq!(race.laps(0), [ms(4_000), ms(3_500)]);
+        assert_eq!(race.total_time(0), Some(ms(7_500)));
+        assert_eq!(standing(&race, 0).last_lap, Some(ms(3_500)));
+        // Not past the moment it is set.
+        let too_long = Correction::SetLapTime {
+            lap: 2,
+            time: ms(6_000),
+        };
+        assert_eq!(
+            race.correct(0, too_long, t(9_000)),
+            Err(CorrectionError::InvalidTime)
+        );
+    }
+
+    #[test]
+    fn laps_are_set_without_times_and_corrections_taken_back() {
+        let mut race = race(2, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        let id = race
+            .correct(0, Correction::AdjustLaps(2), t(5_000))
+            .unwrap();
+        assert_eq!(standing(&race, 0).laps, 3);
+        assert_eq!(race.laps(0), [ms(4_000)]);
+        assert_eq!(
+            race.correct(1, Correction::AdjustLaps(-1), t(5_000)),
+            Err(CorrectionError::InvalidLaps)
+        );
+        assert_eq!(
+            race.correct(2, Correction::AdjustLaps(1), t(5_000)),
+            Err(CorrectionError::UnknownLane)
+        );
+        assert!(race.revoke_correction(id).unwrap().revoked);
+        assert_eq!(standing(&race, 0).laps, 1);
+        assert_eq!(race.corrections().records().len(), 1);
+    }
+
+    #[test]
+    fn a_correction_that_reaches_the_goal_finishes_at_the_last_pass() {
+        let mut race = race(2, RaceMode::Laps(3), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(12_000));
+        race.record(1, t(4_000));
+        race.correct(0, Correction::SplitLap { lap: 2 }, t(13_000))
+            .unwrap();
+        let finished = standing(&race, 0);
+        assert!(finished.finished);
+        assert_eq!(finished.laps, 3);
+        assert_eq!(race.total_time(0), Some(ms(12_000)));
+        assert!(!race.is_over());
+        assert_eq!(
+            race.record(0, t(16_000)),
+            RacePass::Rejected(RaceRejection::AlreadyFinished)
+        );
+        // The last driver brought to the goal ends the race.
+        race.correct(1, Correction::AdjustLaps(2), t(14_000))
+            .unwrap();
+        assert!(race.is_over());
+    }
+
+    #[test]
+    fn raw_laps_stay_as_timed_on_the_race_clock() {
+        let mut race = race(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(12_000));
+        race.correct(0, Correction::SplitLap { lap: 2 }, t(13_000))
+            .unwrap();
+        let raw: Vec<_> = race
+            .raw_laps(0)
+            .iter()
+            .map(|lap| (lap.time, lap.end))
+            .collect();
+        assert_eq!(
+            raw,
+            [
+                (ms(4_000), Timestamp::from_millis(4_000)),
+                (ms(8_000), Timestamp::from_millis(12_000)),
+            ]
+        );
+    }
+
+    #[test]
+    fn corrections_go_on_after_the_race() {
+        let mut race = race(1, RaceMode::Laps(1), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        assert!(race.is_over());
+        race.correct(0, Correction::SplitLap { lap: 1 }, t(20_000))
+            .unwrap();
+        assert_eq!(standing(&race, 0).laps, 2);
+        // Taking laps off leaves the driver finished.
+        race.correct(0, Correction::RemoveLap { lap: 2 }, t(20_000))
+            .unwrap();
+        race.correct(0, Correction::RemoveLap { lap: 1 }, t(20_000))
+            .unwrap();
+        assert!(standing(&race, 0).finished);
+        assert_eq!(standing(&race, 0).laps, 0);
     }
 
     #[test]
