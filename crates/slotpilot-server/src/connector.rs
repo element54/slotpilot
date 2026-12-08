@@ -14,10 +14,11 @@ use std::time::Duration;
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
     ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, StartLightOutputs,
-    due, usbbox,
+    Tap, due, usbbox,
 };
 use slotpilot_store::{ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
+use crate::controller_log::ControllerLog;
 use crate::protocol::{ControllerDto, ControllerError, ControllerKind, ControllerState};
 
 /// How long to wait between attempts to open a controller that failed.
@@ -431,14 +432,87 @@ impl From<usbbox::UsbBox> for Opened {
 pub type Opener = Box<dyn FnMut(&Device, LegacyConfig) -> Result<Opened, Failure> + Send>;
 
 /// The opener for real hardware.
-pub fn hardware_opener() -> Opener {
-    Box::new(|device, config| match device {
-        Device::Serial(port) => due::open(port, config)
-            .map(Opened::from)
-            .map_err(Failure::from),
-        Device::UsbBox(number) => usbbox::open(*number, config)
-            .map(Opened::from)
-            .map_err(Failure::from),
+/// With `log`, everything said with the controller is written to it.
+pub fn hardware_opener(log: Option<ControllerLog>) -> Opener {
+    let Some(log) = log else {
+        return Box::new(|device, config| match device {
+            Device::Serial(port) => due::open(port, config)
+                .map(Opened::from)
+                .map_err(Failure::from),
+            Device::UsbBox(number) => usbbox::open(*number, config)
+                .map(Opened::from)
+                .map_err(Failure::from),
+        });
+    };
+    Box::new(move |device, config| {
+        log.note(&format!("opening {device:?}"));
+        let opened = match device {
+            Device::Serial(port) => due::open_port(port)
+                .and_then(|port| {
+                    due::start(Tap::new(port, log.sink()), config, due::Timing::default())
+                })
+                .map(|legacy| logged_due(legacy, &log))
+                .map_err(Failure::from),
+            Device::UsbBox(number) => {
+                usbbox::open_with(*number, config, |transport| Tap::new(transport, log.sink()))
+                    .map(|usb_box| logged_usb_box(usb_box, &log))
+                    .map_err(Failure::from)
+            }
+        };
+        if let Err(failure) = &opened {
+            let detail = failure.detail.as_deref().unwrap_or("");
+            log.note(&format!("cannot connect: {:?} {detail}", failure.error));
+        }
+        opened
+    })
+}
+
+/// An Arduino Due controller whose events go to `log`.
+fn logged_due(legacy: due::Legacy, log: &ControllerLog) -> Opened {
+    let board = legacy.controller.board();
+    log.note(&format!(
+        "connected: {} inputs, {} outputs",
+        board.inputs(),
+        board.outputs()
+    ));
+    let controller = legacy.controller.clone();
+    log.watch(legacy.inputs, move || {
+        controller.ended().map(|ended| ended.to_string())
+    });
+    let connection = Connection {
+        events: log.relay(legacy.connection.events),
+        controller: legacy.connection.controller,
+    };
+    Opened::from(due::Legacy {
+        connection,
+        controller: legacy.controller,
+        inputs: std::sync::mpsc::channel().1,
+    })
+}
+
+/// A USB box whose events go to `log`.
+fn logged_usb_box(usb_box: usbbox::UsbBox, log: &ControllerLog) -> Opened {
+    let identity = usb_box.controller.identity();
+    log.note(&format!(
+        "connected: box {}, {:?}, firmware {}",
+        identity
+            .box_number
+            .map_or("without a number".to_owned(), |n| n.to_string()),
+        identity.kind,
+        identity.version
+    ));
+    let controller = usb_box.controller.clone();
+    log.watch(usb_box.inputs, move || {
+        controller.ended().map(|ended| ended.to_string())
+    });
+    let connection = Connection {
+        events: log.relay(usb_box.connection.events),
+        controller: usb_box.connection.controller,
+    };
+    Opened::from(usbbox::UsbBox {
+        connection,
+        controller: usb_box.controller,
+        inputs: std::sync::mpsc::channel().1,
     })
 }
 
@@ -843,6 +917,75 @@ pub(crate) mod tests {
                 .map_err(Failure::from)
         });
         (opener, boxes)
+    }
+
+    /// Reads the log until it holds `wanted`.
+    fn log_with(log: &ControllerLog, wanted: &str) -> String {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let text = std::fs::read_to_string(log.path()).unwrap();
+            if text.contains(wanted) {
+                return text;
+            }
+            assert!(Instant::now() < deadline, "no {wanted:?} in {text}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_logged_controller_still_hands_on_its_events() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
+        let (board, state) = FakeBoard::new();
+        let lane = LaneConfig {
+            sensor: Input {
+                number: 1,
+                active: Level::Low,
+            },
+            power: None,
+            refuel: None,
+        };
+        let legacy = start(
+            Tap::new(board, log.sink()),
+            LegacyConfig::new(vec![lane]),
+            timing(),
+        )
+        .unwrap();
+        let opened = logged_due(legacy, &log);
+        log_with(&log, "connected: 32 inputs, 15 outputs");
+        state.lock().unwrap().event(IDLE & !0b1);
+        assert!(matches!(
+            opened.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+        log_with(&log, "\tpass, lane 1\n");
+        state.lock().unwrap().unplugged = true;
+        assert_eq!(
+            opened.connection.events.recv_timeout(WAIT).err(),
+            Some(RecvTimeoutError::Disconnected)
+        );
+        assert!((opened.ended)().is_some());
+        log_with(&log, "connection ended: no answer");
+    }
+
+    #[test]
+    fn a_logged_usb_box_names_itself() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
+        let (fake, _state) = FakeBox::new();
+        let timing = usbbox::Timing {
+            idle_poll: Duration::from_millis(1),
+            max_missed: 3,
+        };
+        let usb_box = usbbox::start(
+            Tap::new(fake, log.sink()),
+            LegacyConfig::new(vec![]),
+            timing,
+        )
+        .unwrap();
+        let _opened = logged_usb_box(usb_box, &log);
+        let text = log_with(&log, "connected: box 1, ");
+        assert!(text.contains("\t\t→ "), "{text}");
     }
 
     fn timing() -> Timing {

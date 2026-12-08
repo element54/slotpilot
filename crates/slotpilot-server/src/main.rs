@@ -12,7 +12,9 @@
 //! set; see `speech.rs`.
 //!
 //! `slotpilot-server reset-password <username>` gives a user a new random
-//! password without starting the service.
+//! password without starting the service. `--controller-log <folder>`
+//! writes everything said with the track controller to a new file there
+//! (see `controller_log.rs`); `-v` logs more on the console.
 
 mod api;
 mod app;
@@ -21,6 +23,7 @@ mod backup_api;
 mod cli;
 mod connector;
 mod connector_test;
+mod controller_log;
 mod diag_api;
 mod journal;
 mod logging;
@@ -61,6 +64,7 @@ use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
 use crate::cli::Command;
 use crate::connector_test::{ConnectorTest, TestTiming};
+use crate::controller_log::ControllerLog;
 use crate::diag_api::DiagState;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -126,7 +130,7 @@ fn main() {
         }
         Command::Serve => {
             logging::init(cli.verbosity);
-            serve();
+            serve(cli.controller_log);
         }
     }
 }
@@ -164,8 +168,25 @@ struct Service {
     auth: Auth,
 }
 
+/// Starts the controller log in `folder`, if one is wanted.
+fn controller_log(folder: Option<PathBuf>) -> Option<ControllerLog> {
+    let folder = folder?;
+    match ControllerLog::create(&folder, std::time::SystemTime::now()) {
+        Ok(log) => {
+            // Always shown, so that it can be found after the race.
+            println!("controller log: {}", log.path().display());
+            Some(log)
+        }
+        Err(error) => fail(format!(
+            "cannot start the controller log in {}: {error}",
+            folder.display()
+        )),
+    }
+}
+
 #[tokio::main]
-async fn serve() {
+async fn serve(controller_log_folder: Option<PathBuf>) {
+    let controller_log = controller_log(controller_log_folder);
     let addr: SocketAddr = std::env::var("SLOTPILOT_ADDR")
         .unwrap_or_else(|_| DEFAULT_ADDR.to_owned())
         .parse()
@@ -227,7 +248,7 @@ async fn serve() {
                 link_app.link(),
                 &link_app,
                 &connection,
-                connector::hardware_opener(),
+                connector::hardware_opener(controller_log),
                 connector::RETRY,
             );
         })
