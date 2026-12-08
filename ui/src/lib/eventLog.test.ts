@@ -41,6 +41,7 @@ describe('logGroup', () => {
     expect(logGroup('fastest_lap')).toBe('race')
     expect(logGroup('penalty')).toBe('penalties')
     expect(logGroup('stop_and_go_replaced')).toBe('penalties')
+    expect(logGroup('correction_revoked')).toBe('corrections')
   })
 
   it('lists the groups in the order of the filter', () => {
@@ -48,6 +49,7 @@ describe('logGroup', () => {
       'passes',
       'control',
       'penalties',
+      'corrections',
       'chaos',
       'lights',
       'power',

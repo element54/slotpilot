@@ -87,6 +87,12 @@ export type ApiErrorCode =
   | 'unknown_penalty'
   | 'penalty_revoked'
   | 'penalty_not_allowed'
+  | 'unknown_correction'
+  | 'correction_not_allowed'
+  | 'no_such_lap'
+  | 'invalid_lap_time'
+  | 'invalid_laps'
+  | 'not_latest_correction'
   | 'run_under_way'
   | 'internal'
 
@@ -138,6 +144,12 @@ const errorCodes: readonly string[] = [
   'unknown_penalty',
   'penalty_revoked',
   'penalty_not_allowed',
+  'unknown_correction',
+  'correction_not_allowed',
+  'no_such_lap',
+  'invalid_lap_time',
+  'invalid_laps',
+  'not_latest_correction',
   'run_under_way',
   'internal',
 ] satisfies ApiErrorCode[]
@@ -365,6 +377,35 @@ export interface ResultPenalty {
   source: 'race_control' | 'false_start' | 'chaos'
 }
 
+/** What a correction in a result did; laps count from 1 as the corrected
+ * laps stood when it was made, times in seconds. */
+export type ResultCorrectionKind =
+  | { kind: 'split_lap'; lap: number }
+  | { kind: 'remove_lap'; lap: number }
+  | { kind: 'set_lap_time'; lap: number; time_s: number }
+  | { kind: 'adjust_laps'; laps: number }
+
+/** A correction of an entry's laps in a result. */
+export interface ResultCorrection {
+  /** Counting from 0 in the order made. */
+  id: number
+  /** The entry it is for: its lane (from 1) and driver. */
+  lane: number | null
+  driver: ResultDriver | null
+  correction: ResultCorrectionKind
+  /** Taken back; it has no effect. */
+  revoked: boolean
+  /** The race clock when it was made; `null` if made after the run. */
+  at_s: number | null
+}
+
+/** A correction to make in a saved result. */
+export interface MakeCorrection {
+  lane: number | null
+  driver: number | null
+  correction: ResultCorrectionKind
+}
+
 /** A penalty to give in a saved result. */
 export interface GivePenalty {
   lane: number | null
@@ -407,6 +448,8 @@ export type ResultEventKind =
   | 'penalty_revoked'
   | 'stop_and_go_served'
   | 'stop_and_go_replaced'
+  | 'correction'
+  | 'correction_revoked'
 
 /** What became of a pass at start/finish. Counted: `started` (timing
  * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
@@ -454,6 +497,9 @@ export interface ResultEvent {
   /** Only for an event about a penalty: its id in the result's
    * `penalties`. */
   penalty?: number
+  /** Only for an event about a correction: its id in the result's
+   * `corrections`. */
+  correction?: number
 }
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor
@@ -478,6 +524,9 @@ export interface RaceResult {
   /** Every penalty given in the run or afterwards, also those taken back;
    * missing when none. */
   penalties?: ResultPenalty[]
+  /** Every correction of an entry's laps, also those taken back; missing
+   * when none. */
+  corrections?: ResultCorrection[]
 }
 
 /** The run under way as a result so far, from `GET /api/run`. */
@@ -781,6 +830,18 @@ export class Api {
   /** Takes penalty `penalty` of saved result `id` back. */
   revokePenalty(id: number, penalty: number): Promise<SavedResult> {
     return this.#request('DELETE', `/api/results/${id}/penalties/${penalty}`)
+  }
+
+  /** Corrects the laps of an entry of saved result `id`, which is
+   * classified again; not for the run race control still holds. */
+  correct(id: number, correction: MakeCorrection): Promise<SavedResult> {
+    return this.#request('POST', `/api/results/${id}/corrections`, correction)
+  }
+
+  /** Takes correction `correction` of saved result `id` back; only the
+   * latest of its entry. */
+  revokeCorrection(id: number, correction: number): Promise<SavedResult> {
+    return this.#request('DELETE', `/api/results/${id}/corrections/${correction}`)
   }
 
   /** The voices that can speak now; needs no login. */

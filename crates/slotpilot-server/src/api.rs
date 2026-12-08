@@ -269,6 +269,20 @@ pub(crate) enum ErrorCode {
     PenaltyRevoked,
     /// This kind of penalty does not exist in this kind of result.
     PenaltyNotAllowed,
+    /// The result has no such correction.
+    UnknownCorrection,
+    /// This kind of result takes no corrections: practice and the overall
+    /// result of a race in heats.
+    CorrectionNotAllowed,
+    /// The entry has no such lap to correct.
+    NoSuchLap,
+    /// The lap time must be above 0 and end before the next lap does.
+    InvalidLapTime,
+    /// Laps to add or take off must not be 0 nor leave fewer than none.
+    InvalidLaps,
+    /// Only the latest correction of an entry still in force can be taken
+    /// back.
+    NotLatestCorrection,
     /// The result belongs to the run under way; race control changes it.
     RunUnderWay,
     Internal,
@@ -302,7 +316,8 @@ impl ErrorCode {
             | ErrorCode::NoRun
             | ErrorCode::UnknownLane
             | ErrorCode::UnknownEntry
-            | ErrorCode::UnknownPenalty => StatusCode::NOT_FOUND,
+            | ErrorCode::UnknownPenalty
+            | ErrorCode::UnknownCorrection => StatusCode::NOT_FOUND,
             ErrorCode::SetupDone
             | ErrorCode::NameTaken
             | ErrorCode::LastAdmin
@@ -319,6 +334,11 @@ impl ErrorCode {
             | ErrorCode::ProfileExists
             | ErrorCode::PenaltyRevoked
             | ErrorCode::PenaltyNotAllowed
+            | ErrorCode::CorrectionNotAllowed
+            | ErrorCode::NoSuchLap
+            | ErrorCode::InvalidLapTime
+            | ErrorCode::InvalidLaps
+            | ErrorCode::NotLatestCorrection
             | ErrorCode::RunUnderWay => StatusCode::CONFLICT,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,

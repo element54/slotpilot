@@ -14,6 +14,7 @@ export const LOG_GROUPS = [
   'passes',
   'control',
   'penalties',
+  'corrections',
   'chaos',
   'lights',
   'power',
@@ -55,6 +56,8 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   penalty_revoked: 'penalties',
   stop_and_go_served: 'penalties',
   stop_and_go_replaced: 'penalties',
+  correction: 'corrections',
+  correction_revoked: 'corrections',
 }
 
 /** The group an event kind is filtered by. */

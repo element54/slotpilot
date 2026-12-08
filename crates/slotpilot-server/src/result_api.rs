@@ -1,9 +1,9 @@
 //! The HTTP API for saved results under `/api/results`. Everyone may list,
 //! read and export them (as JSON or CSV, and the event log of the run as
 //! CSV of its own), e.g. on a phone; race control and administrators may
-//! delete them, and give and take back penalties in them, which classifies
-//! them again (penalties of the run still under way go through race
-//! control instead). `ui/src/lib/api.ts` mirrors it.
+//! delete them, give and take back penalties in them and correct their
+//! laps, which classifies them again (penalties and corrections of the run
+//! still under way go through race control instead). `ui/src/lib/api.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 
@@ -16,8 +16,9 @@ use axum::routing::{delete as delete_route, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Database, PenaltyTarget, RaceResult, ResultDriver, ResultHeat, ResultId, ResultKind,
-    ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, SavedResult,
+    Database, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind, ResultDriver,
+    ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind,
+    ResultProfile, SavedResult,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -43,6 +44,11 @@ pub fn router(state: ResultState) -> Router {
         .route(
             "/api/results/{id}/penalties/{penalty}",
             delete_route(revoke_penalty),
+        )
+        .route("/api/results/{id}/corrections", post(correct))
+        .route(
+            "/api/results/{id}/corrections/{correction}",
+            delete_route(revoke_correction),
         )
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
@@ -309,6 +315,70 @@ async fn revoke_penalty(
     .await
 }
 
+/// A correction to make in a saved result.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MakeCorrection {
+    /// The entry: its lane (from 1) and driver.
+    #[serde(default)]
+    lane: Option<usize>,
+    #[serde(default)]
+    driver: Option<i64>,
+    correction: ResultCorrectionKind,
+}
+
+fn correction_error(error: ResultCorrectionError) -> ApiError {
+    ApiError::Code(match error {
+        ResultCorrectionError::NoCorrections => ErrorCode::CorrectionNotAllowed,
+        ResultCorrectionError::UnknownEntry => ErrorCode::UnknownEntry,
+        ResultCorrectionError::NoSuchLap => ErrorCode::NoSuchLap,
+        ResultCorrectionError::InvalidTime => ErrorCode::InvalidLapTime,
+        ResultCorrectionError::InvalidLaps => ErrorCode::InvalidLaps,
+        ResultCorrectionError::UnknownCorrection => ErrorCode::UnknownCorrection,
+        ResultCorrectionError::NotLatest => ErrorCode::NotLatestCorrection,
+    })
+}
+
+async fn correct(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<MakeCorrection>, JsonRejection>,
+) -> ApiResult<Json<Detail>> {
+    let Ok(Json(body)) = body else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    if let ResultCorrectionKind::SetLapTime { time_s, .. } = body.correction
+        && !time_s.is_finite()
+    {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    }
+    let target = PenaltyTarget {
+        lane: body.lane,
+        driver: body.driver,
+    };
+    change_result(&state, &headers, id, move |result| {
+        result
+            .correct(target, body.correction)
+            .map(drop)
+            .map_err(correction_error)
+    })
+    .await
+}
+
+async fn revoke_correction(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path((id, correction)): Path<(i64, usize)>,
+) -> ApiResult<Json<Detail>> {
+    change_result(&state, &headers, id, move |result| {
+        result
+            .revoke_correction(correction)
+            .map_err(correction_error)
+    })
+    .await
+}
+
 async fn delete(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -462,11 +532,13 @@ mod tests {
                 finished: true,
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
+                timed_laps: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
             }],
             events: Vec::new(),
             penalties: Vec::new(),
+            corrections: Vec::new(),
         }
     }
 
@@ -649,6 +721,60 @@ mod tests {
             )
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn race_control_corrects_laps_in_saved_results() {
+        let f = fixture();
+        let id = f.save("run");
+        let path = format!("/api/results/{id}/corrections");
+        let split = json!({
+            "lane": 1, "driver": 7,
+            "correction": {"kind": "split_lap", "lap": 2},
+        });
+        let reply = f.post(&path, false, split.clone()).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.post(&path, true, split).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let detail = reply.json();
+        assert_eq!(detail["result"]["entries"][0]["laps"], json!(3));
+        assert_eq!(
+            detail["result"]["entries"][0]["lap_times_s"],
+            json!([4.1, 2.0, 2.0])
+        );
+        assert_eq!(
+            detail["result"]["corrections"][0]["correction"]["kind"],
+            json!("split_lap")
+        );
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 1, "driver": 7, "correction": {"kind": "remove_lap", "lap": 9}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json(), json!({"error": "no_such_lap"}));
+        let reply = f
+            .post(
+                &path,
+                true,
+                json!({"lane": 1, "driver": 7, "correction": {"kind": "split"}}),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+
+        let revoke = format!("{path}/0");
+        let reply = f.call(Method::DELETE, &revoke, false).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.call(Method::DELETE, &revoke, true).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()["result"]["entries"][0]["laps"], json!(2));
+        let reply = f.call(Method::DELETE, &revoke, true).await;
+        assert_eq!(reply.json(), json!({"error": "not_latest_correction"}));
+        let reply = f.call(Method::DELETE, &format!("{path}/9"), true).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_correction"}));
     }
 
     #[tokio::test]

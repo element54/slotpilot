@@ -685,6 +685,16 @@ impl App {
             ClientMessage::RevokePenalty { heat, id } => {
                 return self.change(|session| session.revoke_penalty(heat, id));
             }
+            ClientMessage::Correct {
+                lane,
+                heat,
+                correction,
+            } => {
+                return self.change(|session| session.correct(lane, heat, correction));
+            }
+            ClientMessage::RevokeCorrection { heat, id } => {
+                return self.change(|session| session.revoke_correction(heat, id));
+            }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
             }
@@ -884,7 +894,9 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::RecoverRun
         | ClientMessage::DiscardRecovery
         | ClientMessage::GivePenalty { .. }
-        | ClientMessage::RevokePenalty { .. } => race_control,
+        | ClientMessage::RevokePenalty { .. }
+        | ClientMessage::Correct { .. }
+        | ClientMessage::RevokeCorrection { .. } => race_control,
     }
 }
 

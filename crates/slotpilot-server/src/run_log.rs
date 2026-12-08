@@ -152,6 +152,7 @@ impl RunLog {
             pass: None,
             place: None,
             penalty: None,
+            correction: None,
         }
     }
 
@@ -224,6 +225,27 @@ impl RunLog {
             lane: Some(lane + 1),
             penalty: Some(id),
             ..Self::event(kind, moment, moment.laps_of(lane) + 1)
+        };
+        self.push(moment, false, event);
+        if let (Some(heat), Some(entry)) = (heat, self.entries.last_mut()) {
+            entry.heat = Some(heat);
+        }
+    }
+
+    /// Race control made or took back (`kind`) correction `id` of `lane`
+    /// (in heat `heat`) at `moment`.
+    pub fn correction(
+        &mut self,
+        kind: ResultEventKind,
+        lane: usize,
+        id: usize,
+        heat: Option<usize>,
+        moment: &Moment,
+    ) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            correction: Some(id),
+            ..Self::event(kind, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
         if let (Some(heat), Some(entry)) = (heat, self.entries.last_mut()) {

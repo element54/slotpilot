@@ -73,6 +73,30 @@ export interface PenaltyEntry {
   source: PenaltySource
 }
 
+/** A correction of a lane's laps; laps count from 1 as the corrected
+ * laps stand, times in ms. `split_lap`: the lap held a pass the sensor
+ * missed and becomes two; `remove_lap`: the lap was no lap and its time
+ * goes into the next; `set_lap_time`: the lap took `time_ms` and the next
+ * gets the difference; `adjust_laps`: laps added (taken off if negative)
+ * without times. */
+export type Correction =
+  | { kind: 'split_lap'; lap: number }
+  | { kind: 'remove_lap'; lap: number }
+  | { kind: 'set_lap_time'; lap: number; time_ms: number }
+  | { kind: 'adjust_laps'; laps: number }
+
+/** A correction made in the run under way or just over. */
+export interface CorrectionEntry {
+  id: number
+  /** The heat, counting from 0, in a race in heats. */
+  heat: number | null
+  /** The standings row it is for: the lane, in qualifying the participant. */
+  lane: number
+  correction: Correction
+  /** Taken back; it has no effect. */
+  revoked: boolean
+}
+
 /** The penalties of the chosen race profile. */
 export interface PenaltyRules {
   catalog: { name: string; penalty: Penalty }[]
@@ -193,6 +217,9 @@ export interface Snapshot {
   penalties: PenaltyEntry[]
   /** The race profile's penalty catalog and stop-and-go rules. */
   penalty_rules: PenaltyRules
+  /** The corrections of the run under way or just over, also those taken
+   * back; in a race in heats those of every heat driven so far. */
+  corrections: CorrectionEntry[]
 }
 
 /** The track controller and how the connection to it stands. */
@@ -411,6 +438,12 @@ export type ClientMessage =
   | { type: 'give_penalty'; lane: number; heat?: number; penalty: Penalty; name?: string }
   /** Takes penalty `id` back (of `heat` in a race in heats). */
   | { type: 'revoke_penalty'; id: number; heat?: number }
+  /** Corrects the laps of standings row `lane` (in qualifying the
+   * participant); in a race in heats in `heat`, else the heat on show. */
+  | { type: 'correct'; lane: number; heat?: number; correction: Correction }
+  /** Takes correction `id` back (of `heat` in a race in heats); only the
+   * latest of its lane. */
+  | { type: 'revoke_correction'; id: number; heat?: number }
 
 /** A driver and their car, by id. */
 export interface EntrantInput {

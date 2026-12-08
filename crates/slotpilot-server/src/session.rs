@@ -9,27 +9,29 @@ use std::time::Duration;
 
 use slotpilot_cc::{Controller, Lights, TrackEvent};
 use slotpilot_core::{
-    Announcement, Announcer, FuelGauge, Gap, GroupSeeding, LaneRotation, Meeting, MeetingFormat,
-    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
-    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
-    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat,
-    QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode,
-    RacePass, RaceRejection, RaceState, Rejection, Round, Seat, Standing, StartLights,
-    StopAndGoDue, Timestamp,
+    Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap,
+    GroupSeeding, LaneRotation, Meeting, MeetingFormat, MeetingPass, MeetingRejection,
+    MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus,
+    Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
+    QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
+    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState, Rejection, Round, Seat,
+    Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
     FalseStart, LaneRefuel, PassStatus, PenaltySource, QualifyingStyle, RaceProfile, RaceResult,
-    RefuelPlace, ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty,
-    ResultPenaltyKind, ResultPenaltyStatus, ResultProfile, TrackProfile,
+    RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDriver, ResultEventKind, ResultKind,
+    ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
+    TrackProfile,
 };
 
 use crate::protocol::{
-    AnnouncementDto, EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry,
-    MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode, NamedPenaltyDto, PenaltyDto,
-    PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto, PenaltyStatusDto, PracticeDto,
-    ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecoveryDto,
-    RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind,
-    Snapshot, StandingDto, StartLightsDto, StartOrder, StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    AnnouncementDto, CorrectionDto, CorrectionEntryDto, EntrantDto, EntrantInput, FuelDto, GapDto,
+    HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode,
+    NamedPenaltyDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto,
+    PenaltyStatusDto, PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS,
+    RaceStatus, RankingDto, RecoveryDto, RefuelDto, RotationDto, RoundDto, RoundStandingsDto,
+    SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartLightsDto, StartOrder,
+    StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -234,6 +236,9 @@ pub struct Session {
     /// Penalties the race profile gives at the next start, e.g. for a
     /// false start: track lane, penalty and why.
     pending_penalties: Vec<(usize, Penalty, PenaltySourceDto)>,
+    /// The race clock when each correction of the run was made, by heat
+    /// (in a race in heats) and id.
+    correction_at: HashMap<PenaltyKey, u64>,
 }
 
 /// A penalty of the run: the heat of a race in heats it belongs to, and
@@ -257,6 +262,16 @@ struct PenaltyView {
     /// The track lane of the driver.
     lane: usize,
     record: PenaltyRecord,
+}
+
+/// A correction of the run, as the session finds it.
+struct CorrectionView {
+    heat: Option<usize>,
+    /// The standings row: the lane, in qualifying the participant.
+    row: usize,
+    /// The track lane of the driver.
+    lane: usize,
+    record: CorrectionRecord,
 }
 
 /// What race control chose in setup, kept in the database so that it
@@ -348,6 +363,7 @@ impl Session {
             penalty_meta: HashMap::new(),
             penalty_seen: HashMap::new(),
             pending_penalties: Vec::new(),
+            correction_at: HashMap::new(),
         })
     }
 
@@ -541,6 +557,21 @@ impl Session {
                     last = last.max(at);
                     let _ = self.revoke_at(*heat, *id, at);
                 }
+                JournalEntry::Correction {
+                    lane,
+                    heat,
+                    correction,
+                    at_ms,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.correct_at(*lane, *heat, correction_of(*correction), at);
+                }
+                JournalEntry::CorrectionRevoked { heat, id, at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.revoke_correction_at(*heat, *id, at);
+                }
                 JournalEntry::Logged { kind, lane, at_ms } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
@@ -654,6 +685,7 @@ impl Session {
 
     fn collect_results(&mut self) {
         let penalties = self.result_penalties_by_heat();
+        let corrections = self.result_corrections_by_heat();
         let (Some(run), Some(heat)) = (&mut self.run, &self.heat) else {
             return;
         };
@@ -661,6 +693,7 @@ impl Session {
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
             result.penalties = result_penalties(&result, &penalties, heat, &run.lanes);
+            result.corrections = result_corrections(&result, &corrections, heat, &run.lanes);
             self.result_changes.push(ResultChange::Save {
                 run: run.id.clone(),
                 result: Box::new(result),
@@ -753,6 +786,12 @@ impl Session {
         result.events = self.log.events(heat);
         result.penalties =
             result_penalties(&result, &self.result_penalties_by_heat(), heat, &run.lanes);
+        result.corrections = result_corrections(
+            &result,
+            &self.result_corrections_by_heat(),
+            heat,
+            &run.lanes,
+        );
         Some((run.id.clone(), result))
     }
 
@@ -794,6 +833,27 @@ impl Session {
                     },
                 };
                 (view, penalty)
+            })
+            .collect()
+    }
+
+    /// The corrections of the run as results keep them, but for whom they
+    /// are: by heat (in a race in heats), with the standings row and
+    /// track lane.
+    fn result_corrections_by_heat(&self) -> Vec<(CorrectionView, ResultCorrection)> {
+        self.correction_views()
+            .into_iter()
+            .map(|view| {
+                let at_ms = self.correction_at.get(&(view.heat, view.record.id.0));
+                let correction = ResultCorrection {
+                    id: view.record.id.0,
+                    lane: Some(view.lane + 1),
+                    driver: None,
+                    correction: result_correction_kind(view.record.correction),
+                    revoked: view.record.revoked,
+                    at_s: at_ms.map(|&ms| results::seconds(Duration::from_millis(ms))),
+                };
+                (view, correction)
             })
             .collect()
     }
@@ -842,6 +902,7 @@ impl Session {
         self.log = std::mem::take(&mut self.log).next_run();
         self.penalty_meta.clear();
         self.penalty_seen.clear();
+        self.correction_at.clear();
         let profile = &self.race_profile;
         let length = match kind {
             SessionKind::Practice => match profile.practice.end {
@@ -1159,6 +1220,166 @@ impl Session {
         self.save_again(heat);
         self.observe(at);
         Ok(())
+    }
+
+    /// Every correction of the run under way or just over.
+    fn correction_views(&self) -> Vec<CorrectionView> {
+        match &self.heat {
+            Some(Heat::Race { race, .. }) => race
+                .corrections()
+                .records()
+                .iter()
+                .map(|record| CorrectionView {
+                    heat: None,
+                    row: record.lane,
+                    lane: record.lane,
+                    record: *record,
+                })
+                .collect(),
+            Some(Heat::Qualifying { qualifying, .. }) => {
+                let lanes: HashMap<ParticipantId, usize> = qualifying
+                    .standings()
+                    .iter()
+                    .map(|s| (s.participant, s.lane))
+                    .collect();
+                qualifying
+                    .corrections()
+                    .into_iter()
+                    .map(|(participant, record)| CorrectionView {
+                        heat: None,
+                        row: participant.0 as usize,
+                        lane: lanes.get(&participant).copied().unwrap_or_default(),
+                        record,
+                    })
+                    .collect()
+            }
+            Some(Heat::Meeting { meeting, .. }) => (0..meeting.heats().len())
+                .flat_map(|heat| {
+                    meeting
+                        .corrections(heat)
+                        .into_iter()
+                        .map(move |(_, lane, record)| CorrectionView {
+                            heat: Some(heat),
+                            row: lane,
+                            lane,
+                            record,
+                        })
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Corrects the laps of standings row `lane` (in qualifying the
+    /// participant), in heat `heat` of a race in heats or the heat on
+    /// show, now. For race control.
+    pub fn correct(
+        &mut self,
+        lane: usize,
+        heat: Option<usize>,
+        correction: CorrectionDto,
+    ) -> Result<(), SessionError> {
+        let now = self.now();
+        self.correct_at(lane, heat, correction_of(correction), now)
+    }
+
+    /// Makes `correction` at `at`: journals and logs it, and asks to save
+    /// the result again if it was saved.
+    fn correct_at(
+        &mut self,
+        row: usize,
+        heat: Option<usize>,
+        correction: Correction,
+        at: Timestamp,
+    ) -> Result<(), SessionError> {
+        let (heat, id) = match &mut self.heat {
+            Some(Heat::Race { race, .. }) => (None, race.correct(row, correction, at)),
+            Some(Heat::Qualifying { qualifying, .. }) => (
+                None,
+                qualifying.correct(ParticipantId(row as u32), correction, at),
+            ),
+            Some(Heat::Meeting { meeting, .. }) => {
+                let heat = heat
+                    .or_else(|| shown_heat(meeting))
+                    .ok_or(SessionError::NotAllowed)?;
+                (Some(heat), meeting.correct(heat, row, correction, at))
+            }
+            _ => return Err(SessionError::NotAllowed),
+        };
+        let id = id.map_err(refused)?;
+        self.journal(JournalEntry::Correction {
+            lane: row,
+            heat,
+            correction: correction_dto(correction),
+            at_ms: millis_of(at),
+        });
+        self.correction_at
+            .insert((heat, id.0), self.snapshot_at(at).elapsed_ms);
+        self.log_correction(ResultEventKind::Correction, heat, id, at);
+        self.save_again(heat);
+        self.observe(at);
+        Ok(())
+    }
+
+    /// Takes correction `id` (of heat `heat` in a race in heats) back; only
+    /// the latest of its lane. For race control.
+    pub fn revoke_correction(
+        &mut self,
+        heat: Option<usize>,
+        id: usize,
+    ) -> Result<(), SessionError> {
+        let now = self.now();
+        self.revoke_correction_at(heat, id, now)
+    }
+
+    fn revoke_correction_at(
+        &mut self,
+        heat: Option<usize>,
+        id: usize,
+        at: Timestamp,
+    ) -> Result<(), SessionError> {
+        let id = CorrectionId(id);
+        let heat = match &mut self.heat {
+            Some(Heat::Race { race, .. }) => race.revoke_correction(id).map(|_| None),
+            Some(Heat::Qualifying { qualifying, .. }) => {
+                qualifying.revoke_correction(id).map(|_| None)
+            }
+            Some(Heat::Meeting { meeting, .. }) => {
+                let heat = heat.ok_or(SessionError::NotAllowed)?;
+                meeting.revoke_correction(heat, id).map(|_| Some(heat))
+            }
+            _ => return Err(SessionError::NotAllowed),
+        }
+        .map_err(refused)?;
+        self.journal(JournalEntry::CorrectionRevoked {
+            heat,
+            id: id.0,
+            at_ms: millis_of(at),
+        });
+        self.log_correction(ResultEventKind::CorrectionRevoked, heat, id, at);
+        self.save_again(heat);
+        self.observe(at);
+        Ok(())
+    }
+
+    /// Logs that correction `id` (of heat `heat`) was made or taken back.
+    fn log_correction(
+        &mut self,
+        kind: ResultEventKind,
+        heat: Option<usize>,
+        id: CorrectionId,
+        at: Timestamp,
+    ) {
+        if self.run.is_none() {
+            return;
+        }
+        let lane = self
+            .correction_views()
+            .into_iter()
+            .find(|view| view.heat == heat && view.record.id == id)
+            .map_or(0, |view| view.lane);
+        let moment = self.moment(at);
+        self.log.correction(kind, lane, id.0, heat, &moment);
     }
 
     /// A penalty changed what was saved of the run, of heat `heat` in a
@@ -2326,7 +2547,7 @@ impl Session {
                             finished: s.finished,
                             ..empty_standing(s.lane)
                         };
-                        with_laps(standing, practice.laps(s.lane))
+                        with_laps(standing, &practice.laps(s.lane))
                     })
                     .collect(),
             ),
@@ -2345,7 +2566,7 @@ impl Session {
                             disqualified: s.disqualified,
                             ..empty_standing(lane)
                         };
-                        with_laps(standing, qualifying.lap_times(s.participant))
+                        with_laps(standing, &qualifying.lap_times(s.participant))
                     })
                     .collect(),
             ),
@@ -2354,7 +2575,7 @@ impl Session {
                 race.standings()
                     .iter()
                     .map(|s| {
-                        let standing = with_laps(standing_dto(s), race.laps(s.lane));
+                        let standing = with_laps(standing_dto(s), &race.laps(s.lane));
                         let standing = with_stand(standing, race.stop_and_go_stand(s.lane, now));
                         with_fuel(standing, race.fuel(s.lane, now))
                     })
@@ -2456,6 +2677,17 @@ impl Session {
                 ),
             controller: None,
             penalties: self.penalty_entries(),
+            corrections: self
+                .correction_views()
+                .into_iter()
+                .map(|view| CorrectionEntryDto {
+                    id: view.record.id.0,
+                    heat: view.heat,
+                    lane: view.row,
+                    correction: correction_dto(view.record.correction),
+                    revoked: view.record.revoked,
+                })
+                .collect(),
             penalty_rules: PenaltyRulesDto {
                 catalog: profile
                     .penalties
@@ -2667,29 +2899,92 @@ fn result_penalties(
     penalties
         .iter()
         .filter(|(view, _)| view.heat == heat)
-        .map(|(view, penalty)| {
-            let driver = if result.kind == ResultKind::Qualifying {
-                lanes
-                    .get(view.row)
-                    .and_then(|entry| entry.driver.as_ref())
-                    .map(|driver| ResultDriver {
-                        id: driver.id,
-                        name: driver.name.clone(),
-                        short_name: driver.short_name.clone(),
-                    })
-            } else {
-                result
-                    .entries
-                    .iter()
-                    .find(|entry| entry.lane == penalty.lane)
-                    .and_then(|entry| entry.driver.clone())
-            };
-            ResultPenalty {
-                driver,
-                ..penalty.clone()
-            }
+        .map(|(view, penalty)| ResultPenalty {
+            driver: result_driver(result, view.row, penalty.lane, lanes),
+            ..penalty.clone()
         })
         .collect()
+}
+
+/// The corrections of `result` (heat `heat` of a race in heats) with the
+/// driver each is for.
+fn result_corrections(
+    result: &RaceResult,
+    corrections: &[(CorrectionView, ResultCorrection)],
+    heat: Option<usize>,
+    lanes: &[LaneEntry],
+) -> Vec<ResultCorrection> {
+    corrections
+        .iter()
+        .filter(|(view, _)| view.heat == heat)
+        .map(|(view, correction)| ResultCorrection {
+            driver: result_driver(result, view.row, correction.lane, lanes),
+            ..correction.clone()
+        })
+        .collect()
+}
+
+/// The driver of standings row `row` on `lane` (counting from 1) in
+/// `result`; in qualifying the row is the participant, by `lanes`.
+fn result_driver(
+    result: &RaceResult,
+    row: usize,
+    lane: Option<usize>,
+    lanes: &[LaneEntry],
+) -> Option<ResultDriver> {
+    if result.kind == ResultKind::Qualifying {
+        lanes
+            .get(row)
+            .and_then(|entry| entry.driver.as_ref())
+            .map(|driver| ResultDriver {
+                id: driver.id,
+                name: driver.name.clone(),
+                short_name: driver.short_name.clone(),
+            })
+    } else {
+        result
+            .entries
+            .iter()
+            .find(|entry| entry.lane == lane)
+            .and_then(|entry| entry.driver.clone())
+    }
+}
+
+/// The correction for the race logic.
+fn correction_of(correction: CorrectionDto) -> Correction {
+    match correction {
+        CorrectionDto::SplitLap { lap } => Correction::SplitLap { lap },
+        CorrectionDto::RemoveLap { lap } => Correction::RemoveLap { lap },
+        CorrectionDto::SetLapTime { lap, time_ms } => Correction::SetLapTime {
+            lap,
+            time: Duration::from_millis(time_ms),
+        },
+        CorrectionDto::AdjustLaps { laps } => Correction::AdjustLaps(laps),
+    }
+}
+
+fn correction_dto(correction: Correction) -> CorrectionDto {
+    match correction {
+        Correction::SplitLap { lap } => CorrectionDto::SplitLap { lap },
+        Correction::RemoveLap { lap } => CorrectionDto::RemoveLap { lap },
+        Correction::SetLapTime { lap, time } => CorrectionDto::SetLapTime {
+            lap,
+            time_ms: millis(time),
+        },
+        Correction::AdjustLaps(laps) => CorrectionDto::AdjustLaps { laps },
+    }
+}
+
+fn result_correction_kind(correction: Correction) -> ResultCorrectionKind {
+    match correction {
+        Correction::SplitLap { lap } => ResultCorrectionKind::SplitLap { lap },
+        Correction::RemoveLap { lap } => ResultCorrectionKind::RemoveLap { lap },
+        Correction::SetLapTime { lap, time } => ResultCorrectionKind::SetLapTime {
+            lap,
+            time_s: results::seconds(time),
+        },
+        Correction::AdjustLaps(laps) => ResultCorrectionKind::AdjustLaps { laps },
+    }
 }
 
 /// What became of a pass, with the lap time it counted.
@@ -2873,15 +3168,15 @@ fn heat_lane_entries(meeting: &Meeting, entrants: &[EntrantDto]) -> Vec<LaneEntr
 }
 
 /// The lap times on track lane `lane` in the heat under way.
-fn heat_laps(meeting: &Meeting, lane: usize) -> &[Duration] {
+fn heat_laps(meeting: &Meeting, lane: usize) -> Vec<Duration> {
     let (Some(race), Some(index)) = (meeting.heat_race(), meeting.current_heat()) else {
-        return &[];
+        return Vec::new();
     };
     meeting.heats()[index]
         .seats
         .iter()
         .position(|seat| seat.lane == lane)
-        .map_or(&[], |seat| race.laps(seat))
+        .map_or_else(Vec::new, |seat| race.laps(seat))
 }
 
 /// The standings of the heat on show, by track lane: live while it runs,
@@ -2896,7 +3191,7 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
             .iter()
             .map(|heat| {
                 let lane = heat.standing.lane;
-                let standing = with_laps(standing_dto(&heat.standing), heat_laps(meeting, lane));
+                let standing = with_laps(standing_dto(&heat.standing), &heat_laps(meeting, lane));
                 let standing = with_stand(standing, meeting.stop_and_go_stand(lane, now));
                 with_fuel(standing, meeting.fuel(lane, now))
             })
@@ -6540,5 +6835,208 @@ mod tests {
         setup.at(4_500);
         assert!(setup.session.revoke_penalty(None, 0).is_err());
         setup.session.revoke_penalty(Some(0), 0).unwrap();
+    }
+    fn correct(setup: &mut Setup, millis: u64, lane: usize, correction: CorrectionDto) {
+        setup.at(millis);
+        setup.session.correct(lane, None, correction).unwrap();
+    }
+
+    fn correction_log(setup: &Setup) -> Vec<(ResultEventKind, Option<usize>, Option<usize>)> {
+        setup
+            .session
+            .run_result()
+            .unwrap()
+            .1
+            .events
+            .iter()
+            .filter(|e| e.correction.is_some())
+            .map(|e| (e.kind, e.lane, e.correction))
+            .collect()
+    }
+
+    #[test]
+    fn corrections_are_made_only_while_a_run_exists() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        let split = CorrectionDto::SplitLap { lap: 1 };
+        assert_eq!(
+            setup.session.correct(0, None, split),
+            Err(SessionError::NotAllowed)
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        // No lap to split yet.
+        assert_eq!(
+            setup.session.correct(0, None, split),
+            Err(SessionError::NotAllowed)
+        );
+        // Practice is not corrected.
+        let mut practice = Setup::new(RaceMode::Laps(10));
+        practice.session.select_kind(SessionKind::Practice).unwrap();
+        practice.command_at(0, Command::Start).unwrap();
+        practice.pass(0, 3_000);
+        assert_eq!(
+            practice
+                .session
+                .correct(0, None, CorrectionDto::AdjustLaps { laps: 1 }),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn race_control_corrects_laps_and_takes_corrections_back() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(0, 9_000);
+        setup.pass(1, 3_200);
+        setup.pass(1, 6_200);
+        setup.pass(1, 9_200);
+        setup.take_result_changes_and_announcements();
+        correct(&mut setup, 9_500, 0, CorrectionDto::SplitLap { lap: 2 });
+        let snapshot = setup.session.snapshot();
+        let row = |lane: usize| snapshot.standings.iter().find(|s| s.lane == lane).unwrap();
+        assert_eq!(row(0).laps, 3);
+        assert_eq!(row(0).recent_laps_ms, [3_000, 3_000, 3_000]);
+        assert_eq!(snapshot.standings[0].lane, 0);
+        assert_eq!(
+            snapshot.corrections,
+            [CorrectionEntryDto {
+                id: 0,
+                heat: None,
+                lane: 0,
+                correction: CorrectionDto::SplitLap { lap: 2 },
+                revoked: false,
+            }]
+        );
+        correct(&mut setup, 9_600, 1, CorrectionDto::AdjustLaps { laps: -1 });
+        setup.at(9_700);
+        assert_eq!(
+            setup.session.revoke_correction(None, 5),
+            Err(SessionError::NotAllowed)
+        );
+        setup.session.revoke_correction(None, 1).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert!(snapshot.corrections[1].revoked);
+        assert_eq!(
+            snapshot
+                .standings
+                .iter()
+                .find(|s| s.lane == 1)
+                .unwrap()
+                .laps,
+            3
+        );
+        use ResultEventKind as K;
+        assert_eq!(
+            correction_log(&setup),
+            [
+                (K::Correction, Some(1), Some(0)),
+                (K::Correction, Some(2), Some(1)),
+                (K::CorrectionRevoked, Some(2), Some(1)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_correction_after_the_end_saves_the_result_again() {
+        let mut setup = Setup::new(RaceMode::Laps(2));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(0, 6_000);
+        setup.pass(1, 3_500);
+        setup.pass(1, 7_000);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        correct(
+            &mut setup,
+            8_000,
+            1,
+            CorrectionDto::SetLapTime {
+                lap: 2,
+                time_ms: 2_000,
+            },
+        );
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        let first = &saved[0].entries[0];
+        assert_eq!(first.lane, Some(2));
+        assert_eq!(first.lap_times_s, [3.5, 2.0]);
+        assert_eq!(saved[0].corrections.len(), 1);
+        let correction = &saved[0].corrections[0];
+        assert_eq!(correction.lane, Some(2));
+        assert_eq!(
+            correction.correction,
+            ResultCorrectionKind::SetLapTime {
+                lap: 2,
+                time_s: 2.0
+            }
+        );
+        // The race clock stopped at the end.
+        assert_eq!(correction.at_s, Some(7.0));
+        assert!(
+            saved[0]
+                .events
+                .iter()
+                .any(|e| e.kind == ResultEventKind::Correction)
+        );
+    }
+
+    #[test]
+    fn corrections_are_replayed_after_a_crash() {
+        let mut before = Setup::new(RaceMode::Laps(20));
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 3_000);
+        before.pass(0, 6_000);
+        correct(&mut before, 6_500, 0, CorrectionDto::RemoveLap { lap: 2 });
+        correct(&mut before, 6_600, 1, CorrectionDto::AdjustLaps { laps: 3 });
+        before.at(6_700);
+        before.session.revoke_correction(None, 1).unwrap();
+        journal_of(&mut before, &mut journal);
+        let expected = before.session.snapshot();
+
+        let mut after = Setup::new(RaceMode::Laps(20));
+        after.session.offer_recovery(journal, Some(6_700));
+        after.session.recover().unwrap();
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.corrections, expected.corrections);
+        assert_eq!(snapshot.standings, expected.standings);
+        assert_eq!(correction_log(&after).len(), 3);
+    }
+
+    #[test]
+    fn corrections_in_heats_and_qualifying() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        setup.take_result_changes_and_announcements();
+        correct(&mut setup, 4_000, 1, CorrectionDto::AdjustLaps { laps: 1 });
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.corrections[0].heat, Some(0));
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved[0].entries[0].lane, Some(2));
+        assert_eq!(saved[0].corrections.len(), 1);
+
+        let mut qualifying = Setup::new(RaceMode::Laps(10));
+        qualifying
+            .session
+            .set_lane_entries(vec![driver(0), driver(1)]);
+        qualifying
+            .session
+            .select_kind(SessionKind::Qualifying)
+            .unwrap();
+        qualifying.command_at(0, Command::Start).unwrap();
+        qualifying.pass(0, 2_000);
+        qualifying.pass(0, 8_000);
+        correct(
+            &mut qualifying,
+            9_000,
+            0,
+            CorrectionDto::SplitLap { lap: 2 },
+        );
+        let snapshot = qualifying.session.snapshot();
+        let row = snapshot.standings.iter().find(|s| s.lane == 0).unwrap();
+        assert_eq!(row.laps, 3);
+        assert_eq!(row.recent_laps_ms, [2_000, 3_000, 3_000]);
     }
 }

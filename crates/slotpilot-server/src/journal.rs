@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::ResultEventKind;
 
 use crate::protocol::{
-    EntrantDto, LaneEntry, PenaltyDto, PenaltySourceDto, SessionKind, StartOrder,
+    CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, PenaltySourceDto, SessionKind, StartOrder,
 };
 use crate::session::Command;
 
@@ -85,6 +85,20 @@ pub enum JournalEntry {
     },
     /// Race control took penalty `id` (of heat `heat`) back.
     PenaltyRevoked {
+        heat: Option<usize>,
+        id: usize,
+        at_ms: u64,
+    },
+    /// Race control corrected the laps of standings row `lane` (in heat
+    /// `heat` of a race in heats).
+    Correction {
+        lane: usize,
+        heat: Option<usize>,
+        correction: CorrectionDto,
+        at_ms: u64,
+    },
+    /// Race control took correction `id` (of heat `heat`) back.
+    CorrectionRevoked {
         heat: Option<usize>,
         id: usize,
         at_ms: u64,

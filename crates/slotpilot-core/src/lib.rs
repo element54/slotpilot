@@ -1,6 +1,7 @@
 //! Race logic: modes, laps, times, fuel, qualifying, heats and scoring, free of hardware and network code.
 
 pub mod announce;
+pub mod correction;
 pub mod fuel;
 pub mod heats;
 pub mod lap;
@@ -15,6 +16,9 @@ pub mod start_lights;
 pub mod time;
 
 pub use announce::{Announcement, Announcer};
+pub use correction::{
+    Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
+};
 pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Refuelling, Tank};
 pub use heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};

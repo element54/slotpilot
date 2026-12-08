@@ -168,7 +168,7 @@ impl Practice {
     }
 
     /// The times of the laps `lane` has completed, in order.
-    pub fn laps(&self, lane: usize) -> &[Duration] {
+    pub fn laps(&self, lane: usize) -> Vec<Duration> {
         self.race.laps(lane)
     }
 

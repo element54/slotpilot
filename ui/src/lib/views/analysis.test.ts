@@ -212,6 +212,32 @@ describe('eventLabel', () => {
   })
 })
 
+describe('eventLabel of corrections', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('en', key, params)
+  const name = (lane: number) => ['Jonas', 'Mia'][lane]
+
+  it('says which correction an event is about', () => {
+    const corrections = [
+      {
+        id: 0,
+        lane: 1,
+        driver: null,
+        correction: { kind: 'split_lap' as const, lap: 2 },
+        revoked: false,
+        at_s: 9,
+      },
+    ]
+    const made = { ...event('correction', 3, 1), correction: 0 }
+    expect(eventLabel(made, name, t, [], corrections)).toBe(
+      'laps of Jonas corrected: lap 2 split in two',
+    )
+    expect(eventLabel({ ...made, kind: 'correction_revoked' }, name, t, [], corrections)).toBe(
+      'correction for Jonas taken back: lap 2 split in two',
+    )
+  })
+})
+
 describe('refreshKey', () => {
   const snapshot = {
     kind: 'race',

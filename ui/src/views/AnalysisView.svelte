@@ -248,7 +248,7 @@
               {:else if pauseLaps([event]).length > 0}
                 <span class="square" class:chaos={event.kind === 'chaos'}></span>
               {/if}
-              {eventText(event, nameOf, t, result?.penalties)}
+              {eventText(event, nameOf, t, result?.penalties, result?.corrections)}
             </li>
           {:else}
             <li class="general">{t('analysis.no_events')}</li>
