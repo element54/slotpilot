@@ -14,11 +14,13 @@
   import { gapLabel, sessionLabel } from '../lib/session'
   import { raceClock } from '../lib/views/clock'
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone'
+  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
   import { viewRows } from '../lib/views/standings'
 
   let {
     snapshot,
     lanes,
+    speed,
     t,
     buttons,
     onchaos,
@@ -28,6 +30,7 @@
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     t: (key: MessageKey, params?: Params) => string
     buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null }
     onchaos: () => void
@@ -68,6 +71,7 @@
 
   {#each rows as entry (entry.lane)}
     {@const info = snapshot.track.lanes[entry.lane]}
+    {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
     <section class="card" style:--lane-color={info?.color}>
       <div class="top">
         <div class="position mono">{ranked ? `P${entry.position}` : entry.lane + 1}</div>
@@ -108,6 +112,9 @@
           >
             {formatLapTime(entry.last_lap_ms)}
           </div>
+          {#if speeds}
+            <div class="speed">{formatSpeed(speeds.last)} {t('view.kmh')}</div>
+          {/if}
         </div>
         <div>
           <div class="caption">{t('column.best')}</div>
@@ -118,6 +125,9 @@
           >
             {formatLapTime(entry.best_lap_ms)}
           </div>
+          {#if speeds}
+            <div class="speed">{formatSpeed(speeds.best)} {t('view.kmh')}</div>
+          {/if}
         </div>
       </div>
       {#if entry.fuel}
@@ -295,6 +305,14 @@
   .times .mono {
     font-size: 24px;
     font-weight: 700;
+  }
+
+  .speed {
+    margin-top: 2px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+    color: var(--muted);
   }
 
   .fastest {

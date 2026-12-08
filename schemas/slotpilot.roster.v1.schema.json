@@ -71,8 +71,12 @@
         "maker": { "$ref": "#/$defs/optional_text" },
         "model": { "$ref": "#/$defs/optional_text" },
         "scale": {
-          "description": "Free text, e.g. 1:32.",
-          "$ref": "#/$defs/optional_text"
+          "description": "The scale as the denominator of 1:n, e.g. 32 for 1:32. Files written by older versions carry text such as \"1:32\"; text that is not 1:n is read as no scale.",
+          "oneOf": [
+            { "type": "integer", "minimum": 1, "maximum": 1000 },
+            { "type": "string" },
+            { "type": "null" }
+          ]
         },
         "class": {
           "description": "Free text, e.g. GT3.",

@@ -25,16 +25,19 @@
   import { lapTarget } from '../lib/views/cockpit'
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
   import { gridColumns } from '../lib/views/layout'
+  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
   import { fastestLap, viewRows } from '../lib/views/standings'
 
   let {
     snapshot,
     lanes,
+    speed,
     t,
   }: {
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     t: (key: MessageKey, params?: Params) => string
   } = $props()
 
@@ -102,6 +105,7 @@
       {@const last = entry?.last_lap_ms ?? null}
       {@const fuel = entry?.fuel ?? null}
       {@const lap = running.running(lane, now)}
+      {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <section class="slot" style:--lane-color={info?.color}>
         <div class="who">
           {#if ranked && entry}<span class="position mono">P{entry.position}</span>{/if}
@@ -110,6 +114,9 @@
             {#if info?.driver}{laneName(snapshot.track.lanes, lane, laneNumber)} ·{/if}
             {t('chrono.last')} <b class="mono">{formatLapTime(last)}</b> ·
             {t('chrono.best_short')} <b class="mono best-time">{formatLapTime(best)}</b>
+            {#if speeds}
+              · <b class="mono">{formatSpeed(speeds.last)}</b> {t('view.kmh')}
+            {/if}
           </span>
         </div>
         <svg class="watch" viewBox="0 0 640 640" role="img" aria-label={t('chrono.running_lap')}>

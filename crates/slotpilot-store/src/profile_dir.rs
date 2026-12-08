@@ -449,6 +449,7 @@ fn default_races() -> Vec<RaceProfile> {
         meeting: None,
         start_lights: None,
         penalties: Default::default(),
+        scale: None,
     };
     vec![
         race("laps-10", "10 laps", RaceMode::Laps(10)),

@@ -38,6 +38,7 @@
   } from '../lib/views/route'
   import { sayKinds, toggleSay, type SayKind } from '../lib/views/say'
   import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals'
+  import { speedModes, type SpeedMode } from '../lib/views/speed'
 
   let { initial }: { initial: ViewDraft } = $props()
 
@@ -66,6 +67,7 @@
   let voice = $state<string | null>(start.voice)
   let say = $state<SayKind[]>(start.say)
   let tones = $state<ToneKind[]>(start.tones)
+  let speed = $state<SpeedMode>(start.speed)
 
   const settings: ViewSettings = $derived({
     design,
@@ -76,6 +78,7 @@
     voice,
     say,
     tones,
+    speed,
   })
   const chosen = (lane: number) => lanes === null || lanes.includes(lane)
   const search = $derived(viewSearch(settings))
@@ -133,6 +136,7 @@
     voice = loaded.voice
     say = loaded.say
     tones = loaded.tones
+    speed = loaded.speed
     current = preset
     presetName = preset.name
     presetError = null
@@ -242,6 +246,14 @@
         <option value={null}>{t('view.language.auto')}</option>
         {#each languages as code (code)}
           <option value={code}>{t(`language.${code}`)}</option>
+        {/each}
+      </select>
+    </label>
+    <label>
+      <span>{t('view.speed')}</span>
+      <select bind:value={speed}>
+        {#each speedModes as mode (mode)}
+          <option value={mode}>{t(`view.speed.${mode}`)}</option>
         {/each}
       </select>
     </label>

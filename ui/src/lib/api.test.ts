@@ -179,7 +179,7 @@ describe('Api', () => {
       name: 'BMW',
       maker: null,
       model: null,
-      scale: '1:32',
+      scale: 32,
       class: null,
     }
     await api.createCar(car)

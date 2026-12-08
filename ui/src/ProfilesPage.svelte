@@ -1,5 +1,6 @@
 <script lang="ts">
   import ClashList from './ClashList.svelte'
+  import ScaleInput from './ScaleInput.svelte'
   import { ApiError, apiErrorText, type Api } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
   import {
@@ -599,6 +600,10 @@
               <option value="each_driver">{t('profiles.finish.each_driver')}</option>
               <option value="after_leader">{t('profiles.finish.after_leader')}</option>
             </select>
+          </label>
+          <label>
+            <span>{t('profiles.scale')}</span>
+            <ScaleInput id="race-scale" bind:value={race.scale} placeholder={t('profiles.scale_hint')} />
           </label>
         </fieldset>
 

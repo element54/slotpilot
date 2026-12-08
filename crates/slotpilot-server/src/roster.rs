@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
-use slotpilot_store::{Database, DbError, Driver, Photos};
+use slotpilot_store::{Car, Database, DbError, Driver, Photos};
 
 use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry};
 
@@ -95,10 +95,7 @@ impl Roster {
             let car = match entrant.car {
                 None => None,
                 Some(id) => match cars.iter().find(|c| c.id.0 == id) {
-                    Some(car) => Some(CarRef {
-                        id: car.id.0,
-                        name: car.name.clone(),
-                    }),
+                    Some(car) => Some(car_ref(car)),
                     None if lenient => None,
                     None => return Err(EntrantError::UnknownCar),
                 },
@@ -126,15 +123,18 @@ impl Roster {
                     .driver
                     .and_then(|id| drivers.get(&id))
                     .map(|driver| self.driver_ref(driver)),
-                car: assignment
-                    .car
-                    .and_then(|id| cars.get(&id))
-                    .map(|car| CarRef {
-                        id: car.id.0,
-                        name: car.name.clone(),
-                    }),
+                car: assignment.car.and_then(|id| cars.get(&id)).map(car_ref),
             })
             .collect())
+    }
+}
+
+/// A car as race views show it.
+fn car_ref(car: &Car) -> CarRef {
+    CarRef {
+        id: car.id.0,
+        name: car.name.clone(),
+        scale: car.details.scale,
     }
 }
 
@@ -312,7 +312,8 @@ pub mod tests {
             entries[1].car,
             Some(CarRef {
                 id: car.id.0,
-                name: "BMW M4".into()
+                name: "BMW M4".into(),
+                scale: car.details.scale,
             })
         );
     }

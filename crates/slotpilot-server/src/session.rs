@@ -2666,6 +2666,9 @@ impl Session {
                     .enumerate()
                     .map(|(index, lane)| {
                         let entry = lane_entries.get(index).cloned().unwrap_or_default();
+                        let scale = profile
+                            .scale
+                            .or(entry.car.as_ref().and_then(|car| car.scale));
                         LaneDto {
                             name: lane.name.clone(),
                             color: lane.color.clone(),
@@ -2678,6 +2681,7 @@ impl Session {
                                 None => RefuelDto::None,
                             },
                             length_cm: lane.length_cm,
+                            scale,
                         }
                     })
                     .collect(),
@@ -3621,6 +3625,7 @@ mod tests {
             meeting: None,
             start_lights: None,
             penalties: Default::default(),
+            scale: None,
         }
     }
 
@@ -4059,6 +4064,7 @@ mod tests {
             car: Some(CarRef {
                 id: id * 10,
                 name: format!("Car {id}"),
+                scale: None,
             }),
         }
     }
@@ -4733,6 +4739,7 @@ mod tests {
         let car = CarRef {
             id: 3,
             name: "GT3".into(),
+            scale: Some(24),
         };
         // An entry for every possible lane; the track has two.
         let mut entries = vec![LaneEntry::default(); 8];
@@ -4749,6 +4756,33 @@ mod tests {
         // Fewer entries than lanes: the rest have nobody.
         setup.session.set_lane_entries(Vec::new());
         assert_eq!(setup.session.snapshot().track.lanes[1].driver, None);
+    }
+
+    #[test]
+    fn a_lane_has_the_scale_of_the_race_profile_else_of_its_car() {
+        let car = |scale| LaneEntry {
+            car: Some(CarRef {
+                id: 3,
+                name: "GT3".into(),
+                scale,
+            }),
+            ..LaneEntry::default()
+        };
+        let scales = |setup: &mut Setup, entries| {
+            setup.session.set_lane_entries(entries);
+            let lanes = setup.session.snapshot().track.lanes;
+            lanes.iter().map(|lane| lane.scale).collect::<Vec<_>>()
+        };
+
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        let entries = vec![car(Some(24)), car(None)];
+        assert_eq!(scales(&mut setup, entries.clone()), [Some(24), None]);
+
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.scale = Some(32);
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+        assert_eq!(scales(&mut setup, entries), [Some(32), Some(32)]);
+        assert_eq!(scales(&mut setup, Vec::new()), [Some(32), Some(32)]);
     }
 
     #[test]
@@ -4771,6 +4805,7 @@ mod tests {
                         car: None,
                         refuel: RefuelDto::StartFinish,
                         length_cm: Some(1_235),
+                        scale: None,
                     },
                     LaneDto {
                         name: None,
@@ -4779,6 +4814,7 @@ mod tests {
                         car: None,
                         refuel: RefuelDto::StartFinish,
                         length_cm: None,
+                        scale: None,
                     },
                 ],
                 power_relays: true,

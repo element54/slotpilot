@@ -211,6 +211,8 @@ pub(crate) enum ErrorCode {
     EmptyName,
     /// A short name has exactly 3 characters, without spaces.
     InvalidShortName,
+    /// A car's scale is 1:1 to 1:1000.
+    InvalidScale,
     /// Photos must be JPEG, PNG or WebP.
     UnsupportedPhoto,
     /// The photo is larger than the service accepts.
@@ -297,6 +299,7 @@ impl ErrorCode {
             | ErrorCode::PasswordTooLong
             | ErrorCode::EmptyName
             | ErrorCode::InvalidShortName
+            | ErrorCode::InvalidScale
             | ErrorCode::InvalidProfile
             | ErrorCode::NameTooLong
             | ErrorCode::InvalidLifetime

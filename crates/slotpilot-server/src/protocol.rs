@@ -583,6 +583,9 @@ pub struct LaneDto {
     /// The length of one lap on this lane in centimetres, if the track
     /// profile gives it.
     pub length_cm: Option<u32>,
+    /// The scale of the car on this lane as the denominator of 1:n, for
+    /// speeds scaled up: the race profile's, else the car's own, if any.
+    pub scale: Option<u32>,
 }
 
 /// Where the car of a lane refuels, from the track profile.
@@ -618,6 +621,9 @@ pub struct DriverRef {
 pub struct CarRef {
     pub id: i64,
     pub name: String,
+    /// The car's own scale as the denominator of 1:n, if it has one.
+    #[serde(default)]
+    pub scale: Option<u32>,
 }
 
 /// The driver and car assigned to a lane.
@@ -946,9 +952,11 @@ mod tests {
                         car: Some(CarRef {
                             id: 3,
                             name: "GT3".into(),
+                            scale: Some(24),
                         }),
                         refuel: RefuelDto::StartFinish,
                         length_cm: Some(1235),
+                        scale: Some(32),
                     },
                     LaneDto {
                         name: None,
@@ -957,6 +965,7 @@ mod tests {
                         car: None,
                         refuel: RefuelDto::Zone,
                         length_cm: None,
+                        scale: None,
                     },
                 ],
                 power_relays: true,
@@ -1104,10 +1113,10 @@ mod tests {
                     {"name": "Left", "color": "#3b82f6",
                      "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
                                 "spoken_name": "Anna", "photo": null},
-                     "car": {"id": 3, "name": "GT3"}, "refuel": "start_finish",
-                     "length_cm": 1235},
+                     "car": {"id": 3, "name": "GT3", "scale": 24},
+                     "refuel": "start_finish", "length_cm": 1235, "scale": 32},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null,
-                     "refuel": "zone", "length_cm": null},
+                     "refuel": "zone", "length_cm": null, "scale": null},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},

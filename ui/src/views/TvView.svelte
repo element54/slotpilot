@@ -14,17 +14,20 @@
   import { raceClock } from '../lib/views/clock'
   import type { LogEntry } from '../lib/views/events'
   import { gridColumns } from '../lib/views/layout'
+  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
   import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
 
   let {
     snapshot,
     lanes,
+    speed,
     log,
     t,
   }: {
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     /** Race events, newest first. */
     log: LogEntry[]
     t: (key: MessageKey, params?: Params) => string
@@ -83,6 +86,7 @@
     {#each lanes as lane (lane)}
       {@const entry = row(lane)}
       {@const info = snapshot.track.lanes[lane]}
+      {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
           <div class="top">
@@ -117,6 +121,9 @@
             <div>
               <div class="label">{t('view.last_lap')}</div>
               <div class="last mono">{formatLapTime(entry?.last_lap_ms ?? null)}</div>
+              {#if speeds}
+                <div class="speed mono">{formatSpeed(speeds.last)} {t('view.kmh')}</div>
+              {/if}
             </div>
           </div>
 
@@ -130,6 +137,9 @@
               >
                 {formatLapTime(entry?.best_lap_ms ?? null)}
               </div>
+              {#if speeds}
+                <div class="speed mono">{formatSpeed(speeds.best)} {t('view.kmh')}</div>
+              {/if}
             </div>
             <div class="tile">
               <div class="label">{t('view.gap')}</div>
@@ -403,6 +413,11 @@
   .penalty {
     font-size: calc(15 * var(--u));
     color: var(--highlight);
+  }
+
+  .speed {
+    font-size: calc(18 * var(--u));
+    color: var(--muted);
   }
 
   .tile .label {

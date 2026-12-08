@@ -12,17 +12,20 @@
   import { gapLabel, sessionLabel } from '../lib/session'
   import { raceClock } from '../lib/views/clock'
   import type { LogEntry } from '../lib/views/events'
+  import { formatSpeed, lapSpeeds, showsSpeed, type SpeedMode } from '../lib/views/speed'
   import { fastestLap, viewRows } from '../lib/views/standings'
 
   let {
     snapshot,
     lanes,
+    speed,
     log,
     t,
   }: {
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     /** Race events, newest first. */
     log: LogEntry[]
     t: (key: MessageKey, params?: Params) => string
@@ -35,6 +38,28 @@
   const race = $derived(snapshot.kind === 'race')
   const ranked = $derived(snapshot.state !== 'setup')
   const withFuel = $derived(race && snapshot.fuel)
+  const withSpeed = $derived(showsSpeed(snapshot, lanes, speed))
+  /** The widths of the columns shown, in draft pixels; the driver's name
+   * takes the rest. With speeds, the others give way a little, so that the
+   * name keeps its room in a race with fuel. */
+  const columns = $derived(
+    [
+      56,
+      64,
+      null,
+      72,
+      ...(race
+        ? withSpeed
+          ? [104, 104, 80, 120, 120]
+          : [112, 112, 136, 136]
+        : withSpeed
+          ? [120, 120, 80]
+          : [120, 120]),
+      ...(withFuel ? [withSpeed ? 160 : 200] : []),
+    ]
+      .map((width) => (width === null ? 'minmax(0, 1fr)' : `calc(${width} * var(--v))`))
+      .join(' '),
+  )
 </script>
 
 <div class="tower">
@@ -51,13 +76,14 @@
       </div>
     </div>
 
-    <div class="row head" class:race class:fuel={withFuel}>
+    <div class="row head" style:grid-template-columns={columns}>
       <span>{t('column.position')}</span>
       <span>{t('column.lane')}</span>
       <span>{t('view.driver')}</span>
       <span>{t('view.laps_short')}</span>
       <span>{t('column.last')}</span>
       <span>{t('column.best')}</span>
+      {#if withSpeed}<span>{t('view.kmh')}</span>{/if}
       {#if race}
         <span>{t('view.gap')}</span>
         <span>{t('view.interval')}</span>
@@ -68,7 +94,8 @@
     <div class="rows">
       {#each rows as entry (entry.lane)}
         {@const info = snapshot.track.lanes[entry.lane]}
-        <div class="row" class:race class:fuel={withFuel}>
+        {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
+        <div class="row" style:grid-template-columns={columns}>
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
           <span class="name">
@@ -90,6 +117,9 @@
           >
             {formatLapTime(entry.best_lap_ms)}
           </span>
+          {#if withSpeed}
+            <span class="mono muted">{speeds ? formatSpeed(speeds.last) : ''}</span>
+          {/if}
           {#if race}
             <span class="mono muted">
               {gapLabel(entry.gap, t) || '–'}
@@ -230,25 +260,9 @@
 
   .row {
     display: grid;
-    grid-template-columns:
-      calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
-      calc(120 * var(--v)) calc(120 * var(--v));
     gap: calc(8 * var(--v));
     align-items: center;
     padding: 0 calc(16 * var(--v));
-  }
-
-  .row.race {
-    grid-template-columns:
-      calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
-      calc(112 * var(--v)) calc(112 * var(--v)) calc(136 * var(--v)) calc(136 * var(--v));
-  }
-
-  .row.race.fuel {
-    grid-template-columns:
-      calc(56 * var(--v)) calc(64 * var(--v)) minmax(0, 1fr) calc(72 * var(--v))
-      calc(112 * var(--v)) calc(112 * var(--v)) calc(136 * var(--v)) calc(136 * var(--v))
-      calc(200 * var(--v));
   }
 
   .tank {

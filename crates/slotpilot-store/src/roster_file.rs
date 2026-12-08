@@ -19,6 +19,7 @@ use crate::db::{Database, DbError};
 use crate::drivers::{DriverId, DriverInput};
 use crate::photos::{ImageType, MAX_PHOTO_BYTES, Photos};
 use crate::record::RecordError;
+use crate::scale::parse_scale;
 
 /// The `format` of a roster file.
 pub const ROSTER_FORMAT: &str = "slotpilot.roster";
@@ -68,10 +69,35 @@ pub struct RosterCar {
     pub maker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scale: Option<String>,
+    /// The denominator of 1:n. Files written before it became a number
+    /// carry text such as `1:32`, read as [`parse_scale`] does; text it
+    /// cannot read is no scale.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "scale_number_or_text"
+    )]
+    pub scale: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
+}
+
+/// A car's scale as a number, or as text in files of older versions.
+fn scale_number_or_text<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Scale {
+        Number(u32),
+        Text(String),
+    }
+    Ok(match Option::<Scale>::deserialize(deserializer)? {
+        None => None,
+        Some(Scale::Number(scale)) => Some(scale),
+        Some(Scale::Text(text)) => parse_scale(&text),
+    })
 }
 
 /// Why a roster file was refused.
@@ -195,7 +221,7 @@ impl RosterCar {
             details: CarDetails {
                 maker: self.maker.clone(),
                 model: self.model.clone(),
-                scale: self.scale.clone(),
+                scale: self.scale,
                 class: self.class.clone(),
             },
         }
@@ -279,7 +305,7 @@ impl RosterFile {
                 String::new(),
                 text(&car.maker),
                 text(&car.model),
-                text(&car.scale),
+                car.scale.map(|scale| scale.to_string()).unwrap_or_default(),
                 text(&car.class),
             ]));
         }
@@ -528,6 +554,33 @@ mod tests {
                 "car,Porsche 911,,,Carrera,,,",
             ]
         );
+    }
+
+    #[test]
+    fn scales_are_numbers_and_text_from_older_files_is_read() {
+        let json = file_json(
+            serde_json::json!([]),
+            serde_json::json!([
+                {"name": "A", "scale": 32},
+                {"name": "B", "scale": "1:24"},
+                {"name": "C", "scale": "GT3"},
+                {"name": "D", "scale": null},
+                {"name": "E"},
+            ]),
+        );
+        let file = RosterFile::from_json(&json).unwrap();
+        let scales: Vec<_> = file.cars.iter().map(|car| car.scale).collect();
+        assert_eq!(scales, [Some(32), Some(24), None, None, None]);
+        assert!(file.to_json().contains(r#""scale": 32"#));
+        assert!(file.to_csv().contains("car,A,,,,,32,\r\n"));
+        let json = file_json(
+            serde_json::json!([]),
+            serde_json::json!([{"name": "A", "scale": 0}]),
+        );
+        assert!(matches!(
+            RosterFile::from_json(&json),
+            Err(RosterFileError::Car(0, _))
+        ));
     }
 
     #[test]

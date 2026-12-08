@@ -19,16 +19,19 @@
     lapTarget,
     recentLaps,
   } from '../lib/views/cockpit'
+  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
   import { fastestLap, viewRows } from '../lib/views/standings'
 
   let {
     snapshot,
     lanes,
+    speed,
     t,
   }: {
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     t: (key: MessageKey, params?: Params) => string
   } = $props()
 
@@ -51,6 +54,7 @@
     {@const delta = own ? lapDelta(own) : null}
     {@const laps = own ? recentLaps(own, fastest?.ms ?? null) : []}
     {@const ahead = race && ranked ? carAhead(snapshot.standings, lane) : null}
+    {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
     <div class="slot">
       <section class="seat" style:--lane-color={info?.color}>
         <header>
@@ -151,6 +155,20 @@
                 {/if}
               {/if}
             </div>
+
+            {#if speeds}
+              <div class="card">
+                <div class="label small">{t('view.speed_last')}</div>
+                <div class="big mono">
+                  {formatSpeed(speeds.last)}<span class="unit">&nbsp;{t('view.kmh')}</span>
+                </div>
+                {#if speeds.best}
+                  <div class="hint small">
+                    {t('view.speed_best', { speed: formatSpeed(speeds.best) })}
+                  </div>
+                {/if}
+              </div>
+            {/if}
 
             <div class="card status">
               <div
@@ -401,6 +419,12 @@
   .big {
     font-size: calc(44 * var(--u));
     font-weight: 800;
+  }
+
+  .unit {
+    font-size: 0.45em;
+    font-weight: 600;
+    color: var(--muted);
   }
 
   .tank {

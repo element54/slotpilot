@@ -336,6 +336,26 @@ describe('race profiles', () => {
     expect(raceFileFrom(form)).toEqual(raceFile)
   })
 
+  it('keep the scale of every car only if one is given', () => {
+    expect(raceFormFrom(raceFile).scale).toBeNull()
+    expect(raceFileFrom(raceFormFrom(raceFile))).not.toHaveProperty('scale')
+    const scaled = { ...raceFile, scale: 32 }
+    expect(raceFormFrom(scaled).scale).toBe(32)
+    expect(raceFileFrom(raceFormFrom(scaled))).toEqual(scaled)
+  })
+
+  it('need a whole scale from 1 to 1000', () => {
+    const form = raceFormFrom(raceFile)
+    for (const scale of [0, 1001, 24.5]) {
+      form.scale = scale
+      expect(raceProblems(form)).toEqual([
+        { key: 'profiles.problem.scale', params: { max: 1000 } },
+      ])
+    }
+    form.scale = 43
+    expect(raceProblems(form)).toEqual([])
+  })
+
   it('fill in the defaults of missing practice and qualifying', () => {
     const { practice: _, qualifying: __, ...minimal } = raceFile
     const form = raceFormFrom(minimal)

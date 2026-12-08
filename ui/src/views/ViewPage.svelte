@@ -304,6 +304,7 @@
   <PhoneView
     {snapshot}
     {lanes}
+    speed={settings.speed}
     {t}
     {buttons}
     onchaos={() => connection.send({ type: 'chaos' })}
@@ -313,19 +314,19 @@
     onchangelanes={phoneChoice?.fixed ? null : pickLanes}
   />
 {:else if settings.design === 'tv'}
-  <TvView {snapshot} {lanes} {log} {t} />
+  <TvView {snapshot} {lanes} speed={settings.speed} {log} {t} />
 {:else if settings.design === 'cockpit'}
-  <CockpitView {snapshot} {lanes} {t} />
+  <CockpitView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'sport'}
-  <SportView {snapshot} {lanes} {t} />
+  <SportView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'analysis'}
   <AnalysisView {snapshot} lanes={chosenLanes} result={settings.result ?? null} {language} {t} />
 {:else if settings.design === 'chrono'}
-  <ChronoView {snapshot} {lanes} {t} />
+  <ChronoView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'vintage'}
-  <VintageView {snapshot} {lanes} {t} />
+  <VintageView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else}
-  <TowerView {snapshot} {lanes} {log} {t} />
+  <TowerView {snapshot} {lanes} speed={settings.speed} {log} {t} />
 {/if}
 
 {#if snapshot?.start_lights && !choosing && lanes.length > 0}

@@ -58,6 +58,7 @@ export type ApiErrorCode =
   | 'unknown_car'
   | 'empty_name'
   | 'invalid_short_name'
+  | 'invalid_scale'
   | 'unsupported_photo'
   | 'photo_too_large'
   | 'unknown_profile'
@@ -115,6 +116,7 @@ const errorCodes: readonly string[] = [
   'unknown_car',
   'empty_name',
   'invalid_short_name',
+  'invalid_scale',
   'unsupported_photo',
   'photo_too_large',
   'unknown_profile',
@@ -299,8 +301,8 @@ export interface CarInput {
   name: string
   maker: string | null
   model: string | null
-  /** E.g. "1:32". */
-  scale: string | null
+  /** The denominator of 1:n, e.g. 32. */
+  scale: number | null
   /** E.g. "GT3". */
   class: string | null
 }

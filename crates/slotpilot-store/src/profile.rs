@@ -7,6 +7,7 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::scale::{SCALES, valid_scale};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{
     EmptyTank, FULL_TANK, FinishRule, FirstPass, FuelRules, GroupSeeding, LaneRotation,
@@ -278,6 +279,9 @@ pub struct RaceProfile {
     /// Penalties race control picks from, and those given automatically.
     /// How a stop-and-go is served is in `rules.stop_and_go`.
     pub penalties: PenaltySettings,
+    /// The scale every car of a race under this profile has, as the
+    /// denominator of 1:n, for speeds scaled up; `None`: each car's own.
+    pub scale: Option<u32>,
 }
 
 /// The penalties of a race profile. Default: no catalog and none given
@@ -614,8 +618,16 @@ impl RaceProfile {
         let meeting = file.meeting.map(meeting_format).transpose()?;
         let fuel = file.fuel.map(fuel_rules).transpose()?;
         let (stop_and_go, penalties) = penalty_settings(file.penalties)?;
+        if file.scale.is_some_and(|scale| !valid_scale(scale)) {
+            return Err(invalid(format!(
+                "scale must be from {} to {}",
+                SCALES.start(),
+                SCALES.end()
+            )));
+        }
         Ok(RaceProfile {
             penalties,
+            scale: file.scale,
             id: id.to_owned(),
             name,
             practice,
@@ -738,6 +750,7 @@ impl RaceProfile {
                 false_start: lights.false_start,
             }),
             penalties: penalties_file(rules.stop_and_go, &self.penalties),
+            scale: self.scale,
         })
     }
 }
@@ -962,6 +975,8 @@ struct RaceFile {
     start_lights: Option<StartLightsFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     penalties: Option<PenaltiesFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scale: Option<u32>,
 }
 
 /// Penalties: how a stop-and-go is served, the catalog, and those given
@@ -2156,6 +2171,24 @@ mod tests {
             let mut value = race_json();
             value["meeting"] = meeting.clone();
             assert!(race(value).is_err(), "{meeting}");
+        }
+    }
+
+    #[test]
+    fn the_scale_is_optional_and_written_back() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.scale, None);
+        assert!(!profile.to_json().contains("scale"));
+        let mut value = race_json();
+        value["scale"] = json!(32);
+        let profile = race(value).unwrap();
+        assert_eq!(profile.scale, Some(32));
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(written["scale"], json!(32));
+        for scale in [json!(0), json!(1001), json!(24.5), json!("1:32")] {
+            let mut value = race_json();
+            value["scale"] = scale.clone();
+            assert!(race(value).is_err(), "{scale}");
         }
     }
 
