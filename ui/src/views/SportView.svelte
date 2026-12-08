@@ -28,16 +28,19 @@
     slowBand,
     type Band,
   } from '../lib/views/sport'
+  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
   import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
 
   let {
     snapshot,
     lanes,
+    speed,
     t,
   }: {
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     t: (key: MessageKey, params?: Params) => string
   } = $props()
 
@@ -103,6 +106,7 @@
       {@const info = snapshot.track.lanes[lane]}
       {@const best = entry?.best_lap_ms ?? null}
       {@const fuel = entry?.fuel ?? null}
+      {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
         <section class="card" style:--lane-color={info.color}>
           <div class="top">
@@ -132,6 +136,11 @@
               <text class="readout mono" x={C} y="338">
                 {formatLapTime(entry?.last_lap_ms ?? null)}
               </text>
+              {#if speeds}
+                <text class="speed mono" x={C} y="374">
+                  {formatSpeed(speeds.last)} {t('view.kmh')}
+                </text>
+              {/if}
               {#if best !== null}
                 <line
                   class="best-mark"
@@ -419,6 +428,12 @@
     font-size: 40px;
     font-weight: 800;
     fill: var(--fg);
+  }
+
+  .speed {
+    font-size: 20px;
+    font-weight: 600;
+    fill: var(--muted);
   }
 
   .needle,

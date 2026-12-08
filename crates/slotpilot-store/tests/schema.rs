@@ -350,6 +350,9 @@ fn schema_and_parser_agree_on_race_profiles() {
             "qualifying/lane",
             json!(8),
         ),
+        set(&base, "scale", json!(32)),
+        set(&base, "scale", json!(1)),
+        set(&base, "scale", json!(1000)),
     ] {
         kind.agree(&valid, true);
     }
@@ -419,6 +422,10 @@ fn schema_and_parser_agree_on_race_profiles() {
         set(&base, "qualifying", json!({"format": "relay"})),
         set(&base, "qualifying", json!({"runs": 2})),
         set(&base, "fuel", json!(true)),
+        set(&base, "scale", json!(0)),
+        set(&base, "scale", json!(1001)),
+        set(&base, "scale", json!(24.5)),
+        set(&base, "scale", json!("1:32")),
     ] {
         kind.agree(&invalid, false);
     }

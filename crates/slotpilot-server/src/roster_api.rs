@@ -102,8 +102,9 @@ struct CarBody {
     maker: Option<String>,
     #[serde(default)]
     model: Option<String>,
+    /// The denominator of 1:n.
     #[serde(default)]
-    scale: Option<String>,
+    scale: Option<u32>,
     #[serde(default)]
     class: Option<String>,
 }
@@ -153,6 +154,7 @@ fn record_error(error: RecordError, unknown: ErrorCode) -> ApiError {
             Invalid::EmptyName => ErrorCode::EmptyName,
             Invalid::NameTooLong => ErrorCode::NameTooLong,
             Invalid::ShortName => ErrorCode::InvalidShortName,
+            Invalid::Scale => ErrorCode::InvalidScale,
             Invalid::UnknownDriver(_) => ErrorCode::UnknownDriver,
             Invalid::UnknownCar(_) => ErrorCode::UnknownCar,
             Invalid::Lane(_) | Invalid::PresetSettings => ErrorCode::BadRequest,
@@ -675,6 +677,14 @@ mod tests {
             .call(
                 Method::POST,
                 "/api/cars",
+                Some(json!({"name": "GT3", "scale": 0})),
+            )
+            .await;
+        assert_eq!(reply.json(), json!({"error": "invalid_scale"}));
+        let reply = f
+            .call(
+                Method::POST,
+                "/api/cars",
                 Some(json!({"name": "GT3", "tank_capacity": 100.0})),
             )
             .await;
@@ -685,7 +695,7 @@ mod tests {
     async fn cars_are_created_listed_changed_and_deleted() {
         let f = fixture();
         let car = json!({"name": "BMW M4", "maker": "Carrera", "model": "M4 GT3",
-                         "scale": "1:32", "class": "GT3"});
+                         "scale": 32, "class": "GT3"});
         let reply = f.call(Method::POST, "/api/cars", Some(car.clone())).await;
         assert_eq!(reply.status, StatusCode::CREATED);
         let mut expected = car.clone();

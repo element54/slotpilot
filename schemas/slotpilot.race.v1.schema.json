@@ -186,6 +186,12 @@
         }
       ]
     },
+    "scale": {
+      "description": "Optional: the scale of every car in races under this profile, as the denominator of 1:n (32 for 1:32), for speeds scaled up to the real car. Missing: each car's own scale, if it has one.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
     "penalties": {
       "description": "Optional: penalties. Race control can give any penalty during and after a race or qualifying (not in practice) and take it back; the catalog only offers named ones to pick. Missing or null: no catalog, none given automatically, and a stop-and-go as by the defaults below.",
       "oneOf": [

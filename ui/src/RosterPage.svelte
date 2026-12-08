@@ -1,5 +1,7 @@
 <script lang="ts">
   import ClashList from './ClashList.svelte'
+  import ScaleInput from './ScaleInput.svelte'
+  import { formatScale } from './lib/scale'
   import {
     ApiError,
     apiErrorText,
@@ -212,7 +214,7 @@
       name: input.name,
       maker: text(input.maker),
       model: text(input.model),
-      scale: text(input.scale),
+      scale: input.scale,
       class: text(input.class),
     }
   }
@@ -236,7 +238,8 @@
 
   function carDetails(existing: Car): string {
     const maker = [existing.maker, existing.model].filter(Boolean).join(' ')
-    return [maker, existing.scale, existing.class].filter(Boolean).join(' · ')
+    const scale = existing.scale === null ? null : formatScale(existing.scale)
+    return [maker, scale, existing.class].filter(Boolean).join(' · ')
   }
 </script>
 
@@ -405,12 +408,7 @@
       <div class="pair">
         <label>
           <span>{t('car.scale')}</span>
-          <input
-            value={car.scale ?? ''}
-            oninput={(e) => (car.scale = e.currentTarget.value)}
-            placeholder="1:32"
-            autocomplete="off"
-          />
+          <ScaleInput id="car-scale" bind:value={car.scale} placeholder="32" />
         </label>
         <label>
           <span>{t('car.class')}</span>

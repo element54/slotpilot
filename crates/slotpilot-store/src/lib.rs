@@ -31,6 +31,7 @@ pub mod result_corrections;
 pub mod result_penalties;
 pub mod results;
 pub mod roster_file;
+pub mod scale;
 pub mod settings;
 pub mod users;
 
@@ -64,4 +65,5 @@ pub use roster_file::{
     ImportCounts, ImportError, ImportReport, ROSTER_FORMAT, ROSTER_VERSION, Replace, RosterCar,
     RosterDriver, RosterFile, RosterFileError, RosterPhoto, same_name,
 };
+pub use scale::{SCALES, parse_scale, valid_scale};
 pub use users::{Role, User, UserError};

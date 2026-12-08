@@ -4,6 +4,7 @@
 // lap times in seconds and durations in minutes.
 
 import type { MessageKey, Params } from './i18n'
+import { MAX_SCALE, validScale } from './scale'
 
 export const MAX_LANES = 8
 
@@ -154,6 +155,9 @@ export interface RaceFile {
   /** Missing or `null`: no catalog, none given automatically, and a
    * stop-and-go as by default. */
   penalties?: PenaltiesFile | null
+  /** The scale of every car as the denominator of 1:n; missing or `null`:
+   * each car's own. */
+  scale?: number | null
 }
 
 /** A penalty in a race profile; times in seconds. */
@@ -277,6 +281,8 @@ export interface TrackLightsForm {
  * their values, so switching back restores them. */
 export interface RaceForm {
   name: string
+  /** The denominator of 1:n; `null`: each car's own. */
+  scale: NumberField
   mode: 'laps' | 'time'
   laps: NumberField
   durationMin: NumberField
@@ -696,6 +702,7 @@ function wiringProblems(form: TrackForm): Problem[] {
 export function newRaceForm(): RaceForm {
   return {
     name: '',
+    scale: null,
     mode: 'laps',
     laps: 10,
     durationMin: 5,
@@ -980,6 +987,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
   return {
     ...form,
     name: file.name,
+    scale: file.scale ?? null,
     mode: file.mode.kind,
     laps: file.mode.kind === 'laps' ? file.mode.laps : form.laps,
     durationMin: file.mode.kind === 'time' ? minutes(file.mode.duration_s) : form.durationMin,
@@ -1036,6 +1044,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(fuel ? { fuel } : {}),
     ...(start_lights ? { start_lights } : {}),
     ...(penalties ? { penalties } : {}),
+    ...(form.scale === null ? {} : { scale: form.scale }),
   }
 }
 
@@ -1048,6 +1057,9 @@ function lengthProblem(mode: 'laps' | 'time', laps: NumberField, durationMin: Nu
 export function raceProblems(form: RaceForm): Problem[] {
   const problems: Problem[] = []
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' })
+  if (form.scale !== null && !validScale(form.scale)) {
+    problems.push({ key: 'profiles.problem.scale', params: { max: MAX_SCALE } })
+  }
   if (lengthProblem(form.mode, form.laps, form.durationMin)) {
     problems.push({ key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration' })
   }

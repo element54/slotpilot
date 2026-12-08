@@ -15,7 +15,13 @@ import { defaultSay } from './say'
 import { defaultTones } from './signals'
 
 /** What a link sets about sound when it says nothing about it. */
-const quiet = { sound: false, voice: null, say: [...defaultSay], tones: [...defaultTones] }
+const quiet = {
+  sound: false,
+  voice: null,
+  say: [...defaultSay],
+  tones: [...defaultTones],
+  speed: 'scale' as const,
+}
 
 describe('parseLanes', () => {
   it('reads lanes counted from 1 as indices counted from 0', () => {
@@ -135,6 +141,7 @@ describe('parseRoute', () => {
         voice: 'de_DE-thorsten-medium',
         say: ['race_started', 'finished'],
         tones: [...defaultTones],
+        speed: 'scale',
       },
     })
   })
@@ -144,6 +151,17 @@ describe('parseRoute', () => {
     expect(route.page === 'view' && route.settings.tones).toEqual(['lap_completed', 'final_lap'])
     const none = parseRoute('?view=tv&sound=on&tones=')
     expect(none.page === 'view' && none.settings.tones).toEqual([])
+  })
+
+  it('reads how speeds are shown, scaled up by default', () => {
+    const speed = (search: string) => {
+      const route = parseRoute(search)
+      return route.page === 'view' && route.settings.speed
+    }
+    expect(speed('?view=tv&speed=off')).toBe('off')
+    expect(speed('?view=tv&speed=real')).toBe('real')
+    expect(speed('?view=tv&speed=warp')).toBe('scale')
+    expect(speed('?view=tv')).toBe('scale')
   })
 
   it('keeps the start light tones of older links in say', () => {
@@ -217,17 +235,26 @@ describe('viewSearch', () => {
       voice: 'en GB/alan',
       say: ['lap_completed', 'final_lap'],
       tones: ['lap_completed', 'fuel_low'],
+      speed: 'real',
     }
     expect(parseRoute(viewSearch(settings))).toEqual({ page: 'view', settings })
   })
 
   it('writes sound settings only when they differ from the defaults', () => {
-    const base = { design: 'tv', lanes: null, theme: null, language: null } as const
-    const sound = { ...base, sound: true, voice: null, say: [...defaultSay], tones: [...defaultTones] }
+    const base = { design: 'tv' as const, lanes: null, theme: null, language: null }
+    const sound = {
+      ...base,
+      sound: true,
+      voice: null,
+      say: [...defaultSay],
+      tones: [...defaultTones],
+      speed: 'scale' as const,
+    }
     expect(viewSearch(sound)).toBe('?view=tv&sound=on')
     expect(viewSearch({ ...sound, say: [] })).toBe('?view=tv&sound=on&say=')
     expect(viewSearch({ ...sound, tones: [] })).toBe('?view=tv&sound=on&tones=')
     expect(viewSearch({ ...sound, tones: ['final_lap'] })).toBe('?view=tv&sound=on&tones=final_lap')
+    expect(viewSearch({ ...sound, speed: 'off' })).toBe('?view=tv&sound=on&speed=off')
   })
 })
 
@@ -241,6 +268,7 @@ describe('presets', () => {
     voice: 'espeak-ng',
     say: ['race_started', 'lap_completed'],
     tones: ['lap_completed', 'final_lap'],
+    speed: 'off',
   }
 
   it('links to a preset by its slug', () => {
@@ -271,6 +299,7 @@ describe('presets', () => {
         voice: 7,
         say: ['finished', 'bogus'],
         tones: ['race_resumed', 'fuel_low', 'bogus'],
+        speed: 'fast',
         later: { anything: true },
       }),
     ).toEqual({
@@ -282,6 +311,7 @@ describe('presets', () => {
       voice: null,
       say: ['finished'],
       tones: ['fuel_low'],
+      speed: 'scale',
     })
     expect(viewFromPreset(null).design).toBe('tv')
   })

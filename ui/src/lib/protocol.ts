@@ -133,6 +133,8 @@ export interface DriverRef {
 export interface CarRef {
   id: number
   name: string
+  /** The car's own scale as the denominator of 1:n, if it has one. */
+  scale: number | null
 }
 
 export interface Lane {
@@ -148,6 +150,9 @@ export interface Lane {
   /** The length of one lap on this lane in centimetres, if the track
    * profile gives it. */
   length_cm: number | null
+  /** The scale of the car on this lane as the denominator of 1:n, for
+   * speeds scaled up: the race profile's, else the car's own, if any. */
+  scale: number | null
 }
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel

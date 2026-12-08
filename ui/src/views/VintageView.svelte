@@ -15,6 +15,7 @@
   import { lapTarget } from '../lib/views/cockpit'
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
   import { lapDigits } from '../lib/views/sport'
+  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
   import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
   import {
     METER_END,
@@ -29,11 +30,13 @@
   let {
     snapshot,
     lanes,
+    speed,
     t,
   }: {
     snapshot: Snapshot
     /** The lanes to show, counted from 0. */
     lanes: number[]
+    speed: SpeedMode
     t: (key: MessageKey, params?: Params) => string
   } = $props()
 
@@ -110,6 +113,7 @@
         {@const standing = snapshot.standings.find((s) => s.lane === lane)}
         {@const delta = standing ? deltaToAverage(standing) : null}
         {@const fuel = entry?.fuel ?? null}
+        {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
         <div class="slot">
           <section class="lane-panel" style:--lane-color={info?.color}>
             <div class="who">
@@ -188,6 +192,13 @@
               <div class="best">
                 {t('sport.best')} <span class="mono">{formatLapTime(best)}</span>
               </div>
+              {#if speeds}
+                <div class="best">
+                  {t('vintage.speed')}
+                  <span class="mono">{formatSpeed(speeds.last)}</span>
+                  {t('view.kmh')}
+                </div>
+              {/if}
             </div>
           </section>
         </div>
