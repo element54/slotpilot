@@ -438,7 +438,7 @@ impl StagedRestore {
                     Step::MovedOut(name) => fs::rename(old.path().join(name), data_dir.join(name)),
                 };
                 if let Err(undo) = undone {
-                    eprintln!("error: cannot undo a step of the restore ({step:?}): {undo}");
+                    tracing::error!("cannot undo a step of the restore ({step:?}): {undo}");
                 }
             }
             return Err(error.into());

@@ -43,7 +43,7 @@ fn speech_error(error: SpeechError) -> ApiError {
         SpeechError::Unavailable => ErrorCode::SpeechUnavailable,
         SpeechError::Busy => ErrorCode::SpeechBusy,
         SpeechError::Failed(error) => {
-            eprintln!("error: speech synthesis failed: {error}");
+            tracing::error!("speech synthesis failed: {error}");
             ErrorCode::Internal
         }
     })

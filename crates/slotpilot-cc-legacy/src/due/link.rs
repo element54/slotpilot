@@ -42,6 +42,8 @@ pub(crate) struct Link<P> {
     port: P,
     decoder: Decoder,
     timeout: Duration,
+    /// The decoder's count of skipped bytes last logged.
+    skipped: usize,
 }
 
 impl<P: Read + Write> Link<P> {
@@ -50,6 +52,7 @@ impl<P: Read + Write> Link<P> {
             port,
             decoder: Decoder::new(),
             timeout,
+            skipped: 0,
         }
     }
 
@@ -67,7 +70,9 @@ impl<P: Read + Write> Link<P> {
         while Instant::now() < deadline {
             match self.port.read(&mut buffer) {
                 Ok(n) => {
-                    if let Some(response) = self.decoder.push(&buffer[..n]) {
+                    let response = self.decoder.push(&buffer[..n]);
+                    self.log_skipped();
+                    if let Some(response) = response {
                         return Ok(response);
                     }
                 }
@@ -76,6 +81,18 @@ impl<P: Read + Write> Link<P> {
             }
         }
         Err(ErrorKind::TimedOut.into())
+    }
+
+    /// Logs bytes that fit no answer, e.g. noise after the board starts.
+    fn log_skipped(&mut self) {
+        let skipped = self.decoder.skipped();
+        if skipped > self.skipped {
+            tracing::debug!(
+                "Arduino Due controller: skipped {} bytes that fit no answer",
+                skipped - self.skipped
+            );
+            self.skipped = skipped;
+        }
     }
 
     pub(crate) fn board(&mut self) -> io::Result<Board> {

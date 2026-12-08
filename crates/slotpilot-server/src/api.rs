@@ -379,7 +379,7 @@ impl IntoResponse for ApiError {
             ApiError::Code(code) => code,
             ApiError::Auth(error) => match error {
                 AuthError::Db(error) => {
-                    eprintln!("error: {error}");
+                    tracing::error!("{error}");
                     ErrorCode::Internal
                 }
                 AuthError::Unauthorized => ErrorCode::Unauthorized,
@@ -427,7 +427,7 @@ async fn blocking<T: Send + 'static>(
     match tokio::task::spawn_blocking(work).await {
         Ok(result) => Ok(result?),
         Err(error) => {
-            eprintln!("error: {error}");
+            tracing::error!("{error}");
             Err(ApiError::Code(ErrorCode::Internal))
         }
     }
@@ -468,7 +468,13 @@ async fn login(
     body: Result<Json<Credentials>, JsonRejection>,
 ) -> ApiResult<Response> {
     let Json(body) = body?;
-    let login = blocking(move || auth.login(&body.name, &body.password, client.ip())).await?;
+    let name = body.name.trim().to_owned();
+    let login = blocking(move || auth.login(&body.name, &body.password, client.ip()))
+        .await
+        .inspect_err(|error| {
+            tracing::info!("login of {name} from {} refused: {error:?}", client.ip())
+        })?;
+    tracing::info!("{} logged in from {}", login.user.name, client.ip());
     Ok(logged_in(login))
 }
 

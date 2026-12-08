@@ -433,7 +433,7 @@ impl Database {
                 None => photos.remove(id).map_err(crate::PhotoError::Io),
             };
             if let Err(error) = saved {
-                eprintln!("error: cannot write the photo of driver {}: {error}", id.0);
+                tracing::error!("cannot write the photo of driver {}: {error}", id.0);
             }
         }
         Ok(report)

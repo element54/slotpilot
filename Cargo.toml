@@ -45,6 +45,9 @@ base64 = "0.22"
 # Pure Rust decoders and encoders, for downscaling driver photos.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 rust-embed = { version = "8", features = ["mime-guess"] }
+tracing = "0.1"
+# The console log; its `tracing-log` feature also takes in crates that use `log`.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt", "std", "tracing-log"] }
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]

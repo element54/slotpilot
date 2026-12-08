@@ -69,6 +69,10 @@ pnpm --dir ui build                          # the UI, built into the binary bel
 cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 ```
 
+### Console log
+
+The service prints the address it listens on and writes warnings and errors to the console (stderr). Start it with `-v` to see what happens as well (which controller was found, connected or lost and why, logins, race control's commands), `-vv` for details such as every pass from the track, and `-vvv` for everything, such as every change at the controller's inputs and outputs, including the libraries it uses. `RUST_LOG` overrides this, e.g. `RUST_LOG=slotpilot_server=debug,warn`.
+
 ### Access to the controller on Linux
 
 The service needs the rights to open the controller. For the legacy controller on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux). For the legacy USB box, install a udev rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:

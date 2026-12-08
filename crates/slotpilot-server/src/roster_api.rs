@@ -163,7 +163,7 @@ fn record_error(error: RecordError, unknown: ErrorCode) -> ApiError {
 }
 
 fn internal(error: impl std::fmt::Display) -> ErrorCode {
-    eprintln!("error: {error}");
+    tracing::error!("{error}");
     ErrorCode::Internal
 }
 
@@ -494,7 +494,7 @@ async fn import(
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
         let file = RosterFile::from_json(&body.roster.to_string()).map_err(|error| {
-            eprintln!("warning: roster file refused: {error}");
+            tracing::warn!("roster file refused: {error}");
             ApiError::Code(ErrorCode::InvalidRoster)
         })?;
         let replace = Replace::new(

@@ -70,7 +70,7 @@ impl From<PresetBody> for PresetInput {
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
-    eprintln!("error: {error}");
+    tracing::error!("{error}");
     ApiError::Code(ErrorCode::Internal)
 }
 
