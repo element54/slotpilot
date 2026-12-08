@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use slotpilot_cc::{Controller, TrackEvent};
+use slotpilot_cc::{Controller, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
     BACKUPS_FOLDER, BackupError, CarId, Database, DriverId, Invalid, LaneAssignment, ProfileDir,
@@ -46,6 +46,8 @@ pub struct App {
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
     /// The track power last switched, per lane.
     power_switched: Arc<Mutex<Option<Vec<bool>>>>,
+    /// The start lights last shown on the controller's lamps.
+    lights_switched: Arc<Mutex<Option<Lights>>>,
     /// Relays switched by an administrator in setup to test the wiring;
     /// the race takes the power back once it leaves setup.
     power_test: Arc<Mutex<Option<Vec<bool>>>>,
@@ -131,6 +133,7 @@ impl App {
             clock_written: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
+            lights_switched: Arc::default(),
             power_test: Arc::default(),
         };
         app.restore_choices();
@@ -435,6 +438,7 @@ impl App {
         };
         let power = self.wanted_power(&snapshot, counting_down);
         self.switch_power(&*controller, power);
+        self.switch_lights();
         self.store_journal(journal);
         self.store_choices(choices);
         self.store_results(results);
@@ -467,6 +471,23 @@ impl App {
         if switched.as_ref() != Some(&power) {
             controller.set_power(&power);
             *switched = Some(power);
+        }
+    }
+
+    /// Shows the start lights on the controller's lamps, if they changed.
+    /// Called after every change and, since the lights also change with
+    /// time (the countdown, a flashing yellow), every few milliseconds.
+    pub fn switch_lights(&self) {
+        // Held while asking the session, so a later call never shows
+        // older lights.
+        let mut switched = lock(&self.lights_switched);
+        let (lights, controller) = {
+            let session = self.session();
+            (session.lamps(), session.controller().clone())
+        };
+        if *switched != Some(lights) {
+            controller.set_lights(lights);
+            *switched = Some(lights);
         }
     }
 
@@ -738,8 +759,10 @@ impl App {
 impl Target for App {
     fn attach(&self, controller: Arc<dyn Controller>) {
         self.session().replace_controller(controller);
-        // The new controller does not know the power switched before.
+        // The new controller does not know the power switched or the
+        // lights shown before.
         *lock(&self.power_switched) = None;
+        *lock(&self.lights_switched) = None;
         self.publish();
     }
 
@@ -1697,6 +1720,38 @@ pub(crate) mod tests {
         assert_eq!(app.handle(r#"{"type":"chaos"}"#, None), Ok(()));
         assert!(!app.is_live());
         assert_eq!(snapshot(&app)["start_lights"], Value::Null);
+    }
+
+    #[test]
+    fn the_start_lights_show_on_the_controller_lamps() {
+        let folder = tempfile::tempdir().unwrap();
+        for kind in ["races", "tracks"] {
+            std::fs::create_dir(folder.path().join(kind)).unwrap();
+        }
+        std::fs::write(
+            folder.path().join("races/lights.json"),
+            r#"{"format": "slotpilot.race", "version": 1, "name": "Lights",
+                "mode": {"kind": "laps", "laps": 10}, "finish": "each_driver",
+                "pause": {"running_lap": "continue", "race_clock": "runs"},
+                "start_lights": {}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            folder.path().join("tracks/lamps.json"),
+            r##"{"format": "slotpilot.track", "version": 1, "name": "Lamps",
+                "grid": "past_line",
+                "lanes": [{"color": "#3b82f6", "min_lap_s": 0.05}],
+                "start_lights": {"red": [{"output": 1, "on": "high"}]}}"##,
+        )
+        .unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db);
+        assert_eq!(app.sim.lights(), Lights::default());
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(app.sim.lights().red, 1);
+        // Chaos calls the countdown off: the lamps go out.
+        app.handle(r#"{"type":"chaos"}"#, None).unwrap();
+        assert_eq!(app.sim.lights(), Lights::default());
     }
 
     #[test]

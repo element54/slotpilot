@@ -26,7 +26,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 - **Practice, qualifying and races.** Lap races and time races. Qualifying runs with all cars at once or one at a time on a single lane.
 - **More drivers than lanes.** Lane rotation, or heats and a final, with chosen drivers and start order.
 - **Fuel.** Consumption per lap and refuelling while the car stands over the start/finish sensor. Laps on an empty tank are either not counted or penalised.
-- **Start lights as in Formula 1.** Five red lights and a random hold before lights out, with tones on every display. False starts are detected, and the lights show yellow during a pause.
+- **Start lights as in Formula 1.** Five red lights and a random hold before lights out, with tones on every display. False starts are detected, and the lights show yellow during a pause. Lamps wired to the legacy controller's outputs light up in step, as the track profile assigns them.
 - **Race control.** Start, pause, resume, restart and abort, either discarding the run or ending it with a result. Anyone can call chaos from their phone, which pauses all lanes. Only race control can resume.
 - **Exact timing.** Lap times come from the controller's hardware timestamps (1 ms), never from a PC or browser clock. Each lane has its own minimum lap time against bounces.
 

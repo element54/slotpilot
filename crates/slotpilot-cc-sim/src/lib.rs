@@ -12,7 +12,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc::{Connection, Controller, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 /// The simulator's clock: time since the simulated controller started.
@@ -35,11 +35,13 @@ pub struct Simulator {
     clock: Clock,
     events: Sender<TrackEvent>,
     power: Arc<Mutex<Vec<bool>>>,
+    lights: Arc<Mutex<Lights>>,
 }
 
 struct SimController {
     clock: Clock,
     power: Arc<Mutex<Vec<bool>>>,
+    lights: Arc<Mutex<Lights>>,
 }
 
 impl Controller for SimController {
@@ -49,6 +51,10 @@ impl Controller for SimController {
 
     fn set_power(&self, power: &[bool]) {
         *self.power.lock().unwrap_or_else(|p| p.into_inner()) = power.to_vec();
+    }
+
+    fn set_lights(&self, lights: Lights) {
+        *self.lights.lock().unwrap_or_else(|p| p.into_inner()) = lights;
     }
 }
 
@@ -63,15 +69,18 @@ impl Simulator {
     pub fn with_clock(lanes: usize, clock: Clock) -> (Simulator, Connection) {
         let (events, receiver) = mpsc::channel();
         let power = Arc::new(Mutex::new(Vec::new()));
+        let lights = Arc::new(Mutex::new(Lights::default()));
         let controller = Arc::new(SimController {
             clock: clock.clone(),
             power: power.clone(),
+            lights: lights.clone(),
         });
         let simulator = Simulator {
             lanes,
             clock,
             events,
             power,
+            lights,
         };
         let connection = Connection {
             controller,
@@ -123,6 +132,11 @@ impl Simulator {
     /// switch.
     pub fn power(&self) -> Vec<bool> {
         self.power.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+
+    /// The start lights last shown; all off until the service shows any.
+    pub fn lights(&self) -> Lights {
+        *self.lights.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     fn send(
@@ -222,6 +236,19 @@ mod tests {
         assert!(sim.power().is_empty());
         connection.controller.set_power(&[true, false]);
         assert_eq!(sim.power(), [true, false]);
+    }
+
+    #[test]
+    fn the_shown_start_lights_are_kept() {
+        let (sim, connection) = Simulator::new(2);
+        assert_eq!(sim.lights(), Lights::default());
+        let lights = Lights {
+            red: 3,
+            green: false,
+            yellow: false,
+        };
+        connection.controller.set_lights(lights);
+        assert_eq!(sim.lights(), lights);
     }
 
     #[test]

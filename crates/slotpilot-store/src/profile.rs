@@ -40,6 +40,37 @@ pub struct TrackProfile {
     pub controller: ControllerChoice,
     /// Chaos buttons that belong to no lane, e.g. a marshal's.
     pub chaos_buttons: Vec<InputPin>,
+    /// Start lights on the controller's outputs, if wired.
+    pub start_lights: Option<StartLightWiring>,
+}
+
+/// The most red lights a start light has.
+pub const MAX_RED_LIGHTS: usize = 5;
+
+/// Start lights wired to the controller's outputs: the lamps it has, each
+/// optional. With fewer than five reds, red light `n` comes on with the
+/// `n`-th red of the countdown and all go out at the start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartLightWiring {
+    /// Up to [`MAX_RED_LIGHTS`], in the order they come on.
+    pub red: Vec<OutputPin>,
+    /// On for a few seconds after the start.
+    pub green: Option<OutputPin>,
+    /// On during a pause.
+    pub yellow: Option<OutputPin>,
+    /// Whether yellow flashes rather than staying on.
+    pub yellow_blinks: bool,
+}
+
+impl StartLightWiring {
+    /// Its outputs, each with what it is for in messages.
+    fn outputs(&self) -> impl Iterator<Item = (&'static str, OutputPin)> + '_ {
+        self.red
+            .iter()
+            .map(|pin| ("red start light", *pin))
+            .chain(self.green.map(|pin| ("green start light", pin)))
+            .chain(self.yellow.map(|pin| ("yellow start light", pin)))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -381,7 +412,23 @@ impl TrackProfile {
                 ControllerChoice::UsbBox { number }
             }
         };
-        check_wiring(&lanes, &file.chaos_buttons, &controller)?;
+        let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
+        if let Some(lights) = &start_lights {
+            if lights.red.len() > MAX_RED_LIGHTS {
+                return Err(invalid(format!(
+                    "start lights have at most {MAX_RED_LIGHTS} red lights"
+                )));
+            }
+            if lights.outputs().next().is_none() {
+                return Err(invalid("start lights need at least one light"));
+            }
+        }
+        check_wiring(
+            &lanes,
+            &file.chaos_buttons,
+            start_lights.as_ref(),
+            &controller,
+        )?;
         Ok(TrackProfile {
             id: id.to_owned(),
             name,
@@ -389,6 +436,7 @@ impl TrackProfile {
             lanes,
             controller,
             chaos_buttons: file.chaos_buttons,
+            start_lights,
         })
     }
 
@@ -438,6 +486,7 @@ impl TrackProfile {
                 }
             },
             chaos_buttons: self.chaos_buttons.clone(),
+            start_lights: self.start_lights.as_ref().map(StartLightsWiringFile::of),
         })
     }
 
@@ -665,6 +714,42 @@ struct TrackFile {
     controller: Option<ControllerFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     chaos_buttons: Vec<InputPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_lights: Option<StartLightsWiringFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartLightsWiringFile {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    red: Vec<OutputPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    green: Option<OutputPin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    yellow: Option<OutputPin>,
+    /// Missing: it blinks.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    yellow_blinks: bool,
+}
+
+impl StartLightsWiringFile {
+    fn wiring(self) -> StartLightWiring {
+        StartLightWiring {
+            red: self.red,
+            green: self.green,
+            yellow: self.yellow,
+            yellow_blinks: self.yellow_blinks,
+        }
+    }
+
+    fn of(wiring: &StartLightWiring) -> StartLightsWiringFile {
+        StartLightsWiringFile {
+            red: wiring.red.clone(),
+            green: wiring.green,
+            yellow: wiring.yellow,
+            yellow_blinks: wiring.yellow_blinks,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -744,6 +829,7 @@ impl RefuelPointFile {
 fn check_wiring(
     lanes: &[LaneProfile],
     chaos_buttons: &[InputPin],
+    start_lights: Option<&StartLightWiring>,
     controller: &ControllerChoice,
 ) -> Result<(), ProfileError> {
     let mut inputs = Vec::new();
@@ -758,6 +844,16 @@ fn check_wiring(
             return Err(invalid(format!("input {} is used twice", pin.input)));
         }
         inputs.push(pin.input);
+        Ok(())
+    };
+    let mut use_output = |pin: OutputPin, what: &str| {
+        if !(1..=max_output).contains(&pin.output) {
+            return Err(invalid(format!("{what} output must be 1 to {max_output}")));
+        }
+        if outputs.contains(&pin.output) {
+            return Err(invalid(format!("output {} is used twice", pin.output)));
+        }
+        outputs.push(pin.output);
         Ok(())
     };
     for (index, lane) in lanes.iter().enumerate() {
@@ -782,19 +878,14 @@ fn check_wiring(
             }
         }
         if let Some(pin) = lane.power {
-            if !(1..=max_output).contains(&pin.output) {
-                return Err(invalid(format!(
-                    "lane {number}: power output must be 1 to {max_output}"
-                )));
-            }
-            if outputs.contains(&pin.output) {
-                return Err(invalid(format!("output {} is used twice", pin.output)));
-            }
-            outputs.push(pin.output);
+            use_output(pin, &format!("lane {number}: power"))?;
         }
     }
     for pin in chaos_buttons {
         use_input(*pin, "chaos_buttons")?;
+    }
+    for (what, pin) in start_lights.into_iter().flat_map(StartLightWiring::outputs) {
+        use_output(pin, what)?;
     }
     Ok(())
 }
@@ -993,6 +1084,10 @@ struct StartLightsFile {
 
 fn yes() -> bool {
     true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 fn abort() -> FalseStart {
@@ -1623,6 +1718,96 @@ mod tests {
         let mut chaos_17 = wide;
         chaos_17["chaos_buttons"] = json!([{"input": 17, "active": "low"}]);
         assert!(invalid(track(chaos_17)));
+    }
+
+    fn out(output: u8) -> OutputPin {
+        OutputPin {
+            output,
+            on: Level::High,
+        }
+    }
+
+    #[test]
+    fn reads_the_start_lights_on_the_controller_outputs() {
+        let mut value = wired_track_json();
+        value["start_lights"] = json!({
+            "red": [
+                {"output": 3, "on": "high"}, {"output": 4, "on": "high"},
+                {"output": 5, "on": "high"}, {"output": 6, "on": "high"},
+                {"output": 7, "on": "high"}
+            ],
+            "green": {"output": 8, "on": "high"},
+            "yellow": {"output": 9, "on": "high"}
+        });
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.start_lights,
+            Some(StartLightWiring {
+                red: vec![out(3), out(4), out(5), out(6), out(7)],
+                green: Some(out(8)),
+                yellow: Some(out(9)),
+                yellow_blinks: true,
+            })
+        );
+        let written = profile.to_json();
+        let file: Value = serde_json::from_str(&written).unwrap();
+        // Blinking is the default and not written.
+        assert!(file["start_lights"].get("yellow_blinks").is_none());
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+
+        // Without the section: no lights on the controller.
+        assert_eq!(track(wired_track_json()).unwrap().start_lights, None);
+    }
+
+    #[test]
+    fn start_lights_may_have_fewer_lamps_and_a_steady_yellow() {
+        let mut value = wired_track_json();
+        value["start_lights"] = json!({
+            "red": [{"output": 3, "on": "low"}],
+            "yellow": {"output": 4, "on": "high"},
+            "yellow_blinks": false
+        });
+        let profile = track(value).unwrap();
+        let lights = profile.start_lights.clone().unwrap();
+        assert_eq!(
+            lights.red,
+            [OutputPin {
+                output: 3,
+                on: Level::Low
+            }]
+        );
+        assert_eq!(lights.green, None);
+        assert!(!lights.yellow_blinks);
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn rejects_start_lights_that_cannot_work() {
+        let with = |lights: Value| {
+            let mut value = wired_track_json();
+            value["start_lights"] = lights;
+            track(value)
+        };
+        // No lamp at all.
+        assert!(invalid(with(json!({}))));
+        assert!(invalid(with(json!({"red": []}))));
+        // More than five reds.
+        let six: Vec<Value> = (3..9).map(|n| json!({"output": n, "on": "high"})).collect();
+        assert!(invalid(with(json!({ "red": six }))));
+        // An output of a power relay or another lamp.
+        assert!(invalid(with(json!({"green": {"output": 1, "on": "high"}}))));
+        assert!(invalid(with(json!({
+            "green": {"output": 5, "on": "high"},
+            "yellow": {"output": 5, "on": "high"}
+        }))));
+        // Out of range.
+        assert!(invalid(with(json!({"green": {"output": 0, "on": "high"}}))));
+        assert!(invalid(with(
+            json!({"green": {"output": 17, "on": "high"}})
+        )));
+        // Typos.
+        assert!(with(json!({"gren": {"output": 5, "on": "high"}})).is_err());
     }
 
     fn no_sensor_json() -> Value {

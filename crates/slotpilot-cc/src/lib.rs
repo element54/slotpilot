@@ -10,8 +10,8 @@
 //!   leaves its refuel point, a chaos button is pressed), each stamped
 //!   with the time it happened;
 //! - [`Connection::controller`], a [`Controller`]: the controller's clock,
-//!   the track power and, for testing the wiring, the levels of its inputs
-//!   and outputs.
+//!   the track power, the start lights and, for testing the wiring, the
+//!   levels of its inputs and outputs.
 //!
 //! The simulator (`slotpilot-cc-sim`) is the reference connector: it needs
 //! no hardware and implements everything below in a few lines.
@@ -75,7 +75,8 @@
 //! - [`Controller`] is `Send + Sync` and is called from other threads (web
 //!   server, race clock) while events flow. Its methods must return
 //!   quickly and never wait for the device to answer: `now` is called
-//!   several times a second, `set_power` whenever the track power changes.
+//!   several times a second, `set_power` whenever the track power changes,
+//!   `set_lights` whenever a start light comes on or goes out.
 //!   A connector that has to talk to the device queues the request and
 //!   lets its own thread send it.
 //!
@@ -106,6 +107,17 @@
 //! each new connection, so a connector need not remember it across
 //! reconnects. Lanes without a relay, and controllers without relays,
 //! ignore it; that is the default.
+//!
+//! # Start lights
+//!
+//! [`Controller::set_lights`] gets the [`Lights`] to show, as on screen:
+//! how many of the five red lights are on during the countdown, green
+//! for a few seconds after the start, yellow during a pause. The service
+//! does the timing, including a flashing yellow, and calls it whenever a
+//! light changes (up to a hundred times a second while lights change, so
+//! the start shows within milliseconds) and once for each new connection.
+//! A connector switches the outputs its wiring gives the lamps; one
+//! without start lights ignores it, which is the default.
 //!
 //! # Plugging a connector into the service
 //!
@@ -178,12 +190,34 @@ pub trait Controller: Send + Sync {
         let _ = power;
     }
 
+    /// Shows `lights` on the start lights wired to the controller. Sent
+    /// whenever a light changes and once for each new connection.
+    /// Controllers without start lights ignore it, which is what the
+    /// default does.
+    fn set_lights(&self, lights: Lights) {
+        let _ = lights;
+    }
+
     /// The levels of the controller's inputs and outputs right now, for the
     /// page that tests the wiring; `None` (the default) for a controller
     /// without any to show, such as the simulator.
     fn io(&self) -> Option<Io> {
         None
     }
+}
+
+/// The start lights to show, as in Formula 1: the red lights come on one
+/// per second during the countdown and all go out at the start; green
+/// shows for a few seconds after it, yellow during a pause. `Default` is
+/// all off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Lights {
+    /// Red lights on, from 0 to 5.
+    pub red: u8,
+    pub green: bool,
+    /// Whether the yellow light is lit right now; the service makes it
+    /// flash by switching it on and off.
+    pub yellow: bool,
 }
 
 /// The levels of a controller's inputs and outputs: `true` is high.

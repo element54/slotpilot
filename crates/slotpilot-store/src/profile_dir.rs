@@ -425,6 +425,7 @@ fn default_tracks() -> Vec<TrackProfile> {
         lanes: vec![lane("#3b82f6"), lane("#ef4444")],
         controller: ControllerChoice::Simulator,
         chaos_buttons: Vec::new(),
+        start_lights: None,
     }]
 }
 

@@ -1008,3 +1008,50 @@ fn schema_and_parser_agree_on_refuel_points() {
     let profile = TrackProfile::from_json("x", &both.to_string()).unwrap();
     kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
 }
+
+#[test]
+fn schema_and_parser_agree_on_start_light_wiring() {
+    let kind = track();
+    let wired = wired_sample();
+    let out = |n: u8| json!({"output": n, "on": "high"});
+    let reds = |n: u8| json!((3..3 + n).map(out).collect::<Vec<_>>());
+    for valid in [
+        set(
+            &wired,
+            "start_lights",
+            json!({"red": reds(5), "green": out(8), "yellow": out(9)}),
+        ),
+        set(&wired, "start_lights", json!({"red": reds(1)})),
+        set(&wired, "start_lights", json!({"green": out(8)})),
+        set(
+            &wired,
+            "start_lights",
+            json!({"yellow": out(9), "yellow_blinks": false}),
+        ),
+    ] {
+        kind.agree(&valid, true);
+        let profile = TrackProfile::from_json("x", &valid.to_string()).unwrap();
+        kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+    }
+    for invalid in [
+        set(&wired, "start_lights", json!({})),
+        set(&wired, "start_lights", json!({"red": []})),
+        set(&wired, "start_lights", json!({"yellow_blinks": true})),
+        set(&wired, "start_lights", json!({"red": reds(6)})),
+        set(&wired, "start_lights", json!({"green": out(0)})),
+        set(&wired, "start_lights", json!({"green": out(17)})),
+        set(
+            &wired,
+            "start_lights",
+            json!({"green": out(8), "blue": out(9)}),
+        ),
+        set(
+            &wired,
+            "start_lights",
+            json!({"green": out(8), "yellow_blinks": "yes"}),
+        ),
+        set(&wired, "start_lights", json!({"green": {"output": 8}})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}

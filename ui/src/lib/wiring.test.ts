@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrackFile } from './profiles'
-import { changedInputs, ioLabels, isActive, laneStates, refuelStates } from './wiring'
+import { changedInputs, ioLabels, isActive, laneStates, lightStates, refuelStates } from './wiring'
 
 const track: TrackFile = {
   format: 'slotpilot.track',
@@ -60,6 +60,37 @@ describe('ioLabels', () => {
     expect(labels.inputs.get(7)).toEqual([{ kind: 'chaos', lane: null }])
     expect(labels.inputs.has(3)).toBe(false)
     expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }])
+  })
+})
+
+const lit: TrackFile = {
+  ...track,
+  start_lights: {
+    red: [
+      { output: 1, on: 'high' },
+      { output: 2, on: 'low' },
+    ],
+    yellow: { output: 4, on: 'high' },
+  },
+}
+
+describe('start lights on the controller', () => {
+  it('name their outputs', () => {
+    const labels = ioLabels(lit)
+    expect(labels.outputs.get(1)).toEqual([{ kind: 'light_red', light: 1, lane: null }])
+    expect(labels.outputs.get(2)).toEqual([{ kind: 'light_red', light: 2, lane: null }])
+    expect(labels.outputs.get(4)).toEqual([{ kind: 'light_yellow', light: null, lane: null }])
+  })
+
+  it('say which lamps are on', () => {
+    expect(lightStates(lit, { inputs: [], outputs: [true, true, false, false] })).toEqual([
+      { kind: 'light_red', light: 1, output: 1, on: true },
+      { kind: 'light_red', light: 2, output: 2, on: false },
+      { kind: 'light_yellow', light: null, output: 4, on: false },
+    ])
+    // Unknown where the controller does not report the output.
+    expect(lightStates(lit, { inputs: [], outputs: [] })[0].on).toBeNull()
+    expect(lightStates(track, { inputs: [], outputs: [] })).toEqual([])
   })
 })
 
