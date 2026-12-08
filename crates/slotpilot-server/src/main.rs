@@ -23,6 +23,7 @@ mod connector;
 mod connector_test;
 mod diag_api;
 mod journal;
+mod logging;
 mod preset_api;
 mod profile_api;
 mod protocol;
@@ -95,7 +96,7 @@ fn data_dir() -> PathBuf {
 }
 
 fn fail(message: String) -> ! {
-    eprintln!("error: {message}");
+    tracing::error!("{message}");
     std::process::exit(1);
 }
 
@@ -110,13 +111,22 @@ fn open_database(data_dir: &std::path::Path) -> Database {
 }
 
 fn main() {
-    match cli::parse(std::env::args().skip(1)) {
-        Ok(Command::Serve) => serve(),
-        Ok(Command::ResetPassword { name }) => reset_password(&name),
-        Ok(Command::Help) => println!("{}", cli::USAGE),
+    let cli = match cli::parse(std::env::args().skip(1)) {
+        Ok(cli) => cli,
         Err(message) => {
             eprintln!("error: {message}\n{}", cli::USAGE);
             std::process::exit(2);
+        }
+    };
+    match cli.command {
+        Command::Help => println!("{}", cli::USAGE),
+        Command::ResetPassword { name } => {
+            logging::init(cli.verbosity);
+            reset_password(&name);
+        }
+        Command::Serve => {
+            logging::init(cli.verbosity);
+            serve();
         }
     }
 }
@@ -166,19 +176,19 @@ async fn serve() {
     );
     match &ui {
         UiSource::Dir(dir) if !dir.join("index.html").is_file() => {
-            eprintln!("warning: no UI in {}", dir.display());
+            tracing::warn!("no UI in {}", dir.display());
         }
-        UiSource::Missing => eprintln!("warning: {}", ui::MISSING_TEXT.trim_end()),
+        UiSource::Missing => tracing::warn!("{}", ui::MISSING_TEXT.trim_end()),
         _ => {}
     }
-    println!("ui: {}", ui.describe());
+    tracing::info!("ui: {}", ui.describe());
 
     let data_dir = data_dir();
     let db = Arc::new(Mutex::new(open_database(&data_dir)));
     let auth = Auth::shared(db.clone());
     let roster = Roster::new(db.clone(), Photos::new(&data_dir));
     let speech = Speech::detect(&data_dir);
-    println!("speech: {}", speech.describe());
+    tracing::info!("speech: {}", speech.describe());
     let profile_dir = ProfileDir::new(data_dir);
     if let Err(error) = profile_dir.create_defaults() {
         fail(format!(
@@ -188,7 +198,7 @@ async fn serve() {
     }
     let profiles = profile_dir.load();
     report_problems(&profiles);
-    println!("profiles: {}", profile_dir.root().display());
+    tracing::info!("profiles: {}", profile_dir.root().display());
 
     // The simulator offers every lane a track can have; the race ignores
     // lanes its track does not have. It is the controller until the one
@@ -291,6 +301,7 @@ async fn serve() {
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));
+    // Always shown, so that whoever started it knows where to open it.
     println!(
         "slotpilot {} listening on http://{addr}",
         env!("CARGO_PKG_VERSION")
@@ -316,6 +327,12 @@ async fn websocket(
 /// `token` is the browser's session, checked again for every message.
 async fn client(mut socket: WebSocket, service: Service, token: Option<String>) {
     let Service { app, auth } = service;
+    tracing::debug!("a browser connected");
+    serve_client(&mut socket, &app, &auth, token.as_deref()).await;
+    tracing::debug!("a browser disconnected");
+}
+
+async fn serve_client(socket: &mut WebSocket, app: &App, auth: &Auth, token: Option<&str>) {
     let mut updates = app.subscribe();
     if socket
         .send(Message::Text(app.snapshot_json().into()))
@@ -338,10 +355,10 @@ async fn client(mut socket: WebSocket, service: Service, token: Option<String>) 
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    let role = match auth.user(token.as_deref()) {
+                    let role = match auth.user(token) {
                         Ok(user) => user.map(|user| user.role),
                         Err(error) => {
-                            eprintln!("error: cannot check the login: {error:?}");
+                            tracing::error!("cannot check the login: {error:?}");
                             None
                         }
                     };

@@ -54,8 +54,8 @@ impl Roster {
         let file = match self.photos.find(driver.id) {
             Ok(file) => file?,
             Err(error) => {
-                eprintln!(
-                    "warning: cannot look for the photo of driver {}: {error}",
+                tracing::warn!(
+                    "cannot look for the photo of driver {}: {error}",
                     driver.id.0
                 );
                 return None;

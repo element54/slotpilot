@@ -57,7 +57,7 @@ async fn admin<T: Send + 'static>(
     })
     .await;
     result.unwrap_or_else(|error| {
-        eprintln!("error: {error}");
+        tracing::error!("{error}");
         Err(ApiError::Code(ErrorCode::Internal))
     })
 }

@@ -31,13 +31,16 @@ use slotpilot_cc::{Connection, Controller, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
-use crate::shared::{Shared, forward, levels};
+use crate::shared::{Ended, Shared, forward, levels};
 use crate::tracker::Tracker;
 use crate::{ConfigError, LaneConfig, LegacyConfig, LegacyEvent, PowerError};
 use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
 
 /// Most polls at start to empty the box's event buffer.
 const MAX_STALE_POLLS: usize = 64;
+
+/// The controller's name in the log.
+const NAME: &str = "USB box";
 
 /// How long to wait for one answer over USB.
 pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(200);
@@ -191,13 +194,16 @@ fn pick<T: Transport>(
         let mut transport = match candidate {
             Ok(transport) => transport,
             Err(error) => {
+                tracing::debug!("{NAME}: skipped one that cannot be opened: {error}");
                 failure.get_or_insert(error);
                 continue;
             }
         };
-        if identify(&mut transport)?.box_number.unwrap_or(1) == box_number {
+        let found = identify(&mut transport)?.box_number.unwrap_or(1);
+        if found == box_number {
             return Ok(transport);
         }
+        tracing::debug!("{NAME}: skipped box {found}, looking for box {box_number}");
     }
     match failure {
         Some(error) => Err(OpenError::Io(error)),
@@ -251,6 +257,10 @@ where
     config
         .validate(kind.inputs(), kind.outputs())
         .map_err(OpenError::Config)?;
+    match identity.box_number {
+        Some(number) => tracing::info!("{NAME} {number}: {kind:?}, firmware {}", identity.version),
+        None => tracing::info!("{NAME}: {kind:?}, firmware {}", identity.version),
+    }
     if kind.inputs() > 0 {
         let commands = [
             Command::NoDigitalInputs {
@@ -334,6 +344,11 @@ impl Controller for UsbBoxController {
 }
 
 impl UsbBoxController {
+    /// Why the connection ended, once it has; `None` while it runs.
+    pub fn ended(&self) -> Option<Ended> {
+        self.shared.ended()
+    }
+
     /// What the box said about itself.
     pub fn identity(&self) -> Identity {
         self.identity
@@ -439,9 +454,18 @@ impl<T: Transport> Worker<T> {
     }
 
     /// Polls the box until it stops answering, the transfer fails or
-    /// nobody uses the connection any more. Dropping the senders then ends
-    /// the connection's event streams.
+    /// nobody uses the connection any more, and notes why. Dropping the
+    /// senders then ends the connection's event streams.
     fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+        let ended = self.poll_until_end(passes, inputs);
+        self.shared.set_ended(NAME, ended);
+    }
+
+    fn poll_until_end(
+        &mut self,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<LegacyEvent>,
+    ) -> Ended {
         let mut missed = 0;
         // The worker holds one reference; the controller handle the other.
         while Arc::strong_count(&self.shared) > 1 {
@@ -449,23 +473,25 @@ impl<T: Transport> Worker<T> {
                 Ok(records) => records,
                 Err(e) if e.kind() == ErrorKind::TimedOut => {
                     missed += 1;
+                    tracing::debug!("{NAME}: no answer ({missed} in a row)");
                     if missed >= self.timing.max_missed {
-                        return;
+                        return Ended::NoAnswer { missed };
                     }
                     continue;
                 }
-                Err(_) => return,
+                Err(e) => return e.into(),
             };
             missed = 0;
             let more = records.last().is_some_and(Record::is_event);
             let events = self.take(&records);
             if !forward(events, &self.config, passes, inputs) {
-                return;
+                return Ended::Closed;
             }
             if !more {
                 thread::sleep(self.timing.idle_poll);
             }
         }
+        Ended::Closed
     }
 }
 
@@ -981,6 +1007,41 @@ mod tests {
             usb_box.connection.events.recv_timeout(WAIT),
             Err(mpsc::RecvTimeoutError::Disconnected)
         );
+        assert_eq!(
+            usb_box.controller.ended(),
+            Some(Ended::NoAnswer { missed: 3 })
+        );
+    }
+
+    #[test]
+    fn says_why_the_connection_ended_when_an_answer_is_unreadable() {
+        // The recording ends with a poll answered with the wrong echo.
+        let script: Script = VecDeque::from([
+            (&[0x00][..], &[0x00, 0x00, 0x0a, 0x03][..]),
+            (&[0x42], &[0x42, 0x01]),
+            (&[0x45], &[0x45, 0x02]),
+            (&[0x3f, 0x00], &[0x3f]),
+            (&[0x43, 0x00], &[0x43]),
+            (
+                &[0x3e, 0x00],
+                &[0x3e, 0x00, 0x00, 0x3f, 0x00, 0xaa, 0x34, 0x12, 0x00],
+            ),
+            (&[0x3e, 0x00], &[0x40]),
+        ]);
+        let usb_box = start(
+            Recorded(Arc::new(Mutex::new(script))),
+            LegacyConfig::new(vec![]),
+            timing(),
+        )
+        .unwrap();
+        assert_eq!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert!(matches!(
+            usb_box.controller.ended(),
+            Some(Ended::Failed(message)) if !message.is_empty()
+        ));
     }
 
     #[test]

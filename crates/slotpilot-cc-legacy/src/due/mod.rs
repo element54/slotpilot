@@ -28,11 +28,14 @@ pub use link::Timing;
 pub use protocol::Board;
 
 use crate::clock::ControllerClock;
-use crate::shared::{Shared, forward, levels};
+use crate::shared::{Ended, Shared, forward, levels};
 use crate::tracker::Tracker;
 use crate::{ConfigError, LaneConfig, LegacyConfig, LegacyEvent, PowerError};
 use link::{Link, is_timeout};
 use protocol::Command;
+
+/// The controller's name in the log.
+const NAME: &str = "Arduino Due controller";
 
 /// Most records fetched at start to empty the controller's event buffer;
 /// it holds 30.
@@ -155,6 +158,11 @@ where
     config
         .validate(board.inputs(), board.outputs())
         .map_err(OpenError::Config)?;
+    tracing::info!(
+        "{NAME}: {} inputs, {} outputs",
+        board.inputs(),
+        board.outputs()
+    );
     link.command(Command::AnalogMode)?;
     if board.outputs() > 0 {
         link.command(Command::ClearChaos)?;
@@ -263,6 +271,11 @@ impl Controller for LegacyController {
 }
 
 impl LegacyController {
+    /// Why the connection ended, once it has; `None` while it runs.
+    pub fn ended(&self) -> Option<Ended> {
+        self.shared.ended()
+    }
+
     /// The board configuration the controller reported.
     pub fn board(&self) -> Board {
         self.board
@@ -317,9 +330,18 @@ struct Worker<P> {
 
 impl<P: Read + Write> Worker<P> {
     /// Polls the controller until it stops answering, the port fails or
-    /// nobody uses the connection any more. Dropping the senders then
-    /// ends the connection's event streams.
+    /// nobody uses the connection any more, and notes why. Dropping the
+    /// senders then ends the connection's event streams.
     fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+        let ended = self.poll_until_end(passes, inputs);
+        self.shared.set_ended(NAME, ended);
+    }
+
+    fn poll_until_end(
+        &mut self,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<LegacyEvent>,
+    ) -> Ended {
         let mut missed = 0;
         // The worker holds one reference; the controller handle the other.
         while Arc::strong_count(&self.shared) > 1 {
@@ -329,16 +351,18 @@ impl<P: Read + Write> Worker<P> {
                     thread::sleep(self.timing.idle_poll);
                 }
                 Ok(Poll::Busy) => missed = 0,
-                Ok(Poll::Closed) => return,
+                Ok(Poll::Closed) => return Ended::Closed,
                 Err(e) if is_timeout(&e) => {
                     missed += 1;
+                    tracing::debug!("{NAME}: no answer ({missed} in a row)");
                     if missed >= self.timing.max_missed {
-                        return;
+                        return Ended::NoAnswer { missed };
                     }
                 }
-                Err(_) => return,
+                Err(e) => return e.into(),
             }
         }
+        Ended::Closed
     }
 
     /// Sends the outputs if due and fetches one record.
@@ -873,6 +897,10 @@ mod tests {
         assert_eq!(
             legacy.connection.events.recv_timeout(WAIT),
             Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert_eq!(
+            legacy.controller.ended(),
+            Some(Ended::NoAnswer { missed: 3 })
         );
     }
 

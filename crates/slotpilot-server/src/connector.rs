@@ -446,10 +446,14 @@ pub fn run(
     mut open: Opener,
     retry: Duration,
 ) {
+    // A failure is logged once, not on every retry.
+    let mut last_failure: Option<(Device, Failure)> = None;
     while let Some((wanted, generation)) = link.current() {
         let Some(wanted) = wanted else {
             // A connector test has the port: hand the session the
             // simulator, so that the controller it had closes.
+            tracing::info!("controller handed to the connector test");
+            last_failure = None;
             target.attach(simulator.controller.clone());
             target.changed();
             link.wait_for_change(generation, None);
@@ -457,12 +461,18 @@ pub fn run(
         };
         match wanted {
             Wanted::Simulator => {
+                tracing::info!("controller: simulator");
+                last_failure = None;
                 target.attach(simulator.controller.clone());
                 link.set_state(generation, State::Connected);
                 target.changed();
                 read(link, generation, &simulator.events, target);
             }
-            Wanted::Unusable(_, error, detail) => {
+            Wanted::Unusable(kind, error, detail) => {
+                tracing::warn!(
+                    "the track profile cannot use its {kind:?} controller: {error:?}, {detail}"
+                );
+                last_failure = None;
                 let failure = Failure {
                     error,
                     detail: Some(detail),
@@ -476,14 +486,23 @@ pub fn run(
                     connection,
                     box_number,
                 }) if link.is_current(generation) => {
+                    match box_number {
+                        Some(number) => {
+                            tracing::info!("controller connected: {device:?}, box {number}")
+                        }
+                        None => tracing::info!("controller connected: {device:?}"),
+                    }
+                    last_failure = None;
                     target.attach(connection.controller.clone());
                     link.set_state_found(generation, State::Connected, box_number);
                     target.changed();
                     if read(link, generation, &connection.events, target) == Read::Lost {
+                        tracing::warn!("controller connection lost: {device:?}");
                         let failure = Failure {
                             error: ControllerError::Lost,
                             detail: None,
                         };
+                        last_failure = Some((device, failure.clone()));
                         link.set_state(generation, State::Failed(failure));
                         target.lost();
                         link.wait_for_change(generation, Some(retry));
@@ -492,6 +511,17 @@ pub fn run(
                 // Something else is wanted meanwhile.
                 Ok(_) => {}
                 Err(error) => {
+                    let again = (device.clone(), error.clone());
+                    if last_failure.as_ref() == Some(&again) {
+                        tracing::debug!("controller still not connected: {device:?}");
+                    } else {
+                        let detail = error.detail.as_deref().unwrap_or("");
+                        tracing::warn!(
+                            "cannot connect the controller {device:?}: {:?} {detail}; trying again",
+                            error.error
+                        );
+                        last_failure = Some(again);
+                    }
                     // A failure stays shown while it is tried again.
                     link.set_state(generation, State::Failed(error));
                     target.changed();
@@ -515,7 +545,10 @@ enum Read {
 fn read(link: &Link, generation: u64, events: &Receiver<TrackEvent>, target: &impl Target) -> Read {
     loop {
         match events.recv_timeout(CHECK_EVERY) {
-            Ok(event) => target.event(event),
+            Ok(event) => {
+                tracing::debug!("track event: {event:?}");
+                target.event(event);
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Read::Lost,
         }

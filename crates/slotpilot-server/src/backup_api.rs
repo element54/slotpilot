@@ -65,7 +65,7 @@ pub fn router(state: BackupState) -> Router {
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
-    eprintln!("error: {error}");
+    tracing::error!("{error}");
     ApiError::Code(ErrorCode::Internal)
 }
 
@@ -187,7 +187,7 @@ fn restore_file(state: &BackupState, mut file: File) -> Result<Restored, ApiErro
             RestoreError::NotInSetup => ApiError::Code(ErrorCode::NotInSetup),
             RestoreError::Backup(error) => backup_error(error),
         })?;
-    println!(
+    tracing::info!(
         "restored a backup made {} by SlotPilot {}; the data before is in {}",
         manifest.created_at,
         manifest.app_version,
@@ -209,7 +209,7 @@ fn backup_error(error: BackupError) -> ApiError {
         }
         BackupError::Io(error) => return internal(error),
         error => {
-            eprintln!("warning: backup refused: {error}");
+            tracing::warn!("backup refused: {error}");
             ErrorCode::InvalidBackup
         }
     };

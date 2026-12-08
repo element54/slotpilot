@@ -148,26 +148,26 @@ impl App {
             Ok(Some(stored)) => stored,
             Ok(None) => return,
             Err(error) => {
-                eprintln!("error: cannot read the setup choices: {error}");
+                tracing::error!("cannot read the setup choices: {error}");
                 return;
             }
         };
         let choices: SetupChoices = match serde_json::from_str(&stored) {
             Ok(choices) => choices,
             Err(error) => {
-                eprintln!("error: the setup choices are broken, ignored: {error}");
+                tracing::error!("the setup choices are broken, ignored: {error}");
                 return;
             }
         };
         let entrants = match self.roster.entrants(&choices.entrants, true) {
             Ok(entrants) => entrants,
             Err(error) => {
-                eprintln!("error: cannot read the chosen drivers: {error:?}");
+                tracing::error!("cannot read the chosen drivers: {error:?}");
                 Vec::new()
             }
         };
         if let Err(error) = self.session().restore_choices(&choices, entrants) {
-            eprintln!("error: cannot restore the setup choices: {error:?}");
+            tracing::error!("cannot restore the setup choices: {error:?}");
         }
     }
 
@@ -184,7 +184,7 @@ impl App {
         let json = serde_json::to_string(&choices).expect("choices serialize");
         match self.roster.db().set_setup_choices(&json) {
             Ok(()) => *written = Some(choices),
-            Err(error) => eprintln!("error: cannot write the setup choices: {error}"),
+            Err(error) => tracing::error!("cannot write the setup choices: {error}"),
         }
     }
 
@@ -196,7 +196,7 @@ impl App {
             (db.journal(), db.journal_clock())
         };
         let (Ok(entries), Ok(clock)) = (entries, clock) else {
-            eprintln!("error: cannot read the journal of the last run");
+            tracing::error!("cannot read the journal of the last run");
             return;
         };
         let parsed: Result<Vec<JournalEntry>, _> = entries
@@ -206,7 +206,7 @@ impl App {
         match parsed {
             Ok(entries) => self.session().offer_recovery(entries, clock),
             Err(error) => {
-                eprintln!("error: the journal of the last run is broken, ignored: {error}");
+                tracing::error!("the journal of the last run is broken, ignored: {error}");
                 self.store_journal(vec![JournalChange::Clear]);
             }
         }
@@ -227,7 +227,7 @@ impl App {
                 JournalChange::Clear => db.clear_journal(),
             };
             if let Err(error) = outcome {
-                eprintln!("error: cannot write the journal: {error}");
+                tracing::error!("cannot write the journal: {error}");
             }
         }
     }
@@ -245,7 +245,7 @@ impl App {
         }
         *written = Some(Instant::now());
         if let Err(error) = self.roster.db().set_journal_clock(clock_ms) {
-            eprintln!("error: cannot write the journal: {error}");
+            tracing::error!("cannot write the journal: {error}");
         }
     }
 
@@ -284,7 +284,7 @@ impl App {
             let profiles = self.profile_dir.load();
             report_problems(&profiles);
             if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
-                eprintln!("error: cannot use the changed profiles: {error:?}");
+                tracing::error!("cannot use the changed profiles: {error:?}");
             }
         }
     }
@@ -322,7 +322,7 @@ impl App {
             match Database::open(&path) {
                 Ok(opened) => *db = opened,
                 Err(error) => {
-                    eprintln!("error: cannot open {}: {error}", path.display());
+                    tracing::error!("cannot open {}: {error}", path.display());
                     return Err(BackupError::Database(error).into());
                 }
             }
@@ -333,13 +333,13 @@ impl App {
             if let Err(error) = fs::remove_dir_all(&cache)
                 && error.kind() != std::io::ErrorKind::NotFound
             {
-                eprintln!("warning: cannot clear {}: {error}", cache.display());
+                tracing::warn!("cannot clear {}: {error}", cache.display());
             }
             self.profiles_changed.store(false, Ordering::SeqCst);
             let profiles = self.profile_dir.load();
             report_problems(&profiles);
             if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
-                eprintln!("error: cannot use the restored profiles: {error:?}");
+                tracing::error!("cannot use the restored profiles: {error:?}");
             }
             *lock(&self.choices_written) = None;
             *lock(&self.power_test) = None;
@@ -361,12 +361,12 @@ impl App {
     pub fn refresh_lanes(&self) {
         match self.roster.lane_entries() {
             Ok(entries) => self.session().set_lane_entries(entries),
-            Err(error) => eprintln!("error: cannot read the lane assignments: {error}"),
+            Err(error) => tracing::error!("cannot read the lane assignments: {error}"),
         }
         let wanted = self.session().entrant_ids();
         match self.roster.entrants(&wanted, true) {
             Ok(entrants) => self.session().refresh_entrants(entrants),
-            Err(error) => eprintln!("error: cannot read the chosen drivers: {error:?}"),
+            Err(error) => tracing::error!("cannot read the chosen drivers: {error:?}"),
         }
         self.publish();
     }
@@ -383,7 +383,7 @@ impl App {
                 EntrantError::UnknownDriver => ErrorCode::UnknownDriver,
                 EntrantError::UnknownCar => ErrorCode::UnknownCar,
                 EntrantError::Db(error) => {
-                    eprintln!("error: cannot read the chosen drivers: {error}");
+                    tracing::error!("cannot read the chosen drivers: {error}");
                     ErrorCode::NotAllowed
                 }
             })?;
@@ -601,7 +601,7 @@ impl App {
                 ResultChange::Forget { run } => db.delete_run(run).map(drop),
             };
             if let Err(error) = outcome {
-                eprintln!("error: cannot save a result: {error}");
+                tracing::error!("cannot save a result: {error}");
             }
         }
     }
@@ -637,8 +637,16 @@ impl App {
     /// Handles a message from a browser whose user has `role` (`None`: not
     /// logged in).
     pub fn handle(&self, text: &str, role: Option<Role>) -> Result<(), ErrorCode> {
-        let message: ClientMessage =
-            serde_json::from_str(text).map_err(|_| ErrorCode::BadMessage)?;
+        let message: ClientMessage = serde_json::from_str(text).map_err(|error| {
+            tracing::debug!("unreadable message from a browser: {error}");
+            ErrorCode::BadMessage
+        })?;
+        let outcome = self.dispatch(message.clone(), role);
+        log_message(&message, role, outcome);
+        outcome
+    }
+
+    fn dispatch(&self, message: ClientMessage, role: Option<Role>) -> Result<(), ErrorCode> {
         if role < required_role(&message) {
             return Err(ErrorCode::Unauthorized);
         }
@@ -919,7 +927,7 @@ fn assign_error(error: RecordError) -> ErrorCode {
         RecordError::Invalid(Invalid::UnknownDriver(_)) => ErrorCode::UnknownDriver,
         RecordError::Invalid(Invalid::UnknownCar(_)) => ErrorCode::UnknownCar,
         error => {
-            eprintln!("error: cannot assign the lane: {error}");
+            tracing::error!("cannot assign the lane: {error}");
             ErrorCode::NotAllowed
         }
     }
@@ -937,10 +945,30 @@ fn error_code(error: SessionError) -> ErrorCode {
 }
 
 /// Logs profile files that could not be used.
+/// Logs what a browser asked for and whether it was done. Simulated
+/// passes come back as track events, which are logged where they arrive.
+fn log_message(message: &ClientMessage, role: Option<Role>, outcome: Result<(), ErrorCode>) {
+    let simulated = matches!(
+        message,
+        ClientMessage::SimPass { .. }
+            | ClientMessage::SimLeave { .. }
+            | ClientMessage::SimRefuelEnter { .. }
+            | ClientMessage::SimRefuelExit { .. }
+            | ClientMessage::SimChaos { .. }
+    );
+    let by = role.map_or_else(|| "no login".to_owned(), |role| format!("{role:?}"));
+    match outcome {
+        Ok(()) if simulated => tracing::trace!("{message:?} ({by})"),
+        Ok(()) => tracing::info!("{message:?} ({by})"),
+        Err(code) if simulated => tracing::debug!("refused {message:?} ({by}): {code:?}"),
+        Err(code) => tracing::info!("refused {message:?} ({by}): {code:?}"),
+    }
+}
+
 pub fn report_problems(profiles: &Profiles) {
     for problem in &profiles.problems {
-        eprintln!(
-            "warning: skipping profile {}: {}",
+        tracing::warn!(
+            "skipping profile {}: {}",
             problem.path.display(),
             problem.message
         );

@@ -186,10 +186,7 @@ fn locate(variable: &str, name: &str) -> Option<PathBuf> {
         if path.is_file() {
             return Some(path);
         }
-        eprintln!(
-            "warning: {variable} names {}, which is not a file",
-            path.display()
-        );
+        tracing::warn!("{variable} names {}, which is not a file", path.display());
         return None;
     }
     find_program(name, std::env::var_os("PATH").as_deref()).or_else(|| {

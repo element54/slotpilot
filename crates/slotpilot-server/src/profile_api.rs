@@ -161,7 +161,7 @@ fn dto<K: Kind>(profile: &K) -> ProfileDto {
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
-    eprintln!("error: {error}");
+    tracing::error!("{error}");
     ApiError::Code(ErrorCode::Internal)
 }
 

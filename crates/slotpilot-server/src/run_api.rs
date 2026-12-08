@@ -38,7 +38,7 @@ async fn run(State(state): State<RunState>) -> ApiResult<Json<LiveRun>> {
     let found = tokio::task::spawn_blocking(move || app.run_result())
         .await
         .map_err(|error| {
-            eprintln!("error: {error}");
+            tracing::error!("{error}");
             ApiError::Code(ErrorCode::Internal)
         })?;
     let (run, result) = found.ok_or(ApiError::Code(ErrorCode::NoRun))?;
