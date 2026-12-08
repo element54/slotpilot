@@ -26,6 +26,7 @@ mod connector_test;
 mod controller_log;
 mod diag_api;
 mod journal;
+mod latency;
 mod logging;
 mod preset_api;
 mod profile_api;

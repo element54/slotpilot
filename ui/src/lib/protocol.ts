@@ -402,7 +402,13 @@ export interface ErrorMessage {
   code: ErrorCode
 }
 
-export type ServerMessage = Snapshot | AnnouncementsMessage | ErrorMessage
+/** Follows a snapshot with a pass; answered with `probe_ack` once drawn. */
+export interface ProbeMessage {
+  type: 'probe'
+  id: number
+}
+
+export type ServerMessage = Snapshot | AnnouncementsMessage | ErrorMessage | ProbeMessage
 
 export type RaceCommand =
   | 'start'
@@ -419,6 +425,8 @@ export type ClientMessage =
   | { type: RaceCommand }
   /** Stop all lanes: pauses what runs. Needs no login. */
   | { type: 'chaos' }
+  /** The snapshot before `probe` `id` was drawn on `display`. Needs no login. */
+  | { type: 'probe_ack'; id: number; display: string }
   /** The car stays on the sensor (e.g. to refuel) until `sim_leave`. */
   | { type: 'sim_pass' | 'sim_leave'; lane: number }
   /** The car of `lane` reaches its refuel sensor or refuel zone, until
@@ -465,7 +473,7 @@ export function parseServerMessage(text: string): ServerMessage | null {
   }
   if (typeof value !== 'object' || value === null) return null
   const type = (value as { type?: unknown }).type
-  return type === 'snapshot' || type === 'announcements' || type === 'error'
+  return type === 'snapshot' || type === 'announcements' || type === 'error' || type === 'probe'
     ? (value as ServerMessage)
     : null
 }
