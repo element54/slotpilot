@@ -4,6 +4,7 @@ description = "Local SlotPilot service: web server, live data and race control."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [lints]
@@ -40,3 +41,6 @@ md-5.workspace = true
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 serialport.workspace = true
 zip.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true

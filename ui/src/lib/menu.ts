@@ -22,6 +22,7 @@ export const pages = [
   'login_settings',
   'browser_settings',
   'speech_settings',
+  'about',
   'account',
   'login',
 ] as const
@@ -63,6 +64,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   login_settings: 'manage_settings',
   browser_settings: 'manage_settings',
   speech_settings: 'manage_settings',
+  about: null,
 }
 
 const layout: MenuSection[] = [
@@ -92,6 +94,9 @@ const layout: MenuSection[] = [
     ],
   },
 ]
+
+/** The entry below all sections, for everyone. */
+export const lastEntry: Entry = { page: 'about' }
 
 /** The sections and groups folded away until this browser opens them. */
 const foldedByDefault: readonly Fold[] = ['views', 'admin', 'settings', 'tools']
@@ -184,6 +189,7 @@ const paths: Record<Page, string> = {
   login_settings: '/login-settings',
   browser_settings: '/browser-settings',
   speech_settings: '/speech-settings',
+  about: '/about',
   account: '/account',
   login: '/login',
 }

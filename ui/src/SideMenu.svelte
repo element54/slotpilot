@@ -9,6 +9,7 @@
   import {
     entriesOf,
     foldOpen,
+    lastEntry,
     menuFor,
     pageUrl,
     parseFolds,
@@ -77,6 +78,7 @@
     login_settings: 'settings.login_title',
     browser_settings: 'browser_settings.title',
     speech_settings: 'speech_settings.title',
+    about: 'about.title',
     account: 'password.title',
     login: 'auth.login',
   }
@@ -207,6 +209,7 @@
         </ul>
       </details>
     {/each}
+    {@render link(lastEntry)}
   </nav>
 
   <div class="menu-foot">

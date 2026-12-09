@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import AboutPage from './AboutPage.svelte'
   import AccountPage from './AccountPage.svelte'
   import AnalysisPage from './AnalysisPage.svelte'
   import AuthForm from './AuthForm.svelte'
@@ -541,6 +542,8 @@
         inSetup={snapshot?.state === 'setup' && !countingDown && snapshot.recovery === null}
         onloginchange={recheckLogin}
       />
+    {:else if page === 'about'}
+      <AboutPage {api} {t} />
     {:else if page === 'results'}
       <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'analysis' && shownResult !== null}

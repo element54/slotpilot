@@ -4,6 +4,7 @@ description = "Circuit Connectors for legacy track controllers: the Arduino Due 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [lints]

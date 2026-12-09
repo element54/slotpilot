@@ -19,6 +19,7 @@
 //! browser as the browser settings say, unless `--no-browser` is given
 //! (see `browser.rs`).
 
+mod about_api;
 mod api;
 mod app;
 mod auth;
@@ -357,6 +358,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
+        .merge(about_api::router())
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),

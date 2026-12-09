@@ -4,6 +4,7 @@ import {
   foldOpen,
   initialMenuOpen,
   isWidePage,
+  lastEntry,
   menuFor,
   pageAllowed,
   pageFromPath,
@@ -76,6 +77,23 @@ describe('menu entries', () => {
     expect(pageUrl('analysis')).toBe('/analysis')
     expect(pageFromPath('/analysis')).toBe('analysis')
     expect(isWidePage('analysis')).toBe(true)
+  })
+})
+
+describe('the about page', () => {
+  it('is the last entry, for everyone, outside the sections', () => {
+    expect(lastEntry).toEqual({ page: 'about' })
+    expect(pageAllowed('about', null)).toBe(true)
+    expect(pageAllowed('about', 'race_control')).toBe(true)
+    expect(pageAllowed('about', 'admin')).toBe(true)
+    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf))
+    expect(names).not.toContain('about')
+  })
+
+  it('has a path of its own', () => {
+    expect(pageUrl('about')).toBe('/about')
+    expect(pageFromPath('/about')).toBe('about')
+    expect(isWidePage('about')).toBe(false)
   })
 })
 

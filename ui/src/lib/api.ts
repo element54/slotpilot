@@ -2,8 +2,10 @@
 // crates/slotpilot-server/src/api.rs (logins, users and settings), roster_api.rs
 // (drivers and cars), profile_api.rs (track and race profiles),
 // preset_api.rs (view presets), speech_api.rs (voices), qr.rs and
-// diag_api.rs (testing the wiring) and backup_api.rs (backup and restore).
+// diag_api.rs (testing the wiring), backup_api.rs (backup and restore) and
+// about_api.rs (version and licences).
 
+import { licenseEntries, type About, type LicenseEntry } from './about'
 import type { MessageKey, Params } from './i18n'
 import type { Profile, RaceFile, TrackFile } from './profiles'
 import type { ControllerStatus, SpeechOutput } from './protocol'
@@ -961,6 +963,23 @@ export class Api {
    * latest of its entry. */
   revokeCorrection(id: number, correction: number): Promise<SavedResult> {
     return this.#request('DELETE', `/api/results/${id}/corrections/${correction}`)
+  }
+
+  /** The service's version and source; needs no login. */
+  about(): Promise<About> {
+    return this.#request('GET', '/api/about')
+  }
+
+  /** The licences of the crates the service is linked with; needs no
+   * login. */
+  async serviceLicenses(): Promise<LicenseEntry[]> {
+    return licenseEntries(await this.#request('GET', '/api/about/licenses'))
+  }
+
+  /** The licences of what the browser UI bundles, written next to it when
+   * it was built; none if the UI was not built (as in development). */
+  async uiLicenses(): Promise<LicenseEntry[]> {
+    return licenseEntries(await this.#request('GET', '/licenses.json').catch(() => null))
   }
 
   /** The voices that can speak now; needs no login. */

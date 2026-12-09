@@ -4,6 +4,7 @@ description = "Race logic: modes, laps, times, fuel, qualifying and scoring, fre
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [lints]
