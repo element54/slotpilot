@@ -2,10 +2,9 @@
   // The analysis: every lap time of the run per lane as a chart (each
   // lane's best lap marked, laps with a pause shaded), each driver's best
   // lap, average, consistency and laps, and the race events with their
-  // lap. It shows the run under way, fetched again from the service after
-  // every lap, or a saved result. Sizes follow the 1280 × 800 draft.
-  import { Api, ApiError, apiErrorText, type RaceResult } from '../lib/api'
-  import { formatClock, formatLapTime } from '../lib/format'
+  // lap, of a saved result. Sizes follow the 1280 × 800 draft.
+  import { Api, apiErrorText, type RaceResult } from '../lib/api'
+  import { formatLapTime } from '../lib/format'
   import type { MessageKey, Params } from '../lib/i18n'
   import { laneName } from '../lib/lanes'
   import type { Snapshot } from '../lib/protocol'
@@ -20,7 +19,6 @@
     lapTicks,
     lapX,
     pauseLaps,
-    refreshKey,
     shownEvents,
     timeScale,
     timeTicks,
@@ -37,15 +35,15 @@
     snapshot: Snapshot
     /** The chosen lanes, counted from 0; `null`: all. */
     lanes: number[] | null
-    /** A saved result to show instead of the run under way. */
-    result: number | null
+    /** The saved result shown, by its id. */
+    result: number
     language: string
     t: (key: MessageKey, params?: Params) => string
   } = $props()
 
   const api = new Api()
   let result = $state<RaceResult | null>(null)
-  /** Why there is nothing to show: nothing runs, or the request failed. */
+  /** Why there is nothing to show: the request failed. */
   let problem = $state<string | null>(null)
   let loaded = $state(false)
 
@@ -57,41 +55,13 @@
 
   function fail(error: unknown) {
     result = null
-    problem =
-      error instanceof ApiError && error.code === 'no_run' ? t('analysis.no_run') : apiErrorText(error, t)
+    problem = apiErrorText(error, t)
     loaded = true
   }
 
-  // A saved result is read once.
+  // The saved result is read once.
   $effect(() => {
-    if (resultId === null) return
     api.result(resultId).then((saved) => show(saved.result), fail)
-  })
-
-  // The run under way is read again whenever a lap, a pause or a new run
-  // shows in the snapshot; one request at a time.
-  const key = $derived(resultId === null ? refreshKey(snapshot) : null)
-  let fetching = false
-  let again = false
-  function fetchRun() {
-    if (fetching) {
-      again = true
-      return
-    }
-    fetching = true
-    api
-      .run()
-      .then((live) => show(live.result), fail)
-      .finally(() => {
-        fetching = false
-        if (again) {
-          again = false
-          fetchRun()
-        }
-      })
-  }
-  $effect(() => {
-    if (key !== null) fetchRun()
   })
 
   const laneNumber = (number: number) => t('lane.name', { number })
@@ -126,19 +96,13 @@
   const spread = (value: number | null) => (value === null ? '–' : value.toFixed(2))
   const tickLabel = (value: number) => `${Number(value.toFixed(2))} s`
 
-  const subtitle = $derived.by(() => {
-    if (result === null) return ''
-    if (resultId !== null) {
-      return [formatWhen(result.started_at, language), result.track.name, result.race_profile.name]
-        .filter(Boolean)
-        .join(' · ')
-    }
-    const state =
-      snapshot.state === 'running'
-        ? t('analysis.running_since', { time: formatClock(snapshot.elapsed_ms, 'down') })
-        : t(`status.${snapshot.state}`)
-    return [state, t('analysis.drivers', { count: entries.length }), t('analysis.live')].join(' · ')
-  })
+  const subtitle = $derived(
+    result === null
+      ? ''
+      : [formatWhen(result.started_at, language), result.track.name, result.race_profile.name]
+          .filter(Boolean)
+          .join(' · '),
+  )
 </script>
 
 <div class="analysis">

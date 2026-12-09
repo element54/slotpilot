@@ -19,7 +19,7 @@
   import type { Snapshot } from './lib/protocol'
   import { formatWhen, resultTitle } from './lib/results'
   import { eventLabel, eventLane, refreshKey } from './lib/views/analysis'
-  import { analysisUrl, CHOOSER_URL } from './lib/views/route'
+  import { analysisUrl } from './lib/views/route'
 
   interface Props {
     api: Api
@@ -124,9 +124,7 @@
         {result.track.name} · {result.race_profile.name}
       </p>
       <div class="actions">
-        {#if resultId === null}
-          <a class="button" href={`${CHOOSER_URL}/analysis`}>{t('log.analysis')}</a>
-        {:else}
+        {#if resultId !== null}
           <a class="button" href={analysisUrl(resultId)}>{t('log.analysis')}</a>
           <a class="button" href={resultEventsUrl(resultId)} download>{t('log.download_csv')}</a>
         {/if}

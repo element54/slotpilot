@@ -10,19 +10,13 @@ import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say'
 import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals'
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed'
 
-/** The designs a race view can show, in the order the arrow keys step
- * through them. */
-export const designs = [
-  'tv',
-  'tower',
-  'cockpit',
-  'analysis',
-  'phone',
-  'sport',
-  'chrono',
-  'vintage',
-] as const
-export type Design = (typeof designs)[number]
+/** The designs of the run under way, offered in the chooser and in
+ * presets, in the order the arrow keys step through them. */
+export const designs = ['tv', 'tower', 'cockpit', 'phone', 'sport', 'chrono', 'vintage'] as const
+export type LiveDesign = (typeof designs)[number]
+/** A race view: a design of the run under way, or the analysis of a saved
+ * result, which opens from the results only. */
+export type Design = LiveDesign | 'analysis'
 
 /** The most lanes a track can have. */
 export const MAX_LANES = 8
@@ -43,13 +37,13 @@ export interface ViewSettings {
   tones: ToneKind[]
   /** How speeds are shown, on lanes whose length the track profile gives. */
   speed: SpeedMode
-  /** The analysis of a saved result by its id, rather than of the run
-   * under way; only for the analysis, and never part of a preset. */
+  /** The saved result the analysis shows, by its id; only for the
+   * analysis, which needs one, and never part of a preset. */
   result?: number
 }
 
 /** View settings while they are being chosen: the design may be missing. */
-export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null }
+export type ViewDraft = Omit<ViewSettings, 'design'> & { design: LiveDesign | null }
 
 export type Route =
   | { page: 'control' }
@@ -78,7 +72,7 @@ export function formatLanes(lanes: number[]): string {
     .join(',')
 }
 
-const isDesign = (value: string | null): value is Design =>
+const isDesign = (value: string | null): value is LiveDesign =>
   (designs as readonly (string | null)[]).includes(value)
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value)
@@ -114,11 +108,14 @@ export function parseRoute(pathname: string, search: string): Route {
     tones: parseTones(params.get('tones')),
     speed: speedFrom(params.get('speed')),
   }
+  if (design === 'analysis') {
+    const result = Number(params.get('result') ?? '')
+    if (Number.isInteger(result) && result > 0) {
+      return { page: 'view', settings: { design, ...rest, result } }
+    }
+  }
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } }
-  const result = Number(params.get('result') ?? '')
-  return design === 'analysis' && Number.isInteger(result) && result > 0
-    ? { page: 'view', settings: { design, ...rest, result } }
-    : { page: 'view', settings: { design, ...rest } }
+  return { page: 'view', settings: { design, ...rest } }
 }
 
 /** The lane choice with `lane` switched on or off, on a track with

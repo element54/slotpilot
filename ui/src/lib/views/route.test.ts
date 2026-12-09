@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   analysisUrl,
+  designs,
   formatLanes,
   parseLanes,
   parseRoute,
@@ -102,11 +103,12 @@ describe('parseRoute', () => {
     }
   })
 
-  it('opens the analysis of the run under way or of a saved result', () => {
-    expect(parseRoute('/view/analysis', '')).toEqual({
-      page: 'view',
-      settings: { design: 'analysis', lanes: null, theme: null, language: null, ...quiet },
-    })
+  it('opens the analysis only of a saved result, else the chooser', () => {
+    for (const search of ['', '?result=x', '?result=-1']) {
+      const route = parseRoute('/view/analysis', search)
+      expect(route.page).toBe('chooser')
+      expect(route.page === 'chooser' && route.settings.design).toBeNull()
+    }
     expect(parseRoute('/view/analysis', '?result=12&lanes=2')).toEqual({
       page: 'view',
       settings: {
@@ -120,15 +122,14 @@ describe('parseRoute', () => {
     })
   })
 
-  it('ignores a result that is not one or is not for the analysis', () => {
-    for (const [path, search] of [
-      ['/view/analysis', '?result=x'],
-      ['/view/analysis', '?result=-1'],
-      ['/view/tv', '?result=3'],
-    ]) {
-      const route = parseRoute(path, search)
-      expect(route.page === 'view' && route.settings.result).toBeFalsy()
-    }
+  it('ignores a result outside the analysis', () => {
+    const route = parseRoute('/view/tv', '?result=3')
+    expect(route.page === 'view' && route.settings.result).toBeFalsy()
+  })
+
+  it('offers the analysis neither in the chooser nor in presets', () => {
+    expect(designs).not.toContain('analysis')
+    expect(viewFromPreset({ design: 'analysis' }).design).toBe(designs[0])
   })
 
   it('opens the analysis of a saved result from the results page', () => {
