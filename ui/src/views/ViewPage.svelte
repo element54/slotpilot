@@ -22,7 +22,7 @@
   import { roleOf } from '../lib/permissions'
   import type { Announcement, StartLights } from '../lib/protocol'
   import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
-  import { isCountingDown, lightsTone } from '../lib/startLights'
+  import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights'
   import { lightsBeep, toneClip } from '../lib/tones'
   import { initialTheme, type Theme } from '../lib/theme'
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
@@ -222,10 +222,10 @@
   }
 
   // A beep for each red light and for the start, if this display plays the
-  // tones of the start lights.
+  // tones of the start lights; the analysis of a saved result has none.
   let lastLights: StartLights | null = null
   $effect(() => {
-    const lights = snapshot?.start_lights ?? null
+    const lights = settings.design === 'analysis' ? null : (snapshot?.start_lights ?? null)
     const tone = lightsTone(lastLights, lights)
     lastLights = lights
     if (tone !== null && soundOn === true && settings.say.includes('start_lights')) {
@@ -337,10 +337,12 @@
 {/if}
 
 {#if snapshot?.start_lights && !choosing && lanes.length > 0}
-  {@const big = settings.design === 'tv' && !snapshot.start_lights.yellow}
-  <div class="start-lights" class:big>
-    <StartLightsPanel lights={snapshot.start_lights} {t} size={big ? 'large' : 'compact'} />
-  </div>
+  {@const size = lightsSize(settings.design, snapshot.start_lights)}
+  {#if size !== null}
+    <div class="start-lights" class:big={size === 'large'}>
+      <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
+    </div>
+  {/if}
 {/if}
 
 {#if settings.sound && soundOn === null}
