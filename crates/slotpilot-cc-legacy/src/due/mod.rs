@@ -25,7 +25,7 @@ use slotpilot_cc::{Connection, Controller, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use link::Timing;
-pub use protocol::Board;
+pub use protocol::{Board, Firmware};
 
 use crate::clock::ControllerClock;
 use crate::shared::{Ended, Shared, forward, levels};
@@ -133,6 +133,8 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
         .flow_control(serialport::FlowControl::None)
         // Linux raises DTR on every open; Windows and macOS leave it as it
         // was. Raised everywhere, the board behaves the same on all of them.
+        // (The controller's original software lowers DTR right after
+        // opening; how the board takes that is untested.)
         .dtr_on_open(true)
         .timeout(Duration::from_millis(20))
         .open()
@@ -142,10 +144,10 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
 /// Sets up the controller on an already open byte stream and starts
 /// reading it on a thread of its own.
 ///
-/// Waits for the board to answer, checks `config` against it, switches to
-/// analog mode, turns off the controller's own chaos handling (chaos is
-/// handled by the race logic), drops events buffered from before and
-/// switches all lane power on.
+/// Waits for the board to answer, asks for its firmware version, checks
+/// `config` against it, switches to analog mode, turns off the controller's
+/// own chaos handling (chaos is handled by the race logic), drops events
+/// buffered from before and switches all lane power on.
 pub fn start<P>(port: P, config: LegacyConfig, timing: Timing) -> Result<Legacy, OpenError>
 where
     P: Read + Write + Send + 'static,
@@ -155,13 +157,20 @@ where
     if let Board::Unknown(bytes) = board {
         return Err(OpenError::UnknownBoard(bytes));
     }
+    // Every firmware known answers; one that does not still works.
+    let firmware = match link.version() {
+        Ok(firmware) => Some(firmware),
+        Err(e) if is_timeout(&e) || e.kind() == io::ErrorKind::InvalidData => None,
+        Err(e) => return Err(e.into()),
+    };
     config
         .validate(board.inputs(), board.outputs())
         .map_err(OpenError::Config)?;
     tracing::info!(
-        "{NAME}: {} inputs, {} outputs",
+        "{NAME}: {} inputs, {} outputs, firmware {}",
         board.inputs(),
-        board.outputs()
+        board.outputs(),
+        firmware.map_or("unknown".to_owned(), |f| f.to_string())
     );
     link.command(Command::AnalogMode)?;
     if board.outputs() > 0 {
@@ -179,6 +188,7 @@ where
     let controller = Arc::new(LegacyController {
         shared: shared.clone(),
         board,
+        firmware,
         lanes: config.lanes.clone(),
     });
     let mut worker = Worker {
@@ -241,6 +251,7 @@ fn current_state<P: Read + Write>(link: &mut Link<P>) -> io::Result<protocol::Ev
 pub struct LegacyController {
     shared: Arc<Shared>,
     board: Board,
+    firmware: Option<Firmware>,
     lanes: Vec<LaneConfig>,
 }
 
@@ -279,6 +290,11 @@ impl LegacyController {
     /// The board configuration the controller reported.
     pub fn board(&self) -> Board {
         self.board
+    }
+
+    /// The firmware version the controller reported, if it answered.
+    pub fn firmware(&self) -> Option<Firmware> {
+        self.firmware
     }
 
     /// The latest state of all inputs: input `n` is bit `n - 1`, an open
@@ -511,8 +527,12 @@ mod tests {
         let (board, state) = fake();
         let legacy = start(board, config(), timing()).unwrap();
         assert_eq!(legacy.controller.board(), Board::Inputs32Outputs15);
+        assert_eq!(
+            legacy.controller.firmware().map(|f| f.to_string()),
+            Some("1.5".to_owned())
+        );
         let state = lock(&state);
-        assert_eq!(&state.commands[..5], b"IacMt");
+        assert_eq!(&state.commands[..6], b"I0acMt");
         assert_eq!(state.chaos_logic, Some(0));
         assert_eq!(state.outputs.first(), Some(&0b1100));
     }
@@ -522,7 +542,15 @@ mod tests {
         let (board, state) = fake();
         lock(&state).ignore_board_requests = 3;
         assert!(start(board, config(), timing()).is_ok());
-        assert_eq!(&lock(&state).commands[..5], b"IIIIa");
+        assert_eq!(&lock(&state).commands[..5], b"IIII0");
+    }
+
+    #[test]
+    fn connects_to_a_board_that_does_not_tell_its_version() {
+        let (board, state) = fake();
+        lock(&state).without_version = true;
+        let legacy = start(board, config(), timing()).unwrap();
+        assert_eq!(legacy.controller.firmware(), None);
     }
 
     #[test]

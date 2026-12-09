@@ -4,7 +4,7 @@
 use std::io::{self, ErrorKind, Read, Write};
 use std::time::{Duration, Instant};
 
-use super::protocol::{Board, Command, Decoder, EventRecord, Response};
+use super::protocol::{Board, Command, Decoder, EventRecord, Firmware, Response};
 
 /// Timeouts and intervals of the connection. The host clock is used only
 /// for these, never for race timing.
@@ -98,6 +98,13 @@ impl<P: Read + Write> Link<P> {
     pub(crate) fn board(&mut self) -> io::Result<Board> {
         match self.request(Command::Board)? {
             Response::Board(board) => Ok(board),
+            other => Err(unexpected(other)),
+        }
+    }
+
+    pub(crate) fn version(&mut self) -> io::Result<Firmware> {
+        match self.request(Command::Version)? {
+            Response::Version(firmware) => Ok(firmware),
             other => Err(unexpected(other)),
         }
     }
