@@ -12,7 +12,16 @@ import { defaultSpeed, speedFrom, type SpeedMode } from './speed'
 
 /** The designs of the run under way, offered in the chooser and in
  * presets, in the order the arrow keys step through them. */
-export const designs = ['tv', 'tower', 'cockpit', 'phone', 'sport', 'chrono', 'vintage'] as const
+export const designs = [
+  'tv',
+  'tower',
+  'cockpit',
+  'columns',
+  'phone',
+  'sport',
+  'chrono',
+  'vintage',
+] as const
 export type LiveDesign = (typeof designs)[number]
 /** A race view: a design of the run under way, or the analysis of a saved
  * result, which opens from the results only. */

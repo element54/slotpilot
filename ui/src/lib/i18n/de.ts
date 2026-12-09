@@ -475,6 +475,7 @@ const de = {
   'view.design.tv': 'TV-Großbild',
   'view.design.tower': 'Timing-Tower',
   'view.design.cockpit': 'Fahrer-Cockpit',
+  'view.design.columns': 'Fahrer-Cockpit: Spalten',
   'view.design.phone': 'Handy',
   'view.design.analysis': 'Analyse',
   'view.design.sport': 'Analog: Sportinstrumente',

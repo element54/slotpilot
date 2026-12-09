@@ -87,6 +87,13 @@ describe('parseRoute', () => {
     })
   })
 
+  it('opens the driver cockpit in columns, one per lane', () => {
+    expect(parseRoute('/view/columns', '?lanes=1,2')).toEqual({
+      page: 'view',
+      settings: { design: 'columns', lanes: [0, 1], theme: null, language: null, ...quiet },
+    })
+  })
+
   it('opens the analog view with sports gauges', () => {
     expect(parseRoute('/view/sport', '')).toEqual({
       page: 'view',

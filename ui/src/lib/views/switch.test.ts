@@ -8,7 +8,8 @@ describe('stepDesign', () => {
   })
 
   it('goes round in a circle', () => {
-    expect(stepDesign('cockpit', 1)).toBe('phone')
+    expect(stepDesign('cockpit', 1)).toBe('columns')
+    expect(stepDesign('columns', 1)).toBe('phone')
     expect(stepDesign('sport', 1)).toBe('chrono')
     expect(stepDesign('vintage', 1)).toBe('tv')
     expect(stepDesign('tv', -1)).toBe('vintage')
