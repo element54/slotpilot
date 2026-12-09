@@ -191,6 +191,10 @@ fn main() -> ExitCode {
             TrackEvent::Sector { lane, sector, at } => {
                 println!("{at:?}  SECTOR {sector} lane {}", lane + 1);
             }
+            // The legacy controllers have no start lights of their own.
+            TrackEvent::StartLights { .. }
+            | TrackEvent::LightsOut { .. }
+            | TrackEvent::FalseStart { .. } => {}
             TrackEvent::RefuelEnter { lane, at } => println!("{at:?}  REFUEL IN lane {}", lane + 1),
             TrackEvent::RefuelExit { lane, at } => println!("{at:?}  REFUEL OUT lane {}", lane + 1),
             TrackEvent::Chaos {

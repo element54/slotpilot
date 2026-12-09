@@ -229,8 +229,9 @@ pub struct Session {
     restart_next: bool,
     /// A start or resume waiting for the start lights to go out.
     countdown: Option<Countdown>,
-    /// The last countdown that ended in a start, for the green light.
-    lights_out: Option<StartLights>,
+    /// When the last countdown that ended in a start went out, for the
+    /// green light.
+    lights_out: Option<Timestamp>,
     /// Where between its shortest and longest the next hold of the start
     /// lights lies, from 0 to 1: random, fixed in tests.
     hold: fn() -> f64,
@@ -310,9 +311,45 @@ pub struct SetupChoices {
 struct Countdown {
     /// `Start` or `Resume`.
     command: Command,
-    lights: StartLights,
+    lights: Sequence,
     /// Lanes whose false start was announced.
     false_starts: Vec<usize>,
+}
+
+/// Who times a countdown of the start lights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sequence {
+    /// The service, as `StartLights` say.
+    Own(StartLights),
+    /// The controller, with start lights of its own: the red lights it
+    /// reported so far, and when it said they went out.
+    Controller { red: u8, out: Option<Timestamp> },
+}
+
+impl Sequence {
+    /// When the lights went out, if they have by `now`.
+    fn out_by(&self, now: Timestamp) -> Option<Timestamp> {
+        match *self {
+            Sequence::Own(lights) => lights.is_go(now).then(|| lights.go_at()),
+            Sequence::Controller { out, .. } => out.filter(|out| *out <= now),
+        }
+    }
+
+    /// The red lights on at `now`; none once they went out.
+    fn red(&self, now: Timestamp) -> u8 {
+        match *self {
+            Sequence::Own(lights) => lights.lights(now).red,
+            Sequence::Controller { red, .. } if self.out_by(now).is_none() => red,
+            Sequence::Controller { .. } => 0,
+        }
+    }
+}
+
+/// Whether the green light shows at `now` after the lights went out at
+/// `out`.
+fn green(out: Timestamp, now: Timestamp) -> bool {
+    now.since(out)
+        .is_some_and(|since| since < slotpilot_core::start_lights::GREEN_FOR)
 }
 
 /// What a replayed journal recorded beyond commands and track events.
@@ -1953,9 +1990,14 @@ impl Session {
         }
         if self.needs_lights(command) {
             self.check_start(command)?;
+            let lights = if self.controller.info().features.own_start_lights {
+                Sequence::Controller { red: 0, out: None }
+            } else {
+                Sequence::Own(StartLights::with_hold_fraction(now, (self.hold)()))
+            };
             self.countdown = Some(Countdown {
                 command,
-                lights: StartLights::with_hold_fraction(now, (self.hold)()),
+                lights,
                 false_starts: Vec::new(),
             });
             self.lights_out = None;
@@ -2014,11 +2056,13 @@ impl Session {
     /// Lets the start lights go out once their time has come at `now`:
     /// the waiting command takes effect when they went out.
     fn advance(&mut self, now: Timestamp) {
-        let Some(countdown) = self.countdown.take_if(|c| c.lights.is_go(now)) else {
+        let Some(go) = self.countdown.as_ref().and_then(|c| c.lights.out_by(now)) else {
             return;
         };
-        self.lights_out = Some(countdown.lights);
-        let go = countdown.lights.go_at();
+        let Some(countdown) = self.countdown.take() else {
+            return;
+        };
+        self.lights_out = Some(go);
         self.log_event(ResultEventKind::LightsOut, None, go, true);
         // It was checked when the countdown began, and nothing that could
         // change that is allowed while it runs.
@@ -2027,15 +2071,31 @@ impl Session {
         }
     }
 
-    /// A car passed start/finish on `lane` at `at` while the start lights
-    /// count down: a false start, unless they just went out.
+    /// A car passed start/finish on `lane` at `at`: a false start while
+    /// the service's own start lights count down, unless they just went
+    /// out. A controller with start lights of its own says so itself.
     fn false_start(&mut self, lane: usize, at: Timestamp) {
+        if self
+            .countdown
+            .as_ref()
+            .is_some_and(|c| matches!(c.lights, Sequence::Own(_)))
+        {
+            self.judge_false_start(lane, at);
+        }
+    }
+
+    /// The car on `lane` moved at `at` before the start lights went out.
+    fn judge_false_start(&mut self, lane: usize, at: Timestamp) {
         let false_start_penalty = self.profile().penalties.false_start;
         let rule = self
             .profile()
             .start_lights
             .map_or(FalseStart::Abort, |lights| lights.false_start);
-        let Some(countdown) = self.countdown.as_mut().filter(|c| !c.lights.is_go(at)) else {
+        let Some(countdown) = self
+            .countdown
+            .as_mut()
+            .filter(|c| c.lights.out_by(at).is_none())
+        else {
             return;
         };
         // Only before a start, and once per lane.
@@ -2483,6 +2543,12 @@ impl Session {
             self.chaos_switch(lane, on);
             return;
         }
+        match event {
+            TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
+            TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
+            TrackEvent::FalseStart { lane, at } => return self.controller_false_start(lane, at),
+            _ => {}
+        }
         let event = match event {
             TrackEvent::Pass { lane, at } => TrackEvent::Pass {
                 lane,
@@ -2505,7 +2571,11 @@ impl Session {
                 lane,
                 at: self.shifted(at),
             },
-            TrackEvent::Chaos { .. } | TrackEvent::ChaosSwitch { .. } => return,
+            TrackEvent::Chaos { .. }
+            | TrackEvent::ChaosSwitch { .. }
+            | TrackEvent::StartLights { .. }
+            | TrackEvent::LightsOut { .. }
+            | TrackEvent::FalseStart { .. } => return,
         };
         let at = event.at();
         self.advance(at);
@@ -2536,10 +2606,56 @@ impl Session {
                     lane,
                     at_ms: millis_of(at),
                 },
-                TrackEvent::Chaos { .. } | TrackEvent::ChaosSwitch { .. } => return,
+                TrackEvent::Chaos { .. }
+                | TrackEvent::ChaosSwitch { .. }
+                | TrackEvent::StartLights { .. }
+                | TrackEvent::LightsOut { .. }
+                | TrackEvent::FalseStart { .. } => return,
             });
         }
         self.apply_event(event);
+    }
+
+    /// The controller's own start lights show `red` red lights.
+    fn controller_lights(&mut self, red: u8, at: Timestamp) {
+        let at = self.shifted(at);
+        if let Some(Countdown {
+            lights: Sequence::Controller { red: shown, out },
+            ..
+        }) = &mut self.countdown
+            && out.is_none_or(|out| at < out)
+        {
+            *shown = red.min(slotpilot_core::start_lights::RED_LIGHTS);
+        }
+    }
+
+    /// The controller's own start lights went out at `at`: the start.
+    fn controller_lights_out(&mut self, at: Timestamp) {
+        let at = self.shifted(at);
+        if let Some(Countdown {
+            lights: Sequence::Controller { out, .. },
+            ..
+        }) = &mut self.countdown
+        {
+            out.get_or_insert(at);
+        }
+        let now = self.now().max(at);
+        self.advance(now);
+        self.check_power(now, false);
+    }
+
+    /// The controller's own start lights caught the car of `lane` moving
+    /// early.
+    fn controller_false_start(&mut self, lane: usize, at: Timestamp) {
+        let at = self.shifted(at);
+        if self
+            .countdown
+            .as_ref()
+            .is_some_and(|c| matches!(c.lights, Sequence::Controller { .. }))
+        {
+            self.judge_false_start(lane, at);
+            self.check_power(at, false);
+        }
     }
 
     /// For a simulated chaos input of `lane` (`None`: the first without a
@@ -2735,7 +2851,11 @@ impl Session {
                 }
             }
             // Handled before, as a command.
-            TrackEvent::Chaos { .. } | TrackEvent::ChaosSwitch { .. } => {}
+            TrackEvent::Chaos { .. }
+            | TrackEvent::ChaosSwitch { .. }
+            | TrackEvent::StartLights { .. }
+            | TrackEvent::LightsOut { .. }
+            | TrackEvent::FalseStart { .. } => {}
         }
     }
 
@@ -2986,17 +3106,17 @@ impl Session {
         if let Some(countdown) = &self.countdown {
             // Green from the moment the lights go out, even before the
             // start is applied.
-            let lights = countdown.lights.lights(now);
             return Some(StartLightsDto {
-                red: lights.red,
-                green: lights.green,
+                red: countdown.lights.red(now),
+                green: countdown
+                    .lights
+                    .out_by(now)
+                    .is_some_and(|out| green(out, now)),
                 yellow: false,
             });
         }
-        let green = state == RaceStatus::Running
-            && self
-                .lights_out
-                .is_some_and(|lights| lights.lights(now).green);
+        let green =
+            state == RaceStatus::Running && self.lights_out.is_some_and(|out| green(out, now));
         let yellow = state == RaceStatus::Paused
             && self
                 .heat
@@ -5736,9 +5856,10 @@ mod tests {
         let track = session.snapshot().track;
         assert!(!track.power_relays && !track.chaos_buttons);
         // A controller that halts every car at once also stops the track.
-        setup
-            .sim
-            .configure(slotpilot_cc_sim::SimOptions { halts: true });
+        setup.sim.configure(slotpilot_cc_sim::SimOptions {
+            halts: true,
+            ..Default::default()
+        });
         assert!(setup.session.snapshot().track.power_relays);
     }
 
@@ -6134,6 +6255,88 @@ mod tests {
         assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
         // Passes before the start do not count.
         assert_eq!(setup.laps(), [(0, 0), (1, 0)]);
+    }
+
+    /// `with_lights`, on a controller with start lights of its own.
+    fn with_own_lights(false_start: FalseStart) -> Setup {
+        let setup = with_lights(false_start);
+        setup.sim.configure(slotpilot_cc_sim::SimOptions {
+            own_start_lights: true,
+            ..Default::default()
+        });
+        setup
+    }
+
+    /// The controller reports `event` at `millis`.
+    fn report(setup: &mut Setup, millis: u64, event: impl FnOnce(Timestamp) -> TrackEvent) {
+        setup.at(millis);
+        setup
+            .session
+            .track_event(event(Timestamp::from_millis(millis)));
+    }
+
+    #[test]
+    fn a_controller_with_start_lights_of_its_own_says_when_they_go_out() {
+        let mut setup = with_own_lights(FalseStart::Abort);
+        setup.command_at(1_000, Command::Start).unwrap();
+        assert!(setup.session.counting_down());
+        assert_eq!(shown_lights(&setup), red(0));
+        report(&mut setup, 1_000, |at| TrackEvent::StartLights {
+            red: 1,
+            at,
+        });
+        assert_eq!(shown_lights(&setup), red(1));
+        report(&mut setup, 5_000, |at| TrackEvent::StartLights {
+            red: 5,
+            at,
+        });
+        // The service's own timing no longer counts.
+        tick_at(&mut setup, 9_000);
+        assert!(setup.session.counting_down());
+        assert_eq!(shown_lights(&setup), red(5));
+        // Lights out as the controller timed them, reported a bit later.
+        setup.at(9_600);
+        setup.session.track_event(TrackEvent::LightsOut {
+            at: Timestamp::from_millis(9_500),
+        });
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.state, RaceStatus::Running);
+        assert_eq!(snapshot.elapsed_ms, 100);
+        assert_eq!(
+            snapshot.start_lights,
+            Some(StartLightsDto {
+                red: 0,
+                green: true,
+                yellow: false,
+            })
+        );
+        tick_at(&mut setup, 12_500);
+        assert_eq!(shown_lights(&setup), None);
+    }
+
+    #[test]
+    fn a_controller_with_start_lights_of_its_own_judges_false_starts() {
+        let mut setup = with_own_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        // A pass alone is no false start: the controller says.
+        setup.pass(1, 2_500);
+        assert!(setup.session.counting_down());
+        assert_eq!(setup.session.take_announcements(), []);
+        report(&mut setup, 2_500, |at| TrackEvent::FalseStart {
+            lane: 1,
+            at,
+        });
+        assert_eq!(
+            setup.session.take_announcements(),
+            [AnnouncementDto::FalseStart {
+                lane: 1,
+                aborted: true
+            }]
+        );
+        assert!(setup.session.in_setup());
+        // Lights out of a countdown called off change nothing.
+        report(&mut setup, 4_500, |at| TrackEvent::LightsOut { at });
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
     }
 
     #[test]

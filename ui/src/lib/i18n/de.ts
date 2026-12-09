@@ -404,6 +404,9 @@ const de = {
   'profiles.sim_halts': 'Alle Autos auf einmal anhalten, wie ein Digitalsystem',
   'profiles.sim_halts_hint':
     'Der Simulator spielt dann eine Zentrale ohne Relais je Spur, die alle Autos auf einmal anhält und freigibt.',
+  'profiles.sim_own_lights': 'Eigene Startampel, wie ein Digitalsystem',
+  'profiles.sim_own_lights_hint':
+    'Der Simulator taktet die Startampel dann selbst und meldet die Roten, „Lichter aus“ und Frühstarts; das Rennprofil sagt nur, wann sie gebraucht wird.',
   'profiles.box_number_hint':
     'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe README).',
   'profiles.port': 'Anschluss (Port)',
@@ -1104,6 +1107,7 @@ const de = {
   'wiring.features_none': 'nur Durchfahrten',
   'wiring.feature.lane_power': 'Fahrstrom',
   'wiring.feature.halts': 'alle anhalten',
+  'wiring.feature.own_start_lights': 'eigene Startampel',
   'wiring.feature.start_lights': 'Startampel',
   'wiring.feature.sectors': 'Zwischenzeiten',
   'wiring.feature.refuel_points': 'Tankpunkte',

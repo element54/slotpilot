@@ -397,6 +397,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.sim_halts': 'Halt all cars at once, as a digital system',
   'profiles.sim_halts_hint':
     'The simulator then plays a controller without a relay per lane that stops and releases every car at once.',
+  'profiles.sim_own_lights': 'Start lights of its own, as a digital system',
+  'profiles.sim_own_lights_hint':
+    'The simulator then times the start lights itself and reports the red lights, lights out and false starts; the race profile only says when they are used.',
   'profiles.box_number_hint':
     'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
   'profiles.port': 'Port',
@@ -1094,6 +1097,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.features_none': 'Passes only',
   'wiring.feature.lane_power': 'track power',
   'wiring.feature.halts': 'halting all cars',
+  'wiring.feature.own_start_lights': 'start lights of its own',
   'wiring.feature.start_lights': 'start lights',
   'wiring.feature.sectors': 'timing points',
   'wiring.feature.refuel_points': 'refuel points',

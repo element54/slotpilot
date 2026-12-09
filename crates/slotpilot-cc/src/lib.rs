@@ -150,6 +150,18 @@
 //! A connector switches the outputs its wiring gives the lamps; one
 //! without start lights ignores it, which is the default.
 //!
+//! A controller may instead run start lights of its own, timed by
+//! itself, and hold the cars until they go out (e.g. a digital system):
+//! it says so with the feature `own_start_lights`. The service then does
+//! not time the countdown. [`Controller::set_drive`] with
+//! [`Drive::Countdown`] asks the controller to begin it; a later
+//! [`Drive::Halted`] or [`Drive::Free`] before the lights went out calls
+//! it off. The controller reports [`TrackEvent::StartLights`] as its red
+//! lights come on, [`TrackEvent::LightsOut`] when they go out, which is
+//! the start, on its own clock, and [`TrackEvent::FalseStart`] for a car
+//! that moved too early; the service no longer judges passes during the
+//! countdown itself.
+//!
 //! # What the controller is and can do
 //!
 //! [`Controller::info`] tells the service the firmware and the number of
@@ -205,6 +217,14 @@ pub enum TrackEvent {
     /// The service pauses what runs. Report one event per press, not one
     /// per moment the button is held.
     Chaos { lane: Option<usize>, at: Timestamp },
+    /// The controller's own start lights (feature `own_start_lights`)
+    /// show `red` red lights, counting from 1 as they come on.
+    StartLights { red: u8, at: Timestamp },
+    /// The controller's own start lights went out: the start.
+    LightsOut { at: Timestamp },
+    /// The controller's own start lights caught the car of `lane`
+    /// moving before they went out.
+    FalseStart { lane: usize, at: Timestamp },
     /// A chaos switch was switched on (`on`) or off again: the one of
     /// `lane`, or one without a lane (`None`). While one is on, the
     /// service pauses what runs and lets nothing start or resume;
@@ -228,19 +248,25 @@ impl TrackEvent {
             | TrackEvent::RefuelEnter { at, .. }
             | TrackEvent::RefuelExit { at, .. }
             | TrackEvent::Chaos { at, .. }
-            | TrackEvent::ChaosSwitch { at, .. } => at,
+            | TrackEvent::ChaosSwitch { at, .. }
+            | TrackEvent::StartLights { at, .. }
+            | TrackEvent::LightsOut { at }
+            | TrackEvent::FalseStart { at, .. } => at,
         }
     }
 
-    /// The lane it concerns; `None` for a chaos input without a lane.
+    /// The lane it concerns; `None` for a chaos input without a lane and
+    /// the start lights.
     pub fn lane(self) -> Option<usize> {
         match self {
             TrackEvent::Pass { lane, .. }
             | TrackEvent::Leave { lane, .. }
             | TrackEvent::Sector { lane, .. }
             | TrackEvent::RefuelEnter { lane, .. }
-            | TrackEvent::RefuelExit { lane, .. } => Some(lane),
+            | TrackEvent::RefuelExit { lane, .. }
+            | TrackEvent::FalseStart { lane, .. } => Some(lane),
             TrackEvent::Chaos { lane, .. } | TrackEvent::ChaosSwitch { lane, .. } => lane,
+            TrackEvent::StartLights { .. } | TrackEvent::LightsOut { .. } => None,
         }
     }
 }
@@ -321,6 +347,11 @@ pub struct Features {
     /// It has start light lamps the service switches
     /// ([`Controller::set_lights`]).
     pub start_lights: bool,
+    /// It runs start lights of its own, begun by
+    /// [`Controller::set_drive`] with [`Drive::Countdown`], and reports
+    /// them ([`TrackEvent::StartLights`], [`TrackEvent::LightsOut`],
+    /// [`TrackEvent::FalseStart`]).
+    pub own_start_lights: bool,
     /// It reports passes of timing points ([`TrackEvent::Sector`]).
     pub sectors: bool,
     /// It reports refuel points apart from start/finish
@@ -336,7 +367,8 @@ pub struct Features {
 pub enum Drive {
     /// The cars may drive: in setup, between runs and while a run runs.
     Free,
-    /// The start lights count down: the cars wait for them to go out.
+    /// The start lights count down: the cars wait for them to go out. A
+    /// controller with start lights of its own begins them now.
     Countdown,
     /// The cars must stop: a pause, chaos, the end of a run.
     Halted,

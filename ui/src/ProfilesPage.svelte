@@ -535,6 +535,11 @@
         <span>{t('profiles.sim_halts')}</span>
       </label>
       <p class="hint">{t('profiles.sim_halts_hint')}</p>
+      <label class="check">
+        <input type="checkbox" bind:checked={track.simOwnLights} />
+        <span>{t('profiles.sim_own_lights')}</span>
+      </label>
+      <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
     {/if}
     <fieldset>
       <legend>{t('profiles.lanes')}</legend>

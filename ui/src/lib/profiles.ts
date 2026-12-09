@@ -80,7 +80,7 @@ export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'z
 export type ControllerFile =
   /** `halts`: it stops all cars at once, as a digital system does,
    * instead of switching a relay per lane; missing: false. */
-  | { kind: 'simulator'; halts?: boolean }
+  | { kind: 'simulator'; halts?: boolean; own_start_lights?: boolean }
   | { kind: 'legacy_arduino_due'; port: string }
   /** `box` missing: the only USB box plugged in. */
   | { kind: 'legacy_usb_box'; box?: number };
@@ -266,6 +266,9 @@ export interface TrackForm {
   /** Whether the simulator stops all cars at once, as a digital system,
    * instead of switching a relay per lane. */
   simHalts: boolean;
+  /** Whether the simulator runs start lights of its own instead of the
+   * service timing them. */
+  simOwnLights: boolean;
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: ChaosForm[];
   startLights: TrackLightsForm;
@@ -439,6 +442,7 @@ export function newTrackForm(): TrackForm {
     port: '',
     boxNumber: null,
     simHalts: false,
+    simOwnLights: false,
     chaosButtons: [],
     startLights: trackLightsForm(),
   };
@@ -468,6 +472,8 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     port: file.controller?.kind === 'legacy_arduino_due' ? file.controller.port : '',
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
     simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
+    simOwnLights:
+      file.controller?.kind === 'simulator' && file.controller.own_start_lights === true,
     chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
     startLights: trackLightsForm(file.start_lights),
   };
@@ -529,7 +535,15 @@ function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'>
 function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
   switch (form.controller) {
     case 'simulator':
-      return form.simHalts ? { controller: { kind: 'simulator', halts: true } } : {};
+      return form.simHalts || form.simOwnLights
+        ? {
+            controller: {
+              kind: 'simulator',
+              ...(form.simHalts ? { halts: true } : {}),
+              ...(form.simOwnLights ? { own_start_lights: true } : {}),
+            },
+          }
+        : {};
     case 'legacy_arduino_due':
       return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
     case 'legacy_usb_box':

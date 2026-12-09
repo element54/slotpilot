@@ -782,6 +782,9 @@ impl ConnectorTest {
                         TrackEvent::Chaos { .. }
                         | TrackEvent::ChaosSwitch { .. }
                         | TrackEvent::Sector { .. }
+                        | TrackEvent::StartLights { .. }
+                        | TrackEvent::LightsOut { .. }
+                        | TrackEvent::FalseStart { .. }
                         | TrackEvent::RefuelEnter { .. }
                         | TrackEvent::RefuelExit { .. },
                     ) => {}
@@ -827,8 +830,9 @@ pub enum SimAction {
     Chaos,
 }
 
-/// The log entry for a track event; none for refuel points and timing
-/// points, which the test neither wires nor simulates.
+/// The log entry for a track event; none for refuel points, timing
+/// points and start lights of the controller's own, which the test
+/// neither wires nor simulates.
 fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
         TrackEvent::Pass { lane, at } => LogItem::Pass {
@@ -845,6 +849,9 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             at_ms: clock_ms(at),
         },
         TrackEvent::Sector { .. }
+        | TrackEvent::StartLights { .. }
+        | TrackEvent::LightsOut { .. }
+        | TrackEvent::FalseStart { .. }
         | TrackEvent::RefuelEnter { .. }
         | TrackEvent::RefuelExit { .. }
         | TrackEvent::ChaosSwitch { .. } => return None,

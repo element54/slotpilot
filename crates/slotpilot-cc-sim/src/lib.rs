@@ -7,10 +7,13 @@
 //! [`Simulator::refuel_exit`]; timing points between start/finish and
 //! start/finish are passed with [`Simulator::sector`]. Chaos buttons are pressed with
 //! [`Simulator::chaos`]; the track power that the race logic switches is
-//! kept for [`Simulator::power`].
+//! kept for [`Simulator::power`]. As its [`SimOptions`] say, it may play a
+//! controller that halts every car at once or runs start lights of its
+//! own, timed on its clock on a thread of its own.
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Drive, Features, Lights, TrackEvent};
@@ -35,7 +38,16 @@ pub struct SimOptions {
     /// It stops and releases all cars at once, as a digital system does,
     /// instead of switching a relay per lane.
     pub halts: bool,
+    /// It runs start lights of its own: five reds one per second, a hold
+    /// of 0.2 to 3 s, then out; a pass meanwhile is a false start.
+    pub own_start_lights: bool,
 }
+
+/// How far apart the simulator's own red lights come on.
+const LIGHT_INTERVAL: Duration = Duration::from_secs(1);
+/// How often the thread of the simulator's own start lights looks at the
+/// clock.
+const LIGHTS_POLL: Duration = Duration::from_millis(2);
 
 /// A simulated track controller. Cheap to clone; clones share the clock
 /// and the connection.
@@ -54,11 +66,59 @@ struct SimState {
     power: Vec<bool>,
     drive: Option<Drive>,
     lights: Lights,
+    /// Counts the countdowns of its own start lights begun or called
+    /// off, so a thread notices it is no longer wanted.
+    countdown: u64,
+    /// Whether its own start lights count down right now.
+    counting: bool,
 }
 
 struct SimController {
     clock: Clock,
+    events: Sender<TrackEvent>,
     state: Arc<Mutex<SimState>>,
+}
+
+impl SimController {
+    /// Runs a countdown of its own start lights on a thread, until the
+    /// lights go out or countdown `generation` is called off.
+    fn count_down(&self, generation: u64) {
+        let clock = self.clock.clone();
+        let events = self.events.clone();
+        let state = self.state.clone();
+        let begun = clock();
+        // A hold between 0.2 and 3 s, from the clock as random enough.
+        let hold = Duration::from_millis(200 + u64::from(begun.subsec_micros()) % 2_801);
+        let go = begun + LIGHT_INTERVAL * 4 + hold;
+        thread::spawn(move || {
+            let mut red = 0;
+            loop {
+                if lock(&state).countdown != generation {
+                    return;
+                }
+                let now = clock();
+                let on = ((now.saturating_sub(begun)).as_millis() / LIGHT_INTERVAL.as_millis() + 1)
+                    .min(5) as u8;
+                while red < on {
+                    red += 1;
+                    let at = Timestamp::from_duration(begun + LIGHT_INTERVAL * u32::from(red - 1));
+                    if events.send(TrackEvent::StartLights { red, at }).is_err() {
+                        return;
+                    }
+                }
+                if now >= go {
+                    let mut state = lock(&state);
+                    if state.countdown == generation {
+                        state.counting = false;
+                        let at = Timestamp::from_duration(go);
+                        let _ = events.send(TrackEvent::LightsOut { at });
+                    }
+                    return;
+                }
+                thread::sleep(LIGHTS_POLL);
+            }
+        });
+    }
 }
 
 fn lock(state: &Mutex<SimState>) -> std::sync::MutexGuard<'_, SimState> {
@@ -74,8 +134,25 @@ impl Controller for SimController {
         lock(&self.state).power = power.to_vec();
     }
 
+    /// Keeps `drive`; with start lights of its own, a countdown begins
+    /// them and anything else calls them off.
     fn set_drive(&self, drive: Drive) {
-        lock(&self.state).drive = Some(drive);
+        let begin = {
+            let mut state = lock(&self.state);
+            state.drive = Some(drive);
+            if !state.options.own_start_lights {
+                return;
+            }
+            let begin = drive == Drive::Countdown && !state.counting;
+            if begin || drive != Drive::Countdown && state.counting {
+                state.countdown += 1;
+                state.counting = begin;
+            }
+            begin.then_some(state.countdown)
+        };
+        if let Some(generation) = begin {
+            self.count_down(generation);
+        }
     }
 
     fn set_lights(&self, lights: Lights) {
@@ -86,12 +163,16 @@ impl Controller for SimController {
     /// it can be tried without hardware; it stops the cars by lane or all
     /// at once, as its options say.
     fn info(&self) -> ControllerInfo {
-        let halts = lock(&self.state).options.halts;
+        let SimOptions {
+            halts,
+            own_start_lights,
+        } = lock(&self.state).options;
         ControllerInfo {
             features: Features {
                 lane_power: !halts,
                 halts,
-                start_lights: true,
+                start_lights: !own_start_lights,
+                own_start_lights,
                 sectors: true,
                 refuel_points: true,
                 chaos: true,
@@ -114,6 +195,7 @@ impl Simulator {
         let state = Arc::new(Mutex::new(SimState::default()));
         let controller = Arc::new(SimController {
             clock: clock.clone(),
+            events: events.clone(),
             state: state.clone(),
         });
         let simulator = Simulator {
@@ -129,9 +211,14 @@ impl Simulator {
         (simulator, connection)
     }
 
-    /// Simulates a car passing start/finish on `lane` (counting from 0) now.
+    /// Simulates a car passing start/finish on `lane` (counting from 0) now;
+    /// while its own start lights count down, also a false start.
     pub fn pass(&self, lane: usize) -> Result<(), SimError> {
-        self.send(lane, |lane, at| TrackEvent::Pass { lane, at })
+        self.send(lane, |lane, at| TrackEvent::Pass { lane, at })?;
+        if lock(&self.state).counting {
+            self.send(lane, |lane, at| TrackEvent::FalseStart { lane, at })?;
+        }
+        Ok(())
     }
 
     /// Simulates a car passing timing point `sector` (counting from 1,
@@ -256,9 +343,87 @@ mod tests {
         let features = connection.controller.info().features;
         assert!(features.lane_power && features.start_lights && features.sectors);
         assert!(features.refuel_points && features.chaos && !features.halts);
-        sim.configure(SimOptions { halts: true });
+        sim.configure(SimOptions {
+            halts: true,
+            ..SimOptions::default()
+        });
         let features = connection.controller.info().features;
         assert!(features.halts && !features.lane_power);
+    }
+
+    /// The next event, waiting for the thread of the start lights.
+    fn next(connection: &Connection) -> TrackEvent {
+        connection
+            .events
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+    }
+
+    #[test]
+    fn the_simulator_may_run_start_lights_of_its_own() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        sim.configure(SimOptions {
+            own_start_lights: true,
+            ..SimOptions::default()
+        });
+        let features = connection.controller.info().features;
+        assert!(features.own_start_lights && !features.start_lights);
+        *time.lock().unwrap() = Duration::from_millis(10_000);
+        connection.controller.set_drive(Drive::Countdown);
+        assert_eq!(
+            next(&connection),
+            TrackEvent::StartLights {
+                red: 1,
+                at: Timestamp::from_millis(10_000)
+            }
+        );
+        // A pass now is a false start.
+        sim.pass(1).unwrap();
+        assert!(matches!(
+            next(&connection),
+            TrackEvent::Pass { lane: 1, .. }
+        ));
+        assert!(matches!(
+            next(&connection),
+            TrackEvent::FalseStart { lane: 1, .. }
+        ));
+        *time.lock().unwrap() = Duration::from_millis(20_000);
+        for red in 2..=5 {
+            assert!(
+                matches!(next(&connection), TrackEvent::StartLights { red: r, .. } if r == red)
+            );
+        }
+        let TrackEvent::LightsOut { at } = next(&connection) else {
+            panic!("the lights did not go out");
+        };
+        let after = at.since(Timestamp::from_millis(14_000)).unwrap();
+        assert!((200..=3_000).contains(&after.as_millis()), "{after:?}");
+        sim.pass(0).unwrap();
+        assert!(matches!(
+            next(&connection),
+            TrackEvent::Pass { lane: 0, .. }
+        ));
+        assert!(connection.events.try_recv().is_err());
+    }
+
+    #[test]
+    fn halting_calls_the_simulators_own_start_lights_off() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        sim.configure(SimOptions {
+            own_start_lights: true,
+            ..SimOptions::default()
+        });
+        connection.controller.set_drive(Drive::Countdown);
+        assert!(matches!(
+            next(&connection),
+            TrackEvent::StartLights { red: 1, .. }
+        ));
+        connection.controller.set_drive(Drive::Halted);
+        *time.lock().unwrap() = Duration::from_millis(20_000);
+        thread::sleep(Duration::from_millis(50));
+        assert!(connection.events.try_recv().is_err());
     }
 
     #[test]

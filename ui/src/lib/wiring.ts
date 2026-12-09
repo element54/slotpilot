@@ -16,6 +16,7 @@ export interface ControllerFeatures {
   lane_power: boolean;
   halts: boolean;
   start_lights: boolean;
+  own_start_lights: boolean;
   sectors: boolean;
   refuel_points: boolean;
   chaos: boolean;
@@ -33,6 +34,7 @@ const FEATURES = [
   'lane_power',
   'halts',
   'start_lights',
+  'own_start_lights',
   'sectors',
   'refuel_points',
   'chaos',

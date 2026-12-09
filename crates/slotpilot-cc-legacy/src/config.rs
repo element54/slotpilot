@@ -139,6 +139,7 @@ impl LegacyConfig {
             start_lights: !lights.red.is_empty()
                 || lights.green.is_some()
                 || lights.yellow.is_some(),
+            own_start_lights: false,
             sectors: false,
             refuel_points: self.lanes.iter().any(|lane| lane.refuel.is_some()),
             chaos: !self.chaos_buttons.is_empty(),
@@ -294,6 +295,7 @@ mod tests {
                 lane_power: true,
                 halts: false,
                 start_lights: true,
+                own_start_lights: false,
                 sectors: false,
                 refuel_points: true,
                 chaos: true,

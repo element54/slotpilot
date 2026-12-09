@@ -21,7 +21,9 @@ A connector opens the device and returns a `Connection`:
   clock, which stamps every race control command), `set_power` (track power
   per lane), `set_drive` (whether cars may drive, wait for the start
   lights or must stop, for controllers that stop all cars at once, e.g. a
-  digital system), `set_lights` (start lights: red lights on, green, yellow),
+  digital system), `set_lights` (start lights: red lights on, green, yellow;
+  a controller with start lights of its own instead begins them on
+  `Drive::Countdown` and reports `StartLights`, `LightsOut` and `FalseStart`),
   `info` (firmware, inputs and outputs, and the `Features` the wiring
   gives: track power per lane, halting all cars, start lights, timing
   points, refuel points, chaos;
