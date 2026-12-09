@@ -674,6 +674,7 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.event.refuel_enter': '{name} at the refuel point',
   'analysis.event.refuel_exit': '{name} leaves the refuel point',
   'analysis.event.pass': '{name} passes',
+  'analysis.event.sector': '{name} passes timing point {sector}',
   'analysis.event.start': 'start',
   'analysis.event.resume': 'resumed',
   'analysis.event.end': 'ended by race control',

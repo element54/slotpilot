@@ -257,6 +257,7 @@ export function eventLabel(
     time: formatLapTime(event.time_s === null ? null : Math.round(event.time_s * 1_000)),
     position: event.position ?? 0,
     duration: event.duration_s === null ? '' : formatDuration(event.duration_s),
+    sector: event.sector ?? 0,
   };
   const penalty = penalties.find((p) => p.id === event.penalty);
   if (penalty !== undefined && (event.kind === 'penalty' || event.kind === 'penalty_revoked')) {

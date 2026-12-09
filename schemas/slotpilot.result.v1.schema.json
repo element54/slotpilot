@@ -353,7 +353,7 @@
       "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
       "properties": {
         "kind": {
-          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.",
+          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sector: a car passed a timing point between start/finish and start/finish (see sector); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.",
           "enum": [
             "pause",
             "chaos",
@@ -373,6 +373,7 @@
             "refuel_enter",
             "refuel_exit",
             "pass",
+            "sector",
             "start",
             "resume",
             "end",
@@ -434,6 +435,11 @@
           "description": "Only for correction and correction_revoked: the id of the correction in corrections.",
           "type": "integer",
           "minimum": 0
+        },
+        "sector": {
+          "description": "Only for sector: the timing point the car passed, counting from 1 in the direction of travel, start/finish not among them.",
+          "type": "integer",
+          "minimum": 1
         },
         "pass": {
           "description": "Only for a pass: what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).",

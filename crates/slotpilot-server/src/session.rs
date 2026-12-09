@@ -557,6 +557,19 @@ impl Session {
                     last = last.max(at);
                     self.apply_event(TrackEvent::Leave { lane: *lane, at });
                 }
+                JournalEntry::Sector {
+                    lane,
+                    sector,
+                    at_ms,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.apply_event(TrackEvent::Sector {
+                        lane: *lane,
+                        sector: *sector,
+                        at,
+                    });
+                }
                 JournalEntry::RefuelEnter { lane, at_ms } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
@@ -2479,6 +2492,11 @@ impl Session {
                 lane,
                 at: self.shifted(at),
             },
+            TrackEvent::Sector { lane, sector, at } => TrackEvent::Sector {
+                lane,
+                sector,
+                at: self.shifted(at),
+            },
             TrackEvent::RefuelEnter { lane, at } => TrackEvent::RefuelEnter {
                 lane,
                 at: self.shifted(at),
@@ -2503,6 +2521,11 @@ impl Session {
                 },
                 TrackEvent::Leave { lane, at } => JournalEntry::Leave {
                     lane,
+                    at_ms: millis_of(at),
+                },
+                TrackEvent::Sector { lane, sector, at } => JournalEntry::Sector {
+                    lane,
+                    sector,
                     at_ms: millis_of(at),
                 },
                 TrackEvent::RefuelEnter { lane, at } => JournalEntry::RefuelEnter {
@@ -2673,6 +2696,18 @@ impl Session {
                     let moment = self.moment(at);
                     self.log.departed(lane, RefuelPlace::StartFinish, &moment);
                 }
+            }
+            TrackEvent::Sector { lane, sector, at } => {
+                // Passes between qualifying runs or heats belong to none.
+                if self
+                    .heat
+                    .as_ref()
+                    .is_none_or(|heat| heat.status() == RaceStatus::BetweenRuns)
+                {
+                    return;
+                }
+                let moment = self.moment(at);
+                self.log.sector(lane, sector, &moment);
             }
             TrackEvent::RefuelEnter { lane, at } | TrackEvent::RefuelExit { lane, at } => {
                 let Some(place) = self
@@ -7010,6 +7045,49 @@ mod tests {
         after.refuel_exit(0, 3_000);
         after.at(9_000);
         assert_eq!(after.tank(0).percent, 90);
+    }
+
+    // --- Sectors -------------------------------------------------------------
+
+    #[test]
+    fn sector_passes_are_logged_and_survive_a_crash() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        // Not logged in setup.
+        before.at(500);
+        before.sim.sector(0, 1).unwrap();
+        let event = before.events.try_recv().unwrap();
+        before.session.track_event(event);
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 2_000);
+        before.at(3_200);
+        before.sim.sector(0, 2).unwrap();
+        let event = before.events.try_recv().unwrap();
+        before.session.track_event(event);
+        let sectors = |setup: &Setup| {
+            let (_, result) = setup.session.run_result().unwrap();
+            result
+                .events
+                .iter()
+                .filter(|e| e.kind == ResultEventKind::Sector)
+                .map(|e| (e.lane, e.sector, e.at_s, e.lap))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(sectors(&before), [(Some(1), Some(2), 3.2, 1)]);
+        journal_of(&mut before, &mut journal);
+        assert!(journal.iter().any(|entry| matches!(
+            entry,
+            JournalEntry::Sector {
+                lane: 0,
+                sector: 2,
+                at_ms: 3_200
+            }
+        )));
+
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(journal, Some(4_000));
+        after.session.recover().unwrap();
+        assert_eq!(sectors(&after), [(Some(1), Some(2), 3.2, 1)]);
     }
 
     // --- Penalties -----------------------------------------------------------

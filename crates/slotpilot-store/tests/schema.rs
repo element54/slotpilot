@@ -759,6 +759,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 place: None,
                 penalty: None,
                 correction: None,
+                sector: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -772,6 +773,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 place: None,
                 penalty: None,
                 correction: None,
+                sector: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -785,6 +787,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 place: None,
                 penalty: None,
                 correction: None,
+                sector: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -798,6 +801,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 place: None,
                 penalty: None,
                 correction: None,
+                sector: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -811,6 +815,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 place: Some(slotpilot_store::RefuelPlace::Sensor),
                 penalty: None,
                 correction: None,
+                sector: None,
             },
         ],
         penalties: Vec::new(),
@@ -839,6 +844,11 @@ fn written_results_match_the_schema() {
     record.kind = slotpilot_store::ResultEventKind::TrackRecord;
     record.time_s = Some(3.95);
     result.events.push(record);
+    let mut sector = result.events[0].clone();
+    sector.kind = slotpilot_store::ResultEventKind::Sector;
+    sector.lane = Some(1);
+    sector.sector = Some(2);
+    result.events.push(sector);
     check(&result);
     // Results saved before race events were kept have none.
     let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();

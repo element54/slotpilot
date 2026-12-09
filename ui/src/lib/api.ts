@@ -560,6 +560,7 @@ export type ResultEventKind =
   | 'refuel_enter'
   | 'refuel_exit'
   | 'pass'
+  | 'sector'
   | 'start'
   | 'resume'
   | 'end'
@@ -628,6 +629,9 @@ export interface ResultEvent {
   /** Only for an event about a correction: its id in the result's
    * `corrections`. */
   correction?: number;
+  /** Only for a sector: the timing point passed, counting from 1 in the
+   * direction of travel, start/finish not among them. */
+  sector?: number;
 }
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor

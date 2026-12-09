@@ -25,6 +25,7 @@ export type LogGroup = (typeof LOG_GROUPS)[number];
 
 const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   pass: 'passes',
+  sector: 'passes',
   start: 'control',
   pause: 'control',
   resume: 'control',
@@ -119,9 +120,15 @@ export function passDetail(event: ResultEvent, t: Translate): string {
     : `${status} · ${formatLapTime(Math.round(event.time_s * 1_000))}`;
 }
 
-/** What the printed result leaves out: the passes and the cars reaching
- * and leaving their refuel points (their stops are listed). */
-const NOT_PRINTED: readonly ResultEvent['kind'][] = ['pass', 'refuel_enter', 'refuel_exit'];
+/** What the printed result leaves out: the passes of start/finish and of
+ * timing points and the cars reaching and leaving their refuel points
+ * (their stops are listed). */
+const NOT_PRINTED: readonly ResultEvent['kind'][] = [
+  'pass',
+  'sector',
+  'refuel_enter',
+  'refuel_exit',
+];
 
 /** The events the printed result lists: all but the passes and the
  * refuel points. */
