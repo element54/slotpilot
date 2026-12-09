@@ -1,5 +1,7 @@
 //! Lap records, worked out from the saved results: the fastest lap on each
-//! track profile, and the best lap of each driver, car and lane there.
+//! track profile, and the best lap of each driver, car and lane there; the
+//! best time of each sector of each lane, and the highest top speed of
+//! each driver.
 //!
 //! Every counted lap of a saved run counts (practice, qualifying, races,
 //! heats and mini races), as corrected; the overall result of a race in
@@ -29,6 +31,15 @@ pub struct RecordLap {
     pub mini: bool,
     /// When the run began, in UTC.
     pub started_at: String,
+    /// For the best time of a sector: which, counting from 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sector: Option<usize>,
+    /// For a top speed: the model's own speed in metres per second, and
+    /// the scale of the car to scale it up, if known. `time_s` is 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speed_m_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scale: Option<u32>,
 }
 
 /// The records of one track profile; each list fastest first.
@@ -44,11 +55,16 @@ pub struct TrackRecords {
     pub cars: Vec<RecordLap>,
     /// The best lap on each lane.
     pub lanes: Vec<RecordLap>,
+    /// The best time of each sector of each lane, by lane and sector.
+    pub sectors: Vec<RecordLap>,
+    /// The highest top speed of each driver, highest first.
+    pub top_speeds: Vec<RecordLap>,
 }
 
 /// The records of every track profile with laps in `results`, by name.
 pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
     let mut tracks: BTreeMap<&str, Vec<RecordLap>> = BTreeMap::new();
+    let mut timing: BTreeMap<&str, (Vec<RecordLap>, Vec<RecordLap>)> = BTreeMap::new();
     let mut names: BTreeMap<&str, &ResultProfile> = BTreeMap::new();
     // Oldest first, so the first to drive a time keeps it.
     let mut ordered: Vec<&SavedResult> = results.iter().collect();
@@ -57,17 +73,30 @@ pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
         let track = &saved.result.track;
         names.insert(&track.id, track);
         tracks.entry(&track.id).or_default().extend(laps_of(saved));
+        let (sectors, speeds) = timing.entry(&track.id).or_default();
+        for record in timing_of(saved) {
+            if record.speed_m_s.is_some() {
+                speeds.push(record);
+            } else {
+                sectors.push(record);
+            }
+        }
     }
     let mut records: Vec<TrackRecords> = tracks
         .into_iter()
         .filter_map(|(id, laps)| {
             let fastest = best(laps.iter(), |_| Some(())).into_iter().next()?;
+            let (sectors, speeds) = timing.remove(id).unwrap_or_default();
+            let mut sectors = best(sectors.iter(), |lap| Some((lap.lane, lap.sector)));
+            sectors.sort_by_key(|lap| (lap.lane, lap.sector));
             Some(TrackRecords {
                 track: names[id].clone(),
                 fastest,
                 drivers: best(laps.iter(), |lap| lap.driver.as_ref().map(|d| d.id)),
                 cars: best(laps.iter(), |lap| lap.car.as_ref().map(|c| c.id)),
                 lanes: best(laps.iter(), |lap| lap.lane),
+                sectors,
+                top_speeds: fastest_speeds(speeds.iter()),
             })
         })
         .collect();
@@ -115,8 +144,82 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                     heat: result.heat,
                     mini: result.mini,
                     started_at: result.started_at.clone(),
+                    sector: None,
+                    speed_m_s: None,
+                    scale: None,
                 })
         })
+}
+
+/// Every sector time and top speed of `saved` that counts for records.
+fn timing_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
+    let result = &saved.result;
+    let counts = result.kind != ResultKind::Meeting;
+    result
+        .entries
+        .iter()
+        .filter(move |entry| counts && !entry.disqualified)
+        .flat_map(move |entry| {
+            entry.lap_timing.iter().flat_map(move |lap| {
+                let record = move |time_s: f64| RecordLap {
+                    time_s,
+                    lane: entry.lane,
+                    driver: entry.driver.clone(),
+                    car: entry.car.clone(),
+                    lap: lap.lap,
+                    result: saved.id.0,
+                    kind: result.kind,
+                    heat: result.heat,
+                    mini: result.mini,
+                    started_at: result.started_at.clone(),
+                    sector: None,
+                    speed_m_s: None,
+                    scale: entry.scale,
+                };
+                let sectors = lap
+                    .sectors_s
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, time)| time.map(|time| (index + 1, time)))
+                    .filter(|(_, time)| time.is_finite() && *time > 0.0)
+                    .map(move |(sector, time)| RecordLap {
+                        sector: Some(sector),
+                        ..record(time)
+                    });
+                let speed = lap
+                    .top_speed_m_s
+                    .filter(|speed| speed.is_finite() && *speed > 0.0)
+                    .map(|speed| RecordLap {
+                        speed_m_s: Some(speed),
+                        ..record(0.0)
+                    });
+                sectors.chain(speed)
+            })
+        })
+}
+
+/// The highest top speed of each driver, highest first; of equal speeds
+/// the first keeps it.
+fn fastest_speeds<'a>(speeds: impl Iterator<Item = &'a RecordLap>) -> Vec<RecordLap> {
+    let mut best: BTreeMap<i64, &RecordLap> = BTreeMap::new();
+    for record in speeds {
+        let Some(driver) = record.driver.as_ref().map(|d| d.id) else {
+            continue;
+        };
+        match best.get(&driver) {
+            Some(held) if held.speed_m_s >= record.speed_m_s => {}
+            _ => {
+                best.insert(driver, record);
+            }
+        }
+    }
+    let mut list: Vec<RecordLap> = best.into_values().cloned().collect();
+    list.sort_by(|a, b| {
+        b.speed_m_s
+            .unwrap_or(0.0)
+            .total_cmp(&a.speed_m_s.unwrap_or(0.0))
+    });
+    list
 }
 
 /// The fastest lap for each key that `key` gives, fastest first; laps
@@ -263,5 +366,58 @@ mod tests {
         let json = serde_json::to_value(&lap).unwrap();
         assert_eq!(json["result"], 4);
         assert_eq!(json["kind"], "race");
+    }
+
+    #[test]
+    fn each_sector_of_each_lane_has_its_best_time_and_each_driver_a_top_speed() {
+        use crate::results::ResultLapTiming;
+        let timed = |sectors: Vec<Option<f64>>, speed: Option<f64>| ResultLapTiming {
+            lap: 2,
+            sectors_s: sectors,
+            top_speed_m_s: speed,
+        };
+        let mut first = run("home", &[4.0, 4.1], &[4.5]);
+        first.entries[0].lap_timing = vec![timed(vec![Some(1.5), Some(2.5)], Some(4.0))];
+        first.entries[0].scale = Some(32);
+        first.entries[1].lap_timing = vec![timed(vec![Some(2.0)], Some(9.0))];
+        let mut second = run("home", &[4.0], &[]);
+        second.entries[0].lap_timing = vec![timed(vec![Some(1.4), None], Some(4.5))];
+        // Disqualified: no records.
+        let mut third = run("home", &[4.0], &[]);
+        third.entries[0].disqualified = true;
+        third.entries[0].lap_timing = vec![timed(vec![Some(0.5)], Some(20.0))];
+        let results = [saved(1, first), saved(2, second), saved(3, third)];
+        let home = &track_records(&results)[0];
+        let sectors: Vec<_> = home
+            .sectors
+            .iter()
+            .map(|lap| (lap.lane, lap.sector, lap.time_s, lap.result))
+            .collect();
+        assert_eq!(
+            sectors,
+            [
+                (Some(1), Some(1), 2.0, 1),
+                (Some(2), Some(1), 1.4, 2),
+                (Some(2), Some(2), 2.5, 1)
+            ]
+        );
+        // Lane 1 has no driver, so no top speed of a driver.
+        let speeds: Vec<_> = home
+            .top_speeds
+            .iter()
+            .map(|lap| {
+                (
+                    lap.driver.as_ref().unwrap().id,
+                    lap.speed_m_s,
+                    lap.result,
+                    lap.lap,
+                )
+            })
+            .collect();
+        assert_eq!(speeds, [(7, Some(4.5), 2, 2)]);
+        let json = serde_json::to_value(&home.sectors[0]).unwrap();
+        assert_eq!(json["sector"], 1);
+        assert!(json.get("speed_m_s").is_none());
+        assert_eq!(home.fastest.sector, None);
     }
 }
