@@ -2,9 +2,11 @@
   // Settings of the speech output for every display, in tabs: who speaks
   // (automatic, the service, the browser, or nobody), which race events
   // none speaks, and the service's voice of each language (a Piper model or
-  // eSpeak NG), with one save for these three; and installing Piper voices,
-  // which acts at once. Administrators only.
+  // eSpeak NG), with one save for these three; installing Piper voices,
+  // which acts at once; and a test of the speech in this browser, with the
+  // choices as they stand, saved or not. Administrators only.
   import DataTable from './DataTable.svelte'
+  import SpeechTestPanel from './SpeechTestPanel.svelte'
   import VoiceInstallPanel from './VoiceInstallPanel.svelte'
   import {
     ApiError,
@@ -261,6 +263,16 @@
           {/if}
         {/snippet}
       </DataTable>
+    {:else if tab === 'test'}
+      <SpeechTestPanel
+        {api}
+        {t}
+        {language}
+        {voices}
+        chosen={choice.voices}
+        output={choice.output}
+        {onloginchange}
+      />
     {:else if tab === 'install'}
       <VoiceInstallPanel {api} {t} {language} {onloginchange} onchange={reloadVoices} />
     {:else}
@@ -319,7 +331,7 @@
     {/if}
   </div>
 
-  {#if tab !== 'install'}
+  {#if tab !== 'install' && tab !== 'test'}
     {#if message}
       <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
     {/if}

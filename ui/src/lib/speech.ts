@@ -30,6 +30,10 @@ export function speaker(
   }
 }
 
+/** The longest text the service speaks, as `MAX_TEXT_CHARS` in the
+ * service's `speech.rs`. */
+export const MAX_TEXT_CHARS = 200
+
 /** A lap time as spoken: seconds with two decimals in the language's
  * notation, e.g. `4,32` in German. */
 export function spokenTime(ms: number, language: Language): string {

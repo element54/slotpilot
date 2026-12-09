@@ -179,6 +179,16 @@ describe('Api', () => {
     expect(calls[1].init.body).toBe(JSON.stringify(choice))
   })
 
+  it('fetches spoken text and says why it failed', async () => {
+    const wav = new Response(new Blob(['RIFF']), { status: 200 })
+    const { api, calls } = fakeApi(() => wav)
+    const blob = await api.speak('de', 'de_DE-x-low', 'Start!')
+    expect(await blob.text()).toBe('RIFF')
+    expect(calls[0].url).toBe('/api/speech?lang=de&voice=de_DE-x-low&text=Start%21')
+    const busy = fakeApi(() => json(503, { error: 'speech_busy' })).api
+    await expect(busy.speak('de', null, 'x')).rejects.toMatchObject({ code: 'speech_busy' })
+  })
+
   it('installs and removes Piper voices', async () => {
     const { api, calls } = fakeApi((url) =>
       url.endsWith('/catalog') ? json(200, { voices: [] }) : json(200, {}),
