@@ -201,6 +201,13 @@ pub fn event_text(event: &LegacyEvent) -> (Option<u64>, String) {
     match event {
         LegacyEvent::Pass { lane, at } => (ms(at), format!("pass, lane {}", lane + 1)),
         LegacyEvent::SensorFree { lane, at } => (ms(at), format!("sensor free, lane {}", lane + 1)),
+        LegacyEvent::TimingPoint { lane, point, at } => {
+            (ms(at), format!("timing point {point}, lane {}", lane + 1))
+        }
+        LegacyEvent::SpeedTrap { lane, entered, at } => {
+            let took = at.since(*entered).unwrap_or_default().as_millis();
+            (ms(at), format!("speed trap, lane {}, {took} ms", lane + 1))
+        }
         LegacyEvent::RefuelEnter { lane, at } => {
             (ms(at), format!("refuel point reached, lane {}", lane + 1))
         }
@@ -280,6 +287,24 @@ mod tests {
             "sensor free, lane 2"
         );
         assert_eq!(
+            line(LegacyEvent::TimingPoint {
+                lane: 0,
+                point: 2,
+                at: at(1)
+            })
+            .1,
+            "timing point 2, lane 1"
+        );
+        assert_eq!(
+            line(LegacyEvent::SpeedTrap {
+                lane: 1,
+                entered: at(100),
+                at: at(145)
+            })
+            .1,
+            "speed trap, lane 2, 45 ms"
+        );
+        assert_eq!(
             line(LegacyEvent::RefuelEnter { lane: 0, at: at(1) }).1,
             "refuel point reached, lane 1"
         );
@@ -324,14 +349,13 @@ mod tests {
         log.note("opening the fake");
 
         let (board, state) = FakeBoard::new();
-        let lanes = vec![LaneConfig {
-            sensor: Input {
+        let lanes = vec![LaneConfig::new(
+            Input {
                 number: 1,
                 active: Level::Low,
             },
-            power: None,
-            refuel: None,
-        }];
+            None,
+        )];
         let timing = Timing {
             response_timeout: Duration::from_millis(30),
             startup_timeout: Duration::from_millis(300),

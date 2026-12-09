@@ -220,6 +220,7 @@ impl RaceResult {
             penalty,
             correction,
             sector: None,
+            speed_m_s: None,
         });
     }
 

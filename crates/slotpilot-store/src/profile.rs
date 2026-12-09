@@ -93,6 +93,50 @@ pub struct LaneProfile {
     pub chaos_button: Option<ChaosInput>,
     /// Where the car refuels.
     pub refuel: LaneRefuel,
+    /// The timing points between start/finish and start/finish, in the
+    /// direction of travel: entry `n - 1` is timing point `n`, which ends
+    /// sector `n`.
+    pub timing_points: Vec<TimingPoint>,
+    /// How the lane's top speed is measured, if it is.
+    pub speed_trap: Option<SpeedTrap>,
+}
+
+/// The most timing points a lane may have.
+pub const MAX_TIMING_POINTS: usize = 8;
+
+/// A timing point between start/finish and start/finish. Its sensor is
+/// needed with a controller other than the simulator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TimingPoint {
+    pub sensor: Option<InputPin>,
+}
+
+/// How a lane's top speed is measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpeedTrap {
+    /// Two sensors of its own, `distance_cm` apart; the speed is the
+    /// distance over the time from the first to the second. The inputs
+    /// are needed with a controller other than the simulator.
+    Sensors {
+        entry: Option<InputPin>,
+        exit: Option<InputPin>,
+        distance_cm: u32,
+    },
+    /// Sector `sector` (counting from 1) of the lane, `length_cm` long; the
+    /// speed is its length over the sector time.
+    Sector { sector: usize, length_cm: u32 },
+}
+
+impl SpeedTrap {
+    /// The inputs it names, each with what it is for in messages.
+    fn inputs(self) -> Vec<(&'static str, Option<InputPin>)> {
+        match self {
+            SpeedTrap::Sensors { entry, exit, .. } => {
+                vec![("speed trap entry", entry), ("speed trap exit", exit)]
+            }
+            SpeedTrap::Sector { .. } => Vec::new(),
+        }
+    }
 }
 
 /// Where the car of a lane refuels: its refuel point. The inputs are
@@ -545,7 +589,16 @@ impl TrackProfile {
                     refuel: lane
                         .refuel
                         .map_or(LaneRefuel::StartFinish, RefuelPointFile::refuel),
+                    timing_points: lane
+                        .timing_points
+                        .iter()
+                        .map(|point| TimingPoint {
+                            sensor: point.sensor,
+                        })
+                        .collect(),
+                    speed_trap: lane.speed_trap.map(SpeedTrapFile::trap),
                 })
+                .and_then(|lane| check_timing(number, lane))
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let controller = match file.controller {
@@ -620,6 +673,14 @@ impl TrackProfile {
                     power: lane.power,
                     chaos_button: lane.chaos_button,
                     refuel: RefuelPointFile::of(lane.refuel),
+                    timing_points: lane
+                        .timing_points
+                        .iter()
+                        .map(|point| TimingPointFile {
+                            sensor: point.sensor,
+                        })
+                        .collect(),
+                    speed_trap: lane.speed_trap.map(SpeedTrapFile::of),
                 })
                 .collect(),
             controller: match &self.controller {
@@ -951,6 +1012,92 @@ struct LaneFile {
     /// Missing: at start/finish.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     refuel: Option<RefuelPointFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    timing_points: Vec<TimingPointFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    speed_trap: Option<SpeedTrapFile>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TimingPointFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sensor: Option<InputPin>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum SpeedTrapFile {
+    Sensors {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry: Option<InputPin>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exit: Option<InputPin>,
+        distance_cm: u32,
+    },
+    Sector {
+        sector: usize,
+        length_cm: u32,
+    },
+}
+
+impl SpeedTrapFile {
+    fn trap(self) -> SpeedTrap {
+        match self {
+            SpeedTrapFile::Sensors {
+                entry,
+                exit,
+                distance_cm,
+            } => SpeedTrap::Sensors {
+                entry,
+                exit,
+                distance_cm,
+            },
+            SpeedTrapFile::Sector { sector, length_cm } => SpeedTrap::Sector { sector, length_cm },
+        }
+    }
+
+    fn of(trap: SpeedTrap) -> SpeedTrapFile {
+        match trap {
+            SpeedTrap::Sensors {
+                entry,
+                exit,
+                distance_cm,
+            } => SpeedTrapFile::Sensors {
+                entry,
+                exit,
+                distance_cm,
+            },
+            SpeedTrap::Sector { sector, length_cm } => SpeedTrapFile::Sector { sector, length_cm },
+        }
+    }
+}
+
+/// Checks a lane's timing points and speed trap apart from their inputs.
+fn check_timing(number: usize, lane: LaneProfile) -> Result<LaneProfile, ProfileError> {
+    if lane.timing_points.len() > MAX_TIMING_POINTS {
+        return Err(invalid(format!(
+            "lane {number}: at most {MAX_TIMING_POINTS} timing points"
+        )));
+    }
+    match lane.speed_trap {
+        Some(SpeedTrap::Sensors { distance_cm: 0, .. }) => Err(invalid(format!(
+            "lane {number}: speed_trap: distance_cm must be at least 1"
+        ))),
+        Some(SpeedTrap::Sector { length_cm: 0, .. }) => Err(invalid(format!(
+            "lane {number}: speed_trap: length_cm must be at least 1"
+        ))),
+        Some(SpeedTrap::Sector { sector, .. })
+            if lane.timing_points.is_empty()
+                || sector == 0
+                || sector > lane.timing_points.len() + 1 =>
+        {
+            Err(invalid(format!(
+                "lane {number}: speed_trap: sector must be one of the lane's sectors (1 to the number of timing points + 1), and the lane needs timing points"
+            )))
+        }
+        _ => Ok(lane),
+    }
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -993,7 +1140,7 @@ impl RefuelPointFile {
 
 /// Checks that inputs and outputs are in range and used once each, and
 /// that a real controller has a sensor on every lane and the inputs of
-/// every refuel point.
+/// every refuel point, timing point and speed trap.
 fn check_wiring(
     lanes: &[LaneProfile],
     chaos_buttons: &[ChaosInput],
@@ -1035,7 +1182,12 @@ fn check_wiring(
         for pin in [lane.sensor, chaos].into_iter().flatten() {
             use_input(pin, &format!("lane {number}"))?;
         }
-        for (what, pin) in lane.refuel.inputs() {
+        let timing = lane
+            .timing_points
+            .iter()
+            .map(|point| ("timing point sensor", point.sensor));
+        let trap = lane.speed_trap.into_iter().flat_map(SpeedTrap::inputs);
+        for (what, pin) in lane.refuel.inputs().into_iter().chain(timing).chain(trap) {
             match pin {
                 Some(pin) => use_input(pin, &format!("lane {number}"))?,
                 None if controller.is_hardware() => {
@@ -2669,6 +2821,136 @@ mod tests {
             }
         );
     }
+    #[test]
+    fn reads_timing_points_and_speed_traps() {
+        let mut value = wired_track_json();
+        value["lanes"][0]["timing_points"] = json!([
+            {"sensor": {"input": 9, "active": "low"}},
+            {"sensor": {"input": 10, "active": "high"}},
+        ]);
+        value["lanes"][0]["speed_trap"] = json!({"kind": "sensors",
+            "entry": {"input": 11, "active": "low"}, "exit": {"input": 12, "active": "low"},
+            "distance_cm": 50});
+        value["lanes"][1]["timing_points"] = json!([{"sensor": {"input": 13, "active": "low"}}]);
+        value["lanes"][1]["speed_trap"] = json!({"kind": "sector", "sector": 2, "length_cm": 420});
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.lanes[0].timing_points,
+            vec![
+                TimingPoint {
+                    sensor: Some(pin(9))
+                },
+                TimingPoint {
+                    sensor: Some(InputPin {
+                        input: 10,
+                        active: Level::High
+                    })
+                }
+            ]
+        );
+        assert_eq!(
+            profile.lanes[0].speed_trap,
+            Some(SpeedTrap::Sensors {
+                entry: Some(pin(11)),
+                exit: Some(pin(12)),
+                distance_cm: 50
+            })
+        );
+        assert_eq!(
+            profile.lanes[1].speed_trap,
+            Some(SpeedTrap::Sector {
+                sector: 2,
+                length_cm: 420
+            })
+        );
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        // Without them nothing is written.
+        assert!(
+            !track(wired_track_json())
+                .unwrap()
+                .to_json()
+                .contains("timing")
+        );
+    }
+
+    #[test]
+    fn rejects_timing_points_and_speed_traps_that_cannot_work() {
+        let with = |points: Value, trap: Value| {
+            let mut value = wired_track_json();
+            value["lanes"][0]["timing_points"] = points;
+            if !trap.is_null() {
+                value["lanes"][0]["speed_trap"] = trap;
+            }
+            track(value)
+        };
+        let one = json!([{"sensor": {"input": 9, "active": "low"}}]);
+        // The legacy controller needs their inputs.
+        assert!(invalid(with(json!([{}]), Value::Null)));
+        assert!(invalid(with(
+            one.clone(),
+            json!({"kind": "sensors", "entry": {"input": 11, "active": "low"}, "distance_cm": 5})
+        )));
+        // No input is used twice.
+        assert!(invalid(with(
+            json!([{"sensor": {"input": 1, "active": "low"}}]),
+            Value::Null
+        )));
+        assert!(invalid(with(
+            one.clone(),
+            json!({"kind": "sensors", "entry": {"input": 9, "active": "low"},
+                "exit": {"input": 12, "active": "low"}, "distance_cm": 5})
+        )));
+        // Distances and lengths are at least 1 cm.
+        assert!(invalid(with(
+            one.clone(),
+            json!({"kind": "sensors", "entry": {"input": 11, "active": "low"},
+                "exit": {"input": 12, "active": "low"}, "distance_cm": 0})
+        )));
+        assert!(invalid(with(
+            one.clone(),
+            json!({"kind": "sector", "sector": 1, "length_cm": 0})
+        )));
+        // The sector must exist, and a lane without timing points has none to measure.
+        assert!(invalid(with(
+            one.clone(),
+            json!({"kind": "sector", "sector": 3, "length_cm": 100})
+        )));
+        assert!(invalid(with(
+            one.clone(),
+            json!({"kind": "sector", "sector": 0, "length_cm": 100})
+        )));
+        assert!(invalid(with(
+            json!([]),
+            json!({"kind": "sector", "sector": 1, "length_cm": 100})
+        )));
+        assert!(
+            with(
+                one.clone(),
+                json!({"kind": "sector", "sector": 2, "length_cm": 100})
+            )
+            .is_ok()
+        );
+        let nine: Vec<Value> = (20..29)
+            .map(|input| json!({"sensor": {"input": input, "active": "low"}}))
+            .collect();
+        assert!(invalid(with(json!(nine), Value::Null)));
+        // The simulator does without inputs.
+        let mut simulated = track_json();
+        simulated["lanes"][0]["timing_points"] = json!([{}, {}]);
+        simulated["lanes"][0]["speed_trap"] = json!({"kind": "sensors", "distance_cm": 30});
+        let lane = &track(simulated).unwrap().lanes[0];
+        assert_eq!(lane.timing_points, vec![TimingPoint::default(); 2]);
+        assert_eq!(
+            lane.speed_trap,
+            Some(SpeedTrap::Sensors {
+                entry: None,
+                exit: None,
+                distance_cm: 30
+            })
+        );
+    }
+
     #[test]
     fn a_mini_race_is_a_profile_with_defaults_and_no_name() {
         let mini = MiniRace {

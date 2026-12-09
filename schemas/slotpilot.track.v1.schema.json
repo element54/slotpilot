@@ -150,8 +150,52 @@
         "refuel": {
           "description": "Where the car refuels. Missing: over the start/finish sensor.",
           "$ref": "#/$defs/refuel"
+        },
+        "timing_points": {
+          "description": "Timing points between start/finish and start/finish in the direction of travel; timing point n ends sector n, and the last sector ends at start/finish. Missing: none.",
+          "type": "array",
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/timingPoint" }
+        },
+        "speed_trap": {
+          "description": "How the lane's top speed is measured. Missing: it is not.",
+          "$ref": "#/$defs/speedTrap"
         }
       }
+    },
+    "timingPoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sensor": { "$ref": "#/$defs/input" }
+      }
+    },
+    "speedTrap": {
+      "oneOf": [
+        {
+          "description": "Two sensors of its own, distance_cm apart; the speed is the distance over the time between them.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "distance_cm"],
+          "properties": {
+            "kind": { "const": "sensors" },
+            "entry": { "$ref": "#/$defs/input" },
+            "exit": { "$ref": "#/$defs/input" },
+            "distance_cm": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          }
+        },
+        {
+          "description": "One of the lane's sectors (counting from 1; the lane needs timing points), length_cm long; the speed is its length over the sector time.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "sector", "length_cm"],
+          "properties": {
+            "kind": { "const": "sector" },
+            "sector": { "type": "integer", "minimum": 1, "maximum": 9 },
+            "length_cm": { "type": "integer", "minimum": 1, "maximum": 4294967295 }
+          }
+        }
+      ]
     },
     "refuel": {
       "oneOf": [
@@ -257,7 +301,7 @@
   },
   "allOf": [
     {
-      "description": "A controller other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone.",
+      "description": "A controller other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
       "if": {
         "required": ["controller"],
         "properties": {
@@ -285,6 +329,15 @@
                     },
                     "then": { "required": ["entry", "exit"] }
                   }
+                },
+                "timing_points": {
+                  "items": { "required": ["sensor"] }
+                },
+                "speed_trap": {
+                  "if": {
+                    "properties": { "kind": { "const": "sensors" } }
+                  },
+                  "then": { "required": ["entry", "exit"] }
                 }
               }
             }

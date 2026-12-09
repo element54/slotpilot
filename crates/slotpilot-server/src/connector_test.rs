@@ -106,11 +106,7 @@ impl TestSpec {
         };
         let lanes = sensors
             .iter()
-            .map(|sensor| LaneConfig {
-                sensor: input(*sensor),
-                power: None,
-                refuel: None,
-            })
+            .map(|sensor| LaneConfig::new(input(*sensor), None))
             .collect();
         let mut config = LegacyConfig::new(lanes);
         config.chaos_buttons = chaos
@@ -782,6 +778,7 @@ impl ConnectorTest {
                         TrackEvent::Chaos { .. }
                         | TrackEvent::ChaosSwitch { .. }
                         | TrackEvent::Sector { .. }
+                        | TrackEvent::SpeedTrap { .. }
                         | TrackEvent::StartLights { .. }
                         | TrackEvent::LightsOut { .. }
                         | TrackEvent::FalseStart { .. }
@@ -831,7 +828,7 @@ pub enum SimAction {
 }
 
 /// The log entry for a track event; none for refuel points, timing
-/// points and start lights of the controller's own, which the test
+/// points, speed traps and start lights of the controller's own, which the test
 /// neither wires nor simulates.
 fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
@@ -849,6 +846,7 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             at_ms: clock_ms(at),
         },
         TrackEvent::Sector { .. }
+        | TrackEvent::SpeedTrap { .. }
         | TrackEvent::StartLights { .. }
         | TrackEvent::LightsOut { .. }
         | TrackEvent::FalseStart { .. }
@@ -887,9 +885,11 @@ fn legacy_item(event: LegacyEvent, inputs: &mut u64, count: u8) -> Option<LogIte
         }
         LegacyEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
         // Passes and freed sensors come on the connection; the test wires
-        // no refuel points.
+        // no refuel points, timing points or speed traps.
         LegacyEvent::Pass { .. }
         | LegacyEvent::SensorFree { .. }
+        | LegacyEvent::TimingPoint { .. }
+        | LegacyEvent::SpeedTrap { .. }
         | LegacyEvent::RefuelEnter { .. }
         | LegacyEvent::RefuelExit { .. } => None,
     }

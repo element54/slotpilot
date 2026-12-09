@@ -36,6 +36,7 @@ use crate::protocol::{
 use serde::{Deserialize, Serialize};
 
 use crate::journal::{JournalChange, JournalEntry};
+use crate::lap_timing::{self, LapTiming, Measured};
 use crate::results::{self, RunInfo};
 use crate::run_log::{Moment, RunLog};
 
@@ -207,6 +208,8 @@ pub struct Session {
     announcements: Vec<AnnouncementDto>,
     /// The race events of the run under way, for the analysis.
     log: RunLog,
+    /// Sector times and top speeds of the run under way.
+    timing: LapTiming,
     /// The run under way, for its results; `None` in setup.
     run: Option<RunRecord>,
     /// Results to save or delete, not yet taken.
@@ -408,6 +411,7 @@ impl Session {
             qualifying_drivers: Vec::new(),
             announcements: Vec::new(),
             log: RunLog::default(),
+            timing: LapTiming::default(),
             run: None,
             result_changes: Vec::new(),
             journal_changes: Vec::new(),
@@ -604,6 +608,19 @@ impl Session {
                     self.apply_event(TrackEvent::Sector {
                         lane: *lane,
                         sector: *sector,
+                        at,
+                    });
+                }
+                JournalEntry::SpeedTrap {
+                    lane,
+                    entered_ms,
+                    at_ms,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.apply_event(TrackEvent::SpeedTrap {
+                        lane: *lane,
+                        entered: Timestamp::from_millis(*entered_ms),
                         at,
                     });
                 }
@@ -827,6 +844,7 @@ impl Session {
             return;
         };
         let log = &self.log;
+        let timing = &self.timing;
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
             result.penalties = result_penalties(&result, &penalties, heat, &run.lanes);
@@ -839,7 +857,7 @@ impl Session {
         match heat {
             Heat::Practice { practice, .. } if practice.is_over() && !run.saved => {
                 save(
-                    results::practice_result(&run.info, practice, &run.lanes, run.length),
+                    results::practice_result(&run.info, practice, &run.lanes, run.length, timing),
                     None,
                 );
                 run.saved = true;
@@ -847,14 +865,19 @@ impl Session {
             Heat::Qualifying { qualifying, .. } if qualifying.is_over() && !run.saved => {
                 if let Some(length) = run.length {
                     save(
-                        results::qualifying_result(&run.info, qualifying, &run.lanes, length),
+                        results::qualifying_result(
+                            &run.info, qualifying, &run.lanes, length, timing,
+                        ),
                         None,
                     );
                 }
                 run.saved = true;
             }
             Heat::Race { race, .. } if race.is_over() && !run.saved => {
-                save(results::race_result(&run.info, race, &run.lanes), None);
+                save(
+                    results::race_result(&run.info, race, &run.lanes, timing),
+                    None,
+                );
                 run.saved = true;
             }
             Heat::Meeting {
@@ -866,7 +889,7 @@ impl Session {
                     }
                     let info = run.heat_info(index);
                     save(
-                        results::heat_result(&info, meeting, index, entrants),
+                        results::heat_result(&info, meeting, index, entrants, timing),
                         Some(index),
                     );
                     run.heats_saved.push(index);
@@ -899,23 +922,32 @@ impl Session {
         let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
         let (mut result, heat) = match heat {
             Heat::Practice { practice, .. } => (
-                results::practice_result(&run.info, practice, &run.lanes, run.length),
+                results::practice_result(&run.info, practice, &run.lanes, run.length, &self.timing),
                 None,
             ),
             Heat::Qualifying { qualifying, .. } => (
-                results::qualifying_result(&run.info, qualifying, &run.lanes, run.length?),
+                results::qualifying_result(
+                    &run.info,
+                    qualifying,
+                    &run.lanes,
+                    run.length?,
+                    &self.timing,
+                ),
                 None,
             ),
-            Heat::Race { race, .. } => (results::race_result(&run.info, race, &run.lanes), None),
+            Heat::Race { race, .. } => (
+                results::race_result(&run.info, race, &run.lanes, &self.timing),
+                None,
+            ),
             Heat::Meeting {
                 meeting, entrants, ..
             } => {
                 let index = shown_heat(meeting)?;
                 let info = run.heat_info(index);
                 let result = if meeting.heat_driven(index) {
-                    results::heat_result(&info, meeting, index, entrants)
+                    results::heat_result(&info, meeting, index, entrants, &self.timing)
                 } else {
-                    results::running_heat_result(&info, meeting, entrants)?
+                    results::running_heat_result(&info, meeting, entrants, &self.timing)?
                 };
                 (result, Some(index))
             }
@@ -1037,6 +1069,7 @@ impl Session {
         let (id, started_at) = replayed.unwrap_or_else(|| (run_id(), results::now_utc()));
         self.new_runs.push((id.clone(), started_at.clone()));
         self.log = std::mem::take(&mut self.log).next_run();
+        self.timing = LapTiming::new(&self.track);
         self.penalty_meta.clear();
         self.penalty_seen.clear();
         self.correction_at.clear();
@@ -1069,6 +1102,7 @@ impl Session {
                     name: profile.name.clone(),
                 },
                 mini: kind == SessionKind::Mini,
+                scale: profile.scale,
             },
             lanes: self.lane_entries.clone(),
             length,
@@ -2180,6 +2214,10 @@ impl Session {
             _ => None,
         };
         self.apply_command(command, now)?;
+        if self.snapshot_at(now).state != before {
+            // No sector spans a pause or a start.
+            self.timing.interrupt();
+        }
         if self.run.is_some() {
             let after = self.snapshot_at(now).state;
             match (before, after) {
@@ -2211,6 +2249,7 @@ impl Session {
             Command::DiscardHeat => {
                 if let Some(heat) = heat {
                     self.log.drop_heat(heat);
+                    self.timing.drop_heat(heat);
                 }
                 self.log_event(ResultEventKind::HeatDiscarded, None, now, false);
             }
@@ -2563,6 +2602,11 @@ impl Session {
                 sector,
                 at: self.shifted(at),
             },
+            TrackEvent::SpeedTrap { lane, entered, at } => TrackEvent::SpeedTrap {
+                lane,
+                entered: self.shifted(entered),
+                at: self.shifted(at),
+            },
             TrackEvent::RefuelEnter { lane, at } => TrackEvent::RefuelEnter {
                 lane,
                 at: self.shifted(at),
@@ -2596,6 +2640,11 @@ impl Session {
                 TrackEvent::Sector { lane, sector, at } => JournalEntry::Sector {
                     lane,
                     sector,
+                    at_ms: millis_of(at),
+                },
+                TrackEvent::SpeedTrap { lane, entered, at } => JournalEntry::SpeedTrap {
+                    lane,
+                    entered_ms: millis_of(entered),
                     at_ms: millis_of(at),
                 },
                 TrackEvent::RefuelEnter { lane, at } => JournalEntry::RefuelEnter {
@@ -2729,6 +2778,70 @@ impl Session {
         false
     }
 
+    /// Who drives on track lane `lane` in the run under way, for sector
+    /// times and top speeds, and how many laps they have driven as timed.
+    fn driving(&self, lane: usize) -> Option<(lap_timing::Driver, usize)> {
+        match self.heat.as_ref()? {
+            Heat::Practice { practice, .. } => Some(((None, lane), practice.laps(lane).len())),
+            Heat::Race { race, .. } => Some(((None, lane), race.raw_laps(lane).len())),
+            Heat::Qualifying { qualifying, .. } => {
+                let participant = qualifying.participant_on(lane)?;
+                Some((
+                    (None, participant.0 as usize),
+                    qualifying.raw_laps(participant).len(),
+                ))
+            }
+            Heat::Meeting { meeting, .. } => {
+                let heat = meeting.current_heat()?;
+                let seat = current_seats(meeting)
+                    .iter()
+                    .position(|seat| seat.lane == lane)?;
+                let race = meeting.heat_race()?;
+                Some(((Some(heat), lane), race.raw_laps(seat).len()))
+            }
+        }
+    }
+
+    /// Logs sector times and speeds just measured on track lane `lane`,
+    /// and announces the highest speed of the run (of the heat) when it
+    /// beats an earlier one.
+    fn measured(
+        &mut self,
+        lane: usize,
+        driver: lap_timing::Driver,
+        measured: Vec<Measured>,
+        moment: &Moment,
+    ) {
+        for measure in measured {
+            match measure {
+                Measured::Sector { lap, sector, time } => {
+                    self.log.sector_time(lane, lap, sector, time, moment);
+                }
+                Measured::Speed { lap, mm_per_s } => {
+                    self.log.speed(lane, lap, mm_per_s, moment);
+                    // Named as other race events: in qualifying by the
+                    // lane whose driver it is.
+                    if self.timing.beats_best_speed(driver.0, mm_per_s) {
+                        let scale = self
+                            .snapshot_at(moment.at)
+                            .track
+                            .lanes
+                            .get(driver.1)
+                            .and_then(|lane| lane.scale);
+                        self.say(
+                            AnnouncementDto::TopSpeed {
+                                lane: driver.1,
+                                speed_mm_s: mm_per_s,
+                                scale,
+                            },
+                            moment.at,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// Where the car on track lane `lane` refuels; `None` for a lane that
     /// does not.
     fn refuel_place(&self, lane: usize) -> Option<RefuelPlace> {
@@ -2747,6 +2860,7 @@ impl Session {
                 let mut ended = None;
                 let penalty = |moment: &Moment| moment.penalties.get(lane).copied();
                 let before = self.heat.is_some().then(|| self.moment(at));
+                let driving = self.driving(lane);
                 let outcome = match &mut self.heat {
                     None => return,
                     Some(Heat::Practice { practice, .. }) => race_pass(practice.record(lane, at)),
@@ -2793,6 +2907,22 @@ impl Session {
                     if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
                         self.log.arrived(lane, RefuelPlace::StartFinish, &moment);
                     }
+                    if let Some((driver, laps)) = driving {
+                        let counted = matches!(
+                            status,
+                            PassStatus::Lap | PassStatus::Finished | PassStatus::Penalty
+                        );
+                        let starts =
+                            !matches!(status, PassStatus::TooSoon | PassStatus::OutOfOrder);
+                        let measured = self.timing.start_finish(
+                            lane,
+                            at,
+                            driver,
+                            counted.then_some(laps + 1),
+                            starts,
+                        );
+                        self.measured(lane, driver, measured, &moment);
+                    }
                 }
                 if let Some((events, seats, end)) = ended {
                     self.announce_heat(events, &seats, Some(end), at);
@@ -2824,6 +2954,24 @@ impl Session {
                 }
                 let moment = self.moment(at);
                 self.log.sector(lane, sector, &moment);
+                if let Some((driver, laps)) = self.driving(lane) {
+                    let measured = self.timing.timing_point(lane, sector, at, driver, laps + 1);
+                    self.measured(lane, driver, measured, &moment);
+                }
+            }
+            TrackEvent::SpeedTrap { lane, entered, at } => {
+                if self
+                    .heat
+                    .as_ref()
+                    .is_none_or(|heat| heat.status() != RaceStatus::Running)
+                {
+                    return;
+                }
+                if let Some((driver, laps)) = self.driving(lane) {
+                    let moment = self.moment(at);
+                    let measured = self.timing.speed_trap(lane, entered, at, driver, laps + 1);
+                    self.measured(lane, driver, measured.into_iter().collect(), &moment);
+                }
             }
             TrackEvent::RefuelEnter { lane, at } | TrackEvent::RefuelExit { lane, at } => {
                 let Some(place) = self
@@ -7321,6 +7469,225 @@ mod tests {
         after.session.offer_recovery(journal, Some(4_000));
         after.session.recover().unwrap();
         assert_eq!(sectors(&after), [(Some(1), Some(2), 3.2, 1)]);
+    }
+
+    /// A two-lane track: lane 1 with two timing points and a speed trap
+    /// of sensors 50 cm apart, lane 2 with one timing point whose sector
+    /// 2 (150 cm) is its trap.
+    fn timed_track() -> TrackProfile {
+        let mut track = track_profile("a", 2);
+        track.lanes[0].timing_points = vec![slotpilot_store::TimingPoint::default(); 2];
+        track.lanes[0].speed_trap = Some(slotpilot_store::SpeedTrap::Sensors {
+            entry: None,
+            exit: None,
+            distance_cm: 50,
+        });
+        track.lanes[1].timing_points = vec![slotpilot_store::TimingPoint::default()];
+        track.lanes[1].speed_trap = Some(slotpilot_store::SpeedTrap::Sector {
+            sector: 2,
+            length_cm: 150,
+        });
+        track
+    }
+
+    impl Setup {
+        /// The car on `lane` passes timing point `point` at `millis`.
+        fn sector(&mut self, lane: usize, point: usize, millis: u64) {
+            self.at(millis);
+            self.sim.sector(lane, point).unwrap();
+            let event = self.events.try_recv().unwrap();
+            self.session.track_event(event);
+        }
+
+        /// The car on `lane` goes through its speed trap in `took` ms,
+        /// leaving it at `millis`.
+        fn trap(&mut self, lane: usize, took: u64, millis: u64) {
+            self.at(millis);
+            self.sim
+                .speed_trap(lane, Duration::from_millis(took))
+                .unwrap();
+            let event = self.events.try_recv().unwrap();
+            self.session.track_event(event);
+        }
+    }
+
+    fn timing_of(result: &RaceResult, lane: usize) -> Vec<slotpilot_store::ResultLapTiming> {
+        result
+            .entries
+            .iter()
+            .find(|entry| entry.lane == Some(lane))
+            .map(|entry| entry.lap_timing.clone())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn sector_times_and_top_speeds_go_into_the_result_and_survive_a_crash() {
+        let mut before = Setup::with(
+            vec![timed_track()],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        // Lane 1: lap 2 from 2 s (the first lap counts at the first
+        // pass), sectors of 1.5, 1.5 and 1.2 s; 4 m/s in the trap.
+        before.pass(0, 2_000);
+        before.sector(0, 1, 3_500);
+        before.trap(0, 125, 4_000);
+        before.sector(0, 2, 5_000);
+        before.pass(0, 6_200);
+        // Lane 2: sector 2 of 150 cm in 0.5 s, 3 m/s.
+        before.pass(1, 2_000);
+        before.sector(1, 1, 4_000);
+        before.pass(1, 4_500);
+        let check = |setup: &Setup| {
+            let (_, result) = setup.session.run_result().unwrap();
+            assert_eq!(
+                timing_of(&result, 1),
+                [slotpilot_store::ResultLapTiming {
+                    lap: 2,
+                    sectors_s: vec![Some(1.5), Some(1.5), Some(1.2)],
+                    top_speed_m_s: Some(4.0),
+                }]
+            );
+            assert_eq!(
+                timing_of(&result, 2),
+                [slotpilot_store::ResultLapTiming {
+                    lap: 2,
+                    sectors_s: vec![Some(2.0), Some(0.5)],
+                    top_speed_m_s: Some(3.0),
+                }]
+            );
+            let logged: Vec<_> = result
+                .events
+                .iter()
+                .filter(|e| matches!(e.kind, ResultEventKind::SectorTime | ResultEventKind::Speed))
+                .map(|e| (e.kind, e.lane, e.lap, e.sector, e.time_s, e.speed_m_s))
+                .collect();
+            assert_eq!(
+                logged,
+                [
+                    (
+                        ResultEventKind::SectorTime,
+                        Some(1),
+                        2,
+                        Some(1),
+                        Some(1.5),
+                        None
+                    ),
+                    (ResultEventKind::Speed, Some(1), 2, None, None, Some(4.0)),
+                    (
+                        ResultEventKind::SectorTime,
+                        Some(2),
+                        2,
+                        Some(1),
+                        Some(2.0),
+                        None
+                    ),
+                    (
+                        ResultEventKind::SectorTime,
+                        Some(2),
+                        2,
+                        Some(2),
+                        Some(0.5),
+                        None
+                    ),
+                    (ResultEventKind::Speed, Some(2), 2, None, None, Some(3.0)),
+                    (
+                        ResultEventKind::SectorTime,
+                        Some(1),
+                        2,
+                        Some(2),
+                        Some(1.5),
+                        None
+                    ),
+                    (
+                        ResultEventKind::SectorTime,
+                        Some(1),
+                        2,
+                        Some(3),
+                        Some(1.2),
+                        None
+                    ),
+                ]
+            );
+        };
+        check(&before);
+        journal_of(&mut before, &mut journal);
+        let mut after = Setup::with(
+            vec![timed_track()],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        after.session.offer_recovery(journal, Some(7_000));
+        after.session.recover().unwrap();
+        check(&after);
+    }
+
+    #[test]
+    fn no_sector_spans_a_pause() {
+        let mut setup = Setup::with(
+            vec![timed_track()],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 2_000);
+        setup.command_at(2_500, Command::Pause).unwrap();
+        setup.command_at(3_000, Command::Resume).unwrap();
+        setup.sector(0, 1, 3_500);
+        setup.sector(0, 2, 5_000);
+        let (_, result) = setup.session.run_result().unwrap();
+        assert_eq!(
+            timing_of(&result, 1),
+            [slotpilot_store::ResultLapTiming {
+                lap: 2,
+                sectors_s: vec![None, Some(1.5)],
+                top_speed_m_s: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_faster_top_speed_of_the_run_is_announced_after_the_first() {
+        let mut setup = Setup::with(
+            vec![timed_track()],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        );
+        // Not while nothing runs.
+        setup.trap(0, 100, 500);
+        setup.command_at(1_000, Command::Start).unwrap();
+        setup.take_result_changes_and_announcements();
+        let speeds = |setup: &mut Setup| {
+            setup
+                .session
+                .take_announcements()
+                .into_iter()
+                .filter(|a| matches!(a, AnnouncementDto::TopSpeed { .. }))
+                .collect::<Vec<_>>()
+        };
+        setup.trap(0, 125, 2_000);
+        assert_eq!(speeds(&mut setup), []);
+        setup.trap(0, 125, 3_000);
+        assert_eq!(speeds(&mut setup), []);
+        setup.trap(0, 100, 4_000);
+        assert_eq!(
+            speeds(&mut setup),
+            [AnnouncementDto::TopSpeed {
+                lane: 0,
+                speed_mm_s: 5_000,
+                scale: None
+            }]
+        );
+        let (_, result) = setup.session.run_result().unwrap();
+        let top: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::TopSpeed)
+            .map(|e| (e.lane, e.speed_m_s))
+            .collect();
+        assert_eq!(top, [(Some(1), Some(5.0))]);
+        // Paused: not measured.
+        setup.command_at(5_000, Command::Pause).unwrap();
+        setup.trap(0, 50, 5_500);
+        assert_eq!(speeds(&mut setup), []);
     }
 
     // --- Penalties -----------------------------------------------------------

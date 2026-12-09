@@ -741,6 +741,8 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
                 timed_laps: Vec::new(),
+                lap_timing: Vec::new(),
+                scale: None,
                 disqualified: false,
                 laps_deducted: 0,
             },
@@ -757,6 +759,8 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 heats: Some(3),
                 lap_times_s: vec![],
                 timed_laps: Vec::new(),
+                lap_timing: Vec::new(),
+                scale: None,
                 disqualified: false,
                 laps_deducted: 0,
             },
@@ -775,6 +779,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 penalty: None,
                 correction: None,
                 sector: None,
+                speed_m_s: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -789,6 +794,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 penalty: None,
                 correction: None,
                 sector: None,
+                speed_m_s: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -803,6 +809,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 penalty: None,
                 correction: None,
                 sector: None,
+                speed_m_s: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -817,6 +824,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 penalty: None,
                 correction: None,
                 sector: None,
+                speed_m_s: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -831,6 +839,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 penalty: None,
                 correction: None,
                 sector: None,
+                speed_m_s: None,
             },
         ],
         penalties: Vec::new(),
@@ -863,7 +872,34 @@ fn written_results_match_the_schema() {
     sector.kind = slotpilot_store::ResultEventKind::Sector;
     sector.lane = Some(1);
     sector.sector = Some(2);
-    result.events.push(sector);
+    result.events.push(sector.clone());
+    let mut sector_time = sector.clone();
+    sector_time.kind = slotpilot_store::ResultEventKind::SectorTime;
+    sector_time.time_s = Some(1.234);
+    result.events.push(sector_time);
+    for kind in [
+        slotpilot_store::ResultEventKind::Speed,
+        slotpilot_store::ResultEventKind::TopSpeed,
+    ] {
+        let mut speed = sector.clone();
+        speed.kind = kind;
+        speed.sector = None;
+        speed.speed_m_s = Some(4.5);
+        result.events.push(speed);
+    }
+    result.entries[0].lap_timing = vec![
+        slotpilot_store::ResultLapTiming {
+            lap: 1,
+            sectors_s: vec![Some(1.5), None, Some(2.25)],
+            top_speed_m_s: Some(4.5),
+        },
+        slotpilot_store::ResultLapTiming {
+            lap: 3,
+            sectors_s: Vec::new(),
+            top_speed_m_s: Some(3.75),
+        },
+    ];
+    result.entries[0].scale = Some(32);
     check(&result);
     // Results saved before race events were kept have none.
     let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();
@@ -1197,6 +1233,75 @@ fn schema_and_parser_agree_on_refuel_points() {
     let mut both = wired.clone();
     both["lanes"][0]["refuel"] = sensor;
     both["lanes"][1]["refuel"] = zone;
+    let profile = TrackProfile::from_json("x", &both.to_string()).unwrap();
+    kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+}
+
+#[test]
+fn schema_and_parser_agree_on_timing_points_and_speed_traps() {
+    let kind = track();
+    let base = track_sample();
+    let wired = wired_sample();
+    let points = json!([{"sensor": {"input": 9, "active": "low"}}, {"sensor": {"input": 10, "active": "high"}}]);
+    let trap = json!({"kind": "sensors", "entry": {"input": 11, "active": "low"},
+        "exit": {"input": 12, "active": "low"}, "distance_cm": 40});
+    let sector = json!({"kind": "sector", "sector": 2, "length_cm": 300});
+    for valid in [
+        set(&base, "lanes/0/timing_points", json!([])),
+        set(&base, "lanes/0/timing_points", json!([{}, {}])),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            json!({"kind": "sensors", "distance_cm": 1}),
+        ),
+        set(&wired, "lanes/0/timing_points", points.clone()),
+        set(&wired, "lanes/0/speed_trap", trap.clone()),
+        set(
+            &set(&wired, "lanes/0/timing_points", points.clone()),
+            "lanes/0/speed_trap",
+            sector.clone(),
+        ),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        set(&base, "lanes/0/timing_points", json!({})),
+        set(&base, "lanes/0/timing_points", json!([{"input": 3}])),
+        set(&base, "lanes/0/speed_trap", json!({"kind": "sensors"})),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            set(&trap, "distance_cm", json!(0)),
+        ),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            set(&trap, "kind", json!("laser")),
+        ),
+        set(&base, "lanes/0/speed_trap", without(&sector, "length_cm")),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            set(&sector, "sector", json!(0)),
+        ),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            set(&sector, "distance_cm", json!(5)),
+        ),
+        // A real controller needs the inputs.
+        set(&wired, "lanes/0/timing_points", json!([{}])),
+        set(&wired, "lanes/0/speed_trap", without(&trap, "exit")),
+    ] {
+        kind.agree(&invalid, false);
+    }
+    let mut both = set(&wired, "lanes/0/timing_points", points);
+    both["lanes"][0]["speed_trap"] = sector;
+    both["lanes"][1]["speed_trap"] = set(
+        &set(&trap, "entry/input", json!(13)),
+        "exit/input",
+        json!(14),
+    );
     let profile = TrackProfile::from_json("x", &both.to_string()).unwrap();
     kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
 }

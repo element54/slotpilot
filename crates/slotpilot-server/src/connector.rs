@@ -13,11 +13,13 @@ use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, StartLightOutputs,
-    Tap, due, usbbox,
+    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
+    StartLightOutputs, Tap, due, usbbox,
 };
 use slotpilot_cc_sim::{SimOptions, Simulator};
-use slotpilot_store::{ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
+use slotpilot_store::{
+    ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, SpeedTrap, TrackProfile,
+};
 
 use crate::controller_log::ControllerLog;
 use crate::protocol::{ControllerDto, ControllerError, ControllerKind, ControllerState};
@@ -124,10 +126,33 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
                 return unusable(format!("lane {number} has no inputs for its refuel point"));
             }
         };
+        let mut timing_points = Vec::with_capacity(lane.timing_points.len());
+        for point in &lane.timing_points {
+            let Some(pin) = point.sensor else {
+                return unusable(format!("lane {number} has a timing point without a sensor"));
+            };
+            timing_points.push(input(pin));
+        }
+        let speed_trap = match lane.speed_trap {
+            None | Some(SpeedTrap::Sector { .. }) => None,
+            Some(SpeedTrap::Sensors {
+                entry: Some(entry),
+                exit: Some(exit),
+                ..
+            }) => Some(SpeedTrapInputs {
+                entry: input(entry),
+                exit: input(exit),
+            }),
+            Some(SpeedTrap::Sensors { .. }) => {
+                return unusable(format!("lane {number} has no inputs for its speed trap"));
+            }
+        };
         lanes.push(LaneConfig {
             sensor: input(sensor),
             power: lane.power.map(output),
             refuel,
+            timing_points,
+            speed_trap,
         });
     }
     let mut config = LegacyConfig::new(lanes);
@@ -830,6 +855,46 @@ pub(crate) mod tests {
         ));
         track.lanes[1].refuel = LaneRefuel::StartFinish;
 
+        track.lanes[0].timing_points = vec![slotpilot_store::TimingPoint {
+            sensor: Some(pin(10)),
+        }];
+        track.lanes[0].speed_trap = Some(SpeedTrap::Sensors {
+            entry: Some(pin(11)),
+            exit: Some(pin(12)),
+            distance_cm: 40,
+        });
+        track.lanes[1].speed_trap = Some(SpeedTrap::Sector {
+            sector: 1,
+            length_cm: 100,
+        });
+        let Wanted::Legacy { config, .. } = wanted(&track) else {
+            panic!("legacy expected");
+        };
+        assert_eq!(config.lanes[0].timing_points[0].number, 10);
+        assert!(matches!(
+            config.lanes[0].speed_trap,
+            Some(SpeedTrapInputs { entry, exit }) if entry.number == 11 && exit.number == 12
+        ));
+        // A trap in a sector needs no inputs of its own.
+        assert_eq!(config.lanes[1].speed_trap, None);
+        track.lanes[0].timing_points[0].sensor = None;
+        assert!(matches!(
+            wanted(&track),
+            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
+        ));
+        track.lanes[0].timing_points.clear();
+        track.lanes[0].speed_trap = Some(SpeedTrap::Sensors {
+            entry: None,
+            exit: Some(pin(12)),
+            distance_cm: 40,
+        });
+        assert!(matches!(
+            wanted(&track),
+            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
+        ));
+        track.lanes[0].speed_trap = None;
+        track.lanes[1].speed_trap = None;
+
         track.lanes[0].sensor = None;
         assert!(matches!(
             wanted(&track),
@@ -960,14 +1025,13 @@ pub(crate) mod tests {
         let folder = tempfile::tempdir().unwrap();
         let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
         let (board, state) = FakeBoard::new();
-        let lane = LaneConfig {
-            sensor: Input {
+        let lane = LaneConfig::new(
+            Input {
                 number: 1,
                 active: Level::Low,
             },
-            power: None,
-            refuel: None,
-        };
+            None,
+        );
         let legacy = start(
             Tap::new(board, log.sink()),
             LegacyConfig::new(vec![lane]),

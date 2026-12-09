@@ -62,6 +62,13 @@ pub enum ClientMessage {
     SimRefuelExit {
         lane: usize,
     },
+    /// Simulate the car on `lane` passing its next timing point, in turn
+    /// from timing point 1 after each pass at start/finish, and going
+    /// through its speed trap of sensors, if it has them. Only with the
+    /// simulator.
+    SimSector {
+        lane: usize,
+    },
     /// Simulate a chaos button: the one of `lane`, or, without `lane`,
     /// one that belongs to no lane.
     SimChaos {
@@ -814,6 +821,16 @@ pub enum AnnouncementDto {
         lane: usize,
         time_ms: u64,
     },
+    /// The driver of `lane` went faster through their speed trap than
+    /// anyone before in the run (in the heat), at `speed_mm_s` (the
+    /// model's own speed). The first speed only sets the mark.
+    TopSpeed {
+        lane: usize,
+        speed_mm_s: u32,
+        /// The scale of the car (the race profile's, else the car's), to
+        /// scale the speed up; `None` if unknown.
+        scale: Option<u32>,
+    },
     LeadChange {
         lane: usize,
     },
@@ -926,6 +943,9 @@ mod tests {
         let message: ClientMessage =
             serde_json::from_value(json!({"type": "sim_refuel_exit", "lane": 0})).unwrap();
         assert_eq!(message, ClientMessage::SimRefuelExit { lane: 0 });
+        let message: ClientMessage =
+            serde_json::from_value(json!({"type": "sim_sector", "lane": 1})).unwrap();
+        assert_eq!(message, ClientMessage::SimSector { lane: 1 });
         let message: ClientMessage =
             serde_json::from_value(json!({"type": "select_race", "id": "laps-10"})).unwrap();
         assert_eq!(

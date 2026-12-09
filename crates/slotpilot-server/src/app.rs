@@ -56,6 +56,9 @@ pub struct App {
     power_test: Arc<Mutex<Option<Vec<bool>>>>,
     /// How long passes take to show in the browsers.
     latency: Arc<Mutex<Latency>>,
+    /// The timing point each lane's simulated car passed last since
+    /// start/finish (0: none yet).
+    sim_points: Arc<Mutex<Vec<usize>>>,
     /// What the displays speak, as administrators set it; kept in the
     /// database.
     speech: Arc<Mutex<SpeechSettings>>,
@@ -99,6 +102,7 @@ pub struct FeaturesDto {
     pub start_lights: bool,
     pub own_start_lights: bool,
     pub sectors: bool,
+    pub speed_trap: bool,
     pub refuel_points: bool,
     pub chaos: bool,
 }
@@ -116,6 +120,7 @@ impl From<slotpilot_cc::ControllerInfo> for ControllerInfoDto {
                 start_lights: features.start_lights,
                 own_start_lights: features.own_start_lights,
                 sectors: features.sectors,
+                speed_trap: features.speed_trap,
                 refuel_points: features.refuel_points,
                 chaos: features.chaos,
             },
@@ -188,6 +193,7 @@ impl App {
             power_switched: Arc::default(),
             drive_switched: Arc::default(),
             latency: Arc::default(),
+            sim_points: Arc::new(Mutex::new(vec![0; 8])),
             lights_switched: Arc::default(),
             power_test: Arc::default(),
             speech: Arc::default(),
@@ -484,6 +490,41 @@ impl App {
                 }
             })?;
         self.change(|session| session.set_entrants(entrants))
+    }
+
+    /// Simulates the car on `lane` passing its next timing point, in turn,
+    /// and its speed trap of sensors; nothing on a lane with neither.
+    fn sim_sector(&self, lane: usize) -> Result<(), ErrorCode> {
+        let (points, trap) = {
+            let session = self.session();
+            let Some(profile) = session.track().lanes.get(lane) else {
+                return Err(ErrorCode::UnknownLane);
+            };
+            let trap = matches!(
+                profile.speed_trap,
+                Some(slotpilot_store::SpeedTrap::Sensors { .. })
+            );
+            (profile.timing_points.len(), trap)
+        };
+        if points > 0 {
+            let point = {
+                let mut last = lock(&self.sim_points);
+                let point = last[lane] % points + 1;
+                last[lane] = point;
+                point
+            };
+            self.sim.sector(lane, point).map_err(sim_error)?;
+        }
+        if trap {
+            // A short while through the trap, varied by the clock.
+            let nanos = SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default()
+                .subsec_nanos();
+            let took = Duration::from_millis(60 + u64::from(nanos % 80));
+            self.sim.speed_trap(lane, took).map_err(sim_error)?;
+        }
+        Ok(())
     }
 
     fn session(&self) -> MutexGuard<'_, Session> {
@@ -836,6 +877,7 @@ impl App {
                 | ClientMessage::SimLeave { .. }
                 | ClientMessage::SimRefuelEnter { .. }
                 | ClientMessage::SimRefuelExit { .. }
+                | ClientMessage::SimSector { .. }
                 | ClientMessage::SimChaos { .. }
         );
         if simulated && !self.link.simulated() {
@@ -851,9 +893,13 @@ impl App {
                 return Ok(());
             }
             ClientMessage::SimPass { lane } => {
+                if let Some(point) = lock(&self.sim_points).get_mut(lane) {
+                    *point = 0;
+                }
                 // The pass comes back as a track event, which publishes it.
                 return self.sim.pass(lane).map_err(sim_error);
             }
+            ClientMessage::SimSector { lane } => return self.sim_sector(lane),
             ClientMessage::SimLeave { lane } => {
                 return self.sim.leave(lane).map_err(sim_error);
             }
@@ -1093,6 +1139,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::SimLeave { .. }
         | ClientMessage::SimRefuelEnter { .. }
         | ClientMessage::SimRefuelExit { .. }
+        | ClientMessage::SimSector { .. }
         | ClientMessage::SimChaos { .. }
         | ClientMessage::SelectTrack { .. }
         | ClientMessage::SelectRace { .. }
@@ -1156,6 +1203,7 @@ fn log_message(message: &ClientMessage, role: Option<Role>, outcome: Result<(), 
             | ClientMessage::SimLeave { .. }
             | ClientMessage::SimRefuelEnter { .. }
             | ClientMessage::SimRefuelExit { .. }
+            | ClientMessage::SimSector { .. }
             | ClientMessage::SimChaos { .. }
     );
     // Measured and logged where they arrive.
@@ -1492,6 +1540,8 @@ pub(crate) mod tests {
             timed_laps: Vec::new(),
             laps_deducted: 0,
             disqualified: false,
+            lap_timing: Vec::new(),
+            scale: None,
         });
         app.roster()
             .db()
@@ -1805,6 +1855,66 @@ pub(crate) mod tests {
             TrackEvent::Chaos { lane: Some(1), .. }
         ));
     }
+
+    #[test]
+    fn simulated_timing_points_come_in_turn_with_the_speed_trap() {
+        let (app, events, folder) = app();
+        fs::write(folder.path().join("tracks/timed.json"), TIMED_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"timed"}"#, STAFF)
+            .unwrap();
+        let sent = || {
+            app.handle(r#"{"type":"sim_sector","lane":0}"#, STAFF)
+                .unwrap();
+            let mut got = Vec::new();
+            while let Ok(event) = events.try_recv() {
+                got.push(match event {
+                    TrackEvent::Sector { sector, .. } => format!("point {sector}"),
+                    TrackEvent::SpeedTrap { entered, at, .. } => {
+                        // Within 60 to 140 ms, less right after the
+                        // clock began.
+                        let took = at.since(entered).unwrap().as_millis();
+                        assert!(took < 140, "{took}");
+                        "trap".to_owned()
+                    }
+                    other => format!("{other:?}"),
+                });
+            }
+            got
+        };
+        assert_eq!(sent(), ["point 1", "trap"]);
+        assert_eq!(sent(), ["point 2", "trap"]);
+        assert_eq!(sent(), ["point 1", "trap"]);
+        // A pass at start/finish begins again with timing point 1.
+        app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+            .unwrap();
+        while events.try_recv().is_ok() {}
+        assert_eq!(sent(), ["point 1", "trap"]);
+        // Lane 2 has neither.
+        app.handle(r#"{"type":"sim_sector","lane":1}"#, STAFF)
+            .unwrap();
+        assert!(events.try_recv().is_err());
+        assert_eq!(
+            app.handle(r#"{"type":"sim_sector","lane":2}"#, STAFF),
+            Err(ErrorCode::UnknownLane)
+        );
+        assert_eq!(
+            app.handle(r#"{"type":"sim_sector","lane":0}"#, None),
+            Err(ErrorCode::Unauthorized)
+        );
+    }
+
+    /// A simulated track whose lane 1 has two timing points and a speed
+    /// trap of sensors.
+    const TIMED_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 1, "name": "Timed",
+        "grid": "past_line",
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05, "timing_points": [{}, {}],
+             "speed_trap": {"kind": "sensors", "distance_cm": 40}},
+            {"color": "#ef4444", "min_lap_s": 0.05}
+        ]
+    }"##;
 
     /// A simulated track whose lane 1 has a chaos switch.
     const SWITCH_TRACK: &str = r##"{

@@ -58,6 +58,13 @@ pub enum JournalEntry {
         sector: usize,
         at_ms: u64,
     },
+    /// A car on `lane` went through its speed trap from `entered_ms` to
+    /// `at_ms`.
+    SpeedTrap {
+        lane: usize,
+        entered_ms: u64,
+        at_ms: u64,
+    },
     /// The car on `lane` reached its refuel point apart from start/finish.
     RefuelEnter {
         lane: usize,
