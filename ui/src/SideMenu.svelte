@@ -68,6 +68,7 @@
     track_test: 'wiring.page',
     connector_test: 'connector_test.page',
     backup: 'backup.title',
+    login_settings: 'settings.login_title',
     browser_settings: 'browser_settings.title',
     speech_settings: 'speech_settings.title',
     account: 'password.title',

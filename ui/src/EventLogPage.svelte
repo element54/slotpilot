@@ -4,6 +4,7 @@
   // start lights, the track power and the connection to the controller.
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind and lane.
+  import DataTable from './DataTable.svelte'
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api'
   import {
     LOG_GROUPS,
@@ -17,6 +18,7 @@
   import type { Language, MessageKey, Params } from './lib/i18n'
   import { laneName } from './lib/lanes'
   import type { Snapshot } from './lib/protocol'
+  import type { Column } from './lib/table'
   import { formatWhen, resultTitle } from './lib/results'
   import { eventLabel, eventLane, refreshKey } from './lib/views/analysis'
   import { analysisUrl } from './lib/views/route'
@@ -106,6 +108,56 @@
     laneName(trackLanes, index, laneNumber)
   const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)'
 
+  type LogEvent = NonNullable<RaceResult['events']>[number]
+  /** A row of the table: an event and its place in the log, as its key. */
+  interface Row {
+    event: LogEvent
+    index: number
+  }
+  const rows = $derived(shown.map((event, index): Row => ({ event, index })))
+
+  const label = (event: LogEvent) =>
+    eventLabel(event, nameOf, t, result?.penalties, result?.corrections)
+  const columns = $derived<Column<Row>[]>([
+    {
+      id: 'clock',
+      label: t('log.column.clock'),
+      sort: (row) => row.event.at_s,
+      text: (row) => formatLogClock(row.event.at_s),
+      numeric: true,
+    },
+    {
+      id: 'lap',
+      label: t('log.column.lap'),
+      sort: (row) => (row.event.lap > 0 ? row.event.lap : null),
+      numeric: true,
+    },
+    {
+      id: 'lane',
+      label: t('log.column.lane'),
+      sort: (row) => {
+        const own = eventLane(row.event)
+        return own !== null ? own + 1 : row.event.lane
+      },
+      text: (row) => {
+        const own = eventLane(row.event)
+        return own !== null ? `${own + 1} ${nameOf(own)}` : String(row.event.lane ?? '')
+      },
+    },
+    { id: 'event', label: t('log.column.event'), sort: (row) => label(row.event) },
+    { id: 'detail', label: t('log.column.detail'), sort: (row) => passDetail(row.event, t) || null },
+  ])
+
+  function rowClass({ event }: Row): string {
+    return [
+      event.at_s < 0 && 'italic',
+      event.pass !== undefined && !isCounted(event.pass) && 'dim',
+      event.lane === null && 'strong',
+    ]
+      .filter(Boolean)
+      .join(' ')
+  }
+
   function toggle(group: LogGroup, on: boolean) {
     groups = on ? LOG_GROUPS.filter((g) => g === group || groups.includes(g)) : groups.filter((g) => g !== group)
   }
@@ -166,44 +218,35 @@
 
     <p class="muted">{t('log.count', { shown: shown.length, total: events.length })}</p>
 
-    {#if shown.length === 0}
-      <p class="muted">{t('log.empty')}</p>
-    {:else}
-      <table>
-        <thead>
-          <tr>
-            <th class="num">{t('log.column.clock')}</th>
-            <th class="num">{t('log.column.lap')}</th>
-            <th>{t('log.column.lane')}</th>
-            <th>{t('log.column.event')}</th>
-            <th>{t('log.column.detail')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each shown as event, index (index)}
-            {@const own = eventLane(event)}
-            <tr
-              class:before={event.at_s < 0}
-              class:uncounted={event.pass !== undefined && !isCounted(event.pass)}
-              class:general={event.lane === null}
-            >
-              <td class="num">{formatLogClock(event.at_s)}</td>
-              <td class="num">{event.lap > 0 ? event.lap : ''}</td>
-              <td>
-                {#if own !== null}
-                  <span class="dot" style:--lane-color={colorOf(own)}></span>
-                  {own + 1}
-                {:else if event.lane !== null}
-                  {event.lane}
-                {/if}
-              </td>
-              <td>{eventLabel(event, nameOf, t, result?.penalties, result?.corrections)}</td>
-              <td>{passDetail(event, t)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    {/if}
+    <DataTable
+      {rows}
+      {columns}
+      key={(row) => row.index}
+      {t}
+      label={t('log.title')}
+      empty={t('log.empty')}
+      {rowClass}
+    >
+      {#snippet cell({ event }, column)}
+        {#if column.id === 'clock'}
+          {formatLogClock(event.at_s)}
+        {:else if column.id === 'lap'}
+          {event.lap > 0 ? event.lap : ''}
+        {:else if column.id === 'lane'}
+          {@const own = eventLane(event)}
+          {#if own !== null}
+            <span class="dot" style:--lane-color={colorOf(own)}></span>
+            {own + 1}
+          {:else if event.lane !== null}
+            {event.lane}
+          {/if}
+        {:else if column.id === 'event'}
+          {label(event)}
+        {:else}
+          {passDetail(event, t)}
+        {/if}
+      {/snippet}
+    </DataTable>
   {:else if loaded}
     <p class="muted">{problem}</p>
   {/if}
@@ -257,36 +300,6 @@
     display: inline-flex;
     gap: 0.35rem;
     align-items: center;
-  }
-
-  table {
-    border-collapse: collapse;
-  }
-
-  th,
-  td {
-    padding: 0.2rem 0.6rem;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-  }
-
-  .num {
-    text-align: right;
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  tr.general td {
-    font-weight: 600;
-  }
-
-  tr.before td {
-    font-style: italic;
-  }
-
-  tr.uncounted td {
-    color: var(--muted);
   }
 
   .dot {
