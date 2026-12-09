@@ -2,6 +2,7 @@
 
 import { formatLapTime } from './format'
 import type { MessageKey, Params } from './i18n'
+import { heatLabel } from './meeting'
 import type { Gap, Mode, Snapshot } from './protocol'
 
 type Translate = (key: MessageKey, params?: Params) => string
@@ -32,6 +33,14 @@ export function sessionLabel(current: Snapshot, t: Translate): string {
       return on === null ? label : `${label} · ${t('qualifying.one_at_a_time', { lane: on + 1 })}`
     }
   }
+}
+
+/** The title of a race view: what runs, and in a race in heats the heat on
+ * show. */
+export function sessionTitle(current: Snapshot, t: Translate): string {
+  return [sessionLabel(current, t), heatLabel(current.meeting, current.state, t)]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** A gap as shown in the standings; empty for none. */

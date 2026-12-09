@@ -5,16 +5,14 @@
   // 390 × 844 draft; more lanes than fit scroll.
   import Logo from '../Logo.svelte'
   import FuelBar from '../FuelBar.svelte'
-  import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
-  import type { MessageKey, Params } from '../lib/i18n'
+  import { formatLapTime } from '../lib/format'
   import { laneLabel } from '../lib/lanes'
   import { penaltyBadges } from '../lib/penalties'
-  import { heatLabel } from '../lib/meeting'
-  import type { Snapshot } from '../lib/protocol'
-  import { gapLabel, sessionLabel } from '../lib/session'
-  import { raceClock } from '../lib/views/clock'
+  import type { ViewProps } from '../lib/views/props'
+  import { gapLabel, sessionTitle } from '../lib/session'
+  import { clockText, raceClock } from '../lib/views/clock'
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone'
-  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
   import { viewRows } from '../lib/views/standings'
 
   let {
@@ -26,12 +24,7 @@
     onchaos,
     ontoggle,
     onchangelanes,
-  }: {
-    snapshot: Snapshot
-    /** The lanes to show, counted from 0. */
-    lanes: number[]
-    speed: SpeedMode
-    t: (key: MessageKey, params?: Params) => string
+  }: ViewProps & {
     buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null }
     onchaos: () => void
     ontoggle: () => void
@@ -50,14 +43,12 @@
   <header>
     <div>
       <div class="session">
-        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-          .filter(Boolean)
-          .join(' · ')}
+        {sessionTitle(snapshot, t)}
       </div>
       <Logo height="36px" />
     </div>
     <div class="clock mono">
-      {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
+      {clockText(clock)}
     </div>
   </header>
 

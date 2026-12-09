@@ -8,11 +8,9 @@
   import { onMount } from 'svelte'
   import Logo from '../Logo.svelte'
   import { formatLapTime } from '../lib/format'
-  import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
-  import { heatLabel } from '../lib/meeting'
-  import type { Snapshot } from '../lib/protocol'
-  import { sessionLabel } from '../lib/session'
+  import type { ViewProps } from '../lib/views/props'
+  import { sessionTitle } from '../lib/session'
   import {
     DIAL_STEPS,
     RunningLaps,
@@ -25,7 +23,7 @@
   import { lapTarget } from '../lib/views/cockpit'
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
   import { gridColumns } from '../lib/views/layout'
-  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
   import { fastestLap, viewRows } from '../lib/views/standings'
 
   let {
@@ -33,13 +31,7 @@
     lanes,
     speed,
     t,
-  }: {
-    snapshot: Snapshot
-    /** The lanes to show, counted from 0. */
-    lanes: number[]
-    speed: SpeedMode
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+  }: ViewProps = $props()
 
   const laneNumber = (number: number) => t('lane.name', { number })
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
@@ -83,9 +75,7 @@
     <div class="title">
       <Logo height="calc(36 * var(--v))" />
       <div class="session">
-        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-          .filter(Boolean)
-          .join(' · ')}
+        {sessionTitle(snapshot, t)}
       </div>
       {#if snapshot.state !== 'running'}
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>

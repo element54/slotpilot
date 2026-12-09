@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '../protocol'
-import { raceClock } from './clock'
+import { clockText, raceClock } from './clock'
 
 function snapshot(change: Partial<Snapshot>): Snapshot {
   return {
@@ -98,5 +98,15 @@ describe('raceClock', () => {
       }),
     )
     expect(byLaps).toEqual({ counts: 'elapsed', ms: 30_000, progress: null, laps: null })
+  })
+})
+
+describe('clockText', () => {
+  it('rounds time left up to whole seconds', () => {
+    expect(clockText({ counts: 'remaining', ms: 61_200, progress: 0.5, laps: null })).toBe('01:02')
+  })
+
+  it('shows time so far with tenths', () => {
+    expect(clockText({ counts: 'elapsed', ms: 61_290, progress: null, laps: null })).toBe('01:01.2')
   })
 })

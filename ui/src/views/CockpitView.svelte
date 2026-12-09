@@ -5,10 +5,9 @@
   // several lanes can share one screen.
   import { formatLapTime } from '../lib/format'
   import { fuelState } from '../lib/fuel'
-  import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel, laneName } from '../lib/lanes'
   import { penaltyBadges } from '../lib/penalties'
-  import type { Snapshot } from '../lib/protocol'
+  import type { ViewProps } from '../lib/views/props'
   import { gapLabel } from '../lib/session'
   import {
     carAhead,
@@ -19,7 +18,7 @@
     lapTarget,
     recentLaps,
   } from '../lib/views/cockpit'
-  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
   import { fastestLap, viewRows } from '../lib/views/standings'
 
   let {
@@ -27,13 +26,7 @@
     lanes,
     speed,
     t,
-  }: {
-    snapshot: Snapshot
-    /** The lanes to show, counted from 0. */
-    lanes: number[]
-    speed: SpeedMode
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+  }: ViewProps = $props()
 
   const laneNumber = (number: number) => t('lane.name', { number })
   const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber)

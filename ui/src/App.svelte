@@ -51,8 +51,7 @@
   import { chaosKey, SimKeys } from './lib/simkeys'
   import { connected, controllerNotice, simulated } from './lib/controller'
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
-  import { heatLabel } from './lib/meeting'
-  import { gapLabel, sessionLabel } from './lib/session'
+  import { gapLabel, sessionTitle } from './lib/session'
   import type {
     Announcement,
     RaceCommand as Command,
@@ -356,9 +355,7 @@
       <Logo />
       {#if snapshot}
         <div class="mode">
-          {[snapshot.track.name, sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-            .filter(Boolean)
-            .join(' · ')}
+          {snapshot.track.name} · {sessionTitle(snapshot, t)}
         </div>
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
         {#if can(role, 'control_race') && snapshot.track.power_relays && connected(snapshot.controller)}

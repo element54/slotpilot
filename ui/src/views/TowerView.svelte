@@ -3,16 +3,13 @@
   // clock, the fastest lap and the race events beside it. Sizes follow the
   // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes.
   import FuelBar from '../FuelBar.svelte'
-  import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
-  import type { MessageKey, Params } from '../lib/i18n'
+  import { formatClock, formatLapTime } from '../lib/format'
   import { laneLabel, laneName } from '../lib/lanes'
   import { penaltyBadges } from '../lib/penalties'
-  import type { Snapshot } from '../lib/protocol'
-  import { heatLabel } from '../lib/meeting'
-  import { gapLabel, sessionLabel } from '../lib/session'
-  import { raceClock } from '../lib/views/clock'
-  import type { LogEntry } from '../lib/views/events'
-  import { formatSpeed, lapSpeeds, showsSpeed, type SpeedMode } from '../lib/views/speed'
+  import type { LogViewProps } from '../lib/views/props'
+  import { gapLabel, sessionTitle } from '../lib/session'
+  import { clockText, raceClock } from '../lib/views/clock'
+  import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed'
   import { fastestLap, viewRows } from '../lib/views/standings'
 
   let {
@@ -21,15 +18,7 @@
     speed,
     log,
     t,
-  }: {
-    snapshot: Snapshot
-    /** The lanes to show, counted from 0. */
-    lanes: number[]
-    speed: SpeedMode
-    /** Race events, newest first. */
-    log: LogEntry[]
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+  }: LogViewProps = $props()
 
   const laneNumber = (number: number) => t('lane.name', { number })
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
@@ -66,9 +55,7 @@
   <div class="board">
     <div class="heading">
       <div class="session">
-        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-          .filter(Boolean)
-          .join(' · ')}
+        {sessionTitle(snapshot, t)}
       </div>
       <div class="track">
         {snapshot.track.name}
@@ -151,7 +138,7 @@
     <div class="box">
       <div class="caption">{t(clock.counts === 'remaining' ? 'view.remaining' : 'view.elapsed')}</div>
       <div class="clock mono">
-        {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
+        {clockText(clock)}
       </div>
       {#if clock.progress !== null}
         <div class="progress"><div style:width="{clock.progress * 100}%"></div></div>

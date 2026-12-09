@@ -6,13 +6,11 @@
   // so that 1 to 8 lanes fit. All dials share one scale, so that their
   // needles compare.
   import Logo from '../Logo.svelte'
-  import { formatClock, formatLapTime, formatRaceClock } from '../lib/format'
-  import type { MessageKey, Params } from '../lib/i18n'
+  import { formatLapTime } from '../lib/format'
   import { laneLabel, laneName } from '../lib/lanes'
-  import { heatLabel } from '../lib/meeting'
-  import type { Snapshot } from '../lib/protocol'
-  import { gapLabel, sessionLabel } from '../lib/session'
-  import { raceClock } from '../lib/views/clock'
+  import type { ViewProps } from '../lib/views/props'
+  import { gapLabel, sessionTitle } from '../lib/session'
+  import { clockText, raceClock } from '../lib/views/clock'
   import { lapTarget } from '../lib/views/cockpit'
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
   import { gridColumns } from '../lib/views/layout'
@@ -28,7 +26,7 @@
     slowBand,
     type Band,
   } from '../lib/views/sport'
-  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
   import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
 
   let {
@@ -36,13 +34,7 @@
     lanes,
     speed,
     t,
-  }: {
-    snapshot: Snapshot
-    /** The lanes to show, counted from 0. */
-    lanes: number[]
-    speed: SpeedMode
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+  }: ViewProps = $props()
 
   const laneNumber = (number: number) => t('lane.name', { number })
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
@@ -85,9 +77,7 @@
     <div class="title">
       <Logo height="calc(44 * var(--v))" />
       <div class="session">
-        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-          .filter(Boolean)
-          .join(' · ')}
+        {sessionTitle(snapshot, t)}
       </div>
     </div>
     <div class="title">
@@ -95,7 +85,7 @@
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
       {/if}
       <div class="clock mono">
-        {clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)}
+        {clockText(clock)}
       </div>
     </div>
   </header>

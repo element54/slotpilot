@@ -6,16 +6,14 @@
   // draft; panels scale with their share of the screen, two columns of
   // them from five lanes on.
   import { formatClock, formatLapTime } from '../lib/format'
-  import type { MessageKey, Params } from '../lib/i18n'
   import { laneLabel } from '../lib/lanes'
-  import { heatLabel } from '../lib/meeting'
-  import type { Snapshot } from '../lib/protocol'
-  import { gapLabel, sessionLabel } from '../lib/session'
+  import type { ViewProps } from '../lib/views/props'
+  import { gapLabel, sessionTitle } from '../lib/session'
   import { raceClock } from '../lib/views/clock'
   import { lapTarget } from '../lib/views/cockpit'
   import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
   import { lapDigits } from '../lib/views/sport'
-  import { formatSpeed, lapSpeeds, type SpeedMode } from '../lib/views/speed'
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
   import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
   import {
     METER_END,
@@ -32,13 +30,7 @@
     lanes,
     speed,
     t,
-  }: {
-    snapshot: Snapshot
-    /** The lanes to show, counted from 0. */
-    lanes: number[]
-    speed: SpeedMode
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+  }: ViewProps = $props()
 
   const laneNumber = (number: number) => t('lane.name', { number })
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
@@ -95,9 +87,7 @@
     <div class="badge">
       <span class="brand">SlotPilot</span>
       <span class="session">
-        {[sessionLabel(snapshot, t), heatLabel(snapshot.meeting, snapshot.state, t)]
-          .filter(Boolean)
-          .join(' · ')}
+        {sessionTitle(snapshot, t)}
       </span>
       {#if snapshot.state !== 'running'}
         <span class="status">{t(`status.${snapshot.state}`)}</span>

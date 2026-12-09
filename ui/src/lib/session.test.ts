@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { translate } from './i18n'
 import type { Snapshot } from './protocol'
-import { gapLabel, sessionLabel } from './session'
+import { gapLabel, sessionLabel, sessionTitle } from './session'
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params)
@@ -54,5 +54,30 @@ describe('gapLabel', () => {
     expect(gapLabel({ kind: 'laps', laps: 2 }, t)).toBe('+2 laps')
     expect(gapLabel({ kind: 'time', ms: 700 }, t)).toBe('+0.700')
     expect(gapLabel(null, t)).toBe('')
+  })
+})
+
+describe('sessionTitle', () => {
+  it('is the session alone outside a race in heats', () => {
+    expect(sessionTitle(base, t)).toBe('Lap race · 40 laps')
+  })
+
+  it('adds the heat on show', () => {
+    const meeting: Snapshot['meeting'] = {
+      format: { format: 'rotation', rotation: 'sequential' },
+      order: 'manual',
+      qualifying_result: false,
+      entrants: [],
+      heats: [
+        { round: 'heats', seats: [], driven: true },
+        { round: 'heats', seats: [], driven: false },
+      ],
+      current_heat: 1,
+      standings: [],
+      rounds: [],
+    }
+    expect(sessionTitle({ ...base, state: 'running', meeting }, t)).toBe(
+      'Lap race · 40 laps · Heat 2 of 2',
+    )
   })
 })
