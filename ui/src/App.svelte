@@ -434,7 +434,7 @@
     {:else if page === 'browser_settings' && me?.state === 'logged_in'}
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
-      <SpeechSettingsPage {api} {t} onloginchange={recheckLogin} />
+      <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}

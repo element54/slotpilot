@@ -326,6 +326,27 @@ impl Speech {
         }
     }
 
+    /// The folder of the Piper voices.
+    pub fn voices_dir(&self) -> &Path {
+        &self.inner.voices_dir
+    }
+
+    /// Throws the cached speech away, e.g. once a voice was installed or
+    /// removed: a voice of the same name may speak differently now. Waits
+    /// for a synthesis under way.
+    pub fn forget_cache(&self) {
+        let _engine = self
+            .inner
+            .engine_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match fs::remove_dir_all(&self.inner.cache_dir) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => tracing::warn!("cannot clear the speech cache: {error}"),
+        }
+    }
+
     /// Whether Piper and eSpeak NG were found.
     pub fn engines(&self) -> (bool, bool) {
         (self.inner.piper.is_some(), self.inner.espeak.is_some())
@@ -499,7 +520,7 @@ impl Speech {
 
 /// The Piper voices in `voices_dir`: `<language>/<name>.onnx` files that
 /// have their `<name>.onnx.json`, sorted by language and name.
-fn piper_voices(voices_dir: &Path) -> Vec<Voice> {
+pub(crate) fn piper_voices(voices_dir: &Path) -> Vec<Voice> {
     let sorted_entries = |dir: &Path| -> Vec<PathBuf> {
         let mut paths: Vec<_> = fs::read_dir(dir)
             .map(|entries| entries.filter_map(Result::ok).map(|e| e.path()).collect())

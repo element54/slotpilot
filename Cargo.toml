@@ -20,7 +20,7 @@ slotpilot-cc = { path = "crates/slotpilot-cc" }
 slotpilot-cc-sim = { path = "crates/slotpilot-cc-sim" }
 slotpilot-cc-legacy = { path = "crates/slotpilot-cc-legacy" }
 slotpilot-store = { path = "crates/slotpilot-store" }
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", features = ["ws", "multipart"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "sync", "time"] }
@@ -50,6 +50,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt", "registry", "std", "tracing-log"] }
 # Log files, one per day.
 tracing-appender = "0.2"
+# Downloads Piper voices: TLS through rustls with Mozilla's roots, no gzip.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+md-5 = "0.11"
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]

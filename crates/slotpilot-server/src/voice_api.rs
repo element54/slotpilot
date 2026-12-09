@@ -1,0 +1,482 @@
+//! Piper voices installed and removed by administrators, under
+//! `/api/settings/speech/` (see `voice_install.rs`). `ui/src/lib/api.ts`
+//! mirrors it.
+//!
+//! - `GET catalog`: the voices of the Piper catalogue on the internet
+//!   (`catalog_unavailable` if it cannot be read).
+//! - `GET installed`: the Piper voices in the voices folder and the
+//!   download under way or the last one.
+//! - `POST voices/{id}/download`: starts downloading a voice of the
+//!   catalogue (`voice_exists`, `download_running`, `unknown_voice`).
+//! - `POST voices/upload`: installs a voice uploaded as `multipart/form-data`
+//!   with the fields `model` (the `.onnx` file, named as it is) and
+//!   `config` (its `.onnx.json`).
+//! - `DELETE voices/{id}`: removes a voice; where it was chosen, its
+//!   language gets the default voice again.
+
+use std::io::Write;
+
+use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::middleware;
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::Serialize;
+use slotpilot_store::Role;
+
+use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
+use crate::app::App;
+use crate::auth::Auth;
+use crate::voice_install::{
+    CatalogVoice, DownloadStatus, InstallError, InstalledVoice, MAX_CONFIG_BYTES, MAX_MODEL_BYTES,
+    VoiceInstaller,
+};
+
+#[derive(Clone)]
+pub struct VoiceState {
+    pub auth: Auth,
+    pub app: App,
+    pub installer: VoiceInstaller,
+}
+
+pub fn router(state: VoiceState) -> Router {
+    let upload_limit = (MAX_MODEL_BYTES + MAX_CONFIG_BYTES + 64 * 1024) as usize;
+    Router::new()
+        .route("/api/settings/speech/catalog", get(catalog))
+        .route("/api/settings/speech/installed", get(installed))
+        .route(
+            "/api/settings/speech/voices/{id}/download",
+            post(start_download),
+        )
+        .route(
+            "/api/settings/speech/voices/upload",
+            post(upload).layer(DefaultBodyLimit::max(upload_limit)),
+        )
+        .route("/api/settings/speech/voices/{id}", delete(remove))
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(state)
+}
+
+fn internal(error: impl std::fmt::Display) -> ApiError {
+    tracing::error!("{error}");
+    ApiError::Code(ErrorCode::Internal)
+}
+
+fn install_error(error: InstallError) -> ApiError {
+    let code = match error {
+        InstallError::CatalogUnavailable(detail) => {
+            tracing::warn!("the voice catalogue cannot be read: {detail}");
+            ErrorCode::CatalogUnavailable
+        }
+        InstallError::UnknownVoice => ErrorCode::UnknownVoice,
+        InstallError::VoiceExists => ErrorCode::VoiceExists,
+        InstallError::DownloadRunning => ErrorCode::DownloadRunning,
+        InstallError::InvalidVoice => ErrorCode::InvalidVoice,
+        InstallError::TooLarge => ErrorCode::VoiceTooLarge,
+        InstallError::Io(error) => return internal(error),
+    };
+    ApiError::Code(code)
+}
+
+/// Runs `work` where it may block, for administrators only.
+async fn as_admin<T: Send + 'static>(
+    state: &VoiceState,
+    headers: &HeaderMap,
+    work: impl FnOnce(&VoiceState) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    let state = state.clone();
+    let token = session_token(headers);
+    tokio::task::spawn_blocking(move || {
+        state.auth.require_role(token.as_deref(), Role::Admin)?;
+        work(&state)
+    })
+    .await
+    .unwrap_or_else(|error| Err(internal(error)))
+}
+
+#[derive(Debug, Serialize)]
+struct CatalogDto {
+    voices: Vec<CatalogVoice>,
+}
+
+async fn catalog(
+    State(state): State<VoiceState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<CatalogDto>> {
+    as_admin(&state, &headers, |state| {
+        let voices = state.installer.catalog().map_err(install_error)?;
+        Ok(Json(CatalogDto {
+            voices: voices.as_ref().clone(),
+        }))
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+struct InstalledDto {
+    voices: Vec<InstalledVoice>,
+    download: Option<DownloadStatus>,
+}
+
+async fn installed(
+    State(state): State<VoiceState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<InstalledDto>> {
+    as_admin(&state, &headers, |state| {
+        Ok(Json(InstalledDto {
+            voices: state.installer.installed(),
+            download: state.installer.download_status(),
+        }))
+    })
+    .await
+}
+
+async fn start_download(
+    State(state): State<VoiceState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<(StatusCode, Json<DownloadStatus>)> {
+    as_admin(&state, &headers, move |state| {
+        let status = state.installer.start_download(&id).map_err(install_error)?;
+        Ok((StatusCode::ACCEPTED, Json(status)))
+    })
+    .await
+}
+
+fn bad_request<E>(_: E) -> ApiError {
+    ApiError::Code(ErrorCode::BadRequest)
+}
+
+async fn upload(
+    State(state): State<VoiceState>,
+    headers: HeaderMap,
+    mut form: Multipart,
+) -> ApiResult<(StatusCode, Json<InstalledVoice>)> {
+    // Refuse early, before a large upload is read.
+    as_admin(&state, &headers, |_| Ok(())).await?;
+    let mut model = None;
+    let mut config: Option<Vec<u8>> = None;
+    while let Some(mut field) = form.next_field().await.map_err(bad_request)? {
+        match field.name() {
+            Some("model") => {
+                let name = field.file_name().unwrap_or_default().to_owned();
+                let installer = state.installer.clone();
+                let mut file = tokio::task::spawn_blocking(move || installer.upload_file())
+                    .await
+                    .map_err(internal)?
+                    .map_err(internal)?;
+                let mut received: u64 = 0;
+                while let Some(chunk) = field.chunk().await.map_err(bad_request)? {
+                    received += chunk.len() as u64;
+                    if received > MAX_MODEL_BYTES {
+                        return Err(ApiError::Code(ErrorCode::VoiceTooLarge));
+                    }
+                    // Small writes to a local file: fine on this thread.
+                    file.write_all(&chunk).map_err(internal)?;
+                }
+                model = Some((file, name));
+            }
+            Some("config") => {
+                let mut bytes = Vec::new();
+                while let Some(chunk) = field.chunk().await.map_err(bad_request)? {
+                    bytes.extend_from_slice(&chunk);
+                    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+                        return Err(ApiError::Code(ErrorCode::VoiceTooLarge));
+                    }
+                }
+                config = Some(bytes);
+            }
+            _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
+        }
+    }
+    let (Some((file, name)), Some(config)) = (model, config) else {
+        return Err(ApiError::Code(ErrorCode::InvalidVoice));
+    };
+    as_admin(&state, &headers, move |state| {
+        let voice = state
+            .installer
+            .install_upload(file, &name, &config)
+            .map_err(install_error)?;
+        Ok((StatusCode::CREATED, Json(voice)))
+    })
+    .await
+}
+
+async fn remove(
+    State(state): State<VoiceState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> ApiResult<StatusCode> {
+    as_admin(&state, &headers, move |state| {
+        state.installer.delete(&id).map_err(install_error)?;
+        state.app.forget_voice(&id).map_err(internal)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::http::{Method, header};
+    use serde_json::{Value, json};
+    use slotpilot_store::{Database, SpeechSettings};
+    use tempfile::TempDir;
+    use tower::ServiceExt;
+
+    use super::*;
+    use crate::api::SESSION_COOKIE;
+    use crate::app::tests::{app, snapshot};
+    use crate::speech::tests::{add_voice, speech};
+    use crate::voice_install::tests::{BASE, CONFIG, FakeFetch, MODEL, fake_fetch};
+
+    struct Fixture {
+        service: Router,
+        app: App,
+        admin: String,
+        race_control: String,
+        voices_dir: TempDir,
+        _app_folder: TempDir,
+    }
+
+    fn fixture_with(fetch: Arc<FakeFetch>) -> Fixture {
+        let (app, _events, app_folder) = app();
+        let (speech, _jobs, voices_dir) = speech(true, true);
+        let installer = VoiceInstaller::new(speech, Box::new(fetch), BASE);
+        let auth = Auth::new(Database::open_in_memory().unwrap());
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        auth.create_user(Some(&admin), "Bert", "bert-password", Role::RaceControl)
+            .unwrap();
+        let race_control = auth
+            .login("Bert", "bert-password", "127.0.0.1".parse().unwrap())
+            .unwrap()
+            .token;
+        Fixture {
+            service: router(VoiceState {
+                auth,
+                app: app.clone(),
+                installer,
+            }),
+            app,
+            admin,
+            race_control,
+            voices_dir,
+            _app_folder: app_folder,
+        }
+    }
+
+    fn fixture() -> Fixture {
+        fixture_with(fake_fetch())
+    }
+
+    impl Fixture {
+        async fn send(
+            &self,
+            method: Method,
+            uri: &str,
+            token: Option<&str>,
+            content_type: &str,
+            body: Body,
+        ) -> (StatusCode, Value) {
+            let mut request = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header(header::HOST, "track.local:8080")
+                .header(header::CONTENT_TYPE, content_type);
+            if let Some(token) = token {
+                request = request.header(header::COOKIE, format!("{SESSION_COOKIE}={token}"));
+            }
+            let response = self
+                .service
+                .clone()
+                .oneshot(request.body(body).unwrap())
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let value = if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap()
+            };
+            (status, value)
+        }
+
+        async fn call(
+            &self,
+            method: Method,
+            uri: &str,
+            token: Option<&str>,
+        ) -> (StatusCode, Value) {
+            self.send(method, uri, token, "application/json", Body::empty())
+                .await
+        }
+
+        async fn upload(
+            &self,
+            token: Option<&str>,
+            parts: &[(&str, &str, &[u8])],
+        ) -> (StatusCode, Value) {
+            let boundary = "slotpilot-test-boundary";
+            let mut body = Vec::new();
+            for (field, file, bytes) in parts {
+                body.extend_from_slice(
+                    format!(
+                        "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{file}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
+                body.extend_from_slice(bytes);
+                body.extend_from_slice(b"\r\n");
+            }
+            body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+            self.send(
+                Method::POST,
+                "/api/settings/speech/voices/upload",
+                token,
+                &format!("multipart/form-data; boundary={boundary}"),
+                Body::from(body),
+            )
+            .await
+        }
+    }
+
+    #[tokio::test]
+    async fn admins_download_a_voice_of_the_catalogue() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (status, body) = f
+            .call(Method::GET, "/api/settings/speech/catalog", admin)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["voices"][0]["id"], "de_DE-thorsten-medium");
+        assert_eq!(body["voices"][0]["language"], "de");
+        assert_eq!(
+            body["voices"][0]["size_bytes"],
+            (MODEL.len() + CONFIG.len()) as u64
+        );
+
+        let uri = "/api/settings/speech/voices/de_DE-thorsten-medium/download";
+        let (status, body) = f.call(Method::POST, uri, admin).await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert_eq!(body["id"], "de_DE-thorsten-medium");
+        let mut installed = Value::Null;
+        for _ in 0..500 {
+            (_, installed) = f
+                .call(Method::GET, "/api/settings/speech/installed", admin)
+                .await;
+            if installed["download"]["state"] != "running" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(installed["download"]["state"], "done");
+        assert_eq!(installed["voices"][0]["id"], "de_DE-thorsten-medium");
+
+        let (status, body) = f.call(Method::POST, uri, admin).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(body, json!({"error": "voice_exists"}));
+        let unknown = "/api/settings/speech/voices/xx-none/download";
+        let (status, body) = f.call(Method::POST, unknown, admin).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "unknown_voice"}));
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_catalogue_is_reported() {
+        let f = fixture_with(Arc::new(FakeFetch::default()));
+        let admin = Some(f.admin.as_str());
+        let (status, body) = f
+            .call(Method::GET, "/api/settings/speech/catalog", admin)
+            .await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert_eq!(body, json!({"error": "catalog_unavailable"}));
+    }
+
+    #[tokio::test]
+    async fn admins_upload_a_voice_with_its_config() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (status, body) = f
+            .upload(
+                admin,
+                &[
+                    ("model", "de_DE-eigen-low.onnx", MODEL),
+                    ("config", "de_DE-eigen-low.onnx.json", CONFIG),
+                ],
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["id"], "de_DE-eigen-low");
+        assert_eq!(body["language"], "de");
+        let model = f.voices_dir.path().join("voices/de/de_DE-eigen-low.onnx");
+        assert_eq!(std::fs::read(model).unwrap(), MODEL);
+
+        let (status, body) = f
+            .upload(admin, &[("model", "de_DE-other-low.onnx", MODEL)])
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, json!({"error": "invalid_voice"}));
+        let (status, _) = f
+            .upload(admin, &[("photo", "x.jpg", b"jpeg".as_slice())])
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_removed_voice_is_no_longer_chosen() {
+        let f = fixture();
+        add_voice(f.voices_dir.path(), "de", "de_DE-a");
+        let settings = SpeechSettings {
+            voices: [("de".to_owned(), "de_DE-a".to_owned())].into(),
+            ..SpeechSettings::default()
+        };
+        f.app.set_speech_settings(settings).unwrap();
+        let admin = Some(f.admin.as_str());
+        let uri = "/api/settings/speech/voices/de_DE-a";
+        let (status, _) = f.call(Method::DELETE, uri, admin).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(snapshot(&f.app)["speech"]["voices"], json!({}));
+        let (status, body) = f.call(Method::DELETE, uri, admin).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, json!({"error": "unknown_voice"}));
+    }
+
+    #[tokio::test]
+    async fn only_administrators_manage_voices() {
+        let f = fixture();
+        add_voice(f.voices_dir.path(), "de", "de_DE-a");
+        let race_control = Some(f.race_control.as_str());
+        for (method, uri) in [
+            (Method::GET, "/api/settings/speech/catalog"),
+            (Method::GET, "/api/settings/speech/installed"),
+            (
+                Method::POST,
+                "/api/settings/speech/voices/de_DE-thorsten-medium/download",
+            ),
+            (Method::DELETE, "/api/settings/speech/voices/de_DE-a"),
+        ] {
+            let (status, _) = f.call(method.clone(), uri, race_control).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+            let (status, _) = f.call(method.clone(), uri, None).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {uri}");
+        }
+        let (status, _) = f
+            .upload(
+                race_control,
+                &[
+                    ("model", "x.onnx", MODEL),
+                    ("config", "x.onnx.json", CONFIG),
+                ],
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(f.voices_dir.path().join("voices/de/de_DE-a.onnx").exists());
+    }
+}

@@ -1,0 +1,288 @@
+<script lang="ts">
+  // Installing and removing Piper voices (administrators): the voices in
+  // the service's voices folder, the Piper catalogue on the internet in
+  // the languages of the UI (the service downloads them), and uploading a
+  // model with its config for a service without internet.
+  import DataTable from './DataTable.svelte'
+  import {
+    ApiError,
+    apiErrorText,
+    type Api,
+    type CatalogVoice,
+    type InstalledVoice,
+    type VoiceDownload,
+  } from './lib/api'
+  import type { Language, MessageKey, Params } from './lib/i18n'
+  import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings'
+  import type { Column } from './lib/table'
+
+  interface Props {
+    api: Api
+    t: (key: MessageKey, params?: Params) => string
+    language: Language
+    /** Called when the login may have changed, e.g. it expired. */
+    onloginchange: () => void
+    /** Called when voices were installed or removed. */
+    onchange: () => void
+  }
+
+  let { api, t, language, onloginchange, onchange }: Props = $props()
+
+  let installed = $state<InstalledVoice[]>([])
+  let download = $state<VoiceDownload | null>(null)
+  /** The catalogue; `null` until asked for. */
+  let catalog = $state<CatalogVoice[] | null>(null)
+  let loadingCatalog = $state(false)
+  let files = $state<FileList | null>(null)
+  let uploading = $state(false)
+  let message = $state<{ text: string; ok: boolean } | null>(null)
+
+  function failed(error: unknown): string {
+    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
+    return apiErrorText(error, t)
+  }
+
+  const languageName = (code: string) =>
+    code === 'de' || code === 'en' ? t(`language.${code}`) : code
+
+  async function refresh() {
+    try {
+      const reply = await api.installedVoices()
+      const wasRunning = download?.state === 'running'
+      installed = reply.voices
+      download = reply.download
+      if (wasRunning && download?.state === 'done') onchange()
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    }
+  }
+  void refresh()
+
+  // Asks how far a download got while one runs.
+  $effect(() => {
+    if (download?.state !== 'running') return
+    const timer = setInterval(() => void refresh(), 1_000)
+    return () => clearInterval(timer)
+  })
+
+  async function loadCatalog() {
+    message = null
+    loadingCatalog = true
+    try {
+      catalog = uiCatalog(await api.voiceCatalog())
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    } finally {
+      loadingCatalog = false
+    }
+  }
+
+  async function startDownload(voice: CatalogVoice) {
+    message = null
+    try {
+      download = await api.downloadVoice(voice.id)
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    }
+  }
+
+  async function remove(voice: InstalledVoice) {
+    if (!window.confirm(t('voice_install.confirm_delete', { voice: voice.id }))) return
+    message = null
+    try {
+      await api.deleteVoice(voice.id)
+      message = { text: t('voice_install.deleted', { voice: voice.id }), ok: true }
+      onchange()
+      await refresh()
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    }
+  }
+
+  const pair = $derived(files === null ? null : uploadPair([...files]))
+
+  /** The file chooser, emptied after an upload. */
+  let chooser = $state<HTMLInputElement | null>(null)
+
+  async function upload() {
+    if (pair === null) return
+    message = null
+    uploading = true
+    try {
+      const voice = await api.uploadVoice(pair.model, pair.config)
+      message = { text: t('voice_install.uploaded', { voice: voice.id }), ok: true }
+      files = null
+      if (chooser !== null) chooser.value = ''
+
+      onchange()
+      await refresh()
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    } finally {
+      uploading = false
+    }
+  }
+
+  const isInstalled = (id: string) => installed.some((voice) => voice.id === id)
+  const running = $derived(download?.state === 'running')
+
+  const installedColumns = $derived<Column<InstalledVoice>[]>([
+    { id: 'language', label: t('speech_settings.language'), sort: (v) => languageName(v.language) },
+    { id: 'voice', label: t('speech_settings.voice'), sort: (v) => v.id },
+    { id: 'size', label: t('voice_install.size'), sort: (v) => v.size_bytes, numeric: true },
+    { id: 'actions', label: '' },
+  ])
+
+  const catalogColumns = $derived<Column<CatalogVoice>[]>([
+    { id: 'language', label: t('speech_settings.language'), sort: (v) => v.locale || v.language },
+    { id: 'voice', label: t('speech_settings.voice'), sort: (v) => v.id },
+    { id: 'quality', label: t('voice_install.quality'), sort: (v) => v.quality },
+    { id: 'speakers', label: t('voice_install.speakers'), sort: (v) => v.speakers, numeric: true },
+    { id: 'size', label: t('voice_install.size'), sort: (v) => v.size_bytes, numeric: true },
+    { id: 'actions', label: '' },
+  ])
+</script>
+
+{#if download !== null}
+  <div class="download" role="status">
+    {#if download.state === 'running'}
+      <span>{t('voice_install.downloading', { voice: download.id })}</span>
+      <progress max="100" value={downloadPercent(download)}></progress>
+      <span class="muted">
+        {formatSize(download.done_bytes, language)} / {formatSize(download.total_bytes, language)}
+      </span>
+    {:else if download.state === 'done'}
+      <p class="success">{t('voice_install.downloaded', { voice: download.id })}</p>
+    {:else}
+      <p class="error">
+        {t(`voice_install.failed.${download.error ?? 'network'}`, { voice: download.id })}
+        {#if download.detail}<small class="muted">({download.detail})</small>{/if}
+      </p>
+    {/if}
+  </div>
+{/if}
+
+{#if message}
+  <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+{/if}
+
+<h3>{t('voice_install.installed')}</h3>
+<DataTable
+  rows={installed}
+  columns={installedColumns}
+  key={(voice) => `${voice.language}:${voice.id}`}
+  {t}
+  label={t('voice_install.installed')}
+  empty={t('voice_install.none_installed')}
+>
+  {#snippet cell(voice, column)}
+    {#if column.id === 'language'}
+      {languageName(voice.language)}
+    {:else if column.id === 'voice'}
+      <span class="model">{voice.id}</span>
+    {:else if column.id === 'size'}
+      {formatSize(voice.size_bytes, language)}
+    {:else}
+      <button type="button" onclick={() => remove(voice)}>{t('roster.delete')}</button>
+    {/if}
+  {/snippet}
+</DataTable>
+
+<h3>{t('voice_install.catalog')}</h3>
+<p class="muted">{t('voice_install.catalog_hint')}</p>
+{#if catalog === null}
+  <div>
+    <button type="button" onclick={loadCatalog} disabled={loadingCatalog}>
+      {loadingCatalog ? '…' : t('voice_install.load_catalog')}
+    </button>
+  </div>
+{:else}
+  <DataTable
+    rows={catalog}
+    columns={catalogColumns}
+    key={(voice) => voice.id}
+    {t}
+    label={t('voice_install.catalog')}
+    empty={t('voice_install.catalog_empty')}
+  >
+    {#snippet cell(voice, column)}
+      {#if column.id === 'language'}
+        {languageName(voice.language)}{voice.locale ? ` (${voice.locale})` : ''}
+      {:else if column.id === 'voice'}
+        <span class="model">{voice.id}</span>
+      {:else if column.id === 'quality'}
+        {voice.quality}
+      {:else if column.id === 'speakers'}
+        {voice.speakers}
+      {:else if column.id === 'size'}
+        {formatSize(voice.size_bytes, language)}
+      {:else if isInstalled(voice.id)}
+        <span class="muted">{t('voice_install.is_installed')}</span>
+      {:else}
+        <button type="button" disabled={running} onclick={() => startDownload(voice)}>
+          {t('voice_install.download')}
+        </button>
+      {/if}
+    {/snippet}
+  </DataTable>
+{/if}
+
+<h3>{t('voice_install.upload')}</h3>
+<!-- Not a form of its own: the page around it is one. -->
+<div class="upload">
+  <p class="muted">{t('voice_install.upload_hint')}</p>
+  <input
+    type="file"
+    accept=".onnx,.json"
+    multiple
+    bind:files
+    bind:this={chooser}
+    aria-label={t('voice_install.upload')}
+  />
+  {#if files !== null && files.length > 0 && pair === null}
+    <p class="error">{t('voice_install.upload_pair')}</p>
+  {/if}
+  <div>
+    <button type="button" onclick={upload} disabled={pair === null || uploading}>
+      {uploading ? '…' : t('voice_install.upload_button')}
+    </button>
+  </div>
+</div>
+
+<style>
+  h3 {
+    margin: 8px 0 0;
+    font-size: 1rem;
+  }
+
+  .download {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .download p {
+    margin: 0;
+  }
+
+  progress {
+    flex: 1;
+    min-width: 160px;
+  }
+
+  .upload {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .model {
+    font-family: var(--font-mono);
+  }
+
+  .muted {
+    margin: 0;
+    color: var(--muted);
+  }
+</style>
