@@ -950,6 +950,29 @@ export class Api {
     return reply.voices
   }
 
+  /** The service's speech of `text` as a WAV file, for testing; `voice`
+   * `null`: the language's default. */
+  async speak(language: string, voice: string | null, text: string): Promise<Blob> {
+    const params = new URLSearchParams({ lang: language })
+    if (voice !== null) params.set('voice', voice)
+    params.set('text', text)
+    let response: Response
+    try {
+      response = await this.#fetch(`/api/speech?${params}`, {
+        method: 'GET',
+        credentials: 'same-origin',
+      })
+    } catch {
+      throw new ApiError('network')
+    }
+    if (response.ok) return response.blob()
+    const refusal = (await response.json().catch(() => null)) as { error?: unknown } | null
+    const code = refusal?.error
+    throw new ApiError(
+      typeof code === 'string' && errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal',
+    )
+  }
+
   /** The voices of the Piper catalogue on the internet (administrators). */
   async voiceCatalog(): Promise<CatalogVoice[]> {
     const reply: { voices: CatalogVoice[] } = await this.#request(

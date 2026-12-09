@@ -7,7 +7,7 @@ import { languages } from './i18n'
 import { serverKinds } from './views/say'
 
 /** The tabs of the page, in order. */
-export const speechTabs = ['general', 'events', 'voices', 'install'] as const
+export const speechTabs = ['general', 'events', 'voices', 'install', 'test'] as const
 export type SpeechTab = (typeof speechTabs)[number]
 
 /** The languages to choose a voice for: those of the UI, then any other
