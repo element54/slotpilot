@@ -27,6 +27,7 @@ sha2.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 futures-util.workspace = true
+tower.workspace = true
 tower-http.workspace = true
 tempfile.workspace = true
 tracing.workspace = true
@@ -36,5 +37,4 @@ tracing-appender.workspace = true
 [dev-dependencies]
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 serialport.workspace = true
-tower.workspace = true
 zip.workspace = true

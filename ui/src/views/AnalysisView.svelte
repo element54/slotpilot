@@ -10,7 +10,7 @@
   import { laneName } from '../lib/lanes'
   import type { Snapshot } from '../lib/protocol'
   import { formatWhen, resultTitle } from '../lib/results'
-  import { logSearch } from '../lib/eventLog'
+  import { logUrl } from '../lib/eventLog'
   import {
     analysisEntries,
     chartPath,
@@ -237,7 +237,7 @@
       <section class="card events">
         <h2>
           {t('analysis.events')}
-          <a class="full-log" href={logSearch(resultId)}>{t('analysis.full_log')}</a>
+          <a class="full-log" href={logUrl(resultId)}>{t('analysis.full_log')}</a>
         </h2>
         <ul>
           {#each events as event, index (index)}

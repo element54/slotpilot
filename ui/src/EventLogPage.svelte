@@ -19,7 +19,7 @@
   import type { Snapshot } from './lib/protocol'
   import { formatWhen, resultTitle } from './lib/results'
   import { eventLabel, eventLane, refreshKey } from './lib/views/analysis'
-  import { analysisSearch } from './lib/views/route'
+  import { analysisUrl, CHOOSER_URL } from './lib/views/route'
 
   interface Props {
     api: Api
@@ -125,9 +125,9 @@
       </p>
       <div class="actions">
         {#if resultId === null}
-          <a class="button" href="?view=analysis">{t('log.analysis')}</a>
+          <a class="button" href={`${CHOOSER_URL}/analysis`}>{t('log.analysis')}</a>
         {:else}
-          <a class="button" href={analysisSearch(resultId)}>{t('log.analysis')}</a>
+          <a class="button" href={analysisUrl(resultId)}>{t('log.analysis')}</a>
           <a class="button" href={resultEventsUrl(resultId)} download>{t('log.download_csv')}</a>
         {/if}
       </div>

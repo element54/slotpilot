@@ -3,9 +3,20 @@
   // role may open, the race views, the login, language and theme. Pages and
   // views are links, so they also work from a page that is not race control;
   // `onpage` and `onview` open them in place instead.
+  import { untrack } from 'svelte'
   import type { Me, Role } from './lib/api'
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n'
-  import { menuFor, pageUrl, type Entry, type Page } from './lib/menu'
+  import {
+    entriesOf,
+    foldOpen,
+    menuFor,
+    pageUrl,
+    parseFolds,
+    storeFold,
+    type Entry,
+    type Fold,
+    type Page,
+  } from './lib/menu'
   import type { Theme } from './lib/theme'
   import type { Design } from './lib/views/route'
 
@@ -67,6 +78,36 @@
   const keyOf = (entry: Entry) =>
     'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href
 
+  /** Where this browser keeps which sections and groups it opened. */
+  const FOLDS_KEY = 'menu-folds'
+  const stored = parseFolds(localStorage.getItem(FOLDS_KEY))
+  /** Which sections and groups are open. Those holding the page shown
+   * when the menu appeared start open (looked up in the whole menu, since
+   * the login may not be known yet). */
+  const opened = $state<Partial<Record<Fold, boolean>>>({})
+  untrack(() => {
+    for (const { section, items } of menuFor('admin')) {
+      opened[section] = foldOpen(section, stored, entriesOf(items).some(isCurrent))
+      for (const item of items) {
+        if ('group' in item) {
+          opened[item.group] = foldOpen(item.group, stored, item.entries.some(isCurrent))
+        }
+      }
+    }
+  })
+  const isOpen = (fold: Fold) => opened[fold] ?? foldOpen(fold, stored, false)
+
+  /** Opens or closes `fold` and keeps the choice in this browser. */
+  function toggleFold(event: MouseEvent, fold: Fold) {
+    event.preventDefault()
+    const open = !isOpen(fold)
+    opened[fold] = open
+    localStorage.setItem(
+      FOLDS_KEY,
+      storeFold(parseFolds(localStorage.getItem(FOLDS_KEY)), fold, open),
+    )
+  }
+
   /** A click on a link that this page handles itself; with a modifier key,
    * the browser opens it as usual (e.g. in a new tab). */
   function inPlace(event: MouseEvent, handle: (() => void) | null) {
@@ -80,6 +121,32 @@
   const pageHandler = (page: Page) => (onpage ? () => onpage(page) : null)
   const viewHandler = (view: Design) => (onview ? () => onview(view) : null)
 </script>
+
+{#snippet link(entry: Entry)}
+  {#if 'page' in entry}
+    {@const page = entry.page}
+    <a
+      class="entry"
+      href={pageUrl(page)}
+      aria-current={isCurrent(entry) ? 'page' : undefined}
+      onclick={(event) => inPlace(event, pageHandler(page))}
+    >
+      {t(pageLabels[page])}
+    </a>
+  {:else if 'view' in entry}
+    {@const view = entry.view}
+    <a
+      class="entry"
+      href={viewHref(view)}
+      aria-current={isCurrent(entry) ? 'page' : undefined}
+      onclick={(event) => inPlace(event, viewHandler(view))}
+    >
+      {t(`view.design.${view}`)}
+    </a>
+  {:else}
+    <a class="entry" href={entry.href}>{t('nav.view_chooser')}</a>
+  {/if}
+{/snippet}
 
 <svelte:window
   onkeydown={(event) => {
@@ -100,38 +167,31 @@
   </div>
   <nav>
     {#each menuFor(role) as group (group.section)}
-      <section>
-        <h2>{t(`nav.section.${group.section}`)}</h2>
+      <details class="fold" open={isOpen(group.section)}>
+        <summary onclick={(event) => toggleFold(event, group.section)}>
+          <h2>{t(`nav.section.${group.section}`)}</h2>
+        </summary>
         <ul>
-          {#each group.entries as entry (keyOf(entry))}
+          {#each group.items as item ('group' in item ? `group:${item.group}` : keyOf(item))}
             <li>
-              {#if 'page' in entry}
-                {@const page = entry.page}
-                <a
-                  class="entry"
-                  href={pageUrl(page)}
-                  aria-current={isCurrent(entry) ? 'page' : undefined}
-                  onclick={(event) => inPlace(event, pageHandler(page))}
-                >
-                  {t(pageLabels[page])}
-                </a>
-              {:else if 'view' in entry}
-                {@const view = entry.view}
-                <a
-                  class="entry"
-                  href={viewHref(view)}
-                  aria-current={isCurrent(entry) ? 'page' : undefined}
-                  onclick={(event) => inPlace(event, viewHandler(view))}
-                >
-                  {t(`view.design.${view}`)}
-                </a>
+              {#if 'group' in item}
+                <details class="fold group" open={isOpen(item.group)}>
+                  <summary onclick={(event) => toggleFold(event, item.group)}>
+                    <h3>{t(`nav.group.${item.group}`)}</h3>
+                  </summary>
+                  <ul>
+                    {#each item.entries as entry (keyOf(entry))}
+                      <li>{@render link(entry)}</li>
+                    {/each}
+                  </ul>
+                </details>
               {:else}
-                <a class="entry" href={entry.href}>{t('nav.view_chooser')}</a>
+                {@render link(item)}
               {/if}
             </li>
           {/each}
         </ul>
-      </section>
+      </details>
     {/each}
   </nav>
 
@@ -211,13 +271,65 @@
     gap: 20px;
   }
 
-  .menu h2 {
-    margin: 0 0 6px 10px;
+  .fold > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--muted);
+  }
+
+  .fold > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .fold > summary:hover {
+    background: var(--bg);
+  }
+
+  /* An arrow that points down while open. */
+  .fold > summary::before {
+    content: '';
+    flex: none;
+    width: 0;
+    height: 0;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 6px solid currentColor;
+    transition: transform 0.15s;
+  }
+
+  .fold[open] > summary::before {
+    transform: rotate(90deg);
+  }
+
+  .fold > ul {
+    margin-top: 6px;
+  }
+
+  .menu h2,
+  .menu h3 {
+    margin: 0;
     font-size: 13px;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--muted);
+  }
+
+  .menu h3 {
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .group {
+    margin-top: 4px;
+  }
+
+  .group > ul {
+    padding-left: 12px;
   }
 
   .menu ul {

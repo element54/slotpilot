@@ -3,7 +3,7 @@
 
 import type { Role } from './api'
 import { can, type Action } from './permissions'
-import { designs, type Design } from './views/route'
+import { CHOOSER_URL, designs, type Design } from './views/route'
 
 /** The pages of the race control app. */
 export const pages = [
@@ -24,12 +24,21 @@ export type Page = (typeof pages)[number]
 
 export type Section = 'public' | 'views' | 'race_control' | 'admin'
 
+/** A group of entries within a section. */
+export type Group = 'tools'
+
+/** What can be folded away in the menu: a section or a group. */
+export type Fold = Section | Group
+
 /** A menu entry: a page of race control, a race view, or another link. */
 export type Entry = { page: Page } | { view: Design } | { href: string }
 
+/** An item of a section: an entry, or a group of entries. */
+export type Item = Entry | { group: Group; entries: Entry[] }
+
 export interface MenuSection {
   section: Section
-  entries: Entry[]
+  items: Item[]
 }
 
 /** The action each page needs; `null`: anyone. */
@@ -46,21 +55,25 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   backup: 'manage_backups',
 }
 
-const layout: { section: Section; entries: Entry[] }[] = [
-  { section: 'public', entries: [{ page: 'race' }, { page: 'results' }, { page: 'log' }] },
-  { section: 'views', entries: [{ href: '?view' }, ...designs.map((view) => ({ view }))] },
-  { section: 'race_control', entries: [{ page: 'roster' }, { page: 'race_profiles' }] },
+const layout: MenuSection[] = [
+  { section: 'public', items: [{ page: 'race' }, { page: 'results' }, { page: 'log' }] },
+  { section: 'views', items: [{ href: CHOOSER_URL }, ...designs.map((view) => ({ view }))] },
+  { section: 'race_control', items: [{ page: 'roster' }, { page: 'race_profiles' }] },
   {
     section: 'admin',
-    entries: [
+    items: [
       { page: 'track_profiles' },
       { page: 'users' },
-      { page: 'track_test' },
-      { page: 'connector_test' },
-      { page: 'backup' },
+      {
+        group: 'tools',
+        entries: [{ page: 'track_test' }, { page: 'connector_test' }, { page: 'backup' }],
+      },
     ],
   },
 ]
+
+/** The sections and groups folded away until this browser opens them. */
+const foldedByDefault: readonly Fold[] = ['views', 'admin', 'tools']
 
 /** Whether a user with `role` (`null`: not logged in) may open `page`. */
 export function pageAllowed(page: Page, role: Role | null): boolean {
@@ -71,14 +84,58 @@ export function pageAllowed(page: Page, role: Role | null): boolean {
 }
 
 /** The menu for `role`: public, views, race control, admin, each only with the
- * entries the role may open, and without empty sections. */
+ * entries the role may open, and without empty sections or groups. */
 export function menuFor(role: Role | null): MenuSection[] {
+  const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role)
   return layout
-    .map(({ section, entries }) => ({
+    .map(({ section, items }) => ({
       section,
-      entries: entries.filter((entry) => !('page' in entry) || pageAllowed(entry.page, role)),
+      items: items
+        .map((item) =>
+          'group' in item ? { group: item.group, entries: item.entries.filter(allowed) } : item,
+        )
+        .filter((item) => ('group' in item ? item.entries.length > 0 : allowed(item))),
     }))
-    .filter((section) => section.entries.length > 0)
+    .filter((section) => section.items.length > 0)
+}
+
+/** The folds this browser opened (`true`) or closed (`false`), as stored
+ * by `storeFold`; anything unreadable counts as never touched. */
+export function parseFolds(stored: string | null): Partial<Record<Fold, boolean>> {
+  try {
+    const value: unknown = JSON.parse(stored ?? '')
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+    return Object.fromEntries(
+      Object.entries(value).filter(([, open]) => typeof open === 'boolean'),
+    ) as Partial<Record<Fold, boolean>>
+  } catch {
+    return {}
+  }
+}
+
+/** `folds` with `fold` opened or closed, to keep in this browser. */
+export function storeFold(
+  folds: Partial<Record<Fold, boolean>>,
+  fold: Fold,
+  open: boolean,
+): string {
+  return JSON.stringify({ ...folds, [fold]: open })
+}
+
+/** Whether `fold` starts open: always if it holds the page shown, else as
+ * this browser left it, else as by default (views, admin and tools
+ * folded). */
+export function foldOpen(
+  fold: Fold,
+  folds: Partial<Record<Fold, boolean>>,
+  holdsCurrent: boolean,
+): boolean {
+  return holdsCurrent || (folds[fold] ?? !foldedByDefault.includes(fold))
+}
+
+/** The entries of `items`, those in groups included. */
+export function entriesOf(items: Item[]): Entry[] {
+  return items.flatMap((item) => ('group' in item ? item.entries : [item]))
 }
 
 /** Whether the menu starts open: as this browser left it (`stored`), else
@@ -89,13 +146,29 @@ export function initialMenuOpen(stored: string | null, wide: boolean): boolean {
   return wide
 }
 
-/** The address of a page of race control, relative to the current one. */
-export function pageUrl(page: Page): string {
-  return page === 'race' ? './' : `?page=${page}`
+/** The path of each page of race control. */
+const paths: Record<Page, string> = {
+  race: '/',
+  results: '/results',
+  log: '/log',
+  roster: '/roster',
+  race_profiles: '/race-profiles',
+  track_profiles: '/track-profiles',
+  users: '/users',
+  track_test: '/track-test',
+  connector_test: '/connector-test',
+  backup: '/backup',
+  account: '/account',
+  login: '/login',
 }
 
-/** The page of race control that the query string `search` opens. */
-export function pageFromSearch(search: string): Page {
-  const page = new URLSearchParams(search).get('page')
-  return (pages as readonly (string | null)[]).includes(page) ? (page as Page) : 'race'
+/** The address of a page of race control. */
+export function pageUrl(page: Page): string {
+  return paths[page]
+}
+
+/** The page of race control at `pathname`; anything else opens the race. */
+export function pageFromPath(pathname: string): Page {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  return pages.find((page) => paths[page] === path) ?? 'race'
 }

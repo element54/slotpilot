@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Opens a preset saved in the service (`?preset=<slug>`) as a race view.
+  // Opens a preset saved in the service (`/preset/<slug>`) as a race view.
   // Needs no login. A display that starts before the service keeps trying.
   import { Api, ApiError } from '../lib/api'
   import { detectLanguage, translate, type MessageKey, type Params } from '../lib/i18n'

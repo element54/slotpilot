@@ -7,11 +7,11 @@ import ViewChooser from './views/ViewChooser.svelte'
 import ViewPage from './views/ViewPage.svelte'
 
 const target = document.getElementById('app')!
-const route = parseRoute(window.location.search)
+const route = parseRoute(window.location.pathname, window.location.search)
 
-// A link with `?view=…` opens a read-only race view, `?preset=…` one saved
-// in the service, `?view` alone the page that builds such links; without
-// them, race control.
+// A link to `/view/<design>` opens a read-only race view, `/preset/<slug>`
+// one saved in the service, `/view` alone the page that builds such links;
+// any other, race control.
 const app =
   route.page === 'view'
     ? mount(ViewPage, { target, props: { settings: route.settings } })

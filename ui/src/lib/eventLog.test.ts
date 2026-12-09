@@ -8,7 +8,7 @@ import {
   logGroup,
   logLanes,
   logResultFromSearch,
-  logSearch,
+  logUrl,
   passDetail,
   printedEvents,
 } from './eventLog'
@@ -127,13 +127,13 @@ describe('printedEvents', () => {
   })
 })
 
-describe('logSearch', () => {
+describe('logUrl', () => {
   it('opens the run under way or a saved result', () => {
-    expect(logSearch(null)).toBe('?page=log')
-    expect(logSearch(12)).toBe('?page=log&result=12')
-    expect(logResultFromSearch('?page=log&result=12')).toBe(12)
-    expect(logResultFromSearch('?page=log')).toBeNull()
-    expect(logResultFromSearch('?page=log&result=x')).toBeNull()
+    expect(logUrl(null)).toBe('/log')
+    expect(logUrl(12)).toBe('/log?result=12')
+    expect(logResultFromSearch('?result=12')).toBe(12)
+    expect(logResultFromSearch('')).toBeNull()
+    expect(logResultFromSearch('?result=x')).toBeNull()
   })
 })
 

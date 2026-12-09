@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
-  analysisSearch,
+  analysisUrl,
   formatLanes,
   parseLanes,
   parseRoute,
-  presetSearch,
+  presetUrl,
   presetSettings,
   toggleLane,
   viewFromPreset,
-  viewSearch,
+  viewUrl,
   type ViewSettings,
 } from './route'
 import { defaultSay } from './say'
@@ -51,26 +51,44 @@ describe('formatLanes', () => {
 
 describe('parseRoute', () => {
   it('shows race control without a view', () => {
-    expect(parseRoute('')).toEqual({ page: 'control' })
-    expect(parseRoute('?foo=1')).toEqual({ page: 'control' })
+    expect(parseRoute('/', '')).toEqual({ page: 'control' })
+    expect(parseRoute('/results', '?foo=1')).toEqual({ page: 'control' })
+    expect(parseRoute('/', '?view=tv')).toEqual({ page: 'control' })
+    expect(parseRoute('/view/tv/more', '')).toEqual({ page: 'control' })
+  })
+
+  it('opens the page that builds links, also for an unknown design', () => {
+    expect(parseRoute('/view', '')).toMatchObject({ page: 'chooser', settings: { design: null } })
+    expect(parseRoute('/view/', '?lanes=2')).toMatchObject({
+      page: 'chooser',
+      settings: { design: null, lanes: [1] },
+    })
+    expect(parseRoute('/view/nonsense', '')).toMatchObject({ page: 'chooser' })
+  })
+
+  it('opens a preset by its slug', () => {
+    expect(parseRoute('/preset/tv-wohnzimmer', '')).toEqual({ page: 'preset', slug: 'tv-wohnzimmer' })
+    expect(parseRoute(presetUrl('a b'), '')).toEqual({ page: 'preset', slug: 'a b' })
+    expect(parseRoute('/preset', '')).toEqual({ page: 'control' })
+    expect(parseRoute('/preset/%E0', '')).toEqual({ page: 'control' })
   })
 
   it('opens a design with its lanes, theme and language', () => {
-    expect(parseRoute('?view=tv&lanes=1,3&theme=dark&lang=de')).toEqual({
+    expect(parseRoute('/view/tv', '?lanes=1,3&theme=dark&lang=de')).toEqual({
       page: 'view',
       settings: { design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet },
     })
   })
 
   it('opens the driver cockpit', () => {
-    expect(parseRoute('?view=cockpit&lanes=2')).toEqual({
+    expect(parseRoute('/view/cockpit', '?lanes=2')).toEqual({
       page: 'view',
       settings: { design: 'cockpit', lanes: [1], theme: null, language: null, ...quiet },
     })
   })
 
   it('opens the analog view with sports gauges', () => {
-    expect(parseRoute('?view=sport')).toEqual({
+    expect(parseRoute('/view/sport', '')).toEqual({
       page: 'view',
       settings: { design: 'sport', lanes: null, theme: null, language: null, ...quiet },
     })
@@ -78,7 +96,7 @@ describe('parseRoute', () => {
 
   it('opens the analog chronograph and vintage board', () => {
     for (const design of ['chrono', 'vintage'] as const) {
-      expect(parseRoute(`?view=${design}`)).toEqual({
+      expect(parseRoute(`/view/${design}`, '')).toEqual({
         page: 'view',
         settings: { design, lanes: null, theme: null, language: null, ...quiet },
       })
@@ -86,11 +104,11 @@ describe('parseRoute', () => {
   })
 
   it('opens the analysis of the run under way or of a saved result', () => {
-    expect(parseRoute('?view=analysis')).toEqual({
+    expect(parseRoute('/view/analysis', '')).toEqual({
       page: 'view',
       settings: { design: 'analysis', lanes: null, theme: null, language: null, ...quiet },
     })
-    expect(parseRoute('?view=analysis&result=12&lanes=2')).toEqual({
+    expect(parseRoute('/view/analysis', '?result=12&lanes=2')).toEqual({
       page: 'view',
       settings: {
         design: 'analysis',
@@ -104,14 +122,19 @@ describe('parseRoute', () => {
   })
 
   it('ignores a result that is not one or is not for the analysis', () => {
-    for (const search of ['?view=analysis&result=x', '?view=analysis&result=-1', '?view=tv&result=3']) {
-      const route = parseRoute(search)
+    for (const [path, search] of [
+      ['/view/analysis', '?result=x'],
+      ['/view/analysis', '?result=-1'],
+      ['/view/tv', '?result=3'],
+    ]) {
+      const route = parseRoute(path, search)
       expect(route.page === 'view' && route.settings.result).toBeFalsy()
     }
   })
 
   it('opens the analysis of a saved result from the results page', () => {
-    const route = parseRoute(analysisSearch(7))
+    const url = new URL(analysisUrl(7), 'http://track')
+    const route = parseRoute(url.pathname, url.search)
     expect(route.page === 'view' && route.settings).toMatchObject({ design: 'analysis', result: 7 })
   })
 
@@ -124,13 +147,13 @@ describe('parseRoute', () => {
       ...quiet,
       result: 12,
     }
-    expect(viewSearch(settings)).toBe('?view=analysis&result=12')
-    expect(viewSearch({ ...settings, design: 'tv' })).toBe('?view=tv')
+    expect(viewUrl(settings)).toBe('/view/analysis?result=12')
+    expect(viewUrl({ ...settings, design: 'tv' })).toBe('/view/tv')
     expect(presetSettings(settings)).not.toHaveProperty('result')
   })
 
   it('reads the sound, voice and announced events', () => {
-    expect(parseRoute('?view=tv&sound=on&voice=de_DE-thorsten-medium&say=race_started,finished')).toEqual({
+    expect(parseRoute('/view/tv', '?sound=on&voice=de_DE-thorsten-medium&say=race_started,finished')).toEqual({
       page: 'view',
       settings: {
         design: 'tv',
@@ -147,47 +170,42 @@ describe('parseRoute', () => {
   })
 
   it('reads the signal tones', () => {
-    const route = parseRoute('?view=tv&sound=on&tones=final_lap,lap_completed')
+    const route = parseRoute('/view/tv', '?sound=on&tones=final_lap,lap_completed')
     expect(route.page === 'view' && route.settings.tones).toEqual(['lap_completed', 'final_lap'])
-    const none = parseRoute('?view=tv&sound=on&tones=')
+    const none = parseRoute('/view/tv', '?sound=on&tones=')
     expect(none.page === 'view' && none.settings.tones).toEqual([])
   })
 
   it('reads how speeds are shown, scaled up by default', () => {
     const speed = (search: string) => {
-      const route = parseRoute(search)
+      const route = parseRoute('/view/tv', search)
       return route.page === 'view' && route.settings.speed
     }
-    expect(speed('?view=tv&speed=off')).toBe('off')
-    expect(speed('?view=tv&speed=real')).toBe('real')
-    expect(speed('?view=tv&speed=warp')).toBe('scale')
-    expect(speed('?view=tv')).toBe('scale')
+    expect(speed('?speed=off')).toBe('off')
+    expect(speed('?speed=real')).toBe('real')
+    expect(speed('?speed=warp')).toBe('scale')
+    expect(speed('')).toBe('scale')
   })
 
   it('keeps the start light tones of older links in say', () => {
-    const route = parseRoute('?view=tv&sound=on&say=finished')
+    const route = parseRoute('/view/tv', '?sound=on&say=finished')
     expect(route.page === 'view' && route.settings.say).toEqual(['finished'])
     expect(route.page === 'view' && route.settings.tones).toEqual(defaultTones)
   })
 
-  it('opens a preset by its slug', () => {
-    expect(parseRoute('?preset=tv-wohnzimmer')).toEqual({ page: 'preset', slug: 'tv-wohnzimmer' })
-    expect(parseRoute('?preset=')).toEqual({ page: 'control' })
-  })
-
   it('leaves out what is not given or not valid', () => {
-    expect(parseRoute('?view=tower&theme=pink&lang=xx')).toEqual({
+    expect(parseRoute('/view/tower', '?theme=pink&lang=xx')).toEqual({
       page: 'view',
       settings: { design: 'tower', lanes: null, theme: null, language: null, ...quiet },
     })
   })
 
   it('opens the chooser for an empty or unknown design, keeping the rest', () => {
-    expect(parseRoute('?view')).toEqual({
+    expect(parseRoute('/view', '')).toEqual({
       page: 'chooser',
       settings: { design: null, lanes: null, theme: null, language: null, ...quiet },
     })
-    expect(parseRoute('?view=gauges&lanes=2&lang=en')).toEqual({
+    expect(parseRoute('/view/gauges', '?lanes=2&lang=en')).toEqual({
       page: 'chooser',
       settings: { design: null, lanes: [1], theme: null, language: 'en', ...quiet },
     })
@@ -212,17 +230,17 @@ describe('toggleLane', () => {
   })
 })
 
-describe('viewSearch', () => {
+describe('viewUrl', () => {
   it('builds the link of a view', () => {
     expect(
-      viewSearch({ design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet }),
-    ).toBe('?view=tv&lanes=1,3&theme=dark&lang=de')
+      viewUrl({ design: 'tv', lanes: [0, 2], theme: 'dark', language: 'de', ...quiet }),
+    ).toBe('/view/tv?lanes=1,3&theme=dark&lang=de')
   })
 
   it('leaves out lanes, theme and language that follow the defaults', () => {
     expect(
-      viewSearch({ design: 'tower', lanes: null, theme: null, language: null, ...quiet }),
-    ).toBe('?view=tower')
+      viewUrl({ design: 'tower', lanes: null, theme: null, language: null, ...quiet }),
+    ).toBe('/view/tower')
   })
 
   it('reads back what it builds', () => {
@@ -237,7 +255,8 @@ describe('viewSearch', () => {
       tones: ['lap_completed', 'fuel_low'],
       speed: 'real',
     }
-    expect(parseRoute(viewSearch(settings))).toEqual({ page: 'view', settings })
+    const url = new URL(viewUrl(settings), 'http://track')
+    expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings })
   })
 
   it('writes sound settings only when they differ from the defaults', () => {
@@ -250,11 +269,11 @@ describe('viewSearch', () => {
       tones: [...defaultTones],
       speed: 'scale' as const,
     }
-    expect(viewSearch(sound)).toBe('?view=tv&sound=on')
-    expect(viewSearch({ ...sound, say: [] })).toBe('?view=tv&sound=on&say=')
-    expect(viewSearch({ ...sound, tones: [] })).toBe('?view=tv&sound=on&tones=')
-    expect(viewSearch({ ...sound, tones: ['final_lap'] })).toBe('?view=tv&sound=on&tones=final_lap')
-    expect(viewSearch({ ...sound, speed: 'off' })).toBe('?view=tv&sound=on&speed=off')
+    expect(viewUrl(sound)).toBe('/view/tv?sound=on')
+    expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=')
+    expect(viewUrl({ ...sound, tones: [] })).toBe('/view/tv?sound=on&tones=')
+    expect(viewUrl({ ...sound, tones: ['final_lap'] })).toBe('/view/tv?sound=on&tones=final_lap')
+    expect(viewUrl({ ...sound, speed: 'off' })).toBe('/view/tv?sound=on&speed=off')
   })
 })
 
@@ -272,8 +291,8 @@ describe('presets', () => {
   }
 
   it('links to a preset by its slug', () => {
-    expect(presetSearch('tv')).toBe('?preset=tv')
-    expect(presetSearch('a b')).toBe('?preset=a%20b')
+    expect(presetUrl('tv')).toBe('/preset/tv')
+    expect(presetUrl('a b')).toBe('/preset/a%20b')
   })
 
   it('stores the view settings and reads them back', () => {

@@ -32,7 +32,7 @@
     phoneLanes,
     rememberedLanes,
   } from '../lib/views/phone'
-  import { toggleLane, viewSearch, type Design, type ViewSettings } from '../lib/views/route'
+  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route'
   import { eventClip } from '../lib/views/signals'
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
@@ -57,7 +57,7 @@
 
   function change(next: Partial<ViewSettings>) {
     settings = { ...settings, ...next }
-    history.replaceState(null, '', viewSearch($state.snapshot(settings)))
+    history.replaceState(null, '', viewUrl($state.snapshot(settings)))
   }
 
   function showDesign(design: Design) {
@@ -359,7 +359,7 @@
     {role}
     current={{ view: settings.design }}
     overlay
-    viewHref={(design) => viewSearch({ ...$state.snapshot(settings), design })}
+    viewHref={(design) => viewUrl({ ...$state.snapshot(settings), design })}
     onview={showDesign}
     onclose={() => (menuOpen = false)}
     onlogout={logout}

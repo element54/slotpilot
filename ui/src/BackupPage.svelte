@@ -4,6 +4,7 @@
   import { ApiError, apiErrorText, BACKUP_URL, type Api, type Restored } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
   import { backupState } from './lib/transfer'
+  import { pageUrl } from './lib/menu'
 
   interface Props {
     api: Api
@@ -81,7 +82,7 @@
       </p>
       {#if loggedOut}
         <p role="status">{t('backup.relogin')}</p>
-        <div><a class="button primary" href="?page=login">{t('backup.login')}</a></div>
+        <div><a class="button primary" href={pageUrl('login')}>{t('backup.login')}</a></div>
       {/if}
     {/if}
     <form class="form" onsubmit={restore}>
