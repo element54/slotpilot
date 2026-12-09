@@ -276,6 +276,45 @@ export interface Snapshot {
   /** The corrections of the run under way or just over, also those taken
    * back; in a race in heats those of every heat driven so far. */
   corrections: CorrectionEntry[];
+  /** The final classification for the race views' winner screen, once a
+   * race, a mini race, a qualifying or a race in heats (its overall
+   * result) is over; `null` otherwise, and after practice. */
+  podium: Podium | null;
+}
+
+/** The final classification of a run that is over. */
+export interface Podium {
+  /** `qualifying`: ranked by best lap, the first on pole. */
+  ranking: 'race' | 'qualifying';
+  /** In classification order. */
+  entries: PodiumEntry[];
+  /** The track record, if a lap of the run beat it. */
+  track_record: RecordBeaten | null;
+}
+
+/** One driver of the final classification; times in ms. */
+export interface PodiumEntry {
+  /** Counting from 1. */
+  position: number;
+  /** Counting from 0; `null` in the overall result of a race in heats. */
+  lane: number | null;
+  driver: DriverRef | null;
+  laps: number;
+  /** When the last counted lap was completed, penalties included; the
+   * heats added up in a race in heats. `null` before the first lap and in
+   * qualifying. */
+  time_ms: number | null;
+  best_lap_ms: number | null;
+  disqualified: boolean;
+}
+
+/** A track record beaten in a run, and the record before it; times in ms. */
+export interface RecordBeaten {
+  /** Counting from 0; `null` in a race in heats. */
+  lane: number | null;
+  driver: DriverRef | null;
+  time_ms: number;
+  previous_ms: number;
 }
 
 /** The track controller and how the connection to it stands. */

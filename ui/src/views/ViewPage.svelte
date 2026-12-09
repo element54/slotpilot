@@ -54,6 +54,7 @@
   import TowerView from './TowerView.svelte';
   import TvView from './TvView.svelte';
   import VintageView from './VintageView.svelte';
+  import WinnerScreen from './WinnerScreen.svelte';
   import SideMenu from '../SideMenu.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
   import { displayName } from '../lib/probe';
@@ -352,6 +353,8 @@
   </form>
 {:else if lanes.length === 0}
   <p class="message">{t('view.no_lanes')}</p>
+{:else if settings.winner && snapshot.podium}
+  <WinnerScreen {snapshot} lanes={chosenLanes} vintage={settings.design === 'vintage'} {t} />
 {:else if phone}
   <PhoneView
     {snapshot}

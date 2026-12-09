@@ -20,6 +20,7 @@ const quiet = {
   say: [...defaultSay],
   tones: [...defaultTones],
   speed: 'scale' as const,
+  winner: true,
 };
 
 describe('parseLanes', () => {
@@ -139,6 +140,7 @@ describe('parseRoute', () => {
         say: ['race_started', 'finished'],
         tones: [...defaultTones],
         speed: 'scale',
+        winner: true,
       },
     });
   });
@@ -159,6 +161,17 @@ describe('parseRoute', () => {
     expect(speed('?speed=real')).toBe('real');
     expect(speed('?speed=warp')).toBe('scale');
     expect(speed('')).toBe('scale');
+  });
+
+  it('shows the winner screen unless the link says winner=off', () => {
+    const winner = (search: string) => {
+      const route = parseRoute('/view/tv', search);
+      return route.page === 'view' && route.settings.winner;
+    };
+    expect(winner('')).toBe(true);
+    expect(winner('?winner=off')).toBe(false);
+    expect(winner('?winner=on')).toBe(true);
+    expect(winner('?winner=nope')).toBe(true);
   });
 
   it('keeps the start light tones of older links in say', () => {
@@ -227,6 +240,7 @@ describe('viewUrl', () => {
       say: ['lap_completed', 'final_lap'],
       tones: ['lap_completed', 'fuel_low'],
       speed: 'real',
+      winner: false,
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -240,12 +254,14 @@ describe('viewUrl', () => {
       say: [...defaultSay],
       tones: [...defaultTones],
       speed: 'scale' as const,
+      winner: true,
     };
     expect(viewUrl(sound)).toBe('/view/tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
     expect(viewUrl({ ...sound, tones: [] })).toBe('/view/tv?sound=on&tones=');
     expect(viewUrl({ ...sound, tones: ['final_lap'] })).toBe('/view/tv?sound=on&tones=final_lap');
     expect(viewUrl({ ...sound, speed: 'off' })).toBe('/view/tv?sound=on&speed=off');
+    expect(viewUrl({ ...sound, winner: false })).toBe('/view/tv?sound=on&winner=off');
   });
 });
 
@@ -259,6 +275,7 @@ describe('presets', () => {
     say: ['race_started', 'lap_completed'],
     tones: ['lap_completed', 'final_lap'],
     speed: 'off',
+    winner: false,
   };
 
   it('links to a preset by its slug', () => {
@@ -290,6 +307,7 @@ describe('presets', () => {
         say: ['finished', 'bogus'],
         tones: ['race_resumed', 'fuel_low', 'bogus'],
         speed: 'fast',
+        winner: 'no',
         later: { anything: true },
       }),
     ).toEqual({
@@ -301,6 +319,7 @@ describe('presets', () => {
       say: ['finished'],
       tones: ['fuel_low'],
       speed: 'scale',
+      winner: true,
     });
     expect(viewFromPreset(null).design).toBe('tv');
   });
