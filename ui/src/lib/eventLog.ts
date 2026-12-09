@@ -126,10 +126,10 @@ export function printedEvents(events: ResultEvent[]): ResultEvent[] {
   return events.filter((event) => !NOT_PRINTED.includes(event.kind))
 }
 
-/** The query string of the log page: the run under way, or saved result
+/** The address of the log page: the run under way, or saved result
  * `result`. */
-export function logSearch(result: number | null): string {
-  return result === null ? '?page=log' : `?page=log&result=${result}`
+export function logUrl(result: number | null): string {
+  return result === null ? '/log' : `/log?result=${result}`
 }
 
 /** The saved result the log page shows by query string `search`; `null`:

@@ -422,6 +422,7 @@ const de = {
   'nav.section.views': 'Anzeigen',
   'nav.section.race_control': 'Rennleitung',
   'nav.section.admin': 'Admin',
+  'nav.group.tools': 'Tools',
   'view.chooser_title': 'Anzeige einrichten',
   'view.chooser_hint':
     'Spuren und Design wählen, dann den Link auf dem Anzeigegerät öffnen. Anzeigen brauchen keine Anmeldung.',

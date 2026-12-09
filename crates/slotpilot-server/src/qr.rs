@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn a_link_becomes_an_svg_qr_code() {
-        let svg = qr_svg("http://192.168.1.20:8080/?preset=tv").unwrap();
+        let svg = qr_svg("http://192.168.1.20:8080/preset/tv").unwrap();
         assert!(svg.contains("<svg"));
         assert!(svg.contains("#000000"));
     }

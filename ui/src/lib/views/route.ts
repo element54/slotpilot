@@ -1,7 +1,8 @@
-// Which page a link opens. A race view is a set of plain URL parameters,
-// e.g. `?view=tv&lanes=1,3&theme=dark&lang=de&sound=on`; a preset saved in
-// the service holds the same settings as a JSON object and opens with
-// `?preset=<slug>`.
+// Which page a link opens. A race view is its design as a path and plain
+// URL parameters, e.g. `/view/tv?lanes=1,3&theme=dark&lang=de&sound=on`;
+// `/view` alone is the page that builds such links. A preset saved in the
+// service holds the same settings as a JSON object and opens with
+// `/preset/<slug>`. Everything else is race control.
 
 import { languages, type Language } from '../i18n'
 import type { Theme } from '../theme'
@@ -90,13 +91,25 @@ const MAX_VOICE_CHARS = 100
 const voiceOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' && value.length <= MAX_VOICE_CHARS ? value : null
 
-/** The page that the query string `search` of a link opens. */
-export function parseRoute(search: string): Route {
+/** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
+const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '')
+
+/** The page that a link with path `pathname` and query string `search`
+ * opens. */
+export function parseRoute(pathname: string, search: string): Route {
+  const [first, second, ...more] = pathParts(pathname)
+  if (first === 'preset' && second !== undefined && more.length === 0) {
+    let slug: string
+    try {
+      slug = decodeURIComponent(second)
+    } catch {
+      return { page: 'control' }
+    }
+    return { page: 'preset', slug }
+  }
+  if (first !== 'view' || more.length > 0) return { page: 'control' }
   const params = new URLSearchParams(search)
-  const slug = params.get('preset')
-  if (slug) return { page: 'preset', slug }
-  if (!params.has('view')) return { page: 'control' }
-  const design = params.get('view')
+  const design = second ?? null
   const theme = params.get('theme')
   const language = params.get('lang')
   const rest = {
@@ -127,9 +140,12 @@ export function toggleLane(lanes: number[] | null, lane: number, laneCount: numb
   return [...chosen].sort((a, b) => a - b)
 }
 
-/** The query string of the link that opens a view. */
-export function viewSearch(settings: ViewSettings): string {
-  const parts = [`view=${settings.design}`]
+/** The address of the page that builds links to views. */
+export const CHOOSER_URL = '/view'
+
+/** The address of the link that opens a view. */
+export function viewUrl(settings: ViewSettings): string {
+  const parts: string[] = []
   if (settings.lanes !== null && settings.lanes.length > 0) {
     parts.push(`lanes=${formatLanes(settings.lanes)}`)
   }
@@ -145,18 +161,18 @@ export function viewSearch(settings: ViewSettings): string {
   if (settings.design === 'analysis' && settings.result !== undefined) {
     parts.push(`result=${settings.result}`)
   }
-  return `?${parts.join('&')}`
+  const path = `${CHOOSER_URL}/${settings.design}`
+  return parts.length === 0 ? path : `${path}?${parts.join('&')}`
 }
 
-/** The query string of the link that opens the analysis of saved result
- * `result`. */
-export function analysisSearch(result: number): string {
-  return `?view=analysis&result=${result}`
+/** The address of the analysis of saved result `result`. */
+export function analysisUrl(result: number): string {
+  return `${CHOOSER_URL}/analysis?result=${result}`
 }
 
-/** The query string of the link that opens a saved preset. */
-export function presetSearch(slug: string): string {
-  return `?preset=${encodeURIComponent(slug)}`
+/** The address of a saved preset. */
+export function presetUrl(slug: string): string {
+  return `/preset/${encodeURIComponent(slug)}`
 }
 
 /** View settings as a preset stores them: a JSON object, lanes counted

@@ -6,14 +6,20 @@
 //! from `ui/dist` of the source tree at run time, so `pnpm build` shows
 //! without recompiling. A binary built before `pnpm build` has no UI and
 //! says so on every page.
+//!
+//! The pages of race control have paths of their own (`/results`,
+//! `/track-test`, …) that the app reads in the browser: any path whose
+//! last part has no dot, outside `/api` and `/ws`, gets `index.html`.
 
 use std::path::PathBuf;
 
 use axum::Router;
+use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
-use tower_http::services::ServeDir;
+use tower::ServiceExt;
+use tower_http::services::{ServeDir, ServeFile};
 
 /// The built UI, as `pnpm build` left it in `ui/dist`. Missing is
 /// allowed, so the service builds before the UI.
@@ -39,6 +45,15 @@ This SlotPilot service was built without its browser UI.
 Build the UI with `pnpm --dir ui build` and then the service again,
 or point SLOTPILOT_UI_DIR at a folder with a built UI.
 ";
+
+/// Whether `path` is a page of the app rather than a file: its last part
+/// has no dot, and it lies outside the API and the live connection.
+fn is_page(path: &str) -> bool {
+    let path = path.trim_start_matches('/');
+    let first = path.split('/').next().unwrap_or_default();
+    let last = path.rsplit('/').next().unwrap_or_default();
+    first != "api" && first != "ws" && !last.contains('.')
+}
 
 /// Chooses the UI: the folder `override_dir` (`SLOTPILOT_UI_DIR`) if
 /// set, else the embedded files if they hold an app.
@@ -69,7 +84,17 @@ impl UiSource {
     /// as the embedded ones.
     pub fn router<E: RustEmbed + Send + Sync + 'static>(self) -> Router {
         match self {
-            UiSource::Dir(dir) => Router::new().fallback_service(ServeDir::new(dir)),
+            UiSource::Dir(dir) => {
+                let index = ServeFile::new(dir.join("index.html"));
+                let files = ServeDir::new(dir);
+                Router::new().fallback(move |request: Request| async move {
+                    if is_page(request.uri().path()) {
+                        index.oneshot(request).await.into_response()
+                    } else {
+                        files.oneshot(request).await.into_response()
+                    }
+                })
+            }
             UiSource::Embedded => Router::new().fallback(embedded::<E>),
             UiSource::Missing => Router::new().fallback(missing),
         }
@@ -88,7 +113,7 @@ async fn missing() -> Response {
         .into_response()
 }
 
-/// Serves a file of `E`: `index.html` for a folder, 404 for anything
+/// Serves a file of `E`: `index.html` for a page of the app, 404 for anything
 /// else that is not there. Files under `assets/` carry a content hash in
 /// their names (Vite), so browsers may keep them; everything else is
 /// checked again each time by its ETag.
@@ -100,10 +125,11 @@ async fn embedded<E: RustEmbed + Send + Sync + 'static>(
     if method != Method::GET && method != Method::HEAD {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    let mut path = uri.path().trim_start_matches('/').to_owned();
-    if path.is_empty() || path.ends_with('/') {
-        path.push_str("index.html");
-    }
+    let path = if is_page(uri.path()) {
+        "index.html".to_owned()
+    } else {
+        uri.path().trim_start_matches('/').to_owned()
+    };
     let Some(file) = E::get(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -143,8 +169,6 @@ async fn embedded<E: RustEmbed + Send + Sync + 'static>(
 #[cfg(test)]
 mod tests {
     use axum::body::Body;
-    use axum::extract::Request;
-    use tower::ServiceExt;
 
     use super::*;
 
@@ -235,6 +259,42 @@ mod tests {
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
     }
 
+    #[test]
+    fn pages_are_paths_without_a_dot_outside_the_api() {
+        assert!(is_page("/"));
+        assert!(is_page("/results"));
+        assert!(is_page("/track-test/"));
+        assert!(is_page("/log"));
+        assert!(!is_page("/index.html"));
+        assert!(!is_page("/assets/app-1a2b.js"));
+        assert!(!is_page("/api"));
+        assert!(!is_page("/api/nothing"));
+        assert!(!is_page("/ws"));
+    }
+
+    #[tokio::test]
+    async fn the_pages_of_the_app_get_its_index_page() {
+        let router = UiSource::Embedded.router::<TestUi>();
+        for path in [
+            "/results",
+            "/track-test",
+            "/log?result=3",
+            "/view",
+            "/view/tv?lanes=1,3",
+            "/preset/tv-wohnzimmer",
+        ] {
+            let reply = get(router.clone(), path, &[]).await;
+            assert_eq!(reply.status, StatusCode::OK, "{path}");
+            assert!(
+                String::from_utf8(reply.body)
+                    .unwrap()
+                    .contains("<title>test")
+            );
+        }
+        let reply = get(router, "/api/nothing", &[]).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn an_unchanged_embedded_file_is_not_sent_again() {
         let router = UiSource::Embedded.router::<TestUi>();
@@ -251,10 +311,21 @@ mod tests {
     async fn a_folder_is_served_from_disk() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("index.html"), "<title>from disk").unwrap();
+        std::fs::create_dir(dir.path().join("assets")).unwrap();
+        std::fs::write(dir.path().join("assets/app.js"), "app").unwrap();
         let router = UiSource::Dir(dir.path().into()).router::<TestUi>();
-        let reply = get(router, "/", &[]).await;
+        let reply = get(router.clone(), "/", &[]).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.body, b"<title>from disk");
+        let reply = get(router.clone(), "/connector-test", &[]).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.body, b"<title>from disk");
+        let reply = get(router.clone(), "/assets/app.js", &[]).await;
+        assert_eq!(reply.body, b"app");
+        let reply = get(router.clone(), "/assets/missing.js", &[]).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        let reply = get(router, "/api/nothing", &[]).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

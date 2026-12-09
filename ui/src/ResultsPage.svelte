@@ -18,7 +18,7 @@
     resultLength,
     resultTitle,
   } from './lib/results'
-  import { formatLogClock, logSearch, printedEvents } from './lib/eventLog'
+  import { formatLogClock, logUrl, printedEvents } from './lib/eventLog'
   import { eventLabel } from './lib/views/analysis'
   import {
     resultPenaltyFromInput,
@@ -26,7 +26,7 @@
     resultPenaltyText,
     type PenaltyKind,
   } from './lib/penalties'
-  import { analysisSearch } from './lib/views/route'
+  import { analysisUrl } from './lib/views/route'
   import {
     CORRECTION_KINDS,
     correctionFromInput,
@@ -212,8 +212,8 @@
       <a class="button" href={resultExportUrl(open.id, 'json')} download>{t('results.export_json')}</a>
       <a class="button" href={resultExportUrl(open.id, 'csv')} download>{t('results.export_csv')}</a>
       {#if !overall}
-        <a class="button" href={analysisSearch(open.id)}>{t('results.analysis')}</a>
-        <a class="button" href={logSearch(open.id)}>{t('results.log')}</a>
+        <a class="button" href={analysisUrl(open.id)}>{t('results.analysis')}</a>
+        <a class="button" href={logUrl(open.id)}>{t('results.log')}</a>
       {/if}
       {#if mayDelete}
         <button class="danger" onclick={() => remove(open!.id)}>{t('results.delete')}</button>

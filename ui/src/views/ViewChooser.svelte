@@ -27,11 +27,11 @@
   import {
     designs,
     MAX_LANES,
-    presetSearch,
+    presetUrl,
     presetSettings,
     toggleLane,
     viewFromPreset,
-    viewSearch,
+    viewUrl,
     type Design,
     type ViewDraft,
     type ViewSettings,
@@ -81,9 +81,9 @@
     speed,
   })
   const chosen = (lane: number) => lanes === null || lanes.includes(lane)
-  const search = $derived(viewSearch(settings))
-  const base = `${window.location.origin}${window.location.pathname}`
-  const link = $derived(`${base}${search}`)
+  const address = $derived(viewUrl(settings))
+  const origin = window.location.origin
+  const link = $derived(`${origin}${address}`)
   const empty = $derived(lanes !== null && lanes.length === 0)
 
   const api = new Api()
@@ -108,7 +108,7 @@
   let presetError = $state<string | null>(null)
   let presetSaved = $state(false)
   const loggedIn = $derived(me?.state === 'logged_in')
-  const presetLink = $derived(current ? `${base}${presetSearch(current.slug)}` : null)
+  const presetLink = $derived(current ? `${origin}${presetUrl(current.slug)}` : null)
 
   api.me().then(
     async (answer) => {
@@ -194,7 +194,7 @@
   <header>
     <Logo />
     <h1>{t('view.chooser_title')}</h1>
-    <a class="button back" href={window.location.pathname}>{t('auth.back')}</a>
+    <a class="button back" href="/">{t('auth.back')}</a>
   </header>
   <p class="hint">{t('view.chooser_hint')}</p>
 
@@ -345,7 +345,7 @@
       {#if empty}
         <button class="primary" disabled>{t('view.open')}</button>
       {:else}
-        <a class="button primary" href={search}>{t('view.open')}</a>
+        <a class="button primary" href={address}>{t('view.open')}</a>
       {/if}
     </div>
     {#if !empty}
@@ -359,7 +359,7 @@
     {#if !loggedIn}
       <p class="hint">
         {t('view.presets_login')}
-        <a href={window.location.pathname}>{t('auth.back')}</a>
+        <a href="/">{t('auth.back')}</a>
       </p>
     {:else}
       {#if presets.length === 0}
@@ -370,7 +370,7 @@
             <li class:current={current?.slug === preset.slug}>
               <span class="name">{preset.name}</span>
               <button onclick={() => loadPreset(preset)}>{t('view.preset_load')}</button>
-              <a class="button" href={presetSearch(preset.slug)}>{t('view.preset_open')}</a>
+              <a class="button" href={presetUrl(preset.slug)}>{t('view.preset_open')}</a>
               <button onclick={() => deletePreset(preset)}>{t('view.preset_delete')}</button>
             </li>
           {/each}

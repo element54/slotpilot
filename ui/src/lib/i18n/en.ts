@@ -423,6 +423,7 @@ const en: Record<keyof typeof de, Message> = {
   'nav.section.views': 'Displays',
   'nav.section.race_control': 'Race control',
   'nav.section.admin': 'Admin',
+  'nav.group.tools': 'Tools',
   'view.chooser_title': 'Set up a display',
   'view.chooser_hint':
     'Choose lanes and a design, then open the link on the display. Displays need no login.',

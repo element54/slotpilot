@@ -309,8 +309,8 @@ describe('voicesFor', () => {
 
 describe('qrUrl', () => {
   it('asks the service for the QR code of a link', () => {
-    expect(qrUrl('http://track.local:8080/?preset=tv')).toBe(
-      '/api/qr?text=http%3A%2F%2Ftrack.local%3A8080%2F%3Fpreset%3Dtv',
+    expect(qrUrl('http://track.local:8080/preset/tv')).toBe(
+      '/api/qr?text=http%3A%2F%2Ftrack.local%3A8080%2Fpreset%2Ftv',
     )
   })
 })

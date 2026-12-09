@@ -10,7 +10,7 @@
   import ProfilesPage from './ProfilesPage.svelte'
   import ResultsPage from './ResultsPage.svelte'
   import EventLogPage from './EventLogPage.svelte'
-  import { logResultFromSearch } from './lib/eventLog'
+  import { logResultFromSearch, logUrl } from './lib/eventLog'
   import RosterPage from './RosterPage.svelte'
   import SideMenu from './SideMenu.svelte'
   import TrackTestPage from './TrackTestPage.svelte'
@@ -33,7 +33,7 @@
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
   import { penaltyBadges } from './lib/penalties'
-  import { initialMenuOpen, pageAllowed, pageFromSearch, pageUrl, type Page } from './lib/menu'
+  import { initialMenuOpen, pageAllowed, pageFromPath, pageUrl, type Page } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { chaosKey, SimKeys } from './lib/simkeys'
   import { connected, controllerNotice, simulated } from './lib/controller'
@@ -48,6 +48,7 @@
   } from './lib/protocol'
   import { initialTheme, type Theme } from './lib/theme'
   import { displayName } from './lib/probe'
+  import { CHOOSER_URL } from './lib/views/route'
 
   const connection = new Connection(serviceUrl(window.location))
   connection.display = displayName(null, null)
@@ -55,8 +56,8 @@
 
   /** The login of this browser; `null` until the service answered. */
   let me = $state<Me | null>(null)
-  /** The page shown, chosen in the side menu; links name it (`?page=…`). */
-  let page = $state<Page>(pageFromSearch(window.location.search))
+  /** The page shown, chosen in the side menu; links name it by its path. */
+  let page = $state<Page>(pageFromPath(window.location.pathname))
   /** The saved result the log page shows; `null`: the run under way. */
   let logResult = $state<number | null>(logResultFromSearch(window.location.search))
   const role = $derived(roleOf(me))
@@ -68,8 +69,10 @@
 
   $effect(() => {
     // The address names the page, so a reload or a link opens it again.
-    const url = new URL(pageUrl(page), window.location.href)
-    if (url.search !== window.location.search) history.replaceState(null, '', url)
+    const address = page === 'log' ? logUrl(logResult) : pageUrl(page)
+    if (address !== window.location.pathname + window.location.search) {
+      history.replaceState(null, '', address)
+    }
   })
 
   async function refreshLogin() {
@@ -301,7 +304,7 @@
       {me}
       {role}
       current={{ page }}
-      viewHref={(view) => `?view=${view}`}
+      viewHref={(view) => `${CHOOSER_URL}/${view}`}
       onpage={open}
       onclose={toggleMenu}
       onlogout={logout}

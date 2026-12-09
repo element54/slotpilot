@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { initialMenuOpen, menuFor, pageAllowed, pageFromSearch, pageUrl } from './menu'
+import {
+  entriesOf,
+  foldOpen,
+  initialMenuOpen,
+  menuFor,
+  pageAllowed,
+  pageFromPath,
+  pageUrl,
+  pages,
+  parseFolds,
+  storeFold,
+  type Entry,
+} from './menu'
 
-/** The sections and their pages, as plain names. */
+const nameOf = (entry: Entry) =>
+  'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href
+
+/** The sections and their pages, as plain names; a group as
+ * `[group, [pages]]`. */
 function outline(role: Parameters<typeof menuFor>[0]) {
   return menuFor(role).map((section) => [
     section.section,
-    section.entries.map((entry) =>
-      'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href,
+    section.items.map((item) =>
+      'group' in item ? [item.group, item.entries.map(nameOf)] : nameOf(item),
     ),
   ])
 }
@@ -15,24 +31,24 @@ describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
     ])
   })
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
       ['race_control', ['roster', 'race_profiles']],
     ])
   })
 
-  it('shows administrators all three sections, in order', () => {
+  it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['?view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
       ['race_control', ['roster', 'race_profiles']],
-      ['admin', ['track_profiles', 'users', 'track_test', 'connector_test', 'backup']],
+      ['admin', ['track_profiles', 'users', ['tools', ['track_test', 'connector_test', 'backup']]]],
     ])
   })
 })
@@ -85,31 +101,77 @@ describe('initialMenuOpen', () => {
   })
 })
 
-describe('pageUrl', () => {
-  it('opens race control without a page parameter', () => {
-    expect(pageUrl('race')).toBe('./')
-  })
-
-  it('names every other page', () => {
-    expect(pageUrl('results')).toBe('?page=results')
-    expect(pageUrl('connector_test')).toBe('?page=connector_test')
+describe('entriesOf', () => {
+  it('lists the entries of groups in their place', () => {
+    const admin = menuFor('admin').find((section) => section.section === 'admin')!
+    expect(entriesOf(admin.items).map(nameOf)).toEqual([
+      'track_profiles',
+      'users',
+      'track_test',
+      'connector_test',
+      'backup',
+    ])
   })
 })
 
-describe('pageFromSearch', () => {
-  it('reads the page of a link', () => {
-    expect(pageFromSearch('?page=results')).toBe('results')
-    expect(pageFromSearch('?page=login')).toBe('login')
+describe('foldOpen', () => {
+  it('folds the views, admin and tools by default', () => {
+    expect(foldOpen('public', {}, false)).toBe(true)
+    expect(foldOpen('race_control', {}, false)).toBe(true)
+    expect(foldOpen('views', {}, false)).toBe(false)
+    expect(foldOpen('admin', {}, false)).toBe(false)
+    expect(foldOpen('tools', {}, false)).toBe(false)
+  })
+
+  it('keeps what this browser opened or closed', () => {
+    const folds = parseFolds(storeFold(parseFolds(storeFold({}, 'admin', true)), 'public', false))
+    expect(foldOpen('admin', folds, false)).toBe(true)
+    expect(foldOpen('public', folds, false)).toBe(false)
+    expect(foldOpen('tools', folds, false)).toBe(false)
+  })
+
+  it('opens what holds the page shown', () => {
+    expect(foldOpen('tools', { tools: false }, true)).toBe(true)
+  })
+})
+
+describe('parseFolds', () => {
+  it('ignores what it cannot read', () => {
+    expect(parseFolds(null)).toEqual({})
+    expect(parseFolds('nonsense')).toEqual({})
+    expect(parseFolds('[true]')).toEqual({})
+    expect(parseFolds('{"admin": "yes", "tools": true}')).toEqual({ tools: true })
+  })
+})
+
+describe('pageUrl', () => {
+  it('opens race control at the root', () => {
+    expect(pageUrl('race')).toBe('/')
+  })
+
+  it('gives every other page a path of its own', () => {
+    expect(pageUrl('results')).toBe('/results')
+    expect(pageUrl('connector_test')).toBe('/connector-test')
+  })
+})
+
+describe('pageFromPath', () => {
+  it('reads the page of a path', () => {
+    expect(pageFromPath('/results')).toBe('results')
+    expect(pageFromPath('/login')).toBe('login')
+    expect(pageFromPath('/race-profiles/')).toBe('race_profiles')
   })
 
   it('opens the race without a valid page', () => {
-    expect(pageFromSearch('')).toBe('race')
-    expect(pageFromSearch('?page=nonsense')).toBe('race')
+    expect(pageFromPath('/')).toBe('race')
+    expect(pageFromPath('')).toBe('race')
+    expect(pageFromPath('/nonsense')).toBe('race')
+    expect(pageFromPath('/race_profiles')).toBe('race')
   })
 
   it('reads back every page it writes', () => {
-    for (const page of ['race', 'results', 'users', 'account'] as const) {
-      expect(pageFromSearch(pageUrl(page).replace('./', ''))).toBe(page)
+    for (const page of pages) {
+      expect(pageFromPath(pageUrl(page))).toBe(page)
     }
   })
 })
