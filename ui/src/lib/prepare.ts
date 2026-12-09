@@ -18,6 +18,7 @@ export function saidOnce(event: Announcement, short: boolean): boolean {
       return true;
     case 'fastest_lap':
     case 'personal_best':
+    case 'track_record':
       return !short;
     default:
       return false;
@@ -51,6 +52,7 @@ function events(lanes: number[], count: number): Announcement[] {
     { kind: 'chaos_called', lane },
     { kind: 'fastest_lap', lane, time_ms: 0 },
     { kind: 'personal_best', lane, time_ms: 0 },
+    { kind: 'track_record', lane, time_ms: 0 },
     { kind: 'penalty', lane, penalty: { kind: 'disqualified' } },
     ...Array.from({ length: count }, (_, i): Announcement => ({
       kind: 'finished',

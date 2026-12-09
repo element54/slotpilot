@@ -252,6 +252,10 @@ pub struct Session {
     /// Whether a chaos switch made the pause under way, so switching the
     /// last one off resumes.
     switch_paused: bool,
+    /// The fastest lap ever saved on a track profile, by its id, in ms
+    /// (`None`: no lap yet), as the service last looked it up; `None`
+    /// until it looks again, e.g. after a result was saved.
+    track_record: Option<(String, Option<u64>)>,
 }
 
 /// A penalty of the run: the heat of a race in heats it belongs to, and
@@ -385,6 +389,7 @@ impl Session {
             correction_at: HashMap::new(),
             chaos_switches: Vec::new(),
             switch_paused: false,
+            track_record: None,
         })
     }
 
@@ -707,11 +712,61 @@ impl Session {
         Ok(())
     }
 
+    /// The chosen track profile, if the service should look up its track
+    /// record: it changed, or results changed since the last look.
+    pub fn wants_track_record(&self) -> Option<&str> {
+        match &self.track_record {
+            Some((track, _)) if *track == self.track.id => None,
+            _ => Some(&self.track.id),
+        }
+    }
+
+    /// The fastest lap saved on the track profile `track`, in ms; a lap of
+    /// the run under way that beats it is announced as a track record.
+    pub fn set_track_record(&mut self, track: &str, record_ms: Option<u64>) {
+        self.track_record = Some((track.to_owned(), record_ms));
+    }
+
+    /// The track record of the chosen track profile as last set, in ms.
+    #[cfg(test)]
+    pub fn track_record_ms(&self) -> Option<u64> {
+        match &self.track_record {
+            Some((track, record)) if *track == self.track.id => *record,
+            _ => None,
+        }
+    }
+
+    /// Announces a track record if the fastest lap of the run under way
+    /// beats the one saved. Not without a lap saved before, so the first
+    /// lap on a new track is no record.
+    fn check_track_record(&mut self, at: Timestamp) {
+        let Some((track, Some(record))) = &self.track_record else {
+            return;
+        };
+        if *track != self.track.id || self.replay.is_some() {
+            return;
+        }
+        let record = *record;
+        let best = self
+            .snapshot_at(at)
+            .standings
+            .iter()
+            .filter_map(|standing| standing.best_lap_ms.map(|time| (time, standing.lane)))
+            .min();
+        if let Some((time_ms, lane)) = best.filter(|(time, _)| *time < record) {
+            self.track_record = Some((self.track.id.clone(), Some(time_ms)));
+            self.say(AnnouncementDto::TrackRecord { lane, time_ms }, at);
+        }
+    }
+
     /// The results to save or delete since the last call, oldest first.
     /// Every run, and every heat of a race in heats, is saved once, when
     /// it is over.
     pub fn take_result_changes(&mut self) -> Vec<ResultChange> {
         self.collect_results();
+        if !self.result_changes.is_empty() {
+            self.track_record = None;
+        }
         std::mem::take(&mut self.result_changes)
     }
 
@@ -2596,6 +2651,7 @@ impl Session {
                     self.announce_heat(events, &seats, Some(end), at);
                 }
                 self.observe(at);
+                self.check_track_record(at);
                 self.check_power(at, false);
             }
             TrackEvent::Leave { lane, at } => {
@@ -6448,6 +6504,80 @@ mod tests {
         assert_eq!(snapshot.mode, Mode::Laps { laps: 3 });
         let (_, result) = after.session.run_result().unwrap();
         assert!(result.mini);
+    }
+
+    /// The track records announced since the last look, as (lane, ms).
+    fn track_records(setup: &mut Setup) -> Vec<(usize, u64)> {
+        setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter_map(|event| match event {
+                AnnouncementDto::TrackRecord { lane, time_ms } => Some((lane, time_ms)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_lap_faster_than_every_saved_one_is_a_track_record() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        assert_eq!(setup.session.wants_track_record(), Some("a"));
+        setup.session.set_track_record("a", Some(4_000));
+        assert_eq!(setup.session.wants_track_record(), None);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 4_100);
+        // A first lap may be a record, but 4.000 only equals it.
+        assert_eq!(track_records(&mut setup), []);
+        setup.pass(1, 7_900);
+        assert_eq!(track_records(&mut setup), [(1, 3_800)]);
+        // Slower than the new record: none.
+        setup.pass(0, 7_950);
+        assert_eq!(track_records(&mut setup), []);
+        setup.pass(0, 11_700);
+        assert_eq!(track_records(&mut setup), [(0, 3_750)]);
+        let (_, result) = setup.session.run_result().unwrap();
+        let records: Vec<_> = result
+            .events
+            .iter()
+            .filter(|e| e.kind == ResultEventKind::TrackRecord)
+            .map(|e| (e.lane, e.time_s, e.lap))
+            .collect();
+        assert_eq!(records, [(Some(2), Some(3.8), 2), (Some(1), Some(3.75), 3)]);
+    }
+
+    #[test]
+    fn no_track_record_without_a_saved_lap_or_on_another_track() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_track_record("a", None);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(0, 7_000);
+        assert_eq!(track_records(&mut setup), []);
+
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_track_record("elsewhere", Some(9_000));
+        assert_eq!(setup.session.wants_track_record(), Some("a"));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(0, 7_000);
+        assert_eq!(track_records(&mut setup), []);
+    }
+
+    #[test]
+    fn a_saved_result_asks_for_the_track_record_again() {
+        let mut setup = Setup::new(RaceMode::Laps(1));
+        setup.session.set_track_record("a", Some(5_000));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(0, 8_000);
+        setup.pass(1, 4_500);
+        setup.pass(1, 9_000);
+        assert_eq!(setup.session.wants_track_record(), None);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(setup.session.wants_track_record(), Some("a"));
     }
 
     #[test]

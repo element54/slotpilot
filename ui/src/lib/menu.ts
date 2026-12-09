@@ -9,6 +9,7 @@ import { CHOOSER_URL, designs, type Design } from './views/route';
 export const pages = [
   'race',
   'results',
+  'records',
   'log',
   'analysis',
   'drivers',
@@ -51,6 +52,7 @@ export interface MenuSection {
 const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race: null,
   results: null,
+  records: null,
   log: null,
   analysis: null,
   drivers: 'manage_roster',
@@ -68,7 +70,10 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
 };
 
 const layout: MenuSection[] = [
-  { section: 'public', items: [{ page: 'race' }, { page: 'results' }, { page: 'log' }] },
+  {
+    section: 'public',
+    items: [{ page: 'race' }, { page: 'results' }, { page: 'records' }, { page: 'log' }],
+  },
   { section: 'views', items: [{ href: CHOOSER_URL }, ...designs.map((view) => ({ view }))] },
   {
     section: 'race_control',
@@ -176,6 +181,7 @@ export function initialMenuOpen(stored: string | null, wide: boolean): boolean {
 const paths: Record<Page, string> = {
   race: '/',
   results: '/results',
+  records: '/records',
   log: '/log',
   analysis: '/analysis',
   drivers: '/drivers',
@@ -197,6 +203,7 @@ const paths: Record<Page, string> = {
 /** The pages that are a table over the whole width (`DataTable.svelte`);
  * the others keep a readable width. */
 const widePages: readonly Page[] = [
+  'records',
   'log',
   'analysis',
   'drivers',

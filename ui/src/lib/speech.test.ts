@@ -83,6 +83,7 @@ describe('spokenText in short form', () => {
       'Anna persönliche Bestzeit',
     );
     expect(short({ kind: 'finished', lane: 1, position: 2 })).toBe('Max im Ziel');
+    expect(short({ kind: 'track_record', lane: 0, time_ms: 1_705 })).toBe('Bahnrekord für Anna');
     expect(short({ kind: 'heat_over', heat: 3 })).toBe('Lauf beendet');
     expect(short({ kind: 'heat_discarded', heat: 3 })).toBe('Lauf verworfen');
     expect(short({ kind: 'penalty', lane: 0, penalty: { kind: 'laps', laps: 1 } })).toBe(

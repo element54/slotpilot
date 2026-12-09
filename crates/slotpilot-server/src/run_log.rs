@@ -122,6 +122,7 @@ impl RunLog {
             AnnouncementDto::TimeUp => ResultEventKind::TimeUp,
             AnnouncementDto::PersonalBest { .. } => ResultEventKind::PersonalBest,
             AnnouncementDto::FastestLap { .. } => ResultEventKind::FastestLap,
+            AnnouncementDto::TrackRecord { .. } => ResultEventKind::TrackRecord,
             AnnouncementDto::LeadChange { .. } => ResultEventKind::LeadChange,
             AnnouncementDto::FinalLap { .. } => ResultEventKind::FinalLap,
             AnnouncementDto::Finished { .. } => ResultEventKind::Finished,
@@ -298,7 +299,8 @@ impl RunLog {
             AnnouncementDto::TimeUp => Self::event(kind, moment, moment.lap_under_way()),
             AnnouncementDto::FinalLap { lane } => lane_event(lane, moment.laps_of(lane) + 1),
             AnnouncementDto::PersonalBest { lane, time_ms }
-            | AnnouncementDto::FastestLap { lane, time_ms } => ResultEvent {
+            | AnnouncementDto::FastestLap { lane, time_ms }
+            | AnnouncementDto::TrackRecord { lane, time_ms } => ResultEvent {
                 time_s: Some(millis_to_seconds(time_ms)),
                 ..lane_event(lane, moment.laps_of(lane))
             },

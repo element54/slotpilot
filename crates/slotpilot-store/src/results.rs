@@ -175,6 +175,9 @@ pub enum ResultEventKind {
     TimeUp,
     PersonalBest,
     FastestLap,
+    /// A lane's lap beat the fastest lap of every run saved before on the
+    /// track profile.
+    TrackRecord,
     /// A lane took the lead.
     LeadChange,
     /// A lane started the lap that can end its race.

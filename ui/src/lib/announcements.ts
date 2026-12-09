@@ -57,6 +57,7 @@ export function announcementText(
         : t('announce.race_over_winner', { name: event.winner.name });
     case 'personal_best':
     case 'fastest_lap':
+    case 'track_record':
       return t(`announce.${event.kind}`, {
         name: name(event.lane),
         time: time(event.time_ms),

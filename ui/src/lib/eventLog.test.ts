@@ -44,6 +44,7 @@ describe('logGroup', () => {
     expect(logGroup('refuel_enter')).toBe('fuel');
     expect(logGroup('refuel_exit')).toBe('fuel');
     expect(logGroup('fastest_lap')).toBe('race');
+    expect(logGroup('track_record')).toBe('race');
     expect(logGroup('penalty')).toBe('penalties');
     expect(logGroup('stop_and_go_replaced')).toBe('penalties');
     expect(logGroup('correction_revoked')).toBe('corrections');

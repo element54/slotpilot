@@ -65,6 +65,7 @@
   const pageLabels: Record<Page, MessageKey> = {
     race: 'nav.race',
     results: 'results.title',
+    records: 'records.title',
     log: 'log.title',
     analysis: 'analysis.title',
     drivers: 'roster.drivers',

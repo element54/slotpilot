@@ -3,7 +3,9 @@
 //! CSV of its own), e.g. on a phone; race control and administrators may
 //! delete them, give and take back penalties in them and correct their
 //! laps, which classifies them again (penalties and corrections of the run
-//! still under way go through race control instead). `ui/src/lib/api.ts` mirrors it.
+//! still under way go through race control instead). `GET /api/records`
+//! gives the lap records worked out from them, also for everyone.
+//! `ui/src/lib/api.ts` mirrors it.
 
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Database, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind, ResultDriver,
     ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind,
-    ResultProfile, SavedResult,
+    ResultProfile, SavedResult, TrackRecords, track_records,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -36,6 +38,7 @@ pub struct ResultState {
 pub fn router(state: ResultState) -> Router {
     Router::new()
         .route("/api/results", get(results))
+        .route("/api/records", get(records))
         .route("/api/results/{id}", get(result).delete(delete))
         .route("/api/results/{id}/export.json", get(export_json))
         .route("/api/results/{id}/export.csv", get(export_csv))
@@ -148,6 +151,18 @@ async fn results(
     with_db(&state, &headers, false, |db| {
         let results = db.results().map_err(internal)?;
         Ok(Json(results.into_iter().map(Summary::from).collect()))
+    })
+    .await
+}
+
+/// The lap records of every track profile, by its name.
+async fn records(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<TrackRecords>>> {
+    with_db(&state, &headers, false, |db| {
+        let results = db.results().map_err(internal)?;
+        Ok(Json(track_records(&results)))
     })
     .await
 }
@@ -545,6 +560,27 @@ mod tests {
             penalties: Vec::new(),
             corrections: Vec::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn everyone_reads_the_records_until_their_result_is_deleted() {
+        let f = fixture();
+        let reply = f.call(Method::GET, "/api/records", false).await;
+        assert_eq!((reply.status, reply.json()), (StatusCode::OK, json!([])));
+        let id = f.save("run-a");
+        let reply = f.call(Method::GET, "/api/records", false).await;
+        let records = reply.json();
+        assert_eq!(records[0]["track"], json!({"id": "home", "name": "Home"}));
+        assert_eq!(records[0]["fastest"]["time_s"], 4.0);
+        assert_eq!(records[0]["fastest"]["lap"], 2);
+        assert_eq!(records[0]["fastest"]["result"], id);
+        assert_eq!(records[0]["drivers"][0]["driver"]["name"], "Anna");
+        assert_eq!(records[0]["cars"][0]["car"]["name"], "GT3");
+        assert_eq!(records[0]["lanes"][0]["lane"], 1);
+        f.call(Method::DELETE, &format!("/api/results/{id}"), true)
+            .await;
+        let reply = f.call(Method::GET, "/api/records", false).await;
+        assert_eq!(reply.json(), json!([]));
     }
 
     #[tokio::test]

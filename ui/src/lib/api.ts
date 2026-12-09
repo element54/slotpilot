@@ -550,6 +550,7 @@ export type ResultEventKind =
   | 'time_up'
   | 'personal_best'
   | 'fastest_lap'
+  | 'track_record'
   | 'lead_change'
   | 'final_lap'
   | 'finished'
@@ -657,6 +658,35 @@ export interface RaceResult {
   /** Every correction of an entry's laps, also those taken back; missing
    * when none. */
   corrections?: ResultCorrection[];
+}
+
+/** A lap of a saved run, as the records list it; from `GET /api/records`. */
+export interface RecordLap {
+  time_s: number;
+  /** Counting from 1. */
+  lane: number | null;
+  driver: ResultDriver | null;
+  car: ResultEntry['car'];
+  /** The lap of the run it was, counting from 1. */
+  lap: number;
+  /** The saved result it is part of. */
+  result: number;
+  kind: ResultKind;
+  heat: ResultHeat | null;
+  mini: boolean;
+  /** When the run began, UTC. */
+  started_at: string;
+}
+
+/** The records of one track profile, each list fastest first. */
+export interface TrackRecords {
+  track: ResultProfile;
+  /** The track record: the fastest lap of all. */
+  fastest: RecordLap;
+  /** The best lap of each driver, of each car and on each lane. */
+  drivers: RecordLap[];
+  cars: RecordLap[];
+  lanes: RecordLap[];
 }
 
 /** The run under way as a result so far, from `GET /api/run`. */
@@ -927,6 +957,11 @@ export class Api {
   /** Every saved result, newest first; needs no login. */
   results(): Promise<ResultSummary[]> {
     return this.#request('GET', '/api/results');
+  }
+
+  /** The lap records of every track profile, by its name; needs no login. */
+  records(): Promise<TrackRecords[]> {
+    return this.#request('GET', '/api/records');
   }
 
   /** One result with every lap time; needs no login. */

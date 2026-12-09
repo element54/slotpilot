@@ -42,6 +42,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 - **Drivers and cars** with photos straight from the phone (also HEIC), assigned to lanes before the start.
 - **Track and race profiles** are plain JSON files with JSON Schemas. Edit them in the browser or by hand, and share them with other clubs.
 - **Results** of every finished run with all lap times, viewable by everyone. They can be printed or exported as JSON or CSV.
+- **Records.** The track record and the best lap of each driver, car and lane on every track, worked out from the saved runs. A lap that beats the track record is announced during the run.
 - **No lost races.** Every run is journaled. After a crash, race control continues the run where it stopped, paused.
 - **Backup and restore** of everything in one ZIP file, and import and export of profiles, drivers and cars.
 - **Users and roles.** Administrators and race control log in. Spectators and drivers need no account. Passwords are hashed with Argon2id, and a forgotten password can be reset from the command line.

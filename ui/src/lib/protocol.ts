@@ -403,6 +403,8 @@ export type Announcement =
   | { kind: 'meeting_over'; winner: DriverRef | null }
   | { kind: 'lap_completed'; lane: number; lap: number; time_ms: number }
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
+  /** The fastest lap ever saved on the track profile, beaten. */
+  | { kind: 'track_record'; lane: number; time_ms: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
   /** A chaos button paused the race: the one of `lane`, or one without a
