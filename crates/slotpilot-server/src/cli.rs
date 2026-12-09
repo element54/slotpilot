@@ -21,7 +21,22 @@ options for starting the service:
                  everything of SlotPilot and info of the libraries
   --controller-log <folder>
                  write everything said with the track controller (bytes
-                 and what became of them) to a new file in <folder>";
+                 and what became of them) to a new file in <folder>
+
+environment variables:
+  SLOTPILOT_ADDR      address to listen on (default 0.0.0.0:8080)
+  SLOTPILOT_DATA_DIR  folder for profiles, the database, photos and voices
+                      (default ~/.config/slotpilot on Linux,
+                      %APPDATA%\\SlotPilot on Windows,
+                      ~/Library/Application Support/SlotPilot on macOS);
+                      also used by reset-password
+  SLOTPILOT_UI_DIR    serve the browser UI from this folder instead of the
+                      built-in one
+  SLOTPILOT_PIPER     the Piper program for announcements (default: piper
+                      on the PATH); voices in <data dir>/voices/<lang>/
+  SLOTPILOT_ESPEAK    the eSpeak NG program, used without Piper (default:
+                      espeak-ng on the PATH)
+  RUST_LOG            what the console logs, overriding -v";
 
 /// What the command line asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -225,6 +240,20 @@ mod tests {
         // A level for no file is a mistake.
         assert!(parse_str(&["--log-level", "debug"]).is_err());
         assert!(parse_str(&["reset-password", "Anna", "--log-dir", "logs"]).is_err());
+    }
+
+    #[test]
+    fn help_names_every_environment_variable() {
+        for name in [
+            "SLOTPILOT_ADDR",
+            "SLOTPILOT_DATA_DIR",
+            "SLOTPILOT_UI_DIR",
+            "SLOTPILOT_PIPER",
+            "SLOTPILOT_ESPEAK",
+            "RUST_LOG",
+        ] {
+            assert!(USAGE.contains(name), "{name} is missing from the help");
+        }
     }
 
     #[test]
