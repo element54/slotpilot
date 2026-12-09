@@ -105,6 +105,10 @@ describe('lapTarget', () => {
     ).toBeNull();
   });
 
+  it('is the lap count of a mini race too', () => {
+    expect(lapTarget('mini', { kind: 'laps', laps: 8 }, { kind: 'laps', laps: 3 })).toBe(8);
+  });
+
   it('is the qualifying length in laps', () => {
     expect(lapTarget('qualifying', { kind: 'laps', laps: 40 }, { kind: 'laps', laps: 3 })).toBe(3);
     expect(

@@ -1,7 +1,14 @@
 // The standings as a race view shows them: only the chosen lanes, in the
 // order of the race, with values derived from the snapshot.
 
-import type { Fuel, Gap, SessionKind, Standing, StopAndGo } from '../protocol';
+import {
+  isRace,
+  type Fuel,
+  type Gap,
+  type SessionKind,
+  type Standing,
+  type StopAndGo,
+} from '../protocol';
 
 export interface ViewRow {
   lane: number;
@@ -66,7 +73,7 @@ export function viewRows(
   kind: SessionKind,
 ): ViewRow[] {
   const fastest = fastestLap(standings);
-  const race = kind === 'race';
+  const race = isRace(kind);
   const rows: ViewRow[] = [];
   let above: Standing | null = null;
   standings.forEach((standing, index) => {

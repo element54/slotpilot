@@ -2,6 +2,7 @@
   // The big-screen view: one large card per lane, in lane order. Sizes
   // follow the 1600 × 900 draft and scale with the screen; the cards scale
   // with their own size, so that 1 to 8 lanes fit.
+  import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import FuelBar from '../FuelBar.svelte';
   import { formatLapTime } from '../lib/format';
@@ -23,7 +24,7 @@
   const clock = $derived(raceClock(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));
   const totalLaps = $derived(
-    snapshot.kind === 'race' && snapshot.mode.kind === 'laps' ? snapshot.mode.laps : null,
+    isRace(snapshot.kind) && snapshot.mode.kind === 'laps' ? snapshot.mode.laps : null,
   );
   const columns = $derived(gridColumns(lanes.length));
   const ranked = $derived(snapshot.state !== 'setup');

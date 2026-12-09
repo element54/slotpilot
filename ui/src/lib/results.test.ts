@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultSummary } from './api';
 import { translate } from './i18n';
-import { formatSeconds, groupRuns, resultLength, resultTitle, markedLapTimes } from './results';
+import {
+  formatSeconds,
+  groupRuns,
+  raceProfileName,
+  resultLength,
+  resultTitle,
+  markedLapTimes,
+} from './results';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -34,6 +41,14 @@ describe('results', () => {
       resultTitle(summary(1, 'a', { kind: 'heat', heat: { number: 4, round: 'final' } }), t),
     ).toBe('Race in heats: final (heat 4)');
     expect(resultTitle(summary(1, 'a', { kind: 'meeting' }), t)).toBe('Race in heats: overall');
+    expect(resultTitle(summary(1, 'a', { mini: true }), t)).toBe('Mini race');
+  });
+
+  it('names the race profile, or none for a mini race', () => {
+    expect(raceProfileName(summary(1, 'a'), t)).toBe('Short');
+    expect(
+      raceProfileName(summary(1, 'a', { mini: true, race_profile: { id: '', name: '' } }), t),
+    ).toBe('Mini race');
   });
 
   it('describes the length', () => {

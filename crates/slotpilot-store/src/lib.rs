@@ -48,9 +48,9 @@ pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photo
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
     ChaosInput, ChaosKind, ControllerChoice, FalseStart, Grid, InputPin, LaneProfile, LaneRefuel,
-    Level, MAX_INPUT, MAX_OUTPUT, MAX_RED_LIGHTS, NamedPenalty, OutputPin, PenaltySettings,
-    PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle, RaceProfile,
-    StartLightSettings, StartLightWiring, TrackProfile,
+    Level, MAX_INPUT, MAX_OUTPUT, MAX_RED_LIGHTS, MiniLength, MiniRace, NamedPenalty, OutputPin,
+    PenaltySettings, PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle,
+    RaceProfile, StartLightSettings, StartLightWiring, TrackProfile,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

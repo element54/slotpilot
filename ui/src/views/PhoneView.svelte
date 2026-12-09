@@ -3,6 +3,7 @@
   // best lap and the tank, a notice when a tank runs low, and big buttons:
   // chaos for everyone, pause and resume for race control. Sizes follow the
   // 390 × 844 draft; more lanes than fit scroll.
+  import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
   import FuelBar from '../FuelBar.svelte';
   import { formatLapTime } from '../lib/format';
@@ -74,7 +75,7 @@
               info?.driver ? laneNumber(entry.lane + 1) : null,
               entry.finished
                 ? t('standing.finished')
-                : ranked && snapshot.kind === 'race'
+                : ranked && isRace(snapshot.kind)
                   ? entry.position === 1
                     ? t('view.leads')
                     : gapLabel(entry.gap, t) || '–'

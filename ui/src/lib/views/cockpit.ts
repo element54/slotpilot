@@ -4,7 +4,15 @@
 
 import { formatLapTime } from '../format';
 import type { MessageKey } from '../i18n';
-import type { Fuel, Gap, Mode, Refuel, SessionKind, Standing } from '../protocol';
+import {
+  isRace,
+  type Fuel,
+  type Gap,
+  type Mode,
+  type Refuel,
+  type SessionKind,
+  type Standing,
+} from '../protocol';
 import { gapBetween } from './standings';
 
 /** A lap this much slower than the personal best stands out, e.g. a
@@ -67,7 +75,7 @@ export function carAhead(
 /** The laps a driver has to drive, if there is a number: a lap race, or a
  * qualifying run over laps. */
 export function lapTarget(kind: SessionKind, mode: Mode, qualifying: Mode): number | null {
-  const target = kind === 'race' ? mode : kind === 'qualifying' ? qualifying : null;
+  const target = isRace(kind) ? mode : kind === 'qualifying' ? qualifying : null;
   return target?.kind === 'laps' ? target.laps : null;
 }
 

@@ -45,7 +45,14 @@
     "started_at": { "$ref": "#/$defs/utc" },
     "ended_at": { "$ref": "#/$defs/utc" },
     "track": { "$ref": "#/$defs/profile" },
-    "race_profile": { "$ref": "#/$defs/profile" },
+    "race_profile": {
+      "description": "For a mini race, set up without a race profile, id and name are empty.",
+      "$ref": "#/$defs/profile"
+    },
+    "mini": {
+      "description": "A mini race: a race set up without a race profile. Left out otherwise.",
+      "type": "boolean"
+    },
     "length": {
       "description": "How long the run was meant to last; null for open-ended practice.",
       "oneOf": [

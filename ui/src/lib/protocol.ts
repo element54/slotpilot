@@ -3,8 +3,25 @@
 
 export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
 
-/** What runs: practice, qualifying or a race. */
-export type SessionKind = 'practice' | 'qualifying' | 'race';
+/** What runs: practice, qualifying, a race, or a mini race (a race set up
+ * without a race profile). */
+export type SessionKind = 'practice' | 'qualifying' | 'race' | 'mini';
+
+/** Whether `kind` is a race: one with a race profile or a mini race. */
+export function isRace(kind: SessionKind): boolean {
+  return kind === 'race' || kind === 'mini';
+}
+
+/** How a mini race lasts. */
+export type MiniLength = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number };
+
+/** A race set up without a race profile. */
+export interface MiniRace {
+  length: MiniLength;
+  /** Percent of a full tank used per lap; `null`: no fuel. */
+  fuel_per_lap: number | null;
+  start_lights: boolean;
+}
 
 export type Mode = { kind: 'laps'; laps: number } | { kind: 'time'; duration_ms: number };
 
@@ -197,8 +214,11 @@ export interface Snapshot {
     /** Whether drivers have chaos buttons; the simulator pretends they do. */
     chaos_buttons: boolean;
   };
-  /** The race profile of the race, or chosen for the next one. */
+  /** The race profile chosen for races. A mini race has none: `mode`,
+   * `fuel` and the rest then come from `mini`. */
   race_profile: ProfileRef;
+  /** How a mini race is set up, kept while other kinds are chosen. */
+  mini: MiniRace;
   mode: Mode;
   /** Whether races under the race profile use fuel. */
   fuel: boolean;
@@ -422,7 +442,9 @@ export type ErrorCode =
   | 'not_connected'
   /** The simulator is not the track's controller. */
   | 'not_simulated'
-  | 'chaos_switch_on';
+  | 'chaos_switch_on'
+  /** The settings do not make a valid race, e.g. a mini race of 0 laps. */
+  | 'invalid';
 
 export interface ErrorMessage {
   type: 'error';
@@ -467,6 +489,7 @@ export type ClientMessage =
   /** Continue the run interrupted by a crash, paused; or throw it away. */
   | { type: 'recover_run' | 'discard_recovery' }
   | { type: 'select_kind'; kind: SessionKind }
+  | { type: 'set_mini'; mini: MiniRace }
   | { type: 'assign_lane'; lane: number; driver: number | null; car: number | null }
   | { type: 'set_entrants'; entrants: EntrantInput[] }
   | { type: 'set_start_order'; order: StartOrder }

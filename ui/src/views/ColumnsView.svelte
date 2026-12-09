@@ -4,6 +4,7 @@
   // own column on one shared screen. Each column scales with its own size
   // (drawn on a 400 × 1000 grid); the track power and the state of the run
   // sit once in a bar across all columns.
+  import { isRace } from '../lib/protocol';
   import { formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
   import { laneLabel, laneName } from '../lib/lanes';
@@ -30,7 +31,7 @@
   const fastest = $derived(fastestLap(snapshot.standings));
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
   const ranked = $derived(snapshot.state !== 'setup');
-  const race = $derived(snapshot.kind === 'race');
+  const race = $derived(isRace(snapshot.kind));
   const powered = $derived(
     snapshot.track.power_relays ? snapshot.track_power : snapshot.state === 'running',
   );

@@ -703,6 +703,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
             id: "laps-10".to_owned(),
             name: "10 laps".to_owned(),
         },
+        mini: false,
         length: Some(ResultLength::Time { duration_s: 300.0 }),
         entries: vec![
             ResultEntry {
@@ -832,6 +833,9 @@ fn written_results_match_the_schema() {
     check(&result);
     result.length = Some(slotpilot_store::ResultLength::Laps { laps: 10 });
     check(&result);
+    result.kind = slotpilot_store::ResultKind::Race;
+    result.mini = true;
+    check(&result);
     // Results saved before race events were kept have none.
     let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();
     old.as_object_mut().unwrap().remove("events");
@@ -959,6 +963,7 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
     for invalid in [
         set(&base, "kind", json!("final")),
         set(&base, "extra", json!(1)),
+        set(&base, "mini", json!("yes")),
         without(&base, "entries"),
         set(&base, "entries/0/extra", json!(1)),
         without(&base, "entries/0/laps"),

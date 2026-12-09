@@ -33,6 +33,7 @@ describe('penaltyKindsFor', () => {
     expect(penaltyKindsFor('practice')).toEqual([]);
     expect(penaltyKindsFor('qualifying')).toEqual(['laps', 'disqualified']);
     expect(penaltyKindsFor('race')).toEqual(['time', 'laps', 'stop_and_go', 'disqualified']);
+    expect(penaltyKindsFor('mini')).toEqual(penaltyKindsFor('race'));
   });
 });
 

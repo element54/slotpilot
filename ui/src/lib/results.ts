@@ -7,7 +7,11 @@ import type { MessageKey, Params } from './i18n';
 type Translate = (key: MessageKey, params?: Params) => string;
 
 /** What a result is of, e.g. "Race in heats: heat 3". */
-export function resultTitle(result: Pick<ResultSummary, 'kind' | 'heat'>, t: Translate): string {
+export function resultTitle(
+  result: Pick<ResultSummary, 'kind' | 'heat' | 'mini'>,
+  t: Translate,
+): string {
+  if (result.mini) return t('kind.mini');
   switch (result.kind) {
     case 'heat': {
       const number = result.heat?.number ?? 0;
@@ -20,6 +24,14 @@ export function resultTitle(result: Pick<ResultSummary, 'kind' | 'heat'>, t: Tra
     default:
       return t(`kind.${result.kind}`);
   }
+}
+
+/** The race profile a result was driven under; a mini race has none. */
+export function raceProfileName(
+  result: Pick<ResultSummary, 'race_profile' | 'mini'>,
+  t: Translate,
+): string {
+  return result.mini ? t('kind.mini') : result.race_profile.name;
 }
 
 /** How long the run was meant to last; empty for open practice. */

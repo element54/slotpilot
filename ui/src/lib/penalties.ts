@@ -44,6 +44,7 @@ export function penaltyKindsFor(kind: SessionKind): PenaltyKind[] {
     case 'qualifying':
       return ['laps', 'disqualified'];
     case 'race':
+    case 'mini':
       return ['time', 'laps', 'stop_and_go', 'disqualified'];
   }
 }

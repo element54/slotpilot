@@ -9,6 +9,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     state: 'running',
     track: { id: 't', name: 'Track', lanes: [], power_relays: true, chaos_buttons: true },
     race_profile: { id: 'r', name: 'Race' },
+    mini: { length: { kind: 'laps', laps: 10 }, fuel_per_lap: null, start_lights: true },
     mode: { kind: 'laps', laps: 40 },
     fuel: false,
     elapsed_ms: 0,
@@ -55,6 +56,11 @@ describe('raceClock', () => {
       snapshot({ mode: { kind: 'time', duration_ms: 600_000 }, elapsed_ms: 150_000 }),
     );
     expect(clock).toEqual({ counts: 'remaining', ms: 450_000, progress: 0.25, laps: null });
+  });
+
+  it('counts a mini race as a race', () => {
+    const mini = raceClock(snapshot({ kind: 'mini', mode: { kind: 'time', duration_ms: 60_000 } }));
+    expect(mini.counts).toBe('remaining');
   });
 
   it('never shows less than nothing left', () => {

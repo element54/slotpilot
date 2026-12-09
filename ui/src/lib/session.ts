@@ -20,6 +20,10 @@ export function sessionLabel(current: Snapshot, t: Translate): string {
   switch (current.kind) {
     case 'race':
       return modeLabel(current.mode, t);
+    case 'mini':
+      return current.mode.kind === 'laps'
+        ? t('mini.laps', { count: current.mode.laps })
+        : t('mini.time', { minutes: minutes(current.mode.duration_ms) });
     case 'practice':
       return current.practice.time_limit_ms === null
         ? t('practice.open')

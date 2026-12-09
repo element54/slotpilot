@@ -2,6 +2,7 @@
   // The timing tower: the standings as a table, leader first, with the
   // clock, the fastest lap and the race events beside it. Sizes follow the
   // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes.
+  import { isRace } from '../lib/protocol';
   import FuelBar from '../FuelBar.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
@@ -18,7 +19,7 @@
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const clock = $derived(raceClock(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));
-  const race = $derived(snapshot.kind === 'race');
+  const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');
   const withFuel = $derived(race && snapshot.fuel);
   const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));

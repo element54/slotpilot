@@ -5,6 +5,7 @@
   // show the tank. All watches turn at the same pace, so that they
   // compare. Sizes follow the 1600 × 900 draft; each watch fills its share
   // of the screen, so that 1 to 8 lanes fit.
+  import { isRace } from '../lib/protocol';
   import { onMount } from 'svelte';
   import Logo from '../Logo.svelte';
   import { formatLapTime } from '../lib/format';
@@ -33,7 +34,7 @@
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
   const columns = $derived(gridColumns(lanes.length));
-  const ranked = $derived(snapshot.kind === 'race' && snapshot.state !== 'setup');
+  const ranked = $derived(isRace(snapshot.kind) && snapshot.state !== 'setup');
 
   // The lap under way, timed here from the snapshots.
   const running = new RunningLaps();

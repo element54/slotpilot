@@ -851,6 +851,9 @@ impl App {
             ClientMessage::SelectKind { kind } => {
                 return self.change(|session| session.select_kind(kind));
             }
+            ClientMessage::SetMini { mini } => {
+                return self.change(|session| session.set_mini(mini));
+            }
             ClientMessage::SetEntrants { entrants } => return self.set_entrants(&entrants),
             ClientMessage::SetStartOrder { order } => {
                 return self.change(|session| session.set_start_order(order));
@@ -1008,6 +1011,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::ReloadProfiles
         | ClientMessage::AssignLane { .. }
         | ClientMessage::SelectKind { .. }
+        | ClientMessage::SetMini { .. }
         | ClientMessage::EndRun
         | ClientMessage::DiscardHeat
         | ClientMessage::BackToSetup
@@ -1050,6 +1054,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::UnknownLane => ErrorCode::UnknownLane,
         SessionError::NoEntrants => ErrorCode::NoEntrants,
         SessionError::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
+        SessionError::Invalid => ErrorCode::Invalid,
     }
 }
 
@@ -1545,6 +1550,41 @@ pub(crate) mod tests {
         drop(app);
         let (app, _events) = app_on(&folder, db);
         assert_eq!(snapshot(&app)["kind"], "practice");
+    }
+
+    #[test]
+    fn a_mini_race_is_set_up_by_race_control_and_survives_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
+        let set = json!({"type": "set_mini", "mini": {
+            "length": {"kind": "time", "duration_s": 120},
+            "fuel_per_lap": 4,
+            "start_lights": false,
+        }});
+        assert_eq!(
+            app.handle(&set.to_string(), None),
+            Err(ErrorCode::Unauthorized)
+        );
+        app.handle(&set.to_string(), STAFF).unwrap();
+        app.handle(r#"{"type":"select_kind","kind":"mini"}"#, STAFF)
+            .unwrap();
+        let zero = json!({"type": "set_mini", "mini": {"length": {"kind": "laps", "laps": 0}}});
+        assert_eq!(
+            app.handle(&zero.to_string(), STAFF),
+            Err(ErrorCode::Invalid)
+        );
+        drop(app);
+
+        let (app, _events) = app_on(&folder, db);
+        let state = snapshot(&app);
+        assert_eq!(state["kind"], "mini");
+        assert_eq!(
+            state["mode"],
+            json!({"kind": "time", "duration_ms": 120_000})
+        );
+        assert_eq!(state["fuel"], true);
+        assert_eq!(state["mini"]["fuel_per_lap"], 4.0);
     }
 
     #[test]
