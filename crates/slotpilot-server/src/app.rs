@@ -167,6 +167,18 @@ impl App {
         lock(&self.speech).clone()
     }
 
+    /// Forgets voice `id` wherever it is chosen, once it was removed: its
+    /// languages get their default voice again.
+    pub fn forget_voice(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
+        let mut settings = self.speech_settings();
+        let before = settings.voices.len();
+        settings.voices.retain(|_, voice| voice != id);
+        if settings.voices.len() == before {
+            return Ok(());
+        }
+        self.set_speech_settings(settings)
+    }
+
     /// Changes what the displays speak, keeps it in the database and tells
     /// every browser.
     pub fn set_speech_settings(

@@ -1,9 +1,11 @@
 <script lang="ts">
-  // Settings of the speech output for every display, in three tabs: who
-  // speaks (automatic, the service, the browser, or nobody), which race
-  // events none speaks, and the service's voice of each language (a Piper
-  // model or eSpeak NG). Administrators only; one save for all three.
+  // Settings of the speech output for every display, in tabs: who speaks
+  // (automatic, the service, the browser, or nobody), which race events
+  // none speaks, and the service's voice of each language (a Piper model or
+  // eSpeak NG), with one save for these three; and installing Piper voices,
+  // which acts at once. Administrators only.
   import DataTable from './DataTable.svelte'
+  import VoiceInstallPanel from './VoiceInstallPanel.svelte'
   import {
     ApiError,
     apiErrorText,
@@ -13,7 +15,7 @@
     type SpeechSettingsReply,
     type Voice,
   } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
+  import type { Language, MessageKey, Params } from './lib/i18n'
   import type { SpeechOutput } from './lib/protocol'
   import {
     defaultVoice,
@@ -30,11 +32,12 @@
   interface Props {
     api: Api
     t: (key: MessageKey, params?: Params) => string
+    language: Language
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void
   }
 
-  let { api, t, onloginchange }: Props = $props()
+  let { api, t, language, onloginchange }: Props = $props()
 
   let tab = $state<SpeechTab>('general')
   /** The choice being edited; `null` until read. */
@@ -67,6 +70,19 @@
     }
   }
   void load()
+
+  /** Reads the voices again, once some were installed or removed. */
+  async function reloadVoices() {
+    try {
+      const [settings, list] = await Promise.all([api.speechSettings(), api.voices()])
+      voices = list
+      // Keeps unsaved changes; a removed voice is no longer chosen.
+      if (choice !== null) choice.voices = settings.voices
+      engines = settings.engines
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    }
+  }
 
   async function save(event: SubmitEvent) {
     event.preventDefault()
@@ -245,6 +261,8 @@
           {/if}
         {/snippet}
       </DataTable>
+    {:else if tab === 'install'}
+      <VoiceInstallPanel {api} {t} {language} {onloginchange} onchange={reloadVoices} />
     {:else}
       <p class="muted">{t('speech_settings.voices_hint')}</p>
       {#if choice.output !== 'server'}
@@ -301,12 +319,14 @@
     {/if}
   </div>
 
-  {#if message}
-    <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+  {#if tab !== 'install'}
+    {#if message}
+      <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+    {/if}
+    <div>
+      <button class="primary" type="submit" disabled={choice === null}>{t('action.save')}</button>
+    </div>
   {/if}
-  <div>
-    <button class="primary" type="submit" disabled={choice === null}>{t('action.save')}</button>
-  </div>
 </form>
 
 <style>

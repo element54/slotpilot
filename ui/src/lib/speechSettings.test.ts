@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { Voice } from './api'
+import type { CatalogVoice, Voice } from './api'
 import {
   defaultVoice,
+  downloadPercent,
+  formatSize,
   missingVoice,
   toggleMuted,
+  uiCatalog,
+  uploadPair,
   voiceLanguages,
   withVoice,
 } from './speechSettings'
@@ -56,5 +60,55 @@ describe('toggleMuted', () => {
   it('switches an event and keeps the list in the order of the events', () => {
     expect(toggleMuted(['penalty'], 'race_started')).toEqual(['race_started', 'penalty'])
     expect(toggleMuted(['race_started', 'penalty'], 'race_started')).toEqual(['penalty'])
+  })
+})
+
+describe('uiCatalog', () => {
+  const voice = (id: string, language: string): CatalogVoice => ({
+    id,
+    language,
+    locale: '',
+    name: '',
+    quality: 'medium',
+    speakers: 1,
+    size_bytes: 1,
+  })
+
+  it('offers only the languages of the UI, in their order', () => {
+    const catalog = [voice('en_GB-alan-low', 'en'), voice('fr_FR-siwis-low', 'fr'), voice('de_DE-b', 'de'), voice('de_DE-a', 'de')]
+    expect(uiCatalog(catalog).map((v) => v.id)).toEqual(['de_DE-a', 'de_DE-b', 'en_GB-alan-low'])
+  })
+})
+
+describe('formatSize', () => {
+  it('says megabytes with one decimal in the language', () => {
+    expect(formatSize(63_201_294, 'de')).toBe('63,2 MB')
+    expect(formatSize(63_201_294, 'en')).toBe('63.2 MB')
+    expect(formatSize(4_000, 'en')).toBe('0.1 MB')
+  })
+})
+
+describe('downloadPercent', () => {
+  it('is how far a download got, whole percent', () => {
+    const download = { id: 'x', language: 'de', state: 'running' as const, error: null, detail: null }
+    expect(downloadPercent({ ...download, done_bytes: 1, total_bytes: 3 })).toBe(33)
+    expect(downloadPercent({ ...download, done_bytes: 0, total_bytes: 0 })).toBe(0)
+    expect(downloadPercent({ ...download, done_bytes: 9, total_bytes: 3 })).toBe(100)
+  })
+})
+
+describe('uploadPair', () => {
+  const file = (name: string) => ({ name }) as File
+
+  it('finds the model and its config among the chosen files', () => {
+    const pair = uploadPair([file('de_DE-x-low.onnx.json'), file('de_DE-x-low.onnx')])
+    expect(pair?.model.name).toBe('de_DE-x-low.onnx')
+    expect(pair?.config.name).toBe('de_DE-x-low.onnx.json')
+  })
+
+  it('needs both, and of one voice', () => {
+    expect(uploadPair([file('a.onnx')])).toBeNull()
+    expect(uploadPair([file('a.onnx'), file('b.onnx.json')])).toBeNull()
+    expect(uploadPair([file('a.onnx'), file('a.onnx.json'), file('b.onnx')])).toBeNull()
   })
 })

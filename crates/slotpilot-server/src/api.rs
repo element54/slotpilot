@@ -289,6 +289,17 @@ pub(crate) enum ErrorCode {
     NotLatestCorrection,
     /// The result belongs to the run under way; race control changes it.
     RunUnderWay,
+    /// The Piper voice catalogue on the internet cannot be read.
+    CatalogUnavailable,
+    /// A voice of this name is installed already.
+    VoiceExists,
+    /// A voice download runs already.
+    DownloadRunning,
+    /// The uploaded files are no Piper voice (a `.onnx` model and its
+    /// config).
+    InvalidVoice,
+    /// The voice is larger than the service accepts.
+    VoiceTooLarge,
     Internal,
 }
 
@@ -307,9 +318,12 @@ impl ErrorCode {
             | ErrorCode::InvalidLifetime
             | ErrorCode::TextTooLong
             | ErrorCode::InvalidBackup
-            | ErrorCode::InvalidRoster => StatusCode::BAD_REQUEST,
+            | ErrorCode::InvalidRoster
+            | ErrorCode::InvalidVoice => StatusCode::BAD_REQUEST,
             ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            ErrorCode::PhotoTooLarge | ErrorCode::BackupTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ErrorCode::PhotoTooLarge | ErrorCode::BackupTooLarge | ErrorCode::VoiceTooLarge => {
+                StatusCode::PAYLOAD_TOO_LARGE
+            }
             ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::UnknownUser
@@ -345,7 +359,10 @@ impl ErrorCode {
             | ErrorCode::InvalidLapTime
             | ErrorCode::InvalidLaps
             | ErrorCode::NotLatestCorrection
-            | ErrorCode::RunUnderWay => StatusCode::CONFLICT,
+            | ErrorCode::RunUnderWay
+            | ErrorCode::VoiceExists
+            | ErrorCode::DownloadRunning => StatusCode::CONFLICT,
+            ErrorCode::CatalogUnavailable => StatusCode::BAD_GATEWAY,
             ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,

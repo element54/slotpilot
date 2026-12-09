@@ -8,11 +8,11 @@ interface Call {
 }
 
 /** An Api whose requests are recorded and answered with `response`. */
-function fakeApi(response: () => Response | Promise<Response>) {
+function fakeApi(response: (url: string) => Response | Promise<Response>) {
   const calls: Call[] = []
   const api = new Api(async (url, init) => {
     calls.push({ url: String(url), init: init ?? {} })
-    return response()
+    return response(String(url))
   })
   return { api, calls }
 }
@@ -177,6 +177,29 @@ describe('Api', () => {
       'PUT /api/settings/speech',
     ])
     expect(calls[1].init.body).toBe(JSON.stringify(choice))
+  })
+
+  it('installs and removes Piper voices', async () => {
+    const { api, calls } = fakeApi((url) =>
+      url.endsWith('/catalog') ? json(200, { voices: [] }) : json(200, {}),
+    )
+    expect(await api.voiceCatalog()).toEqual([])
+    await api.installedVoices()
+    await api.downloadVoice('de_DE-thorsten-medium')
+    const model = new File(['m'], 'de_DE-x-low.onnx')
+    const config = new File(['{}'], 'de_DE-x-low.onnx.json')
+    await api.uploadVoice(model, config)
+    await api.deleteVoice('de_DE-x-low')
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/settings/speech/catalog',
+      'GET /api/settings/speech/installed',
+      'POST /api/settings/speech/voices/de_DE-thorsten-medium/download',
+      'POST /api/settings/speech/voices/upload',
+      'DELETE /api/settings/speech/voices/de_DE-x-low',
+    ])
+    const form = calls[3].init.body as FormData
+    expect((form.get('model') as File).name).toBe('de_DE-x-low.onnx')
+    expect((form.get('config') as File).name).toBe('de_DE-x-low.onnx.json')
   })
 
   it('knows a voice that cannot speak its language', async () => {

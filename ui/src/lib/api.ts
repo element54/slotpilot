@@ -120,6 +120,11 @@ export type ApiErrorCode =
   | 'invalid_laps'
   | 'not_latest_correction'
   | 'run_under_way'
+  | 'catalog_unavailable'
+  | 'voice_exists'
+  | 'download_running'
+  | 'invalid_voice'
+  | 'voice_too_large'
   | 'internal'
 
 const errorCodes: readonly string[] = [
@@ -179,6 +184,11 @@ const errorCodes: readonly string[] = [
   'invalid_laps',
   'not_latest_correction',
   'run_under_way',
+  'catalog_unavailable',
+  'voice_exists',
+  'download_running',
+  'invalid_voice',
+  'voice_too_large',
   'internal',
 ] satisfies ApiErrorCode[]
 
@@ -353,6 +363,45 @@ export interface Voice {
   /** The language it speaks; `null`: every language. */
   language: string | null
   engine: SpeechEngine
+}
+
+/** A Piper voice of the catalogue on the internet. */
+export interface CatalogVoice {
+  id: string
+  /** The language code, e.g. `de`. */
+  language: string
+  /** Language and region, e.g. `de_DE`. */
+  locale: string
+  name: string
+  /** `x_low`, `low`, `medium` or `high`. */
+  quality: string
+  speakers: number
+  size_bytes: number
+}
+
+/** A Piper voice in the service's voices folder. */
+export interface InstalledVoice {
+  id: string
+  language: string
+  size_bytes: number
+}
+
+/** The voice download under way or the last one. */
+export interface VoiceDownload {
+  id: string
+  language: string
+  state: 'running' | 'done' | 'failed'
+  done_bytes: number
+  total_bytes: number
+  /** Why it failed: the server was not reached, the file is not what the
+   * catalogue says, or it could not be written. */
+  error: 'network' | 'checksum' | 'write' | null
+  detail: string | null
+}
+
+export interface InstalledVoices {
+  voices: InstalledVoice[]
+  download: VoiceDownload | null
 }
 
 /** The voices that speak `language`, the default first. */
@@ -899,6 +948,38 @@ export class Api {
   async voices(): Promise<Voice[]> {
     const reply: { voices: Voice[] } = await this.#request('GET', '/api/speech/voices')
     return reply.voices
+  }
+
+  /** The voices of the Piper catalogue on the internet (administrators). */
+  async voiceCatalog(): Promise<CatalogVoice[]> {
+    const reply: { voices: CatalogVoice[] } = await this.#request(
+      'GET',
+      '/api/settings/speech/catalog',
+    )
+    return reply.voices
+  }
+
+  /** The installed Piper voices and the download under way or the last one. */
+  installedVoices(): Promise<InstalledVoices> {
+    return this.#request('GET', '/api/settings/speech/installed')
+  }
+
+  /** Starts downloading a voice of the catalogue in the service. */
+  downloadVoice(id: string): Promise<VoiceDownload> {
+    return this.#request('POST', `/api/settings/speech/voices/${encodeURIComponent(id)}/download`)
+  }
+
+  /** Installs a Piper model (`.onnx`) with its config (`.onnx.json`). */
+  uploadVoice(model: File, config: File): Promise<InstalledVoice> {
+    const form = new FormData()
+    form.append('model', model, model.name)
+    form.append('config', config, config.name)
+    return this.#send('POST', '/api/settings/speech/voices/upload', { body: form })
+  }
+
+  /** Removes an installed Piper voice. */
+  deleteVoice(id: string): Promise<void> {
+    return this.#request('DELETE', `/api/settings/speech/voices/${encodeURIComponent(id)}`)
   }
 
   /** The service settings (administrators only). */

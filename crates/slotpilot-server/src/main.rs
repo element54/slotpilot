@@ -48,6 +48,8 @@ mod speech;
 mod speech_api;
 mod speech_settings_api;
 mod ui;
+mod voice_api;
+mod voice_install;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -84,6 +86,8 @@ use crate::session::Session;
 use crate::speech::Speech;
 use crate::speech_settings_api::SpeechSettingsState;
 use crate::ui::UiSource;
+use crate::voice_api::VoiceState;
+use crate::voice_install::VoiceInstaller;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
 /// How often a running race is sent to the browsers, for the race clock.
@@ -335,6 +339,11 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             auth: auth.clone(),
             app: app.clone(),
             speech: speech.clone(),
+        }))
+        .merge(voice_api::router(VoiceState {
+            auth: auth.clone(),
+            app: app.clone(),
+            installer: VoiceInstaller::detect(speech.clone()),
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())

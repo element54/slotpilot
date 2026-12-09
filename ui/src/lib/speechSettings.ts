@@ -1,12 +1,13 @@
-// The speech settings page: whether displays speak, which race events none
-// speaks, and the voice of each language (a Piper model or eSpeak NG).
+// The speech settings page: who speaks, which race events none speaks, the
+// voice of each language (a Piper model or eSpeak NG), and installing and
+// removing Piper voices.
 
-import { voicesFor, type SpeechChoice, type Voice } from './api'
+import { voicesFor, type CatalogVoice, type SpeechChoice, type Voice, type VoiceDownload } from './api'
 import { languages } from './i18n'
 import { serverKinds } from './views/say'
 
 /** The tabs of the page, in order. */
-export const speechTabs = ['general', 'events', 'voices'] as const
+export const speechTabs = ['general', 'events', 'voices', 'install'] as const
 export type SpeechTab = (typeof speechTabs)[number]
 
 /** The languages to choose a voice for: those of the UI, then any other
@@ -53,4 +54,41 @@ export function missingVoice(
 export function toggleMuted(muted: readonly string[], kind: string): string[] {
   const next = muted.includes(kind) ? muted.filter((k) => k !== kind) : [...muted, kind]
   return serverKinds.filter((k) => next.includes(k))
+}
+
+/** The voices of the catalogue offered: those of the UI's languages, in
+ * their order, each by id. */
+export function uiCatalog(catalog: readonly CatalogVoice[]): CatalogVoice[] {
+  const order = languages as readonly string[]
+  return catalog
+    .filter((voice) => order.includes(voice.language))
+    .sort(
+      (a, b) =>
+        order.indexOf(a.language) - order.indexOf(b.language) || a.id.localeCompare(b.id),
+    )
+}
+
+/** A size in megabytes with one decimal, e.g. `63,2 MB` in German. */
+export function formatSize(bytes: number, language: string): string {
+  const megabytes = new Intl.NumberFormat(language, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(Math.max(bytes / 1_000_000, 0.1))
+  return `${megabytes} MB`
+}
+
+/** How far `download` got, in whole percent. */
+export function downloadPercent(download: VoiceDownload): number {
+  if (download.total_bytes <= 0) return 0
+  return Math.min(100, Math.floor((download.done_bytes * 100) / download.total_bytes))
+}
+
+/** The model (`<name>.onnx`) and its config (`<name>.onnx.json`) among the
+ * chosen files; `null` unless they are exactly those two. */
+export function uploadPair(files: readonly File[]): { model: File; config: File } | null {
+  if (files.length !== 2) return null
+  const model = files.find((file) => file.name.endsWith('.onnx'))
+  const config = files.find((file) => file.name.endsWith('.onnx.json'))
+  if (model === undefined || config === undefined) return null
+  return config.name === `${model.name}.json` ? { model, config } : null
 }
