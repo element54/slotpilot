@@ -393,6 +393,58 @@ pub struct Snapshot {
     /// The corrections of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
     pub corrections: Vec<CorrectionEntryDto>,
+    /// The final classification for the race views' winner screen, once a
+    /// race, a mini race, a qualifying or a race in heats (its overall
+    /// result) is over; `None` otherwise, and after practice.
+    pub podium: Option<PodiumDto>,
+}
+
+/// The final classification of a run that is over, as the winner screen
+/// shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PodiumDto {
+    /// `qualifying`: ranked by best lap, the first on pole.
+    pub ranking: PodiumRanking,
+    /// In classification order.
+    pub entries: Vec<PodiumEntryDto>,
+    /// The track record, if a lap of the run beat it.
+    pub track_record: Option<RecordBeatenDto>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PodiumRanking {
+    Race,
+    Qualifying,
+}
+
+/// One driver of the final classification; times in ms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PodiumEntryDto {
+    /// Counting from 1.
+    pub position: usize,
+    /// Counting from 0; `None` in the overall result of a race in heats.
+    pub lane: Option<usize>,
+    pub driver: Option<DriverRef>,
+    pub laps: usize,
+    /// When the last counted lap was completed, penalties included; the
+    /// heats added up in a race in heats. `None` before the first lap and
+    /// in qualifying.
+    pub time_ms: Option<u64>,
+    pub best_lap_ms: Option<u64>,
+    pub disqualified: bool,
+}
+
+/// A track record beaten in a run: the fastest lap of the run and the
+/// record it beat; times in ms.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecordBeatenDto {
+    /// Counting from 0; `None` in a race in heats.
+    pub lane: Option<usize>,
+    pub driver: Option<DriverRef>,
+    pub time_ms: u64,
+    /// The record before the run.
+    pub previous_ms: u64,
 }
 
 /// The speech output of every display: who speaks, the race events none
@@ -1213,6 +1265,24 @@ mod tests {
                 },
                 revoked: false,
             }],
+            podium: Some(PodiumDto {
+                ranking: PodiumRanking::Race,
+                entries: vec![PodiumEntryDto {
+                    position: 1,
+                    lane: Some(1),
+                    driver: None,
+                    laps: 40,
+                    time_ms: Some(245_312),
+                    best_lap_ms: Some(5_874),
+                    disqualified: false,
+                }],
+                track_record: Some(RecordBeatenDto {
+                    lane: Some(1),
+                    driver: None,
+                    time_ms: 5_874,
+                    previous_ms: 5_902,
+                }),
+            }),
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
         assert_eq!(
@@ -1295,6 +1365,13 @@ mod tests {
                      "correction": {"kind": "set_lap_time", "lap": 2, "time_ms": 4250},
                      "revoked": false},
                 ],
+                "podium": {
+                    "ranking": "race",
+                    "entries": [{"position": 1, "lane": 1, "driver": null, "laps": 40,
+                                 "time_ms": 245312, "best_lap_ms": 5874, "disqualified": false}],
+                    "track_record": {"lane": 1, "driver": null, "time_ms": 5874,
+                                     "previous_ms": 5902},
+                },
             })
         );
     }

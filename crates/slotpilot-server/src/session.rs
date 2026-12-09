@@ -25,19 +25,20 @@ use slotpilot_store::{
 };
 
 use crate::protocol::{
-    AnnouncementDto, CorrectionDto, CorrectionEntryDto, EntrantDto, EntrantInput, FuelDto, GapDto,
-    HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingFormatDto, MeetingStandingDto, Mode,
-    NamedPenaltyDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto,
-    PenaltyStatusDto, PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS,
-    RaceStatus, RankingDto, RecoveryDto, RefuelDto, RotationDto, RoundDto, RoundStandingsDto,
-    SeatDto, SeedingDto, SessionKind, Snapshot, StandingDto, StartLightsDto, StartOrder,
-    StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    AnnouncementDto, CorrectionDto, CorrectionEntryDto, DriverRef, EntrantDto, EntrantInput,
+    FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingFormatDto, MeetingStandingDto,
+    Mode, NamedPenaltyDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto,
+    PenaltyStatusDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
+    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
+    RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind, Snapshot,
+    StandingDto, StartLightsDto, StartOrder, StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::journal::{JournalChange, JournalEntry};
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
+use crate::podium;
 use crate::results::{self, RunInfo};
 use crate::run_log::{Moment, RunLog};
 
@@ -89,6 +90,8 @@ struct RunRecord {
     heats_saved: Vec<usize>,
     /// When each heat began, by heat index.
     heat_started: Vec<(usize, String)>,
+    /// The track record, if a lap of the run beat it.
+    record: Option<RecordBeatenDto>,
 }
 
 impl RunRecord {
@@ -826,6 +829,19 @@ impl Session {
             .min();
         if let Some((time_ms, lane)) = best.filter(|(time, _)| *time < record) {
             self.track_record = Some((self.track.id.clone(), Some(time_ms)));
+            let driver = self
+                .shown_lane_entries()
+                .get(lane)
+                .and_then(|entry| entry.driver.clone());
+            if let Some(run) = &mut self.run {
+                let previous_ms = run.record.as_ref().map_or(record, |r| r.previous_ms);
+                run.record = Some(RecordBeatenDto {
+                    lane: Some(lane),
+                    driver,
+                    time_ms,
+                    previous_ms,
+                });
+            }
             self.say(AnnouncementDto::TrackRecord { lane, time_ms }, at);
         }
     }
@@ -1124,6 +1140,7 @@ impl Session {
             saved: false,
             heats_saved: Vec::new(),
             heat_started: Vec::new(),
+            record: None,
         }
     }
 
@@ -3392,6 +3409,7 @@ impl Session {
                     revoked: view.record.revoked,
                 })
                 .collect(),
+            podium: self.podium(),
             penalty_rules: PenaltyRulesDto {
                 catalog: profile
                     .penalties
@@ -3409,6 +3427,53 @@ impl Session {
                 },
             },
         }
+    }
+
+    /// The final classification for the winner screen, once a run that
+    /// has one is over: a race or mini race, a qualifying, or a race in
+    /// heats as a whole.
+    fn podium(&self) -> Option<PodiumDto> {
+        let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
+        if heat.status() != RaceStatus::Over {
+            return None;
+        }
+        let mut drivers: Vec<DriverRef> = run
+            .lanes
+            .iter()
+            .filter_map(|entry| entry.driver.clone())
+            .collect();
+        let mut record = run.record.clone();
+        let (ranking, result) = match heat {
+            Heat::Practice { .. } => return None,
+            Heat::Qualifying { qualifying, .. } => (
+                PodiumRanking::Qualifying,
+                results::qualifying_result(
+                    &run.info,
+                    qualifying,
+                    &run.lanes,
+                    run.length?,
+                    self.measurements(),
+                ),
+            ),
+            Heat::Race { race, .. } => (
+                PodiumRanking::Race,
+                results::race_result(&run.info, race, &run.lanes, self.measurements()),
+            ),
+            Heat::Meeting {
+                meeting, entrants, ..
+            } => {
+                drivers.extend(entrants.iter().map(|entrant| entrant.driver.clone()));
+                // Drivers changed lanes from heat to heat.
+                if let Some(record) = &mut record {
+                    record.lane = None;
+                }
+                (
+                    PodiumRanking::Race,
+                    results::meeting_result(&run.info, meeting, entrants),
+                )
+            }
+        };
+        Some(podium::podium(ranking, &result, &drivers, record))
     }
 
     /// The penalties of the run for the browsers.
@@ -7240,6 +7305,180 @@ mod tests {
         let (saved, _) = results(&mut setup);
         assert_eq!(saved.len(), 1);
         assert_eq!(setup.session.wants_track_record(), Some("a"));
+    }
+
+    /// The podium's rows as (position, lane, driver id, laps, time in ms,
+    /// best lap in ms).
+    type PodiumRow = (
+        usize,
+        Option<usize>,
+        Option<i64>,
+        usize,
+        Option<u64>,
+        Option<u64>,
+    );
+
+    fn podium_rows(podium: &PodiumDto) -> Vec<PodiumRow> {
+        podium
+            .entries
+            .iter()
+            .map(|e| {
+                (
+                    e.position,
+                    e.lane,
+                    e.driver.as_ref().map(|d| d.id),
+                    e.laps,
+                    e.time_ms,
+                    e.best_lap_ms,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_race_shows_its_podium_once_it_is_over() {
+        let mut setup = Setup::new(RaceMode::Laps(2));
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        assert!(setup.session.snapshot().podium.is_none());
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(1, 4_500);
+        setup.pass(1, 8_000);
+        // Lane 1 is through, lane 0 still drives: no podium yet.
+        assert!(setup.session.snapshot().podium.is_none());
+        setup.pass(0, 9_500);
+
+        let podium = setup.session.snapshot().podium.unwrap();
+        assert_eq!(podium.ranking, PodiumRanking::Race);
+        assert_eq!(
+            podium_rows(&podium),
+            [
+                (1, Some(1), Some(2), 2, Some(8_000), Some(3_500)),
+                (2, Some(0), Some(1), 2, Some(9_500), Some(4_000)),
+            ]
+        );
+        assert_eq!(
+            podium.entries[0].driver.as_ref().map(|d| d.name.as_str()),
+            Some("Driver 1")
+        );
+        assert!(podium.track_record.is_none());
+
+        // Back in setup it is gone.
+        setup.command_at(10_000, Command::BackToSetup).unwrap();
+        assert!(setup.session.snapshot().podium.is_none());
+    }
+
+    #[test]
+    fn a_race_ended_by_race_control_shows_its_podium() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.pass(0, 8_000);
+        setup.command_at(9_000, Command::End).unwrap();
+        let podium = setup.session.snapshot().podium.unwrap();
+        // The empty lane drove nothing and has no driver: not classified.
+        assert_eq!(
+            podium_rows(&podium),
+            [(1, Some(0), None, 2, Some(8_000), Some(4_000))]
+        );
+    }
+
+    #[test]
+    fn practice_has_no_podium() {
+        let mut setup = Setup::new(RaceMode::Laps(2));
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.command_at(5_000, Command::End).unwrap();
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        assert!(setup.session.snapshot().podium.is_none());
+    }
+
+    #[test]
+    fn a_qualifying_over_shows_its_pole() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 5_000);
+        setup.pass(1, 4_000);
+        assert!(setup.session.snapshot().podium.is_none());
+        setup.command_at(6_000, Command::End).unwrap();
+
+        let podium = setup.session.snapshot().podium.unwrap();
+        assert_eq!(podium.ranking, PodiumRanking::Qualifying);
+        let rows: Vec<_> = podium_rows(&podium)
+            .into_iter()
+            .map(|(position, lane, driver, _, _, best)| (position, lane, driver, best))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (1, Some(1), Some(2), Some(4_000)),
+                (2, Some(0), Some(1), Some(5_000))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_race_in_heats_shows_its_overall_podium_only_at_the_end() {
+        let mut setup = meeting(2, 1, rotation(), &[1, 2, 3]);
+        setup.session.set_track_record("a", Some(4_000));
+        setup.command_at(0, Command::Start).unwrap();
+        // Driver 2 on lane 1 beats the track record with 3.000.
+        setup.pass(1, 3_000);
+        setup.pass(0, 3_500);
+        // Between heats: none.
+        assert!(setup.session.snapshot().podium.is_none());
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(0, 13_000);
+        setup.pass(1, 14_000);
+        setup.command_at(20_000, Command::Start).unwrap();
+        setup.pass(0, 23_000);
+        setup.pass(1, 24_000);
+
+        let podium = setup.session.snapshot().podium.unwrap();
+        assert_eq!(podium.ranking, PodiumRanking::Race);
+        // Driver 2 wins overall (as in
+        // `the_end_of_the_last_heat_names_the_overall_winner`); the overall
+        // result has no lanes.
+        let first = &podium.entries[0];
+        assert_eq!((first.position, first.lane), (1, None));
+        assert_eq!(first.driver.as_ref().map(|d| d.id), Some(2));
+        assert_eq!(podium.entries.len(), 3);
+        let record = podium.track_record.unwrap();
+        assert_eq!((record.time_ms, record.previous_ms), (3_000, 4_000));
+        assert_eq!(record.lane, None);
+        assert_eq!(record.driver.map(|d| d.id), Some(2));
+    }
+
+    #[test]
+    fn the_podium_names_a_track_record_of_the_run() {
+        let mut setup = Setup::new(RaceMode::Laps(2));
+        setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+        setup.session.set_track_record("a", Some(4_000));
+        setup.command_at(0, Command::Start).unwrap();
+        // Lane 1 beats 4.000 with 3.900, then lane 0 with 3.800.
+        setup.pass(1, 3_900);
+        setup.pass(0, 3_800);
+        setup.pass(1, 8_000);
+        setup.pass(0, 8_500);
+        let podium = setup.session.snapshot().podium.unwrap();
+        let record = podium.track_record.unwrap();
+        assert_eq!((record.time_ms, record.previous_ms), (3_800, 4_000));
+        assert_eq!(record.lane, Some(0));
+        assert_eq!(record.driver.map(|d| d.id), Some(1));
+        // Saving the result leaves it on show.
+        results(&mut setup);
+        assert!(
+            setup
+                .session
+                .snapshot()
+                .podium
+                .unwrap()
+                .track_record
+                .is_some()
+        );
     }
 
     #[test]

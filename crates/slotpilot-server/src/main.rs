@@ -36,6 +36,7 @@ mod lap_timing;
 mod latency;
 mod logging;
 mod pit_stops;
+mod podium;
 mod preset_api;
 mod profile_api;
 mod protocol;
