@@ -49,6 +49,7 @@ export function spokenTime(ms: number, language: Language): string {
 export const shortKinds = [
   'personal_best',
   'fastest_lap',
+  'track_record',
   'finished',
   'heat_over',
   'heat_discarded',
@@ -74,6 +75,7 @@ function shortText(
         ? t('announce_short.qualifying_best', { name: name(event.lane) })
         : t('announce_short.fastest_lap', { name: name(event.lane) });
     case 'personal_best':
+    case 'track_record':
     case 'finished':
     case 'penalty':
     case 'qualifying_run_over':

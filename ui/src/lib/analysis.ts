@@ -192,6 +192,7 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'time_up',
   'personal_best',
   'fastest_lap',
+  'track_record',
   'lead_change',
   'final_lap',
   'finished',

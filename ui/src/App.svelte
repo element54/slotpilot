@@ -11,6 +11,7 @@
   import CorrectionPanel from './CorrectionPanel.svelte';
   import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
+  import RecordsPage from './RecordsPage.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
   import EventLogPage from './EventLogPage.svelte';
@@ -554,6 +555,8 @@
       />
     {:else if page === 'about'}
       <AboutPage {api} {t} />
+    {:else if page === 'records'}
+      <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
     {:else if page === 'results'}
       <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
     {:else if page === 'analysis' && shownResult !== null}

@@ -835,6 +835,10 @@ fn written_results_match_the_schema() {
     check(&result);
     result.kind = slotpilot_store::ResultKind::Race;
     result.mini = true;
+    let mut record = result.events[0].clone();
+    record.kind = slotpilot_store::ResultEventKind::TrackRecord;
+    record.time_s = Some(3.95);
+    result.events.push(record);
     check(&result);
     // Results saved before race events were kept have none.
     let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();

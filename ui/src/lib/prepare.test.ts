@@ -71,6 +71,8 @@ describe('saidOnce', () => {
     expect(saidOnce({ kind: 'fastest_lap', lane: 0, time_ms: 4_000 }, false)).toBe(true);
     expect(saidOnce({ kind: 'fastest_lap', lane: 0, time_ms: 4_000 }, true)).toBe(false);
     expect(saidOnce({ kind: 'personal_best', lane: 0, time_ms: 4_000 }, false)).toBe(true);
+    expect(saidOnce({ kind: 'track_record', lane: 0, time_ms: 4_000 }, false)).toBe(true);
+    expect(saidOnce({ kind: 'track_record', lane: 0, time_ms: 4_000 }, true)).toBe(false);
     expect(saidOnce({ kind: 'finished', lane: 0, position: 1 }, false)).toBe(false);
     expect(saidOnce({ kind: 'race_started' }, false)).toBe(false);
   });

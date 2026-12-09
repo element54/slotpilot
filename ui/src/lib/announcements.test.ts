@@ -16,6 +16,7 @@ describe('announcementText', () => {
       'Persönliche Bestzeit: Anna, 2.001',
     );
     expect(de({ kind: 'lead_change', lane: 1 })).toBe('Max übernimmt die Führung');
+    expect(de({ kind: 'track_record', lane: 0, time_ms: 3456 })).toBe('Bahnrekord: Anna, 3.456');
     expect(de({ kind: 'final_lap', lane: 0 })).toBe('Anna: letzte Runde');
     expect(de({ kind: 'finished', lane: 0, position: 1 })).toBe('Anna im Ziel, Platz 1');
   });

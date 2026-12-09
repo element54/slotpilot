@@ -50,6 +50,7 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   time_up: 'race',
   personal_best: 'race',
   fastest_lap: 'race',
+  track_record: 'race',
   lead_change: 'race',
   final_lap: 'race',
   finished: 'race',

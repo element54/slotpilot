@@ -34,6 +34,15 @@ describe('supersedes', () => {
     expect(supersedes(personal(0), fastest(0))).toBe(false);
   });
 
+  it('lets a track record replace any fastest lap and a personal best of its lane', () => {
+    const record = (lane: number): Announcement => ({ kind: 'track_record', lane, time_ms: 3_800 });
+    expect(supersedes(record(0), fastest(1))).toBe(true);
+    expect(supersedes(record(0), personal(0))).toBe(true);
+    expect(supersedes(record(0), personal(1))).toBe(false);
+    expect(supersedes(record(1), record(0))).toBe(true);
+    expect(supersedes(fastest(0), record(0))).toBe(false);
+  });
+
   it('keeps the newest personal best and lap time per lane', () => {
     expect(supersedes(personal(0), personal(0))).toBe(true);
     expect(supersedes(personal(1), personal(0))).toBe(false);

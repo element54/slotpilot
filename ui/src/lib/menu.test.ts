@@ -34,7 +34,7 @@ function outline(role: Parameters<typeof menuFor>[0]) {
 describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
-      ['public', ['race', 'results', 'log']],
+      ['public', ['race', 'results', 'records', 'log']],
       [
         'views',
         [
@@ -54,7 +54,7 @@ describe('menuFor', () => {
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
-      ['public', ['race', 'results', 'log']],
+      ['public', ['race', 'results', 'records', 'log']],
       [
         'views',
         [
@@ -75,7 +75,7 @@ describe('menuFor', () => {
 
   it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
-      ['public', ['race', 'results', 'log']],
+      ['public', ['race', 'results', 'records', 'log']],
       [
         'views',
         [
@@ -116,6 +116,7 @@ describe('menu entries', () => {
     expect(pageUrl('analysis')).toBe('/analysis');
     expect(pageFromPath('/analysis')).toBe('analysis');
     expect(isWidePage('analysis')).toBe(true);
+    expect(isWidePage('records')).toBe(true);
   });
 });
 
@@ -140,6 +141,7 @@ describe('pageAllowed', () => {
   it('allows the public pages to everyone', () => {
     expect(pageAllowed('race', null)).toBe(true);
     expect(pageAllowed('results', null)).toBe(true);
+    expect(pageAllowed('records', null)).toBe(true);
     expect(pageAllowed('log', null)).toBe(true);
   });
 
@@ -244,6 +246,7 @@ describe('pageUrl', () => {
 
   it('gives every other page a path of its own', () => {
     expect(pageUrl('results')).toBe('/results');
+    expect(pageUrl('records')).toBe('/records');
     expect(pageUrl('connector_test')).toBe('/connector-test');
     expect(pageUrl('login_settings')).toBe('/login-settings');
     expect(pageUrl('browser_settings')).toBe('/browser-settings');
@@ -254,6 +257,7 @@ describe('pageUrl', () => {
 describe('pageFromPath', () => {
   it('reads the page of a path', () => {
     expect(pageFromPath('/results')).toBe('results');
+    expect(pageFromPath('/records')).toBe('records');
     expect(pageFromPath('/login')).toBe('login');
     expect(pageFromPath('/race-profiles/')).toBe('race_profiles');
   });

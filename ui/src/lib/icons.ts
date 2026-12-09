@@ -22,6 +22,7 @@ import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import LogIn from '@lucide/svelte/icons/log-in';
 import Pause from '@lucide/svelte/icons/pause';
 import Play from '@lucide/svelte/icons/play';
+import Medal from '@lucide/svelte/icons/medal';
 import Plug from '@lucide/svelte/icons/plug';
 import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -50,6 +51,7 @@ export type { LucideIcon };
 export const pageIcons: Record<Page, LucideIcon> = {
   race: Flag,
   results: Trophy,
+  records: Medal,
   log: ScrollText,
   analysis: ChartLine,
   drivers: SteeringWheel,

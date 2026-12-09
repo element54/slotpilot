@@ -27,6 +27,7 @@ pub mod presets;
 pub mod profile;
 pub mod profile_dir;
 pub mod record;
+pub mod records;
 pub mod result_corrections;
 pub mod result_penalties;
 pub mod results;
@@ -54,6 +55,7 @@ pub use profile::{
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
+pub use records::{RecordLap, TrackRecords, track_record, track_records};
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,

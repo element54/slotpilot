@@ -138,6 +138,10 @@ describe('shownEvents', () => {
     expect(shownEvents([event('chaos', 2, 1)], [1])).toHaveLength(1);
   });
 
+  it('lists track records', () => {
+    expect(shownEvents([event('track_record', 2, 1)], null)).toHaveLength(1);
+  });
+
   it('leaves out what only the event log lists, such as passes', () => {
     const events = [
       event('start', 0),
@@ -166,6 +170,9 @@ describe('eventText', () => {
   it('says what happened in which lap', () => {
     expect(eventText({ ...event('personal_best', 17, 1), time_s: 5.874 }, name, t)).toBe(
       'Lap 17: personal best Jonas (5.874)',
+    );
+    expect(eventText({ ...event('track_record', 9, 2), time_s: 3.456 }, name, t)).toBe(
+      'Lap 9: track record Mia (3.456)',
     );
     expect(eventText({ ...event('refuel', 20, 2), duration_s: 1.8 }, name, t)).toBe(
       'Lap 20: Mia refuels (+1.8 s)',

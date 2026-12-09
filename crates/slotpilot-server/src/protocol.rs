@@ -807,6 +807,12 @@ pub enum AnnouncementDto {
         lane: usize,
         time_ms: u64,
     },
+    /// The fastest lap ever driven on the track profile, of all saved
+    /// runs, beaten by the driver of `lane`.
+    TrackRecord {
+        lane: usize,
+        time_ms: u64,
+    },
     LeadChange {
         lane: usize,
     },

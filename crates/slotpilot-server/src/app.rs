@@ -501,6 +501,7 @@ impl App {
         self.store_journal(journal);
         self.store_choices(choices);
         self.store_results(results);
+        self.look_up_track_record();
         let snapshot = self.with_link(snapshot);
         let _ = self
             .updates
@@ -695,6 +696,23 @@ impl App {
                 tracing::error!("cannot save a result: {error}");
             }
         }
+    }
+
+    /// Tells the session the track record of the chosen track profile if
+    /// it asks: after a result was saved or another track chosen.
+    fn look_up_track_record(&self) {
+        let Some(track) = self.session().wants_track_record().map(str::to_owned) else {
+            return;
+        };
+        let record = match self.roster.db().results() {
+            Ok(results) => slotpilot_store::track_record(&results, &track)
+                .map(|seconds| (seconds * 1_000.0).round() as u64),
+            Err(error) => {
+                tracing::error!("cannot read the results for the track record: {error}");
+                None
+            }
+        };
+        self.session().set_track_record(&track, record);
     }
 
     /// Lets time pass, e.g. for the end of a time race, and publishes the
@@ -1374,6 +1392,45 @@ pub(crate) mod tests {
         // Discarding the ended practice throws its result away.
         app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
         assert!(app.roster().db().results().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_session_learns_the_track_record_from_the_saved_results() {
+        let (app, _events, _folder) = app();
+        app.publish();
+        assert_eq!(app.session().wants_track_record(), None);
+        assert_eq!(app.session().track_record_ms(), None);
+        // A practice on the chosen track, saved as it ends, with laps.
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+        let mut saved = app.roster().db().results().unwrap().remove(0);
+        saved.result.entries.push(slotpilot_store::ResultEntry {
+            position: 1,
+            lane: Some(1),
+            driver: None,
+            car: None,
+            laps: 2,
+            time_s: None,
+            best_lap_s: Some(3.456),
+            penalty_s: 0.0,
+            finished: false,
+            heats: None,
+            lap_times_s: vec![4.0, 3.456],
+            timed_laps: Vec::new(),
+            laps_deducted: 0,
+            disqualified: false,
+        });
+        app.roster()
+            .db()
+            .update_result(saved.id, &saved.result)
+            .unwrap();
+        // The session asks again after a result was saved or another track
+        // was chosen.
+        app.session().set_track_record("elsewhere", None);
+        app.publish();
+        assert_eq!(app.session().track_record_ms(), Some(3_456));
     }
 
     #[test]
