@@ -22,6 +22,12 @@ A connector opens the device and returns a `Connection`:
   `io` (input and output levels for testing the wiring). It is called from
   several threads and must never block on the device.
 
+Lanes count from 0; a lane is whatever the controller tells cars apart by
+(the lane on an analog track, the car's id on a digital system). Events of
+lanes the track profile does not have are ignored, so a connector may report
+them. The controller clock never goes backwards during one connection: if the
+device's timer can be reset or wraps around, the connector smooths it over.
+
 Lap times come only from these timestamps, never from the host clock. Report
 every pass; the race logic debounces with the track profile's minimum lap
 time. Report a `Leave` after every `Pass`, at once if the device cannot tell

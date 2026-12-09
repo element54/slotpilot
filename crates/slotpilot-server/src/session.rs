@@ -2454,6 +2454,14 @@ impl Session {
     /// Applies an event from the track; its time is on the controller
     /// clock.
     pub fn track_event(&mut self, event: TrackEvent) {
+        // E.g. a pace car on a digital system, or a lane wired but left
+        // out of the track profile.
+        if event
+            .lane()
+            .is_some_and(|lane| lane >= self.track.lanes.len())
+        {
+            return;
+        }
         if let TrackEvent::Chaos { lane, .. } = event {
             self.chaos_button(lane);
             return;
@@ -5667,6 +5675,32 @@ mod tests {
         assert_eq!(setup.session.take_announcements(), []);
         // Only race control resumes.
         assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    #[test]
+    fn events_of_lanes_the_track_does_not_have_are_ignored() {
+        // A digital controller reports cars the track profile has no lane
+        // for, such as a pace car; the simulator here has eight lanes, the
+        // track two.
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        setup.session.take_journal_changes();
+        setup.pass(5, 3_000);
+        setup.leave(5, 3_010);
+        chaos(&mut setup, 7, 4_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(setup.session.take_announcements(), []);
+        assert_eq!(setup.session.take_journal_changes(), []);
+        let (_, result) = setup.session.run_result().unwrap();
+        assert!(
+            result
+                .events
+                .iter()
+                .all(|event| event.lane.is_none_or(|lane| lane <= 2)),
+            "{:?}",
+            result.events
+        );
     }
 
     #[test]
