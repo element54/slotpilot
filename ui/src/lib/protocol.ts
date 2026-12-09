@@ -49,6 +49,11 @@ export interface Standing {
   disqualified: boolean;
   /** A stop-and-go still to serve, if any. */
   stop_and_go: StopAndGo | null;
+  /** Pit stops made in the run (the heat). */
+  pit_stops: number;
+  /** Pit stops the race profile still requires; `null` without such a
+   * rule, outside races, and for a driver done. */
+  pit_stops_open: number | null;
 }
 
 /** A stop-and-go a driver still has to serve. */
@@ -72,7 +77,7 @@ export type PenaltyStatus = 'active' | 'pending' | 'served' | 'replaced' | 'revo
 
 /** Who gave a penalty: race control, or the race profile for a false
  * start or a lane's chaos button. */
-export type PenaltySource = 'race_control' | 'false_start' | 'chaos';
+export type PenaltySource = 'race_control' | 'false_start' | 'chaos' | 'pit_stops';
 
 /** A penalty given in the run under way or just over. */
 export interface PenaltyEntry {
@@ -410,6 +415,9 @@ export type Announcement =
    * once an earlier one is beaten: the model's own, and the car's scale
    * to scale it up, if known. */
   | { kind: 'top_speed'; lane: number; speed_mm_s: number; scale: number | null }
+  /** The car of `lane` made a pit stop, standing `stood_ms` at its refuel
+   * point. */
+  | { kind: 'pit_stop'; lane: number; stood_ms: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
   /** A chaos button paused the race: the one of `lane`, or one without a

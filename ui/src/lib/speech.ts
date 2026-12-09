@@ -52,6 +52,7 @@ export const shortKinds = [
   'fastest_lap',
   'track_record',
   'top_speed',
+  'pit_stop',
   'finished',
   'heat_over',
   'heat_discarded',
@@ -79,6 +80,7 @@ function shortText(
     case 'personal_best':
     case 'track_record':
     case 'top_speed':
+    case 'pit_stop':
     case 'finished':
     case 'penalty':
     case 'qualifying_run_over':
@@ -109,6 +111,13 @@ export function spokenText(
   const time = (ms: number) => spokenTime(ms, language);
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) });
+  }
+  if (event.kind === 'pit_stop') {
+    const seconds = new Intl.NumberFormat(language, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    }).format(Math.round(event.stood_ms / 100) / 10);
+    return t('speech.pit_stop', { name: name(event.lane), duration: seconds });
   }
   if (event.kind === 'top_speed') {
     const speed = speedOf(event.speed_mm_s / 1_000, event.scale);

@@ -195,6 +195,7 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'fastest_lap',
   'track_record',
   'top_speed',
+  'pit_stop',
   'lead_change',
   'final_lap',
   'finished',

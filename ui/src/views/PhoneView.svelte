@@ -9,6 +9,7 @@
   import { formatLapTime } from '../lib/format';
   import { laneLabel } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
+  import { pitBadge } from '../lib/pits';
   import type { ViewProps } from '../lib/views/props';
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
@@ -84,6 +85,7 @@
                 ? t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })
                 : null,
               ...penaltyBadges(entry, t),
+              pitBadge(entry, t),
             ]
               .filter(Boolean)
               .join(' · ')}

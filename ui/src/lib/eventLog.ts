@@ -30,6 +30,7 @@ const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   sector_time: 'timing',
   speed: 'timing',
   top_speed: 'race',
+  pit_stop: 'fuel',
   start: 'control',
   pause: 'control',
   resume: 'control',
@@ -125,13 +126,15 @@ export function passDetail(event: ResultEvent, t: Translate): string {
 }
 
 /** What the printed result leaves out: the passes of start/finish and of
- * timing points and the cars reaching and leaving their refuel points
- * (their stops are listed). */
+ * timing points, sector times and speeds (listed apart), pit stops (listed
+ * apart) and the cars reaching and leaving their refuel points (their
+ * stops are listed). */
 const NOT_PRINTED: readonly ResultEvent['kind'][] = [
   'pass',
   'sector',
   'sector_time',
   'speed',
+  'pit_stop',
   'refuel_enter',
   'refuel_exit',
 ];

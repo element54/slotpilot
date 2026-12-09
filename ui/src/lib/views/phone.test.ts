@@ -20,6 +20,8 @@ function row(lane: number, fuel: Fuel | null): ViewRow {
     laps_deducted: 0,
     disqualified: false,
     stop_and_go: null,
+    pit_stops: 0,
+    pit_stops_open: null,
   };
 }
 
