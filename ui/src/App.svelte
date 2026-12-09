@@ -1,51 +1,51 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import AboutPage from './AboutPage.svelte'
-  import AccountPage from './AccountPage.svelte'
-  import AnalysisPage from './AnalysisPage.svelte'
-  import AuthForm from './AuthForm.svelte'
-  import FuelBar from './FuelBar.svelte'
-  import Logo from './Logo.svelte'
-  import MeetingPanel from './MeetingPanel.svelte'
-  import PenaltyPanel from './PenaltyPanel.svelte'
-  import CorrectionPanel from './CorrectionPanel.svelte'
-  import MeetingSetup from './MeetingSetup.svelte'
-  import ProfilesPage from './ProfilesPage.svelte'
-  import ResultsPage from './ResultsPage.svelte'
-  import EventLogPage from './EventLogPage.svelte'
-  import { analysisUrl } from './lib/analysis'
-  import { resultFromSearch, logUrl } from './lib/eventLog'
-  import RosterPage from './RosterPage.svelte'
-  import SideMenu from './SideMenu.svelte'
-  import TrackTestPage from './TrackTestPage.svelte'
-  import BackupPage from './BackupPage.svelte'
-  import ConnectorTestPage from './ConnectorTestPage.svelte'
-  import BrowserSettingsPage from './BrowserSettingsPage.svelte'
-  import LoginSettingsPage from './LoginSettingsPage.svelte'
-  import UsersPage from './UsersPage.svelte'
-  import SpeechSettingsPage from './SpeechSettingsPage.svelte'
-  import { Api, type Car, type Driver, type Me } from './lib/api'
-  import { announcementText } from './lib/announcements'
-  import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands'
-  import { commandIcon } from './lib/icons'
-  import Menu from '@lucide/svelte/icons/menu'
-  import Play from '@lucide/svelte/icons/play'
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-  import Trash from '@lucide/svelte/icons/trash'
-  import { isCountingDown } from './lib/startLights'
-  import StartLightsPanel from './StartLightsPanel.svelte'
-  import { Connection, serviceUrl } from './lib/connection.svelte'
-  import { formatLapTime, formatRaceClock } from './lib/format'
-  import { formatWhen } from './lib/results'
+  import { untrack } from 'svelte';
+  import AboutPage from './AboutPage.svelte';
+  import AccountPage from './AccountPage.svelte';
+  import AnalysisPage from './AnalysisPage.svelte';
+  import AuthForm from './AuthForm.svelte';
+  import FuelBar from './FuelBar.svelte';
+  import Logo from './Logo.svelte';
+  import MeetingPanel from './MeetingPanel.svelte';
+  import PenaltyPanel from './PenaltyPanel.svelte';
+  import CorrectionPanel from './CorrectionPanel.svelte';
+  import MeetingSetup from './MeetingSetup.svelte';
+  import ProfilesPage from './ProfilesPage.svelte';
+  import ResultsPage from './ResultsPage.svelte';
+  import EventLogPage from './EventLogPage.svelte';
+  import { analysisUrl } from './lib/analysis';
+  import { resultFromSearch, logUrl } from './lib/eventLog';
+  import RosterPage from './RosterPage.svelte';
+  import SideMenu from './SideMenu.svelte';
+  import TrackTestPage from './TrackTestPage.svelte';
+  import BackupPage from './BackupPage.svelte';
+  import ConnectorTestPage from './ConnectorTestPage.svelte';
+  import BrowserSettingsPage from './BrowserSettingsPage.svelte';
+  import LoginSettingsPage from './LoginSettingsPage.svelte';
+  import UsersPage from './UsersPage.svelte';
+  import SpeechSettingsPage from './SpeechSettingsPage.svelte';
+  import { Api, type Car, type Driver, type Me } from './lib/api';
+  import { announcementText } from './lib/announcements';
+  import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands';
+  import { commandIcon } from './lib/icons';
+  import Menu from '@lucide/svelte/icons/menu';
+  import Play from '@lucide/svelte/icons/play';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import Trash from '@lucide/svelte/icons/trash';
+  import { isCountingDown } from './lib/startLights';
+  import StartLightsPanel from './StartLightsPanel.svelte';
+  import { Connection, serviceUrl } from './lib/connection.svelte';
+  import { formatLapTime, formatRaceClock } from './lib/format';
+  import { formatWhen } from './lib/results';
   import {
     detectLanguage,
     translate,
     type Language,
     type MessageKey,
     type Params,
-  } from './lib/i18n'
-  import { laneLabel, laneName } from './lib/lanes'
-  import { penaltyBadges } from './lib/penalties'
+  } from './lib/i18n';
+  import { laneLabel, laneName } from './lib/lanes';
+  import { penaltyBadges } from './lib/penalties';
   import {
     initialMenuOpen,
     isWidePage,
@@ -55,52 +55,47 @@
     sameEditor,
     type Editor,
     type Page,
-  } from './lib/menu'
-  import { can, roleOf } from './lib/permissions'
-  import { PrepareSender, prepareItems } from './lib/prepare'
-  import { chaosKey, SimKeys } from './lib/simkeys'
-  import { connected, controllerNotice, simulated } from './lib/controller'
-  import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
-  import { gapLabel, sessionTitle } from './lib/session'
-  import type {
-    Announcement,
-    RaceCommand as Command,
-    SessionKind,
-    Snapshot,
-  } from './lib/protocol'
-  import { initialTheme, type Theme } from './lib/theme'
-  import { displayName } from './lib/probe'
-  import { CHOOSER_URL } from './lib/views/route'
+  } from './lib/menu';
+  import { can, roleOf } from './lib/permissions';
+  import { PrepareSender, prepareItems } from './lib/prepare';
+  import { chaosKey, SimKeys } from './lib/simkeys';
+  import { connected, controllerNotice, simulated } from './lib/controller';
+  import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
+  import { gapLabel, sessionTitle } from './lib/session';
+  import type { Announcement, RaceCommand as Command, SessionKind, Snapshot } from './lib/protocol';
+  import { initialTheme, type Theme } from './lib/theme';
+  import { displayName } from './lib/probe';
+  import { CHOOSER_URL } from './lib/views/route';
 
-  const connection = new Connection(serviceUrl(window.location))
-  connection.display = displayName(null, null)
-  const api = new Api()
+  const connection = new Connection(serviceUrl(window.location));
+  connection.display = displayName(null, null);
+  const api = new Api();
 
   /** The login of this browser; `null` until the service answered. */
-  let me = $state<Me | null>(null)
-  const startPlace = placeFromPath(window.location.pathname)
+  let me = $state<Me | null>(null);
+  const startPlace = placeFromPath(window.location.pathname);
   /** The page shown, chosen in the side menu; links name it by its path. */
-  let page = $state<Page>(startPlace.page)
+  let page = $state<Page>(startPlace.page);
   /** The form a list page shows instead of its table (`null`: the table);
    * it has a path of its own too. */
-  let editor = $state<Editor | null>(startPlace.editor)
+  let editor = $state<Editor | null>(startPlace.editor);
   /** The saved result the log page shows (`null`: the run under way), or
    * the analysis (`null`: none, so the results open instead). */
-  let shownResult = $state<number | null>(resultFromSearch(window.location.search))
-  const role = $derived(roleOf(me))
+  let shownResult = $state<number | null>(resultFromSearch(window.location.search));
+  const role = $derived(roleOf(me));
 
   $effect(() => {
     // After a logout or a change of role, leave pages no longer allowed.
     if (me !== null && !pageAllowed(page, role)) {
-      page = 'race'
-      editor = null
+      page = 'race';
+      editor = null;
     }
-  })
+  });
 
   $effect(() => {
     // The analysis needs a saved result; without one, the results open.
-    if (page === 'analysis' && shownResult === null) page = 'results'
-  })
+    if (page === 'analysis' && shownResult === null) page = 'results';
+  });
 
   /** The address of what is shown, so a reload or a link opens it again. */
   function address(): string {
@@ -108,139 +103,139 @@
       ? logUrl(shownResult)
       : page === 'analysis' && shownResult !== null
         ? analysisUrl(shownResult)
-        : pageUrl(page, editor)
+        : pageUrl(page, editor);
   }
 
   $effect(() => {
     // Whatever moved the app on its own (a logout, a page not allowed)
     // takes the place of the address.
-    const shown = address()
+    const shown = address();
     if (shown !== window.location.pathname + window.location.search) {
-      history.replaceState(null, '', shown)
+      history.replaceState(null, '', shown);
     }
-  })
+  });
 
   /** Shows `next` and its form as a new entry of the browser's history, so
    * its back button returns. `fromList`: the form opens from the table of
    * its page, which closing it then goes back to. */
   function go(next: Page, nextEditor: Editor | null, fromList = false) {
-    page = next
-    editor = nextEditor
-    history.pushState(fromList ? { fromList: true } : null, '', address())
+    page = next;
+    editor = nextEditor;
+    history.pushState(fromList ? { fromList: true } : null, '', address());
   }
 
   /** The browser went back or forward: show what its address names. */
   function arrived() {
-    const place = placeFromPath(window.location.pathname)
-    page = place.page
-    editor = place.editor
-    shownResult = resultFromSearch(window.location.search)
+    const place = placeFromPath(window.location.pathname);
+    page = place.page;
+    editor = place.editor;
+    shownResult = resultFromSearch(window.location.search);
   }
 
   function openEditor(next: Editor) {
-    if (!sameEditor(editor, next)) go(page, next, true)
+    if (!sameEditor(editor, next)) go(page, next, true);
   }
 
   /** Back to the table: the way it came if the form opened from it, so the
    * history keeps no form that was closed. */
   function closeEditor() {
-    if (editor === null) return
-    const state: unknown = history.state
-    if (typeof state === 'object' && state !== null && 'fromList' in state) history.back()
-    else editor = null
+    if (editor === null) return;
+    const state: unknown = history.state;
+    if (typeof state === 'object' && state !== null && 'fromList' in state) history.back();
+    else editor = null;
   }
 
   async function refreshLogin() {
     try {
-      me = await api.me()
+      me = await api.me();
     } catch {
       // The service is unreachable: keep the last state; the live
       // connection shows that it is lost.
     }
   }
-  void refreshLogin()
+  void refreshLogin();
 
   /** Narrow screens show the open menu over the page. */
-  const narrow = window.matchMedia('(max-width: 800px)')
-  let menuOpen = $state(initialMenuOpen(localStorage.getItem('menu'), !narrow.matches))
+  const narrow = window.matchMedia('(max-width: 800px)');
+  let menuOpen = $state(initialMenuOpen(localStorage.getItem('menu'), !narrow.matches));
 
   function toggleMenu() {
-    menuOpen = !menuOpen
-    localStorage.setItem('menu', menuOpen ? 'open' : 'closed')
+    menuOpen = !menuOpen;
+    localStorage.setItem('menu', menuOpen ? 'open' : 'closed');
   }
 
   function open(next: Page) {
     // The menu opens the log of the run under way.
-    const same = next === page && editor === null && (page !== 'log' || shownResult === null)
-    shownResult = null
-    if (!same) go(next, null)
+    const same = next === page && editor === null && (page !== 'log' || shownResult === null);
+    shownResult = null;
+    if (!same) go(next, null);
     // On a narrow screen the menu covers the page: get it out of the way.
-    if (narrow.matches) menuOpen = false
+    if (narrow.matches) menuOpen = false;
   }
 
   /** The login changed: the live connection carries the login it was
    * opened with, so open a new one. */
   function loginChanged(next: Me) {
-    me = next
-    page = 'race'
-    editor = null
-    connection.reconnect()
+    me = next;
+    page = 'race';
+    editor = null;
+    connection.reconnect();
   }
 
   async function logout() {
     try {
-      await api.logout()
+      await api.logout();
     } finally {
-      loginChanged({ state: 'logged_out' })
-      void refreshLogin()
+      loginChanged({ state: 'logged_out' });
+      void refreshLogin();
     }
   }
 
   /** The login may have changed elsewhere (expired, own role or user
    * changed): ask the service and open a new live connection. */
   async function recheckLogin() {
-    await refreshLogin()
-    connection.reconnect()
+    await refreshLogin();
+    connection.reconnect();
   }
 
   $effect(() => {
     // No user exists (any more, after restoring a backup without one, or
     // the service did not answer at first): only the setup may open, and
     // loading the page again shows it.
-    if (me?.state === 'setup') window.location.reload()
-  })
+    if (me?.state === 'setup') window.location.reload();
+  });
 
   $effect(() => {
     // A refused change may mean the login has expired.
-    if (connection.error === 'unauthorized') void refreshLogin()
-  })
+    if (connection.error === 'unauthorized') void refreshLogin();
+  });
 
   let language = $state<Language>(
     detectLanguage(localStorage.getItem('language'), navigator.languages),
-  )
+  );
   let theme = $state<Theme>(
     initialTheme(
       localStorage.getItem('theme'),
       window.matchMedia('(prefers-color-scheme: dark)').matches,
     ),
-  )
+  );
 
   $effect(() => {
-    document.documentElement.lang = language
-    localStorage.setItem('language', language)
-  })
+    document.documentElement.lang = language;
+    localStorage.setItem('language', language);
+  });
   $effect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem('theme', theme)
-  })
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('theme', theme);
+  });
 
-  const t = (key: MessageKey, params?: Params) => translate(language, key, params)
+  const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
-  const snapshot = $derived(connection.snapshot)
+  const snapshot = $derived(connection.snapshot);
 
   // Race control tells the service which announcements to prepare ahead:
   // those without times for the drivers on the track.
-  const prepareSender = new PrepareSender((items) => api.prepareSpeech(items))
+  const prepareSender = new PrepareSender((items) => api.prepareSpeech(items));
   /** What the list depends on; it changes rarely, snapshots often. */
   const prepareKey = $derived(
     snapshot === null
@@ -248,81 +243,88 @@
       : JSON.stringify([
           snapshot.kind,
           snapshot.speech,
-          snapshot.track.lanes.map((lane) => [lane.name, lane.driver?.name, lane.driver?.spoken_name]),
+          snapshot.track.lanes.map((lane) => [
+            lane.name,
+            lane.driver?.name,
+            lane.driver?.spoken_name,
+          ]),
         ]),
-  )
+  );
   $effect(() => {
-    if (prepareKey === null || !can(role, 'prepare_speech')) return
+    if (prepareKey === null || !can(role, 'prepare_speech')) return;
     untrack(() => {
-      const speech = snapshot?.speech ?? null
-      if (snapshot === null || speech === null) return
-      prepareSender.update(prepareItems(snapshot.track.lanes, snapshot.kind, speech))
-    })
-  })
-  const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
+      const speech = snapshot?.speech ?? null;
+      if (snapshot === null || speech === null) return;
+      prepareSender.update(prepareItems(snapshot.track.lanes, snapshot.kind, speech));
+    });
+  });
+  const laneCount = $derived(snapshot?.track.lanes.length ?? 0);
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */
   /** Commands held back while the controller is not connected; the
    * notice above says why. */
   const blocked = (command: Command) =>
     needsController(command) &&
-    (!connected(snapshot?.controller ?? null) || (snapshot?.chaos_switches.length ?? 0) > 0)
-  const canSimulate = $derived(can(role, 'simulate') && simulated(snapshot?.controller ?? null))
+    (!connected(snapshot?.controller ?? null) || (snapshot?.chaos_switches.length ?? 0) > 0);
+  const canSimulate = $derived(can(role, 'simulate') && simulated(snapshot?.controller ?? null));
   /** Whether the race is, or will be, driven in heats. */
-  const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null)
+  const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null);
   /** The start lights count down: setup is closed, a pause calls it off. */
-  const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null))
+  const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null));
   /** Whether the standings show tanks: in a race whose profile uses fuel. */
-  const withFuel = $derived(snapshot?.kind === 'race' && snapshot.fuel)
+  const withFuel = $derived(snapshot?.kind === 'race' && snapshot.fuel);
 
-  const laneNumber = (number: number) => t('lane.name', { number })
+  const laneNumber = (number: number) => t('lane.name', { number });
 
   /** What the standings call a lane: its driver, else the lane's name. */
   function lane(index: number): string {
-    return laneLabel(snapshot?.track.lanes ?? [], index, laneNumber)
+    return laneLabel(snapshot?.track.lanes ?? [], index, laneNumber);
   }
 
   /** Drivers and cars to choose from for the lanes, loaded for race control
    * when the setup shows. */
-  let roster = $state<{ drivers: Driver[]; cars: Car[] } | null>(null)
+  let roster = $state<{ drivers: Driver[]; cars: Car[] } | null>(null);
   const assigning = $derived(
     page === 'race' && snapshot?.state === 'setup' && !countingDown && can(role, 'manage_roster'),
-  )
+  );
   $effect(() => {
     if (!assigning) {
-      roster = null
-      return
+      roster = null;
+      return;
     }
     void Promise.all([api.drivers(), api.cars()])
       .then(([drivers, cars]) => (roster = { drivers, cars }))
-      .catch(() => (roster = { drivers: [], cars: [] }))
-  })
+      .catch(() => (roster = { drivers: [], cars: [] }));
+  });
 
   function assign(index: number, driver: number | null, car: number | null) {
-    connection.send({ type: 'assign_lane', lane: index, driver, car })
+    connection.send({ type: 'assign_lane', lane: index, driver, car });
   }
 
   /** A select's value as an id; empty means none. */
-  const idOf = (value: string) => (value === '' ? null : Number(value))
+  const idOf = (value: string) => (value === '' ? null : Number(value));
 
-  const kinds: SessionKind[] = ['practice', 'qualifying', 'race']
+  const kinds: SessionKind[] = ['practice', 'qualifying', 'race'];
 
   /** Race events shown as short notices, newest last. */
-  const ANNOUNCEMENT_SHOWN_MS = 5_000
-  const ANNOUNCEMENTS_SHOWN = 4
-  let notices = $state<{ id: number; text: string }[]>([])
-  let nextNotice = 0
+  const ANNOUNCEMENT_SHOWN_MS = 5_000;
+  const ANNOUNCEMENTS_SHOWN = 4;
+  let notices = $state<{ id: number; text: string }[]>([]);
+  let nextNotice = 0;
 
   function announce(events: Announcement[]) {
     for (const event of events) {
-      const text = announcementText(event, lane, t, undefined, snapshot?.kind)
-      if (text === null) continue
-      const id = nextNotice++
-      notices = [...notices, { id, text }].slice(-ANNOUNCEMENTS_SHOWN)
-      setTimeout(() => (notices = notices.filter((notice) => notice.id !== id)), ANNOUNCEMENT_SHOWN_MS)
+      const text = announcementText(event, lane, t, undefined, snapshot?.kind);
+      if (text === null) continue;
+      const id = nextNotice++;
+      notices = [...notices, { id, text }].slice(-ANNOUNCEMENTS_SHOWN);
+      setTimeout(
+        () => (notices = notices.filter((notice) => notice.id !== id)),
+        ANNOUNCEMENT_SHOWN_MS,
+      );
     }
   }
-  connection.onannouncements = announce
+  connection.onannouncements = announce;
 
   /** Commands that lose the current standings or close the race. */
   const confirmations: Partial<Record<Command, MessageKey>> = {
@@ -330,76 +332,76 @@
     discard: 'confirm.discard',
     discard_heat: 'confirm.discard_heat',
     restart: 'confirm.restart',
-  }
+  };
 
   function give(command: Command) {
-    const question = confirmations[command]
-    const kind = t(`kind.noun.${snapshot?.kind ?? 'race'}`)
-    if (question && !window.confirm(t(question, { kind }))) return
-    connection.send({ type: command })
+    const question = confirmations[command];
+    const kind = t(`kind.noun.${snapshot?.kind ?? 'race'}`);
+    if (question && !window.confirm(t(question, { kind }))) return;
+    connection.send({ type: command });
   }
 
   /** Who drives in the current qualifying run, or in the next one. */
   function runLabel(current: Snapshot): string | null {
-    if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null
-    if (current.qualifying.run.length === 0 || current.state === 'over') return null
-    const names = current.qualifying.run.map(lane).join(', ')
-    const driving = current.state === 'running' || current.state === 'paused'
-    return t(driving ? 'qualifying.now' : 'qualifying.next', { names })
+    if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null;
+    if (current.qualifying.run.length === 0 || current.state === 'over') return null;
+    const names = current.qualifying.run.map(lane).join(', ');
+    const driving = current.state === 'running' || current.state === 'paused';
+    return t(driving ? 'qualifying.now' : 'qualifying.next', { names });
   }
 
-  const simKeys = new SimKeys()
+  const simKeys = new SimKeys();
 
   /** The list of keyboard shortcuts, opened with `?`. */
-  let help = $state<HTMLDialogElement>()
+  let help = $state<HTMLDialogElement>();
 
   function onkeydown(event: KeyboardEvent) {
-    if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey) return
-    if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return
+    if (!snapshot || page !== 'race' || event.ctrlKey || event.metaKey) return;
+    if (help?.open || usesKey(event.target as HTMLElement | null, event.key)) return;
     if (event.altKey) {
-      const points = snapshot.track.lanes.map((lane) => lane.refuel)
-      const refuel = canSimulate ? simKeys.refuelDown(event.code, points) : null
+      const points = snapshot.track.lanes.map((lane) => lane.refuel);
+      const refuel = canSimulate ? simKeys.refuelDown(event.code, points) : null;
       if (refuel) {
-        event.preventDefault()
-        connection.send(refuel)
+        event.preventDefault();
+        connection.send(refuel);
       }
-      return
+      return;
     }
-    const chaos = canSimulate ? chaosKey(event.code, event.shiftKey, laneCount) : null
+    const chaos = canSimulate ? chaosKey(event.code, event.shiftKey, laneCount) : null;
     if (chaos) {
-      if (!event.repeat) connection.send(chaos)
-      return
+      if (!event.repeat) connection.send(chaos);
+      return;
     }
-    const digit = Number(event.key)
+    const digit = Number(event.key);
     if (Number.isInteger(digit) && digit >= 1 && digit <= laneCount) {
-      const message = canSimulate ? simKeys.down(event.key, laneCount) : null
-      if (message) connection.send(message)
-      return
+      const message = canSimulate ? simKeys.down(event.key, laneCount) : null;
+      if (message) connection.send(message);
+      return;
     }
-    if (!can(role, 'control_race')) return
+    if (!can(role, 'control_race')) return;
     const offered = commandsFor(snapshot.kind, snapshot.state, heats, countingDown).filter(
       (command) => !blocked(command),
-    )
-    const shortcut = shortcutFor(event.key, offered)
-    if (shortcut === null) return
-    event.preventDefault()
-    if (shortcut === 'help') help?.showModal()
-    else give(shortcut)
+    );
+    const shortcut = shortcutFor(event.key, offered);
+    if (shortcut === null) return;
+    event.preventDefault();
+    if (shortcut === 'help') help?.showModal();
+    else give(shortcut);
   }
 
   const keyNames: Record<ShortcutKey, MessageKey> = {
     enter: 'key.enter',
     escape: 'key.escape',
     space: 'key.space',
-  }
+  };
 </script>
 
 <svelte:window
   {onkeydown}
   onpopstate={arrived}
   onkeyup={(event) => {
-    const message = simKeys.refuelUp(event.code) ?? simKeys.up(event.key, laneCount)
-    if (message) connection.send(message)
+    const message = simKeys.refuelUp(event.code) ?? simKeys.up(event.key, laneCount);
+    if (message) connection.send(message);
   }}
   onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}
 />
@@ -490,7 +492,8 @@
           </button>
           <button
             onclick={() => {
-              if (confirm(t('recovery.confirm_discard'))) connection.send({ type: 'discard_recovery' })
+              if (confirm(t('recovery.confirm_discard')))
+                connection.send({ type: 'discard_recovery' });
             }}
           >
             <Trash />{t('recovery.discard')}
@@ -579,7 +582,10 @@
             <select
               value={snapshot.kind}
               onchange={(event) =>
-                connection.send({ type: 'select_kind', kind: event.currentTarget.value as SessionKind })}
+                connection.send({
+                  type: 'select_kind',
+                  kind: event.currentTarget.value as SessionKind,
+                })}
             >
               {#each kinds as kind (kind)}
                 <option value={kind}>{t(`kind.${kind}`)}</option>
@@ -590,7 +596,8 @@
             <span>{t('setup.track')}</span>
             <select
               value={snapshot.track.id}
-              onchange={(event) => connection.send({ type: 'select_track', id: event.currentTarget.value })}
+              onchange={(event) =>
+                connection.send({ type: 'select_track', id: event.currentTarget.value })}
             >
               {#each snapshot.profiles.tracks as profile (profile.id)}
                 <option value={profile.id}>{profile.name}</option>
@@ -601,7 +608,8 @@
             <span>{t('setup.race')}</span>
             <select
               value={snapshot.race_profile.id}
-              onchange={(event) => connection.send({ type: 'select_race', id: event.currentTarget.value })}
+              onchange={(event) =>
+                connection.send({ type: 'select_race', id: event.currentTarget.value })}
             >
               {#each snapshot.profiles.races as profile (profile.id)}
                 <option value={profile.id}>{profile.name}</option>
@@ -632,7 +640,8 @@
                 <span class="visually-hidden">{t('setup.driver')}</span>
                 <select
                   value={entry.driver?.id ?? ''}
-                  onchange={(event) => assign(index, idOf(event.currentTarget.value), entry.car?.id ?? null)}
+                  onchange={(event) =>
+                    assign(index, idOf(event.currentTarget.value), entry.car?.id ?? null)}
                 >
                   <option value="">{t('setup.no_driver')}</option>
                   {#each roster.drivers as driver (driver.id)}
@@ -644,7 +653,8 @@
                 <span class="visually-hidden">{t('setup.car')}</span>
                 <select
                   value={entry.car?.id ?? ''}
-                  onchange={(event) => assign(index, entry.driver?.id ?? null, idOf(event.currentTarget.value))}
+                  onchange={(event) =>
+                    assign(index, entry.driver?.id ?? null, idOf(event.currentTarget.value))}
                 >
                   <option value="">{t('setup.no_car')}</option>
                   {#each roster.cars as car (car.id)}
@@ -691,7 +701,9 @@
                     {/if}
                     <div>
                       {lane(standing.lane)}
-                      {#if standing.finished}<span class="finished">{t('standing.finished')}</span>{/if}
+                      {#if standing.finished}<span class="finished">
+                          {t('standing.finished')}
+                        </span>{/if}
                       {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
                     </div>
                   </div>
@@ -743,8 +755,10 @@
               class="shortcuts-button"
               title={t('shortcuts.title')}
               aria-label={t('shortcuts.title')}
-              onclick={() => help?.showModal()}>?</button
+              onclick={() => help?.showModal()}
             >
+              ?
+            </button>
           </nav>
 
           <dialog class="shortcuts" bind:this={help} aria-labelledby="shortcuts-title">
@@ -782,7 +796,12 @@
           <PenaltyPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
         {/if}
         {#if can(role, 'correct_laps') && snapshot.kind !== 'practice' && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
-          <CorrectionPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
+          <CorrectionPanel
+            {snapshot}
+            name={lane}
+            send={(message) => connection.send(message)}
+            {t}
+          />
         {/if}
 
         {#if snapshot.meeting && heats}

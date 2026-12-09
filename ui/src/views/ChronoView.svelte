@@ -5,12 +5,12 @@
   // show the tank. All watches turn at the same pace, so that they
   // compare. Sizes follow the 1600 × 900 draft; each watch fills its share
   // of the screen, so that 1 to 8 lanes fit.
-  import { onMount } from 'svelte'
-  import Logo from '../Logo.svelte'
-  import { formatLapTime } from '../lib/format'
-  import { laneLabel, laneName } from '../lib/lanes'
-  import type { ViewProps } from '../lib/views/props'
-  import { sessionTitle } from '../lib/session'
+  import { onMount } from 'svelte';
+  import Logo from '../Logo.svelte';
+  import { formatLapTime } from '../lib/format';
+  import { laneLabel, laneName } from '../lib/lanes';
+  import type { ViewProps } from '../lib/views/props';
+  import { sessionTitle } from '../lib/session';
   import {
     DIAL_STEPS,
     RunningLaps,
@@ -19,55 +19,50 @@
     formatRunning,
     lapHandAngle,
     secondsAngle,
-  } from '../lib/views/chrono'
-  import { lapTarget } from '../lib/views/cockpit'
-  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
-  import { gridColumns } from '../lib/views/layout'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { fastestLap, viewRows } from '../lib/views/standings'
+  } from '../lib/views/chrono';
+  import { lapTarget } from '../lib/views/cockpit';
+  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
+  import { gridColumns } from '../lib/views/layout';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { fastestLap, viewRows } from '../lib/views/standings';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    t,
-  }: ViewProps = $props()
+  let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const row = (lane: number) => rows.find((entry) => entry.lane === lane)
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length))
-  const columns = $derived(gridColumns(lanes.length))
-  const ranked = $derived(snapshot.kind === 'race' && snapshot.state !== 'setup')
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const row = (lane: number) => rows.find((entry) => entry.lane === lane);
+  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const columns = $derived(gridColumns(lanes.length));
+  const ranked = $derived(snapshot.kind === 'race' && snapshot.state !== 'setup');
 
   // The lap under way, timed here from the snapshots.
-  const running = new RunningLaps()
-  let now = $state(performance.now())
+  const running = new RunningLaps();
+  let now = $state(performance.now());
   $effect(() => {
-    running.observe(snapshot, performance.now())
-    now = performance.now()
-  })
+    running.observe(snapshot, performance.now());
+    now = performance.now();
+  });
   onMount(() => {
-    const timer = setInterval(() => (now = performance.now()), 50)
-    return () => clearInterval(timer)
-  })
+    const timer = setInterval(() => (now = performance.now()), 50);
+    return () => clearInterval(timer);
+  });
 
   // The watch: 640 × 640, centred; small dials left and right of its
   // centre.
-  const C = 320
-  const LAPS_X = 205
-  const FUEL_X = 435
-  const turn = $derived(dialSeconds(fastestLap(snapshot.standings)?.ms ?? null))
+  const C = 320;
+  const LAPS_X = 205;
+  const FUEL_X = 435;
+  const turn = $derived(dialSeconds(fastestLap(snapshot.standings)?.ms ?? null));
   const labels = $derived(
     dialLabels(turn).map((text, index) => {
-      const [x, y] = dialPoint(C, C, 226, (index * 360) / DIAL_STEPS)
-      return { text, x, y }
+      const [x, y] = dialPoint(C, C, 226, (index * 360) / DIAL_STEPS);
+      return { text, x, y };
     }),
-  )
-  const minorTicks = ticksPath(C, C, 276, 292, 0, 360, 100)
-  const majorTicks = ticksPath(C, C, 256, 292, 0, 360, DIAL_STEPS)
-  const lapTicks = ticksPath(LAPS_X, C, 48, 58, 0, 360, 8)
-  const fuelTicks = ticksPath(FUEL_X, C, 48, 58, 0, 360, 4)
+  );
+  const minorTicks = ticksPath(C, C, 276, 292, 0, 360, 100);
+  const majorTicks = ticksPath(C, C, 256, 292, 0, 360, DIAL_STEPS);
+  const lapTicks = ticksPath(LAPS_X, C, 48, 58, 0, 360, 8);
+  const fuelTicks = ticksPath(FUEL_X, C, 48, 58, 0, 360, 4);
 </script>
 
 <div class="chrono">

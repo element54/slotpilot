@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import type { TrackFile } from './profiles'
-import { changedInputs, ioLabels, isActive, laneStates, lightStates, refuelStates } from './wiring'
+import { describe, expect, it } from 'vitest';
+import type { TrackFile } from './profiles';
+import { changedInputs, ioLabels, isActive, laneStates, lightStates, refuelStates } from './wiring';
 
 const track: TrackFile = {
   format: 'slotpilot.track',
@@ -19,49 +19,49 @@ const track: TrackFile = {
     { color: '#ef4444', min_lap_s: 1.5, sensor: { input: 2, active: 'high' } },
   ],
   chaos_buttons: [{ input: 7, active: 'low' }],
-}
+};
 
 /** All inputs high (open), but those listed low. */
 function inputs(count: number, low: number[] = []): boolean[] {
-  return Array.from({ length: count }, (_, index) => !low.includes(index + 1))
+  return Array.from({ length: count }, (_, index) => !low.includes(index + 1));
 }
 
 describe('isActive', () => {
   it('follows the active level', () => {
-    expect(isActive(false, 'low')).toBe(true)
-    expect(isActive(true, 'low')).toBe(false)
-    expect(isActive(true, 'high')).toBe(true)
-  })
-})
+    expect(isActive(false, 'low')).toBe(true);
+    expect(isActive(true, 'low')).toBe(false);
+    expect(isActive(true, 'high')).toBe(true);
+  });
+});
 
 describe('laneStates', () => {
   it('reads sensor, chaos button and relay of each lane', () => {
-    const io = { inputs: inputs(32, [1, 5]), outputs: [false, false, true, false] }
+    const io = { inputs: inputs(32, [1, 5]), outputs: [false, false, true, false] };
     expect(laneStates(track, io)).toEqual([
       { sensor: true, chaos: true, power: true },
       { sensor: true, chaos: null, power: null },
-    ])
-  })
+    ]);
+  });
 
   it('knows nothing of pins the controller does not have', () => {
-    const io = { inputs: inputs(1), outputs: [] }
+    const io = { inputs: inputs(1), outputs: [] };
     expect(laneStates(track, io)).toEqual([
       { sensor: false, chaos: null, power: null },
       { sensor: null, chaos: null, power: null },
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('ioLabels', () => {
   it('names what each input and output is for', () => {
-    const labels = ioLabels(track)
-    expect(labels.inputs.get(1)).toEqual([{ kind: 'sensor', lane: 0 }])
-    expect(labels.inputs.get(5)).toEqual([{ kind: 'chaos', lane: 0 }])
-    expect(labels.inputs.get(7)).toEqual([{ kind: 'chaos', lane: null }])
-    expect(labels.inputs.has(3)).toBe(false)
-    expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }])
-  })
-})
+    const labels = ioLabels(track);
+    expect(labels.inputs.get(1)).toEqual([{ kind: 'sensor', lane: 0 }]);
+    expect(labels.inputs.get(5)).toEqual([{ kind: 'chaos', lane: 0 }]);
+    expect(labels.inputs.get(7)).toEqual([{ kind: 'chaos', lane: null }]);
+    expect(labels.inputs.has(3)).toBe(false);
+    expect(labels.outputs.get(3)).toEqual([{ kind: 'power', lane: 0 }]);
+  });
+});
 
 const lit: TrackFile = {
   ...track,
@@ -72,38 +72,38 @@ const lit: TrackFile = {
     ],
     yellow: { output: 4, on: 'high' },
   },
-}
+};
 
 describe('start lights on the controller', () => {
   it('name their outputs', () => {
-    const labels = ioLabels(lit)
-    expect(labels.outputs.get(1)).toEqual([{ kind: 'light_red', light: 1, lane: null }])
-    expect(labels.outputs.get(2)).toEqual([{ kind: 'light_red', light: 2, lane: null }])
-    expect(labels.outputs.get(4)).toEqual([{ kind: 'light_yellow', light: null, lane: null }])
-  })
+    const labels = ioLabels(lit);
+    expect(labels.outputs.get(1)).toEqual([{ kind: 'light_red', light: 1, lane: null }]);
+    expect(labels.outputs.get(2)).toEqual([{ kind: 'light_red', light: 2, lane: null }]);
+    expect(labels.outputs.get(4)).toEqual([{ kind: 'light_yellow', light: null, lane: null }]);
+  });
 
   it('say which lamps are on', () => {
     expect(lightStates(lit, { inputs: [], outputs: [true, true, false, false] })).toEqual([
       { kind: 'light_red', light: 1, output: 1, on: true },
       { kind: 'light_red', light: 2, output: 2, on: false },
       { kind: 'light_yellow', light: null, output: 4, on: false },
-    ])
+    ]);
     // Unknown where the controller does not report the output.
-    expect(lightStates(lit, { inputs: [], outputs: [] })[0].on).toBeNull()
-    expect(lightStates(track, { inputs: [], outputs: [] })).toEqual([])
-  })
-})
+    expect(lightStates(lit, { inputs: [], outputs: [] })[0].on).toBeNull();
+    expect(lightStates(track, { inputs: [], outputs: [] })).toEqual([]);
+  });
+});
 
 describe('changedInputs', () => {
   it('lists the inputs whose level changed, counting from 1', () => {
-    expect(changedInputs(inputs(8), inputs(8, [2, 6]))).toEqual([2, 6])
-    expect(changedInputs(inputs(8, [2]), inputs(8, [2]))).toEqual([])
-  })
+    expect(changedInputs(inputs(8), inputs(8, [2, 6]))).toEqual([2, 6]);
+    expect(changedInputs(inputs(8, [2]), inputs(8, [2]))).toEqual([]);
+  });
 
   it('has nothing to compare at first', () => {
-    expect(changedInputs(null, inputs(8, [2]))).toEqual([])
-  })
-})
+    expect(changedInputs(null, inputs(8, [2]))).toEqual([]);
+  });
+});
 
 describe('refuel points', () => {
   const refuelling: TrackFile = {
@@ -112,30 +112,34 @@ describe('refuel points', () => {
       { ...track.lanes[0], refuel: { kind: 'sensor', sensor: { input: 9, active: 'low' } } },
       {
         ...track.lanes[1],
-        refuel: { kind: 'zone', entry: { input: 10, active: 'low' }, exit: { input: 11, active: 'high' } },
+        refuel: {
+          kind: 'zone',
+          entry: { input: 10, active: 'low' },
+          exit: { input: 11, active: 'high' },
+        },
       },
     ],
-  }
+  };
 
   it('names the inputs of refuel sensors and zones', () => {
-    const labels = ioLabels(refuelling)
-    expect(labels.inputs.get(9)).toEqual([{ kind: 'refuel', lane: 0 }])
-    expect(labels.inputs.get(10)).toEqual([{ kind: 'refuel_entry', lane: 1 }])
-    expect(labels.inputs.get(11)).toEqual([{ kind: 'refuel_exit', lane: 1 }])
-  })
+    const labels = ioLabels(refuelling);
+    expect(labels.inputs.get(9)).toEqual([{ kind: 'refuel', lane: 0 }]);
+    expect(labels.inputs.get(10)).toEqual([{ kind: 'refuel_entry', lane: 1 }]);
+    expect(labels.inputs.get(11)).toEqual([{ kind: 'refuel_exit', lane: 1 }]);
+  });
 
   it('reads the refuel inputs of each lane', () => {
-    const io = { inputs: inputs(32, [9, 11]), outputs: [] }
+    const io = { inputs: inputs(32, [9, 11]), outputs: [] };
     expect(refuelStates(refuelling, io)).toEqual([
       [{ kind: 'refuel', input: 9, active: true }],
       [
         { kind: 'refuel_entry', input: 10, active: false },
         { kind: 'refuel_exit', input: 11, active: false },
       ],
-    ])
-    expect(refuelStates(track, io)).toEqual([[], []])
+    ]);
+    expect(refuelStates(track, io)).toEqual([[], []]);
     expect(refuelStates(refuelling, { inputs: [], outputs: [] })[0]).toEqual([
       { kind: 'refuel', input: 9, active: null },
-    ])
-  })
-})
+    ]);
+  });
+});

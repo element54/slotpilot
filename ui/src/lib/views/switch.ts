@@ -1,31 +1,31 @@
 // Moving from one race view to the next: arrow keys on a display, a swipe
 // on a phone. The designs follow one another in a circle.
 
-import { designs, type Design } from './route'
+import { designs, type Design } from './route';
 
 /** A step through the designs: forward or back. */
-export type Step = 1 | -1
+export type Step = 1 | -1;
 
 /** The shortest horizontal move, in pixels, that counts as a swipe. */
-const SWIPE_MIN_PX = 60
+const SWIPE_MIN_PX = 60;
 
 /** The design `step` away from `design`, round in a circle. */
 export function stepDesign(design: Design, step: Step): Design {
-  const index = designs.indexOf(design)
-  return designs[(index + step + designs.length) % designs.length]
+  const index = designs.indexOf(design);
+  return designs[(index + step + designs.length) % designs.length];
 }
 
 /** The step of an arrow key: right forward, left back. */
 export function arrowStep(key: string): Step | null {
-  if (key === 'ArrowRight') return 1
-  if (key === 'ArrowLeft') return -1
-  return null
+  if (key === 'ArrowRight') return 1;
+  if (key === 'ArrowLeft') return -1;
+  return null;
 }
 
 /** The step of a touch that moved by `dx`, `dy` pixels: a swipe to the left
  * goes forward, as when turning a page; short or mostly vertical moves
  * (scrolling) are none. */
 export function swipeStep(dx: number, dy: number): Step | null {
-  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return null
-  return dx < 0 ? 1 : -1
+  if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return null;
+  return dx < 0 ? 1 : -1;
 }

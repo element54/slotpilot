@@ -3,7 +3,7 @@
 // endpoints in api.rs, `EDIT_ROLE` in profile_api.rs and result_api.rs, diag_api.rs
 // and backup_api.rs.
 
-import type { Me, Role } from './api'
+import type { Me, Role } from './api';
 
 export type Action =
   /** Start, pause, resume, end, discard and restart races. */
@@ -34,9 +34,9 @@ export type Action =
   /** Send the announcements the service prepares ahead. */
   | 'prepare_speech'
   /** Stop all lanes at once; anyone may, also without a login. */
-  | 'call_chaos'
+  | 'call_chaos';
 
-const rank: Record<Role, number> = { race_control: 1, admin: 2 }
+const rank: Record<Role, number> = { race_control: 1, admin: 2 };
 
 /** The least role for each action; `null`: anyone. */
 const needs: Record<Action, Role | null> = {
@@ -55,16 +55,16 @@ const needs: Record<Action, Role | null> = {
   manage_settings: 'admin',
   prepare_speech: 'race_control',
   call_chaos: null,
-}
+};
 
 /** Whether a user with `role` (`null`: not logged in) may do `action`. */
 export function can(role: Role | null, action: Action): boolean {
-  const need = needs[action]
-  if (need === null) return true
-  return role !== null && rank[role] >= rank[need]
+  const need = needs[action];
+  if (need === null) return true;
+  return role !== null && rank[role] >= rank[need];
 }
 
 /** The role of the logged-in user, else `null`. */
 export function roleOf(me: Me | null): Role | null {
-  return me?.state === 'logged_in' ? me.user.role : null
+  return me?.state === 'logged_in' ? me.user.role : null;
 }

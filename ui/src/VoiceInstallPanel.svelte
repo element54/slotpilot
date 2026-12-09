@@ -3,7 +3,7 @@
   // the service's voices folder, the Piper catalogue on the internet in
   // the languages of the UI (the service downloads them), and uploading a
   // model with its config for a service without internet.
-  import DataTable from './DataTable.svelte'
+  import DataTable from './DataTable.svelte';
   import {
     ApiError,
     apiErrorText,
@@ -11,131 +11,131 @@
     type CatalogVoice,
     type InstalledVoice,
     type VoiceDownload,
-  } from './lib/api'
-  import type { Language, MessageKey, Params } from './lib/i18n'
-  import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings'
-  import type { Column } from './lib/table'
-  import Download from '@lucide/svelte/icons/download'
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-  import Trash from '@lucide/svelte/icons/trash'
-  import Upload from '@lucide/svelte/icons/upload'
+  } from './lib/api';
+  import type { Language, MessageKey, Params } from './lib/i18n';
+  import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings';
+  import type { Column } from './lib/table';
+  import Download from '@lucide/svelte/icons/download';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
-    language: Language
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
     /** Called when voices were installed or removed. */
-    onchange: () => void
+    onchange: () => void;
   }
 
-  let { api, t, language, onloginchange, onchange }: Props = $props()
+  let { api, t, language, onloginchange, onchange }: Props = $props();
 
-  let installed = $state<InstalledVoice[]>([])
-  let download = $state<VoiceDownload | null>(null)
+  let installed = $state<InstalledVoice[]>([]);
+  let download = $state<VoiceDownload | null>(null);
   /** The catalogue; `null` until asked for. */
-  let catalog = $state<CatalogVoice[] | null>(null)
-  let loadingCatalog = $state(false)
-  let files = $state<FileList | null>(null)
-  let uploading = $state(false)
-  let message = $state<{ text: string; ok: boolean } | null>(null)
+  let catalog = $state<CatalogVoice[] | null>(null);
+  let loadingCatalog = $state(false);
+  let files = $state<FileList | null>(null);
+  let uploading = $state(false);
+  let message = $state<{ text: string; ok: boolean } | null>(null);
 
   function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
-    return apiErrorText(error, t)
+    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+    return apiErrorText(error, t);
   }
 
   const languageName = (code: string) =>
-    code === 'de' || code === 'en' ? t(`language.${code}`) : code
+    code === 'de' || code === 'en' ? t(`language.${code}`) : code;
 
   async function refresh() {
     try {
-      const reply = await api.installedVoices()
-      const wasRunning = download?.state === 'running'
-      installed = reply.voices
-      download = reply.download
-      if (wasRunning && download?.state === 'done') onchange()
+      const reply = await api.installedVoices();
+      const wasRunning = download?.state === 'running';
+      installed = reply.voices;
+      download = reply.download;
+      if (wasRunning && download?.state === 'done') onchange();
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
-  void refresh()
+  void refresh();
 
   // Asks how far a download got while one runs.
   $effect(() => {
-    if (download?.state !== 'running') return
-    const timer = setInterval(() => void refresh(), 1_000)
-    return () => clearInterval(timer)
-  })
+    if (download?.state !== 'running') return;
+    const timer = setInterval(() => void refresh(), 1_000);
+    return () => clearInterval(timer);
+  });
 
   async function loadCatalog() {
-    message = null
-    loadingCatalog = true
+    message = null;
+    loadingCatalog = true;
     try {
-      catalog = uiCatalog(await api.voiceCatalog())
+      catalog = uiCatalog(await api.voiceCatalog());
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     } finally {
-      loadingCatalog = false
+      loadingCatalog = false;
     }
   }
 
   async function startDownload(voice: CatalogVoice) {
-    message = null
+    message = null;
     try {
-      download = await api.downloadVoice(voice.id)
+      download = await api.downloadVoice(voice.id);
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 
   async function remove(voice: InstalledVoice) {
-    if (!window.confirm(t('voice_install.confirm_delete', { voice: voice.id }))) return
-    message = null
+    if (!window.confirm(t('voice_install.confirm_delete', { voice: voice.id }))) return;
+    message = null;
     try {
-      await api.deleteVoice(voice.id)
-      message = { text: t('voice_install.deleted', { voice: voice.id }), ok: true }
-      onchange()
-      await refresh()
+      await api.deleteVoice(voice.id);
+      message = { text: t('voice_install.deleted', { voice: voice.id }), ok: true };
+      onchange();
+      await refresh();
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 
-  const pair = $derived(files === null ? null : uploadPair([...files]))
+  const pair = $derived(files === null ? null : uploadPair([...files]));
 
   /** The file chooser, emptied after an upload. */
-  let chooser = $state<HTMLInputElement | null>(null)
+  let chooser = $state<HTMLInputElement | null>(null);
 
   async function upload() {
-    if (pair === null) return
-    message = null
-    uploading = true
+    if (pair === null) return;
+    message = null;
+    uploading = true;
     try {
-      const voice = await api.uploadVoice(pair.model, pair.config)
-      message = { text: t('voice_install.uploaded', { voice: voice.id }), ok: true }
-      files = null
-      if (chooser !== null) chooser.value = ''
+      const voice = await api.uploadVoice(pair.model, pair.config);
+      message = { text: t('voice_install.uploaded', { voice: voice.id }), ok: true };
+      files = null;
+      if (chooser !== null) chooser.value = '';
 
-      onchange()
-      await refresh()
+      onchange();
+      await refresh();
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     } finally {
-      uploading = false
+      uploading = false;
     }
   }
 
-  const isInstalled = (id: string) => installed.some((voice) => voice.id === id)
-  const running = $derived(download?.state === 'running')
+  const isInstalled = (id: string) => installed.some((voice) => voice.id === id);
+  const running = $derived(download?.state === 'running');
 
   const installedColumns = $derived<Column<InstalledVoice>[]>([
     { id: 'language', label: t('speech_settings.language'), sort: (v) => languageName(v.language) },
     { id: 'voice', label: t('speech_settings.voice'), sort: (v) => v.id },
     { id: 'size', label: t('voice_install.size'), sort: (v) => v.size_bytes, numeric: true },
     { id: 'actions', label: '' },
-  ])
+  ]);
 
   const catalogColumns = $derived<Column<CatalogVoice>[]>([
     { id: 'language', label: t('speech_settings.language'), sort: (v) => v.locale || v.language },
@@ -144,7 +144,7 @@
     { id: 'speakers', label: t('voice_install.speakers'), sort: (v) => v.speakers, numeric: true },
     { id: 'size', label: t('voice_install.size'), sort: (v) => v.size_bytes, numeric: true },
     { id: 'actions', label: '' },
-  ])
+  ]);
 </script>
 
 {#if download !== null}

@@ -1,43 +1,43 @@
 <script lang="ts">
-  import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type User } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
+  import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type User } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
 
   interface Props {
-    api: Api
+    api: Api;
     /** The logged-in user. */
-    user: User
-    t: (key: MessageKey, params?: Params) => string
+    user: User;
+    t: (key: MessageKey, params?: Params) => string;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, user, t, onloginchange }: Props = $props()
+  let { api, user, t, onloginchange }: Props = $props();
 
-  let current = $state('')
-  let next = $state('')
-  let repeat = $state('')
-  let passwordMessage = $state<{ text: string; ok: boolean } | null>(null)
+  let current = $state('');
+  let next = $state('');
+  let repeat = $state('');
+  let passwordMessage = $state<{ text: string; ok: boolean } | null>(null);
 
   function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
-    return apiErrorText(error, t)
+    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+    return apiErrorText(error, t);
   }
 
   async function changePassword(event: SubmitEvent) {
-    event.preventDefault()
+    event.preventDefault();
     if (next !== repeat) {
-      passwordMessage = { text: t('auth.passwords_differ'), ok: false }
-      return
+      passwordMessage = { text: t('auth.passwords_differ'), ok: false };
+      return;
     }
     try {
-      await api.changePassword(current, next)
-      current = next = repeat = ''
-      passwordMessage = { text: t('password.changed'), ok: true }
+      await api.changePassword(current, next);
+      current = next = repeat = '';
+      passwordMessage = { text: t('password.changed'), ok: true };
     } catch (error) {
-      passwordMessage = { text: failed(error), ok: false }
+      passwordMessage = { text: failed(error), ok: false };
     }
   }
-  import KeyRound from '@lucide/svelte/icons/key-round'
+  import KeyRound from '@lucide/svelte/icons/key-round';
 </script>
 
 <form class="panel" onsubmit={changePassword}>

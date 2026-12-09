@@ -1,18 +1,18 @@
 <script lang="ts">
-  import ClashList from './ClashList.svelte'
-  import DataTable from './DataTable.svelte'
-  import ScaleInput from './ScaleInput.svelte'
-  import { ApiError, apiErrorText, type Api } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { sameEditor, type Editor } from './lib/menu'
-  import type { Column } from './lib/table'
+  import ClashList from './ClashList.svelte';
+  import DataTable from './DataTable.svelte';
+  import ScaleInput from './ScaleInput.svelte';
+  import { ApiError, apiErrorText, type Api } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { sameEditor, type Editor } from './lib/menu';
+  import type { Column } from './lib/table';
   import {
     allChoices,
     downloadText,
     planProfileImport,
     type ClashChoice,
     type ProfileImport,
-  } from './lib/transfer'
+  } from './lib/transfer';
   import {
     MAX_BOX_NUMBER,
     MAX_LANES,
@@ -38,92 +38,92 @@
     type RaceForm,
     type TrackFile,
     type TrackForm,
-  } from './lib/profiles'
-  import IconButton from './IconButton.svelte'
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
-  import Check from '@lucide/svelte/icons/check'
-  import Copy from '@lucide/svelte/icons/copy'
-  import Download from '@lucide/svelte/icons/download'
-  import Pencil from '@lucide/svelte/icons/pencil'
-  import Plus from '@lucide/svelte/icons/plus'
-  import Trash from '@lucide/svelte/icons/trash'
-  import Upload from '@lucide/svelte/icons/upload'
+  } from './lib/profiles';
+  import IconButton from './IconButton.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Check from '@lucide/svelte/icons/check';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Download from '@lucide/svelte/icons/download';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** Which profiles the page edits: track profiles (admins only) or
      * race profiles. */
-    kind: 'tracks' | 'races'
+    kind: 'tracks' | 'races';
     /** The form shown instead of the table, as the address names it
      * (`null`: the table). */
-    editor: Editor | null
+    editor: Editor | null;
     /** Opens a form, as a new address. */
-    onopen: (editor: Editor) => void
+    onopen: (editor: Editor) => void;
     /** Goes back to the table. */
-    onclose: () => void
+    onclose: () => void;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, kind, editor, onopen, onclose, onloginchange }: Props = $props()
+  let { api, t, kind, editor, onopen, onclose, onloginchange }: Props = $props();
 
-  let tracks = $state<Profile<TrackFile>[]>([])
-  let races = $state<Profile<RaceFile>[]>([])
-  let error = $state<string | null>(null)
+  let tracks = $state<Profile<TrackFile>[]>([]);
+  let races = $state<Profile<RaceFile>[]>([]);
+  let error = $state<string | null>(null);
 
   /** The track profile being edited (`null`: a new one) and the form. */
-  let editingTrack = $state<string | null>(null)
-  let track = $state<TrackForm>(newTrackForm())
+  let editingTrack = $state<string | null>(null);
+  let track = $state<TrackForm>(newTrackForm());
   /** Whether saving was tried, so the form shows its problems. */
-  let trackTried = $state(false)
-  const trackIssues = $derived(trackProblems(track))
-  const limits = $derived(pinLimits(track.controller))
+  let trackTried = $state(false);
+  const trackIssues = $derived(trackProblems(track));
+  const limits = $derived(pinLimits(track.controller));
 
-  let editingRace = $state<string | null>(null)
-  let race = $state<RaceForm>(newRaceForm())
-  let raceTried = $state(false)
-  const raceIssues = $derived(raceProblems(race))
+  let editingRace = $state<string | null>(null);
+  let race = $state<RaceForm>(newRaceForm());
+  let raceTried = $state(false);
+  const raceIssues = $derived(raceProblems(race));
 
   /** Whether the lists came from the service, so a form can be filled. */
-  let loaded = $state(false)
+  let loaded = $state(false);
   /** The form the fields were last filled for; another one fills them anew. */
-  let filled: Editor | null = null
+  let filled: Editor | null = null;
   /** Whether the fields are filled for the form the address names. */
-  let ready = $state(false)
+  let ready = $state(false);
   /** Whether the form shows instead of the table. */
-  const formOpen = $derived(editor !== null && ready)
+  const formOpen = $derived(editor !== null && ready);
 
   $effect(() => {
-    const shown = editor
+    const shown = editor;
     if (shown === null) {
-      filled = null
-      ready = false
-      return
+      filled = null;
+      ready = false;
+      return;
     }
-    if (!loaded || sameEditor(filled, shown)) return
-    filled = shown
+    if (!loaded || sameEditor(filled, shown)) return;
+    filled = shown;
     if (shown.kind === 'new') {
-      if (kind === 'tracks') fillTrack(null)
-      else fillRace(null)
+      if (kind === 'tracks') fillTrack(null);
+      else fillRace(null);
     } else {
-      const copy = shown.kind === 'copy'
+      const copy = shown.kind === 'copy';
       const found =
         kind === 'tracks'
           ? tracks.find((row) => row.id === shown.id)
-          : races.find((row) => row.id === shown.id)
+          : races.find((row) => row.id === shown.id);
       if (found === undefined || shown.kind === 'password') {
-        error = t('table.not_found')
-        onclose()
-        return
+        error = t('table.not_found');
+        onclose();
+        return;
       }
-      if (kind === 'tracks') fillTrack(found as Profile<TrackFile>, copy)
-      else fillRace(found as Profile<RaceFile>, copy)
+      if (kind === 'tracks') fillTrack(found as Profile<TrackFile>, copy);
+      else fillRace(found as Profile<RaceFile>, copy);
     }
-    ready = true
-  })
+    ready = true;
+  });
 
-  const fileName = (row: Profile<TrackFile> | Profile<RaceFile>) => `${row.id}.json`
+  const fileName = (row: Profile<TrackFile> | Profile<RaceFile>) => `${row.id}.json`;
 
   const trackColumns = $derived<Column<Profile<TrackFile>>[]>([
     { id: 'lanes_colors', label: '' },
@@ -141,182 +141,184 @@
       sort: (row) => controllerName(row.profile),
     },
     { id: 'actions', label: '' },
-  ])
+  ]);
 
   const raceColumns = $derived<Column<Profile<RaceFile>>[]>([
     { id: 'name', label: t('profiles.name'), sort: (row) => row.profile.name },
     { id: 'file', label: t('profiles.file'), sort: fileName },
     { id: 'summary', label: t('profiles.summary'), text: (row) => raceSummary(row.profile) },
     { id: 'actions', label: '' },
-  ])
+  ]);
 
   function controllerName(file: TrackFile): string {
-    return t(`profiles.controller.${file.controller?.kind ?? 'simulator'}`)
+    return t(`profiles.controller.${file.controller?.kind ?? 'simulator'}`);
   }
 
   function failed(reason: unknown): string {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
-    return apiErrorText(reason, t)
+    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
+    return apiErrorText(reason, t);
   }
 
   /** Runs a change, then shows the lists as the service has them. */
   async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null
-    let ok = true
+    error = null;
+    let ok = true;
     try {
-      await work()
+      await work();
     } catch (reason) {
-      error = failed(reason)
-      ok = false
+      error = failed(reason);
+      ok = false;
     }
     try {
-      ;[tracks, races] = await Promise.all([api.tracks(), api.races()])
-      loaded = true
+      [tracks, races] = await Promise.all([api.tracks(), api.races()]);
+      loaded = true;
     } catch (reason) {
-      error ??= failed(reason)
+      error ??= failed(reason);
     }
-    return ok
+    return ok;
   }
 
-  void change(async () => {})
+  void change(async () => {});
 
   /** A number input's value; `null` while empty or not a number. */
   function numberOf(input: HTMLInputElement): number | null {
-    return Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber
+    return Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber;
   }
 
   function problemText(problem: Problem): string {
-    return t(problem.key, problem.params)
+    return t(problem.key, problem.params);
   }
 
   /** Fills the track form with `existing` or a copy of it (`null`: a new
    * profile). */
   function fillTrack(existing: Profile<TrackFile> | null, copy = false) {
-    editingTrack = existing === null || copy ? null : existing.id
-    track = existing === null ? newTrackForm() : trackFormFrom(existing.profile)
+    editingTrack = existing === null || copy ? null : existing.id;
+    track = existing === null ? newTrackForm() : trackFormFrom(existing.profile);
     if (existing !== null && copy) {
-      track.name = t('profiles.copy_name', { name: existing.profile.name })
+      track.name = t('profiles.copy_name', { name: existing.profile.name });
     }
-    trackTried = false
+    trackTried = false;
   }
 
   async function saveTrack(event: SubmitEvent) {
-    event.preventDefault()
-    trackTried = true
-    if (trackIssues.length > 0) return
-    const file = trackFileFrom(track)
-    const id = editingTrack
+    event.preventDefault();
+    trackTried = true;
+    if (trackIssues.length > 0) return;
+    const file = trackFileFrom(track);
+    const id = editingTrack;
     const saved = await change(() =>
       id === null ? api.createTrack(file) : api.updateTrack(id, file),
-    )
-    if (saved) onclose()
+    );
+    if (saved) onclose();
   }
 
   function deleteTrack(existing: Profile<TrackFile>) {
-    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return
-    void change(() => api.deleteTrack(existing.id))
+    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return;
+    void change(() => api.deleteTrack(existing.id));
   }
 
   /** Fills the race form with `existing` or a copy of it (`null`: a new
    * profile). */
   function fillRace(existing: Profile<RaceFile> | null, copy = false) {
-    editingRace = existing === null || copy ? null : existing.id
-    race = existing === null ? newRaceForm() : raceFormFrom(existing.profile)
+    editingRace = existing === null || copy ? null : existing.id;
+    race = existing === null ? newRaceForm() : raceFormFrom(existing.profile);
     if (existing !== null && copy) {
-      race.name = t('profiles.copy_name', { name: existing.profile.name })
+      race.name = t('profiles.copy_name', { name: existing.profile.name });
     }
-    raceTried = false
+    raceTried = false;
   }
 
   async function saveRace(event: SubmitEvent) {
-    event.preventDefault()
-    raceTried = true
-    if (raceIssues.length > 0) return
-    const file = raceFileFrom(race)
-    const id = editingRace
-    const saved = await change(() => (id === null ? api.createRace(file) : api.updateRace(id, file)))
-    if (saved) onclose()
+    event.preventDefault();
+    raceTried = true;
+    if (raceIssues.length > 0) return;
+    const file = raceFileFrom(race);
+    const id = editingRace;
+    const saved = await change(() =>
+      id === null ? api.createRace(file) : api.updateRace(id, file),
+    );
+    if (saved) onclose();
   }
 
   function deleteRace(existing: Profile<RaceFile>) {
-    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return
-    void change(() => api.deleteRace(existing.id))
+    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return;
+    void change(() => api.deleteRace(existing.id));
   }
 
   /** Offers a profile as its file, `<id>.json`. */
   function download(existing: Profile<TrackFile> | Profile<RaceFile>) {
-    downloadText(`${existing.id}.json`, `${JSON.stringify(existing.profile, null, 2)}\n`)
+    downloadText(`${existing.id}.json`, `${JSON.stringify(existing.profile, null, 2)}\n`);
   }
 
   /** Profile files read for an import, some clashing with existing ones. */
-  let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null)
-  let choices = $state<Record<string, ClashChoice>>({})
-  let notice = $state<string | null>(null)
+  let pending = $state<{ plan: ProfileImport; profile: unknown }[] | null>(null);
+  let choices = $state<Record<string, ClashChoice>>({});
+  let notice = $state<string | null>(null);
 
   async function chooseImport(input: HTMLInputElement) {
-    const files = [...(input.files ?? [])]
-    input.value = ''
-    if (files.length === 0) return
-    error = null
-    notice = null
-    const format = kind === 'tracks' ? 'slotpilot.track' : 'slotpilot.race'
-    const existing = kind === 'tracks' ? tracks : races
-    const read: { plan: ProfileImport; profile: unknown }[] = []
-    const refused: string[] = []
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (files.length === 0) return;
+    error = null;
+    notice = null;
+    const format = kind === 'tracks' ? 'slotpilot.track' : 'slotpilot.race';
+    const existing = kind === 'tracks' ? tracks : races;
+    const read: { plan: ProfileImport; profile: unknown }[] = [];
+    const refused: string[] = [];
     for (const file of files) {
-      let profile: { format?: unknown; name?: unknown } | null = null
+      let profile: { format?: unknown; name?: unknown } | null = null;
       try {
-        profile = JSON.parse(await file.text())
+        profile = JSON.parse(await file.text());
       } catch {
-        profile = null
+        profile = null;
       }
       if (profile?.format !== format || typeof profile.name !== 'string') {
-        refused.push(file.name)
-        continue
+        refused.push(file.name);
+        continue;
       }
-      read.push({ plan: planProfileImport(file.name, { name: profile.name }, existing), profile })
+      read.push({ plan: planProfileImport(file.name, { name: profile.name }, existing), profile });
     }
     if (refused.length > 0) {
-      error = t('profiles.import_not_profile', { files: refused.join(', ') })
+      error = t('profiles.import_not_profile', { files: refused.join(', ') });
     }
-    const clashing = read.filter((entry) => entry.plan.clash !== null)
+    const clashing = read.filter((entry) => entry.plan.clash !== null);
     if (clashing.length === 0) {
-      void runImport(read)
+      void runImport(read);
     } else {
       choices = allChoices(
         clashing.map((entry) => ({ key: entry.plan.id })),
         'skip',
-      )
-      pending = read
+      );
+      pending = read;
     }
   }
 
   async function runImport(read: { plan: ProfileImport; profile: unknown }[]) {
-    pending = null
-    if (read.length === 0) return
-    let imported = 0
+    pending = null;
+    if (read.length === 0) return;
+    let imported = 0;
     await change(async () => {
       for (const { plan, profile } of read) {
         if (plan.clash === null) {
-          await api.importProfile(kind, plan.id, profile, false)
+          await api.importProfile(kind, plan.id, profile, false);
         } else if (choices[plan.id] === 'replace') {
-          await api.importProfile(kind, plan.clash, profile, true)
+          await api.importProfile(kind, plan.clash, profile, true);
         } else {
-          continue
+          continue;
         }
-        imported += 1
+        imported += 1;
       }
-    })
-    notice = t('profiles.imported', { count: imported })
+    });
+    notice = t('profiles.imported', { count: imported });
   }
 
   function raceSummary(file: RaceFile): string {
     return file.mode.kind === 'laps'
       ? t('mode.laps', { count: file.mode.laps })
-      : t('mode.time', { minutes: Math.round((file.mode.duration_s / 60) * 100) / 100 })
+      : t('mode.time', { minutes: Math.round((file.mode.duration_s / 60) * 100) / 100 });
   }
 
-  const PENALTY_KINDS = ['time', 'laps', 'stop_and_go', 'disqualified'] as const
+  const PENALTY_KINDS = ['time', 'laps', 'stop_and_go', 'disqualified'] as const;
 </script>
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
@@ -583,14 +585,34 @@
           </button>
           {#if track.controller !== 'simulator'}
             <div class="wiring">
-              {@render pin(lane.sensor, t('profiles.sensor'), 'profiles.level.active', limits.input)}
+              {@render pin(
+                lane.sensor,
+                t('profiles.sensor'),
+                'profiles.level.active',
+                limits.input,
+              )}
               {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', limits.output)}
               {@render chaosPin(lane.chaos, t('profiles.chaos'), limits.input)}
               {#if lane.refuel === 'sensor'}
-                {@render pin(lane.refuelSensor, t('profiles.refuel_sensor'), 'profiles.level.active', limits.input)}
+                {@render pin(
+                  lane.refuelSensor,
+                  t('profiles.refuel_sensor'),
+                  'profiles.level.active',
+                  limits.input,
+                )}
               {:else if lane.refuel === 'zone'}
-                {@render pin(lane.refuelEntry, t('profiles.refuel_entry'), 'profiles.level.active', limits.input)}
-                {@render pin(lane.refuelExit, t('profiles.refuel_exit'), 'profiles.level.active', limits.input)}
+                {@render pin(
+                  lane.refuelEntry,
+                  t('profiles.refuel_entry'),
+                  'profiles.level.active',
+                  limits.input,
+                )}
+                {@render pin(
+                  lane.refuelExit,
+                  t('profiles.refuel_exit'),
+                  'profiles.level.active',
+                  limits.input,
+                )}
               {/if}
             </div>
           {/if}
@@ -612,7 +634,11 @@
         <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
         {#each track.chaosButtons as button, index (index)}
           <div class="chaos-button">
-            {@render chaosPin(button, t('profiles.chaos_button', { number: index + 1 }), limits.input)}
+            {@render chaosPin(
+              button,
+              t('profiles.chaos_button', { number: index + 1 }),
+              limits.input,
+            )}
             <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
               {t('profiles.remove_chaos_button')}
             </button>
@@ -636,8 +662,18 @@
               limits.output,
             )}
           {/each}
-          {@render pin(track.startLights.green, t('profiles.light_green'), 'profiles.level.on', limits.output)}
-          {@render pin(track.startLights.yellow, t('profiles.light_yellow'), 'profiles.level.on', limits.output)}
+          {@render pin(
+            track.startLights.green,
+            t('profiles.light_green'),
+            'profiles.level.on',
+            limits.output,
+          )}
+          {@render pin(
+            track.startLights.yellow,
+            t('profiles.light_yellow'),
+            'profiles.level.on',
+            limits.output,
+          )}
         </div>
         <label class="check">
           <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
@@ -712,7 +748,11 @@
       </label>
       <label>
         <span>{t('profiles.scale')}</span>
-        <ScaleInput id="race-scale" bind:value={race.scale} placeholder={t('profiles.scale_hint')} />
+        <ScaleInput
+          id="race-scale"
+          bind:value={race.scale}
+          placeholder={t('profiles.scale_hint')}
+        />
       </label>
     </fieldset>
 
@@ -896,28 +936,28 @@
       {#if race.fuel}
         <p class="hint">{t('profiles.fuel_hint')}</p>
         <div class="pair">
-            <label>
-              <span>{t('profiles.fuel_consumption')}</span>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="any"
-                value={race.fuelConsumption ?? ''}
-                oninput={(e) => (race.fuelConsumption = numberOf(e.currentTarget))}
-              />
-            </label>
-            <label>
-              <span>{t('profiles.fuel_low')}</span>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="any"
-                value={race.fuelLow ?? ''}
-                oninput={(e) => (race.fuelLow = numberOf(e.currentTarget))}
-              />
-            </label>
+          <label>
+            <span>{t('profiles.fuel_consumption')}</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="any"
+              value={race.fuelConsumption ?? ''}
+              oninput={(e) => (race.fuelConsumption = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.fuel_low')}</span>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="any"
+              value={race.fuelLow ?? ''}
+              oninput={(e) => (race.fuelLow = numberOf(e.currentTarget))}
+            />
+          </label>
         </div>
         <div class="pair">
           <label>
@@ -954,20 +994,22 @@
           {/if}
         </div>
         <div class="pair">
-            <label>
-              <span>{t('profiles.fuel_delay')}</span>
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                value={race.fuelDelayS ?? ''}
-                oninput={(e) => (race.fuelDelayS = numberOf(e.currentTarget))}
-              />
-            </label>
+          <label>
+            <span>{t('profiles.fuel_delay')}</span>
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              value={race.fuelDelayS ?? ''}
+              oninput={(e) => (race.fuelDelayS = numberOf(e.currentTarget))}
+            />
+          </label>
           <label>
             <span>{t('profiles.fuel_empty')}</span>
             <select bind:value={race.fuelEmpty}>
-              <option value="laps_do_not_count">{t('profiles.fuel_empty.laps_do_not_count')}</option>
+              <option value="laps_do_not_count">
+                {t('profiles.fuel_empty.laps_do_not_count')}
+              </option>
               <option value="penalty">{t('profiles.fuel_empty.penalty')}</option>
             </select>
           </label>
@@ -1072,7 +1114,9 @@
           </label>
           {#if named.kind === 'time' || named.kind === 'laps'}
             <label>
-              <span>{named.kind === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}</span>
+              <span>
+                {named.kind === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}
+              </span>
               <input
                 type="number"
                 min="0"
@@ -1084,7 +1128,8 @@
           {/if}
           <button
             type="button"
-            onclick={() => (race.penaltyCatalog = race.penaltyCatalog.filter((_, i) => i !== index))}
+            onclick={() =>
+              (race.penaltyCatalog = race.penaltyCatalog.filter((_, i) => i !== index))}
           >
             {t('profiles.penalty_remove')}
           </button>
@@ -1094,10 +1139,7 @@
         <button
           type="button"
           onclick={() =>
-            (race.penaltyCatalog = [
-              ...race.penaltyCatalog,
-              { name: '', kind: 'time', amount: 5 },
-            ])}
+            (race.penaltyCatalog = [...race.penaltyCatalog, { name: '', kind: 'time', amount: 5 }])}
         >
           {t('profiles.penalty_add')}
         </button>
@@ -1117,7 +1159,11 @@
         </label>
         {#if race.penaltyFalseStart === 'time' || race.penaltyFalseStart === 'laps'}
           <label>
-            <span>{race.penaltyFalseStart === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}</span>
+            <span>
+              {race.penaltyFalseStart === 'time'
+                ? t('profiles.penalty_seconds')
+                : t('profiles.penalty_laps')}
+            </span>
             <input
               type="number"
               min="0"
@@ -1140,7 +1186,11 @@
         </label>
         {#if race.penaltyChaos === 'time' || race.penaltyChaos === 'laps'}
           <label>
-            <span>{race.penaltyChaos === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}</span>
+            <span>
+              {race.penaltyChaos === 'time'
+                ? t('profiles.penalty_seconds')
+                : t('profiles.penalty_laps')}
+            </span>
             <input
               type="number"
               min="0"

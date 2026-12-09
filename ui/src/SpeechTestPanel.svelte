@@ -4,130 +4,130 @@
   // voice of the language, as chosen on the voices tab unless picked here)
   // or by the browser. Says how long the service took, since a slow
   // machine is a reason to let the browsers speak.
-  import { untrack } from 'svelte'
-  import { ApiError, apiErrorText, voicesFor, type Api, type Voice } from './lib/api'
-  import { languages, type Language, type MessageKey, type Params } from './lib/i18n'
-  import type { SpeechOutput } from './lib/protocol'
-  import { browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech'
-  import { defaultVoice } from './lib/speechSettings'
-  import { sampleTexts, spokenSeconds } from './lib/speechTest'
-  import IconButton from './IconButton.svelte'
-  import Play from '@lucide/svelte/icons/play'
-  import Square from '@lucide/svelte/icons/square'
-  import Volume2 from '@lucide/svelte/icons/volume-2'
+  import { untrack } from 'svelte';
+  import { ApiError, apiErrorText, voicesFor, type Api, type Voice } from './lib/api';
+  import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
+  import type { SpeechOutput } from './lib/protocol';
+  import { browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech';
+  import { defaultVoice } from './lib/speechSettings';
+  import { sampleTexts, spokenSeconds } from './lib/speechTest';
+  import IconButton from './IconButton.svelte';
+  import Play from '@lucide/svelte/icons/play';
+  import Square from '@lucide/svelte/icons/square';
+  import Volume2 from '@lucide/svelte/icons/volume-2';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** The language of the UI. */
-    language: Language
+    language: Language;
     /** The voices of the service. */
-    voices: Voice[]
+    voices: Voice[];
     /** The voice chosen for each language on the voices tab. */
-    chosen: Record<string, string>
-    output: SpeechOutput
+    chosen: Record<string, string>;
+    output: SpeechOutput;
     /** The race events spoken in their short form. */
-    short: string[]
+    short: string[];
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, language, voices, chosen, output, short, onloginchange }: Props = $props()
+  let { api, t, language, voices, chosen, output, short, onloginchange }: Props = $props();
 
-  const synth = browserSynth()
+  const synth = browserSynth();
 
   /** The language spoken; the UI's at first. */
-  let spoken = $state<Language>(untrack(() => language))
+  let spoken = $state<Language>(untrack(() => language));
   let who = $state<'server' | 'browser'>(
     untrack(() => (output === 'browser' && synth !== null ? 'browser' : 'server')),
-  )
+  );
   /** The service's voice picked here; `undefined`: as chosen on the voices tab. */
-  let picked = $state<string | null | undefined>(undefined)
-  let own = $state('')
-  let busy = $state(false)
-  let message = $state<{ text: string; ok: boolean } | null>(null)
+  let picked = $state<string | null | undefined>(undefined);
+  let own = $state('');
+  let busy = $state(false);
+  let message = $state<{ text: string; ok: boolean } | null>(null);
 
-  const samples = $derived(sampleTexts(spoken, short))
-  const languageVoices = $derived(voicesFor(voices, spoken))
-  const voice = $derived(picked === undefined ? (chosen[spoken] ?? null) : picked)
+  const samples = $derived(sampleTexts(spoken, short));
+  const languageVoices = $derived(voicesFor(voices, spoken));
+  const voice = $derived(picked === undefined ? (chosen[spoken] ?? null) : picked);
 
   function voiceLabel(voice: Voice): string {
-    return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id
+    return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id;
   }
 
   const defaultLabel = $derived.by(() => {
-    const voice = defaultVoice(voices, spoken)
-    return t('speech_settings.default', { voice: voice === null ? '–' : voiceLabel(voice) })
-  })
+    const voice = defaultVoice(voices, spoken);
+    return t('speech_settings.default', { voice: voice === null ? '–' : voiceLabel(voice) });
+  });
 
   /** What plays now, to stop it. */
-  let playing: Clip | null = null
+  let playing: Clip | null = null;
 
   function stop() {
-    playing?.stop()
-    playing = null
+    playing?.stop();
+    playing = null;
   }
 
   /** Plays the WAV file `blob` once. */
   function blobClip(blob: Blob): Clip {
-    const url = URL.createObjectURL(blob)
-    const audio = new Audio(url)
-    let finish = () => {}
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    let finish = () => {};
     return {
       play: () =>
         new Promise<void>((resolve) => {
           finish = () => {
-            URL.revokeObjectURL(url)
-            resolve()
-          }
-          audio.onended = () => finish()
-          audio.onerror = () => finish()
-          audio.play().catch(() => finish())
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          audio.onended = () => finish();
+          audio.onerror = () => finish();
+          audio.play().catch(() => finish());
         }),
       stop: () => {
-        audio.pause()
-        finish()
+        audio.pause();
+        finish();
       },
-    }
+    };
   }
 
   async function say(text: string) {
-    const trimmed = text.trim()
-    if (trimmed === '') return
-    stop()
-    message = null
-    busy = true
+    const trimmed = text.trim();
+    if (trimmed === '') return;
+    stop();
+    message = null;
+    busy = true;
     try {
-      let clip: Clip
+      let clip: Clip;
       if (who === 'browser') {
         if (synth === null) {
-          message = { text: t('view.voice.no_browser'), ok: false }
-          return
+          message = { text: t('view.voice.no_browser'), ok: false };
+          return;
         }
-        clip = browserClip(trimmed, spoken, synth)
-        message = { text: t('speech_test.browser_speaks'), ok: true }
+        clip = browserClip(trimmed, spoken, synth);
+        message = { text: t('speech_test.browser_speaks'), ok: true };
       } else {
-        const started = performance.now()
-        const blob = await api.speak(spoken, voice, trimmed)
-        const took = spokenSeconds(performance.now() - started, language)
-        clip = blobClip(blob)
-        message = { text: t('speech_test.server_took', { time: took }), ok: true }
+        const started = performance.now();
+        const blob = await api.speak(spoken, voice, trimmed);
+        const took = spokenSeconds(performance.now() - started, language);
+        clip = blobClip(blob);
+        message = { text: t('speech_test.server_took', { time: took }), ok: true };
       }
-      playing = clip
-      busy = false
-      await clip.play()
+      playing = clip;
+      busy = false;
+      await clip.play();
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
-      message = { text: apiErrorText(error, t), ok: false }
+      if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+      message = { text: apiErrorText(error, t), ok: false };
     } finally {
-      busy = false
+      busy = false;
     }
   }
 
   function ownKey(event: KeyboardEvent) {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault()
-      void say(own)
+      event.preventDefault();
+      void say(own);
     }
   }
 </script>
@@ -150,7 +150,13 @@
       {t('speech_settings.output.server')}
     </label>
     <label class="choice">
-      <input type="radio" name="test-who" value="browser" bind:group={who} disabled={synth === null} />
+      <input
+        type="radio"
+        name="test-who"
+        value="browser"
+        bind:group={who}
+        disabled={synth === null}
+      />
       {t('speech_settings.output.browser')}
     </label>
   </fieldset>
@@ -178,7 +184,12 @@
 <ul class="samples">
   {#each samples as sample (sample)}
     <li>
-      <IconButton icon={Play} label={t('speech_test.speak')} onclick={() => say(sample)} disabled={busy} />
+      <IconButton
+        icon={Play}
+        label={t('speech_test.speak')}
+        onclick={() => say(sample)}
+        disabled={busy}
+      />
       <span>{sample}</span>
     </li>
   {/each}
@@ -191,10 +202,14 @@
   bind:value={own}
   onkeydown={ownKey}
   placeholder={t('speech_test.own_placeholder')}
-  aria-label={t('speech_test.own')}
-></textarea>
+  aria-label={t('speech_test.own')}></textarea>
 <div class="row">
-  <button type="button" class="primary" onclick={() => say(own)} disabled={busy || own.trim() === ''}>
+  <button
+    type="button"
+    class="primary"
+    onclick={() => say(own)}
+    disabled={busy || own.trim() === ''}
+  >
     <Volume2 />{busy ? '…' : t('speech_test.speak')}
   </button>
   <button type="button" onclick={stop}><Square />{t('speech_test.stop')}</button>

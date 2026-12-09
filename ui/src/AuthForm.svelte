@@ -1,45 +1,45 @@
 <script lang="ts">
-  import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
-  import LogIn from '@lucide/svelte/icons/log-in'
-  import UserPlus from '@lucide/svelte/icons/user-plus'
+  import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import LogIn from '@lucide/svelte/icons/log-in';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
 
   interface Props {
     /** `setup`: create the first administrator; `login`: log in. */
-    mode: 'setup' | 'login'
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    mode: 'setup' | 'login';
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** Called with the new state after a successful setup or login. */
-    ondone: (me: Me) => void
+    ondone: (me: Me) => void;
   }
 
-  let { mode, api, t, ondone }: Props = $props()
+  let { mode, api, t, ondone }: Props = $props();
 
-  let name = $state('')
-  let password = $state('')
-  let repeat = $state('')
-  let error = $state<string | null>(null)
-  let busy = $state(false)
+  let name = $state('');
+  let password = $state('');
+  let repeat = $state('');
+  let error = $state<string | null>(null);
+  let busy = $state(false);
 
   async function submit(event: SubmitEvent) {
-    event.preventDefault()
+    event.preventDefault();
     if (mode === 'setup' && password !== repeat) {
-      error = t('auth.passwords_differ')
-      return
+      error = t('auth.passwords_differ');
+      return;
     }
-    busy = true
-    error = null
+    busy = true;
+    error = null;
     try {
-      ondone(mode === 'setup' ? await api.setup(name, password) : await api.login(name, password))
+      ondone(mode === 'setup' ? await api.setup(name, password) : await api.login(name, password));
     } catch (failure) {
       // Someone else created the first administrator meanwhile.
       if (mode === 'setup' && failure instanceof ApiError && failure.code === 'setup_done') {
-        ondone({ state: 'logged_out' })
-        return
+        ondone({ state: 'logged_out' });
+        return;
       }
-      error = apiErrorText(failure, t)
+      error = apiErrorText(failure, t);
     } finally {
-      busy = false
+      busy = false;
     }
   }
 </script>

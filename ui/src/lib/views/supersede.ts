@@ -2,8 +2,8 @@
 // wait to be played: a newer best lap, a newer lead, a resume after a
 // pause, the end of the run after its lap news.
 
-import type { Announcement } from '../protocol'
-import { eventLane } from './events'
+import type { Announcement } from '../protocol';
+import { eventLane } from './events';
 
 /** News of a single lap, worth nothing once the run is over. */
 const lapNews: readonly Announcement['kind'][] = [
@@ -14,39 +14,39 @@ const lapNews: readonly Announcement['kind'][] = [
   'final_lap',
   'fuel_low',
   'fuel_empty',
-]
+];
 
 /** What a pause is announced as. */
-const pauses: readonly Announcement['kind'][] = ['race_paused', 'chaos_called', 'connection_lost']
+const pauses: readonly Announcement['kind'][] = ['race_paused', 'chaos_called', 'connection_lost'];
 
 /** Whether `newer` makes `older`, still waiting, needless to say. */
 export function supersedes(newer: Announcement, older: Announcement): boolean {
-  const sameLane = eventLane(newer) !== null && eventLane(newer) === eventLane(older)
+  const sameLane = eventLane(newer) !== null && eventLane(newer) === eventLane(older);
   switch (newer.kind) {
     case 'fastest_lap':
-      return older.kind === 'fastest_lap' || (older.kind === 'personal_best' && sameLane)
+      return older.kind === 'fastest_lap' || (older.kind === 'personal_best' && sameLane);
     case 'personal_best':
     case 'lap_completed':
-      return older.kind === newer.kind && sameLane
+      return older.kind === newer.kind && sameLane;
     case 'lead_change':
-      return older.kind === 'lead_change'
+      return older.kind === 'lead_change';
     case 'fuel_empty':
-      return older.kind === 'fuel_low' && sameLane
+      return older.kind === 'fuel_low' && sameLane;
     case 'finished':
-      return older.kind === 'final_lap' && sameLane
+      return older.kind === 'final_lap' && sameLane;
     case 'race_resumed':
-      return pauses.includes(older.kind)
+      return pauses.includes(older.kind);
     case 'race_paused':
     case 'chaos_called':
     case 'connection_lost':
-      return older.kind === 'race_resumed'
+      return older.kind === 'race_resumed';
     case 'race_discarded':
     case 'heat_discarded':
-      return true
+      return true;
     case 'race_over':
     case 'heat_over':
     case 'meeting_over':
-      return lapNews.includes(older.kind)
+      return lapNews.includes(older.kind);
     case 'race_started':
     case 'race_restarted':
     case 'time_up':
@@ -56,6 +56,6 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'penalty':
     case 'stop_and_go_served':
     case 'qualifying_run_over':
-      return false
+      return false;
   }
 }

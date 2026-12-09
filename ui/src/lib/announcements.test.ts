@@ -1,36 +1,36 @@
-import { describe, expect, it } from 'vitest'
-import { announcementText } from './announcements'
-import { translate } from './i18n'
+import { describe, expect, it } from 'vitest';
+import { announcementText } from './announcements';
+import { translate } from './i18n';
 
-const names = ['Anna', 'Max']
-const name = (lane: number) => names[lane] ?? `Lane ${lane + 1}`
+const names = ['Anna', 'Max'];
+const name = (lane: number) => names[lane] ?? `Lane ${lane + 1}`;
 const de = (event: Parameters<typeof announcementText>[0]) =>
-  announcementText(event, name, (key, params) => translate('de', key, params))
+  announcementText(event, name, (key, params) => translate('de', key, params));
 
 describe('announcementText', () => {
   it('names the driver and the time', () => {
     expect(de({ kind: 'fastest_lap', lane: 1, time_ms: 1705 })).toBe(
       'Schnellste Runde: Max, 1.705',
-    )
+    );
     expect(de({ kind: 'personal_best', lane: 0, time_ms: 2001 })).toBe(
       'Persönliche Bestzeit: Anna, 2.001',
-    )
-    expect(de({ kind: 'lead_change', lane: 1 })).toBe('Max übernimmt die Führung')
-    expect(de({ kind: 'final_lap', lane: 0 })).toBe('Anna: letzte Runde')
-    expect(de({ kind: 'finished', lane: 0, position: 1 })).toBe('Anna im Ziel, Platz 1')
-  })
+    );
+    expect(de({ kind: 'lead_change', lane: 1 })).toBe('Max übernimmt die Führung');
+    expect(de({ kind: 'final_lap', lane: 0 })).toBe('Anna: letzte Runde');
+    expect(de({ kind: 'finished', lane: 0, position: 1 })).toBe('Anna im Ziel, Platz 1');
+  });
 
   it('says practice or qualifying instead of race outside a race', () => {
     const say = (event: Parameters<typeof announcementText>[0], kind: 'practice' | 'qualifying') =>
-      announcementText(event, name, (key, params) => translate('de', key, params), undefined, kind)
-    expect(say({ kind: 'race_paused' }, 'practice')).toBe('Training unterbrochen')
-    expect(say({ kind: 'race_discarded' }, 'qualifying')).toBe('Qualifying abgebrochen')
-    expect(say({ kind: 'race_over', winner: null }, 'practice')).toBe('Training beendet')
+      announcementText(event, name, (key, params) => translate('de', key, params), undefined, kind);
+    expect(say({ kind: 'race_paused' }, 'practice')).toBe('Training unterbrochen');
+    expect(say({ kind: 'race_discarded' }, 'qualifying')).toBe('Qualifying abgebrochen');
+    expect(say({ kind: 'race_over', winner: null }, 'practice')).toBe('Training beendet');
     expect(say({ kind: 'race_over', winner: 1 }, 'practice')).toBe(
       'Training beendet. Platz 1: Max',
-    )
-    expect(say({ kind: 'race_started' }, 'practice')).toBe('Start!')
-  })
+    );
+    expect(say({ kind: 'race_started' }, 'practice')).toBe('Start!');
+  });
 
   it('announces qualifying in its own words', () => {
     const say = (event: Parameters<typeof announcementText>[0]) =>
@@ -40,15 +40,15 @@ describe('announcementText', () => {
         (key, params) => translate('de', key, params),
         undefined,
         'qualifying',
-      )
+      );
     expect(say({ kind: 'fastest_lap', lane: 1, time_ms: 3500 })).toBe(
       'Neue Bestzeit: Max, 3.500. Vorläufig auf Pole',
-    )
+    );
     expect(say({ kind: 'qualifying_run_over', lane: 0, position: 2 })).toBe(
       'Anna: Durchgang beendet, Platz 2',
-    )
-    expect(say({ kind: 'race_over', winner: 1 })).toBe('Qualifying beendet. Pole-Position: Max')
-    expect(say({ kind: 'race_over', winner: null })).toBe('Qualifying beendet')
+    );
+    expect(say({ kind: 'race_over', winner: 1 })).toBe('Qualifying beendet. Pole-Position: Max');
+    expect(say({ kind: 'race_over', winner: null })).toBe('Qualifying beendet');
     // Practice keeps the words of a race for best laps.
     expect(
       announcementText(
@@ -58,51 +58,51 @@ describe('announcementText', () => {
         undefined,
         'practice',
       ),
-    ).toBe('Schnellste Runde: Max, 3.500')
-  })
+    ).toBe('Schnellste Runde: Max, 3.500');
+  });
 
   it('announces a discarded heat', () => {
-    expect(de({ kind: 'heat_discarded', heat: 2 })).toBe('Lauf 2 verworfen')
-  })
+    expect(de({ kind: 'heat_discarded', heat: 2 })).toBe('Lauf 2 verworfen');
+  });
 
   it('announces the race itself', () => {
-    expect(de({ kind: 'race_started' })).toBe('Start!')
-    expect(de({ kind: 'time_up' })).toBe('Die Zeit ist abgelaufen')
-    expect(de({ kind: 'race_over', winner: 0 })).toBe('Rennen beendet. Sieger: Anna')
-    expect(de({ kind: 'race_over', winner: null })).toBe('Rennen beendet')
-  })
+    expect(de({ kind: 'race_started' })).toBe('Start!');
+    expect(de({ kind: 'time_up' })).toBe('Die Zeit ist abgelaufen');
+    expect(de({ kind: 'race_over', winner: 0 })).toBe('Rennen beendet. Sieger: Anna');
+    expect(de({ kind: 'race_over', winner: null })).toBe('Rennen beendet');
+  });
 
   it('announces the heats of a race in heats and the overall winner', () => {
-    const anna = { id: 3, name: 'Anna Berg', short_name: 'ANN', spoken_name: 'Anna', photo: null }
-    expect(de({ kind: 'heat_over', heat: 2 })).toBe('Lauf 2 beendet')
-    expect(de({ kind: 'meeting_over', winner: anna })).toBe('Rennen beendet. Sieger: Anna Berg')
-    expect(de({ kind: 'meeting_over', winner: null })).toBe('Rennen beendet')
-  })
+    const anna = { id: 3, name: 'Anna Berg', short_name: 'ANN', spoken_name: 'Anna', photo: null };
+    expect(de({ kind: 'heat_over', heat: 2 })).toBe('Lauf 2 beendet');
+    expect(de({ kind: 'meeting_over', winner: anna })).toBe('Rennen beendet. Sieger: Anna Berg');
+    expect(de({ kind: 'meeting_over', winner: null })).toBe('Rennen beendet');
+  });
 
   it('announces a false start', () => {
     expect(de({ kind: 'false_start', lane: 1, aborted: true })).toBe(
       'Fehlstart: Max. Start abgebrochen',
-    )
-    expect(de({ kind: 'false_start', lane: 0, aborted: false })).toBe('Fehlstart: Anna')
-  })
+    );
+    expect(de({ kind: 'false_start', lane: 0, aborted: false })).toBe('Fehlstart: Anna');
+  });
 
   it('names who pressed their chaos button', () => {
-    expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max')
-    expect(de({ kind: 'chaos_called', lane: null })).toBe('Chaos!')
-    expect(de({ kind: 'connection_lost' })).toBe('Verbindung zur Zentrale verloren')
-  })
+    expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max');
+    expect(de({ kind: 'chaos_called', lane: null })).toBe('Chaos!');
+    expect(de({ kind: 'connection_lost' })).toBe('Verbindung zur Zentrale verloren');
+  });
 
   it('does not show every lap', () => {
-    expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull()
-  })
+    expect(de({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 1800 })).toBeNull();
+  });
 
   it('names the penalty and who got it', () => {
     expect(de({ kind: 'penalty', lane: 0, penalty: { kind: 'time', time_ms: 5_000 } })).toBe(
       'Strafe für Anna: 5 Sekunden Zeitstrafe',
-    )
+    );
     expect(de({ kind: 'penalty', lane: 1, penalty: { kind: 'stop_and_go' } })).toBe(
       'Strafe für Max: Stop and Go',
-    )
-    expect(de({ kind: 'stop_and_go_served', lane: 1 })).toBe('Max hat das Stop and Go abgesessen')
-  })
-})
+    );
+    expect(de({ kind: 'stop_and_go_served', lane: 1 })).toBe('Max hat das Stop and Go abgesessen');
+  });
+});

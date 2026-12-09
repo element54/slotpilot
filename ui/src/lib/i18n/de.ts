@@ -1,4 +1,4 @@
-import type { Message } from './message'
+import type { Message } from './message';
 
 const de = {
   'status.setup': 'Bereit zum Start',
@@ -29,7 +29,8 @@ const de = {
   'action.restart': 'Neustart',
   'confirm.end': '{kind} jetzt beenden und werten?',
   'confirm.discard': '{kind} verwerfen? Es gibt kein Ergebnis.',
-  'confirm.restart': '{kind} von vorn beginnen? Der bisherige Stand geht verloren; danach geht es mit „Start“ los.',
+  'confirm.restart':
+    '{kind} von vorn beginnen? Der bisherige Stand geht verloren; danach geht es mit „Start“ los.',
   'error.bad_message': 'Die Nachricht wurde nicht verstanden.',
   'error.not_allowed': 'Das geht im Moment nicht.',
   'error.unknown_lane': 'Diese Spur gibt es nicht.',
@@ -45,7 +46,8 @@ const de = {
   'api_error.empty_name': 'Der Name darf nicht leer sein.',
   'api_error.invalid_short_name': 'Das Kürzel muss genau 3 Zeichen ohne Leerzeichen haben.',
   'api_error.invalid_scale': 'Der Maßstab muss zwischen 1:1 und 1:1000 liegen.',
-  'api_error.unsupported_photo': 'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP oder HEIC sein.',
+  'api_error.unsupported_photo':
+    'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP oder HEIC sein.',
   'api_error.photo_too_large': 'Das Foto ist zu groß (höchstens {mib} MB).',
   'roster.drivers': 'Fahrer',
   'roster.cars': 'Fahrzeuge',
@@ -149,7 +151,8 @@ const de = {
   'users.delete': 'Löschen',
   'users.set_password': 'Passwort setzen',
   'users.new_password_for': 'Neues Passwort für {name}',
-  'users.password_set': 'Das Passwort von {name} wurde gesetzt. Laufende Anmeldungen wurden beendet.',
+  'users.password_set':
+    'Das Passwort von {name} wurde gesetzt. Laufende Anmeldungen wurden beendet.',
   'key.enter': 'Enter',
   'key.escape': 'Esc',
   'key.space': 'Leertaste',
@@ -157,7 +160,8 @@ const de = {
   'shortcuts.start': 'Start, nächster Lauf oder Heat',
   'shortcuts.pause_resume': 'Pause und Fortsetzen',
   'shortcuts.pause': 'Pause (wie Chaos), bricht auch den Startcountdown ab',
-  'shortcuts.simulate': 'Simulierte Durchfahrt auf der Spur; halten, um auf dem Sensor zu bleiben, z. B. zum Tanken',
+  'shortcuts.simulate':
+    'Simulierte Durchfahrt auf der Spur; halten, um auf dem Sensor zu bleiben, z. B. zum Tanken',
   'shortcuts.help': 'Diese Übersicht',
   'shortcuts.none_for': 'Beenden, Verwerfen und Neustart haben bewusst kein Kürzel.',
   'action.close': 'Schließen',
@@ -165,12 +169,14 @@ const de = {
   'power.off': 'Fahrstrom aus',
   'key.shift': 'Umschalt',
   'key.alt': 'Alt',
-  'shortcuts.simulate_refuel': 'Simulierter Tanksensor oder Tankzone der Spur: halten, um dort zu stehen (Drücken: Einfahrt, Loslassen: Ausfahrt)',
+  'shortcuts.simulate_refuel':
+    'Simulierter Tanksensor oder Tankzone der Spur: halten, um dort zu stehen (Drücken: Einfahrt, Loslassen: Ausfahrt)',
   'shortcuts.simulate_chaos': 'Simulierter Chaos-Taster der Spur',
   'announce.chaos_called_general': 'Chaos!',
   'profiles.problem.chaos_input': 'Chaos-Taster ohne Spur: Eingänge sind 1 bis {max}.',
   'profiles.chaos_buttons': 'Chaos-Taster ohne Spur',
-  'profiles.chaos_buttons_hint': 'z. B. für Helfer oder die Rennleitung; sie pausieren wie die Taster der Spuren.',
+  'profiles.chaos_buttons_hint':
+    'z. B. für Helfer oder die Rennleitung; sie pausieren wie die Taster der Spuren.',
   'profiles.add_chaos_button': 'Chaos-Taster hinzufügen',
   'profiles.remove_chaos_button': 'Entfernen',
   'profiles.chaos_button': 'Taster {number}',
@@ -186,7 +192,10 @@ const de = {
   'penalty.stop_and_go': 'Stop and Go',
   'penalty.disqualified': 'Disqualifikation',
   'penalty.badge.laps': { one: '−{count} Runde', other: '−{count} Runden' },
-  'penalty.badge.due': { one: 'Stop & Go · noch {count} Runde', other: 'Stop & Go · noch {count} Runden' },
+  'penalty.badge.due': {
+    one: 'Stop & Go · noch {count} Runde',
+    other: 'Stop & Go · noch {count} Runden',
+  },
   'penalty.badge.due_now': 'Stop & Go · diese Runde',
   'penalty.badge.standing': 'Stop & Go · steht {seconds} s',
   'penalty.badge.disqualified': 'DSQ',
@@ -220,8 +229,14 @@ const de = {
   'correction.split_lap': 'Runde {lap} in zwei geteilt',
   'correction.remove_lap': 'Runde {lap} gestrichen',
   'correction.set_lap_time': 'Runde {lap} auf {time} gesetzt',
-  'correction.laps_added': { one: '{count} Runde hinzugefügt', other: '{count} Runden hinzugefügt' },
-  'correction.laps_taken_off': { one: '{count} Runde abgezogen', other: '{count} Runden abgezogen' },
+  'correction.laps_added': {
+    one: '{count} Runde hinzugefügt',
+    other: '{count} Runden hinzugefügt',
+  },
+  'correction.laps_taken_off': {
+    one: '{count} Runde abgezogen',
+    other: '{count} Runden abgezogen',
+  },
   'corrections.title': 'Rundenkorrekturen',
   'corrections.title_heat': 'Rundenkorrekturen · Heat {heat}',
   'corrections.driver': 'Fahrer',
@@ -256,7 +271,8 @@ const de = {
   'controller.failed_box_any': 'Legacy USB-Box: {reason} Neuer Versuch alle paar Sekunden.',
   'controller.error.port': 'Der serielle Anschluss lässt sich nicht öffnen.',
   'controller.error.not_found': 'Keine Legacy USB-Box mit dieser Boxnummer ist angeschlossen.',
-  'controller.error.several_boxes': 'Mehrere Legacy USB-Boxen sind angeschlossen; bitte die Boxnummer im Bahnprofil eintragen.',
+  'controller.error.several_boxes':
+    'Mehrere Legacy USB-Boxen sind angeschlossen; bitte die Boxnummer im Bahnprofil eintragen.',
   'controller.error.access':
     'Der Dienst darf das Gerät nicht öffnen; unter Linux braucht er eine udev-Regel (siehe README).',
   'controller.error.io': 'Die Verständigung mit der Zentrale ist fehlgeschlagen.',
@@ -362,9 +378,11 @@ const de = {
   'profiles.problem.lane_count': 'Eine Bahn hat 1 bis {max} Spuren.',
   'profiles.problem.color': 'Spur {number}: Die Farbe muss #rrggbb sein.',
   'profiles.problem.port': 'Der Legacy Arduino Due braucht einen Anschluss (Port).',
-  'profiles.problem.box_number': 'Boxnummern gehen von 1 bis 255; leer lassen für die einzige angeschlossene Box.',
+  'profiles.problem.box_number':
+    'Boxnummern gehen von 1 bis 255; leer lassen für die einzige angeschlossene Box.',
   'profiles.problem.sensor': 'Spur {number}: Die Zentrale braucht einen Sensor-Eingang.',
-  'profiles.problem.refuel_inputs': 'Spur {number}: Die Zentrale braucht die Eingänge des Tankpunkts.',
+  'profiles.problem.refuel_inputs':
+    'Spur {number}: Die Zentrale braucht die Eingänge des Tankpunkts.',
   'profiles.problem.input': 'Spur {number}: Eingänge sind 1 bis {max}.',
   'profiles.problem.output': 'Spur {number}: Ausgänge sind 1 bis {max}.',
   'profiles.problem.light_output': 'Startampel: Ausgänge sind 1 bis {max}.',
@@ -376,13 +394,15 @@ const de = {
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
   'profiles.box_number': 'Boxnummer',
   'profiles.box_number_auto': 'automatisch',
-  'profiles.box_number_hint': 'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe README).',
+  'profiles.box_number_hint':
+    'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe README).',
   'profiles.port': 'Anschluss (Port)',
   'profiles.port_hint': 'z. B. /dev/ttyACM0 oder COM3',
   'profiles.sensor': 'Sensor Start/Ziel',
   'profiles.power': 'Fahrstrom-Relais',
   'profiles.track_lights': 'Startampel an der Zentrale',
-  'profiles.track_lights_hint': 'Ausgänge der Lampen, falls eine Ampel angeschlossen ist; sie leuchten wie die Ampel auf dem Bildschirm. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
+  'profiles.track_lights_hint':
+    'Ausgänge der Lampen, falls eine Ampel angeschlossen ist; sie leuchten wie die Ampel auf dem Bildschirm. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
   'profiles.light_red': 'Rot {number}',
   'profiles.light_green': 'Grün',
   'profiles.light_yellow': 'Gelb',
@@ -432,7 +452,8 @@ const de = {
   'browser_settings.open_home': 'Startseite',
   'browser_settings.open_preset': 'Gespeicherte Ansicht',
   'browser_settings.preset': 'Ansicht',
-  'browser_settings.no_presets': 'Es gibt noch keine gespeicherte Ansicht. Ansichten werden unter „Anzeige einrichten“ gespeichert.',
+  'browser_settings.no_presets':
+    'Es gibt noch keine gespeicherte Ansicht. Ansichten werden unter „Anzeige einrichten“ gespeichert.',
   'browser_settings.hint':
     'Geöffnet wird der Standardbrowser des Rechners, auf dem der Dienst läuft. Mit --no-browser beim Start öffnet sich nichts.',
   'speech_settings.title': 'Sprachausgabe',
@@ -485,7 +506,8 @@ const de = {
   'voice_install.is_installed': 'installiert',
   'voice_install.downloading': '{voice} wird geladen …',
   'voice_install.downloaded': '{voice} ist installiert.',
-  'voice_install.failed.network': '{voice} konnte nicht geladen werden: keine Verbindung oder Datei nicht gefunden.',
+  'voice_install.failed.network':
+    '{voice} konnte nicht geladen werden: keine Verbindung oder Datei nicht gefunden.',
   'voice_install.failed.checksum': '{voice} ist beim Laden beschädigt worden und wurde verworfen.',
   'voice_install.failed.write': '{voice} konnte nicht im Datenordner gespeichert werden.',
   'voice_install.confirm_delete': 'Stimme {voice} wirklich löschen?',
@@ -674,7 +696,8 @@ const de = {
   'analysis.full_log': 'Ganzes Protokoll',
   'log.title': 'Ereignisprotokoll',
   'log.live': 'Laufender Lauf, live aktualisiert',
-  'log.no_run': 'Gerade läuft nichts. Das Protokoll erscheint, sobald ein Lauf beginnt; gespeicherte Läufe öffnest du über die Ergebnisse.',
+  'log.no_run':
+    'Gerade läuft nichts. Das Protokoll erscheint, sobald ein Lauf beginnt; gespeicherte Läufe öffnest du über die Ergebnisse.',
   'log.empty': 'Keine Einträge für diese Auswahl.',
   'log.count': '{shown} von {total} Einträgen',
   'log.column.clock': 'Rennuhr',
@@ -728,7 +751,10 @@ const de = {
   'cockpit.new_best': 'Neue Bestzeit, vorher {time}',
   'cockpit.lap_short': 'R {lap}',
   'cockpit.fuel': 'Tank',
-  'cockpit.fuel_laps': { one: 'Reicht noch ca. {count} Runde.', other: 'Reicht noch ca. {count} Runden.' },
+  'cockpit.fuel_laps': {
+    one: 'Reicht noch ca. {count} Runde.',
+    other: 'Reicht noch ca. {count} Runden.',
+  },
   'cockpit.fuel_low': {
     one: 'Reicht noch ca. {count} Runde. Zum Tanken über Start/Ziel anhalten.',
     other: 'Reicht noch ca. {count} Runden. Zum Tanken über Start/Ziel anhalten.',
@@ -761,7 +787,8 @@ const de = {
   'meeting.order.random': 'ausgelost',
   'meeting.order.manual': 'von Hand',
   'meeting.order.qualifying': 'nach Qualifying',
-  'meeting.order.qualifying_hint': 'Nach dem letzten Qualifying; wer nicht dabei war, startet am Ende.',
+  'meeting.order.qualifying_hint':
+    'Nach dem letzten Qualifying; wer nicht dabei war, startet am Ende.',
   'meeting.no_qualifying': 'Noch kein Qualifying: die Reihenfolge der Liste gilt.',
   'meeting.draw_again': 'Neu auslosen',
   'meeting.move_up': 'Nach oben',
@@ -817,16 +844,21 @@ const de = {
   'profiles.fuel_empty.laps_do_not_count': 'Runden zählen nicht',
   'profiles.fuel_empty.penalty': 'Strafzeit je Runde',
   'profiles.fuel_penalty': 'Strafzeit je Runde (s)',
-  'profiles.problem.fuel_consumption': 'Der Verbrauch je Runde muss über 0 und höchstens 100 % sein.',
+  'profiles.problem.fuel_consumption':
+    'Der Verbrauch je Runde muss über 0 und höchstens 100 % sein.',
   'profiles.problem.fuel_low': 'Die Warnschwelle muss zwischen 0 und 100 % liegen.',
-  'profiles.problem.fuel_refuel': 'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
+  'profiles.problem.fuel_refuel':
+    'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
   'profiles.problem.fuel_delay': 'Die Wartezeit darf nicht negativ sein.',
   'profiles.problem.fuel_penalty': 'Die Strafzeit muss über 0 Sekunden liegen.',
   'profiles.problem.penalty_stand': 'Die Standzeit des Stop and Go muss über 0 Sekunden liegen.',
-  'profiles.problem.penalty_within': 'Die Runden für das Stop and Go müssen eine ganze Zahl ab 0 sein.',
-  'profiles.problem.penalty_replacement': 'Die Ersatzzeit des Stop and Go muss über 0 Sekunden liegen.',
+  'profiles.problem.penalty_within':
+    'Die Runden für das Stop and Go müssen eine ganze Zahl ab 0 sein.',
+  'profiles.problem.penalty_replacement':
+    'Die Ersatzzeit des Stop and Go muss über 0 Sekunden liegen.',
   'profiles.problem.penalty_name': 'Jede Strafe im Katalog braucht einen Namen.',
-  'profiles.problem.penalty_amount': 'Eine Zeitstrafe braucht mehr als 0 Sekunden, ein Rundenabzug ganze Runden ab 1.',
+  'profiles.problem.penalty_amount':
+    'Eine Zeitstrafe braucht mehr als 0 Sekunden, ein Rundenabzug ganze Runden ab 1.',
   'profiles.penalties_hint':
     'Die Rennleitung vergibt Strafen in Rennen und Qualifying, auch nach dem Lauf. Im Qualifying gibt es nur Rundenabzug (die besten Runden werden gestrichen) und Disqualifikation.',
   'profiles.penalty_stand': 'Stop and Go: Standzeit (s)',
@@ -856,7 +888,8 @@ const de = {
   'view.sound_on_display': 'Ansagen und Töne auf der Anzeige abspielen',
   'view.voice.none':
     'Der Dienst hat keine Stimme für diese Sprache (Piper oder eSpeak NG); die Anzeige spricht keine Ansagen.',
-  'view.voice.browser': 'Der Dienst hat keine Stimme für diese Sprache; der Browser der Anzeige spricht.',
+  'view.voice.browser':
+    'Der Dienst hat keine Stimme für diese Sprache; der Browser der Anzeige spricht.',
   'view.voice.no_browser': 'Dieser Browser kann nicht sprechen; die Anzeige spricht keine Ansagen.',
   'view.voice.off': 'Die Sprachausgabe ist ausgeschaltet; die Anzeige spielt nur Töne.',
   'view.say': 'Ereignis',
@@ -885,7 +918,8 @@ const de = {
   'view.say.qualifying_run_over': 'Durchgangsende (Qualifying nacheinander)',
   'view.say.start_lights': 'Töne der Startampel',
   'view.say.false_start': 'Fehlstart',
-  'view.sound_prompt': 'Diese Anzeige spielt Ansagen und Töne ab. Der Browser spielt Ton erst nach einem Klick ab.',
+  'view.sound_prompt':
+    'Diese Anzeige spielt Ansagen und Töne ab. Der Browser spielt Ton erst nach einem Klick ab.',
   'view.sound_enable': 'Ton einschalten',
   'view.sound_skip': 'Ohne Ton',
   'view.sound_mute': 'Ton aus',
@@ -902,7 +936,8 @@ const de = {
   'view.preset_load': 'Laden',
   'view.preset_open': 'Öffnen',
   'view.preset_delete': 'Löschen',
-  'view.preset_confirm_delete': 'Preset „{name}“ löschen? Links und QR-Codes darauf gehen dann nicht mehr.',
+  'view.preset_confirm_delete':
+    'Preset „{name}“ löschen? Links und QR-Codes darauf gehen dann nicht mehr.',
   'view.preset_saved': 'Gespeichert',
   'view.preset_link': 'Link zum Preset „{name}“',
   'view.preset_missing': 'Dieses Preset gibt es nicht (mehr).',
@@ -918,10 +953,12 @@ const de = {
   'speech.lap_time': '{name}, {time}',
   'api_error.name_too_long': 'Der Name ist zu lang.',
   'recovery.title': 'Unterbrochenes Rennen gefunden',
-  'recovery.text': '{kind} auf „{track}“ mit „{race}“, begonnen {when}, bei {clock} Rennzeit unterbrochen.',
+  'recovery.text':
+    '{kind} auf „{track}“ mit „{race}“, begonnen {when}, bei {clock} Rennzeit unterbrochen.',
   'recovery.continue': 'Fortsetzen (pausiert)',
   'recovery.discard': 'Verwerfen',
-  'recovery.confirm_discard': 'Das unterbrochene Rennen wirklich verwerfen? Schon gespeicherte Läufe davon werden gelöscht.',
+  'recovery.confirm_discard':
+    'Das unterbrochene Rennen wirklich verwerfen? Schon gespeicherte Läufe davon werden gelöscht.',
   'results.title': 'Ergebnisse',
   'results.empty': 'Noch keine Ergebnisse. Jeder beendete Lauf wird hier gespeichert.',
   'results.kind.heat': 'Rennen in Läufen: Lauf {number}',
@@ -980,7 +1017,8 @@ const de = {
   'connector_test.raw': 'Rohdaten (Bytes) mitschreiben',
   'connector_test.connect': 'Verbinden',
   'connector_test.disconnect': 'Trennen',
-  'connector_test.invalid_inputs': 'Bitte Eingangsnummern von 1 bis 64 eintragen, durch Komma getrennt, jede nur einmal.',
+  'connector_test.invalid_inputs':
+    'Bitte Eingangsnummern von 1 bis 64 eintragen, durch Komma getrennt, jede nur einmal.',
   'connector_test.state': 'Zustand',
   'connector_test.state.idle': 'Kein Test',
   'connector_test.state.connecting': 'Verbinde …',
@@ -1004,11 +1042,13 @@ const de = {
   'connector_test.log.connecting': 'Verbinde mit {port} …',
   'connector_test.log.ready': 'Bereit.',
   'connector_test.log.connected': 'Verbunden: {inputs} Eingänge, {outputs} Ausgänge.',
-  'connector_test.log.connected_box': 'Verbunden mit Legacy USB-Box {box}: {inputs} Eingänge, {outputs} Ausgänge.',
+  'connector_test.log.connected_box':
+    'Verbunden mit Legacy USB-Box {box}: {inputs} Eingänge, {outputs} Ausgänge.',
   'connector_test.log.failed': 'Verbindung fehlgeschlagen: {reason}',
   'connector_test.log.lost': 'Die Verbindung ist abgerissen.',
   'connector_test.log.stopped': 'Test beendet.',
-  'connector_test.log.stopped_idle': 'Test von selbst beendet: Die Seite hat nicht mehr nachgefragt.',
+  'connector_test.log.stopped_idle':
+    'Test von selbst beendet: Die Seite hat nicht mehr nachgefragt.',
   'connector_test.log.pass': '{lane}: Durchfahrt',
   'connector_test.log.leave': '{lane}: Sensor frei',
   'connector_test.log.chaos_button': 'Chaos-Taster {number} gedrückt',
@@ -1030,7 +1070,8 @@ const de = {
   'wiring.board': 'Platine',
   'wiring.board_io': '{inputs} Eingänge, {outputs} Ausgänge',
   'wiring.clock': 'Uhr der Zentrale',
-  'wiring.no_io_simulator': 'Der Simulator hat keine Ein- und Ausgänge. Wähle in der Einrichtung ein Bahnprofil mit dem Legacy Arduino Due oder der Legacy USB-Box.',
+  'wiring.no_io_simulator':
+    'Der Simulator hat keine Ein- und Ausgänge. Wähle in der Einrichtung ein Bahnprofil mit dem Legacy Arduino Due oder der Legacy USB-Box.',
   'wiring.no_io': 'Ein- und Ausgänge erscheinen, sobald die Zentrale verbunden ist.',
   'wiring.sensor': 'Start/Ziel-Sensor',
   'wiring.chaos': 'Chaos-Taster',
@@ -1046,11 +1087,14 @@ const de = {
   'wiring.off': 'aus',
   'wiring.switch_on': 'Einschalten',
   'wiring.switch_off': 'Ausschalten',
-  'wiring.switch_hint': 'Relais lassen sich nur in der Einrichtung und mit verbundener Zentrale schalten. Beim Start übernimmt das Rennen den Fahrstrom wieder.',
+  'wiring.switch_hint':
+    'Relais lassen sich nur in der Einrichtung und mit verbundener Zentrale schalten. Beim Start übernimmt das Rennen den Fahrstrom wieder.',
   'wiring.inputs': 'Eingänge',
   'wiring.outputs': 'Ausgänge',
-  'wiring.legend': 'H = high, L = low. Blau umrandet: im Bahnprofil verwendet (Maus darüber zeigt wofür). Rot umrandet: nicht verwendet, hat sich aber geändert.',
-  'wiring.strays': 'Diese Eingänge haben sich geändert, obwohl das Bahnprofil sie nicht verwendet: {inputs}',
+  'wiring.legend':
+    'H = high, L = low. Blau umrandet: im Bahnprofil verwendet (Maus darüber zeigt wofür). Rot umrandet: nicht verwendet, hat sich aber geändert.',
+  'wiring.strays':
+    'Diese Eingänge haben sich geändert, obwohl das Bahnprofil sie nicht verwendet: {inputs}',
   'wiring.strays_clear': 'Zurücksetzen',
   'wiring.no_lane': 'ohne Spur',
   'wiring.use.sensor': 'Sensor {lane}',
@@ -1065,8 +1109,10 @@ const de = {
   'wiring.light_yellow': 'Gelb',
   'wiring.refuel': 'Tanken',
   'wiring.latency': 'Zeit bis zur Anzeige einer Durchfahrt',
-  'wiring.latency_hint': 'Gemessen für jede Durchfahrt auf jeder offenen Anzeige (Rennleitung und Rennansichten), als Obergrenze: Alter der Durchfahrt beim Eintreffen von der Zentrale, dazu der Dienst und der Hin- und Rückweg zum Browser bis zur Darstellung. Erlaubt sind höchstens 200 ms.',
-  'wiring.latency_none': 'Noch nichts gemessen. Jede Durchfahrt wird gemessen, sobald ein Browser sie anzeigt; mit dem Simulator in der Rennleitung 1–8 drücken.',
+  'wiring.latency_hint':
+    'Gemessen für jede Durchfahrt auf jeder offenen Anzeige (Rennleitung und Rennansichten), als Obergrenze: Alter der Durchfahrt beim Eintreffen von der Zentrale, dazu der Dienst und der Hin- und Rückweg zum Browser bis zur Darstellung. Erlaubt sind höchstens 200 ms.',
+  'wiring.latency_none':
+    'Noch nichts gemessen. Jede Durchfahrt wird gemessen, sobald ein Browser sie anzeigt; mit dem Simulator in der Rennleitung 1–8 drücken.',
   'wiring.latency_display': 'Anzeige',
   'wiring.latency_count': 'Durchfahrten',
   'wiring.latency_median': 'Median',
@@ -1097,11 +1143,15 @@ const de = {
   'api_error.penalty_revoked': 'Die Strafe ist schon zurückgenommen.',
   'api_error.penalty_not_allowed': 'Diese Strafe gibt es hier nicht.',
   'api_error.unknown_correction': 'Diese Korrektur gibt es nicht.',
-  'api_error.correction_not_allowed': 'Training und Gesamtergebnis eines Rennens in Heats lassen sich nicht korrigieren; die Heats korrigieren.',
+  'api_error.correction_not_allowed':
+    'Training und Gesamtergebnis eines Rennens in Heats lassen sich nicht korrigieren; die Heats korrigieren.',
   'api_error.no_such_lap': 'Diese Runde hat der Fahrer nicht.',
-  'api_error.invalid_lap_time': 'Die Rundenzeit muss über 0 liegen und vor dem Ende der nächsten Runde enden.',
-  'api_error.invalid_laps': 'Hinzugefügte oder abgezogene Runden dürfen nicht 0 sein und nicht unter null führen.',
-  'api_error.not_latest_correction': 'Nur die letzte Korrektur eines Fahrers lässt sich zurücknehmen.',
+  'api_error.invalid_lap_time':
+    'Die Rundenzeit muss über 0 liegen und vor dem Ende der nächsten Runde enden.',
+  'api_error.invalid_laps':
+    'Hinzugefügte oder abgezogene Runden dürfen nicht 0 sein und nicht unter null führen.',
+  'api_error.not_latest_correction':
+    'Nur die letzte Korrektur eines Fahrers lässt sich zurücknehmen.',
   'api_error.catalog_unavailable':
     'Die Stimmenliste im Internet ist nicht erreichbar. Hat der Rechner des Dienstes Internet?',
   'api_error.voice_exists': 'Eine Stimme mit diesem Namen ist schon installiert.',
@@ -1127,7 +1177,8 @@ const de = {
   'backup.restoring': 'Wird wiederhergestellt …',
   'backup.restored':
     'Die Sicherung vom {created_at} (SlotPilot {version}) ist wiederhergestellt. Der vorherige Stand liegt als {path} im Datenordner.',
-  'backup.relogin': 'Deine Anmeldung gehört nicht zu den wiederhergestellten Daten. Bitte melde dich neu an.',
+  'backup.relogin':
+    'Deine Anmeldung gehört nicht zu den wiederhergestellten Daten. Bitte melde dich neu an.',
   'backup.login': 'Anmelden',
   'roster.export_json': 'Exportieren (JSON)',
   'roster.export_json_photos': 'Exportieren (JSON mit Fotos)',
@@ -1162,6 +1213,6 @@ const de = {
   'clash.import': 'Importieren',
   'language.de': 'Deutsch',
   'language.en': 'English',
-} as const satisfies Record<string, Message>
+} as const satisfies Record<string, Message>;
 
-export default de
+export default de;

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import type { ResultEntry, ResultEvent } from './api'
-import { translate } from './i18n'
-import type { Snapshot } from './protocol'
+import { describe, expect, it } from 'vitest';
+import type { ResultEntry, ResultEvent } from './api';
+import { translate } from './i18n';
+import type { Snapshot } from './protocol';
 import {
   analysisUrl,
   analysisEntries,
@@ -15,7 +15,7 @@ import {
   refreshKey,
   shownEvents,
   timeScale,
-} from './analysis'
+} from './analysis';
 
 function entry(lane: number | null, lap_times_s: number[]): ResultEntry {
   return {
@@ -30,108 +30,113 @@ function entry(lane: number | null, lap_times_s: number[]): ResultEntry {
     finished: false,
     heats: null,
     lap_times_s,
-  }
+  };
 }
 
 function event(kind: ResultEvent['kind'], lap: number, lane: number | null = null): ResultEvent {
-  return { kind, at_s: lap * 6, lap, lane, time_s: null, duration_s: null, position: null }
+  return { kind, at_s: lap * 6, lap, lane, time_s: null, duration_s: null, position: null };
 }
 
 describe('analysisEntries', () => {
   it('keeps the chosen lanes, in lane order, as indices counted from 0', () => {
-    const entries = [entry(2, [6]), entry(1, [5]), entry(3, [7])]
-    expect(analysisEntries(entries, null).map((e) => e.lane)).toEqual([0, 1, 2])
-    expect(analysisEntries(entries, [2, 0]).map((e) => e.lane)).toEqual([0, 2])
-  })
+    const entries = [entry(2, [6]), entry(1, [5]), entry(3, [7])];
+    expect(analysisEntries(entries, null).map((e) => e.lane)).toEqual([0, 1, 2]);
+    expect(analysisEntries(entries, [2, 0]).map((e) => e.lane)).toEqual([0, 2]);
+  });
 
   it('leaves out entries without a lane', () => {
-    expect(analysisEntries([entry(null, [])], null)).toEqual([])
-  })
-})
+    expect(analysisEntries([entry(null, [])], null)).toEqual([]);
+  });
+});
 
 describe('lapStats', () => {
   it('has the best lap, average, spread and count', () => {
-    const stats = lapStats([6, 6.2, 5.8])
-    expect(stats.best).toBe(5.8)
-    expect(stats.average).toBeCloseTo(6)
-    expect(stats.spread).toBeCloseTo(Math.sqrt(0.08 / 3))
-    expect(stats.laps).toBe(3)
-  })
+    const stats = lapStats([6, 6.2, 5.8]);
+    expect(stats.best).toBe(5.8);
+    expect(stats.average).toBeCloseTo(6);
+    expect(stats.spread).toBeCloseTo(Math.sqrt(0.08 / 3));
+    expect(stats.laps).toBe(3);
+  });
 
   it('leaves laps far slower than usual out of average and spread', () => {
     // A pause or a stop to refuel.
-    const stats = lapStats([6, 6.2, 5.8, 14])
-    expect(stats.average).toBeCloseTo(6)
-    expect(stats.laps).toBe(4)
-    expect(stats.best).toBe(5.8)
-  })
+    const stats = lapStats([6, 6.2, 5.8, 14]);
+    expect(stats.average).toBeCloseTo(6);
+    expect(stats.laps).toBe(4);
+    expect(stats.best).toBe(5.8);
+  });
 
   it('has nothing without laps', () => {
-    expect(lapStats([])).toEqual({ best: null, average: null, spread: null, laps: 0 })
-  })
-})
+    expect(lapStats([])).toEqual({ best: null, average: null, spread: null, laps: 0 });
+  });
+});
 
 describe('timeScale', () => {
   it('spans the laps in round steps', () => {
-    expect(timeScale([[5.87, 6.62], [5.96, 6.95]])).toEqual({ min: 5.5, max: 7, step: 0.5 })
-  })
+    expect(
+      timeScale([
+        [5.87, 6.62],
+        [5.96, 6.95],
+      ]),
+    ).toEqual({ min: 5.5, max: 7, step: 0.5 });
+  });
 
   it('cuts laps far slower than usual off at the top', () => {
-    const scale = timeScale([[6, 6.1, 6.2, 6.3, 30]])
-    expect(scale.max).toBeLessThan(10)
-  })
+    const scale = timeScale([[6, 6.1, 6.2, 6.3, 30]]);
+    expect(scale.max).toBeLessThan(10);
+  });
 
   it('has a scale before the first lap', () => {
-    const scale = timeScale([])
-    expect(scale.max).toBeGreaterThan(scale.min)
-  })
-})
+    const scale = timeScale([]);
+    expect(scale.max).toBeGreaterThan(scale.min);
+  });
+});
 
 describe('lapTicks', () => {
   it('labels the first lap, round laps and the last one', () => {
-    expect(lapTicks(23)).toEqual([1, 5, 10, 15, 20, 23])
-    expect(lapTicks(4)).toEqual([1, 2, 3, 4])
-    expect(lapTicks(100)).toEqual([1, 20, 40, 60, 80, 100])
-    expect(lapTicks(0)).toEqual([1])
-  })
+    expect(lapTicks(23)).toEqual([1, 5, 10, 15, 20, 23]);
+    expect(lapTicks(4)).toEqual([1, 2, 3, 4]);
+    expect(lapTicks(100)).toEqual([1, 20, 40, 60, 80, 100]);
+    expect(lapTicks(0)).toEqual([1]);
+  });
 
   it('leaves out a round lap just before the last one', () => {
-    expect(lapTicks(21)).toEqual([1, 5, 10, 15, 21])
-  })
-})
+    expect(lapTicks(21)).toEqual([1, 5, 10, 15, 21]);
+  });
+});
 
 describe('chartPath', () => {
   it('draws the laps from left to right, fast laps low', () => {
-    const scale = { min: 5, max: 7, step: 1 }
-    expect(chartPath([6, 5, 7], scale, 3, 100, 50)).toBe('M0 25L50 50L100 0')
-  })
+    const scale = { min: 5, max: 7, step: 1 };
+    expect(chartPath([6, 5, 7], scale, 3, 100, 50)).toBe('M0 25L50 50L100 0');
+  });
 
   it('keeps laps beyond the scale at its edge', () => {
-    const scale = { min: 5, max: 7, step: 1 }
-    expect(chartPath([9, 4], scale, 2, 100, 50)).toBe('M0 0L100 50')
-  })
-})
+    const scale = { min: 5, max: 7, step: 1 };
+    expect(chartPath([9, 4], scale, 2, 100, 50)).toBe('M0 0L100 50');
+  });
+});
 
 describe('pauseLaps', () => {
   it('finds the laps with a pause, a chaos or a lost connection', () => {
-    const events = [event('pause', 3), event('personal_best', 4, 1), event('chaos', 12, 2)]
+    const events = [event('pause', 3), event('personal_best', 4, 1), event('chaos', 12, 2)];
     expect(pauseLaps(events)).toEqual([
       { lap: 3, chaos: false },
       { lap: 12, chaos: true },
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('shownEvents', () => {
   it('keeps the events of the shown lanes and of the whole race', () => {
-    const events = [event('personal_best', 4, 1), event('personal_best', 5, 2), event('pause', 6)]
-    expect(shownEvents(events, [1]).map((e) => e.lap)).toEqual([5, 6])
-    expect(shownEvents(events, null)).toHaveLength(3)
-  })
+    const events = [event('personal_best', 4, 1), event('personal_best', 5, 2), event('pause', 6)];
+    expect(shownEvents(events, [1]).map((e) => e.lap)).toEqual([5, 6]);
+    expect(shownEvents(events, null)).toHaveLength(3);
+  });
 
   it('keeps a chaos button of any lane, since it stops every lane', () => {
-    expect(shownEvents([event('chaos', 2, 1)], [1])).toHaveLength(1)
-  })
+    expect(shownEvents([event('chaos', 2, 1)], [1])).toHaveLength(1);
+  });
 
   it('leaves out what only the event log lists, such as passes', () => {
     const events = [
@@ -140,53 +145,53 @@ describe('shownEvents', () => {
       event('power_off', 2),
       event('pause', 2),
       event('countdown', 0),
-    ]
-    expect(shownEvents(events, null).map((e) => e.kind)).toEqual(['pause'])
-  })
-})
+    ];
+    expect(shownEvents(events, null).map((e) => e.kind)).toEqual(['pause']);
+  });
+});
 
 describe('eventLane', () => {
   it('is the lane of a lane event counted from 0', () => {
-    expect(eventLane(event('personal_best', 4, 2))).toBe(1)
-    expect(eventLane(event('chaos', 4, 2))).toBeNull()
-    expect(eventLane(event('pause', 4))).toBeNull()
-  })
-})
+    expect(eventLane(event('personal_best', 4, 2))).toBe(1);
+    expect(eventLane(event('chaos', 4, 2))).toBeNull();
+    expect(eventLane(event('pause', 4))).toBeNull();
+  });
+});
 
 describe('eventText', () => {
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-    translate('en', key, params)
-  const name = (lane: number) => ['Jonas', 'Mia'][lane]
+    translate('en', key, params);
+  const name = (lane: number) => ['Jonas', 'Mia'][lane];
 
   it('says what happened in which lap', () => {
     expect(eventText({ ...event('personal_best', 17, 1), time_s: 5.874 }, name, t)).toBe(
       'Lap 17: personal best Jonas (5.874)',
-    )
+    );
     expect(eventText({ ...event('refuel', 20, 2), duration_s: 1.8 }, name, t)).toBe(
       'Lap 20: Mia refuels (+1.8 s)',
-    )
-  })
+    );
+  });
 
   it('names the lane of a chaos button and how long the race stood', () => {
     expect(eventText({ ...event('chaos', 12, 2), duration_s: 41.25 }, name, t)).toBe(
       'Lap 12: chaos (lane 2), stopped for 41.3 s',
-    )
-    expect(eventText(event('pause', 3), name, t)).toBe('Lap 3: pause')
-  })
-})
+    );
+    expect(eventText(event('pause', 3), name, t)).toBe('Lap 3: pause');
+  });
+});
 
 describe('eventLabel', () => {
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-    translate('en', key, params)
-  const name = (lane: number) => ['Jonas', 'Mia'][lane]
+    translate('en', key, params);
+  const name = (lane: number) => ['Jonas', 'Mia'][lane];
 
   it('says what happened without the lap', () => {
-    expect(eventLabel({ ...event('pass', 4, 2), pass: 'too_soon' }, name, t)).toBe('Mia passes')
-    expect(eventLabel(event('countdown', 0), name, t)).toBe('start lights count down')
-    expect(eventLabel(event('power_off', 3), name, t)).toBe('track power off')
-    expect(eventLabel(event('chaos_off', 3, 2), name, t)).toBe('chaos switch Mia off')
-    expect(eventLabel(event('chaos_off', 3), name, t)).toBe('chaos switch off')
-  })
+    expect(eventLabel({ ...event('pass', 4, 2), pass: 'too_soon' }, name, t)).toBe('Mia passes');
+    expect(eventLabel(event('countdown', 0), name, t)).toBe('start lights count down');
+    expect(eventLabel(event('power_off', 3), name, t)).toBe('track power off');
+    expect(eventLabel(event('chaos_off', 3, 2), name, t)).toBe('chaos switch Mia off');
+    expect(eventLabel(event('chaos_off', 3), name, t)).toBe('chaos switch off');
+  });
 
   it('says which penalty an event is about', () => {
     const penalties = [
@@ -200,25 +205,23 @@ describe('eventLabel', () => {
         at_s: 12,
         source: 'race_control' as const,
       },
-    ]
-    const given = { ...event('penalty', 4, 2), penalty: 0 }
-    expect(eventLabel(given, name, t, penalties)).toBe(
-      'penalty for Mia: 5 seconds time penalty',
-    )
+    ];
+    const given = { ...event('penalty', 4, 2), penalty: 0 };
+    expect(eventLabel(given, name, t, penalties)).toBe('penalty for Mia: 5 seconds time penalty');
     expect(eventLabel({ ...given, kind: 'penalty_revoked' }, name, t, penalties)).toBe(
       'penalty for Mia taken back: 5 seconds time penalty',
-    )
-    expect(eventLabel(given, name, t)).toBe('penalty for Mia')
+    );
+    expect(eventLabel(given, name, t)).toBe('penalty for Mia');
     expect(eventLabel({ ...given, kind: 'stop_and_go_served' }, name, t)).toBe(
       'Mia served the stop and go',
-    )
-  })
-})
+    );
+  });
+});
 
 describe('eventLabel of corrections', () => {
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-    translate('en', key, params)
-  const name = (lane: number) => ['Jonas', 'Mia'][lane]
+    translate('en', key, params);
+  const name = (lane: number) => ['Jonas', 'Mia'][lane];
 
   it('says which correction an event is about', () => {
     const corrections = [
@@ -230,16 +233,16 @@ describe('eventLabel of corrections', () => {
         revoked: false,
         at_s: 9,
       },
-    ]
-    const made = { ...event('correction', 3, 1), correction: 0 }
+    ];
+    const made = { ...event('correction', 3, 1), correction: 0 };
     expect(eventLabel(made, name, t, [], corrections)).toBe(
       'laps of Jonas corrected: lap 2 split in two',
-    )
+    );
     expect(eventLabel({ ...made, kind: 'correction_revoked' }, name, t, [], corrections)).toBe(
       'correction for Jonas taken back: lap 2 split in two',
-    )
-  })
-})
+    );
+  });
+});
 
 describe('refreshKey', () => {
   const snapshot = {
@@ -251,29 +254,32 @@ describe('refreshKey', () => {
     ],
     meeting: null,
     qualifying: { run: [] },
-  } as unknown as Snapshot
+  } as unknown as Snapshot;
 
   it('changes with a lap, a pause, a stop to refuel and a new run', () => {
-    const key = refreshKey(snapshot)
-    expect(refreshKey({ ...snapshot })).toBe(key)
-    const lap = { ...snapshot, standings: [{ ...snapshot.standings[0], laps: 4 }, snapshot.standings[1]] }
-    expect(refreshKey(lap)).not.toBe(key)
-    expect(refreshKey({ ...snapshot, state: 'paused' })).not.toBe(key)
+    const key = refreshKey(snapshot);
+    expect(refreshKey({ ...snapshot })).toBe(key);
+    const lap = {
+      ...snapshot,
+      standings: [{ ...snapshot.standings[0], laps: 4 }, snapshot.standings[1]],
+    };
+    expect(refreshKey(lap)).not.toBe(key);
+    expect(refreshKey({ ...snapshot, state: 'paused' })).not.toBe(key);
     const refuel = {
       ...snapshot,
       standings: [snapshot.standings[0], { ...snapshot.standings[1], fuel: { refuelling: true } }],
-    } as unknown as Snapshot
-    expect(refreshKey(refuel)).not.toBe(key)
-    expect(refreshKey({ ...snapshot, state: 'setup' })).not.toBe(key)
-  })
+    } as unknown as Snapshot;
+    expect(refreshKey(refuel)).not.toBe(key);
+    expect(refreshKey({ ...snapshot, state: 'setup' })).not.toBe(key);
+  });
 
   it('stays while only the clock runs', () => {
-    expect(refreshKey({ ...snapshot, elapsed_ms: 99_000 })).toBe(refreshKey(snapshot))
-  })
-})
+    expect(refreshKey({ ...snapshot, elapsed_ms: 99_000 })).toBe(refreshKey(snapshot));
+  });
+});
 
 describe('analysisUrl', () => {
   it('is a page of its own, apart from the race views', () => {
-    expect(analysisUrl(7)).toBe('/analysis?result=7')
-  })
-})
+    expect(analysisUrl(7)).toBe('/analysis?result=7');
+  });
+});

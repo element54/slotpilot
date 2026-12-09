@@ -3,7 +3,7 @@
   // connect, and follow what it reports (events, input changes, raw
   // bytes if wanted); switch the outputs of a connector that has them,
   // press the simulator's buttons. Administrators only, in setup only.
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick } from 'svelte';
   import {
     ApiError,
     apiErrorText,
@@ -11,156 +11,157 @@
     type ConnectorLogEntry,
     type ConnectorTestSpec,
     type ConnectorTestStatus,
-  } from './lib/api'
-  import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest'
-  import { controllerKindKey } from './lib/controller'
-  import { formatRaceClock } from './lib/format'
-  import type { MessageKey, Params } from './lib/i18n'
-  import Download from '@lucide/svelte/icons/download'
-  import Eraser from '@lucide/svelte/icons/eraser'
-  import Plug from '@lucide/svelte/icons/plug'
-  import Unplug from '@lucide/svelte/icons/unplug'
+  } from './lib/api';
+  import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest';
+  import { controllerKindKey } from './lib/controller';
+  import { formatRaceClock } from './lib/format';
+  import type { MessageKey, Params } from './lib/i18n';
+  import Download from '@lucide/svelte/icons/download';
+  import Eraser from '@lucide/svelte/icons/eraser';
+  import Plug from '@lucide/svelte/icons/plug';
+  import Unplug from '@lucide/svelte/icons/unplug';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, onloginchange }: Props = $props()
+  let { api, t, onloginchange }: Props = $props();
 
   /** How often the status and the log are fetched. */
-  const POLL_MS = 200
+  const POLL_MS = 200;
 
   // The settings, as typed in.
-  let kind = $state<'legacy_arduino_due' | 'legacy_usb_box' | 'simulator'>('legacy_arduino_due')
-  let port = $state('')
+  let kind = $state<'legacy_arduino_due' | 'legacy_usb_box' | 'simulator'>('legacy_arduino_due');
+  let port = $state('');
   /** `null`: the only box plugged in. */
-  let boxNumber = $state<number | null>(null)
-  let sensors = $state('1, 2')
-  let chaos = $state('')
-  let active = $state<'low' | 'high'>('low')
-  let simLanes = $state(2)
-  let raw = $state(false)
+  let boxNumber = $state<number | null>(null);
+  let sensors = $state('1, 2');
+  let chaos = $state('');
+  let active = $state<'low' | 'high'>('low');
+  let simLanes = $state(2);
+  let raw = $state(false);
 
-  let ports = $state<string[]>([])
-  let status = $state<ConnectorTestStatus | null>(null)
-  let log = $state<ConnectorLogEntry[]>([])
-  let next = 0
-  let error = $state<string | null>(null)
-  let follow = $state(true)
-  let logBox = $state<HTMLElement | null>(null)
+  let ports = $state<string[]>([]);
+  let status = $state<ConnectorTestStatus | null>(null);
+  let log = $state<ConnectorLogEntry[]>([]);
+  let next = 0;
+  let error = $state<string | null>(null);
+  let follow = $state(true);
+  let logBox = $state<HTMLElement | null>(null);
 
-  const running = $derived(status?.state === 'connecting' || status?.state === 'connected')
-  const connected = $derived(status?.state === 'connected')
-  const sensorInputs = $derived(parseInputs(sensors))
-  const chaosInputs = $derived(parseInputs(chaos))
+  const running = $derived(status?.state === 'connecting' || status?.state === 'connected');
+  const connected = $derived(status?.state === 'connected');
+  const sensorInputs = $derived(parseInputs(sensors));
+  const chaosInputs = $derived(parseInputs(chaos));
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8
       : (kind === 'legacy_usb_box'
-          ? boxNumber === null || (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
+          ? boxNumber === null ||
+            (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
           : port.trim() !== '') &&
           sensorInputs !== null &&
           chaosInputs !== null,
-  )
-  const lines = $derived(log.map((entry) => logLine(entry, t)))
+  );
+  const lines = $derived(log.map((entry) => logLine(entry, t)));
 
   function failed(reason: unknown) {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
-    error = apiErrorText(reason, t)
+    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
+    error = apiErrorText(reason, t);
   }
 
   async function poll() {
     try {
-      const fresh = await api.connectorTest(next)
-      status = fresh
-      next = fresh.next
+      const fresh = await api.connectorTest(next);
+      status = fresh;
+      next = fresh.next;
       if (fresh.entries.length > 0) {
-        log = appendLog(log, fresh.entries)
+        log = appendLog(log, fresh.entries);
         if (follow) {
-          await tick()
-          logBox?.scrollTo({ top: logBox.scrollHeight })
+          await tick();
+          logBox?.scrollTo({ top: logBox.scrollHeight });
         }
       }
     } catch (reason) {
-      failed(reason)
+      failed(reason);
     }
   }
 
-  let busy = false
+  let busy = false;
   const timer = setInterval(() => {
-    if (busy) return
-    busy = true
-    void poll().finally(() => (busy = false))
-  }, POLL_MS)
-  onDestroy(() => clearInterval(timer))
+    if (busy) return;
+    busy = true;
+    void poll().finally(() => (busy = false));
+  }, POLL_MS);
+  onDestroy(() => clearInterval(timer));
 
   async function loadPorts() {
     try {
-      ports = await api.serialPorts()
+      ports = await api.serialPorts();
     } catch (reason) {
-      failed(reason)
+      failed(reason);
     }
   }
 
   void (async () => {
-    await poll()
+    await poll();
     // Settings of a test under way, so that they show what runs.
     if (status?.kind) {
-      kind = status.kind
-      if (status.port !== null) port = status.port
-      if (status.box_number !== null) boxNumber = status.box_number
-      if (status.kind === 'simulator') simLanes = status.lanes
-      raw = status.raw
+      kind = status.kind;
+      if (status.port !== null) port = status.port;
+      if (status.box_number !== null) boxNumber = status.box_number;
+      if (status.kind === 'simulator') simLanes = status.lanes;
+      raw = status.raw;
     }
-    await loadPorts()
-  })()
+    await loadPorts();
+  })();
 
   /** Runs a request, showing why it failed, and fetches the news. */
   async function act(request: () => Promise<void>) {
     try {
-      await request()
-      error = null
+      await request();
+      error = null;
     } catch (reason) {
-      failed(reason)
+      failed(reason);
     }
-    await poll()
+    await poll();
   }
 
   function connect() {
-    const inputs = { sensors: sensorInputs ?? [], chaos: chaosInputs ?? [], active, raw }
+    const inputs = { sensors: sensorInputs ?? [], chaos: chaosInputs ?? [], active, raw };
     const spec: ConnectorTestSpec =
       kind === 'simulator'
         ? { kind, lanes: simLanes, raw }
         : kind === 'legacy_usb_box'
           ? { kind, ...(boxNumber === null ? {} : { box_number: boxNumber }), ...inputs }
-          : { kind, port: port.trim(), ...inputs }
-    log = []
-    void act(() => api.startConnectorTest(spec))
+          : { kind, port: port.trim(), ...inputs };
+    log = [];
+    void act(() => api.startConnectorTest(spec));
   }
 
   function toggleRaw() {
-    if (running) void act(() => api.connectorTestRaw(raw))
+    if (running) void act(() => api.connectorTestRaw(raw));
   }
 
   function switchOutput(index: number) {
-    const outputs = status?.io?.outputs
-    if (!outputs) return
-    const wanted = outputs.map((high, at) => (at === index ? !high : high))
-    void act(() => api.connectorTestOutputs(wanted))
+    const outputs = status?.io?.outputs;
+    if (!outputs) return;
+    const wanted = outputs.map((high, at) => (at === index ? !high : high));
+    void act(() => api.connectorTestOutputs(wanted));
   }
 
   function download() {
-    const blob = new Blob([logText(log, t)], { type: 'text/plain;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-    link.href = url
-    link.download = `connector-test-${stamp}.txt`
-    link.click()
-    URL.revokeObjectURL(url)
+    const blob = new Blob([logText(log, t)], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    link.href = url;
+    link.download = `connector-test-${stamp}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 </script>
 
@@ -175,8 +176,8 @@
   <form
     class="settings"
     onsubmit={(event) => {
-      event.preventDefault()
-      connect()
+      event.preventDefault();
+      connect();
     }}
   >
     <fieldset disabled={running}>
@@ -199,19 +200,27 @@
               step="1"
               placeholder={t('profiles.box_number_auto')}
               value={boxNumber ?? ''}
-              oninput={(e) => (boxNumber = Number.isNaN(e.currentTarget.valueAsNumber) ? null : e.currentTarget.valueAsNumber)}
+              oninput={(e) =>
+                (boxNumber = Number.isNaN(e.currentTarget.valueAsNumber)
+                  ? null
+                  : e.currentTarget.valueAsNumber)}
             />
           </label>
         {:else}
-        <label>
-          {t('connector_test.port')}
-          <input bind:value={port} list="connector-test-ports" spellcheck="false" placeholder={ports[0] ?? '/dev/ttyACM0, COM3'} />
-          <datalist id="connector-test-ports">
-            {#each ports as found (found)}
-              <option value={found}></option>
-            {/each}
-          </datalist>
-        </label>
+          <label>
+            {t('connector_test.port')}
+            <input
+              bind:value={port}
+              list="connector-test-ports"
+              spellcheck="false"
+              placeholder={ports[0] ?? '/dev/ttyACM0, COM3'}
+            />
+            <datalist id="connector-test-ports">
+              {#each ports as found (found)}
+                <option value={found}></option>
+              {/each}
+            </datalist>
+          </label>
         {/if}
         <label>
           {t('connector_test.sensors')}
@@ -292,7 +301,10 @@
       {#if status.io}
         <dt>{t('wiring.board')}</dt>
         <dd>
-          {t('wiring.board_io', { inputs: status.io.inputs.length, outputs: status.io.outputs.length })}
+          {t('wiring.board_io', {
+            inputs: status.io.inputs.length,
+            outputs: status.io.outputs.length,
+          })}
         </dd>
       {/if}
       <dt>{t('wiring.clock')}</dt>

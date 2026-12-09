@@ -5,28 +5,28 @@
 // releasing the exit), on lanes that have one. Shift with a digit presses
 // the chaos button of that lane, Shift with 0 one that belongs to no lane.
 
-import type { ClientMessage, Refuel } from './protocol'
+import type { ClientMessage, Refuel } from './protocol';
 
 export class SimKeys {
   /** Lanes whose key is held, counting from 0. */
-  private held = new Set<number>()
+  private held = new Set<number>();
   /** Lanes whose car is held at its refuel point, by the key code. */
-  private refuelling = new Map<string, number>()
+  private refuelling = new Map<string, number>();
 
   /** The message for a key going down, if it is a lane key (`lanes` lanes)
    * and not a repeat of a key already held. */
   down(key: string, lanes: number): ClientMessage | null {
-    const lane = laneOf(key, lanes)
-    if (lane === null || this.held.has(lane)) return null
-    this.held.add(lane)
-    return { type: 'sim_pass', lane }
+    const lane = laneOf(key, lanes);
+    if (lane === null || this.held.has(lane)) return null;
+    this.held.add(lane);
+    return { type: 'sim_pass', lane };
   }
 
   /** The message for a key coming up, if its car is on the sensor. */
   up(key: string, lanes: number): ClientMessage | null {
-    const lane = laneOf(key, lanes)
-    if (lane === null || !this.held.delete(lane)) return null
-    return { type: 'sim_leave', lane }
+    const lane = laneOf(key, lanes);
+    if (lane === null || !this.held.delete(lane)) return null;
+    return { type: 'sim_leave', lane };
   }
 
   /** The message for a key going down with Alt: the car of the lane
@@ -35,21 +35,21 @@ export class SimKeys {
    * key code, since Alt turns a digit into another character on some
    * layouts. */
   refuelDown(code: string, refuel: readonly Refuel[]): ClientMessage | null {
-    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code)?.[1]
-    const lane = digit === undefined ? null : laneOf(digit, refuel.length)
-    if (lane === null || this.refuelling.has(code)) return null
-    if (refuel[lane] !== 'sensor' && refuel[lane] !== 'zone') return null
-    this.refuelling.set(code, lane)
-    return { type: 'sim_refuel_enter', lane }
+    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code)?.[1];
+    const lane = digit === undefined ? null : laneOf(digit, refuel.length);
+    if (lane === null || this.refuelling.has(code)) return null;
+    if (refuel[lane] !== 'sensor' && refuel[lane] !== 'zone') return null;
+    this.refuelling.set(code, lane);
+    return { type: 'sim_refuel_enter', lane };
   }
 
   /** The message for a key coming up, if it holds a car at its refuel
    * point, with or without Alt still down. */
   refuelUp(code: string): ClientMessage | null {
-    const lane = this.refuelling.get(code)
-    if (lane === undefined) return null
-    this.refuelling.delete(code)
-    return { type: 'sim_refuel_exit', lane }
+    const lane = this.refuelling.get(code);
+    if (lane === undefined) return null;
+    this.refuelling.delete(code);
+    return { type: 'sim_refuel_exit', lane };
   }
 
   /** Every held car leaves, e.g. when the window loses focus and would
@@ -57,17 +57,20 @@ export class SimKeys {
   releaseAll(): ClientMessage[] {
     const messages = [
       ...[...this.held].map((lane): ClientMessage => ({ type: 'sim_leave', lane })),
-      ...[...this.refuelling.values()].map((lane): ClientMessage => ({ type: 'sim_refuel_exit', lane })),
-    ]
-    this.held.clear()
-    this.refuelling.clear()
-    return messages
+      ...[...this.refuelling.values()].map((lane): ClientMessage => ({
+        type: 'sim_refuel_exit',
+        lane,
+      })),
+    ];
+    this.held.clear();
+    this.refuelling.clear();
+    return messages;
   }
 }
 
 function laneOf(key: string, lanes: number): number | null {
-  const digit = Number(key)
-  return Number.isInteger(digit) && digit >= 1 && digit <= lanes ? digit - 1 : null
+  const digit = Number(key);
+  return Number.isInteger(digit) && digit >= 1 && digit <= lanes ? digit - 1 : null;
 }
 
 /** The message for a key going down with Shift: the chaos button of the
@@ -75,9 +78,9 @@ function laneOf(key: string, lanes: number): number | null {
  * code, since Shift turns a digit into another character that differs
  * between keyboard layouts. */
 export function chaosKey(code: string, shift: boolean, lanes: number): ClientMessage | null {
-  const digit = /^(?:Digit|Numpad)([0-8])$/.exec(code)?.[1]
-  if (!shift || digit === undefined) return null
-  if (digit === '0') return { type: 'sim_chaos' }
-  const lane = laneOf(digit, lanes)
-  return lane === null ? null : { type: 'sim_chaos', lane }
+  const digit = /^(?:Digit|Numpad)([0-8])$/.exec(code)?.[1];
+  if (!shift || digit === undefined) return null;
+  if (digit === '0') return { type: 'sim_chaos' };
+  const lane = laneOf(digit, lanes);
+  return lane === null ? null : { type: 'sim_chaos', lane };
 }

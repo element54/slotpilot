@@ -4,8 +4,8 @@
   // start lights, the track power and the connection to the controller.
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind and lane.
-  import DataTable from './DataTable.svelte'
-  import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api'
+  import DataTable from './DataTable.svelte';
+  import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
   import {
     LOG_GROUPS,
     filterLog,
@@ -14,109 +14,112 @@
     logLanes,
     passDetail,
     type LogGroup,
-  } from './lib/eventLog'
-  import type { Language, MessageKey, Params } from './lib/i18n'
-  import { laneName } from './lib/lanes'
-  import type { Snapshot } from './lib/protocol'
-  import type { Column } from './lib/table'
-  import { formatWhen, resultTitle } from './lib/results'
-  import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis'
+  } from './lib/eventLog';
+  import type { Language, MessageKey, Params } from './lib/i18n';
+  import { laneName } from './lib/lanes';
+  import type { Snapshot } from './lib/protocol';
+  import type { Column } from './lib/table';
+  import { formatWhen, resultTitle } from './lib/results';
+  import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
-    language: Language
-    snapshot: Snapshot | null
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: Language;
+    snapshot: Snapshot | null;
     /** A saved result to show instead of the run under way. */
-    resultId: number | null
+    resultId: number | null;
   }
 
-  let { api, t, language, snapshot, resultId }: Props = $props()
+  let { api, t, language, snapshot, resultId }: Props = $props();
 
-  let result = $state<RaceResult | null>(null)
+  let result = $state<RaceResult | null>(null);
   /** Why there is nothing to show: nothing runs, or the request failed. */
-  let problem = $state<string | null>(null)
-  let loaded = $state(false)
+  let problem = $state<string | null>(null);
+  let loaded = $state(false);
 
-  let groups = $state<LogGroup[]>([...LOG_GROUPS])
-  let lane = $state<number | null>(null)
-  let uncountedOnly = $state(false)
+  let groups = $state<LogGroup[]>([...LOG_GROUPS]);
+  let lane = $state<number | null>(null);
+  let uncountedOnly = $state(false);
 
   function show(next: RaceResult) {
-    result = next
-    problem = null
-    loaded = true
+    result = next;
+    problem = null;
+    loaded = true;
   }
 
   function fail(error: unknown) {
-    result = null
-    problem = error instanceof ApiError && error.code === 'no_run' ? t('log.no_run') : apiErrorText(error, t)
-    loaded = true
+    result = null;
+    problem =
+      error instanceof ApiError && error.code === 'no_run'
+        ? t('log.no_run')
+        : apiErrorText(error, t);
+    loaded = true;
   }
 
   // A saved result is read once.
   $effect(() => {
-    if (resultId === null) return
-    api.result(resultId).then((saved) => show(saved.result), fail)
-  })
+    if (resultId === null) return;
+    api.result(resultId).then((saved) => show(saved.result), fail);
+  });
 
   // The run under way is read again after every lap, pause or new run,
   // and every two seconds for what the snapshot does not show (passes
   // not counted, the start lights); one request at a time.
-  const key = $derived(resultId === null && snapshot ? refreshKey(snapshot) : null)
-  let fetching = false
-  let again = false
+  const key = $derived(resultId === null && snapshot ? refreshKey(snapshot) : null);
+  let fetching = false;
+  let again = false;
   function fetchRun() {
     if (fetching) {
-      again = true
-      return
+      again = true;
+      return;
     }
-    fetching = true
+    fetching = true;
     api
       .run()
       .then((live) => show(live.result), fail)
       .finally(() => {
-        fetching = false
+        fetching = false;
         if (again) {
-          again = false
-          fetchRun()
+          again = false;
+          fetchRun();
         }
-      })
+      });
   }
   $effect(() => {
-    if (key !== null) fetchRun()
-  })
+    if (key !== null) fetchRun();
+  });
   $effect(() => {
-    if (resultId !== null) return
-    fetchRun()
-    const timer = setInterval(fetchRun, 2_000)
-    return () => clearInterval(timer)
-  })
+    if (resultId !== null) return;
+    fetchRun();
+    const timer = setInterval(fetchRun, 2_000);
+    return () => clearInterval(timer);
+  });
 
-  const events = $derived(result?.events ?? [])
-  const shown = $derived(filterLog(events, { groups, lane, uncountedOnly }))
-  const lanes = $derived(logLanes(events))
+  const events = $derived(result?.events ?? []);
+  const shown = $derived(filterLog(events, { groups, lane, uncountedOnly }));
+  const lanes = $derived(logLanes(events));
 
-  const laneNumber = (number: number) => t('lane.name', { number })
+  const laneNumber = (number: number) => t('lane.name', { number });
   /** The track's lanes, if the result is of the track the service has. */
   const trackLanes = $derived(
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
-  )
+  );
   const nameOf = (index: number) =>
     result?.entries.find((entry) => entry.lane === index + 1)?.driver?.name ??
-    laneName(trackLanes, index, laneNumber)
-  const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)'
+    laneName(trackLanes, index, laneNumber);
+  const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)';
 
-  type LogEvent = NonNullable<RaceResult['events']>[number]
+  type LogEvent = NonNullable<RaceResult['events']>[number];
   /** A row of the table: an event and its place in the log, as its key. */
   interface Row {
-    event: LogEvent
-    index: number
+    event: LogEvent;
+    index: number;
   }
-  const rows = $derived(shown.map((event, index): Row => ({ event, index })))
+  const rows = $derived(shown.map((event, index): Row => ({ event, index })));
 
   const label = (event: LogEvent) =>
-    eventLabel(event, nameOf, t, result?.penalties, result?.corrections)
+    eventLabel(event, nameOf, t, result?.penalties, result?.corrections);
   const columns = $derived<Column<Row>[]>([
     {
       id: 'clock',
@@ -135,17 +138,21 @@
       id: 'lane',
       label: t('log.column.lane'),
       sort: (row) => {
-        const own = eventLane(row.event)
-        return own !== null ? own + 1 : row.event.lane
+        const own = eventLane(row.event);
+        return own !== null ? own + 1 : row.event.lane;
       },
       text: (row) => {
-        const own = eventLane(row.event)
-        return own !== null ? `${own + 1} ${nameOf(own)}` : String(row.event.lane ?? '')
+        const own = eventLane(row.event);
+        return own !== null ? `${own + 1} ${nameOf(own)}` : String(row.event.lane ?? '');
       },
     },
     { id: 'event', label: t('log.column.event'), sort: (row) => label(row.event) },
-    { id: 'detail', label: t('log.column.detail'), sort: (row) => passDetail(row.event, t) || null },
-  ])
+    {
+      id: 'detail',
+      label: t('log.column.detail'),
+      sort: (row) => passDetail(row.event, t) || null,
+    },
+  ]);
 
   function rowClass({ event }: Row): string {
     return [
@@ -154,11 +161,13 @@
       event.lane === null && 'strong',
     ]
       .filter(Boolean)
-      .join(' ')
+      .join(' ');
   }
 
   function toggle(group: LogGroup, on: boolean) {
-    groups = on ? LOG_GROUPS.filter((g) => g === group || groups.includes(g)) : groups.filter((g) => g !== group)
+    groups = on
+      ? LOG_GROUPS.filter((g) => g === group || groups.includes(g))
+      : groups.filter((g) => g !== group);
   }
 </script>
 
@@ -203,8 +212,8 @@
         <select
           value={lane === null ? '' : String(lane)}
           onchange={(event) => {
-            const value = event.currentTarget.value
-            lane = value === '' ? null : Number(value)
+            const value = event.currentTarget.value;
+            lane = value === '' ? null : Number(value);
           }}
         >
           <option value="">{t('log.filter.all_lanes')}</option>

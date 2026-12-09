@@ -1,14 +1,14 @@
-import { describe, expect, it } from 'vitest'
-import { filterLicenses, licenseEntries, versionLabel } from './about'
+import { describe, expect, it } from 'vitest';
+import { filterLicenses, licenseEntries, versionLabel } from './about';
 
 describe('versionLabel', () => {
   it('adds the commit when the service knows it', () => {
     expect(versionLabel({ version: '0.4.0', commit: 'abc123', repository: '' })).toBe(
       '0.4.0 (abc123)',
-    )
-    expect(versionLabel({ version: '0.4.0', commit: null, repository: '' })).toBe('0.4.0')
-  })
-})
+    );
+    expect(versionLabel({ version: '0.4.0', commit: null, repository: '' })).toBe('0.4.0');
+  });
+});
 
 describe('licenseEntries', () => {
   const list = {
@@ -20,10 +20,16 @@ describe('licenseEntries', () => {
         repository: 'https://github.com/tokio-rs/axum',
         files: [{ name: 'LICENSE', text: 0 }],
       },
-      { name: 'ring', version: '0.17.0', license: 'Apache-2.0 AND ISC', repository: null, files: [] },
+      {
+        name: 'ring',
+        version: '0.17.0',
+        license: 'Apache-2.0 AND ISC',
+        repository: null,
+        files: [],
+      },
     ],
     texts: ['MIT text'],
-  }
+  };
 
   it('puts the texts in place', () => {
     expect(licenseEntries(list)).toEqual([
@@ -34,20 +40,26 @@ describe('licenseEntries', () => {
         repository: 'https://github.com/tokio-rs/axum',
         files: [{ name: 'LICENSE', text: 'MIT text' }],
       },
-      { name: 'ring', version: '0.17.0', license: 'Apache-2.0 AND ISC', repository: null, files: [] },
-    ])
-  })
+      {
+        name: 'ring',
+        version: '0.17.0',
+        license: 'Apache-2.0 AND ISC',
+        repository: null,
+        files: [],
+      },
+    ]);
+  });
 
   it('gives none for anything that is not a list', () => {
-    expect(licenseEntries(null)).toEqual([])
-    expect(licenseEntries({ packages: [] })).toEqual([])
-    expect(licenseEntries('<!doctype html>')).toEqual([])
-  })
+    expect(licenseEntries(null)).toEqual([]);
+    expect(licenseEntries({ packages: [] })).toEqual([]);
+    expect(licenseEntries('<!doctype html>')).toEqual([]);
+  });
 
   it('filters by name and licence, ignoring case', () => {
-    const entries = licenseEntries(list)
-    expect(filterLicenses(entries, 'AXUM').map((entry) => entry.name)).toEqual(['axum'])
-    expect(filterLicenses(entries, 'isc').map((entry) => entry.name)).toEqual(['ring'])
-    expect(filterLicenses(entries, '  ')).toHaveLength(2)
-  })
-})
+    const entries = licenseEntries(list);
+    expect(filterLicenses(entries, 'AXUM').map((entry) => entry.name)).toEqual(['axum']);
+    expect(filterLicenses(entries, 'isc').map((entry) => entry.name)).toEqual(['ring']);
+    expect(filterLicenses(entries, '  ')).toHaveLength(2);
+  });
+});

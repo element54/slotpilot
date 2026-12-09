@@ -1,13 +1,13 @@
 <script lang="ts">
   // A scale typed as the denominator after a fixed "1:", with the common
   // scales offered; empty means none.
-  import { COMMON_SCALES, MAX_SCALE, MIN_SCALE } from './lib/scale'
+  import { COMMON_SCALES, MAX_SCALE, MIN_SCALE } from './lib/scale';
 
   let {
     value = $bindable(),
     placeholder = '',
     id,
-  }: { value: number | null; placeholder?: string; id: string } = $props()
+  }: { value: number | null; placeholder?: string; id: string } = $props();
 </script>
 
 <span class="scale">

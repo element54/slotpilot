@@ -1,8 +1,8 @@
 <script lang="ts">
-  import ClashList from './ClashList.svelte'
-  import DataTable from './DataTable.svelte'
-  import ScaleInput from './ScaleInput.svelte'
-  import { formatScale } from './lib/scale'
+  import ClashList from './ClashList.svelte';
+  import DataTable from './DataTable.svelte';
+  import ScaleInput from './ScaleInput.svelte';
+  import { formatScale } from './lib/scale';
   import {
     ApiError,
     apiErrorText,
@@ -14,10 +14,10 @@
     type Driver,
     type DriverInput,
     type ImportCounts,
-  } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { suggestShortName } from './lib/lanes'
-  import { sameEditor, type Editor } from './lib/menu'
+  } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { suggestShortName } from './lib/lanes';
+  import { sameEditor, type Editor } from './lib/menu';
   import {
     allChoices,
     replaceList,
@@ -26,97 +26,97 @@
     type Clash,
     type ClashChoice,
     type RosterKind,
-  } from './lib/transfer'
-  import { preparePhoto, PhotoProblem } from './lib/photo'
-  import type { Column } from './lib/table'
-  import IconButton from './IconButton.svelte'
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
-  import Check from '@lucide/svelte/icons/check'
-  import FileBraces from '@lucide/svelte/icons/file-braces'
-  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet'
-  import ImageOff from '@lucide/svelte/icons/image-off'
-  import ImageUp from '@lucide/svelte/icons/image-up'
-  import Pencil from '@lucide/svelte/icons/pencil'
-  import Plus from '@lucide/svelte/icons/plus'
-  import Trash from '@lucide/svelte/icons/trash'
-  import Upload from '@lucide/svelte/icons/upload'
+  } from './lib/transfer';
+  import { preparePhoto, PhotoProblem } from './lib/photo';
+  import type { Column } from './lib/table';
+  import IconButton from './IconButton.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Check from '@lucide/svelte/icons/check';
+  import FileBraces from '@lucide/svelte/icons/file-braces';
+  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
+  import ImageOff from '@lucide/svelte/icons/image-off';
+  import ImageUp from '@lucide/svelte/icons/image-up';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
     /** Whether the page shows the drivers or the cars. */
-    kind: RosterKind
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    kind: RosterKind;
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** The form shown instead of the table, as the address names it
      * (`null`: the table). */
-    editor: Editor | null
+    editor: Editor | null;
     /** Opens a form, as a new address. */
-    onopen: (editor: Editor) => void
+    onopen: (editor: Editor) => void;
     /** Goes back to the table. */
-    onclose: () => void
+    onclose: () => void;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { kind, api, t, editor, onopen, onclose, onloginchange }: Props = $props()
+  let { kind, api, t, editor, onopen, onclose, onloginchange }: Props = $props();
 
-  let drivers = $state<Driver[]>([])
-  let cars = $state<Car[]>([])
-  let error = $state<string | null>(null)
+  let drivers = $state<Driver[]>([]);
+  let cars = $state<Car[]>([]);
+  let error = $state<string | null>(null);
 
-  const emptyDriver = (): DriverInput => ({ name: '', short_name: '', spoken_name: null })
+  const emptyDriver = (): DriverInput => ({ name: '', short_name: '', spoken_name: null });
   const emptyCar = (): CarInput => ({
     name: '',
     maker: null,
     model: null,
     scale: null,
     class: null,
-  })
+  });
 
   /** The driver being edited (`null`: a new one) and the form's values. */
-  let editingDriver = $state<number | null>(null)
-  let driver = $state<DriverInput>(emptyDriver())
+  let editingDriver = $state<number | null>(null);
+  let driver = $state<DriverInput>(emptyDriver());
   /** Whether the short name still follows the name as it is typed. */
-  let shortNameSuggested = $state(true)
+  let shortNameSuggested = $state(true);
 
-  let editingCar = $state<number | null>(null)
-  let car = $state<CarInput>(emptyCar())
+  let editingCar = $state<number | null>(null);
+  let car = $state<CarInput>(emptyCar());
 
   /** Whether the lists came from the service, so a form can be filled. */
-  let loaded = $state(false)
+  let loaded = $state(false);
   /** The form the fields were last filled for; another one fills them anew. */
-  let filled: Editor | null = null
+  let filled: Editor | null = null;
   /** Whether the fields are filled for the form the address names. */
-  let ready = $state(false)
+  let ready = $state(false);
   /** Whether the form shows instead of the table. */
-  const formOpen = $derived(editor !== null && ready)
+  const formOpen = $derived(editor !== null && ready);
 
   $effect(() => {
-    const shown = editor
+    const shown = editor;
     if (shown === null) {
-      filled = null
-      ready = false
-      return
+      filled = null;
+      ready = false;
+      return;
     }
-    if (!loaded || sameEditor(filled, shown)) return
-    filled = shown
+    if (!loaded || sameEditor(filled, shown)) return;
+    filled = shown;
     if (shown.kind === 'new') {
-      if (kind === 'drivers') fillDriver(null)
-      else fillCar(null)
+      if (kind === 'drivers') fillDriver(null);
+      else fillCar(null);
     } else {
       const found =
         kind === 'drivers'
           ? drivers.find((row) => String(row.id) === shown.id)
-          : cars.find((row) => String(row.id) === shown.id)
+          : cars.find((row) => String(row.id) === shown.id);
       if (found === undefined || shown.kind !== 'edit') {
-        error = t('table.not_found')
-        onclose()
-        return
+        error = t('table.not_found');
+        onclose();
+        return;
       }
-      if ('short_name' in found) fillDriver(found)
-      else fillCar(found)
+      if ('short_name' in found) fillDriver(found);
+      else fillCar(found);
     }
-    ready = true
-  })
+    ready = true;
+  });
 
   const driverColumns = $derived<Column<Driver>[]>([
     { id: 'photo', label: '' },
@@ -124,7 +124,7 @@
     { id: 'short_name', label: t('roster.short_name'), sort: (row) => row.short_name },
     { id: 'spoken_name', label: t('driver.spoken_name'), sort: (row) => row.spoken_name },
     { id: 'actions', label: '' },
-  ])
+  ]);
 
   const carColumns = $derived<Column<Car>[]>([
     { id: 'name', label: t('car.name'), sort: (row) => row.name },
@@ -139,80 +139,80 @@
     },
     { id: 'class', label: t('car.class'), sort: (row) => row.class },
     { id: 'actions', label: '' },
-  ])
+  ]);
 
   function failed(reason: unknown): string {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
-    return apiErrorText(reason, t)
+    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
+    return apiErrorText(reason, t);
   }
 
   /** Runs a change, then shows the lists as the service has them. */
   async function change(work: () => Promise<unknown>): Promise<boolean> {
-    error = null
-    let ok = true
+    error = null;
+    let ok = true;
     try {
-      await work()
+      await work();
     } catch (reason) {
-      error = failed(reason)
-      ok = false
+      error = failed(reason);
+      ok = false;
     }
     try {
-      ;[drivers, cars] = await Promise.all([api.drivers(), api.cars()])
-      loaded = true
+      [drivers, cars] = await Promise.all([api.drivers(), api.cars()]);
+      loaded = true;
     } catch (reason) {
-      error ??= failed(reason)
+      error ??= failed(reason);
     }
-    return ok
+    return ok;
   }
 
-  void change(async () => {})
+  void change(async () => {});
 
   /** A roster file waiting for the clash choices, and what was imported. */
-  let pending = $state<{ file: unknown; clashes: Clash[] } | null>(null)
-  let choices = $state<Record<string, ClashChoice>>({})
-  let notice = $state<string | null>(null)
+  let pending = $state<{ file: unknown; clashes: Clash[] } | null>(null);
+  let choices = $state<Record<string, ClashChoice>>({});
+  let notice = $state<string | null>(null);
 
   async function chooseImport(input: HTMLInputElement) {
-    const chosen = input.files?.[0]
-    input.value = ''
-    if (!chosen) return
-    error = null
-    notice = null
-    let file: unknown = null
+    const chosen = input.files?.[0];
+    input.value = '';
+    if (!chosen) return;
+    error = null;
+    notice = null;
+    let file: unknown = null;
     try {
-      file = JSON.parse(await chosen.text())
+      file = JSON.parse(await chosen.text());
     } catch {
-      file = null
+      file = null;
     }
-    const names = rosterNames(kind, file)
+    const names = rosterNames(kind, file);
     if (names === null) {
       error = t(kind === 'drivers' ? 'roster.import_not_drivers' : 'roster.import_not_cars', {
         file: chosen.name,
-      })
-      return
+      });
+      return;
     }
     if (names.length === 0) {
       error = t(kind === 'drivers' ? 'roster.import_no_drivers' : 'roster.import_no_cars', {
         file: chosen.name,
-      })
-      return
+      });
+      return;
     }
-    const clashes = rosterClashes(names, kind === 'drivers' ? drivers : cars)
+    const clashes = rosterClashes(names, kind === 'drivers' ? drivers : cars);
     if (clashes.length === 0) {
-      void runImport(file, [])
+      void runImport(file, []);
     } else {
-      choices = allChoices(clashes, 'skip')
-      pending = { file, clashes }
+      choices = allChoices(clashes, 'skip');
+      pending = { file, clashes };
     }
   }
 
   async function runImport(file: unknown, clashes: Clash[]) {
-    pending = null
-    let counts: ImportCounts | null = null
+    pending = null;
+    let counts: ImportCounts | null = null;
     await change(async () => {
-      counts = await api.importRoster(kind, file, replaceList(clashes, choices))
-    })
-    if (counts !== null) notice = importText(counts)
+      counts = await api.importRoster(kind, file, replaceList(clashes, choices));
+    });
+    if (counts !== null) notice = importText(counts);
   }
 
   function importText(counts: ImportCounts): string {
@@ -220,16 +220,16 @@
       created: counts.created,
       replaced: counts.replaced,
       skipped: counts.skipped,
-    })
+    });
   }
 
   function nameTyped() {
-    if (shortNameSuggested) driver.short_name = suggestShortName(driver.name) ?? ''
+    if (shortNameSuggested) driver.short_name = suggestShortName(driver.name) ?? '';
   }
 
   /** Fills the driver form with `existing` (`null`: a new driver). */
   function fillDriver(existing: Driver | null) {
-    editingDriver = existing?.id ?? null
+    editingDriver = existing?.id ?? null;
     driver =
       existing === null
         ? emptyDriver()
@@ -237,88 +237,88 @@
             name: existing.name,
             short_name: existing.short_name,
             spoken_name: existing.spoken_name,
-          }
-    shortNameSuggested = existing === null
+          };
+    shortNameSuggested = existing === null;
   }
 
   async function saveDriver(event: SubmitEvent) {
-    event.preventDefault()
-    const input = { ...driver, spoken_name: driver.spoken_name?.trim() || null }
-    const id = editingDriver
+    event.preventDefault();
+    const input = { ...driver, spoken_name: driver.spoken_name?.trim() || null };
+    const id = editingDriver;
     const saved = await change(() =>
       id === null ? api.createDriver(input) : api.updateDriver(id, input),
-    )
-    if (saved) onclose()
+    );
+    if (saved) onclose();
   }
 
   function deleteDriver(existing: Driver) {
-    if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return
-    void change(() => api.deleteDriver(existing.id))
+    if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return;
+    void change(() => api.deleteDriver(existing.id));
   }
 
   /** The driver whose photo is being converted, if any. */
-  let preparingPhoto = $state<number | null>(null)
+  let preparingPhoto = $state<number | null>(null);
 
   async function uploadPhoto(existing: Driver, input: HTMLInputElement) {
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file) return
-    error = null
-    preparingPhoto = existing.id
-    let photo: Blob
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    error = null;
+    preparingPhoto = existing.id;
+    let photo: Blob;
     try {
-      photo = await preparePhoto(file)
+      photo = await preparePhoto(file);
     } catch (reason) {
-      const problem = reason instanceof PhotoProblem ? reason.reason : 'convert_failed'
+      const problem = reason instanceof PhotoProblem ? reason.reason : 'convert_failed';
       error =
         problem === 'too_large'
           ? t('api_error.photo_too_large', { mib: MAX_PHOTO_BYTES / 1024 / 1024 })
           : problem === 'unsupported'
             ? t('api_error.unsupported_photo')
-            : t('roster.photo_convert_failed')
-      return
+            : t('roster.photo_convert_failed');
+      return;
     } finally {
-      preparingPhoto = null
+      preparingPhoto = null;
     }
-    void change(() => api.uploadPhoto(existing.id, photo))
+    void change(() => api.uploadPhoto(existing.id, photo));
   }
 
   /** Fills the car form with `existing` (`null`: a new car). */
   function fillCar(existing: Car | null) {
-    editingCar = existing?.id ?? null
+    editingCar = existing?.id ?? null;
     if (existing === null) {
-      car = emptyCar()
+      car = emptyCar();
     } else {
-      const { id: _, ...input } = existing
-      car = input
+      const { id: _, ...input } = existing;
+      car = input;
     }
   }
 
   /** Empty text fields mean "not set". */
   function cleanCar(input: CarInput): CarInput {
-    const text = (value: string | null) => value?.trim() || null
+    const text = (value: string | null) => value?.trim() || null;
     return {
       name: input.name,
       maker: text(input.maker),
       model: text(input.model),
       scale: input.scale,
       class: text(input.class),
-    }
+    };
   }
 
   async function saveCar(event: SubmitEvent) {
-    event.preventDefault()
-    const input = cleanCar(car)
-    const id = editingCar
+    event.preventDefault();
+    const input = cleanCar(car);
+    const id = editingCar;
     const saved = await change(() =>
       id === null ? api.createCar(input) : api.updateCar(id, input),
-    )
-    if (saved) onclose()
+    );
+    if (saved) onclose();
   }
 
   function deleteCar(existing: Car) {
-    if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return
-    void change(() => api.deleteCar(existing.id))
+    if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return;
+    void change(() => api.deleteCar(existing.id));
   }
 </script>
 
@@ -397,7 +397,9 @@
               >
                 <ImageUp />
                 <span class:visually-hidden={preparingPhoto !== existing.id}>
-                  {preparingPhoto === existing.id ? t('roster.photo_preparing') : t('roster.photo_choose')}
+                  {preparingPhoto === existing.id
+                    ? t('roster.photo_preparing')
+                    : t('roster.photo_choose')}
                 </span>
                 <input
                   type="file"
@@ -419,7 +421,11 @@
                 label={t('roster.edit')}
                 onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
               />
-              <IconButton icon={Trash} label={t('roster.delete')} onclick={() => deleteDriver(existing)} />
+              <IconButton
+                icon={Trash}
+                label={t('roster.delete')}
+                onclick={() => deleteDriver(existing)}
+              />
             </div>
           {/if}
         {/snippet}
@@ -453,7 +459,11 @@
                 label={t('roster.edit')}
                 onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
               />
-              <IconButton icon={Trash} label={t('roster.delete')} onclick={() => deleteCar(existing)} />
+              <IconButton
+                icon={Trash}
+                label={t('roster.delete')}
+                onclick={() => deleteCar(existing)}
+              />
             </div>
           {/if}
         {/snippet}

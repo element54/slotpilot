@@ -2,17 +2,17 @@
   // Race control's penalties for the run under way or just over: give one
   // to a driver from the race profile's catalog or entered freely, and take
   // one back. In a race in heats, a penalty goes to the heat on show.
-  import type { MessageKey, Params } from './lib/i18n'
+  import type { MessageKey, Params } from './lib/i18n';
   import {
     penaltiesOfHeat,
     penaltyFromInput,
     penaltyKindsFor,
     penaltyText,
     type PenaltyKind,
-  } from './lib/penalties'
-  import type { ClientMessage, Penalty, Snapshot } from './lib/protocol'
-  import Gavel from '@lucide/svelte/icons/gavel'
-  import Undo2 from '@lucide/svelte/icons/undo-2'
+  } from './lib/penalties';
+  import type { ClientMessage, Penalty, Snapshot } from './lib/protocol';
+  import Gavel from '@lucide/svelte/icons/gavel';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
 
   let {
     snapshot,
@@ -20,75 +20,75 @@
     send,
     t,
   }: {
-    snapshot: Snapshot
+    snapshot: Snapshot;
     /** What the standings call row `row`: its driver, else the lane. */
-    name: (row: number) => string
-    send: (message: ClientMessage) => void
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+    name: (row: number) => string;
+    send: (message: ClientMessage) => void;
+    t: (key: MessageKey, params?: Params) => string;
+  } = $props();
 
-  const kinds = $derived(penaltyKindsFor(snapshot.kind))
+  const kinds = $derived(penaltyKindsFor(snapshot.kind));
   const catalog = $derived(
     snapshot.penalty_rules.catalog.filter((named) => kinds.includes(named.penalty.kind)),
-  )
+  );
   /** The rows of the standings, in their order. */
-  const rows = $derived(snapshot.standings.map((standing) => standing.lane))
+  const rows = $derived(snapshot.standings.map((standing) => standing.lane));
   /** The heat penalties go to: the one on show. */
   const heat = $derived(
     snapshot.meeting === null ? null : (snapshot.meeting.current_heat ?? lastDrivenHeat()),
-  )
+  );
 
   function lastDrivenHeat(): number | null {
-    const heats = snapshot.meeting?.heats ?? []
-    for (let index = heats.length - 1; index >= 0; index--) if (heats[index].driven) return index
-    return null
+    const heats = snapshot.meeting?.heats ?? [];
+    for (let index = heats.length - 1; index >= 0; index--) if (heats[index].driven) return index;
+    return null;
   }
 
-  let row = $state<number | null>(null)
-  let kind = $state<PenaltyKind>('time')
-  let value = $state(5)
-  let label = $state('')
+  let row = $state<number | null>(null);
+  let kind = $state<PenaltyKind>('time');
+  let value = $state(5);
+  let label = $state('');
 
   $effect(() => {
-    if (row === null || !rows.includes(row)) row = rows[0] ?? null
-    if (!kinds.includes(kind)) kind = kinds[0] ?? 'disqualified'
-  })
+    if (row === null || !rows.includes(row)) row = rows[0] ?? null;
+    if (!kinds.includes(kind)) kind = kinds[0] ?? 'disqualified';
+  });
 
-  const free = $derived(penaltyFromInput(kind, value))
+  const free = $derived(penaltyFromInput(kind, value));
 
   function give(penalty: Penalty, named: string | null) {
-    if (row === null) return
-    const who = name(row)
+    if (row === null) return;
+    const who = name(row);
     if (
       penalty.kind === 'disqualified' &&
       !window.confirm(t('penalties.confirm_disqualify', { name: who }))
     )
-      return
+      return;
     send({
       type: 'give_penalty',
       lane: row,
       ...(heat === null ? {} : { heat }),
       penalty,
       ...(named === null ? {} : { name: named }),
-    })
+    });
   }
 
   function giveFree(event: SubmitEvent) {
-    event.preventDefault()
-    if (free === null) return
-    const named = label.trim()
-    give(free, named === '' ? null : named)
-    label = ''
+    event.preventDefault();
+    if (free === null) return;
+    const named = label.trim();
+    give(free, named === '' ? null : named);
+    label = '';
   }
 
   function revoke(id: number, of: number | null) {
-    if (!window.confirm(t('penalties.confirm_revoke'))) return
-    send({ type: 'revoke_penalty', id, ...(of === null ? {} : { heat: of }) })
+    if (!window.confirm(t('penalties.confirm_revoke'))) return;
+    send({ type: 'revoke_penalty', id, ...(of === null ? {} : { heat: of }) });
   }
 
   /** The penalties of the run, newest first: of the heat on show in a race
    * in heats. */
-  const given = $derived(penaltiesOfHeat(snapshot.penalties, heat))
+  const given = $derived(penaltiesOfHeat(snapshot.penalties, heat));
 </script>
 
 {#if kinds.length > 0}
@@ -169,7 +169,9 @@
             </span>
             <span class="meta">
               {t('penalties.lap', { lap: penalty.lap })}
-              {#if penalty.source !== 'race_control'}· {t(`penalties.source.${penalty.source}`)}{/if}
+              {#if penalty.source !== 'race_control'}· {t(
+                  `penalties.source.${penalty.source}`,
+                )}{/if}
               {#if penalty.status !== 'active'}· {t(`penalties.status.${penalty.status}`)}{/if}
             </span>
             {#if penalty.status !== 'revoked'}

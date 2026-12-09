@@ -2,53 +2,53 @@
   // About SlotPilot, for everyone: the logo, the version of the service,
   // where its source lives and its licence; and in a tab of its own the
   // licences of what SlotPilot ships, in the browser UI and in the service.
-  import { filterLicenses, versionLabel, type About, type LicenseEntry } from './lib/about'
-  import { apiErrorText, type Api } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
-  import Logo from './Logo.svelte'
+  import { filterLicenses, versionLabel, type About, type LicenseEntry } from './lib/about';
+  import { apiErrorText, type Api } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import Logo from './Logo.svelte';
 
-  let { api, t }: { api: Api; t: (key: MessageKey, params?: Params) => string } = $props()
+  let { api, t }: { api: Api; t: (key: MessageKey, params?: Params) => string } = $props();
 
-  const tabs = ['about', 'licenses'] as const
-  type Tab = (typeof tabs)[number]
-  let tab = $state<Tab>('about')
+  const tabs = ['about', 'licenses'] as const;
+  type Tab = (typeof tabs)[number];
+  let tab = $state<Tab>('about');
 
-  let about = $state<About | null>(null)
-  let error = $state<string | null>(null)
+  let about = $state<About | null>(null);
+  let error = $state<string | null>(null);
   /** The licences of each part; `null` until loaded. */
-  let uiLicenses = $state<LicenseEntry[] | null>(null)
-  let serviceLicenses = $state<LicenseEntry[] | null>(null)
-  let query = $state('')
+  let uiLicenses = $state<LicenseEntry[] | null>(null);
+  let serviceLicenses = $state<LicenseEntry[] | null>(null);
+  let query = $state('');
 
   $effect(() => {
     api.about().then(
       (reply) => (about = reply),
       (reason: unknown) => (error = apiErrorText(reason, t)),
-    )
-  })
+    );
+  });
 
   $effect(() => {
     // Loaded only once the tab is opened: the list is long.
-    if (tab !== 'licenses' || serviceLicenses !== null) return
-    api.uiLicenses().then((entries) => (uiLicenses = entries))
+    if (tab !== 'licenses' || serviceLicenses !== null) return;
+    api.uiLicenses().then((entries) => (uiLicenses = entries));
     api.serviceLicenses().then(
       (entries) => (serviceLicenses = entries),
       () => (serviceLicenses = []),
-    )
-  })
+    );
+  });
 
   const parts = $derived([
     { id: 'ui', title: t('about.licenses_ui'), entries: uiLicenses },
     { id: 'service', title: t('about.licenses_service'), entries: serviceLicenses },
-  ])
+  ]);
 
   /** Moves between tabs with the arrow keys, as tab lists do. */
   function tabKey(event: KeyboardEvent) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    if (step === 0) return
-    event.preventDefault()
-    tab = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
-    document.getElementById(`about-tab-${tab}`)?.focus()
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    tab = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+    document.getElementById(`about-tab-${tab}`)?.focus();
   }
 </script>
 
@@ -85,7 +85,9 @@
           <dt>{t('about.version')}</dt>
           <dd class="mono">{versionLabel(about)}</dd>
           <dt>{t('about.repository')}</dt>
-          <dd><a href={about.repository} target="_blank" rel="noreferrer">{about.repository}</a></dd>
+          <dd>
+            <a href={about.repository} target="_blank" rel="noreferrer">{about.repository}</a>
+          </dd>
           <dt>{t('about.license')}</dt>
           <dd>{t('about.license_text')}</dd>
         </dl>

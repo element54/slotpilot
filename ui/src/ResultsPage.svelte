@@ -7,9 +7,9 @@
     type ResultSummary,
     type Role,
     type SavedResult,
-  } from './lib/api'
-  import type { Language, MessageKey, Params } from './lib/i18n'
-  import { can } from './lib/permissions'
+  } from './lib/api';
+  import type { Language, MessageKey, Params } from './lib/i18n';
+  import { can } from './lib/permissions';
   import {
     formatSeconds,
     formatWhen,
@@ -17,15 +17,15 @@
     markedLapTimes,
     resultLength,
     resultTitle,
-  } from './lib/results'
-  import { formatLogClock, logUrl, printedEvents } from './lib/eventLog'
-  import { analysisUrl, eventLabel } from './lib/analysis'
+  } from './lib/results';
+  import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
+  import { analysisUrl, eventLabel } from './lib/analysis';
   import {
     resultPenaltyFromInput,
     resultPenaltyKinds,
     resultPenaltyText,
     type PenaltyKind,
-  } from './lib/penalties'
+  } from './lib/penalties';
   import {
     CORRECTION_KINDS,
     correctionFromInput,
@@ -34,174 +34,174 @@
     resultCorrectionText,
     revocableResultCorrections,
     type CorrectionKind,
-  } from './lib/corrections'
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
-  import ChartLine from '@lucide/svelte/icons/chart-line'
-  import FileBraces from '@lucide/svelte/icons/file-braces'
-  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet'
-  import Gavel from '@lucide/svelte/icons/gavel'
-  import PencilLine from '@lucide/svelte/icons/pencil-line'
-  import Printer from '@lucide/svelte/icons/printer'
-  import ScrollText from '@lucide/svelte/icons/scroll-text'
-  import Trash from '@lucide/svelte/icons/trash'
-  import Undo2 from '@lucide/svelte/icons/undo-2'
+  } from './lib/corrections';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ChartLine from '@lucide/svelte/icons/chart-line';
+  import FileBraces from '@lucide/svelte/icons/file-braces';
+  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
+  import Gavel from '@lucide/svelte/icons/gavel';
+  import PencilLine from '@lucide/svelte/icons/pencil-line';
+  import Printer from '@lucide/svelte/icons/printer';
+  import ScrollText from '@lucide/svelte/icons/scroll-text';
+  import Trash from '@lucide/svelte/icons/trash';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
-    language: Language
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** The logged-in user's role; `null`: watching without login. */
-    role: Role | null
+    role: Role | null;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, language, role, onloginchange }: Props = $props()
+  let { api, t, language, role, onloginchange }: Props = $props();
 
-  let list = $state<ResultSummary[]>([])
-  let open = $state<SavedResult | null>(null)
-  let error = $state<string | null>(null)
-  let loaded = $state(false)
+  let list = $state<ResultSummary[]>([]);
+  let open = $state<SavedResult | null>(null);
+  let error = $state<string | null>(null);
+  let loaded = $state(false);
 
-  const runs = $derived(groupRuns(list))
+  const runs = $derived(groupRuns(list));
   /** The event log as printed: without the passes. */
-  const printed = $derived(printedEvents(open?.result.events ?? []))
+  const printed = $derived(printedEvents(open?.result.events ?? []));
   const nameOf = (lane: number) =>
     open?.result.entries.find((entry) => entry.lane === lane + 1)?.driver?.name ??
-    t('lane.name', { number: lane + 1 })
-  const mayDelete = $derived(can(role, 'delete_results'))
-  const mayPenalize = $derived(can(role, 'give_penalties'))
-  const mayCorrect = $derived(can(role, 'correct_laps'))
+    t('lane.name', { number: lane + 1 });
+  const mayDelete = $derived(can(role, 'delete_results'));
+  const mayPenalize = $derived(can(role, 'give_penalties'));
+  const mayCorrect = $derived(can(role, 'correct_laps'));
 
   /** The penalty form: the entry (by index), its kind and amount. */
-  let target = $state(0)
-  let kind = $state<PenaltyKind>('time')
-  let amount = $state(5)
-  let replacement = $state(20)
-  let reason = $state('')
-  const kinds = $derived(open ? resultPenaltyKinds(open.result.kind) : [])
-  const penalty = $derived(resultPenaltyFromInput(kind, amount, replacement))
+  let target = $state(0);
+  let kind = $state<PenaltyKind>('time');
+  let amount = $state(5);
+  let replacement = $state(20);
+  let reason = $state('');
+  const kinds = $derived(open ? resultPenaltyKinds(open.result.kind) : []);
+  const penalty = $derived(resultPenaltyFromInput(kind, amount, replacement));
   $effect(() => {
-    if (kinds.length > 0 && !kinds.includes(kind)) kind = kinds[0]
-  })
+    if (kinds.length > 0 && !kinds.includes(kind)) kind = kinds[0];
+  });
 
   async function givePenalty(event: SubmitEvent) {
-    event.preventDefault()
-    const entry = open?.result.entries[target]
-    if (!open || !entry || penalty === null) return
+    event.preventDefault();
+    const entry = open?.result.entries[target];
+    if (!open || !entry || penalty === null) return;
     if (
       penalty.kind === 'disqualified' &&
       !confirm(t('penalties.confirm_disqualify', { name: entry.driver?.name ?? '' }))
     )
-      return
-    error = null
-    const name = reason.trim()
+      return;
+    error = null;
+    const name = reason.trim();
     try {
       open = await api.givePenalty(open.id, {
         lane: entry.lane,
         driver: entry.driver?.id ?? null,
         penalty,
         ...(name === '' ? {} : { name }),
-      })
-      reason = ''
+      });
+      reason = '';
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
   }
 
   async function revokePenalty(id: number) {
-    if (!open || !confirm(t('penalties.confirm_revoke'))) return
-    error = null
+    if (!open || !confirm(t('penalties.confirm_revoke'))) return;
+    error = null;
     try {
-      open = await api.revokePenalty(open.id, id)
+      open = await api.revokePenalty(open.id, id);
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
   }
 
   /** The correction form: the entry (by index), its kind, lap and value. */
-  let correctTarget = $state(0)
-  let correctKind = $state<CorrectionKind>('split_lap')
-  let correctLap = $state(1)
-  let correctValue = $state(1)
-  const correction = $derived(correctionFromInput(correctKind, correctLap, correctValue))
-  const correctable = $derived(open !== null && resultCorrectable(open.result.kind))
-  const revocableCorrections = $derived(revocableResultCorrections(open?.result.corrections ?? []))
+  let correctTarget = $state(0);
+  let correctKind = $state<CorrectionKind>('split_lap');
+  let correctLap = $state(1);
+  let correctValue = $state(1);
+  const correction = $derived(correctionFromInput(correctKind, correctLap, correctValue));
+  const correctable = $derived(open !== null && resultCorrectable(open.result.kind));
+  const revocableCorrections = $derived(revocableResultCorrections(open?.result.corrections ?? []));
 
   async function correct(event: SubmitEvent) {
-    event.preventDefault()
-    const entry = open?.result.entries[correctTarget]
-    if (!open || !entry || correction === null) return
-    error = null
+    event.preventDefault();
+    const entry = open?.result.entries[correctTarget];
+    if (!open || !entry || correction === null) return;
+    error = null;
     try {
       open = await api.correct(open.id, {
         lane: entry.lane,
         driver: entry.driver?.id ?? null,
         correction: resultCorrection(correction),
-      })
+      });
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
   }
 
   async function revokeCorrection(id: number) {
-    if (!open || !confirm(t('corrections.confirm_revoke'))) return
-    error = null
+    if (!open || !confirm(t('corrections.confirm_revoke'))) return;
+    error = null;
     try {
-      open = await api.revokeCorrection(open.id, id)
+      open = await api.revokeCorrection(open.id, id);
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
   }
 
   function failed(problem: unknown) {
-    if (problem instanceof ApiError && problem.code === 'unauthorized') onloginchange()
-    error = apiErrorText(problem, t)
+    if (problem instanceof ApiError && problem.code === 'unauthorized') onloginchange();
+    error = apiErrorText(problem, t);
   }
 
   async function load() {
-    error = null
+    error = null;
     try {
-      list = await api.results()
+      list = await api.results();
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
-    loaded = true
+    loaded = true;
   }
 
   async function show(id: number) {
-    error = null
+    error = null;
     try {
-      open = await api.result(id)
+      open = await api.result(id);
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
   }
 
   async function remove(id: number) {
-    if (!confirm(t('results.confirm_delete'))) return
-    error = null
+    if (!confirm(t('results.confirm_delete'))) return;
+    error = null;
     try {
-      await api.deleteResult(id)
-      open = null
+      await api.deleteResult(id);
+      open = null;
     } catch (problem) {
-      failed(problem)
+      failed(problem);
     }
-    await load()
+    await load();
   }
 
   $effect(() => {
-    void load()
-  })
+    void load();
+  });
 
   // Paper is white: print in the light theme whatever the screen shows.
-  let screenTheme: string | undefined
+  let screenTheme: string | undefined;
   function beforePrint() {
-    screenTheme = document.documentElement.dataset.theme
-    document.documentElement.dataset.theme = 'light'
+    screenTheme = document.documentElement.dataset.theme;
+    document.documentElement.dataset.theme = 'light';
   }
   function afterPrint() {
-    if (screenTheme !== undefined) document.documentElement.dataset.theme = screenTheme
+    if (screenTheme !== undefined) document.documentElement.dataset.theme = screenTheme;
   }
 </script>
 
@@ -229,7 +229,9 @@
         <a class="button" href={logUrl(open.id)}><ScrollText />{t('results.log')}</a>
       {/if}
       {#if mayDelete}
-        <button class="danger" onclick={() => remove(open!.id)}><Trash />{t('results.delete')}</button>
+        <button class="danger" onclick={() => remove(open!.id)}>
+          <Trash />{t('results.delete')}
+        </button>
       {/if}
     </div>
 
@@ -279,7 +281,9 @@
               <td class="num">
                 {entry.laps}
                 {#if entry.laps_deducted}
-                  <span class="muted">({t('penalty.badge.laps', { count: entry.laps_deducted })})</span>
+                  <span class="muted">
+                    ({t('penalty.badge.laps', { count: entry.laps_deducted })})
+                  </span>
                 {/if}
               </td>
               <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
@@ -297,7 +301,9 @@
             <tbody>
               {#each result.penalties ?? [] as given (given.id)}
                 <tr class:revoked={given.status === 'revoked'}>
-                  <td>{given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1))}</td>
+                  <td>
+                    {given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1))}
+                  </td>
                   <td class="what">
                     {resultPenaltyText(given.penalty, t)}
                     {#if given.name}· {given.name}{/if}
@@ -306,7 +312,9 @@
                     {given.at_s === null
                       ? t('results.penalty_after')
                       : t('penalties.lap', { lap: given.lap })}
-                    {#if given.source !== 'race_control'}· {t(`penalties.source.${given.source}`)}{/if}
+                    {#if given.source !== 'race_control'}· {t(
+                        `penalties.source.${given.source}`,
+                      )}{/if}
                     {#if given.status !== 'active'}· {t(`penalties.status.${given.status}`)}{/if}
                   </td>
                   {#if mayPenalize}
@@ -339,7 +347,12 @@
             </select>
             {#if kind === 'time' || kind === 'laps'}
               <label class="amount">
-                <input type="number" min={kind === 'time' ? 0.1 : 1} step={kind === 'time' ? 0.1 : 1} bind:value={amount} />
+                <input
+                  type="number"
+                  min={kind === 'time' ? 0.1 : 1}
+                  step={kind === 'time' ? 0.1 : 1}
+                  bind:value={amount}
+                />
                 {kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}
               </label>
             {:else if kind === 'stop_and_go'}
@@ -349,7 +362,12 @@
                 {t('penalties.unit_seconds')}
               </label>
             {/if}
-            <input type="text" maxlength="60" placeholder={t('penalties.reason')} bind:value={reason} />
+            <input
+              type="text"
+              maxlength="60"
+              placeholder={t('penalties.reason')}
+              bind:value={reason}
+            />
             <button class="primary" disabled={penalty === null}>
               <Gavel />{t('penalties.give')}
             </button>
@@ -429,7 +447,8 @@
             {#if entry.lap_times_s.length > 0}
               <table class="lap-table">
                 <caption>
-                  {entry.position}. {entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane}`}
+                  {entry.position}. {entry.driver?.name ??
+                    `${t('results.column.lane')} ${entry.lane}`}
                 </caption>
                 <tbody>
                   {#each markedLapTimes(entry.lap_times_s) as lap (lap.lap)}
@@ -453,7 +472,9 @@
               <tr>
                 <td class="num muted">{formatLogClock(event.at_s)}</td>
                 <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
-                <td>{eventLabel(event, nameOf, t, open?.result.penalties, open?.result.corrections)}</td>
+                <td>
+                  {eventLabel(event, nameOf, t, open?.result.penalties, open?.result.corrections)}
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -469,7 +490,8 @@
           <li>
             <button class="link" onclick={() => show(result.id)}>{resultTitle(result, t)}</button>
             <span class="muted">
-              {formatWhen(result.ended_at, language)} · {result.track.name} · {result.race_profile.name}
+              {formatWhen(result.ended_at, language)} · {result.track.name} · {result.race_profile
+                .name}
             </span>
             {#if result.winner}
               <span>{t('results.winner', { name: result.winner.name })}</span>

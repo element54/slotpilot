@@ -1,37 +1,37 @@
-import de from './i18n/de'
-import en from './i18n/en'
-import type { Message } from './i18n/message'
+import de from './i18n/de';
+import en from './i18n/en';
+import type { Message } from './i18n/message';
 
-export const languages = ['de', 'en'] as const
-export type Language = (typeof languages)[number]
-export type MessageKey = keyof typeof de
-export type Params = Record<string, string | number>
+export const languages = ['de', 'en'] as const;
+export type Language = (typeof languages)[number];
+export type MessageKey = keyof typeof de;
+export type Params = Record<string, string | number>;
 
-const catalogs: Record<Language, Record<MessageKey, Message>> = { de, en }
+const catalogs: Record<Language, Record<MessageKey, Message>> = { de, en };
 
 /** The text for `key` in `language`. A `count` parameter picks the plural form. */
 export function translate(language: Language, key: MessageKey, params: Params = {}): string {
-  const message = catalogs[language][key]
+  const message = catalogs[language][key];
   const text =
     typeof message === 'string'
       ? message
       : new Intl.PluralRules(language).select(Number(params.count)) === 'one'
         ? message.one
-        : message.other
+        : message.other;
   return text.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in params ? String(params[name]) : match,
-  )
+  );
 }
 
 /** The language to start with: the saved choice if supported, else the
  * first supported browser language, else English. */
 export function detectLanguage(saved: string | null, browser: readonly string[]): Language {
   const supported = (code: string | null): code is Language =>
-    (languages as readonly (string | null)[]).includes(code)
-  if (supported(saved)) return saved
+    (languages as readonly (string | null)[]).includes(code);
+  if (supported(saved)) return saved;
   for (const tag of browser) {
-    const code = tag.split('-')[0].toLowerCase()
-    if (supported(code)) return code
+    const code = tag.split('-')[0].toLowerCase();
+    if (supported(code)) return code;
   }
-  return 'en'
+  return 'en';
 }

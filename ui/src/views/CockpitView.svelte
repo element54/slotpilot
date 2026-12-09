@@ -3,12 +3,12 @@
   // values, meant for a screen in front of the driver's seat. Sizes follow
   // the 1280 × 800 draft; each panel scales with its own size, so that
   // several lanes can share one screen.
-  import { formatLapTime } from '../lib/format'
-  import { fuelState } from '../lib/fuel'
-  import { laneLabel, laneName } from '../lib/lanes'
-  import { penaltyBadges } from '../lib/penalties'
-  import type { ViewProps } from '../lib/views/props'
-  import { gapLabel } from '../lib/session'
+  import { formatLapTime } from '../lib/format';
+  import { fuelState } from '../lib/fuel';
+  import { laneLabel, laneName } from '../lib/lanes';
+  import { penaltyBadges } from '../lib/penalties';
+  import type { ViewProps } from '../lib/views/props';
+  import { gapLabel } from '../lib/session';
   import {
     carAhead,
     cockpitGrid,
@@ -17,26 +17,21 @@
     lapDelta,
     lapTarget,
     recentLaps,
-  } from '../lib/views/cockpit'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { fastestLap, viewRows } from '../lib/views/standings'
+  } from '../lib/views/cockpit';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { fastestLap, viewRows } from '../lib/views/standings';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    t,
-  }: ViewProps = $props()
+  let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber)
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane)
-  const fastest = $derived(fastestLap(snapshot.standings))
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length))
-  const grid = $derived(cockpitGrid(lanes.length))
-  const ranked = $derived(snapshot.state !== 'setup')
-  const race = $derived(snapshot.kind === 'race')
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber);
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
+  const fastest = $derived(fastestLap(snapshot.standings));
+  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const grid = $derived(cockpitGrid(lanes.length));
+  const ranked = $derived(snapshot.state !== 'setup');
+  const race = $derived(snapshot.kind === 'race');
 </script>
 
 <div class="cockpit" style:--columns={grid.columns} style:--rows={grid.rows}>
@@ -134,7 +129,9 @@
                       .join(' · ')}
                   </div>
                 {:else}
-                  <div class="big">{ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–'}</div>
+                  <div class="big">
+                    {ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–'}
+                  </div>
                 {/if}
               {:else}
                 <div class="label small">{t('cockpit.fastest_lap')}</div>
@@ -166,7 +163,9 @@
             <div class="card status">
               <div
                 class="dot"
-                class:on={snapshot.track.power_relays ? snapshot.track_power : snapshot.state === 'running'}
+                class:on={snapshot.track.power_relays
+                  ? snapshot.track_power
+                  : snapshot.state === 'running'}
               ></div>
               <div>
                 <div class="status-text">

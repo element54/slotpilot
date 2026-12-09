@@ -1,114 +1,114 @@
-import { describe, expect, it } from 'vitest'
-import { Api, ApiError, apiErrorText, qrUrl, resultExportUrl, voicesFor, type Voice } from './api'
-import { translate } from './i18n'
+import { describe, expect, it } from 'vitest';
+import { Api, ApiError, apiErrorText, qrUrl, resultExportUrl, voicesFor, type Voice } from './api';
+import { translate } from './i18n';
 
 interface Call {
-  url: string
-  init: RequestInit
+  url: string;
+  init: RequestInit;
 }
 
 /** An Api whose requests are recorded and answered with `response`. */
 function fakeApi(response: (url: string) => Response | Promise<Response>) {
-  const calls: Call[] = []
+  const calls: Call[] = [];
   const api = new Api(async (url, init) => {
-    calls.push({ url: String(url), init: init ?? {} })
-    return response(String(url))
-  })
-  return { api, calls }
+    calls.push({ url: String(url), init: init ?? {} });
+    return response(String(url));
+  });
+  return { api, calls };
 }
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
-  })
+  });
 
 describe('Api', () => {
   it('uses the preset endpoints', async () => {
-    const preset = { slug: 'tv', name: 'TV', settings: { design: 'tv' } }
-    const { api, calls } = fakeApi(() => json(200, preset))
-    expect(await api.preset('tv')).toEqual(preset)
-    await api.createPreset('TV', { design: 'tv' })
-    await api.updatePreset('a b', 'TV', { design: 'tower' })
-    await api.presets()
+    const preset = { slug: 'tv', name: 'TV', settings: { design: 'tv' } };
+    const { api, calls } = fakeApi(() => json(200, preset));
+    expect(await api.preset('tv')).toEqual(preset);
+    await api.createPreset('TV', { design: 'tv' });
+    await api.updatePreset('a b', 'TV', { design: 'tower' });
+    await api.presets();
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/presets/tv',
       'POST /api/presets',
       'PUT /api/presets/a%20b',
       'GET /api/presets',
-    ])
-    expect(calls[2].init.body).toBe(JSON.stringify({ name: 'TV', settings: { design: 'tower' } }))
-  })
+    ]);
+    expect(calls[2].init.body).toBe(JSON.stringify({ name: 'TV', settings: { design: 'tower' } }));
+  });
 
   it('uses the result endpoints', async () => {
-    const { api, calls } = fakeApi(() => json(200, []))
-    await api.results()
-    await api.result(4)
+    const { api, calls } = fakeApi(() => json(200, []));
+    await api.results();
+    await api.result(4);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/results',
       'GET /api/results/4',
-    ])
-    const { api: deleting, calls: deletes } = fakeApi(() => new Response(null, { status: 204 }))
-    await deleting.deleteResult(4)
-    expect(`${deletes[0].init.method} ${deletes[0].url}`).toBe('DELETE /api/results/4')
-    expect(resultExportUrl(4, 'csv')).toBe('/api/results/4/export.csv')
-  })
+    ]);
+    const { api: deleting, calls: deletes } = fakeApi(() => new Response(null, { status: 204 }));
+    await deleting.deleteResult(4);
+    expect(`${deletes[0].init.method} ${deletes[0].url}`).toBe('DELETE /api/results/4');
+    expect(resultExportUrl(4, 'csv')).toBe('/api/results/4/export.csv');
+  });
 
   it('gives and takes back penalties in saved results', async () => {
-    const { api, calls } = fakeApi(() => json(200, { id: 4, run: 'r', result: {} }))
+    const { api, calls } = fakeApi(() => json(200, { id: 4, run: 'r', result: {} }));
     await api.givePenalty(4, {
       lane: 1,
       driver: 7,
       penalty: { kind: 'time', time_s: 5 },
       name: 'Pushing',
-    })
-    expect(`${calls[0].init.method} ${calls[0].url}`).toBe('POST /api/results/4/penalties')
+    });
+    expect(`${calls[0].init.method} ${calls[0].url}`).toBe('POST /api/results/4/penalties');
     expect(JSON.parse(String(calls[0].init.body))).toEqual({
       lane: 1,
       driver: 7,
       penalty: { kind: 'time', time_s: 5 },
       name: 'Pushing',
-    })
-    await api.revokePenalty(4, 2)
-    expect(`${calls[1].init.method} ${calls[1].url}`).toBe('DELETE /api/results/4/penalties/2')
-    const { api: refusing } = fakeApi(() => json(409, { error: 'run_under_way' }))
-    await expect(refusing.revokePenalty(4, 0)).rejects.toMatchObject({ code: 'run_under_way' })
-  })
+    });
+    await api.revokePenalty(4, 2);
+    expect(`${calls[1].init.method} ${calls[1].url}`).toBe('DELETE /api/results/4/penalties/2');
+    const { api: refusing } = fakeApi(() => json(409, { error: 'run_under_way' }));
+    await expect(refusing.revokePenalty(4, 0)).rejects.toMatchObject({ code: 'run_under_way' });
+  });
 
   it('reads the run under way', async () => {
-    const { api, calls } = fakeApi(() => json(404, { error: 'no_run' }))
-    await expect(api.run()).rejects.toMatchObject({ code: 'no_run' })
-    expect(calls[0].url).toBe('/api/run')
-  })
+    const { api, calls } = fakeApi(() => json(404, { error: 'no_run' }));
+    await expect(api.run()).rejects.toMatchObject({ code: 'no_run' });
+    expect(calls[0].url).toBe('/api/run');
+  });
 
   it('knows unknown results', async () => {
-    const { api } = fakeApi(() => json(404, { error: 'unknown_result' }))
-    await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' })
-  })
+    const { api } = fakeApi(() => json(404, { error: 'unknown_result' }));
+    await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' });
+  });
 
   it('reads the voices of the speech output', async () => {
-    const voices: Voice[] = [{ id: 'espeak-ng', language: null, engine: 'espeak-ng' }]
-    const { api, calls } = fakeApi(() => json(200, { voices }))
-    expect(await api.voices()).toEqual(voices)
-    expect(calls[0].url).toBe('/api/speech/voices')
-  })
+    const voices: Voice[] = [{ id: 'espeak-ng', language: null, engine: 'espeak-ng' }];
+    const { api, calls } = fakeApi(() => json(200, { voices }));
+    expect(await api.voices()).toEqual(voices);
+    expect(calls[0].url).toBe('/api/speech/voices');
+  });
 
   it('knows the preset and speech errors', async () => {
-    const { api } = fakeApi(() => json(404, { error: 'unknown_preset' }))
-    await expect(api.preset('gone')).rejects.toMatchObject({ code: 'unknown_preset' })
-  })
+    const { api } = fakeApi(() => json(404, { error: 'unknown_preset' }));
+    await expect(api.preset('gone')).rejects.toMatchObject({ code: 'unknown_preset' });
+  });
 
   it('reads where the browser stands', async () => {
-    const { api, calls } = fakeApi(() => json(200, { state: 'setup' }))
-    expect(await api.me()).toEqual({ state: 'setup' })
-    expect(calls[0].url).toBe('/api/me')
-    expect(calls[0].init.method).toBe('GET')
-  })
+    const { api, calls } = fakeApi(() => json(200, { state: 'setup' }));
+    expect(await api.me()).toEqual({ state: 'setup' });
+    expect(calls[0].url).toBe('/api/me');
+    expect(calls[0].init.method).toBe('GET');
+  });
 
   it('sends JSON bodies', async () => {
-    const user = { id: 1, name: 'Anna', role: 'admin' }
-    const { api, calls } = fakeApi(() => json(200, { state: 'logged_in', user }))
-    expect(await api.login('Anna', 'secret-1')).toEqual({ state: 'logged_in', user })
+    const user = { id: 1, name: 'Anna', role: 'admin' };
+    const { api, calls } = fakeApi(() => json(200, { state: 'logged_in', user }));
+    expect(await api.login('Anna', 'secret-1')).toEqual({ state: 'logged_in', user });
     expect(calls[0]).toEqual({
       url: '/api/login',
       init: {
@@ -117,143 +117,157 @@ describe('Api', () => {
         body: JSON.stringify({ name: 'Anna', password: 'secret-1' }),
         credentials: 'same-origin',
       },
-    })
-  })
+    });
+  });
 
   it('uses the user endpoints', async () => {
-    const { api, calls } = fakeApi(() => new Response(null, { status: 204 }))
-    await api.deleteUser(3)
-    await api.logout()
-    await api.changePassword('old-password', 'new-password')
-    await api.setPassword(4, 'set-by-admin')
+    const { api, calls } = fakeApi(() => new Response(null, { status: 204 }));
+    await api.deleteUser(3);
+    await api.logout();
+    await api.changePassword('old-password', 'new-password');
+    await api.setPassword(4, 'set-by-admin');
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'DELETE /api/users/3',
       'POST /api/logout',
       'PUT /api/me/password',
       'PUT /api/users/4/password',
-    ])
+    ]);
     expect(calls[2].init.body).toBe(
       JSON.stringify({ current_password: 'old-password', new_password: 'new-password' }),
-    )
-    expect(calls[3].init.body).toBe(JSON.stringify({ password: 'set-by-admin' }))
-  })
+    );
+    expect(calls[3].init.body).toBe(JSON.stringify({ password: 'set-by-admin' }));
+  });
 
   it('reads and changes the service settings', async () => {
-    const { api, calls } = fakeApi(() => json(200, { session_lifetime_h: 8 }))
-    expect(await api.settings()).toEqual({ session_lifetime_h: 8 })
-    await api.setSettings({ session_lifetime_h: 8 })
+    const { api, calls } = fakeApi(() => json(200, { session_lifetime_h: 8 }));
+    expect(await api.settings()).toEqual({ session_lifetime_h: 8 });
+    await api.setSettings({ session_lifetime_h: 8 });
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/settings',
       'PUT /api/settings',
-    ])
-    expect(calls[1].init.body).toBe(JSON.stringify({ session_lifetime_h: 8 }))
-  })
+    ]);
+    expect(calls[1].init.body).toBe(JSON.stringify({ session_lifetime_h: 8 }));
+  });
 
   it('reads and changes what opens after the start', async () => {
-    const choice = { open: 'preset' as const, preset: 'tv' }
-    const { api, calls } = fakeApi(() => json(200, choice))
-    expect(await api.browserSettings()).toEqual(choice)
-    await api.setBrowserSettings(choice)
+    const choice = { open: 'preset' as const, preset: 'tv' };
+    const { api, calls } = fakeApi(() => json(200, choice));
+    expect(await api.browserSettings()).toEqual(choice);
+    await api.setBrowserSettings(choice);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/settings/browser',
       'PUT /api/settings/browser',
-    ])
-    expect(calls[1].init.body).toBe(JSON.stringify(choice))
-  })
+    ]);
+    expect(calls[1].init.body).toBe(JSON.stringify(choice));
+  });
 
   it('reads and saves the speech settings', async () => {
     const saved = {
       output: 'browser' as const,
-      muted: ['fastest_lap'], short: [], prepare: true,
+      muted: ['fastest_lap'],
+      short: [],
+      prepare: true,
       voices: { de: 'espeak-ng' },
       engines: { piper: true, espeak: true },
-    }
-    const { api, calls } = fakeApi(() => json(200, saved))
-    expect(await api.speechSettings()).toEqual(saved)
-    const choice = { output: 'browser' as const, muted: ['fastest_lap'], short: [], prepare: true, voices: { de: 'espeak-ng' } }
-    await api.setSpeechSettings(choice)
+    };
+    const { api, calls } = fakeApi(() => json(200, saved));
+    expect(await api.speechSettings()).toEqual(saved);
+    const choice = {
+      output: 'browser' as const,
+      muted: ['fastest_lap'],
+      short: [],
+      prepare: true,
+      voices: { de: 'espeak-ng' },
+    };
+    await api.setSpeechSettings(choice);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/settings/speech',
       'PUT /api/settings/speech',
-    ])
-    expect(calls[1].init.body).toBe(JSON.stringify(choice))
-  })
+    ]);
+    expect(calls[1].init.body).toBe(JSON.stringify(choice));
+  });
 
   it('fetches spoken text and says why it failed', async () => {
-    const wav = new Response(new Blob(['RIFF']), { status: 200 })
-    const { api, calls } = fakeApi(() => wav)
-    const blob = await api.speak('de', 'de_DE-x-low', 'Start!')
-    expect(await blob.text()).toBe('RIFF')
-    expect(calls[0].url).toBe('/api/speech?lang=de&voice=de_DE-x-low&text=Start%21')
-    const busy = fakeApi(() => json(503, { error: 'speech_busy' })).api
-    await expect(busy.speak('de', null, 'x')).rejects.toMatchObject({ code: 'speech_busy' })
-  })
+    const wav = new Response(new Blob(['RIFF']), { status: 200 });
+    const { api, calls } = fakeApi(() => wav);
+    const blob = await api.speak('de', 'de_DE-x-low', 'Start!');
+    expect(await blob.text()).toBe('RIFF');
+    expect(calls[0].url).toBe('/api/speech?lang=de&voice=de_DE-x-low&text=Start%21');
+    const busy = fakeApi(() => json(503, { error: 'speech_busy' })).api;
+    await expect(busy.speak('de', null, 'x')).rejects.toMatchObject({ code: 'speech_busy' });
+  });
 
   it('installs and removes Piper voices', async () => {
     const { api, calls } = fakeApi((url) =>
       url.endsWith('/catalog') ? json(200, { voices: [] }) : json(200, {}),
-    )
-    expect(await api.voiceCatalog()).toEqual([])
-    await api.installedVoices()
-    await api.downloadVoice('de_DE-thorsten-medium')
-    const model = new File(['m'], 'de_DE-x-low.onnx')
-    const config = new File(['{}'], 'de_DE-x-low.onnx.json')
-    await api.uploadVoice(model, config)
-    await api.deleteVoice('de_DE-x-low')
+    );
+    expect(await api.voiceCatalog()).toEqual([]);
+    await api.installedVoices();
+    await api.downloadVoice('de_DE-thorsten-medium');
+    const model = new File(['m'], 'de_DE-x-low.onnx');
+    const config = new File(['{}'], 'de_DE-x-low.onnx.json');
+    await api.uploadVoice(model, config);
+    await api.deleteVoice('de_DE-x-low');
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/settings/speech/catalog',
       'GET /api/settings/speech/installed',
       'POST /api/settings/speech/voices/de_DE-thorsten-medium/download',
       'POST /api/settings/speech/voices/upload',
       'DELETE /api/settings/speech/voices/de_DE-x-low',
-    ])
-    const form = calls[3].init.body as FormData
-    expect((form.get('model') as File).name).toBe('de_DE-x-low.onnx')
-    expect((form.get('config') as File).name).toBe('de_DE-x-low.onnx.json')
-  })
+    ]);
+    const form = calls[3].init.body as FormData;
+    expect((form.get('model') as File).name).toBe('de_DE-x-low.onnx');
+    expect((form.get('config') as File).name).toBe('de_DE-x-low.onnx.json');
+  });
 
   it('knows a voice that cannot speak its language', async () => {
-    const { api } = fakeApi(() => json(404, { error: 'unknown_voice' }))
+    const { api } = fakeApi(() => json(404, { error: 'unknown_voice' }));
     await expect(
-      api.setSpeechSettings({ output: 'auto', muted: [], short: [], prepare: true, voices: { de: 'gone' } }),
-    ).rejects.toMatchObject({ code: 'unknown_voice' })
-  })
+      api.setSpeechSettings({
+        output: 'auto',
+        muted: [],
+        short: [],
+        prepare: true,
+        voices: { de: 'gone' },
+      }),
+    ).rejects.toMatchObject({ code: 'unknown_voice' });
+  });
 
   it('explains the allowed session lifetime', () => {
     const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-      translate('en', key, params)
+      translate('en', key, params);
     expect(apiErrorText(new ApiError('invalid_lifetime'), t)).toBe(
       'A login must last from 1 to 720 hours.',
-    )
-  })
+    );
+  });
 
   it('knows a session lifetime out of range', async () => {
-    const { api } = fakeApi(() => json(400, { error: 'invalid_lifetime' }))
+    const { api } = fakeApi(() => json(400, { error: 'invalid_lifetime' }));
     await expect(api.setSettings({ session_lifetime_h: 0 })).rejects.toMatchObject({
       code: 'invalid_lifetime',
-    })
-  })
+    });
+  });
 
   it('knows that admins cannot delete themselves', async () => {
-    const { api } = fakeApi(() => json(409, { error: 'own_account' }))
-    expect(await api.deleteUser(1).catch((e: ApiError) => e.code)).toBe('own_account')
-  })
+    const { api } = fakeApi(() => json(409, { error: 'own_account' }));
+    expect(await api.deleteUser(1).catch((e: ApiError) => e.code)).toBe('own_account');
+  });
 
   it('manages drivers and cars', async () => {
-    const { api, calls } = fakeApi(() => json(200, []))
-    await api.drivers()
-    await api.createDriver({ name: 'Anna', short_name: 'ANN', spoken_name: null })
-    await api.updateDriver(2, { name: 'Anna', short_name: 'ANN', spoken_name: 'Anna' })
-    await api.cars()
+    const { api, calls } = fakeApi(() => json(200, []));
+    await api.drivers();
+    await api.createDriver({ name: 'Anna', short_name: 'ANN', spoken_name: null });
+    await api.updateDriver(2, { name: 'Anna', short_name: 'ANN', spoken_name: 'Anna' });
+    await api.cars();
     const car = {
       name: 'BMW',
       maker: null,
       model: null,
       scale: 32,
       class: null,
-    }
-    await api.createCar(car)
-    await api.updateCar(5, car)
+    };
+    await api.createCar(car);
+    await api.updateCar(5, car);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/drivers',
       'POST /api/drivers',
@@ -261,31 +275,31 @@ describe('Api', () => {
       'GET /api/cars',
       'POST /api/cars',
       'PUT /api/cars/5',
-    ])
-    expect(calls[4].init.body).toBe(JSON.stringify(car))
-  })
+    ]);
+    expect(calls[4].init.body).toBe(JSON.stringify(car));
+  });
 
   it('deletes drivers, cars and photos', async () => {
-    const { api, calls } = fakeApi(() => new Response(null, { status: 204 }))
-    await api.deleteDriver(2)
-    await api.deleteCar(5)
-    await api.deletePhoto(2)
+    const { api, calls } = fakeApi(() => new Response(null, { status: 204 }));
+    await api.deleteDriver(2);
+    await api.deleteCar(5);
+    await api.deletePhoto(2);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'DELETE /api/drivers/2',
       'DELETE /api/cars/5',
       'DELETE /api/drivers/2/photo',
-    ])
-  })
+    ]);
+  });
 
   it('manages track and race profiles', async () => {
-    const { api, calls } = fakeApi(() => json(200, []))
+    const { api, calls } = fakeApi(() => json(200, []));
     const track = {
       format: 'slotpilot.track',
       version: 1,
       name: 'Club',
       grid: 'past_line',
       lanes: [{ color: '#3b82f6', min_lap_s: 1.5 }],
-    } as const
+    } as const;
     const race = {
       format: 'slotpilot.race',
       version: 1,
@@ -293,17 +307,17 @@ describe('Api', () => {
       mode: { kind: 'laps', laps: 5 },
       finish: 'each_driver',
       pause: { running_lap: 'continue', race_clock: 'runs' },
-    } as const
-    await api.tracks()
-    await api.createTrack({ ...track, lanes: [...track.lanes] })
-    await api.updateTrack('my club', { ...track, lanes: [...track.lanes] })
-    await api.deleteTrack('club')
-    await api.races()
-    await api.createRace(race)
-    await api.updateRace('sprint', race)
-    await api.deleteRace('a/b')
-    await api.track('standard')
-    await api.race('laps-10')
+    } as const;
+    await api.tracks();
+    await api.createTrack({ ...track, lanes: [...track.lanes] });
+    await api.updateTrack('my club', { ...track, lanes: [...track.lanes] });
+    await api.deleteTrack('club');
+    await api.races();
+    await api.createRace(race);
+    await api.updateRace('sprint', race);
+    await api.deleteRace('a/b');
+    await api.track('standard');
+    await api.race('laps-10');
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/tracks',
       'POST /api/tracks',
@@ -315,56 +329,56 @@ describe('Api', () => {
       'DELETE /api/races/a%2Fb',
       'GET /api/tracks/standard',
       'GET /api/races/laps-10',
-    ])
-    expect(calls[5].init.body).toBe(JSON.stringify(race))
-  })
+    ]);
+    expect(calls[5].init.body).toBe(JSON.stringify(race));
+  });
 
   it('knows why a profile cannot be deleted', async () => {
-    const { api } = fakeApi(() => json(409, { error: 'profile_in_use' }))
-    expect(await api.deleteRace('laps-10').catch((e: ApiError) => e.code)).toBe('profile_in_use')
-  })
+    const { api } = fakeApi(() => json(409, { error: 'profile_in_use' }));
+    expect(await api.deleteRace('laps-10').catch((e: ApiError) => e.code)).toBe('profile_in_use');
+  });
 
   it('uploads photos as they are, with their type', async () => {
-    const { api, calls } = fakeApi(() => json(200, {}))
-    const photo = new Blob(['png'], { type: 'image/png' })
-    await api.uploadPhoto(2, photo)
-    expect(calls[0].url).toBe('/api/drivers/2/photo')
-    expect(calls[0].init.method).toBe('PUT')
-    expect(calls[0].init.body).toBe(photo)
-    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'image/png' })
-  })
+    const { api, calls } = fakeApi(() => json(200, {}));
+    const photo = new Blob(['png'], { type: 'image/png' });
+    await api.uploadPhoto(2, photo);
+    expect(calls[0].url).toBe('/api/drivers/2/photo');
+    expect(calls[0].init.method).toBe('PUT');
+    expect(calls[0].init.body).toBe(photo);
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'image/png' });
+  });
 
   it('turns refusals into errors with their code', async () => {
-    const { api } = fakeApi(() => json(429, { error: 'too_many_attempts', retry_after_s: 4 }))
-    const error = await api.login('Anna', 'wrong').catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(ApiError)
-    expect((error as ApiError).code).toBe('too_many_attempts')
-    expect((error as ApiError).retryAfterS).toBe(4)
-  })
+    const { api } = fakeApi(() => json(429, { error: 'too_many_attempts', retry_after_s: 4 }));
+    const error = await api.login('Anna', 'wrong').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe('too_many_attempts');
+    expect((error as ApiError).retryAfterS).toBe(4);
+  });
 
   it('reports unreadable refusals as internal and lost connections as network', async () => {
-    const broken = fakeApi(() => new Response('oops', { status: 502 }))
-    expect(await broken.api.me().catch((e: ApiError) => e.code)).toBe('internal')
+    const broken = fakeApi(() => new Response('oops', { status: 502 }));
+    expect(await broken.api.me().catch((e: ApiError) => e.code)).toBe('internal');
     const offline = fakeApi(() => {
-      throw new TypeError('Failed to fetch')
-    })
-    expect(await offline.api.me().catch((e: ApiError) => e.code)).toBe('network')
-  })
-})
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await offline.api.me().catch((e: ApiError) => e.code)).toBe('network');
+  });
+});
 
 describe('apiErrorText', () => {
   it('explains the error in the language, with its details', () => {
     const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-      translate('en', key, params)
+      translate('en', key, params);
     expect(apiErrorText(new ApiError('too_many_attempts', 4), t)).toBe(
       'Too many failed attempts. Try again in 4 s.',
-    )
+    );
     expect(apiErrorText(new ApiError('password_too_short'), t)).toBe(
       'The password needs at least 8 characters.',
-    )
-    expect(apiErrorText(new Error('boom'), t)).toBe('Something went wrong in the service.')
-  })
-})
+    );
+    expect(apiErrorText(new Error('boom'), t)).toBe('Something went wrong in the service.');
+  });
+});
 
 describe('voicesFor', () => {
   it('offers the voices of the language and those that speak every language', () => {
@@ -372,15 +386,15 @@ describe('voicesFor', () => {
       { id: 'de_DE-a', language: 'de', engine: 'piper' },
       { id: 'en_GB-b', language: 'en', engine: 'piper' },
       { id: 'espeak-ng', language: null, engine: 'espeak-ng' },
-    ]
-    expect(voicesFor(voices, 'de').map((v) => v.id)).toEqual(['de_DE-a', 'espeak-ng'])
-  })
-})
+    ];
+    expect(voicesFor(voices, 'de').map((v) => v.id)).toEqual(['de_DE-a', 'espeak-ng']);
+  });
+});
 
 describe('qrUrl', () => {
   it('asks the service for the QR code of a link', () => {
     expect(qrUrl('http://track.local:8080/preset/tv')).toBe(
       '/api/qr?text=http%3A%2F%2Ftrack.local%3A8080%2Fpreset%2Ftv',
-    )
-  })
-})
+    );
+  });
+});

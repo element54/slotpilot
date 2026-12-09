@@ -4,10 +4,10 @@
 
   interface Props {
     /** The logo's height, as a CSS length. */
-    height?: string
+    height?: string;
   }
 
-  let { height = '56px' }: Props = $props()
+  let { height = '56px' }: Props = $props();
 </script>
 
 <span class="logo" style:--logo-height={height}>

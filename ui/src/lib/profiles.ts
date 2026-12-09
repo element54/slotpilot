@@ -3,63 +3,63 @@
 // the forms that edit them. Files hold times in seconds; the forms show
 // lap times in seconds and durations in minutes.
 
-import type { MessageKey, Params } from './i18n'
-import { MAX_SCALE, validScale } from './scale'
+import type { MessageKey, Params } from './i18n';
+import { MAX_SCALE, validScale } from './scale';
 
-export const MAX_LANES = 8
+export const MAX_LANES = 8;
 
-export type Grid = 'before_line' | 'past_line'
+export type Grid = 'before_line' | 'past_line';
 
 /** The highest input and output numbers a track profile may name. */
-export const MAX_INPUT = 64
-export const MAX_OUTPUT = 16
+export const MAX_INPUT = 64;
+export const MAX_OUTPUT = 16;
 /** No USB box has more than 16 inputs or outputs. */
-export const USB_BOX_MAX_PIN = 16
-export const MAX_BOX_NUMBER = 255
+export const USB_BOX_MAX_PIN = 16;
+export const MAX_BOX_NUMBER = 255;
 
 /** The highest input and output numbers the controller may have. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
   return controller === 'legacy_usb_box'
     ? { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN }
-    : { input: MAX_INPUT, output: MAX_OUTPUT }
+    : { input: MAX_INPUT, output: MAX_OUTPUT };
 }
 
-export type Level = 'low' | 'high'
+export type Level = 'low' | 'high';
 
 /** A controller input and the level at which it counts as active. */
 export interface InputFile {
-  input: number
-  active: Level
+  input: number;
+  active: Level;
 }
 
 /** A chaos input: a button pressed to pause, or a switch that pauses
  * while it is on and resumes when switched off. */
 export interface ChaosInputFile extends InputFile {
   /** Missing: a button. */
-  kind?: 'button' | 'switch'
+  kind?: 'button' | 'switch';
 }
 
 /** A controller output and the level that switches its load on. */
 export interface OutputFile {
-  output: number
-  on: Level
+  output: number;
+  on: Level;
 }
 
 export interface LaneFile {
   /** Missing: the lane is shown by its number. */
-  name?: string | null
+  name?: string | null;
   /** `#rrggbb` */
-  color: string
-  min_lap_s: number
+  color: string;
+  min_lap_s: number;
   /** The length of one lap in whole centimetres; missing: unknown. */
-  length_cm?: number
+  length_cm?: number;
   /** The start/finish sensor; needed by the legacy controller. */
-  sensor?: InputFile
+  sensor?: InputFile;
   /** The relay that switches the lane's track power. */
-  power?: OutputFile
-  chaos_button?: ChaosInputFile
+  power?: OutputFile;
+  chaos_button?: ChaosInputFile;
   /** Where the car refuels; missing: at start/finish. */
-  refuel?: LaneRefuelFile
+  refuel?: LaneRefuelFile;
 }
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
@@ -69,95 +69,95 @@ export type LaneRefuelFile =
   | { kind: 'start_finish' }
   | { kind: 'sensor'; sensor?: InputFile }
   | { kind: 'zone'; entry?: InputFile; exit?: InputFile }
-  | { kind: 'none' }
+  | { kind: 'none' };
 
-export type RefuelKind = LaneRefuelFile['kind']
+export type RefuelKind = LaneRefuelFile['kind'];
 
 /** The kinds of refuel point, in the order the form offers them. */
-export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none']
+export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none'];
 
 /** Missing: the simulator. */
 export type ControllerFile =
   | { kind: 'simulator' }
   | { kind: 'legacy_arduino_due'; port: string }
   /** `box` missing: the only USB box plugged in. */
-  | { kind: 'legacy_usb_box'; box?: number }
+  | { kind: 'legacy_usb_box'; box?: number };
 
 export interface TrackFile {
-  format: 'slotpilot.track'
-  version: 1
-  name: string
-  grid: Grid
-  lanes: LaneFile[]
-  controller?: ControllerFile
+  format: 'slotpilot.track';
+  version: 1;
+  name: string;
+  grid: Grid;
+  lanes: LaneFile[];
+  controller?: ControllerFile;
   /** Chaos buttons that belong to no lane, e.g. a marshal's. */
-  chaos_buttons?: ChaosInputFile[]
+  chaos_buttons?: ChaosInputFile[];
   /** Start lights on the controller's outputs; missing: on screen only. */
-  start_lights?: StartLightsWiringFile
+  start_lights?: StartLightsWiringFile;
 }
 
 /** The most red lights start lights have. */
-export const RED_LIGHTS = 5
+export const RED_LIGHTS = 5;
 
 /** Start lights wired to the controller; each lamp optional, at least one
  * needed. */
 export interface StartLightsWiringFile {
   /** In the order they come on; at most five. */
-  red?: OutputFile[]
-  green?: OutputFile
-  yellow?: OutputFile
+  red?: OutputFile[];
+  green?: OutputFile;
+  yellow?: OutputFile;
   /** Missing: yellow flashes. */
-  yellow_blinks?: boolean
+  yellow_blinks?: boolean;
 }
 
-export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
+export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number };
 
-export type Finish = 'each_driver' | 'after_leader'
-export type RunningLap = 'continue' | 'restart'
-export type RaceClock = 'runs' | 'stops'
-export type PracticeRanking = 'best_lap' | 'laps'
-export type QualifyingFormat = 'simultaneous' | 'one_at_a_time'
-export type Rotation = 'sequential' | 'alternating'
-export type Seeding = 'consecutive' | 'spread'
+export type Finish = 'each_driver' | 'after_leader';
+export type RunningLap = 'continue' | 'restart';
+export type RaceClock = 'runs' | 'stops';
+export type PracticeRanking = 'best_lap' | 'laps';
+export type QualifyingFormat = 'simultaneous' | 'one_at_a_time';
+export type Rotation = 'sequential' | 'alternating';
+export type Seeding = 'consecutive' | 'spread';
 
 /** A race with more drivers than lanes, driven in heats. */
 export type MeetingFile =
   | { format: 'rotation'; rotation: Rotation }
   | {
-      format: 'heats_and_final'
-      seeding: Seeding
-      heat_rotation?: Rotation | null
+      format: 'heats_and_final';
+      seeding: Seeding;
+      heat_rotation?: Rotation | null;
       /** Missing: one finalist per lane. */
-      finalists?: number | null
-      final_rotation?: Rotation | null
-    }
+      finalists?: number | null;
+      final_rotation?: Rotation | null;
+    };
 
 export interface RaceFile {
-  format: 'slotpilot.race'
-  version: 1
-  name: string
-  mode: LengthFile
-  finish: Finish
-  pause: { running_lap: RunningLap; race_clock: RaceClock }
-  practice?: { ranking?: PracticeRanking; time_limit_s?: number | null }
+  format: 'slotpilot.race';
+  version: 1;
+  name: string;
+  mode: LengthFile;
+  finish: Finish;
+  pause: { running_lap: RunningLap; race_clock: RaceClock };
+  practice?: { ranking?: PracticeRanking; time_limit_s?: number | null };
   qualifying?: {
-    length?: LengthFile
-    format?: QualifyingFormat
+    length?: LengthFile;
+    format?: QualifyingFormat;
     /** One at a time: the lane, counting from 1. */
-    lane?: number | null
-  }
+    lane?: number | null;
+  };
   /** Missing or `null`: one driver per lane. */
-  meeting?: MeetingFile | null
+  meeting?: MeetingFile | null;
   /** Missing or `null`: races without fuel. */
-  fuel?: FuelFile | null
+  fuel?: FuelFile | null;
   /** Missing or `null`: no start lights, every start is at once. */
-  start_lights?: StartLightsFile | null
+  start_lights?: StartLightsFile | null;
   /** Missing or `null`: no catalog, none given automatically, and a
    * stop-and-go as by default. */
-  penalties?: PenaltiesFile | null
+  penalties?: PenaltiesFile | null;
   /** The scale of every car as the denominator of 1:n; missing or `null`:
    * each car's own. */
-  scale?: number | null
+  scale?: number | null;
 }
 
 /** A penalty in a race profile; times in seconds. */
@@ -165,189 +165,187 @@ export type PenaltyFile =
   | { kind: 'time'; time_s: number }
   | { kind: 'laps'; laps: number }
   | { kind: 'stop_and_go' }
-  | { kind: 'disqualified' }
+  | { kind: 'disqualified' };
 
 export interface PenaltiesFile {
   /** How a stop-and-go is served; missing fields as by default. */
-  stop_and_go?: { stand_s?: number; within_laps?: number; replacement_s?: number }
+  stop_and_go?: { stand_s?: number; within_laps?: number; replacement_s?: number };
   /** Named penalties race control picks from. */
-  catalog?: { name: string; penalty: PenaltyFile }[]
+  catalog?: { name: string; penalty: PenaltyFile }[];
   /** Given for a false start; missing or `null`: none. */
-  false_start?: PenaltyFile | null
+  false_start?: PenaltyFile | null;
   /** Given for pressing the lane's chaos button; missing or `null`: none. */
-  chaos?: PenaltyFile | null
+  chaos?: PenaltyFile | null;
 }
 
 /** A penalty in the form: its kind and amount (seconds or laps). */
 export interface PenaltyForm {
-  kind: PenaltyFile['kind']
-  amount: NumberField
+  kind: PenaltyFile['kind'];
+  amount: NumberField;
 }
 
 /** When the start lights count down; missing fields are on, a false start
  * aborts the countdown. */
 export interface StartLightsFile {
-  race?: boolean
-  qualifying?: boolean
-  resume?: boolean
-  false_start?: FalseStart
+  race?: boolean;
+  qualifying?: boolean;
+  resume?: boolean;
+  false_start?: FalseStart;
 }
 
 /** What a car passing start/finish while the lights are red means. */
-export type FalseStart = 'abort' | 'report'
+export type FalseStart = 'abort' | 'report';
 
 /** Fuel for races; amounts in percent of a full tank. */
 export interface FuelFile {
-  consumption_per_lap: number
-  low_level?: number
-  refuel?: RefuelFile
-  delay_s?: number
-  empty_tank?: EmptyTankFile
+  consumption_per_lap: number;
+  low_level?: number;
+  refuel?: RefuelFile;
+  delay_s?: number;
+  empty_tank?: EmptyTankFile;
 }
 
 export type RefuelFile =
-  | { mode: 'rate'; per_second: number }
-  | { mode: 'amount'; amount: number }
-  | { mode: 'full' }
+  { mode: 'rate'; per_second: number } | { mode: 'amount'; amount: number } | { mode: 'full' };
 
-export type EmptyTankFile = { mode: 'laps_do_not_count' } | { mode: 'penalty'; penalty_s: number }
+export type EmptyTankFile = { mode: 'laps_do_not_count' } | { mode: 'penalty'; penalty_s: number };
 
 /** A profile as the service lists it: its id and its file. */
 export interface Profile<File> {
-  id: string
-  profile: File
+  id: string;
+  profile: File;
 }
 
 /** A form field holding a number; `null` while empty. */
-type NumberField = number | null
+type NumberField = number | null;
 
 /** An input or output as the form edits it; `number` is `null` while
  * nothing is wired. */
 export interface PinForm {
-  number: NumberField
-  level: Level
+  number: NumberField;
+  level: Level;
 }
 
 /** A chaos input as the form edits it: a pin, and whether it is a switch
  * rather than a button. */
 export interface ChaosForm extends PinForm {
-  switch: boolean
+  switch: boolean;
 }
 
 export interface LaneForm {
   /** Empty: the lane is shown by its number. */
-  name: string
-  color: string
-  minLapS: NumberField
+  name: string;
+  color: string;
+  minLapS: NumberField;
   /** Whole centimetres; empty: unknown. */
-  lengthCm: NumberField
-  sensor: PinForm
-  power: PinForm
-  chaos: ChaosForm
-  refuel: RefuelKind
+  lengthCm: NumberField;
+  sensor: PinForm;
+  power: PinForm;
+  chaos: ChaosForm;
+  refuel: RefuelKind;
   /** The inputs of each kind of refuel point; those of kinds not chosen
    * are kept for switching back. */
-  refuelSensor: PinForm
-  refuelEntry: PinForm
-  refuelExit: PinForm
+  refuelSensor: PinForm;
+  refuelEntry: PinForm;
+  refuelExit: PinForm;
 }
 
 export interface TrackForm {
-  name: string
-  grid: Grid
-  lanes: LaneForm[]
-  controller: ControllerFile['kind']
+  name: string;
+  grid: Grid;
+  lanes: LaneForm[];
+  controller: ControllerFile['kind'];
   /** The legacy controller's serial port; kept while another controller
    * is chosen. */
-  port: string
+  port: string;
   /** The USB box's box number; `null` for the only box plugged in. Kept
    * while another controller is chosen. */
-  boxNumber: NumberField
+  boxNumber: NumberField;
   /** Chaos buttons without a lane; empty ones are left out. */
-  chaosButtons: ChaosForm[]
-  startLights: TrackLightsForm
+  chaosButtons: ChaosForm[];
+  startLights: TrackLightsForm;
 }
 
 /** Start lights on the controller as the form edits them: five red slots
  * whose empty ones are left out, green and yellow. */
 export interface TrackLightsForm {
-  red: PinForm[]
-  green: PinForm
-  yellow: PinForm
-  yellowBlinks: boolean
+  red: PinForm[];
+  green: PinForm;
+  yellow: PinForm;
+  yellowBlinks: boolean;
 }
 
 /** A race profile as the form edits it. Fields of choices not taken keep
  * their values, so switching back restores them. */
 export interface RaceForm {
-  name: string
+  name: string;
   /** The denominator of 1:n; `null`: each car's own. */
-  scale: NumberField
-  mode: 'laps' | 'time'
-  laps: NumberField
-  durationMin: NumberField
-  finish: Finish
-  runningLap: RunningLap
-  raceClock: RaceClock
-  practiceRanking: PracticeRanking
-  practiceLimited: boolean
-  practiceLimitMin: NumberField
-  qualifyingMode: 'laps' | 'time'
-  qualifyingLaps: NumberField
-  qualifyingDurationMin: NumberField
-  qualifyingFormat: QualifyingFormat
+  scale: NumberField;
+  mode: 'laps' | 'time';
+  laps: NumberField;
+  durationMin: NumberField;
+  finish: Finish;
+  runningLap: RunningLap;
+  raceClock: RaceClock;
+  practiceRanking: PracticeRanking;
+  practiceLimited: boolean;
+  practiceLimitMin: NumberField;
+  qualifyingMode: 'laps' | 'time';
+  qualifyingLaps: NumberField;
+  qualifyingDurationMin: NumberField;
+  qualifyingFormat: QualifyingFormat;
   /** Counting from 1. */
-  qualifyingLane: NumberField
+  qualifyingLane: NumberField;
   /** `none`: one driver per lane. */
-  meeting: 'none' | MeetingFile['format']
-  meetingRotation: Rotation
-  meetingSeeding: Seeding
+  meeting: 'none' | MeetingFile['format'];
+  meetingRotation: Rotation;
+  meetingSeeding: Seeding;
   /** `none`: each group drives one heat. */
-  meetingHeatRotation: 'none' | Rotation
+  meetingHeatRotation: 'none' | Rotation;
   /** Off: one finalist per lane. */
-  meetingFinalistsLimited: boolean
-  meetingFinalists: NumberField
+  meetingFinalistsLimited: boolean;
+  meetingFinalists: NumberField;
   /** `none`: the final is one heat. */
-  meetingFinalRotation: 'none' | Rotation
+  meetingFinalRotation: 'none' | Rotation;
   /** Races with fuel. */
-  fuel: boolean
+  fuel: boolean;
   /** Percent of a full tank per lap. */
-  fuelConsumption: NumberField
+  fuelConsumption: NumberField;
   /** Percent at which the tank counts as low. */
-  fuelLow: NumberField
-  fuelRefuel: RefuelFile['mode']
+  fuelLow: NumberField;
+  fuelRefuel: RefuelFile['mode'];
   /** Percent per second. */
-  fuelRate: NumberField
+  fuelRate: NumberField;
   /** Percent per stop. */
-  fuelAmount: NumberField
-  fuelDelayS: NumberField
-  fuelEmpty: EmptyTankFile['mode']
-  fuelPenaltyS: NumberField
+  fuelAmount: NumberField;
+  fuelDelayS: NumberField;
+  fuelEmpty: EmptyTankFile['mode'];
+  fuelPenaltyS: NumberField;
   /** Start lights in use. */
-  startLights: boolean
-  lightsRace: boolean
-  lightsQualifying: boolean
-  lightsResume: boolean
-  lightsFalseStart: FalseStart
+  startLights: boolean;
+  lightsRace: boolean;
+  lightsQualifying: boolean;
+  lightsResume: boolean;
+  lightsFalseStart: FalseStart;
   /** Seconds a car stands for a stop-and-go. */
-  penaltyStandS: NumberField
+  penaltyStandS: NumberField;
   /** Laps a driver has to serve a stop-and-go. */
-  penaltyWithinLaps: NumberField
+  penaltyWithinLaps: NumberField;
   /** Seconds added for a stop-and-go not served. */
-  penaltyReplacementS: NumberField
-  penaltyCatalog: ({ name: string } & PenaltyForm)[]
+  penaltyReplacementS: NumberField;
+  penaltyCatalog: ({ name: string } & PenaltyForm)[];
   /** Given for a false start; `none`: nothing. */
-  penaltyFalseStart: 'none' | PenaltyFile['kind']
-  penaltyFalseStartAmount: NumberField
+  penaltyFalseStart: 'none' | PenaltyFile['kind'];
+  penaltyFalseStartAmount: NumberField;
   /** Given for pressing the lane's chaos button; `none`: nothing. */
-  penaltyChaos: 'none' | PenaltyFile['kind']
-  penaltyChaosAmount: NumberField
+  penaltyChaos: 'none' | PenaltyFile['kind'];
+  penaltyChaosAmount: NumberField;
 }
 
 /** What is wrong with a form, as a text in the UI language. */
 export interface Problem {
-  key: MessageKey
-  params?: Params
+  key: MessageKey;
+  params?: Params;
 }
 
 /** Lane colours offered for new lanes, one per lane. */
@@ -360,55 +358,55 @@ export const laneColors: readonly string[] = [
   '#f97316',
   '#06b6d4',
   '#ec4899',
-]
+];
 
-const DEFAULT_MIN_LAP_S = 1.5
+const DEFAULT_MIN_LAP_S = 1.5;
 
 /** Seconds rounded to milliseconds, as the service keeps them. */
 function roundSeconds(seconds: number): number {
-  return Math.round(seconds * 1000) / 1000
+  return Math.round(seconds * 1000) / 1000;
 }
 
 /** Whether `value` is a time the service accepts: at least 1 ms. */
 function positiveSeconds(value: NumberField): value is number {
-  return value !== null && Number.isFinite(value) && Math.round(value * 1000) >= 1
+  return value !== null && Number.isFinite(value) && Math.round(value * 1000) >= 1;
 }
 
 function wholeAtLeastOne(value: NumberField): value is number {
-  return value !== null && Number.isInteger(value) && value >= 1
+  return value !== null && Number.isInteger(value) && value >= 1;
 }
 
-const minutes = (seconds: number) => seconds / 60
-const seconds = (minutes: number) => roundSeconds(minutes * 60)
+const minutes = (seconds: number) => seconds / 60;
+const seconds = (minutes: number) => roundSeconds(minutes * 60);
 
 // --- Tracks ------------------------------------------------------------------
 
 /** Nothing wired; sensors and buttons usually pull their input low. */
-const unwired = (): PinForm => ({ number: null, level: 'low' })
+const unwired = (): PinForm => ({ number: null, level: 'low' });
 
-const noChaos = (): ChaosForm => ({ ...unwired(), switch: false })
+const noChaos = (): ChaosForm => ({ ...unwired(), switch: false });
 
 const chaosForm = (input?: ChaosInputFile): ChaosForm => ({
   ...inputForm(input),
   switch: input?.kind === 'switch',
-})
+});
 
 const chaosFile = (form: ChaosForm): ChaosInputFile | undefined => {
-  const input = inputFile(form)
-  return input && form.switch ? { ...input, kind: 'switch' } : input
-}
+  const input = inputFile(form);
+  return input && form.switch ? { ...input, kind: 'switch' } : input;
+};
 
 const outputForm = (pin?: OutputFile): PinForm =>
-  pin ? { number: pin.output, level: pin.on } : unwired()
+  pin ? { number: pin.output, level: pin.on } : unwired();
 
 function trackLightsForm(file?: StartLightsWiringFile): TrackLightsForm {
-  const red = file?.red ?? []
+  const red = file?.red ?? [];
   return {
     red: Array.from({ length: RED_LIGHTS }, (_, index) => outputForm(red[index])),
     green: outputForm(file?.green),
     yellow: outputForm(file?.yellow),
     yellowBlinks: file?.yellow_blinks ?? true,
-  }
+  };
 }
 
 function newLane(index: number): LaneForm {
@@ -424,7 +422,7 @@ function newLane(index: number): LaneForm {
     refuelSensor: unwired(),
     refuelEntry: unwired(),
     refuelExit: unwired(),
-  }
+  };
 }
 
 export function newTrackForm(): TrackForm {
@@ -437,11 +435,11 @@ export function newTrackForm(): TrackForm {
     boxNumber: null,
     chaosButtons: [],
     startLights: trackLightsForm(),
-  }
+  };
 }
 
 const inputForm = (pin?: InputFile): PinForm =>
-  pin ? { number: pin.input, level: pin.active } : unwired()
+  pin ? { number: pin.input, level: pin.active } : unwired();
 
 export function trackFormFrom(file: TrackFile): TrackForm {
   return {
@@ -465,14 +463,14 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
     chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
     startLights: trackLightsForm(file.start_lights),
-  }
+  };
 }
 
 const inputFile = (pin: PinForm): InputFile | undefined =>
-  pin.number === null ? undefined : { input: pin.number, active: pin.level }
+  pin.number === null ? undefined : { input: pin.number, active: pin.level };
 
 const outputFile = (pin: PinForm): OutputFile | undefined =>
-  pin.number === null ? undefined : { output: pin.number, on: pin.level }
+  pin.number === null ? undefined : { output: pin.number, on: pin.level };
 
 /** The file for a form without problems. */
 export function trackFileFrom(form: TrackForm): TrackFile {
@@ -482,10 +480,10 @@ export function trackFileFrom(form: TrackForm): TrackFile {
     name: form.name.trim(),
     grid: form.grid,
     lanes: form.lanes.map((lane) => {
-      const name = lane.name.trim()
-      const sensor = inputFile(lane.sensor)
-      const power = outputFile(lane.power)
-      const chaos = chaosFile(lane.chaos)
+      const name = lane.name.trim();
+      const sensor = inputFile(lane.sensor);
+      const power = outputFile(lane.power);
+      const chaos = chaosFile(lane.chaos);
       return {
         ...(name ? { name } : {}),
         color: lane.color.toLowerCase(),
@@ -495,20 +493,20 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...(power ? { power } : {}),
         ...(chaos ? { chaos_button: chaos } : {}),
         ...refuelFile(lane),
-      }
+      };
     }),
     ...controllerFile(form),
     ...chaosButtonsFile(form.chaosButtons),
     ...trackLightsFile(form.startLights),
-  }
+  };
 }
 
 /** The start lights section: none without any lamp wired. */
 function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'> {
-  const red = form.red.map(outputFile).filter((pin) => pin !== undefined)
-  const green = outputFile(form.green)
-  const yellow = outputFile(form.yellow)
-  if (red.length === 0 && !green && !yellow) return {}
+  const red = form.red.map(outputFile).filter((pin) => pin !== undefined);
+  const green = outputFile(form.green);
+  const yellow = outputFile(form.yellow);
+  if (red.length === 0 && !green && !yellow) return {};
   return {
     start_lights: {
       ...(red.length > 0 ? { red } : {}),
@@ -516,20 +514,23 @@ function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'>
       ...(yellow ? { yellow } : {}),
       ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
     },
-  }
+  };
 }
 
 /** The controller section: none for the simulator, the default. */
 function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
   switch (form.controller) {
     case 'simulator':
-      return {}
+      return {};
     case 'legacy_arduino_due':
-      return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } }
+      return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
     case 'legacy_usb_box':
       return {
-        controller: { kind: 'legacy_usb_box', ...(form.boxNumber === null ? {} : { box: form.boxNumber }) },
-      }
+        controller: {
+          kind: 'legacy_usb_box',
+          ...(form.boxNumber === null ? {} : { box: form.boxNumber }),
+        },
+      };
   }
 }
 
@@ -538,21 +539,21 @@ function refuelFile(lane: LaneForm): Pick<LaneFile, 'refuel'> {
   const pins = (named: Record<string, PinForm>) =>
     Object.fromEntries(
       Object.entries(named).flatMap(([name, pin]) => {
-        const file = inputFile(pin)
-        return file ? [[name, file]] : []
+        const file = inputFile(pin);
+        return file ? [[name, file]] : [];
       }),
-    )
+    );
   switch (lane.refuel) {
     case 'start_finish':
-      return {}
+      return {};
     case 'none':
-      return { refuel: { kind: 'none' } }
+      return { refuel: { kind: 'none' } };
     case 'sensor':
-      return { refuel: { kind: 'sensor', ...pins({ sensor: lane.refuelSensor }) } }
+      return { refuel: { kind: 'sensor', ...pins({ sensor: lane.refuelSensor }) } };
     case 'zone':
       return {
         refuel: { kind: 'zone', ...pins({ entry: lane.refuelEntry, exit: lane.refuelExit }) },
-      }
+      };
   }
 }
 
@@ -560,141 +561,142 @@ function refuelFile(lane: LaneForm): Pick<LaneFile, 'refuel'> {
 export function refuelPins(lane: LaneForm): PinForm[] {
   switch (lane.refuel) {
     case 'sensor':
-      return [lane.refuelSensor]
+      return [lane.refuelSensor];
     case 'zone':
-      return [lane.refuelEntry, lane.refuelExit]
+      return [lane.refuelEntry, lane.refuelExit];
     default:
-      return []
+      return [];
   }
 }
 
 function chaosButtonsFile(buttons: ChaosForm[]): Pick<TrackFile, 'chaos_buttons'> {
-  const wired = buttons.map(chaosFile).filter((pin) => pin !== undefined)
-  return wired.length > 0 ? { chaos_buttons: wired } : {}
+  const wired = buttons.map(chaosFile).filter((pin) => pin !== undefined);
+  return wired.length > 0 ? { chaos_buttons: wired } : {};
 }
 
 /** Adds a chaos button without a lane, not yet wired. */
 export function addChaosButton(form: TrackForm): TrackForm {
-  return { ...form, chaosButtons: [...form.chaosButtons, noChaos()] }
+  return { ...form, chaosButtons: [...form.chaosButtons, noChaos()] };
 }
 
 export function removeChaosButton(form: TrackForm, index: number): TrackForm {
-  return { ...form, chaosButtons: form.chaosButtons.filter((_, i) => i !== index) }
+  return { ...form, chaosButtons: form.chaosButtons.filter((_, i) => i !== index) };
 }
 
 /** Adds a lane after the last, in a colour no lane has yet; at most 8. */
 export function addLane(form: TrackForm): TrackForm {
-  if (form.lanes.length >= MAX_LANES) return form
-  const used = new Set(form.lanes.map((lane) => lane.color.toLowerCase()))
-  const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0]
-  const last = form.lanes[form.lanes.length - 1]
+  if (form.lanes.length >= MAX_LANES) return form;
+  const used = new Set(form.lanes.map((lane) => lane.color.toLowerCase()));
+  const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0];
+  const last = form.lanes[form.lanes.length - 1];
   const lane = {
     ...newLane(form.lanes.length),
     color,
     minLapS: last?.minLapS ?? DEFAULT_MIN_LAP_S,
     lengthCm: last?.lengthCm ?? null,
-  }
-  return { ...form, lanes: [...form.lanes, lane] }
+  };
+  return { ...form, lanes: [...form.lanes, lane] };
 }
 
 /** Removes the lane at `index`; at least one stays. */
 export function removeLane(form: TrackForm, index: number): TrackForm {
-  if (form.lanes.length <= 1) return form
-  return { ...form, lanes: form.lanes.filter((_, i) => i !== index) }
+  if (form.lanes.length <= 1) return form;
+  return { ...form, lanes: form.lanes.filter((_, i) => i !== index) };
 }
 
 export function trackProblems(form: TrackForm): Problem[] {
-  const problems: Problem[] = []
-  if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' })
+  const problems: Problem[] = [];
+  if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
   if (form.lanes.length < 1 || form.lanes.length > MAX_LANES) {
-    problems.push({ key: 'profiles.problem.lane_count', params: { max: MAX_LANES } })
+    problems.push({ key: 'profiles.problem.lane_count', params: { max: MAX_LANES } });
   }
   form.lanes.forEach((lane, index) => {
-    const number = index + 1
+    const number = index + 1;
     if (!/^#[0-9a-f]{6}$/i.test(lane.color)) {
-      problems.push({ key: 'profiles.problem.color', params: { number } })
+      problems.push({ key: 'profiles.problem.color', params: { number } });
     }
     if (!positiveSeconds(lane.minLapS)) {
-      problems.push({ key: 'profiles.problem.min_lap', params: { number } })
+      problems.push({ key: 'profiles.problem.min_lap', params: { number } });
     }
     if (lane.lengthCm !== null && !(Number.isInteger(lane.lengthCm) && lane.lengthCm >= 1)) {
-      problems.push({ key: 'profiles.problem.length', params: { number } })
+      problems.push({ key: 'profiles.problem.length', params: { number } });
     }
-  })
-  problems.push(...wiringProblems(form))
-  return problems
+  });
+  problems.push(...wiringProblems(form));
+  return problems;
 }
 
 /** Inputs and outputs in range and used once each; real hardware needs
  * a sensor on every lane and the inputs of every refuel point, the legacy
  * controller a port and the USB box a box number. */
 function wiringProblems(form: TrackForm): Problem[] {
-  const problems: Problem[] = []
-  const legacy = form.controller !== 'simulator'
-  const limits = pinLimits(form.controller)
+  const problems: Problem[] = [];
+  const legacy = form.controller !== 'simulator';
+  const limits = pinLimits(form.controller);
   if (form.controller === 'legacy_arduino_due' && !form.port.trim()) {
-    problems.push({ key: 'profiles.problem.port' })
+    problems.push({ key: 'profiles.problem.port' });
   }
   if (form.controller === 'legacy_usb_box') {
-    const box = form.boxNumber
+    const box = form.boxNumber;
     if (box !== null && (!Number.isInteger(box) || box < 1 || box > MAX_BOX_NUMBER)) {
-      problems.push({ key: 'profiles.problem.box_number' })
+      problems.push({ key: 'profiles.problem.box_number' });
     }
   }
-  const inputs = new Set<number>()
-  const outputs = new Set<number>()
-  const inRange = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max
+  const inputs = new Set<number>();
+  const outputs = new Set<number>();
+  const inRange = (value: number, max: number) =>
+    Number.isInteger(value) && value >= 1 && value <= max;
   /** Takes an input in range; false if it is out of range. */
   /** Takes an output in range; false if it is out of range. */
   const useOutput = (output: number): boolean => {
-    if (!inRange(output, limits.output)) return false
+    if (!inRange(output, limits.output)) return false;
     if (outputs.has(output)) {
-      problems.push({ key: 'profiles.problem.output_twice', params: { output } })
+      problems.push({ key: 'profiles.problem.output_twice', params: { output } });
     } else {
-      outputs.add(output)
+      outputs.add(output);
     }
-    return true
-  }
+    return true;
+  };
   const useInput = (input: number): boolean => {
-    if (!inRange(input, limits.input)) return false
+    if (!inRange(input, limits.input)) return false;
     if (inputs.has(input)) {
-      problems.push({ key: 'profiles.problem.input_twice', params: { input } })
+      problems.push({ key: 'profiles.problem.input_twice', params: { input } });
     } else {
-      inputs.add(input)
+      inputs.add(input);
     }
-    return true
-  }
+    return true;
+  };
   form.lanes.forEach((lane, index) => {
-    const number = index + 1
+    const number = index + 1;
     if (legacy && lane.sensor.number === null) {
-      problems.push({ key: 'profiles.problem.sensor', params: { number } })
+      problems.push({ key: 'profiles.problem.sensor', params: { number } });
     }
-    const refuel = refuelPins(lane)
+    const refuel = refuelPins(lane);
     if (legacy && refuel.some((pin) => pin.number === null)) {
-      problems.push({ key: 'profiles.problem.refuel_inputs', params: { number } })
+      problems.push({ key: 'profiles.problem.refuel_inputs', params: { number } });
     }
     for (const pin of [lane.sensor, lane.chaos, ...refuel]) {
       if (pin.number !== null && !useInput(pin.number)) {
-        problems.push({ key: 'profiles.problem.input', params: { number, max: limits.input } })
+        problems.push({ key: 'profiles.problem.input', params: { number, max: limits.input } });
       }
     }
-    const output = lane.power.number
+    const output = lane.power.number;
     if (output !== null && !useOutput(output)) {
-      problems.push({ key: 'profiles.problem.output', params: { number, max: limits.output } })
+      problems.push({ key: 'profiles.problem.output', params: { number, max: limits.output } });
     }
-  })
+  });
   for (const pin of form.chaosButtons) {
     if (pin.number !== null && !useInput(pin.number)) {
-      problems.push({ key: 'profiles.problem.chaos_input', params: { max: limits.input } })
+      problems.push({ key: 'profiles.problem.chaos_input', params: { max: limits.input } });
     }
   }
-  const lights = form.startLights
+  const lights = form.startLights;
   for (const pin of [...lights.red, lights.green, lights.yellow]) {
     if (pin.number !== null && !useOutput(pin.number)) {
-      problems.push({ key: 'profiles.problem.light_output', params: { max: limits.output } })
+      problems.push({ key: 'profiles.problem.light_output', params: { max: limits.output } });
     }
   }
-  return problems
+  return problems;
 }
 
 // --- Races -------------------------------------------------------------------
@@ -746,20 +748,20 @@ export function newRaceForm(): RaceForm {
     penaltyFalseStartAmount: 5,
     penaltyChaos: 'none',
     penaltyChaosAmount: 5,
-  }
+  };
 }
 
 /** How a stop-and-go is served unless the profile says otherwise. */
-const STOP_AND_GO = { stand_s: 5, within_laps: 3, replacement_s: 20 }
+const STOP_AND_GO = { stand_s: 5, within_laps: 3, replacement_s: 20 };
 
 function penaltyForm(file: PenaltyFile): PenaltyForm {
   switch (file.kind) {
     case 'time':
-      return { kind: 'time', amount: file.time_s }
+      return { kind: 'time', amount: file.time_s };
     case 'laps':
-      return { kind: 'laps', amount: file.laps }
+      return { kind: 'laps', amount: file.laps };
     default:
-      return { kind: file.kind, amount: null }
+      return { kind: file.kind, amount: null };
   }
 }
 
@@ -767,31 +769,31 @@ function penaltyForm(file: PenaltyFile): PenaltyForm {
 function penaltyFile(form: PenaltyForm): PenaltyFile {
   switch (form.kind) {
     case 'time':
-      return { kind: 'time', time_s: roundSeconds(form.amount ?? 0) }
+      return { kind: 'time', time_s: roundSeconds(form.amount ?? 0) };
     case 'laps':
-      return { kind: 'laps', laps: form.amount ?? 0 }
+      return { kind: 'laps', laps: form.amount ?? 0 };
     default:
-      return { kind: form.kind }
+      return { kind: form.kind };
   }
 }
 
 function penaltyAmountOk(form: PenaltyForm): boolean {
   switch (form.kind) {
     case 'time':
-      return positiveSeconds(form.amount)
+      return positiveSeconds(form.amount);
     case 'laps':
-      return wholeAtLeastOne(form.amount)
+      return wholeAtLeastOne(form.amount);
     default:
-      return true
+      return true;
   }
 }
 
 function penaltiesForm(file: PenaltiesFile | null | undefined, form: RaceForm): Partial<RaceForm> {
-  if (!file) return {}
+  if (!file) return {};
   const auto = (penalty: PenaltyFile | null | undefined, amount: NumberField) =>
-    penalty ? penaltyForm(penalty) : { kind: 'none' as const, amount }
-  const falseStart = auto(file.false_start, form.penaltyFalseStartAmount)
-  const chaos = auto(file.chaos, form.penaltyChaosAmount)
+    penalty ? penaltyForm(penalty) : { kind: 'none' as const, amount };
+  const falseStart = auto(file.false_start, form.penaltyFalseStartAmount);
+  const chaos = auto(file.chaos, form.penaltyChaosAmount);
   return {
     penaltyStandS: file.stop_and_go?.stand_s ?? STOP_AND_GO.stand_s,
     penaltyWithinLaps: file.stop_and_go?.within_laps ?? STOP_AND_GO.within_laps,
@@ -804,7 +806,7 @@ function penaltiesForm(file: PenaltiesFile | null | undefined, form: RaceForm): 
     penaltyFalseStartAmount: falseStart.amount ?? form.penaltyFalseStartAmount,
     penaltyChaos: chaos.kind,
     penaltyChaosAmount: chaos.amount ?? form.penaltyChaosAmount,
-  }
+  };
 }
 
 /** The penalties section, or `null` while everything is as by default. */
@@ -813,9 +815,9 @@ function penaltiesFile(form: RaceForm): PenaltiesFile | null {
     stand_s: roundSeconds(form.penaltyStandS ?? STOP_AND_GO.stand_s),
     within_laps: form.penaltyWithinLaps ?? STOP_AND_GO.within_laps,
     replacement_s: roundSeconds(form.penaltyReplacementS ?? STOP_AND_GO.replacement_s),
-  }
+  };
   const auto = (kind: RaceForm['penaltyFalseStart'], amount: NumberField) =>
-    kind === 'none' ? null : penaltyFile({ kind, amount })
+    kind === 'none' ? null : penaltyFile({ kind, amount });
   const file = {
     stop_and_go,
     catalog: form.penaltyCatalog.map((named) => ({
@@ -824,68 +826,69 @@ function penaltiesFile(form: RaceForm): PenaltiesFile | null {
     })),
     false_start: auto(form.penaltyFalseStart, form.penaltyFalseStartAmount),
     chaos: auto(form.penaltyChaos, form.penaltyChaosAmount),
-  }
+  };
   const isDefault =
     JSON.stringify(stop_and_go) === JSON.stringify(STOP_AND_GO) &&
     file.catalog.length === 0 &&
     file.false_start === null &&
-    file.chaos === null
-  return isDefault ? null : file
+    file.chaos === null;
+  return isDefault ? null : file;
 }
 
 function penaltyProblems(form: RaceForm): Problem[] {
-  const problems: Problem[] = []
-  if (!positiveSeconds(form.penaltyStandS)) problems.push({ key: 'profiles.problem.penalty_stand' })
-  const within = form.penaltyWithinLaps
+  const problems: Problem[] = [];
+  if (!positiveSeconds(form.penaltyStandS))
+    problems.push({ key: 'profiles.problem.penalty_stand' });
+  const within = form.penaltyWithinLaps;
   if (within === null || !Number.isInteger(within) || within < 0) {
-    problems.push({ key: 'profiles.problem.penalty_within' })
+    problems.push({ key: 'profiles.problem.penalty_within' });
   }
   if (!positiveSeconds(form.penaltyReplacementS)) {
-    problems.push({ key: 'profiles.problem.penalty_replacement' })
+    problems.push({ key: 'profiles.problem.penalty_replacement' });
   }
   for (const named of form.penaltyCatalog) {
-    if (!named.name.trim()) problems.push({ key: 'profiles.problem.penalty_name' })
-    if (!penaltyAmountOk(named)) problems.push({ key: 'profiles.problem.penalty_amount' })
+    if (!named.name.trim()) problems.push({ key: 'profiles.problem.penalty_name' });
+    if (!penaltyAmountOk(named)) problems.push({ key: 'profiles.problem.penalty_amount' });
   }
   for (const [kind, amount] of [
     [form.penaltyFalseStart, form.penaltyFalseStartAmount],
     [form.penaltyChaos, form.penaltyChaosAmount],
   ] as const) {
     if (kind !== 'none' && !penaltyAmountOk({ kind, amount })) {
-      problems.push({ key: 'profiles.problem.penalty_amount' })
+      problems.push({ key: 'profiles.problem.penalty_amount' });
     }
   }
-  return problems
+  return problems;
 }
 
 function startLightsForm(file: StartLightsFile | null | undefined): Partial<RaceForm> {
-  if (!file) return {}
+  if (!file) return {};
   return {
     startLights: true,
     lightsRace: file.race ?? true,
     lightsQualifying: file.qualifying ?? true,
     lightsResume: file.resume ?? true,
     lightsFalseStart: file.false_start ?? 'abort',
-  }
+  };
 }
 
 function startLightsFile(form: RaceForm): StartLightsFile | null {
-  if (!form.startLights) return null
+  if (!form.startLights) return null;
   return {
     race: form.lightsRace,
     qualifying: form.lightsQualifying,
     resume: form.lightsResume,
     false_start: form.lightsFalseStart,
-  }
+  };
 }
 
 /** The meeting fields of the form for `meeting`. */
 function meetingForm(meeting: MeetingFile | null | undefined, form: RaceForm): Partial<RaceForm> {
-  if (!meeting) return {}
+  if (!meeting) return {};
   if (meeting.format === 'rotation') {
-    return { meeting: 'rotation', meetingRotation: meeting.rotation }
+    return { meeting: 'rotation', meetingRotation: meeting.rotation };
   }
-  const finalists = meeting.finalists ?? null
+  const finalists = meeting.finalists ?? null;
   return {
     meeting: 'heats_and_final',
     meetingSeeding: meeting.seeding,
@@ -893,16 +896,16 @@ function meetingForm(meeting: MeetingFile | null | undefined, form: RaceForm): P
     meetingFinalistsLimited: finalists !== null,
     meetingFinalists: finalists ?? form.meetingFinalists,
     meetingFinalRotation: meeting.final_rotation ?? 'none',
-  }
+  };
 }
 
 /** The meeting section for the form; `undefined` for none. */
 function meetingFile(form: RaceForm): MeetingFile | undefined {
   switch (form.meeting) {
     case 'none':
-      return undefined
+      return undefined;
     case 'rotation':
-      return { format: 'rotation', rotation: form.meetingRotation }
+      return { format: 'rotation', rotation: form.meetingRotation };
     case 'heats_and_final':
       return {
         format: 'heats_and_final',
@@ -912,14 +915,14 @@ function meetingFile(form: RaceForm): MeetingFile | undefined {
         ...(form.meetingFinalRotation !== 'none'
           ? { final_rotation: form.meetingFinalRotation }
           : {}),
-      }
+      };
   }
 }
 
 function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<RaceForm> {
-  if (!file) return {}
-  const refuel = file.refuel
-  const empty = file.empty_tank
+  if (!file) return {};
+  const refuel = file.refuel;
+  const empty = file.empty_tank;
   return {
     fuel: true,
     fuelConsumption: file.consumption_per_lap,
@@ -930,17 +933,17 @@ function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<Ra
     fuelDelayS: file.delay_s ?? form.fuelDelayS,
     fuelEmpty: empty?.mode ?? form.fuelEmpty,
     fuelPenaltyS: empty?.mode === 'penalty' ? empty.penalty_s : form.fuelPenaltyS,
-  }
+  };
 }
 
 function fuelFile(form: RaceForm): FuelFile | null {
-  if (!form.fuel) return null
+  if (!form.fuel) return null;
   const refuel: RefuelFile =
     form.fuelRefuel === 'rate'
       ? { mode: 'rate', per_second: form.fuelRate ?? 0 }
       : form.fuelRefuel === 'amount'
         ? { mode: 'amount', amount: form.fuelAmount ?? 0 }
-        : { mode: 'full' }
+        : { mode: 'full' };
   return {
     consumption_per_lap: form.fuelConsumption ?? 0,
     low_level: form.fuelLow ?? 0,
@@ -950,40 +953,40 @@ function fuelFile(form: RaceForm): FuelFile | null {
       form.fuelEmpty === 'penalty'
         ? { mode: 'penalty', penalty_s: roundSeconds(form.fuelPenaltyS ?? 0) }
         : { mode: 'laps_do_not_count' },
-  }
+  };
 }
 
 const percent = (value: NumberField, zero = false): boolean =>
-  value !== null && Number.isFinite(value) && (zero ? value >= 0 : value > 0) && value <= 100
+  value !== null && Number.isFinite(value) && (zero ? value >= 0 : value > 0) && value <= 100;
 
 function fuelProblems(form: RaceForm): Problem[] {
-  if (!form.fuel) return []
-  const problems: Problem[] = []
-  if (!percent(form.fuelConsumption)) problems.push({ key: 'profiles.problem.fuel_consumption' })
-  if (!percent(form.fuelLow, true)) problems.push({ key: 'profiles.problem.fuel_low' })
-  const rate = form.fuelRate
+  if (!form.fuel) return [];
+  const problems: Problem[] = [];
+  if (!percent(form.fuelConsumption)) problems.push({ key: 'profiles.problem.fuel_consumption' });
+  if (!percent(form.fuelLow, true)) problems.push({ key: 'profiles.problem.fuel_low' });
+  const rate = form.fuelRate;
   const refuelOk =
     form.fuelRefuel === 'rate'
       ? rate !== null && Number.isFinite(rate) && rate > 0
       : form.fuelRefuel === 'amount'
         ? percent(form.fuelAmount)
-        : true
-  if (!refuelOk) problems.push({ key: 'profiles.problem.fuel_refuel' })
-  const delay = form.fuelDelayS
+        : true;
+  if (!refuelOk) problems.push({ key: 'profiles.problem.fuel_refuel' });
+  const delay = form.fuelDelayS;
   if (delay === null || !Number.isFinite(delay) || delay < 0) {
-    problems.push({ key: 'profiles.problem.fuel_delay' })
+    problems.push({ key: 'profiles.problem.fuel_delay' });
   }
   if (form.fuelEmpty === 'penalty' && !positiveSeconds(form.fuelPenaltyS)) {
-    problems.push({ key: 'profiles.problem.fuel_penalty' })
+    problems.push({ key: 'profiles.problem.fuel_penalty' });
   }
-  return problems
+  return problems;
 }
 
 export function raceFormFrom(file: RaceFile): RaceForm {
-  const form = newRaceForm()
-  const limit = file.practice?.time_limit_s
-  const length = file.qualifying?.length
-  const lane = file.qualifying?.lane
+  const form = newRaceForm();
+  const limit = file.practice?.time_limit_s;
+  const length = file.qualifying?.length;
+  const lane = file.qualifying?.lane;
   return {
     ...form,
     name: file.name,
@@ -1007,23 +1010,23 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...fuelForm(file.fuel, form),
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
-  }
+  };
 }
 
 function length(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberField): LengthFile {
   return mode === 'laps'
     ? { kind: 'laps', laps: laps ?? 0 }
-    : { kind: 'time', duration_s: seconds(durationMin ?? 0) }
+    : { kind: 'time', duration_s: seconds(durationMin ?? 0) };
 }
 
 /** The file for a form without problems, with practice and qualifying
  * written out in full. */
 export function raceFileFrom(form: RaceForm): RaceFile {
-  const oneAtATime = form.qualifyingFormat === 'one_at_a_time'
-  const meeting = meetingFile(form)
-  const fuel = fuelFile(form)
-  const start_lights = startLightsFile(form)
-  const penalties = penaltiesFile(form)
+  const oneAtATime = form.qualifyingFormat === 'one_at_a_time';
+  const meeting = meetingFile(form);
+  const fuel = fuelFile(form);
+  const start_lights = startLightsFile(form);
+  const penalties = penaltiesFile(form);
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -1045,45 +1048,44 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(start_lights ? { start_lights } : {}),
     ...(penalties ? { penalties } : {}),
     ...(form.scale === null ? {} : { scale: form.scale }),
-  }
+  };
 }
 
 function lengthProblem(mode: 'laps' | 'time', laps: NumberField, durationMin: NumberField) {
   return mode === 'laps'
     ? !wholeAtLeastOne(laps)
-    : durationMin === null || !positiveSeconds(durationMin * 60)
+    : durationMin === null || !positiveSeconds(durationMin * 60);
 }
 
 export function raceProblems(form: RaceForm): Problem[] {
-  const problems: Problem[] = []
-  if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' })
+  const problems: Problem[] = [];
+  if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
   if (form.scale !== null && !validScale(form.scale)) {
-    problems.push({ key: 'profiles.problem.scale', params: { max: MAX_SCALE } })
+    problems.push({ key: 'profiles.problem.scale', params: { max: MAX_SCALE } });
   }
   if (lengthProblem(form.mode, form.laps, form.durationMin)) {
-    problems.push({ key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration' })
+    problems.push({
+      key: form.mode === 'laps' ? 'profiles.problem.laps' : 'profiles.problem.duration',
+    });
   }
-  const limit = form.practiceLimitMin
+  const limit = form.practiceLimitMin;
   if (form.practiceLimited && (limit === null || !positiveSeconds(limit * 60))) {
-    problems.push({ key: 'profiles.problem.practice_limit' })
+    problems.push({ key: 'profiles.problem.practice_limit' });
   }
   if (lengthProblem(form.qualifyingMode, form.qualifyingLaps, form.qualifyingDurationMin)) {
-    problems.push({ key: 'profiles.problem.qualifying_length' })
+    problems.push({ key: 'profiles.problem.qualifying_length' });
   }
-  const lane = form.qualifyingLane
-  if (
-    form.qualifyingFormat === 'one_at_a_time' &&
-    !(wholeAtLeastOne(lane) && lane <= MAX_LANES)
-  ) {
-    problems.push({ key: 'profiles.problem.qualifying_lane', params: { max: MAX_LANES } })
+  const lane = form.qualifyingLane;
+  if (form.qualifyingFormat === 'one_at_a_time' && !(wholeAtLeastOne(lane) && lane <= MAX_LANES)) {
+    problems.push({ key: 'profiles.problem.qualifying_lane', params: { max: MAX_LANES } });
   }
-  const finalists = form.meetingFinalists
+  const finalists = form.meetingFinalists;
   if (
     form.meeting === 'heats_and_final' &&
     form.meetingFinalistsLimited &&
     !(wholeAtLeastOne(finalists) && finalists <= MAX_LANES)
   ) {
-    problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } })
+    problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } });
   }
-  return [...problems, ...fuelProblems(form), ...penaltyProblems(form)]
+  return [...problems, ...fuelProblems(form), ...penaltyProblems(form)];
 }

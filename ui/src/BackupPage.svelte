@@ -1,59 +1,59 @@
 <script lang="ts">
   // Backup and restore of everything in one ZIP: database, profiles,
   // driver photos and voices. Administrators only; a restore only in setup.
-  import { ApiError, apiErrorText, BACKUP_URL, type Api, type Restored } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { backupState } from './lib/transfer'
-  import { pageUrl } from './lib/menu'
-  import Download from '@lucide/svelte/icons/download'
-  import Upload from '@lucide/svelte/icons/upload'
+  import { ApiError, apiErrorText, BACKUP_URL, type Api, type Restored } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { backupState } from './lib/transfer';
+  import { pageUrl } from './lib/menu';
+  import Download from '@lucide/svelte/icons/download';
+  import Upload from '@lucide/svelte/icons/upload';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** Whether the service waits in setup, so a restore is possible. */
-    inSetup: boolean
+    inSetup: boolean;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, inSetup, onloginchange }: Props = $props()
+  let { api, t, inSetup, onloginchange }: Props = $props();
 
-  let file = $state<File | null>(null)
-  let confirmed = $state(false)
-  let busy = $state(false)
-  let error = $state<string | null>(null)
-  let restored = $state<Restored | null>(null)
+  let file = $state<File | null>(null);
+  let confirmed = $state(false);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let restored = $state<Restored | null>(null);
   /** The restored data does not know this browser's login. */
-  let loggedOut = $state(false)
+  let loggedOut = $state(false);
 
-  const restoreState = $derived(backupState({ file: file !== null, confirmed, inSetup, busy }))
+  const restoreState = $derived(backupState({ file: file !== null, confirmed, inSetup, busy }));
 
   function chosen(input: HTMLInputElement) {
-    file = input.files?.[0] ?? null
-    confirmed = false
-    restored = null
-    error = null
+    file = input.files?.[0] ?? null;
+    confirmed = false;
+    restored = null;
+    error = null;
   }
 
   async function restore(event: SubmitEvent) {
-    event.preventDefault()
-    if (file === null || restoreState !== 'ready') return
-    if (!window.confirm(t('backup.confirm_dialog', { name: file.name }))) return
-    busy = true
-    error = null
+    event.preventDefault();
+    if (file === null || restoreState !== 'ready') return;
+    if (!window.confirm(t('backup.confirm_dialog', { name: file.name }))) return;
+    busy = true;
+    error = null;
     try {
-      restored = await api.restoreBackup(file)
-      file = null
-      confirmed = false
-      loggedOut = (await api.me().catch(() => null))?.state !== 'logged_in'
+      restored = await api.restoreBackup(file);
+      file = null;
+      confirmed = false;
+      loggedOut = (await api.me().catch(() => null))?.state !== 'logged_in';
       // Still logged in: reconnect, so this browser sees the restored data.
-      if (!loggedOut) onloginchange()
+      if (!loggedOut) onloginchange();
     } catch (reason) {
-      if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
-      error = apiErrorText(reason, t)
+      if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
+      error = apiErrorText(reason, t);
     } finally {
-      busy = false
+      busy = false;
     }
   }
 </script>

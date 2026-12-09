@@ -5,16 +5,16 @@
   // time or laps done and the fastest lap. Sizes follow the 1600 × 900
   // draft; panels scale with their share of the screen, two columns of
   // them from five lanes on.
-  import { formatClock, formatLapTime } from '../lib/format'
-  import { laneLabel } from '../lib/lanes'
-  import type { ViewProps } from '../lib/views/props'
-  import { gapLabel, sessionTitle } from '../lib/session'
-  import { raceClock } from '../lib/views/clock'
-  import { lapTarget } from '../lib/views/cockpit'
-  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
-  import { lapDigits } from '../lib/views/sport'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
+  import { formatClock, formatLapTime } from '../lib/format';
+  import { laneLabel } from '../lib/lanes';
+  import type { ViewProps } from '../lib/views/props';
+  import { gapLabel, sessionTitle } from '../lib/session';
+  import { raceClock } from '../lib/views/clock';
+  import { lapTarget } from '../lib/views/cockpit';
+  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
+  import { lapDigits } from '../lib/views/sport';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings';
   import {
     METER_END,
     clockFace,
@@ -23,63 +23,58 @@
     deltaToAverage,
     meterAngle,
     tankAngle,
-  } from '../lib/views/vintage'
+  } from '../lib/views/vintage';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    t,
-  }: ViewProps = $props()
+  let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const row = (lane: number) => rows.find((entry) => entry.lane === lane)
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length))
-  const ranked = $derived(snapshot.state !== 'setup')
-  const columns = $derived(lanes.length > 4 ? 2 : 1)
-  const clock = $derived(raceClock(snapshot))
-  const dial = $derived(clockFace(snapshot))
-  const fastest = $derived(fastestLap(snapshot.standings))
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const row = (lane: number) => rows.find((entry) => entry.lane === lane);
+  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const ranked = $derived(snapshot.state !== 'setup');
+  const columns = $derived(lanes.length > 4 ? 2 : 1);
+  const clock = $derived(raceClock(snapshot));
+  const dial = $derived(clockFace(snapshot));
+  const fastest = $derived(fastestLap(snapshot.standings));
 
   // A meter: 336 × 246, its needle turning about a point near the bottom.
-  const MX = 168
-  const MY = 220
-  const meterMinor = ticksPath(MX, MY, 120, 134, -METER_END, METER_END, 20)
-  const meterMajor = ticksPath(MX, MY, 112, 134, -METER_END, METER_END, 4)
-  const labelAt = (index: number) => dialPoint(MX, MY, 160, -METER_END + index * 30)
-  const TANK_LABELS = ['E', '¼', '½', '¾', 'F']
+  const MX = 168;
+  const MY = 220;
+  const meterMinor = ticksPath(MX, MY, 120, 134, -METER_END, METER_END, 20);
+  const meterMajor = ticksPath(MX, MY, 112, 134, -METER_END, METER_END, 4);
+  const labelAt = (index: number) => dialPoint(MX, MY, 160, -METER_END + index * 30);
+  const TANK_LABELS = ['E', '¼', '½', '¾', 'F'];
   /** The band of laps as fast as the average. */
-  const GOOD = 6
+  const GOOD = 6;
 
   // The race clock: 280 × 280.
-  const K = 140
-  const clockMinor = ticksPath(K, K, 116, 128, 0, 352.8, 49)
-  const clockMajor = ticksPath(K, K, 108, 128, 0, 324, 9)
+  const K = 140;
+  const clockMinor = ticksPath(K, K, 116, 128, 0, 352.8, 49);
+  const clockMajor = ticksPath(K, K, 108, 128, 0, 324, 9);
   const clockLabels = $derived(
     dial.labels.map((text, index) => {
-      const [x, y] = dialPoint(K, K, 88, index * 36)
-      return { text, x, y }
+      const [x, y] = dialPoint(K, K, 88, index * 36);
+      return { text, x, y };
     }),
-  )
+  );
 
   function placeText(entry: ViewRow): string {
-    if (snapshot.kind !== 'race' || entry.laps === 0) return ''
-    return entry.position === 1 ? t('view.leads') : gapLabel(entry.gap, t)
+    if (snapshot.kind !== 'race' || entry.laps === 0) return '';
+    return entry.position === 1 ? t('view.leads') : gapLabel(entry.gap, t);
   }
 
   const clockValue = $derived(
     clock.laps !== null
       ? `${clock.laps.lap} / ${clock.laps.total}`
       : formatClock(clock.ms, clock.counts === 'remaining' ? 'up' : 'down'),
-  )
+  );
   const clockCaption = $derived(
     clock.laps !== null
       ? t('view.lap')
       : clock.counts === 'remaining'
         ? t('view.remaining')
         : t('view.elapsed'),
-  )
+  );
 </script>
 
 <div class="vintage">
@@ -118,7 +113,12 @@
               </div>
             </div>
 
-            <svg class="meter" viewBox="0 0 336 246" role="img" aria-label={t('vintage.to_average')}>
+            <svg
+              class="meter"
+              viewBox="0 0 336 246"
+              role="img"
+              aria-label={t('vintage.to_average')}
+            >
               <text class="meter-title" x={MX} y="26">{t('vintage.to_average')}</text>
               <path class="good" d={arcPath(MX, MY, 140, -GOOD, GOOD)} />
               <path class="minor" d={meterMinor} />
@@ -150,10 +150,7 @@
                 aria-label={t('sport.fuel')}
               >
                 <text class="meter-title" x={MX} y="26">{t('sport.fuel')}</text>
-                <path
-                  class="low"
-                  d={arcPath(MX, MY, 140, -METER_END, tankAngle(fuel.low_level))}
-                />
+                <path class="low" d={arcPath(MX, MY, 140, -METER_END, tankAngle(fuel.low_level))} />
                 <path class="minor" d={meterMinor} />
                 <path class="major" d={meterMajor} />
                 {#each TANK_LABELS as label, index (index)}
