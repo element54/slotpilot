@@ -43,6 +43,7 @@ pub fn router(state: ResultState) -> Router {
         .route("/api/results/{id}/export.json", get(export_json))
         .route("/api/results/{id}/export.csv", get(export_csv))
         .route("/api/results/{id}/events.csv", get(events_csv))
+        .route("/api/results/{id}/timing.csv", get(timing_csv))
         .route("/api/results/{id}/penalties", post(give_penalty))
         .route(
             "/api/results/{id}/penalties/{penalty}",
@@ -228,6 +229,18 @@ async fn events_csv(
     with_db(&state, &headers, false, move |db| {
         let csv = find(db, id)?.result.events_csv();
         Ok(download(id, "-events.csv", "text/csv; charset=utf-8", csv))
+    })
+    .await
+}
+
+async fn timing_csv(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    with_db(&state, &headers, false, move |db| {
+        let csv = find(db, id)?.result.timing_csv();
+        Ok(download(id, "-timing.csv", "text/csv; charset=utf-8", csv))
     })
     .await
 }
@@ -664,6 +677,11 @@ mod tests {
             format!("attachment; filename=\"slotpilot-result-{id}-events.csv\"")
         );
         assert!(reply.body.starts_with("at_s,kind,lane,driver,lap,pass"));
+        let reply = f
+            .call(Method::GET, &format!("/api/results/{id}/timing.csv"), false)
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(reply.body.starts_with("position,lane,driver,lap,"));
         let reply = f
             .call(Method::GET, "/api/results/5/events.csv", false)
             .await;

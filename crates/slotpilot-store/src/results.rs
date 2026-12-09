@@ -581,6 +581,56 @@ impl RaceResult {
 }
 
 impl RaceResult {
+    /// The sector times and top speeds as CSV for spreadsheets: a header
+    /// row, then one row per lap that measured any, entry by entry, with
+    /// a column per sector (as many as the entry with the most). Times in
+    /// seconds, speeds the model's own in metres per second and in km/h
+    /// scaled up by the car's scale, if known; empty cells for values not
+    /// measured.
+    pub fn timing_csv(&self) -> String {
+        let sectors = self
+            .entries
+            .iter()
+            .flat_map(|entry| &entry.lap_timing)
+            .map(|lap| lap.sectors_s.len())
+            .max()
+            .unwrap_or(0);
+        let mut header: Vec<String> = ["position", "lane", "driver", "lap"]
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect();
+        header.extend((1..=sectors).map(|sector| format!("sector_{sector}_s")));
+        header.extend([
+            "top_speed_m_s".to_owned(),
+            "top_speed_scaled_kmh".to_owned(),
+        ]);
+        let mut csv = csv_row(&header);
+        for entry in &self.entries {
+            for lap in &entry.lap_timing {
+                let mut row = vec![
+                    entry.position.to_string(),
+                    optional(entry.lane),
+                    entry
+                        .driver
+                        .as_ref()
+                        .map_or_else(String::new, |d| d.name.clone()),
+                    lap.lap.to_string(),
+                ];
+                row.extend((0..sectors).map(|index| {
+                    optional(lap.sectors_s.get(index).copied().flatten().map(seconds))
+                }));
+                row.push(optional(
+                    lap.top_speed_m_s.map(|speed| format!("{speed:.3}")),
+                ));
+                row.push(optional(lap.top_speed_m_s.zip(entry.scale).map(
+                    |(speed, scale)| format!("{:.0}", speed * 3.6 * f64::from(scale)),
+                )));
+                csv.push_str(&csv_row(&row));
+            }
+        }
+        csv
+    }
+
     /// The race events as CSV for spreadsheets: a header row, then one row
     /// per event in the order they are kept, with the driver of the lane.
     /// Times in seconds with a decimal point; empty cells for values not
@@ -1062,5 +1112,39 @@ pub(crate) mod tests {
         assert_eq!(utc_timestamp(time), "2026-12-06T10:00:49Z");
         let leap = UNIX_EPOCH + Duration::from_secs(951_782_400);
         assert_eq!(utc_timestamp(leap), "2000-02-29T00:00:00Z");
+    }
+
+    #[test]
+    fn sector_times_and_top_speeds_export_as_csv_by_lap() {
+        let mut result = sample();
+        result.entries[0].scale = Some(32);
+        result.entries[0].lap_timing = vec![
+            ResultLapTiming {
+                lap: 1,
+                sectors_s: vec![Some(1.5), None],
+                top_speed_m_s: Some(4.0),
+            },
+            ResultLapTiming {
+                lap: 2,
+                sectors_s: vec![Some(1.4), Some(2.25)],
+                top_speed_m_s: None,
+            },
+        ];
+        result.entries[1].lap_timing = vec![ResultLapTiming {
+            lap: 1,
+            sectors_s: vec![Some(2.0)],
+            top_speed_m_s: Some(3.0),
+        }];
+        let csv = result.timing_csv();
+        let lines: Vec<&str> = csv.split("\r\n").collect();
+        assert_eq!(
+            lines[..4],
+            [
+                "position,lane,driver,lap,sector_1_s,sector_2_s,top_speed_m_s,top_speed_scaled_kmh",
+                "1,2,\"Anna, \"\"the fast\"\"\",1,1.500,,4.000,461",
+                "1,2,\"Anna, \"\"the fast\"\"\",2,1.400,2.250,,",
+                "2,1,,1,2.000,,3.000,",
+            ]
+        );
     }
 }
