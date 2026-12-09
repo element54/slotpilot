@@ -32,6 +32,19 @@ describe('announcementText', () => {
     expect(say({ kind: 'race_started' }, 'practice')).toBe('Start!');
   });
 
+  it('calls a mini race a race', () => {
+    const say = (event: Parameters<typeof announcementText>[0]) =>
+      announcementText(
+        event,
+        name,
+        (key, params) => translate('de', key, params),
+        undefined,
+        'mini',
+      );
+    expect(say({ kind: 'race_over', winner: 1 })).toBe(de({ kind: 'race_over', winner: 1 }));
+    expect(say({ kind: 'race_paused' })).toBe(de({ kind: 'race_paused' }));
+  });
+
   it('announces qualifying in its own words', () => {
     const say = (event: Parameters<typeof announcementText>[0]) =>
       announcementText(

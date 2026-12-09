@@ -12,6 +12,7 @@ const base: Snapshot = {
   state: 'setup',
   track: { id: 't', name: 'Track', lanes: [], power_relays: true, chaos_buttons: true },
   race_profile: { id: 'r', name: 'Race' },
+  mini: { length: { kind: 'laps', laps: 10 }, fuel_per_lap: null, start_lights: true },
   mode: { kind: 'laps', laps: 40 },
   fuel: false,
   elapsed_ms: 0,
@@ -40,6 +41,15 @@ describe('sessionLabel', () => {
     expect(sessionLabel({ ...base, mode: { kind: 'time', duration_ms: 600_000 } }, t)).toBe(
       'Time race · 10 min',
     );
+  });
+
+  it('names a mini race with its length', () => {
+    expect(sessionLabel({ ...base, kind: 'mini', mode: { kind: 'laps', laps: 1 } }, t)).toBe(
+      'Mini race · 1 lap',
+    );
+    expect(
+      sessionLabel({ ...base, kind: 'mini', mode: { kind: 'time', duration_ms: 180_000 } }, t),
+    ).toBe('Mini race · 3 min');
   });
 
   it('names practice and qualifying', () => {

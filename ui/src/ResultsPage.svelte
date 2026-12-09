@@ -17,6 +17,7 @@
     markedLapTimes,
     resultLength,
     resultTitle,
+    raceProfileName,
   } from './lib/results';
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
   import { analysisUrl, eventLabel } from './lib/analysis';
@@ -244,7 +245,7 @@
         <dd>{result.track.name}</dd>
         <dt>{t('results.race_profile')}</dt>
         <dd>
-          {result.race_profile.name}
+          {raceProfileName(result, t)}
           {#if result.length}· {resultLength(result.length, t)}{/if}
         </dd>
       </dl>
@@ -490,8 +491,10 @@
           <li>
             <button class="link" onclick={() => show(result.id)}>{resultTitle(result, t)}</button>
             <span class="muted">
-              {formatWhen(result.ended_at, language)} · {result.track.name} · {result.race_profile
-                .name}
+              {formatWhen(result.ended_at, language)} · {result.track.name} · {raceProfileName(
+                result,
+                t,
+              )}
             </span>
             {#if result.winner}
               <span>{t('results.winner', { name: result.winner.name })}</span>

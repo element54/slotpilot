@@ -8,6 +8,8 @@ const en: Record<keyof typeof de, Message> = {
   'status.over': 'Over',
   'mode.laps': { one: 'Lap race · {count} lap', other: 'Lap race · {count} laps' },
   'mode.time': 'Time race · {minutes} min',
+  'mini.laps': { one: 'Mini race · {count} lap', other: 'Mini race · {count} laps' },
+  'mini.time': 'Mini race · {minutes} min',
   'column.position': 'Pos.',
   'column.lane': 'Lane',
   'column.laps': 'Laps',
@@ -84,6 +86,8 @@ const en: Record<keyof typeof de, Message> = {
   'kind.practice': 'Practice',
   'kind.qualifying': 'Qualifying',
   'kind.race': 'Race',
+  'kind.mini': 'Mini race',
+  'mini.fuel': 'With fuel',
   'setup.kind': 'Kind',
   'practice.open': 'Practice · open',
   'practice.limit': 'Practice · {minutes} min',
@@ -128,6 +132,7 @@ const en: Record<keyof typeof de, Message> = {
   'kind.noun.practice': 'practice session',
   'kind.noun.qualifying': 'qualifying',
   'kind.noun.race': 'race',
+  'kind.noun.mini': 'mini race',
   'view.say.heat_discarded': 'Heat discarded (races in heats)',
   'connection.lost': 'No connection to the service – reconnecting …',
   'hint.simulator': 'Simulator: keys 1–{lanes} for passes, ? for all keyboard shortcuts',
@@ -254,6 +259,7 @@ const en: Record<keyof typeof de, Message> = {
   'chaos_switch.on': 'Chaos switch on: {names}. The race goes on once it is off.',
   'chaos_switch.general': 'without a lane',
   'error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
+  'error.invalid': 'These settings do not make a valid race.',
   'controller.testing':
     'An administrator is testing a connector. The track is connected again when the test ends.',
   'controller.connecting': 'Connecting to the Legacy Arduino Due on {port} …',
@@ -946,6 +952,7 @@ const en: Record<keyof typeof de, Message> = {
   'recovery.title': 'Interrupted race found',
   'recovery.text':
     '{kind} on “{track}” with “{race}”, begun {when}, interrupted at {clock} race time.',
+  'recovery.text_mini': '{kind} on “{track}”, begun {when}, interrupted at {clock} race time.',
   'recovery.continue': 'Continue (paused)',
   'recovery.discard': 'Discard',
   'recovery.confirm_discard':

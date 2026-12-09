@@ -643,7 +643,10 @@ export interface RaceResult {
   started_at: string;
   ended_at: string;
   track: ResultProfile;
+  /** For a mini race, id and name are empty. */
   race_profile: ResultProfile;
+  /** A mini race, set up without a race profile; missing otherwise. */
+  mini?: boolean;
   length: ResultLength | null;
   entries: ResultEntry[];
   /** Missing in results saved before race events were kept. */
@@ -673,6 +676,8 @@ export interface ResultSummary {
   ended_at: string;
   track: ResultProfile;
   race_profile: ResultProfile;
+  /** A mini race, set up without a race profile; missing otherwise. */
+  mini?: boolean;
   length: ResultLength | null;
   winner: ResultDriver | null;
   entries: number;

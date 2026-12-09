@@ -29,7 +29,8 @@ export function raceClock(snapshot: Snapshot): RaceClock {
   const elapsed = snapshot.elapsed_ms;
   const open: RaceClock = { counts: 'elapsed', ms: elapsed, progress: null, laps: null };
   switch (snapshot.kind) {
-    case 'race': {
+    case 'race':
+    case 'mini': {
       const mode = snapshot.mode;
       if (mode.kind === 'time') return countdown(elapsed, mode.duration_ms);
       const lap = Math.max(0, ...snapshot.standings.map((standing) => standing.laps));

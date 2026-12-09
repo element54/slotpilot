@@ -1,7 +1,7 @@
 import { formatLapTime } from './format';
 import type { MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
-import type { Announcement, SessionKind } from './protocol';
+import { isRace, type Announcement, type SessionKind } from './protocol';
 
 /** The text shown for a race event, or `null` for events not shown (every
  * lap time, which only speech output announces). `name(lane)` is what the
@@ -28,7 +28,7 @@ export function announcementText(
         break;
     }
   }
-  if (session !== 'race') {
+  if (!isRace(session)) {
     const kind = t(`kind.${session}`);
     switch (event.kind) {
       case 'race_paused':

@@ -107,6 +107,10 @@ describe('viewRows', () => {
     expect(subset[1].gap).toEqual({ kind: 'laps', laps: 1 });
   });
 
+  it('ranks a mini race as a race', () => {
+    expect(viewRows(standings, null, 'mini')).toEqual(viewRows(standings, null, 'race'));
+  });
+
   it('marks the fastest lap of all lanes, also when its lane is not shown', () => {
     expect(viewRows(standings, null, 'race').map((row) => row.fastest)).toEqual([
       true,

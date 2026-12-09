@@ -19,7 +19,7 @@
   import { laneName } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
   import type { Column } from './lib/table';
-  import { formatWhen, resultTitle } from './lib/results';
+  import { formatWhen, raceProfileName, resultTitle } from './lib/results';
   import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis';
 
   interface Props {
@@ -181,7 +181,7 @@
         {:else}
           {formatWhen(result.started_at, language)} ·
         {/if}
-        {result.track.name} · {result.race_profile.name}
+        {result.track.name} · {raceProfileName(result, t)}
       </p>
       <div class="actions">
         {#if resultId !== null}

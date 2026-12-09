@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseServerMessage } from './protocol';
+import { isRace, parseServerMessage } from './protocol';
 
 const snapshot = {
   type: 'snapshot',
@@ -44,5 +44,14 @@ describe('parseServerMessage', () => {
     expect(parseServerMessage('42')).toBeNull();
     expect(parseServerMessage('null')).toBeNull();
     expect(parseServerMessage('{"type":"weather"}')).toBeNull();
+  });
+});
+
+describe('isRace', () => {
+  it('counts races and mini races', () => {
+    expect(isRace('race')).toBe(true);
+    expect(isRace('mini')).toBe(true);
+    expect(isRace('practice')).toBe(false);
+    expect(isRace('qualifying')).toBe(false);
   });
 });

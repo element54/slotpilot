@@ -66,6 +66,9 @@ struct Summary {
     ended_at: String,
     track: ResultProfile,
     race_profile: ResultProfile,
+    /// A mini race, set up without a race profile.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    mini: bool,
     length: Option<ResultLength>,
     /// The driver in first place, if any.
     winner: Option<ResultDriver>,
@@ -85,6 +88,7 @@ impl From<SavedResult> for Summary {
             ended_at: result.ended_at,
             track: result.track,
             race_profile: result.race_profile,
+            mini: result.mini,
             length: result.length,
             winner: result
                 .entries
@@ -512,6 +516,7 @@ mod tests {
                 id: "laps-2".to_owned(),
                 name: "2 laps".to_owned(),
             },
+            mini: false,
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![ResultEntry {
                 position: 1,

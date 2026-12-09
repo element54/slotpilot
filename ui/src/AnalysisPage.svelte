@@ -9,7 +9,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
-  import { formatWhen, resultTitle } from './lib/results';
+  import { formatWhen, raceProfileName, resultTitle } from './lib/results';
   import { logUrl } from './lib/eventLog';
   import {
     analysisEntries,
@@ -102,7 +102,7 @@
   const subtitle = $derived(
     result === null
       ? ''
-      : [formatWhen(result.started_at, language), result.track.name, result.race_profile.name]
+      : [formatWhen(result.started_at, language), result.track.name, raceProfileName(result, t)]
           .filter(Boolean)
           .join(' · '),
   );

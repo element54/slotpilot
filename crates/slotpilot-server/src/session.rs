@@ -18,10 +18,10 @@ use slotpilot_core::{
     Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
-    ChaosKind, FalseStart, LaneRefuel, PassStatus, PenaltySource, QualifyingStyle, RaceProfile,
-    RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDriver, ResultEventKind,
-    ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile,
-    TrackProfile,
+    ChaosKind, FalseStart, LaneRefuel, MiniRace, PassStatus, PenaltySource, QualifyingStyle,
+    RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDriver,
+    ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
+    ResultPenaltyStatus, ResultProfile, TrackProfile,
 };
 
 use crate::protocol::{
@@ -116,6 +116,8 @@ pub enum SessionError {
     NoEntrants,
     /// A chaos switch is on: nothing starts or resumes until it is off.
     ChaosSwitchOn,
+    /// The settings do not make a valid race.
+    Invalid,
 }
 
 /// What runs.
@@ -182,6 +184,9 @@ pub struct Session {
     /// The chosen profiles, used by the current or next race.
     track: TrackProfile,
     race_profile: RaceProfile,
+    /// How a mini race is set up, and the race profile it stands for.
+    mini: MiniRace,
+    mini_profile: RaceProfile,
     /// What the next start begins.
     kind: SessionKind,
     /// What runs; `None` in setup.
@@ -284,11 +289,13 @@ struct CorrectionView {
 
 /// What race control chose in setup, kept in the database so that it
 /// survives a restart of the service. Drivers and cars are kept by id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SetupChoices {
     pub track: String,
     pub race: String,
     pub kind: SessionKind,
+    #[serde(default)]
+    pub mini: MiniRace,
     pub entrants: Vec<EntrantInput>,
     pub order: StartOrder,
     pub draw: Vec<i64>,
@@ -343,6 +350,10 @@ impl Session {
         Ok(Self {
             track: track.clone(),
             race_profile: race_profile.clone(),
+            mini: MiniRace::default(),
+            mini_profile: MiniRace::default()
+                .profile()
+                .map_err(|_| SessionError::Invalid)?,
             controller,
             tracks,
             races,
@@ -439,8 +450,8 @@ impl Session {
             kind: self.kind,
             track_id: self.track.id.clone(),
             track: self.track.to_json(),
-            race_id: self.race_profile.id.clone(),
-            race: self.race_profile.to_json(),
+            race_id: self.profile().id.clone(),
+            race: self.profile().to_json(),
             lanes: self.lane_entries.clone(),
             entrants: self.entrants.clone(),
             order: self.order,
@@ -468,7 +479,18 @@ impl Session {
         };
         let broken = |_| SessionError::NoProfiles;
         self.track = TrackProfile::from_json(track_id, track).map_err(broken)?;
-        self.race_profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
+        if *kind == SessionKind::Mini {
+            // A mini race's profile has no name, which a profile file must.
+            let mut file: serde_json::Value =
+                serde_json::from_str(race).map_err(|_| SessionError::NoProfiles)?;
+            file["name"] = "Mini".into();
+            let profile = RaceProfile::from_json(race_id, &file.to_string())
+                .map_err(|_| SessionError::NoProfiles)?;
+            self.mini = MiniRace::of_profile(&profile);
+            self.mini_profile = self.mini.profile().map_err(|_| SessionError::NoProfiles)?;
+        } else {
+            self.race_profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
+        }
         self.kind = *kind;
         self.lane_entries = lanes.clone();
         self.entrants = entrants.clone();
@@ -628,7 +650,7 @@ impl Session {
                 info: RecoveryDto {
                     kind: scratch.kind,
                     track: scratch.track.name.clone(),
-                    race_profile: scratch.race_profile.name.clone(),
+                    race_profile: scratch.profile().name.clone(),
                     started_at: run.info.started_at.clone(),
                     elapsed_ms: snapshot.elapsed_ms,
                 },
@@ -809,7 +831,7 @@ impl Session {
     /// are: by heat (in a race in heats), with the standings row and
     /// track lane.
     fn result_penalties_by_heat(&self) -> Vec<(PenaltyView, ResultPenalty)> {
-        let replacement_s = results::seconds(self.race_profile.rules.stop_and_go.replacement);
+        let replacement_s = results::seconds(self.profile().rules.stop_and_go.replacement);
         self.penalty_views()
             .into_iter()
             .map(|view| {
@@ -913,7 +935,7 @@ impl Session {
         self.penalty_meta.clear();
         self.penalty_seen.clear();
         self.correction_at.clear();
-        let profile = &self.race_profile;
+        let profile = self.profile();
         let length = match kind {
             SessionKind::Practice => match profile.practice.end {
                 PracticeEnd::Open => None,
@@ -927,7 +949,7 @@ impl Session {
                     duration_s: duration.as_millis() as f64 / 1_000.0,
                 },
             }),
-            SessionKind::Race => Some(results::length_of(profile.rules.mode)),
+            SessionKind::Race | SessionKind::Mini => Some(results::length_of(profile.rules.mode)),
         };
         RunRecord {
             id,
@@ -941,6 +963,7 @@ impl Session {
                     id: profile.id.clone(),
                     name: profile.name.clone(),
                 },
+                mini: kind == SessionKind::Mini,
             },
             lanes: self.lane_entries.clone(),
             length,
@@ -959,6 +982,29 @@ impl Session {
         self.restart_next &= kind == self.kind;
         self.kind = kind;
         Ok(())
+    }
+
+    /// Sets up the mini race. Only in setup.
+    pub fn set_mini(&mut self, mini: MiniRace) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        let profile = mini.profile().map_err(|_| SessionError::Invalid)?;
+        if mini != self.mini && self.kind == SessionKind::Mini {
+            self.forget_pending();
+            self.restart_next = false;
+        }
+        self.mini = mini;
+        self.mini_profile = profile;
+        Ok(())
+    }
+
+    /// The race profile the chosen kind runs under: the mini race's for a
+    /// mini race, else the chosen one.
+    fn profile(&self) -> &RaceProfile {
+        if self.kind == SessionKind::Mini {
+            &self.mini_profile
+        } else {
+            &self.race_profile
+        }
     }
 
     /// The race events since the last call, oldest first.
@@ -1753,6 +1799,7 @@ impl Session {
             track: self.track.id.clone(),
             race: self.race_profile.id.clone(),
             kind: self.kind,
+            mini: self.mini,
             entrants: self.entrant_ids(),
             order: self.order,
             draw: self.draw.clone(),
@@ -1774,6 +1821,10 @@ impl Session {
         }
         if let Ok(race) = find(&self.races, &choices.race, |p| &p.id) {
             self.race_profile = race.clone();
+        }
+        if let Ok(profile) = choices.mini.profile() {
+            self.mini = choices.mini;
+            self.mini_profile = profile;
         }
         self.kind = choices.kind;
         self.order = choices.order;
@@ -1849,12 +1900,12 @@ impl Session {
 
     /// Whether `command` waits for the start lights under the race profile.
     fn needs_lights(&self, command: Command) -> bool {
-        let Some(lights) = self.race_profile.start_lights else {
+        let Some(lights) = self.profile().start_lights else {
             return false;
         };
         match (command, &self.heat) {
             (Command::Start, None) => match self.kind {
-                SessionKind::Race => lights.race,
+                SessionKind::Race | SessionKind::Mini => lights.race,
                 SessionKind::Qualifying => lights.qualifying,
                 SessionKind::Practice => false,
             },
@@ -1873,18 +1924,18 @@ impl Session {
             (Command::Start, None) => match self.kind {
                 SessionKind::Qualifying => Qualifying::new(
                     self.track.settings(),
-                    self.race_profile.qualifying_rules(),
+                    self.profile().qualifying_rules(),
                     self.qualifying_format()?,
                 )
                 .map(drop)
                 .map_err(|_| SessionError::UnknownLane),
-                SessionKind::Race if self.race_profile.meeting.is_some() => {
+                SessionKind::Race if self.profile().meeting.is_some() => {
                     match self.start_order().len() {
                         0 => Err(SessionError::NoEntrants),
                         count => self.plan_meeting(count).map(drop),
                     }
                 }
-                SessionKind::Race | SessionKind::Practice => Ok(()),
+                SessionKind::Race | SessionKind::Mini | SessionKind::Practice => Ok(()),
             },
             (Command::Start, Some(_)) if state == RaceStatus::BetweenRuns => Ok(()),
             (Command::Resume, Some(_)) if state == RaceStatus::Paused => Ok(()),
@@ -1911,21 +1962,22 @@ impl Session {
     /// A car passed start/finish on `lane` at `at` while the start lights
     /// count down: a false start, unless they just went out.
     fn false_start(&mut self, lane: usize, at: Timestamp) {
+        let false_start_penalty = self.profile().penalties.false_start;
+        let rule = self
+            .profile()
+            .start_lights
+            .map_or(FalseStart::Abort, |lights| lights.false_start);
         let Some(countdown) = self.countdown.as_mut().filter(|c| !c.lights.is_go(at)) else {
             return;
         };
         // Only before a start, and once per lane.
-        if let Some(penalty) = self.race_profile.penalties.false_start
+        if let Some(penalty) = false_start_penalty
             && countdown.command == Command::Start
             && !self.pending_penalties.iter().any(|(l, _, _)| *l == lane)
         {
             self.pending_penalties
                 .push((lane, penalty, PenaltySourceDto::FalseStart));
         }
-        let rule = self
-            .race_profile
-            .start_lights
-            .map_or(FalseStart::Abort, |lights| lights.false_start);
         match rule {
             FalseStart::Abort => {
                 self.countdown = None;
@@ -2214,7 +2266,7 @@ impl Session {
         let track = self.track.settings();
         Ok(match kind {
             SessionKind::Practice => {
-                let practice = Practice::start(track, self.race_profile.practice_rules(), now);
+                let practice = Practice::start(track, self.profile().practice_rules(), now);
                 let (announcer, events) = if restart {
                     PracticeAnnouncer::restart(&practice)
                 } else {
@@ -2229,7 +2281,7 @@ impl Session {
             SessionKind::Qualifying => {
                 let mut qualifying = Qualifying::new(
                     track,
-                    self.race_profile.qualifying_rules(),
+                    self.profile().qualifying_rules(),
                     self.qualifying_format()?,
                 )
                 .map_err(|_| SessionError::UnknownLane)?;
@@ -2254,11 +2306,11 @@ impl Session {
                     announcer,
                 }
             }
-            SessionKind::Race if self.race_profile.meeting.is_some() => {
+            SessionKind::Race if self.profile().meeting.is_some() => {
                 self.begin_meeting(self.start_order(), now, restart)?
             }
-            SessionKind::Race => {
-                let race = Race::start(track, self.race_profile.rules.clone(), now);
+            SessionKind::Race | SessionKind::Mini => {
+                let race = Race::start(track, self.profile().rules.clone(), now);
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
                 } else {
@@ -2316,7 +2368,7 @@ impl Session {
     fn qualifying_format(&self) -> Result<QualifyingFormat, SessionError> {
         let lanes = self.track.lanes.len();
         let participant = |lane: usize| ParticipantId(lane as u32);
-        Ok(match self.race_profile.qualifying.style {
+        Ok(match self.profile().qualifying.style {
             QualifyingStyle::Simultaneous => QualifyingFormat::Simultaneous {
                 lanes: (0..lanes).map(|lane| Some(participant(lane))).collect(),
             },
@@ -2458,7 +2510,7 @@ impl Session {
                 at_ms: millis_of(now),
             });
             self.say(AnnouncementDto::ChaosCalled { lane }, now);
-            if let (Some(lane), Some(penalty)) = (lane, self.race_profile.penalties.chaos) {
+            if let (Some(lane), Some(penalty)) = (lane, self.profile().penalties.chaos) {
                 match self.row_of_lane(lane) {
                     Some(row) if self.heat.is_some() && self.run.is_some() => {
                         let _ =
@@ -2651,10 +2703,10 @@ impl Session {
                 shown_standings(meeting, now),
             ),
         };
-        let profile = &self.race_profile;
+        let profile = self.profile();
         let lane_entries = self.shown_lane_entries();
         Snapshot {
-            kind: self.heat.as_ref().map_or(self.kind, Heat::kind),
+            kind: self.kind,
             state,
             track: TrackDto {
                 id: self.track.id.clone(),
@@ -2689,8 +2741,9 @@ impl Session {
                 chaos_buttons: self.track.has_chaos_buttons(),
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
-            mode: mode(self.race_profile.rules.mode),
-            fuel: self.race_profile.rules.fuel.is_some(),
+            mini: self.mini,
+            mode: mode(profile.rules.mode),
+            fuel: profile.rules.fuel.is_some(),
             elapsed_ms,
             standings,
             profiles: ProfileLists {
@@ -2829,7 +2882,7 @@ impl Session {
     /// or yellow during a pause; `None` otherwise and when the race
     /// profile has none.
     fn start_lights_dto(&self, state: RaceStatus, now: Timestamp) -> Option<StartLightsDto> {
-        self.race_profile.start_lights?;
+        self.profile().start_lights?;
         if let Some(countdown) = &self.countdown {
             // Green from the moment the lights go out, even before the
             // start is applied.
@@ -2863,7 +2916,7 @@ impl Session {
             Some(Heat::Meeting {
                 meeting, entrants, ..
             }) => heat_lane_entries(meeting, entrants),
-            None if self.kind == SessionKind::Race && self.race_profile.meeting.is_some() => {
+            None if self.kind == SessionKind::Race && self.profile().meeting.is_some() => {
                 let entrants = self.start_order();
                 self.plan_meeting(entrants.len())
                     .map(|meeting| heat_lane_entries(&meeting, &entrants))
@@ -2875,7 +2928,7 @@ impl Session {
 
     /// The race in heats for the browsers, if the race profile drives one.
     fn meeting_dto(&self) -> Option<MeetingDto> {
-        let format = self.race_profile.meeting?;
+        let format = self.profile().meeting?;
         let preview;
         let (meeting, entrants, running) = match &self.heat {
             Some(Heat::Meeting {
@@ -6290,6 +6343,111 @@ mod tests {
             race_events(&result).last().map(|e| e.kind),
             Some(ResultEventKind::Pause)
         );
+    }
+
+    fn mini(laps: usize, fuel_per_lap: Option<f64>, start_lights: bool) -> MiniRace {
+        MiniRace {
+            length: slotpilot_store::MiniLength::Laps { laps },
+            fuel_per_lap,
+            start_lights,
+        }
+    }
+
+    #[test]
+    fn a_mini_race_runs_on_its_own_settings_and_is_saved_as_one() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.set_mini(mini(2, Some(5.0), false)).unwrap();
+        setup.session.select_kind(SessionKind::Mini).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.kind, SessionKind::Mini);
+        assert_eq!(snapshot.mode, Mode::Laps { laps: 2 });
+        assert!(snapshot.fuel);
+        assert_eq!(snapshot.mini, mini(2, Some(5.0), false));
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(setup.session.snapshot().kind, SessionKind::Mini);
+        setup.pass(0, 4_000);
+        setup.pass(1, 4_500);
+        setup.pass(0, 8_000);
+        setup.pass(1, 9_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+        let (saved, _) = results(&mut setup);
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].kind, slotpilot_store::ResultKind::Race);
+        assert!(saved[0].mini);
+        assert_eq!(saved[0].race_profile.id, "");
+        assert_eq!(saved[0].length, Some(ResultLength::Laps { laps: 2 }));
+        // The race profile is still chosen for the next race.
+        setup.session.command(Command::BackToSetup).unwrap();
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        assert_eq!(setup.session.snapshot().mode, Mode::Laps { laps: 10 });
+        assert_eq!(setup.session.snapshot().race_profile.id, "r");
+    }
+
+    #[test]
+    fn a_mini_race_counts_down_only_with_its_start_lights() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.select_kind(SessionKind::Mini).unwrap();
+        setup.session.set_mini(mini(3, None, true)).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(setup.session.counting_down());
+    }
+
+    #[test]
+    fn mini_settings_change_only_in_setup_and_must_make_a_race() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        assert_eq!(
+            setup.session.set_mini(mini(0, None, false)),
+            Err(SessionError::Invalid)
+        );
+        setup.session.select_kind(SessionKind::Mini).unwrap();
+        setup.session.set_mini(mini(3, None, false)).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.set_mini(mini(5, None, false)),
+            Err(SessionError::NotAllowed)
+        );
+    }
+
+    #[test]
+    fn mini_settings_are_kept_with_the_setup_choices() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        setup.session.select_kind(SessionKind::Mini).unwrap();
+        setup.session.set_mini(mini(4, Some(3.0), true)).unwrap();
+        let choices = setup.session.setup_choices();
+        let mut other = Setup::new(RaceMode::Laps(10));
+        other.session.restore_choices(&choices, Vec::new()).unwrap();
+        assert_eq!(other.session.snapshot().kind, SessionKind::Mini);
+        assert_eq!(other.session.snapshot().mini, mini(4, Some(3.0), true));
+        // Choices kept before mini races existed have none.
+        let mut old = serde_json::to_value(&choices).unwrap();
+        old.as_object_mut().unwrap().remove("mini");
+        old["kind"] = serde_json::json!("race");
+        let old: SetupChoices = serde_json::from_value(old).unwrap();
+        assert_eq!(old.mini, MiniRace::default());
+    }
+
+    #[test]
+    fn a_recovered_mini_race_goes_on_with_its_settings() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.session.select_kind(SessionKind::Mini).unwrap();
+        before.session.set_mini(mini(3, None, false)).unwrap();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        journal_of(&mut before, &mut journal);
+
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(journal, Some(5_000));
+        assert_eq!(
+            after.session.snapshot().recovery.map(|r| r.kind),
+            Some(SessionKind::Mini)
+        );
+        after.session.recover().unwrap();
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.kind, SessionKind::Mini);
+        assert_eq!(snapshot.mode, Mode::Laps { laps: 3 });
+        let (_, result) = after.session.run_result().unwrap();
+        assert!(result.mini);
     }
 
     #[test]

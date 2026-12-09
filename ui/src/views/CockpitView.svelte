@@ -3,6 +3,7 @@
   // values, meant for a screen in front of the driver's seat. Sizes follow
   // the 1280 × 800 draft; each panel scales with its own size, so that
   // several lanes can share one screen.
+  import { isRace } from '../lib/protocol';
   import { formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
   import { laneLabel, laneName } from '../lib/lanes';
@@ -31,7 +32,7 @@
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
   const grid = $derived(cockpitGrid(lanes.length));
   const ranked = $derived(snapshot.state !== 'setup');
-  const race = $derived(snapshot.kind === 'race');
+  const race = $derived(isRace(snapshot.kind));
 </script>
 
 <div class="cockpit" style:--columns={grid.columns} style:--rows={grid.rows}>

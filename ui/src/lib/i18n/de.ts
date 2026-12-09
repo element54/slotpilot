@@ -7,6 +7,8 @@ const de = {
   'status.over': 'Beendet',
   'mode.laps': { one: 'Rundenrennen · {count} Runde', other: 'Rundenrennen · {count} Runden' },
   'mode.time': 'Zeitrennen · {minutes} min',
+  'mini.laps': { one: 'Mini-Rennen · {count} Runde', other: 'Mini-Rennen · {count} Runden' },
+  'mini.time': 'Mini-Rennen · {minutes} min',
   'column.position': 'Pos.',
   'column.lane': 'Spur',
   'column.laps': 'Runden',
@@ -83,6 +85,8 @@ const de = {
   'kind.practice': 'Training',
   'kind.qualifying': 'Qualifying',
   'kind.race': 'Rennen',
+  'kind.mini': 'Mini-Rennen',
+  'mini.fuel': 'Mit Tank',
   'setup.kind': 'Art',
   'practice.open': 'Training · offen',
   'practice.limit': 'Training · {minutes} min',
@@ -127,6 +131,7 @@ const de = {
   'kind.noun.practice': 'Training',
   'kind.noun.qualifying': 'Qualifying',
   'kind.noun.race': 'Rennen',
+  'kind.noun.mini': 'Mini-Rennen',
   'view.say.heat_discarded': 'Lauf verworfen (Rennen in Läufen)',
   'connection.lost': 'Keine Verbindung zum Dienst – verbinde neu …',
   'hint.simulator': 'Simulator: Tasten 1–{lanes} für Durchfahrten, ? für alle Tastaturkürzel',
@@ -261,6 +266,7 @@ const de = {
   'chaos_switch.on': 'Chaos-Schalter an: {names}. Es geht weiter, sobald er aus ist.',
   'chaos_switch.general': 'ohne Spur',
   'error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
+  'error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
   'controller.testing':
     'Connector-Test läuft: Ein Administrator testet einen Connector. Die Bahn wird danach wieder verbunden.',
   'controller.connecting': 'Verbinde mit dem Legacy Arduino Due an {port} …',
@@ -955,6 +961,7 @@ const de = {
   'recovery.title': 'Unterbrochenes Rennen gefunden',
   'recovery.text':
     '{kind} auf „{track}“ mit „{race}“, begonnen {when}, bei {clock} Rennzeit unterbrochen.',
+  'recovery.text_mini': '{kind} auf „{track}“, begonnen {when}, bei {clock} Rennzeit unterbrochen.',
   'recovery.continue': 'Fortsetzen (pausiert)',
   'recovery.discard': 'Verwerfen',
   'recovery.confirm_discard':

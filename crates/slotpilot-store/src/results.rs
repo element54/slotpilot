@@ -332,7 +332,12 @@ pub struct RaceResult {
     pub started_at: String,
     pub ended_at: String,
     pub track: ResultProfile,
+    /// For a mini race, set up without a race profile, id and name are
+    /// empty.
     pub race_profile: ResultProfile,
+    /// A mini race: a race set up without a race profile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mini: bool,
     /// `None` for open-ended practice.
     pub length: Option<ResultLength>,
     pub entries: Vec<ResultEntry>,
@@ -661,6 +666,7 @@ pub(crate) mod tests {
                 id: "laps-10".to_owned(),
                 name: "10 laps".to_owned(),
             },
+            mini: false,
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {

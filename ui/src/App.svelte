@@ -10,6 +10,7 @@
   import PenaltyPanel from './PenaltyPanel.svelte';
   import CorrectionPanel from './CorrectionPanel.svelte';
   import MeetingSetup from './MeetingSetup.svelte';
+  import MiniSetup from './MiniSetup.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
   import EventLogPage from './EventLogPage.svelte';
@@ -62,7 +63,13 @@
   import { connected, controllerNotice, simulated } from './lib/controller';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
-  import type { Announcement, RaceCommand as Command, SessionKind, Snapshot } from './lib/protocol';
+  import {
+    isRace,
+    type Announcement,
+    type RaceCommand as Command,
+    type SessionKind,
+    type Snapshot,
+  } from './lib/protocol';
   import { initialTheme, type Theme } from './lib/theme';
   import { displayName } from './lib/probe';
   import { CHOOSER_URL } from './lib/views/route';
@@ -272,7 +279,7 @@
   /** The start lights count down: setup is closed, a pause calls it off. */
   const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null));
   /** Whether the standings show tanks: in a race whose profile uses fuel. */
-  const withFuel = $derived(snapshot?.kind === 'race' && snapshot.fuel);
+  const withFuel = $derived(snapshot != null && isRace(snapshot.kind) && snapshot.fuel);
 
   const laneNumber = (number: number) => t('lane.name', { number });
 
@@ -304,7 +311,7 @@
   /** A select's value as an id; empty means none. */
   const idOf = (value: string) => (value === '' ? null : Number(value));
 
-  const kinds: SessionKind[] = ['practice', 'qualifying', 'race'];
+  const kinds: SessionKind[] = ['practice', 'qualifying', 'race', 'mini'];
 
   /** Race events shown as short notices, newest last. */
   const ANNOUNCEMENT_SHOWN_MS = 5_000;
@@ -478,7 +485,7 @@
       <section class="recovery" role="alert">
         <strong>{t('recovery.title')}</strong>
         <p>
-          {t('recovery.text', {
+          {t(recovery.kind === 'mini' ? 'recovery.text_mini' : 'recovery.text', {
             kind: t(`kind.${recovery.kind}`),
             track: recovery.track,
             race: recovery.race_profile,
@@ -604,18 +611,22 @@
               {/each}
             </select>
           </label>
-          <label>
-            <span>{t('setup.race')}</span>
-            <select
-              value={snapshot.race_profile.id}
-              onchange={(event) =>
-                connection.send({ type: 'select_race', id: event.currentTarget.value })}
-            >
-              {#each snapshot.profiles.races as profile (profile.id)}
-                <option value={profile.id}>{profile.name}</option>
-              {/each}
-            </select>
-          </label>
+          {#if snapshot.kind === 'mini'}
+            <MiniSetup mini={snapshot.mini} send={(message) => connection.send(message)} {t} />
+          {:else}
+            <label>
+              <span>{t('setup.race')}</span>
+              <select
+                value={snapshot.race_profile.id}
+                onchange={(event) =>
+                  connection.send({ type: 'select_race', id: event.currentTarget.value })}
+              >
+                {#each snapshot.profiles.races as profile (profile.id)}
+                  <option value={profile.id}>{profile.name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
           <button onclick={() => connection.send({ type: 'reload_profiles' })}>
             <RefreshCw />{t('action.reload_profiles')}
           </button>

@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use slotpilot_store::MiniRace;
 
 /// A message from a browser.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMessage {
     /// Start the chosen kind; in qualifying between runs, the next run.
@@ -24,9 +25,13 @@ pub enum ClientMessage {
     DiscardHeat,
     /// Leave a race that is over and set up the next one.
     BackToSetup,
-    /// Choose practice, qualifying or race for the next start.
+    /// Choose practice, qualifying, race or mini race for the next start.
     SelectKind {
         kind: SessionKind,
+    },
+    /// Set up the mini race: a race without a race profile.
+    SetMini {
+        mini: MiniRace,
     },
     /// Throw the race away without a result and go back to setup.
     Discard,
@@ -271,7 +276,7 @@ pub enum StartOrder {
 }
 
 /// A message to the browsers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMessage {
     Snapshot(Box<Snapshot>),
@@ -318,18 +323,23 @@ pub enum ErrorCode {
     NotSimulated,
     /// A chaos switch is on: nothing starts or resumes until it is off.
     ChaosSwitchOn,
+    /// The settings do not make a valid race, e.g. a mini race of 0 laps.
+    Invalid,
 }
 
 /// Everything a race view needs to show the race.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Snapshot {
     /// What runs, or is chosen for the next start.
     pub kind: SessionKind,
     pub state: RaceStatus,
     /// The track profile of the race, or chosen for the next one.
     pub track: TrackDto,
-    /// The race profile of the race, or chosen for the next one.
+    /// The race profile chosen for races. A mini race has none: `mode`,
+    /// `fuel` and the rest then come from `mini`.
     pub race_profile: ProfileRef,
+    /// How a mini race is set up, kept while other kinds are chosen.
+    pub mini: MiniRace,
     pub mode: Mode,
     /// Whether races under the race profile use fuel.
     pub fuel: bool,
@@ -705,13 +715,15 @@ pub enum RaceStatus {
     Over,
 }
 
-/// What runs: practice, qualifying or a race.
+/// What runs: practice, qualifying, a race, or a mini race (a race set
+/// up without a race profile).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionKind {
     Practice,
     Qualifying,
     Race,
+    Mini,
 }
 
 /// How practice runs, from the race profile.
@@ -1022,6 +1034,7 @@ mod tests {
                 id: "laps-10".into(),
                 name: "10 laps".into(),
             },
+            mini: MiniRace::default(),
             mode: Mode::Laps { laps: 10 },
             fuel: true,
             elapsed_ms: 8_100,
@@ -1173,6 +1186,7 @@ mod tests {
                      "refuel": "zone", "length_cm": null, "scale": null},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
+                "mini": {"length": {"kind": "laps", "laps": 10}, "fuel_per_lap": null, "start_lights": true},
                 "mode": {"kind": "laps", "laps": 10},
                 "fuel": true,
                 "elapsed_ms": 8100,

@@ -21,6 +21,8 @@ pub struct RunInfo {
     pub started_at: String,
     pub track: ResultProfile,
     pub race_profile: ResultProfile,
+    /// A mini race, set up without a race profile.
+    pub mini: bool,
 }
 
 /// The current time in UTC, as results record it.
@@ -71,6 +73,7 @@ fn result(
         ended_at: now_utc(),
         track: info.track.clone(),
         race_profile: info.race_profile.clone(),
+        mini: info.mini,
         length,
         entries: rows
             .into_iter()
