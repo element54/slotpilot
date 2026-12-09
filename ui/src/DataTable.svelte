@@ -183,6 +183,11 @@
     border-bottom: none;
   }
 
+  /* The row under the mouse stands out. */
+  tbody tr:hover td {
+    background: var(--row-hover);
+  }
+
   .num {
     text-align: right;
     font-family: var(--font-mono);
