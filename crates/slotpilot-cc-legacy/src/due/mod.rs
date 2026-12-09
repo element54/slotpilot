@@ -35,7 +35,7 @@ use link::{Link, is_timeout};
 use protocol::Command;
 
 /// The controller's name in the log.
-const NAME: &str = "Arduino Due controller";
+const NAME: &str = "Legacy Arduino Due";
 
 /// Most records fetched at start to empty the controller's event buffer;
 /// it holds 30.

@@ -19,7 +19,7 @@ export const MAX_BOX_NUMBER = 255
 
 /** The highest input and output numbers the controller may have. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
-  return controller === 'usb_box'
+  return controller === 'legacy_usb_box'
     ? { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN }
     : { input: MAX_INPUT, output: MAX_OUTPUT }
 }
@@ -79,9 +79,9 @@ export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'z
 /** Missing: the simulator. */
 export type ControllerFile =
   | { kind: 'simulator' }
-  | { kind: 'legacy'; port: string }
+  | { kind: 'legacy_arduino_due'; port: string }
   /** `box` missing: the only USB box plugged in. */
-  | { kind: 'usb_box'; box?: number }
+  | { kind: 'legacy_usb_box'; box?: number }
 
 export interface TrackFile {
   format: 'slotpilot.track'
@@ -461,8 +461,8 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       refuelExit: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.exit : undefined),
     })),
     controller: file.controller?.kind ?? 'simulator',
-    port: file.controller?.kind === 'legacy' ? file.controller.port : '',
-    boxNumber: file.controller?.kind === 'usb_box' ? (file.controller.box ?? null) : null,
+    port: file.controller?.kind === 'legacy_arduino_due' ? file.controller.port : '',
+    boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
     chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
     startLights: trackLightsForm(file.start_lights),
   }
@@ -524,11 +524,11 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
   switch (form.controller) {
     case 'simulator':
       return {}
-    case 'legacy':
-      return { controller: { kind: 'legacy', port: form.port.trim() } }
-    case 'usb_box':
+    case 'legacy_arduino_due':
+      return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } }
+    case 'legacy_usb_box':
       return {
-        controller: { kind: 'usb_box', ...(form.boxNumber === null ? {} : { box: form.boxNumber }) },
+        controller: { kind: 'legacy_usb_box', ...(form.boxNumber === null ? {} : { box: form.boxNumber }) },
       }
   }
 }
@@ -632,10 +632,10 @@ function wiringProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = []
   const legacy = form.controller !== 'simulator'
   const limits = pinLimits(form.controller)
-  if (form.controller === 'legacy' && !form.port.trim()) {
+  if (form.controller === 'legacy_arduino_due' && !form.port.trim()) {
     problems.push({ key: 'profiles.problem.port' })
   }
-  if (form.controller === 'usb_box') {
+  if (form.controller === 'legacy_usb_box') {
     const box = form.boxNumber
     if (box !== null && (!Number.isInteger(box) || box < 1 || box > MAX_BOX_NUMBER)) {
       problems.push({ key: 'profiles.problem.box_number' })

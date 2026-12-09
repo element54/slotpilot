@@ -13,6 +13,7 @@
     type ConnectorTestStatus,
   } from './lib/api'
   import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest'
+  import { controllerKindKey } from './lib/controller'
   import { formatRaceClock } from './lib/format'
   import type { MessageKey, Params } from './lib/i18n'
 
@@ -29,7 +30,7 @@
   const POLL_MS = 200
 
   // The settings, as typed in.
-  let kind = $state<'legacy' | 'usb_box' | 'simulator'>('legacy')
+  let kind = $state<'legacy_arduino_due' | 'legacy_usb_box' | 'simulator'>('legacy_arduino_due')
   let port = $state('')
   /** `null`: the only box plugged in. */
   let boxNumber = $state<number | null>(null)
@@ -54,7 +55,7 @@
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8
-      : (kind === 'usb_box'
+      : (kind === 'legacy_usb_box'
           ? boxNumber === null || (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
           : port.trim() !== '') &&
           sensorInputs !== null &&
@@ -129,7 +130,7 @@
     const spec: ConnectorTestSpec =
       kind === 'simulator'
         ? { kind, lanes: simLanes, raw }
-        : kind === 'usb_box'
+        : kind === 'legacy_usb_box'
           ? { kind, ...(boxNumber === null ? {} : { box_number: boxNumber }), ...inputs }
           : { kind, port: port.trim(), ...inputs }
     log = []
@@ -178,13 +179,13 @@
       <label>
         {t('connector_test.kind')}
         <select bind:value={kind}>
-          <option value="legacy">{t('wiring.kind.legacy')}</option>
-          <option value="usb_box">{t('wiring.kind.usb_box')}</option>
-          <option value="simulator">{t('wiring.kind.simulator')}</option>
+          <option value="legacy_arduino_due">{t(controllerKindKey('legacy_arduino_due'))}</option>
+          <option value="legacy_usb_box">{t(controllerKindKey('legacy_usb_box'))}</option>
+          <option value="simulator">{t(controllerKindKey('simulator'))}</option>
         </select>
       </label>
       {#if kind !== 'simulator'}
-        {#if kind === 'usb_box'}
+        {#if kind === 'legacy_usb_box'}
           <label>
             {t('profiles.box_number')}
             <input
@@ -241,7 +242,7 @@
     {#if kind !== 'simulator' && (sensorInputs === null || chaosInputs === null)}
       <p class="alert">{t('connector_test.invalid_inputs')}</p>
     {/if}
-    {#if kind === 'legacy' && !running}
+    {#if kind === 'legacy_arduino_due' && !running}
       <p class="muted small">
         {ports.length > 0
           ? `${t('connector_test.ports_found')}: ${ports.join(', ')}`
@@ -279,7 +280,7 @@
           {t(`connector_test.state.${status.state}`)}
         </span>
         {#if status.kind}
-          {t(`wiring.kind.${status.kind}`)}{#if status.port}
+          {t(controllerKindKey(status.kind))}{#if status.port}
             · <code>{status.port}</code>{/if}{#if status.box_number !== null}
             · {t('profiles.box_number')} {status.box_number}{/if}
         {/if}

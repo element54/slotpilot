@@ -169,7 +169,7 @@ enum StartBody {
         #[serde(default)]
         raw: bool,
     },
-    Legacy {
+    LegacyArduinoDue {
         port: String,
         #[serde(default)]
         sensors: Vec<u8>,
@@ -179,7 +179,7 @@ enum StartBody {
         #[serde(default)]
         raw: bool,
     },
-    UsbBox {
+    LegacyUsbBox {
         /// Missing: the only box plugged in.
         #[serde(default)]
         box_number: Option<u8>,
@@ -225,7 +225,7 @@ async fn test_start(
         }
         let (spec, raw) = match body {
             StartBody::Simulator { lanes, raw } => (TestSpec::Simulator { lanes }, raw),
-            StartBody::Legacy {
+            StartBody::LegacyArduinoDue {
                 port,
                 sensors,
                 chaos,
@@ -240,7 +240,7 @@ async fn test_start(
                 },
                 raw,
             ),
-            StartBody::UsbBox {
+            StartBody::LegacyUsbBox {
                 box_number,
                 sensors,
                 chaos,
@@ -570,14 +570,14 @@ mod tests {
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";
         let start = json!({
-            "kind": "usb_box", "box_number": 3, "sensors": [1, 2], "active": "low"
+            "kind": "legacy_usb_box", "box_number": 3, "sensors": [1, 2], "active": "low"
         });
         let (status, _) = f.send(admin, Method::POST, path, Some(start)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
         loop {
             let (_, json) = f.send(admin, Method::GET, path, None).await;
-            assert_eq!(json["kind"], "usb_box");
+            assert_eq!(json["kind"], "legacy_usb_box");
             assert_eq!(json["box_number"], 3);
             assert_eq!(json["port"], Value::Null);
             assert_eq!(json["entries"][0]["kind"], "connecting");
@@ -589,15 +589,15 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "not failed: {json}");
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
-        let zero = json!({"kind": "usb_box", "box_number": 0, "active": "low"});
+        let zero = json!({"kind": "legacy_usb_box", "box_number": 0, "active": "low"});
         let (status, _) = f.send(admin, Method::POST, path, Some(zero)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         // Without a number: the only box plugged in.
-        let any = json!({"kind": "usb_box", "sensors": [1], "active": "low"});
+        let any = json!({"kind": "legacy_usb_box", "sensors": [1], "active": "low"});
         let (status, _) = f.send(admin, Method::POST, path, Some(any)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (_, json) = f.send(admin, Method::GET, path, None).await;
-        assert_eq!(json["entries"][0]["controller"], "usb_box");
+        assert_eq!(json["entries"][0]["controller"], "legacy_usb_box");
         assert_eq!(json["entries"][0]["box_number"], Value::Null);
     }
 

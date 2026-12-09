@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot track profile, format version 1",
-  "description": "Everything about the track: lanes, minimum lap time per lane, grid position and how the track controller is wired. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. No input or output may be used twice, and a USB box has no input or output above 16; the service checks that, this schema cannot.",
+  "description": "Everything about the track: lanes, minimum lap time per lane, grid position and how the track controller is wired. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. No input or output may be used twice, and a Legacy USB-Box has no input or output above 16; the service checks that, this schema cannot.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "name", "grid", "lanes"],
@@ -25,7 +25,7 @@
       "items": { "$ref": "#/$defs/lane" }
     },
     "controller": {
-      "description": "The track controller the service connects to: the legacy controller (Arduino Due) on a serial port or the legacy USB box. Missing: the simulator, with passes from the keyboard.",
+      "description": "The track controller the service connects to: the Legacy Arduino Due on a serial port or the Legacy USB-Box. Missing: the simulator, with passes from the keyboard.",
       "oneOf": [
         {
           "type": "object",
@@ -40,7 +40,7 @@
           "additionalProperties": false,
           "required": ["kind", "port"],
           "properties": {
-            "kind": { "const": "legacy" },
+            "kind": { "const": "legacy_arduino_due" },
             "port": {
               "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
               "type": "string",
@@ -53,9 +53,9 @@
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {
-            "kind": { "const": "usb_box" },
+            "kind": { "const": "legacy_usb_box" },
             "box": {
-              "description": "The box number, as set in the box. Missing: the only USB box plugged in, whatever its number; needed only with several boxes.",
+              "description": "The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes.",
               "type": "integer",
               "minimum": 1,
               "maximum": 255
@@ -255,7 +255,7 @@
         "properties": {
           "controller": {
             "properties": {
-              "kind": { "enum": ["legacy", "usb_box"] }
+              "kind": { "enum": ["legacy_arduino_due", "legacy_usb_box"] }
             }
           }
         }

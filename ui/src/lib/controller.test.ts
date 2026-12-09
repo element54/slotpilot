@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connected, controllerNotice, simulated } from './controller'
+import { connected, controllerKindKey, controllerNotice, simulated } from './controller'
 import { translate } from './i18n'
 import type { ControllerStatus } from './protocol'
 
@@ -7,7 +7,7 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
   translate('en', key, params)
 
 const legacy: ControllerStatus = {
-  kind: 'legacy',
+  kind: 'legacy_arduino_due',
   port: '/dev/ttyACM0',
   box_number: null,
   state: 'connected',
@@ -55,7 +55,7 @@ describe('controllerNotice', () => {
   it('shows that it connects', () => {
     expect(controllerNotice({ ...legacy, state: 'connecting' }, t)).toEqual({
       alert: false,
-      text: 'Connecting to the legacy controller on /dev/ttyACM0 …',
+      text: 'Connecting to the Legacy Arduino Due on /dev/ttyACM0 …',
       detail: null,
     })
   })
@@ -72,31 +72,39 @@ describe('controllerNotice', () => {
     )
     expect(notice).toEqual({
       alert: true,
-      text: 'Legacy controller on /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
+      text: 'Legacy Arduino Due on /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
       detail: 'cannot open the serial port: No such file or directory',
     })
     expect(
       controllerNotice({ ...legacy, state: 'failed', error: 'lost' }, t)?.text,
-    ).toBe('Legacy controller on /dev/ttyACM0: the connection broke. Trying again every few seconds.')
+    ).toBe('Legacy Arduino Due on /dev/ttyACM0: the connection broke. Trying again every few seconds.')
   })
 
   it('names the USB box by its box number', () => {
-    const usbBox: ControllerStatus = { ...legacy, kind: 'usb_box', port: null, box_number: 2 }
+    const usbBox: ControllerStatus = { ...legacy, kind: 'legacy_usb_box', port: null, box_number: 2 }
     expect(controllerNotice({ ...usbBox, state: 'connecting' }, t)?.text).toBe(
-      'Connecting to USB box 2 …',
+      'Connecting to Legacy USB-Box 2 …',
     )
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'not_found' }, t)?.text).toBe(
-      'USB box 2: no USB box with this box number is plugged in. Trying again every few seconds.',
+      'Legacy USB-Box 2: no Legacy USB-Box with this box number is plugged in. Trying again every few seconds.',
     )
     const anyBox: ControllerStatus = { ...usbBox, box_number: null }
     expect(controllerNotice({ ...anyBox, state: 'connecting' }, t)?.text).toBe(
-      'Connecting to the USB box …',
+      'Connecting to the Legacy USB-Box …',
     )
     expect(controllerNotice({ ...anyBox, state: 'failed', error: 'several_boxes' }, t)?.text).toBe(
-      'USB box: several USB boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
+      'Legacy USB-Box: several Legacy USB-Boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
     )
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
-      'USB box 2: the service may not open the device; on Linux it needs a udev rule (see the README). Trying again every few seconds.',
+      'Legacy USB-Box 2: the service may not open the device; on Linux it needs a udev rule (see the README). Trying again every few seconds.',
     )
+  })
+})
+
+describe('controllerKindKey', () => {
+  it('names every kind of controller with its own text', () => {
+    expect(controllerKindKey('simulator')).toBe('wiring.kind.simulator')
+    expect(controllerKindKey('legacy_arduino_due')).toBe('wiring.kind.legacy_arduino_due')
+    expect(controllerKindKey('legacy_usb_box')).toBe('wiring.kind.legacy_usb_box')
   })
 })

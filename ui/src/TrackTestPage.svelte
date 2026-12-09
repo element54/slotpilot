@@ -5,7 +5,7 @@
   // switched by hand in setup. Administrators only.
   import { onDestroy } from 'svelte'
   import { ApiError, apiErrorText, type Api, type TrackDiagnostics } from './lib/api'
-  import { controllerNotice } from './lib/controller'
+  import { controllerKindKey, controllerNotice } from './lib/controller'
   import { formatRaceClock } from './lib/format'
   import type { MessageKey, Params } from './lib/i18n'
   import type { TrackFile } from './lib/profiles'
@@ -143,7 +143,7 @@
     <dl>
       <dt>{t('wiring.controller')}</dt>
       <dd>
-        {t(`wiring.kind.${diagnostics.controller.kind}`)}{#if diagnostics.controller.port}
+        {t(controllerKindKey(diagnostics.controller.kind))}{#if diagnostics.controller.port}
           · <code>{diagnostics.controller.port}</code>{/if}{#if diagnostics.controller.box_number !== null}
           · {t('profiles.box_number')} {diagnostics.controller.box_number}{/if}
       </dd>

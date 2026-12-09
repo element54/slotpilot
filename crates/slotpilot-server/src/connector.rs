@@ -39,8 +39,8 @@ pub enum Device {
 impl Device {
     fn kind(&self) -> ControllerKind {
         match self {
-            Device::Serial(_) => ControllerKind::Legacy,
-            Device::UsbBox(_) => ControllerKind::UsbBox,
+            Device::Serial(_) => ControllerKind::LegacyArduinoDue,
+            Device::UsbBox(_) => ControllerKind::LegacyUsbBox,
         }
     }
 }
@@ -93,8 +93,8 @@ impl Wanted {
 pub fn wanted(track: &TrackProfile) -> Wanted {
     let device = match &track.controller {
         ControllerChoice::Simulator => return Wanted::Simulator,
-        ControllerChoice::Legacy { port } => Device::Serial(port.clone()),
-        ControllerChoice::UsbBox { number } => Device::UsbBox(*number),
+        ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
+        ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
     };
     let unusable =
         |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
@@ -720,7 +720,7 @@ pub(crate) mod tests {
             name: "Track".into(),
             grid: Grid::BeforeLine,
             lanes: vec![lane(1, 3), second],
-            controller: ControllerChoice::Legacy { port: port.into() },
+            controller: ControllerChoice::LegacyArduinoDue { port: port.into() },
             chaos_buttons: vec![ChaosInput::button(6, slotpilot_store::Level::Low)],
             start_lights: None,
         }
@@ -818,19 +818,19 @@ pub(crate) mod tests {
         };
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::Legacy, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
         ));
         track.lanes[1].refuel = LaneRefuel::StartFinish;
 
         track.lanes[0].sensor = None;
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::Legacy, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
         ));
-        track.controller = ControllerChoice::UsbBox { number: Some(2) };
+        track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::UsbBox, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyUsbBox, ControllerError::Wiring, _)
         ));
         track.controller = ControllerChoice::Simulator;
         assert_eq!(wanted(&track), Wanted::Simulator);
@@ -839,14 +839,14 @@ pub(crate) mod tests {
     #[test]
     fn a_track_on_the_usb_box_asks_for_the_box_by_its_number() {
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::UsbBox { number: Some(2) };
+        track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
         let Wanted::Legacy { device, config } = wanted(&track) else {
             panic!("legacy expected");
         };
         assert_eq!(device, Device::UsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.number, 2);
         // Without a number: whichever single box is plugged in.
-        track.controller = ControllerChoice::UsbBox { number: None };
+        track.controller = ControllerChoice::LegacyUsbBox { number: None };
         let Wanted::Legacy { device, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
@@ -1099,7 +1099,7 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         let status = harness.link.status();
-        assert_eq!(status.kind, ControllerKind::Legacy);
+        assert_eq!(status.kind, ControllerKind::LegacyArduinoDue);
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM0"));
         assert!(!harness.link.simulated());
 
@@ -1130,14 +1130,14 @@ pub(crate) mod tests {
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::UsbBox { number: None };
+        track.controller = ControllerChoice::LegacyUsbBox { number: None };
         harness.link.want(wanted(&track));
         // Without a number, the box's own shows once it is connected.
         assert_eq!(harness.link.status().box_number, None);
         let fake = boxes.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         let status = harness.link.status();
-        assert_eq!(status.kind, ControllerKind::UsbBox);
+        assert_eq!(status.kind, ControllerKind::LegacyUsbBox);
         assert_eq!(status.port, None);
         assert_eq!(status.box_number, Some(1));
         assert!(!harness.link.simulated());
@@ -1149,7 +1149,7 @@ pub(crate) mod tests {
         ));
 
         // Another box number: none is plugged in.
-        track.controller = ControllerChoice::UsbBox { number: Some(2) };
+        track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
         harness.link.want(wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();
