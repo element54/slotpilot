@@ -67,11 +67,11 @@ impl TestSpec {
             TestSpec::Legacy {
                 device: Device::Serial(_),
                 ..
-            } => TestKind::Legacy,
+            } => TestKind::LegacyArduinoDue,
             TestSpec::Legacy {
                 device: Device::UsbBox(_),
                 ..
-            } => TestKind::UsbBox,
+            } => TestKind::LegacyUsbBox,
         }
     }
 
@@ -143,8 +143,8 @@ pub enum TestError {
 #[serde(rename_all = "snake_case")]
 pub enum TestKind {
     Simulator,
-    Legacy,
-    UsbBox,
+    LegacyArduinoDue,
+    LegacyUsbBox,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1056,7 +1056,7 @@ mod tests {
         let board = boards.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
-        assert_eq!(status.kind, Some(TestKind::Legacy));
+        assert_eq!(status.kind, Some(TestKind::LegacyArduinoDue));
         assert_eq!(status.lanes, 2);
         let io = status.io.unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
@@ -1068,7 +1068,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 &LogItem::Connecting {
-                    controller: TestKind::Legacy,
+                    controller: TestKind::LegacyArduinoDue,
                     port: Some("/dev/ttyACM0".into()),
                     box_number: None,
                 },
@@ -1146,13 +1146,13 @@ mod tests {
         let fake = boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
-        assert_eq!(status.kind, Some(TestKind::UsbBox));
+        assert_eq!(status.kind, Some(TestKind::LegacyUsbBox));
         assert_eq!((status.port.as_deref(), status.box_number), (None, Some(1)));
         let io = status.io.as_ref().unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
-                controller: TestKind::UsbBox,
+                controller: TestKind::LegacyUsbBox,
                 port: None,
                 box_number: Some(1)
             }));
@@ -1190,7 +1190,7 @@ mod tests {
         assert_eq!(status.box_number, Some(1));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
-                controller: TestKind::UsbBox,
+                controller: TestKind::LegacyUsbBox,
                 port: None,
                 box_number: None
             }));

@@ -145,10 +145,10 @@ pub enum ControllerChoice {
     Simulator,
     /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
-    Legacy { port: String },
+    LegacyArduinoDue { port: String },
     /// The legacy USB box with box number `number`; without one, the only
     /// box plugged in.
-    UsbBox { number: Option<u8> },
+    LegacyUsbBox { number: Option<u8> },
 }
 
 impl ControllerChoice {
@@ -160,7 +160,7 @@ impl ControllerChoice {
     /// The highest input number the controller may have.
     fn max_input(&self) -> u8 {
         match self {
-            ControllerChoice::UsbBox { .. } => USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyUsbBox { .. } => USB_BOX_MAX_PINS,
             _ => MAX_INPUT,
         }
     }
@@ -168,7 +168,7 @@ impl ControllerChoice {
     /// The highest output number the controller may have.
     fn max_output(&self) -> u8 {
         match self {
-            ControllerChoice::UsbBox { .. } => USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyUsbBox { .. } => USB_BOX_MAX_PINS,
             _ => MAX_OUTPUT,
         }
     }
@@ -450,20 +450,20 @@ impl TrackProfile {
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let controller = match file.controller {
             None | Some(ControllerFile::Simulator {}) => ControllerChoice::Simulator,
-            Some(ControllerFile::Legacy { port }) => {
+            Some(ControllerFile::LegacyArduinoDue { port }) => {
                 let port = port.trim();
                 if port.is_empty() {
-                    return Err(invalid("the legacy controller needs a port"));
+                    return Err(invalid("the Legacy Arduino Due needs a port"));
                 }
-                ControllerChoice::Legacy {
+                ControllerChoice::LegacyArduinoDue {
                     port: port.to_owned(),
                 }
             }
-            Some(ControllerFile::UsbBox { number }) => {
+            Some(ControllerFile::LegacyUsbBox { number }) => {
                 if number == Some(0) {
                     return Err(invalid("box numbers start at 1"));
                 }
-                ControllerChoice::UsbBox { number }
+                ControllerChoice::LegacyUsbBox { number }
             }
         };
         let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
@@ -532,11 +532,11 @@ impl TrackProfile {
                 .collect(),
             controller: match &self.controller {
                 ControllerChoice::Simulator => None,
-                ControllerChoice::Legacy { port } => {
-                    Some(ControllerFile::Legacy { port: port.clone() })
+                ControllerChoice::LegacyArduinoDue { port } => {
+                    Some(ControllerFile::LegacyArduinoDue { port: port.clone() })
                 }
-                ControllerChoice::UsbBox { number } => {
-                    Some(ControllerFile::UsbBox { number: *number })
+                ControllerChoice::LegacyUsbBox { number } => {
+                    Some(ControllerFile::LegacyUsbBox { number: *number })
                 }
             },
             chaos_buttons: self.chaos_buttons.clone(),
@@ -819,10 +819,10 @@ impl StartLightsWiringFile {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum ControllerFile {
     Simulator {},
-    Legacy {
+    LegacyArduinoDue {
         port: String,
     },
-    UsbBox {
+    LegacyUsbBox {
         #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
         number: Option<u8>,
     },
@@ -1594,7 +1594,7 @@ mod tests {
     /// and 2, power relays on outputs 1 and 2, chaos buttons on 3 and 4.
     fn wired_track_json() -> Value {
         let mut value = track_json();
-        value["controller"] = json!({"kind": "legacy", "port": "/dev/ttyACM0"});
+        value["controller"] = json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
         for lane in 0..2 {
             value["lanes"][lane]["sensor"] = json!({"input": lane + 1, "active": "low"});
             value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
@@ -1608,7 +1608,7 @@ mod tests {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::Legacy {
+            ControllerChoice::LegacyArduinoDue {
                 port: "/dev/ttyACM0".into()
             }
         );
@@ -1751,38 +1751,38 @@ mod tests {
     #[test]
     fn reads_a_track_on_the_usb_box() {
         let mut value = wired_track_json();
-        value["controller"] = json!({"kind": "usb_box", "box": 2});
+        value["controller"] = json!({"kind": "legacy_usb_box", "box": 2});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::UsbBox { number: Some(2) }
+            ControllerChoice::LegacyUsbBox { number: Some(2) }
         );
         assert!(profile.controller.is_hardware());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
         // Without a number: the only box plugged in, written as it was.
-        value["controller"] = json!({"kind": "usb_box"});
+        value["controller"] = json!({"kind": "legacy_usb_box"});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::UsbBox { number: None }
+            ControllerChoice::LegacyUsbBox { number: None }
         );
         let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
-        assert_eq!(written["controller"], json!({"kind": "usb_box"}));
+        assert_eq!(written["controller"], json!({"kind": "legacy_usb_box"}));
         for number in [json!(0), json!(256), json!(1.5)] {
-            value["controller"] = json!({"kind": "usb_box", "box": number});
+            value["controller"] = json!({"kind": "legacy_usb_box", "box": number});
             assert!(track(value.clone()).is_err(), "box {number}");
         }
 
         // It needs a sensor on every lane, as the Arduino Due does.
         let mut no_sensor = no_sensor_json();
-        no_sensor["controller"] = json!({"kind": "usb_box"});
+        no_sensor["controller"] = json!({"kind": "legacy_usb_box"});
         assert!(invalid(track(no_sensor)));
 
         // No box has more than 16 inputs or outputs.
         let mut wide = wired_track_json();
-        wide["controller"] = json!({"kind": "usb_box"});
+        wide["controller"] = json!({"kind": "legacy_usb_box"});
         wide["lanes"][0]["sensor"]["input"] = json!(16);
         wide["lanes"][0]["power"]["output"] = json!(16);
         assert!(track(wide.clone()).is_ok());
@@ -1790,7 +1790,7 @@ mod tests {
         input_17["lanes"][0]["sensor"]["input"] = json!(17);
         assert!(invalid(track(input_17.clone())));
         // The Arduino Due has more.
-        input_17["controller"] = json!({"kind": "legacy", "port": "COM3"});
+        input_17["controller"] = json!({"kind": "legacy_arduino_due", "port": "COM3"});
         assert!(track(input_17).is_ok());
         let mut chaos_17 = wide;
         chaos_17["chaos_buttons"] = json!([{"input": 17, "active": "low"}]);

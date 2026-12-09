@@ -63,7 +63,7 @@ export function logLine(entry: ConnectorLogEntry, t: Translate): LogLine {
   const lane = (index: number) => t('lane.name', { number: index + 1 })
   switch (entry.kind) {
     case 'connecting':
-      if (entry.controller === 'usb_box') {
+      if (entry.controller === 'legacy_usb_box') {
         return line(
           entry.box_number === null
             ? t('controller.connecting_box_any')

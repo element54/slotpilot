@@ -48,8 +48,8 @@ SlotPilot is a single local service that runs on the machine wired to your track
 ### Hardware
 
 - **Simulator** built in: the whole system works without any track hardware, with keys 1–8 standing in for the sensors.
-- **Legacy controller** (Arduino Due, 32 inputs / 15 outputs) over USB, chosen in the track profile, with lap sensors, track power relays and chaos buttons. Tested against an emulator so far, not yet on a real track.
-- **Legacy USB box** (8 inputs / 8 outputs, 12 / 4, 16 inputs or 16 outputs), chosen in the track profile and found by itself (with several boxes, by its box number), with the same features as far as its inputs and outputs go. Tested against an emulator so far, not yet on a real box.
+- **Legacy Arduino Due** (32 inputs / 15 outputs) over USB, chosen in the track profile, with lap sensors, track power relays and chaos buttons. Tested against an emulator so far, not yet on a real track.
+- **Legacy USB-Box** (8 inputs / 8 outputs, 12 / 4, 16 inputs or 16 outputs), chosen in the track profile and found by itself (with several boxes, by its box number), with the same features as far as its inputs and outputs go. Tested on a real box on Linux (connector test and a short race with refuelling and chaos); a longer race and Windows and macOS are still to come.
 - **Other controllers** can be added as connectors; the interface is documented in `crates/slotpilot-cc`.
 - 1 to 8 lanes.
 
@@ -83,7 +83,7 @@ To keep a record of everything said with the track controller during a race, sta
 
 ### Access to the controller on Linux
 
-The service needs the rights to open the controller. For the legacy controller on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux). For the legacy USB box, install a udev rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
+The service needs the rights to open the controller. For the Legacy Arduino Due on a serial port, add the user that runs the service to the `dialout` group (`uucp` on Arch Linux). For the Legacy USB-Box, install a udev rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
 
 ```
 SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", GROUP="plugdev", TAG+="uaccess"

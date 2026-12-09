@@ -7,7 +7,7 @@ const track: TrackFile = {
   version: 1,
   name: 'Club',
   grid: 'past_line',
-  controller: { kind: 'legacy', port: '/dev/ttyACM0' },
+  controller: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
   lanes: [
     {
       color: '#3b82f6',

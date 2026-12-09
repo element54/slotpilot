@@ -234,7 +234,7 @@ export interface Snapshot {
 export interface ControllerStatus {
   /** `legacy`: the Arduino Due on a serial port; `usb_box`: the legacy
    * USB box. */
-  kind: 'simulator' | 'legacy' | 'usb_box'
+  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box'
   /** The serial port of a controller that has one. */
   port: string | null
   /** The box number of a USB box: the one the track profile names, or the

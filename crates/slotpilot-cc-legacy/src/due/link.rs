@@ -88,7 +88,7 @@ impl<P: Read + Write> Link<P> {
         let skipped = self.decoder.skipped();
         if skipped > self.skipped {
             tracing::debug!(
-                "Arduino Due controller: skipped {} bytes that fit no answer",
+                "Legacy Arduino Due: skipped {} bytes that fit no answer",
                 skipped - self.skipped
             );
             self.skipped = skipped;

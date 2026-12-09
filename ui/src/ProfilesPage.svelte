@@ -373,16 +373,16 @@
           <span>{t('profiles.controller')}</span>
           <select bind:value={track.controller}>
             <option value="simulator">{t('profiles.controller.simulator')}</option>
-            <option value="legacy">{t('profiles.controller.legacy')}</option>
-            <option value="usb_box">{t('profiles.controller.usb_box')}</option>
+            <option value="legacy_arduino_due">{t('profiles.controller.legacy_arduino_due')}</option>
+            <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
           </select>
         </label>
-        {#if track.controller === 'legacy'}
+        {#if track.controller === 'legacy_arduino_due'}
           <label>
             <span>{t('profiles.port')}</span>
             <input bind:value={track.port} placeholder={t('profiles.port_hint')} autocomplete="off" />
           </label>
-        {:else if track.controller === 'usb_box'}
+        {:else if track.controller === 'legacy_usb_box'}
           <label class="narrow">
             <span>{t('profiles.box_number')}</span>
             <input

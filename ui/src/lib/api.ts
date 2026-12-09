@@ -161,7 +161,7 @@ const errorCodes: readonly string[] = [
 export type ConnectorTestSpec =
   | { kind: 'simulator'; lanes: number; raw: boolean }
   | {
-      kind: 'legacy'
+      kind: 'legacy_arduino_due'
       port: string
       /** Each lane's start/finish sensor, by input number. */
       sensors: number[]
@@ -171,7 +171,7 @@ export type ConnectorTestSpec =
       raw: boolean
     }
   | {
-      kind: 'usb_box'
+      kind: 'legacy_usb_box'
       /** Missing: the only box plugged in. */
       box_number?: number
       /** Each lane's start/finish sensor, by input number. */
@@ -188,7 +188,7 @@ export type ConnectorTestSpec =
 export type ConnectorLogItem =
   | {
       kind: 'connecting'
-      controller: 'simulator' | 'legacy' | 'usb_box'
+      controller: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box'
       port: string | null
       /** The box number asked for, if any. */
       box_number: number | null
@@ -219,7 +219,7 @@ export type ConnectorTestState = 'idle' | 'connecting' | 'connected' | 'failed' 
 /** How the connector test stands; mirrors `TestStatus` in
  * crates/slotpilot-server/src/connector_test.rs. */
 export interface ConnectorTestStatus {
-  kind: 'simulator' | 'legacy' | 'usb_box' | null
+  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | null
   port: string | null
   box_number: number | null
   state: ConnectorTestState

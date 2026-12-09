@@ -40,7 +40,7 @@ use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, V
 const MAX_STALE_POLLS: usize = 64;
 
 /// The controller's name in the log.
-const NAME: &str = "USB box";
+const NAME: &str = "Legacy USB-Box";
 
 /// How long to wait for one answer over USB.
 pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(200);
@@ -112,16 +112,16 @@ pub enum OpenError {
 impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            OpenError::NotFound => write!(f, "no USB box is plugged in"),
-            OpenError::NoSuchBox(n) => write!(f, "no USB box has box number {n}"),
+            OpenError::NotFound => write!(f, "no Legacy USB-Box is plugged in"),
+            OpenError::NoSuchBox(n) => write!(f, "no Legacy USB-Box has box number {n}"),
             OpenError::SeveralBoxes(n) => {
                 write!(
                     f,
-                    "{n} USB boxes are plugged in; which one needs a box number"
+                    "{n} Legacy USB-Boxes are plugged in; which one needs a box number"
                 )
             }
             OpenError::Io(e) if e.kind() == ErrorKind::TimedOut => {
-                write!(f, "the USB box does not answer")
+                write!(f, "the Legacy USB-Box does not answer")
             }
             OpenError::Io(e) => write!(f, "USB I/O failed: {e}"),
             OpenError::Answer(e) => write!(f, "{e}"),

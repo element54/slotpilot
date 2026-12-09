@@ -202,9 +202,17 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "chaos_buttons", json!([])),
         set(&wired, "lanes/0/chaos_button/kind", json!("switch")),
         set(&wired, "chaos_buttons/0/kind", json!("button")),
-        set(&wired, "controller", json!({"kind": "usb_box"})),
-        set(&wired, "controller", json!({"kind": "usb_box", "box": 1})),
-        set(&wired, "controller", json!({"kind": "usb_box", "box": 255})),
+        set(&wired, "controller", json!({"kind": "legacy_usb_box"})),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "legacy_usb_box", "box": 1}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "legacy_usb_box", "box": 255}),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -241,26 +249,42 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "colour", json!("red")),
         set(&base, "$schema", json!("slotpilot.track.v1.schema.json")),
         // Wiring.
-        set(&base, "controller", json!({"kind": "legacy"})),
-        set(&base, "controller", json!({"kind": "legacy", "port": " "})),
+        set(&base, "controller", json!({"kind": "legacy_arduino_due"})),
+        set(
+            &base,
+            "controller",
+            json!({"kind": "legacy_arduino_due", "port": " "}),
+        ),
         set(
             &base,
             "controller",
             json!({"kind": "simulator", "port": "COM3"}),
         ),
         set(&base, "controller", json!({"kind": "digital"})),
-        set(&wired, "controller", json!({"kind": "usb_box", "box": 0})),
-        set(&wired, "controller", json!({"kind": "usb_box", "box": 256})),
-        set(&wired, "controller", json!({"kind": "usb_box", "box": "1"})),
         set(
             &wired,
             "controller",
-            json!({"kind": "usb_box", "port": "/dev/ttyACM0"}),
+            json!({"kind": "legacy_usb_box", "box": 0}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "legacy_usb_box", "box": 256}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "legacy_usb_box", "box": "1"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "legacy_usb_box", "port": "/dev/ttyACM0"}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
             "controller",
-            json!({"kind": "usb_box"}),
+            json!({"kind": "legacy_usb_box"}),
         ),
         without(&wired, "lanes/0/sensor"),
         set(&wired, "lanes/0/sensor/input", json!(0)),
@@ -292,7 +316,7 @@ fn schema_and_parser_agree_on_track_profiles() {
 /// `track_sample` wired to the legacy controller.
 fn wired_sample() -> Value {
     let mut value = track_sample();
-    value["controller"] = json!({"kind": "legacy", "port": "/dev/ttyACM0"});
+    value["controller"] = json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
     for lane in 0..2 {
         value["lanes"][lane]["sensor"] = json!({"input": lane + 1, "active": "low"});
         value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
@@ -305,7 +329,7 @@ fn wired_sample() -> Value {
 #[test]
 fn written_wiring_matches_the_schema() {
     let mut on_usb_box = wired_sample();
-    on_usb_box["controller"] = json!({"kind": "usb_box", "box": 3});
+    on_usb_box["controller"] = json!({"kind": "legacy_usb_box", "box": 3});
     for sample in [wired_sample(), on_usb_box] {
         let profile = TrackProfile::from_json("x", &sample.to_string()).unwrap();
         track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);

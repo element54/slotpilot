@@ -1101,7 +1101,7 @@ pub(crate) mod tests {
     const LEGACY_TRACK: &str = r##"{
         "format": "slotpilot.track", "version": 1, "name": "Club track",
         "grid": "past_line",
-        "controller": {"kind": "legacy", "port": "/dev/ttyACM0"},
+        "controller": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"},
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
              "sensor": {"input": 1, "active": "low"},
@@ -1128,7 +1128,7 @@ pub(crate) mod tests {
         assert_eq!(
             snapshot(&app)["controller"],
             json!({
-                "kind": "legacy",
+                "kind": "legacy_arduino_due",
                 "port": "/dev/ttyACM0",
                 "box_number": null,
                 "state": "connecting",

@@ -391,9 +391,9 @@ pub struct ControllerDto {
 pub enum ControllerKind {
     Simulator,
     /// The legacy controller (Arduino Due) on a serial port.
-    Legacy,
+    LegacyArduinoDue,
     /// The legacy USB box.
-    UsbBox,
+    LegacyUsbBox,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1050,7 +1050,7 @@ mod tests {
             }),
             track_power: false,
             controller: Some(ControllerDto {
-                kind: ControllerKind::Legacy,
+                kind: ControllerKind::LegacyArduinoDue,
                 port: Some("/dev/ttyACM0".into()),
                 box_number: None,
                 state: ControllerState::Failed,
@@ -1151,7 +1151,7 @@ mod tests {
                 "start_lights": {"red": 3, "green": false, "yellow": false},
                 "track_power": false,
                 "controller": {
-                    "kind": "legacy",
+                    "kind": "legacy_arduino_due",
                     "port": "/dev/ttyACM0",
                     "box_number": null,
                     "state": "failed",

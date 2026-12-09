@@ -18,6 +18,19 @@ export function connected(controller: ControllerStatus | null): boolean {
   return controller === null || controller.state === 'connected'
 }
 
+/** The text naming a kind of controller, e.g. in the wiring and connector
+ * tests. */
+export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
+  switch (kind) {
+    case 'simulator':
+      return 'wiring.kind.simulator'
+    case 'legacy_arduino_due':
+      return 'wiring.kind.legacy_arduino_due'
+    case 'legacy_usb_box':
+      return 'wiring.kind.legacy_usb_box'
+  }
+}
+
 export interface ControllerNotice {
   /** A failure, rather than connecting. */
   alert: boolean
@@ -35,7 +48,7 @@ export function controllerNotice(
   if (controller === null || controller.state === 'connected') return null
   const port = controller.port ?? ''
   const box = controller.box_number
-  const usbBox = controller.kind === 'usb_box'
+  const usbBox = controller.kind === 'legacy_usb_box'
   if (controller.state === 'testing') {
     return { alert: false, text: t('controller.testing'), detail: null }
   }
