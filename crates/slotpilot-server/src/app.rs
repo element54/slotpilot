@@ -1542,6 +1542,7 @@ pub(crate) mod tests {
             disqualified: false,
             lap_timing: Vec::new(),
             scale: None,
+            pit_stops: Vec::new(),
         });
         app.roster()
             .db()

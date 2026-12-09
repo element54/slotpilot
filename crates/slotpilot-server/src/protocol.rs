@@ -211,6 +211,9 @@ pub enum PenaltySourceDto {
     RaceControl,
     FalseStart,
     Chaos,
+    /// A pit stop beyond the most allowed, or one missing of those
+    /// required.
+    PitStops,
 }
 
 /// A penalty given in the run under way or just over.
@@ -831,6 +834,12 @@ pub enum AnnouncementDto {
         /// scale the speed up; `None` if unknown.
         scale: Option<u32>,
     },
+    /// The car of `lane` made a pit stop: it stood `stood_ms` at its
+    /// refuel point.
+    PitStop {
+        lane: usize,
+        stood_ms: u64,
+    },
     LeadChange {
         lane: usize,
     },
@@ -895,6 +904,11 @@ pub struct StandingDto {
     pub disqualified: bool,
     /// A stop-and-go still to serve.
     pub stop_and_go: Option<StopAndGoDto>,
+    /// Pit stops made in the run (the heat).
+    pub pit_stops: usize,
+    /// Pit stops the race profile still requires; `None` without such a
+    /// rule, outside races, and for a driver done.
+    pub pit_stops_open: Option<usize>,
 }
 
 /// How many of each lane's last laps the snapshot carries.
@@ -1087,6 +1101,8 @@ mod tests {
                     disqualified: false,
                     laps_deducted: 0,
                     stop_and_go: None,
+                    pit_stops: 0,
+                    pit_stops_open: None,
                 },
                 StandingDto {
                     lane: 1,
@@ -1105,6 +1121,8 @@ mod tests {
                         laps_left: 2,
                         stand_ms: Some(1_500),
                     }),
+                    pit_stops: 2,
+                    pit_stops_open: Some(1),
                 },
             ],
             profiles: ProfileLists {
@@ -1224,12 +1242,13 @@ mod tests {
                               "laps_left": 7, "low_level": 20},
                      "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
                      "previous_best_lap_ms": 4000, "laps_deducted": 0, "disqualified": false,
-                     "stop_and_go": null},
+                     "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
                      "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],
                      "previous_best_lap_ms": null, "laps_deducted": 1, "disqualified": false,
-                     "stop_and_go": {"laps_left": 2, "stand_ms": 1500}},
+                     "stop_and_go": {"laps_left": 2, "stand_ms": 1500},
+                     "pit_stops": 2, "pit_stops_open": 1},
                 ],
                 "profiles": {
                     "tracks": [{"id": "home", "name": "Home"}],

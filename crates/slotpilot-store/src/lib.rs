@@ -50,9 +50,9 @@ pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, Pres
 pub use profile::{
     ChaosInput, ChaosKind, ControllerChoice, FalseStart, Grid, InputPin, LaneProfile, LaneRefuel,
     Level, MAX_INPUT, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_TIMING_POINTS, MiniLength, MiniRace,
-    NamedPenalty, OutputPin, PenaltySettings, PracticeSettings, ProfileError, QualifyingSettings,
-    QualifyingStyle, RaceProfile, SimulatorOptions, SpeedTrap, StartLightSettings,
-    StartLightWiring, TimingPoint, TrackProfile,
+    NamedPenalty, OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings,
+    PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle, RaceProfile,
+    SimulatorOptions, SpeedTrap, StartLightSettings, StartLightWiring, TimingPoint, TrackProfile,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};
@@ -62,8 +62,8 @@ pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultCar, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultHeat,
     ResultId, ResultKind, ResultLapTiming, ResultLength, ResultPenalty, ResultPenaltyError,
-    ResultPenaltyKind, ResultPenaltyStatus, ResultProfile, ResultRound, ResultTimedLap,
-    SavedResult, utc_timestamp,
+    ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRound,
+    ResultTimedLap, SavedResult, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CarsFile, DRIVERS_FORMAT, DriversFile, ImportCounts, ImportError, ROSTER_VERSION,

@@ -22,6 +22,7 @@ use std::time::Duration;
 use slotpilot_core::Timestamp;
 use slotpilot_store::{PassStatus, RefuelPlace, ResultEvent, ResultEventKind};
 
+use crate::pit_stops::PitStop;
 use crate::protocol::AnnouncementDto;
 
 /// Where the run stands when something happens.
@@ -408,6 +409,18 @@ impl RunLog {
             lane: Some(lane + 1),
             speed_m_s: Some(f64::from(mm_per_s) / 1_000.0),
             ..Self::event(ResultEventKind::Speed, moment, lap)
+        };
+        self.push(moment, false, event);
+    }
+
+    /// The car on track lane `lane` made the pit stop `stop` at `place`.
+    pub fn pit_stop(&mut self, lane: usize, stop: &PitStop, place: RefuelPlace, moment: &Moment) {
+        let event = ResultEvent {
+            at_s: seconds(stop.clock),
+            lane: Some(lane + 1),
+            duration_s: Some(seconds(stop.stood)),
+            place: Some(place),
+            ..Self::event(ResultEventKind::PitStop, moment, stop.lap)
         };
         self.push(moment, false, event);
     }

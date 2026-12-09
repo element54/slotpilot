@@ -18,9 +18,9 @@ use slotpilot_core::{
     Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
-    ChaosKind, FalseStart, LaneRefuel, MiniRace, PassStatus, PenaltySource, QualifyingStyle,
-    RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDriver,
-    ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
+    ChaosKind, FalseStart, LaneRefuel, MiniRace, PassStatus, PenaltySource, PitExcess,
+    QualifyingStyle, RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind,
+    ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
     ResultPenaltyStatus, ResultProfile, TrackProfile,
 };
 
@@ -37,6 +37,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::journal::{JournalChange, JournalEntry};
 use crate::lap_timing::{self, LapTiming, Measured};
+use crate::pit_stops::PitStops;
 use crate::results::{self, RunInfo};
 use crate::run_log::{Moment, RunLog};
 
@@ -210,6 +211,8 @@ pub struct Session {
     log: RunLog,
     /// Sector times and top speeds of the run under way.
     timing: LapTiming,
+    /// Pit stops of the run under way.
+    pits: PitStops,
     /// The run under way, for its results; `None` in setup.
     run: Option<RunRecord>,
     /// Results to save or delete, not yet taken.
@@ -412,6 +415,7 @@ impl Session {
             announcements: Vec::new(),
             log: RunLog::default(),
             timing: LapTiming::default(),
+            pits: PitStops::default(),
             run: None,
             result_changes: Vec::new(),
             journal_changes: Vec::new(),
@@ -844,7 +848,10 @@ impl Session {
             return;
         };
         let log = &self.log;
-        let timing = &self.timing;
+        let timing = results::Measurements {
+            timing: &self.timing,
+            pits: &self.pits,
+        };
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
             result.penalties = result_penalties(&result, &penalties, heat, &run.lanes);
@@ -922,7 +929,13 @@ impl Session {
         let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
         let (mut result, heat) = match heat {
             Heat::Practice { practice, .. } => (
-                results::practice_result(&run.info, practice, &run.lanes, run.length, &self.timing),
+                results::practice_result(
+                    &run.info,
+                    practice,
+                    &run.lanes,
+                    run.length,
+                    self.measurements(),
+                ),
                 None,
             ),
             Heat::Qualifying { qualifying, .. } => (
@@ -931,12 +944,12 @@ impl Session {
                     qualifying,
                     &run.lanes,
                     run.length?,
-                    &self.timing,
+                    self.measurements(),
                 ),
                 None,
             ),
             Heat::Race { race, .. } => (
-                results::race_result(&run.info, race, &run.lanes, &self.timing),
+                results::race_result(&run.info, race, &run.lanes, self.measurements()),
                 None,
             ),
             Heat::Meeting {
@@ -945,9 +958,9 @@ impl Session {
                 let index = shown_heat(meeting)?;
                 let info = run.heat_info(index);
                 let result = if meeting.heat_driven(index) {
-                    results::heat_result(&info, meeting, index, entrants, &self.timing)
+                    results::heat_result(&info, meeting, index, entrants, self.measurements())
                 } else {
-                    results::running_heat_result(&info, meeting, entrants, &self.timing)?
+                    results::running_heat_result(&info, meeting, entrants, self.measurements())?
                 };
                 (result, Some(index))
             }
@@ -999,6 +1012,7 @@ impl Session {
                         PenaltySourceDto::RaceControl => PenaltySource::RaceControl,
                         PenaltySourceDto::FalseStart => PenaltySource::FalseStart,
                         PenaltySourceDto::Chaos => PenaltySource::Chaos,
+                        PenaltySourceDto::PitStops => PenaltySource::PitStops,
                     },
                 };
                 (view, penalty)
@@ -1070,6 +1084,7 @@ impl Session {
         self.new_runs.push((id.clone(), started_at.clone()));
         self.log = std::mem::take(&mut self.log).next_run();
         self.timing = LapTiming::new(&self.track);
+        self.pits = PitStops::default();
         self.penalty_meta.clear();
         self.penalty_seen.clear();
         self.correction_at.clear();
@@ -1201,6 +1216,166 @@ impl Session {
         };
         self.announce(events, &seats, now);
         self.watch_penalties(now);
+        self.check_pit_minimum(now);
+    }
+
+    /// `standings` with each driver's pit stops, and in races those the
+    /// race profile still requires of a driver not done yet.
+    fn with_pit_stops(
+        &self,
+        mut standings: Vec<StandingDto>,
+        state: RaceStatus,
+    ) -> Vec<StandingDto> {
+        let (heat, race) = match &self.heat {
+            Some(Heat::Meeting { meeting, .. }) => (shown_heat(meeting), true),
+            Some(Heat::Race { .. }) => (None, true),
+            _ => (None, false),
+        };
+        let min = self.profile().pit_stops.min.filter(|_| race);
+        let over = matches!(state, RaceStatus::Over | RaceStatus::BetweenRuns);
+        for standing in &mut standings {
+            let count = self.pits.count((heat, standing.lane));
+            standing.pit_stops = count;
+            let done = over || standing.finished || standing.disqualified;
+            standing.pit_stops_open = min
+                .filter(|_| !done)
+                .map(|min| (min.stops as usize).saturating_sub(count));
+        }
+        standings
+    }
+
+    /// Whether the car on `lane` makes its pit stops at a refuel point
+    /// apart from start/finish; else over start/finish.
+    fn pits_apart(&self, lane: usize) -> bool {
+        matches!(
+            self.refuel_place(lane),
+            Some(RefuelPlace::Sensor | RefuelPlace::Zone)
+        )
+    }
+
+    /// Whether the driver on `lane` is done in the run under way: finished
+    /// or disqualified.
+    fn lane_done(&self, lane: usize) -> bool {
+        let row = match &self.heat {
+            Some(Heat::Practice { .. }) => Some(lane),
+            _ => self.row_of_lane(lane),
+        };
+        let Some(row) = row else {
+            return true;
+        };
+        self.snapshot()
+            .standings
+            .iter()
+            .any(|s| s.lane == row && (s.finished || s.disqualified))
+    }
+
+    /// The car on `lane` arrived at its pit at `at`: a stand begins if the
+    /// run is under way and its driver still drives.
+    fn pit_arrive(&mut self, lane: usize, at: Timestamp) {
+        if self
+            .heat
+            .as_ref()
+            .is_none_or(|heat| heat.status() != RaceStatus::Running)
+        {
+            return;
+        }
+        let Some((driver, laps)) = self.driving(lane) else {
+            return;
+        };
+        let clock = Duration::from_millis(self.moment(at).elapsed_ms);
+        self.pits.arrive(lane, at, clock, driver, laps);
+    }
+
+    /// The car on `lane` left its pit at `at`: a pit stop if it stood long
+    /// enough, logged, announced and held against the race profile's
+    /// limit.
+    fn pit_leave(&mut self, lane: usize, at: Timestamp) {
+        let pit_stops = self.profile().pit_stops;
+        let Some((driver, stop)) = self.pits.leave(lane, at, pit_stops.min_stand) else {
+            return;
+        };
+        let place = match self.refuel_place(lane) {
+            Some(place @ (RefuelPlace::Sensor | RefuelPlace::Zone)) => place,
+            _ => RefuelPlace::StartFinish,
+        };
+        let moment = self.moment(at);
+        self.log.pit_stop(lane, &stop, place, &moment);
+        self.say_now(AnnouncementDto::PitStop {
+            lane,
+            stood_ms: millis(stop.stood),
+        });
+        let Some(max) = pit_stops.max else {
+            return;
+        };
+        if !matches!(self.heat, Some(Heat::Race { .. } | Heat::Meeting { .. })) {
+            return;
+        }
+        let count = self.pits.count(driver);
+        match max.then {
+            PitExcess::NoRefuel if count >= max.stops as usize => match &mut self.heat {
+                Some(Heat::Race { race, .. }) => race.bar_refuel(lane, at),
+                Some(Heat::Meeting { meeting, .. }) => meeting.bar_refuel(lane, at),
+                _ => {}
+            },
+            // Journaled: a replay gives it from the journal.
+            PitExcess::Penalty(penalty) if count > max.stops as usize && self.replay.is_none() => {
+                let _ = self.penalize(
+                    lane,
+                    driver.0,
+                    penalty,
+                    None,
+                    PenaltySourceDto::PitStops,
+                    at,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// Gives each driver done (finished, or the race or heat over) who
+    /// made fewer pit stops than the race profile requires the penalty
+    /// once for each one missing; once per driver.
+    fn check_pit_minimum(&mut self, at: Timestamp) {
+        let Some(min) = self.profile().pit_stops.min else {
+            return;
+        };
+        let heat = match &self.heat {
+            Some(Heat::Race { .. }) => None,
+            Some(Heat::Meeting { meeting, .. }) => match shown_heat(meeting) {
+                Some(heat) => Some(heat),
+                None => return,
+            },
+            _ => return,
+        };
+        let snapshot = self.snapshot_at(at);
+        let over = matches!(snapshot.state, RaceStatus::Over | RaceStatus::BetweenRuns);
+        let mut missing = Vec::new();
+        for standing in &snapshot.standings {
+            let done = over || standing.finished;
+            if !done || standing.disqualified || standing.laps == 0 {
+                continue;
+            }
+            let driver = (heat, standing.lane);
+            if !self.pits.settle(driver) {
+                continue;
+            }
+            let short = (min.stops as usize).saturating_sub(self.pits.count(driver));
+            missing.extend(std::iter::repeat_n(standing.lane, short));
+        }
+        // Journaled: a replay gives them from the journal.
+        if self.replay.is_some() {
+            return;
+        }
+        for lane in missing {
+            let _ = self.penalize(
+                lane,
+                heat,
+                min.penalty,
+                None,
+                PenaltySourceDto::PitStops,
+                at,
+            );
+        }
     }
 
     /// Logs (and announces) stop-and-gos served or replaced since the
@@ -2217,6 +2392,7 @@ impl Session {
         if self.snapshot_at(now).state != before {
             // No sector spans a pause or a start.
             self.timing.interrupt();
+            self.pits.interrupt();
         }
         if self.run.is_some() {
             let after = self.snapshot_at(now).state;
@@ -2250,6 +2426,7 @@ impl Session {
                 if let Some(heat) = heat {
                     self.log.drop_heat(heat);
                     self.timing.drop_heat(heat);
+                    self.pits.drop_heat(heat);
                 }
                 self.log_event(ResultEventKind::HeatDiscarded, None, now, false);
             }
@@ -2907,6 +3084,18 @@ impl Session {
                     if self.refuel_place(lane) == Some(RefuelPlace::StartFinish) {
                         self.log.arrived(lane, RefuelPlace::StartFinish, &moment);
                     }
+                    let drives_on = matches!(
+                        status,
+                        PassStatus::Started
+                            | PassStatus::Lap
+                            | PassStatus::Penalty
+                            | PassStatus::TooSoon
+                            | PassStatus::OutOfOrder
+                            | PassStatus::EmptyTank
+                    );
+                    if !self.pits_apart(lane) && drives_on {
+                        self.pit_arrive(lane, at);
+                    }
                     if let Some((driver, laps)) = driving {
                         let counted = matches!(
                             status,
@@ -2932,6 +3121,9 @@ impl Session {
                 self.check_power(at, false);
             }
             TrackEvent::Leave { lane, at } => {
+                if !self.pits_apart(lane) {
+                    self.pit_leave(lane, at);
+                }
                 match &mut self.heat {
                     Some(Heat::Race { race, .. }) => race.leave(lane, at),
                     Some(Heat::Meeting { meeting, .. }) => meeting.leave(lane, at),
@@ -2981,6 +3173,11 @@ impl Session {
                     return;
                 };
                 let entered = matches!(event, TrackEvent::RefuelEnter { .. });
+                if entered && !self.lane_done(lane) {
+                    self.pit_arrive(lane, at);
+                } else if !entered {
+                    self.pit_leave(lane, at);
+                }
                 match &mut self.heat {
                     Some(Heat::Race { race, .. }) if entered => race.enter_refuel_point(lane, at),
                     Some(Heat::Race { race, .. }) => race.leave_refuel_point(lane, at),
@@ -3004,6 +3201,14 @@ impl Session {
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
             | TrackEvent::FalseStart { .. } => {}
+        }
+    }
+
+    /// What the run measured besides lap times, for its results.
+    fn measurements(&self) -> results::Measurements<'_> {
+        results::Measurements {
+            timing: &self.timing,
+            pits: &self.pits,
         }
     }
 
@@ -3071,6 +3276,7 @@ impl Session {
                 shown_standings(meeting, now),
             ),
         };
+        let standings = self.with_pit_stops(standings, state);
         let profile = self.profile();
         let lane_entries = self.shown_lane_entries();
         Snapshot {
@@ -3805,6 +4011,8 @@ fn empty_standing(lane: usize) -> StandingDto {
         laps_deducted: 0,
         disqualified: false,
         stop_and_go: None,
+        pit_stops: 0,
+        pit_stops_open: None,
     }
 }
 
@@ -3902,6 +4110,8 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         laps_deducted: standing.laps_deducted,
         disqualified: standing.disqualified,
         stop_and_go: standing.stop_and_go.map(stop_and_go_dto),
+        pit_stops: 0,
+        pit_stops_open: None,
     }
 }
 
@@ -4047,6 +4257,7 @@ mod tests {
             meeting: None,
             start_lights: None,
             penalties: Default::default(),
+            pit_stops: Default::default(),
             scale: None,
         }
     }
@@ -6823,7 +7034,8 @@ mod tests {
             .unwrap();
         assert_eq!((refuel.lap, refuel.lane), (2, Some(1)));
         assert_eq!(refuel.duration_s, Some(3.0));
-        assert_eq!(race_events(&result).len(), 2, "{:?}", result.events);
+        // A fuel warning, the pit stop and the refuelling.
+        assert_eq!(race_events(&result).len(), 3, "{:?}", result.events);
     }
 
     #[test]
@@ -7388,12 +7600,13 @@ mod tests {
             .filter(|e| e.place.is_some())
             .map(|e| (e.kind, e.place))
             .collect();
+        let start_finish = Some(slotpilot_store::RefuelPlace::StartFinish);
         assert_eq!(
             places,
-            [(
-                ResultEventKind::Refuel,
-                Some(slotpilot_store::RefuelPlace::StartFinish)
-            )]
+            [
+                (ResultEventKind::PitStop, start_finish),
+                (ResultEventKind::Refuel, start_finish)
+            ]
         );
     }
 
@@ -8206,6 +8419,228 @@ mod tests {
                 .iter()
                 .any(|e| e.kind == ResultEventKind::Correction)
         );
+    }
+
+    fn pit_profile(pit_stops: slotpilot_store::PitStopSettings) -> RaceProfile {
+        let mut profile = fuel_profile();
+        profile.rules.mode = RaceMode::Laps(4);
+        profile.pit_stops = pit_stops;
+        profile
+    }
+
+    fn pit_stops(setup: &Setup, lane: usize) -> (usize, Option<usize>) {
+        let snapshot = setup.session.snapshot();
+        let standing = snapshot.standings.iter().find(|s| s.lane == lane).unwrap();
+        (standing.pit_stops, standing.pit_stops_open)
+    }
+
+    #[test]
+    fn a_long_enough_stand_at_the_refuel_point_is_a_pit_stop() {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2)],
+            vec![pit_profile(Default::default())],
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        // Driving through: no stop.
+        setup.leave(0, 4_010);
+        setup.take_result_changes_and_announcements();
+        setup.pass(0, 8_000);
+        setup.leave(0, 10_500);
+        assert_eq!(pit_stops(&setup, 0), (1, None));
+        assert_eq!(pit_stops(&setup, 1), (0, None));
+        let announced: Vec<_> = setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter(|a| matches!(a, AnnouncementDto::PitStop { .. }))
+            .collect();
+        assert_eq!(
+            announced,
+            [AnnouncementDto::PitStop {
+                lane: 0,
+                stood_ms: 2_500
+            }]
+        );
+        let (_, result) = setup.session.run_result().unwrap();
+        let stop = result
+            .events
+            .iter()
+            .find(|e| e.kind == ResultEventKind::PitStop)
+            .unwrap();
+        assert_eq!((stop.lap, stop.at_s, stop.duration_s), (2, 8.0, Some(2.5)));
+        let entry = &result.entries[0];
+        assert_eq!(
+            entry.pit_stops,
+            [slotpilot_store::ResultPitStop {
+                lap: 2,
+                at_s: 8.0,
+                stood_s: 2.5
+            }]
+        );
+    }
+
+    #[test]
+    fn a_pit_stop_counts_from_entry_to_exit_of_a_refuel_zone() {
+        let mut setup = Setup::with(vec![refuel_track()], vec![pit_profile(Default::default())]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 4_010);
+        setup.refuel_enter(0, 5_000);
+        // A pass inside the zone does not end the stop.
+        setup.pass(0, 6_000);
+        setup.leave(0, 6_010);
+        setup.refuel_exit(0, 8_000);
+        let (_, result) = setup.session.run_result().unwrap();
+        assert_eq!(result.entries[0].pit_stops[0].stood_s, 3.0);
+        assert_eq!(pit_stops(&setup, 0), (1, None));
+        // Lane 2 refuels nowhere: its stops are over start/finish.
+        setup.pass(1, 4_500);
+        setup.pass(1, 9_000);
+        setup.leave(1, 11_000);
+        assert_eq!(pit_stops(&setup, 1), (1, None));
+    }
+
+    #[test]
+    fn practice_counts_pit_stops_too_but_a_pause_ends_a_stand() {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2)],
+            vec![pit_profile(Default::default())],
+        );
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 6_000);
+        assert_eq!(pit_stops(&setup, 0), (1, None));
+        setup.pass(0, 8_000);
+        setup.command_at(8_500, Command::Pause).unwrap();
+        setup.command_at(9_000, Command::Resume).unwrap();
+        setup.leave(0, 11_000);
+        assert_eq!(pit_stops(&setup, 0), (1, None));
+    }
+
+    #[test]
+    fn the_last_pit_stop_allowed_ends_the_refuelling() {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2)],
+            vec![pit_profile(slotpilot_store::PitStopSettings {
+                max: Some(slotpilot_store::PitLimit {
+                    stops: 1,
+                    then: slotpilot_store::PitExcess::NoRefuel,
+                }),
+                ..Default::default()
+            })],
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000); // 55 %
+        setup.leave(0, 7_000); // 1 s of delay, 2 s of fuel: 75 %
+        let fuel = |setup: &Setup| setup.session.snapshot().standings[0].fuel.unwrap().percent;
+        assert_eq!(fuel(&setup), 75);
+        setup.pass(0, 8_000); // 30 %
+        setup.at(12_000);
+        assert_eq!(fuel(&setup), 30);
+        setup.leave(0, 12_000);
+        assert_eq!(pit_stops(&setup, 0), (2, None));
+        assert!(setup.session.snapshot().penalties.is_empty());
+    }
+
+    #[test]
+    fn a_pit_stop_beyond_the_limit_may_cost_a_penalty() {
+        let mut setup = Setup::with(
+            vec![track_profile("a", 2)],
+            vec![pit_profile(slotpilot_store::PitStopSettings {
+                max: Some(slotpilot_store::PitLimit {
+                    stops: 1,
+                    then: slotpilot_store::PitExcess::Penalty(Penalty::Time(Duration::from_secs(
+                        5,
+                    ))),
+                }),
+                ..Default::default()
+            })],
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.leave(0, 6_000);
+        assert!(setup.session.snapshot().penalties.is_empty());
+        setup.pass(0, 8_000);
+        setup.leave(0, 10_000);
+        let penalties = setup.session.snapshot().penalties;
+        assert_eq!(penalties.len(), 1);
+        assert_eq!(penalties[0].lane, 0);
+        assert_eq!(penalties[0].source, PenaltySourceDto::PitStops);
+    }
+
+    fn mandatory_stops() -> RaceProfile {
+        let mut profile = race_profile("pits", RaceMode::Laps(4));
+        profile.pit_stops = slotpilot_store::PitStopSettings {
+            min: Some(slotpilot_store::PitMinimum {
+                stops: 2,
+                penalty: Penalty::Time(Duration::from_secs(10)),
+            }),
+            ..Default::default()
+        };
+        profile
+    }
+
+    /// Lane 1 makes one pit stop and finishes four laps; lane 2 makes none
+    /// and is still driving.
+    fn drive_with_mandatory_stops(setup: &mut Setup) {
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(1, 2_500);
+        setup.leave(1, 2_510);
+        for (index, at) in [3_000, 6_000, 9_000, 12_000, 15_000]
+            .into_iter()
+            .enumerate()
+        {
+            setup.pass(0, at);
+            let stand = if index == 1 { 2_000 } else { 10 };
+            setup.leave(0, at + stand);
+        }
+    }
+
+    #[test]
+    fn missing_mandatory_pit_stops_cost_a_penalty_each_at_the_finish() {
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![mandatory_stops()]);
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(pit_stops(&setup, 0), (0, Some(2)));
+        setup.command_at(0, Command::Discard).unwrap();
+        drive_with_mandatory_stops(&mut setup);
+        // Lane 1 finished with one stop of two: one penalty, and nothing
+        // open any more.
+        assert_eq!(pit_stops(&setup, 0), (1, None));
+        assert_eq!(pit_stops(&setup, 1), (0, Some(2)));
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.penalties.len(), 1);
+        assert_eq!(snapshot.penalties[0].lane, 0);
+        // Lane 2 is still driving; ending the race gives it two.
+        setup.command_at(16_000, Command::End).unwrap();
+        let snapshot = setup.session.snapshot();
+        let lanes: Vec<_> = snapshot.penalties.iter().map(|p| p.lane).collect();
+        assert_eq!(lanes, [0, 1, 1]);
+        assert!(
+            snapshot
+                .penalties
+                .iter()
+                .all(|p| p.source == PenaltySourceDto::PitStops)
+        );
+    }
+
+    #[test]
+    fn pit_stops_and_their_penalties_survive_a_crash_once() {
+        let mut before = Setup::with(vec![track_profile("a", 2)], vec![mandatory_stops()]);
+        let mut journal = Vec::new();
+        drive_with_mandatory_stops(&mut before);
+        journal_of(&mut before, &mut journal);
+        let expected = before.session.snapshot();
+        assert_eq!(expected.penalties.len(), 1);
+
+        let mut after = Setup::with(vec![track_profile("a", 2)], vec![mandatory_stops()]);
+        after.session.offer_recovery(journal, Some(15_500));
+        after.session.recover().unwrap();
+        let snapshot = after.session.snapshot();
+        assert_eq!(snapshot.penalties, expected.penalties);
+        assert_eq!(pit_stops(&after, 0), (1, None));
+        assert_eq!(pit_stops(&after, 1), (0, Some(2)));
     }
 
     #[test]

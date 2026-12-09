@@ -692,6 +692,48 @@ fn schema_and_parser_agree_on_penalties() {
     }
 }
 
+#[test]
+fn schema_and_parser_agree_on_pit_stops() {
+    let kind = race();
+    let base = race_sample();
+    let pit_stops = |value: Value| set(&base, "pit_stops", value);
+    for valid in [
+        pit_stops(Value::Null),
+        pit_stops(json!({})),
+        pit_stops(json!({
+            "min_stand_s": 2.5,
+            "max": {"stops": 3, "then": {"kind": "no_refuel"}},
+            "min": {"stops": 1, "penalty": {"kind": "time", "time_s": 10}},
+        })),
+        pit_stops(json!({
+            "max": {"stops": 2, "then": {"kind": "penalty", "penalty": {"kind": "disqualified"}}},
+            "min": null,
+        })),
+        pit_stops(
+            json!({"max": null, "min": {"stops": 2, "penalty": {"kind": "laps", "laps": 1}}}),
+        ),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        pit_stops(json!(true)),
+        pit_stops(json!({"limit": 3})),
+        pit_stops(json!({"min_stand_s": 0})),
+        pit_stops(json!({"max": {"stops": 0, "then": {"kind": "no_refuel"}}})),
+        pit_stops(json!({"max": {"stops": 1.5, "then": {"kind": "no_refuel"}}})),
+        pit_stops(json!({"max": {"stops": 2}})),
+        pit_stops(json!({"max": {"stops": 2, "then": {"kind": "penalty"}}})),
+        pit_stops(
+            json!({"max": {"stops": 2, "then": {"kind": "no_refuel", "penalty": {"kind": "disqualified"}}}}),
+        ),
+        pit_stops(json!({"min": {"stops": 0, "penalty": {"kind": "disqualified"}}})),
+        pit_stops(json!({"min": {"stops": 1}})),
+        pit_stops(json!({"min": {"stops": 1, "penalty": {"kind": "time", "time_s": 0}}})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 
 fn result_sample() -> slotpilot_store::RaceResult {
@@ -743,6 +785,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 timed_laps: Vec::new(),
                 lap_timing: Vec::new(),
                 scale: None,
+                pit_stops: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
             },
@@ -761,6 +804,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 timed_laps: Vec::new(),
                 lap_timing: Vec::new(),
                 scale: None,
+                pit_stops: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
             },
@@ -900,6 +944,17 @@ fn written_results_match_the_schema() {
         },
     ];
     result.entries[0].scale = Some(32);
+    result.entries[0].pit_stops = vec![slotpilot_store::ResultPitStop {
+        lap: 2,
+        at_s: 8.0,
+        stood_s: 2.5,
+    }];
+    let mut pit_stop = sector.clone();
+    pit_stop.kind = slotpilot_store::ResultEventKind::PitStop;
+    pit_stop.sector = None;
+    pit_stop.duration_s = Some(2.5);
+    pit_stop.place = Some(slotpilot_store::RefuelPlace::Zone);
+    result.events.push(pit_stop);
     check(&result);
     // Results saved before race events were kept have none.
     let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();

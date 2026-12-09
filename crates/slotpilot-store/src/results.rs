@@ -149,6 +149,22 @@ pub struct ResultEntry {
     /// else the car's), to scale speeds up; missing if unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<u32>,
+    /// The pit stops, in order; missing when none, in the overall result
+    /// of a race in heats and in older results.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pit_stops: Vec<ResultPitStop>,
+}
+
+/// A pit stop: a stop at the lane's refuel point long enough to count.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultPitStop {
+    /// The laps the driver had completed when it began.
+    pub lap: usize,
+    /// The race clock when the car arrived, in seconds.
+    pub at_s: f64,
+    /// How long it stood, in seconds.
+    pub stood_s: f64,
 }
 
 /// What one lap measured besides its time.
@@ -230,6 +246,9 @@ pub enum ResultEventKind {
     Speed,
     /// A car set the highest speed of the run so far (`speed_m_s`).
     TopSpeed,
+    /// A car made a pit stop: it stood `duration_s` at its lane's refuel
+    /// point (`place`); `at_s` is when it arrived.
+    PitStop,
     /// The run, the heat or the qualifying run started.
     Start,
     /// Race control resumed the run after a pause.
@@ -541,6 +560,7 @@ impl RaceResult {
             "heats",
             "laps_deducted",
             "disqualified",
+            "pit_stops",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -571,6 +591,7 @@ impl RaceResult {
                 optional(entry.heats),
                 entry.laps_deducted.to_string(),
                 entry.disqualified.to_string(),
+                entry.pit_stops.len().to_string(),
             ];
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -791,6 +812,7 @@ pub(crate) mod tests {
                     timed_laps: Vec::new(),
                     lap_timing: Vec::new(),
                     scale: None,
+                    pit_stops: Vec::new(),
                     disqualified: false,
                     laps_deducted: 0,
                 },
@@ -809,6 +831,7 @@ pub(crate) mod tests {
                     timed_laps: Vec::new(),
                     lap_timing: Vec::new(),
                     scale: None,
+                    pit_stops: Vec::new(),
                     disqualified: false,
                     laps_deducted: 0,
                 },
@@ -1095,13 +1118,16 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,lap_1,lap_2"
+            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,lap_1,lap_2"
         );
         assert_eq!(
             lines[1],
-            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,4.100,4.000"
+            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,4.100,4.000"
         );
-        assert_eq!(lines[2], "2,1,,,,1,9.500,4.500,5.000,false,,0,false,4.500,");
+        assert_eq!(
+            lines[2],
+            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,4.500,"
+        );
         assert_eq!(lines[3], "");
     }
 
