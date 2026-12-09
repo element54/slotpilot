@@ -1119,6 +1119,7 @@ const en: Record<keyof typeof de, Message> = {
   'table.no_match': 'Nothing found.',
   'table.sort_by': 'Sort by “{column}”',
   'table.back': '← Back to the list',
+  'table.not_found': 'This entry does not exist (any more).',
   'roster.short_name': 'Short name',
   'roster.import': 'Import…',
   'roster.import_not_drivers': '“{file}” is not a SlotPilot drivers file.',

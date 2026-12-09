@@ -10,6 +10,8 @@ import {
   pageUrl,
   pages,
   parseFolds,
+  placeFromPath,
+  sameEditor,
   storeFold,
   type Entry,
 } from './menu'
@@ -211,6 +213,71 @@ describe('pageFromPath', () => {
     for (const page of pages) {
       expect(pageFromPath(pageUrl(page))).toBe(page)
     }
+  })
+})
+
+describe('editor paths', () => {
+  it('gives the form for a new entry a path of its own', () => {
+    expect(pageUrl('cars', { kind: 'new' })).toBe('/cars/new')
+    expect(placeFromPath('/cars/new')).toEqual({ page: 'cars', editor: { kind: 'new' } })
+  })
+
+  it('puts the action after the id', () => {
+    expect(pageUrl('cars', { kind: 'edit', id: '5711' })).toBe('/cars/5711/edit')
+    expect(pageUrl('race_profiles', { kind: 'copy', id: 'short' })).toBe(
+      '/race-profiles/short/copy',
+    )
+    expect(pageUrl('users', { kind: 'password', id: '3' })).toBe('/users/3/password')
+    expect(placeFromPath('/drivers/12/edit/')).toEqual({
+      page: 'drivers',
+      editor: { kind: 'edit', id: '12' },
+    })
+  })
+
+  it('escapes ids, which may have dots and spaces', () => {
+    const editor = { kind: 'edit', id: 'long race v1.2' } as const
+    const url = pageUrl('track_profiles', editor)
+    expect(url).toBe('/track-profiles/long%20race%20v1.2/edit')
+    expect(placeFromPath(url)).toEqual({ page: 'track_profiles', editor })
+  })
+
+  it('shows the table for a path of a list page it does not know', () => {
+    const paths = [
+      '/cars/5711',
+      '/cars/5711/copy',
+      '/drivers//edit',
+      '/cars/a/b/edit',
+      '/users/%E0/password',
+    ]
+    for (const path of paths) {
+      expect(placeFromPath(path)).toEqual({ page: path.split('/')[1], editor: null })
+    }
+  })
+
+  it('has no forms on other pages', () => {
+    expect(pageUrl('results', { kind: 'new' })).toBe('/results')
+    expect(placeFromPath('/results/new')).toEqual({ page: 'race', editor: null })
+  })
+
+  it('reads back every form it writes', () => {
+    const editors = [
+      ['drivers', { kind: 'new' }],
+      ['drivers', { kind: 'edit', id: '1' }],
+      ['race_profiles', { kind: 'copy', id: 'a.b' }],
+      ['users', { kind: 'password', id: '7' }],
+    ] as const
+    for (const [page, editor] of editors) {
+      expect(placeFromPath(pageUrl(page, editor))).toEqual({ page, editor })
+    }
+  })
+
+  it('compares forms', () => {
+    expect(sameEditor(null, null)).toBe(true)
+    expect(sameEditor({ kind: 'new' }, null)).toBe(false)
+    expect(sameEditor({ kind: 'new' }, { kind: 'new' })).toBe(true)
+    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'edit', id: '1' })).toBe(true)
+    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'copy', id: '1' })).toBe(false)
+    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'edit', id: '2' })).toBe(false)
   })
 })
 

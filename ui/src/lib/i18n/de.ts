@@ -1118,6 +1118,7 @@ const de = {
   'table.no_match': 'Nichts gefunden.',
   'table.sort_by': 'Nach „{column}“ sortieren',
   'table.back': '← Zur Liste',
+  'table.not_found': 'Diesen Eintrag gibt es nicht (mehr).',
   'roster.short_name': 'Kürzel',
   'roster.import': 'Importieren …',
   'roster.import_not_drivers': '„{file}“ ist keine SlotPilot-Datei mit Fahrern.',

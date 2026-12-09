@@ -44,8 +44,10 @@
     initialMenuOpen,
     isWidePage,
     pageAllowed,
-    pageFromPath,
     pageUrl,
+    placeFromPath,
+    sameEditor,
+    type Editor,
     type Page,
   } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
@@ -70,8 +72,12 @@
 
   /** The login of this browser; `null` until the service answered. */
   let me = $state<Me | null>(null)
+  const startPlace = placeFromPath(window.location.pathname)
   /** The page shown, chosen in the side menu; links name it by its path. */
-  let page = $state<Page>(pageFromPath(window.location.pathname))
+  let page = $state<Page>(startPlace.page)
+  /** The form a list page shows instead of its table (`null`: the table);
+   * it has a path of its own too. */
+  let editor = $state<Editor | null>(startPlace.editor)
   /** The saved result the log page shows (`null`: the run under way), or
    * the analysis (`null`: none, so the results open instead). */
   let shownResult = $state<number | null>(resultFromSearch(window.location.search))
@@ -79,7 +85,10 @@
 
   $effect(() => {
     // After a logout or a change of role, leave pages no longer allowed.
-    if (me !== null && !pageAllowed(page, role)) page = 'race'
+    if (me !== null && !pageAllowed(page, role)) {
+      page = 'race'
+      editor = null
+    }
   })
 
   $effect(() => {
@@ -87,18 +96,53 @@
     if (page === 'analysis' && shownResult === null) page = 'results'
   })
 
+  /** The address of what is shown, so a reload or a link opens it again. */
+  function address(): string {
+    return page === 'log'
+      ? logUrl(shownResult)
+      : page === 'analysis' && shownResult !== null
+        ? analysisUrl(shownResult)
+        : pageUrl(page, editor)
+  }
+
   $effect(() => {
-    // The address names the page, so a reload or a link opens it again.
-    const address =
-      page === 'log'
-        ? logUrl(shownResult)
-        : page === 'analysis' && shownResult !== null
-          ? analysisUrl(shownResult)
-          : pageUrl(page)
-    if (address !== window.location.pathname + window.location.search) {
-      history.replaceState(null, '', address)
+    // Whatever moved the app on its own (a logout, a page not allowed)
+    // takes the place of the address.
+    const shown = address()
+    if (shown !== window.location.pathname + window.location.search) {
+      history.replaceState(null, '', shown)
     }
   })
+
+  /** Shows `next` and its form as a new entry of the browser's history, so
+   * its back button returns. `fromList`: the form opens from the table of
+   * its page, which closing it then goes back to. */
+  function go(next: Page, nextEditor: Editor | null, fromList = false) {
+    page = next
+    editor = nextEditor
+    history.pushState(fromList ? { fromList: true } : null, '', address())
+  }
+
+  /** The browser went back or forward: show what its address names. */
+  function arrived() {
+    const place = placeFromPath(window.location.pathname)
+    page = place.page
+    editor = place.editor
+    shownResult = resultFromSearch(window.location.search)
+  }
+
+  function openEditor(next: Editor) {
+    if (!sameEditor(editor, next)) go(page, next, true)
+  }
+
+  /** Back to the table: the way it came if the form opened from it, so the
+   * history keeps no form that was closed. */
+  function closeEditor() {
+    if (editor === null) return
+    const state: unknown = history.state
+    if (typeof state === 'object' && state !== null && 'fromList' in state) history.back()
+    else editor = null
+  }
 
   async function refreshLogin() {
     try {
@@ -120,9 +164,10 @@
   }
 
   function open(next: Page) {
-    page = next
     // The menu opens the log of the run under way.
+    const same = next === page && editor === null && (page !== 'log' || shownResult === null)
     shownResult = null
+    if (!same) go(next, null)
     // On a narrow screen the menu covers the page: get it out of the way.
     if (narrow.matches) menuOpen = false
   }
@@ -132,6 +177,7 @@
   function loginChanged(next: Me) {
     me = next
     page = 'race'
+    editor = null
     connection.reconnect()
   }
 
@@ -337,6 +383,7 @@
 
 <svelte:window
   {onkeydown}
+  onpopstate={arrived}
   onkeyup={(event) => {
     const message = simKeys.refuelUp(event.code) ?? simKeys.up(event.key, laneCount)
     if (message) connection.send(message)
@@ -448,12 +495,28 @@
     {:else if page === 'account' && me?.state === 'logged_in'}
       <AccountPage {api} user={me.user} {t} onloginchange={recheckLogin} />
     {:else if page === 'users' && me?.state === 'logged_in'}
-      <UsersPage {api} user={me.user} {t} onloginchange={recheckLogin} />
+      <UsersPage
+        {api}
+        user={me.user}
+        {t}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'login_settings' && me?.state === 'logged_in'}
       <LoginSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if (page === 'drivers' || page === 'cars') && me?.state === 'logged_in'}
       {#key page}
-        <RosterPage kind={page} {api} {t} onloginchange={recheckLogin} />
+        <RosterPage
+          kind={page}
+          {api}
+          {t}
+          {editor}
+          onopen={openEditor}
+          onclose={closeEditor}
+          onloginchange={recheckLogin}
+        />
       {/key}
     {:else if page === 'browser_settings' && me?.state === 'logged_in'}
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
@@ -486,6 +549,9 @@
           {api}
           {t}
           kind={page === 'track_profiles' ? 'tracks' : 'races'}
+          {editor}
+          onopen={openEditor}
+          onclose={closeEditor}
           onloginchange={recheckLogin}
         />
       {/key}

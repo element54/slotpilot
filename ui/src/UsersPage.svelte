@@ -12,6 +12,7 @@
     type User,
   } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
+  import { sameEditor, type Editor } from './lib/menu'
   import type { Column } from './lib/table'
 
   interface Props {
@@ -19,18 +20,30 @@
     /** The logged-in user. */
     user: User
     t: (key: MessageKey, params?: Params) => string
+    /** The form shown instead of the table, as the address names it
+     * (`null`: the table). */
+    editor: Editor | null
+    /** Opens a form, as a new address. */
+    onopen: (editor: Editor) => void
+    /** Goes back to the table. */
+    onclose: () => void
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void
   }
 
-  let { api, user, t, onloginchange }: Props = $props()
+  let { api, user, t, editor, onopen, onclose, onloginchange }: Props = $props()
 
   let users = $state<User[]>([])
   let error = $state<string | null>(null)
   let message = $state<string | null>(null)
 
-  /** The form shown instead of the table: a new user, or the password of one. */
+  /** The form shown instead of the table: a new user, or the password of
+   * another one; filled once the address names it and the list is there. */
   let form = $state<{ kind: 'new' } | { kind: 'password'; user: User } | null>(null)
+  /** Whether the list came from the service, so a form can be filled. */
+  let loaded = $state(false)
+  /** The form the fields were last filled for; another one fills them anew. */
+  let filled: Editor | null = null
   let name = $state('')
   let password = $state('')
   let role = $state<Role>('race_control')
@@ -63,6 +76,7 @@
     }
     try {
       users = await api.users()
+      loaded = true
     } catch (reason) {
       error ??= failed(reason)
     }
@@ -71,13 +85,34 @@
 
   void manage(async () => {})
 
-  function open(next: NonNullable<typeof form>) {
+  $effect(() => {
+    const shown = editor
+    if (shown === null) {
+      filled = null
+      form = null
+      return
+    }
+    if (!loaded || sameEditor(filled, shown)) return
+    filled = shown
+    let next: NonNullable<typeof form>
+    if (shown.kind === 'new') {
+      next = { kind: 'new' }
+    } else {
+      const other = users.find((row) => String(row.id) === shown.id)
+      if (other === undefined || other.id === user.id || shown.kind !== 'password') {
+        error = t('table.not_found')
+        form = null
+        onclose()
+        return
+      }
+      next = { kind: 'password', user: other }
+    }
     error = null
     message = null
     name = password = ''
     role = 'race_control'
     form = next
-  }
+  })
 
   async function submit(event: SubmitEvent) {
     event.preventDefault()
@@ -91,8 +126,8 @@
     if (current.kind === 'password') {
       message = t('users.password_set', { name: current.user.name })
     }
-    form = null
     password = ''
+    onclose()
   }
 
   function deleteUser(other: User) {
@@ -115,7 +150,7 @@
 {/if}
 
 {#snippet tools()}
-  <button class="primary" onclick={() => open({ kind: 'new' })}>{t('users.create')}</button>
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>{t('users.create')}</button>
 {/snippet}
 
 {#if form === null}
@@ -147,7 +182,7 @@
           </select>
         {:else if other.id !== user.id}
           <div class="row-actions">
-            <button onclick={() => open({ kind: 'password', user: other })}>
+            <button onclick={() => onopen({ kind: 'password', id: String(other.id) })}>
               {t('users.set_password')}
             </button>
             <button onclick={() => deleteUser(other)}>{t('users.delete')}</button>
@@ -159,7 +194,7 @@
 {:else}
   <form class="panel editor" onsubmit={submit}>
     <div class="editor-head">
-      <button type="button" onclick={() => (form = null)}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}>{t('table.back')}</button>
       <h2>
         {form.kind === 'new'
           ? t('users.create')
@@ -198,7 +233,7 @@
       <button class="primary" type="submit">
         {form.kind === 'new' ? t('users.create') : t('action.save')}
       </button>
-      <button type="button" onclick={() => (form = null)}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {/if}

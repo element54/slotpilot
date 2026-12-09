@@ -206,13 +206,73 @@ export function isWidePage(page: Page): boolean {
   return widePages.includes(page)
 }
 
-/** The address of a page of race control. */
-export function pageUrl(page: Page): string {
-  return paths[page]
+/** What a list page shows instead of its table: a form for a new entry,
+ * or an action on an existing one, named by its id. */
+export type Editor = { kind: 'new' } | { kind: EditorAction; id: string }
+export type EditorAction = 'edit' | 'copy' | 'password'
+
+/** Where the app is: a page, and on a list page the form it shows, if any. */
+export interface Place {
+  page: Page
+  editor: Editor | null
+}
+
+/** The forms each list page has besides `new`: `/<page>/new`,
+ * `/<page>/<id>/<action>`. The action comes last, as the service answers
+ * only paths whose last part has no dot with the app, and ids may have one. */
+const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
+  drivers: ['edit'],
+  cars: ['edit'],
+  race_profiles: ['edit', 'copy'],
+  track_profiles: ['edit', 'copy'],
+  users: ['password'],
+}
+
+/** The address of a page of race control, with the form it shows, if any. */
+export function pageUrl(page: Page, editor: Editor | null = null): string {
+  if (editor === null || editorActions[page] === undefined) return paths[page]
+  if (editor.kind === 'new') return `${paths[page]}/new`
+  return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`
+}
+
+/** The page of race control at `pathname` and the form it shows; a list
+ * page with a path it does not know shows its table, anything else opens
+ * the race. */
+export function placeFromPath(pathname: string): Place {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
+  const page = pages.find((page) => paths[page] === path)
+  if (page !== undefined) return { page, editor: null }
+  for (const [listPage, actions] of Object.entries(editorActions) as [
+    Page,
+    readonly EditorAction[],
+  ][]) {
+    const prefix = `${paths[listPage]}/`
+    if (!path.startsWith(prefix)) continue
+    const rest = path.slice(prefix.length).split('/')
+    if (rest.length === 1 && rest[0] === 'new') {
+      return { page: listPage, editor: { kind: 'new' } }
+    }
+    const action = rest[1] as EditorAction
+    if (rest.length === 2 && rest[0] !== '' && actions.includes(action)) {
+      try {
+        return { page: listPage, editor: { kind: action, id: decodeURIComponent(rest[0]) } }
+      } catch {
+        // A broken escape: show the table.
+      }
+    }
+    return { page: listPage, editor: null }
+  }
+  return { page: 'race', editor: null }
 }
 
 /** The page of race control at `pathname`; anything else opens the race. */
 export function pageFromPath(pathname: string): Page {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  return pages.find((page) => paths[page] === path) ?? 'race'
+  return placeFromPath(pathname).page
+}
+
+/** Whether two forms are the same; `null` is the table. */
+export function sameEditor(a: Editor | null, b: Editor | null): boolean {
+  if (a === null || b === null) return a === b
+  if (a.kind === 'new' || b.kind === 'new') return a.kind === b.kind
+  return a.kind === b.kind && a.id === b.id
 }

@@ -4,6 +4,7 @@
   import ScaleInput from './ScaleInput.svelte'
   import { ApiError, apiErrorText, type Api } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
+  import { sameEditor, type Editor } from './lib/menu'
   import type { Column } from './lib/table'
   import {
     allChoices,
@@ -45,11 +46,18 @@
     /** Which profiles the page edits: track profiles (admins only) or
      * race profiles. */
     kind: 'tracks' | 'races'
+    /** The form shown instead of the table, as the address names it
+     * (`null`: the table). */
+    editor: Editor | null
+    /** Opens a form, as a new address. */
+    onopen: (editor: Editor) => void
+    /** Goes back to the table. */
+    onclose: () => void
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void
   }
 
-  let { api, t, kind, onloginchange }: Props = $props()
+  let { api, t, kind, editor, onopen, onclose, onloginchange }: Props = $props()
 
   let tracks = $state<Profile<TrackFile>[]>([])
   let races = $state<Profile<RaceFile>[]>([])
@@ -68,14 +76,43 @@
   let raceTried = $state(false)
   const raceIssues = $derived(raceProblems(race))
 
+  /** Whether the lists came from the service, so a form can be filled. */
+  let loaded = $state(false)
+  /** The form the fields were last filled for; another one fills them anew. */
+  let filled: Editor | null = null
+  /** Whether the fields are filled for the form the address names. */
+  let ready = $state(false)
   /** Whether the form shows instead of the table. */
-  let formOpen = $state(false)
+  const formOpen = $derived(editor !== null && ready)
 
-  function newEntry() {
-    if (kind === 'tracks') resetTrack()
-    else resetRace()
-    formOpen = true
-  }
+  $effect(() => {
+    const shown = editor
+    if (shown === null) {
+      filled = null
+      ready = false
+      return
+    }
+    if (!loaded || sameEditor(filled, shown)) return
+    filled = shown
+    if (shown.kind === 'new') {
+      if (kind === 'tracks') fillTrack(null)
+      else fillRace(null)
+    } else {
+      const copy = shown.kind === 'copy'
+      const found =
+        kind === 'tracks'
+          ? tracks.find((row) => row.id === shown.id)
+          : races.find((row) => row.id === shown.id)
+      if (found === undefined || shown.kind === 'password') {
+        error = t('table.not_found')
+        onclose()
+        return
+      }
+      if (kind === 'tracks') fillTrack(found as Profile<TrackFile>, copy)
+      else fillRace(found as Profile<RaceFile>, copy)
+    }
+    ready = true
+  })
 
   const fileName = (row: Profile<TrackFile> | Profile<RaceFile>) => `${row.id}.json`
 
@@ -125,6 +162,7 @@
     }
     try {
       ;[tracks, races] = await Promise.all([api.tracks(), api.races()])
+      loaded = true
     } catch (reason) {
       error ??= failed(reason)
     }
@@ -142,18 +180,14 @@
     return t(problem.key, problem.params)
   }
 
-  function editTrack(existing: Profile<TrackFile>, copy = false) {
-    formOpen = true
-    editingTrack = copy ? null : existing.id
-    track = trackFormFrom(existing.profile)
-    if (copy) track.name = t('profiles.copy_name', { name: existing.profile.name })
-    trackTried = false
-  }
-
-  function resetTrack() {
-    formOpen = false
-    editingTrack = null
-    track = newTrackForm()
+  /** Fills the track form with `existing` or a copy of it (`null`: a new
+   * profile). */
+  function fillTrack(existing: Profile<TrackFile> | null, copy = false) {
+    editingTrack = existing === null || copy ? null : existing.id
+    track = existing === null ? newTrackForm() : trackFormFrom(existing.profile)
+    if (existing !== null && copy) {
+      track.name = t('profiles.copy_name', { name: existing.profile.name })
+    }
     trackTried = false
   }
 
@@ -166,28 +200,22 @@
     const saved = await change(() =>
       id === null ? api.createTrack(file) : api.updateTrack(id, file),
     )
-    if (saved) resetTrack()
+    if (saved) onclose()
   }
 
   function deleteTrack(existing: Profile<TrackFile>) {
     if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return
-    void change(() => api.deleteTrack(existing.id)).then(() => {
-      if (editingTrack === existing.id) resetTrack()
-    })
+    void change(() => api.deleteTrack(existing.id))
   }
 
-  function editRace(existing: Profile<RaceFile>, copy = false) {
-    formOpen = true
-    editingRace = copy ? null : existing.id
-    race = raceFormFrom(existing.profile)
-    if (copy) race.name = t('profiles.copy_name', { name: existing.profile.name })
-    raceTried = false
-  }
-
-  function resetRace() {
-    formOpen = false
-    editingRace = null
-    race = newRaceForm()
+  /** Fills the race form with `existing` or a copy of it (`null`: a new
+   * profile). */
+  function fillRace(existing: Profile<RaceFile> | null, copy = false) {
+    editingRace = existing === null || copy ? null : existing.id
+    race = existing === null ? newRaceForm() : raceFormFrom(existing.profile)
+    if (existing !== null && copy) {
+      race.name = t('profiles.copy_name', { name: existing.profile.name })
+    }
     raceTried = false
   }
 
@@ -198,14 +226,12 @@
     const file = raceFileFrom(race)
     const id = editingRace
     const saved = await change(() => (id === null ? api.createRace(file) : api.updateRace(id, file)))
-    if (saved) resetRace()
+    if (saved) onclose()
   }
 
   function deleteRace(existing: Profile<RaceFile>) {
     if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return
-    void change(() => api.deleteRace(existing.id)).then(() => {
-      if (editingRace === existing.id) resetRace()
-    })
+    void change(() => api.deleteRace(existing.id))
   }
 
   /** Offers a profile as its file, `<id>.json`. */
@@ -355,7 +381,7 @@
 {/if}
 
 {#snippet tools()}
-  <button class="primary" onclick={newEntry}>
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     {t(kind === 'tracks' ? 'profiles.new_track' : 'profiles.new_race')}
   </button>
   <label class="button">
@@ -370,11 +396,11 @@
   </label>
 {/snippet}
 
-{#snippet rowActions(existing: Profile<TrackFile> | Profile<RaceFile>, edit: (copy?: boolean) => void, remove: () => void)}
+{#snippet rowActions(existing: Profile<TrackFile> | Profile<RaceFile>, remove: () => void)}
   <div class="row-actions">
     <button onclick={() => download(existing)}>{t('profiles.download')}</button>
-    <button onclick={() => edit()}>{t('profiles.edit')}</button>
-    <button onclick={() => edit(true)}>{t('profiles.copy')}</button>
+    <button onclick={() => onopen({ kind: 'edit', id: existing.id })}>{t('profiles.edit')}</button>
+    <button onclick={() => onopen({ kind: 'copy', id: existing.id })}>{t('profiles.copy')}</button>
     <button onclick={remove}>{t('profiles.delete')}</button>
   </div>
 {/snippet}
@@ -410,11 +436,7 @@
           {:else if column.id === 'controller'}
             {controllerName(existing.profile)}
           {:else}
-            {@render rowActions(
-              existing,
-              (copy) => editTrack(existing, copy),
-              () => deleteTrack(existing),
-            )}
+            {@render rowActions(existing, () => deleteTrack(existing))}
           {/if}
         {/snippet}
       </DataTable>
@@ -437,11 +459,7 @@
           {:else if column.id === 'summary'}
             {raceSummary(existing.profile)}
           {:else}
-            {@render rowActions(
-              existing,
-              (copy) => editRace(existing, copy),
-              () => deleteRace(existing),
-            )}
+            {@render rowActions(existing, () => deleteRace(existing))}
           {/if}
         {/snippet}
       </DataTable>
@@ -450,7 +468,7 @@
 {:else if kind === 'tracks'}
   <form class="panel editor form" onsubmit={saveTrack} novalidate>
     <div class="editor-head">
-      <button type="button" onclick={resetTrack}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}>{t('table.back')}</button>
       <h2>{editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}</h2>
     </div>
     <p class="hint">{t('profiles.applies_later')}</p>
@@ -619,13 +637,13 @@
     {/if}
     <div class="buttons">
       <button class="primary" type="submit">{t('action.save')}</button>
-      <button type="button" onclick={resetTrack}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {:else}
   <form class="panel editor form" onsubmit={saveRace} novalidate>
     <div class="editor-head">
-      <button type="button" onclick={resetRace}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}>{t('table.back')}</button>
       <h2>{editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}</h2>
     </div>
     <p class="hint">{t('profiles.applies_later')}</p>
@@ -1127,7 +1145,7 @@
     {/if}
     <div class="buttons">
       <button class="primary" type="submit">{t('action.save')}</button>
-      <button type="button" onclick={resetRace}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {/if}
