@@ -472,6 +472,7 @@ impl App {
             output: speech.output.into(),
             muted: speech.muted.iter().cloned().collect(),
             short: speech.short.iter().cloned().collect(),
+            prepare: speech.prepare,
             voices: speech.voices.clone(),
         });
         snapshot
@@ -1553,13 +1554,14 @@ pub(crate) mod tests {
         let (app, _events) = app_on(&folder, db.clone());
         assert_eq!(
             snapshot(&app)["speech"],
-            json!({"output": "auto", "muted": [], "short": [], "voices": {}})
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}})
         );
         let mut updates = app.subscribe();
         let settings = SpeechSettings {
             output: SpeechOutput::Server,
             muted: ["fastest_lap".to_owned()].into(),
             short: ["finished".to_owned()].into(),
+            prepare: false,
             voices: [("de".to_owned(), "espeak-ng".to_owned())].into(),
         };
         app.set_speech_settings(settings.clone()).unwrap();
@@ -1567,7 +1569,7 @@ pub(crate) mod tests {
         let sent: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(
             sent["speech"],
-            json!({"output": "server", "muted": ["fastest_lap"], "short": ["finished"],
+            json!({"output": "server", "muted": ["fastest_lap"], "short": ["finished"], "prepare": false,
                    "voices": {"de": "espeak-ng"}})
         );
         drop(app);

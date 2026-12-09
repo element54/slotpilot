@@ -17,19 +17,23 @@
 //! on macOS).
 //!
 //! Results are cached in `<data dir>/speech-cache/`, named by a hash of
-//! engine, voice, language and text, and served from there. The endpoint is
+//! engine, voice, language and text, and served from there; the cache
+//! survives a restart and keeps the files asked for most lately. Speech
+//! that is said once (a lap time) goes to `once/` in it instead, which
+//! keeps only the newest few, so displays asking for the same at the same
+//! time still share one synthesis. The endpoint is
 //! public and the service may run on a Raspberry Pi, so texts are short and
 //! only one synthesis runs at a time, with few others waiting.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -43,6 +47,12 @@ const MAX_PENDING: usize = 8;
 const SYNTHESIS_TIMEOUT: Duration = Duration::from_secs(30);
 /// How many files the cache keeps; the oldest go first.
 const MAX_CACHE_FILES: usize = 2_000;
+/// How many files of speech said once are kept.
+const MAX_ONCE_FILES: usize = 50;
+/// The folder of speech said once, in the cache folder.
+const ONCE_FOLDER: &str = "once";
+/// The folder of speech prepared ahead, in the cache folder.
+pub const PREPARED_FOLDER: &str = "prepared";
 /// The folder of the Piper voices in the data folder.
 pub const VOICES_FOLDER: &str = "voices";
 /// The folder of the cached speech in the data folder.
@@ -65,6 +75,25 @@ impl Engine {
             Engine::EspeakNg => "espeak-ng",
         }
     }
+}
+
+/// Where a synthesis is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keep {
+    /// In the cache, for the next time.
+    Cache,
+    /// Only for a short while: it is said once, e.g. a lap time.
+    Once,
+    /// Prepared ahead for the drivers on the track; kept until it is no
+    /// longer wanted, apart from the cache's limit.
+    Prepared,
+}
+
+/// How much the cache holds, apart from speech said once.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct CacheSize {
+    pub files: u64,
+    pub bytes: u64,
 }
 
 /// A voice that can speak.
@@ -268,6 +297,7 @@ struct Inner {
     pending: AtomicUsize,
     max_pending: usize,
     max_cache_files: usize,
+    max_once_files: usize,
     timeout: Duration,
 }
 
@@ -309,6 +339,7 @@ impl Speech {
                 pending: AtomicUsize::new(0),
                 max_pending: MAX_PENDING,
                 max_cache_files: MAX_CACHE_FILES,
+                max_once_files: MAX_ONCE_FILES,
                 timeout: SYNTHESIS_TIMEOUT,
             }),
         }
@@ -324,6 +355,32 @@ impl Speech {
                 ..inner
             }),
         }
+    }
+
+    #[cfg(test)]
+    fn with_once_limit(self, max_once_files: usize) -> Self {
+        let inner = Arc::into_inner(self.inner).expect("not shared yet");
+        Self {
+            inner: Arc::new(Inner {
+                max_once_files,
+                ..inner
+            }),
+        }
+    }
+
+    /// How much the cache holds, apart from speech said once.
+    pub fn cache_size(&self) -> CacheSize {
+        let Ok(entries) = fs::read_dir(&self.inner.cache_dir) else {
+            return CacheSize::default();
+        };
+        entries
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension() == Some(OsStr::new("wav")))
+            .filter_map(|entry| entry.metadata().ok())
+            .fold(CacheSize::default(), |size, meta| CacheSize {
+                files: size.files + 1,
+                bytes: size.bytes + meta.len(),
+            })
     }
 
     /// The folder of the Piper voices.
@@ -439,12 +496,24 @@ impl Speech {
     }
 
     /// The WAV file that says `text` in `language`, from the cache or made
-    /// now. Blocks while an engine runs.
+    /// now and cached. Blocks while an engine runs.
+    #[cfg(test)]
     pub fn synthesize(
         &self,
         language: &str,
         voice: Option<&str>,
         text: &str,
+    ) -> Result<PathBuf, SpeechError> {
+        self.synthesize_as(language, voice, text, Keep::Cache)
+    }
+
+    /// As `synthesize`, kept as `keep` says.
+    pub fn synthesize_as(
+        &self,
+        language: &str,
+        voice: Option<&str>,
+        text: &str,
+        keep: Keep,
     ) -> Result<PathBuf, SpeechError> {
         if !is_language(language) {
             return Err(SpeechError::BadLanguage);
@@ -455,9 +524,22 @@ impl Speech {
             .ok_or(SpeechError::Unavailable)?;
         let inner = &self.inner;
         let key = cache_key(voice.engine, &voice.id, language, &text);
-        let path = inner.cache_dir.join(format!("{key}.wav"));
+        let (dir, limit) = match keep {
+            Keep::Cache => (inner.cache_dir.clone(), Some(inner.max_cache_files)),
+            Keep::Once => (
+                inner.cache_dir.join(ONCE_FOLDER),
+                Some(inner.max_once_files),
+            ),
+            Keep::Prepared => (inner.cache_dir.join(PREPARED_FOLDER), None),
+        };
+        let path = dir.join(format!("{key}.wav"));
         if path.is_file() {
+            touch(&path);
             return Ok(path);
+        }
+        let prepared = self.prepared_path(&key);
+        if prepared.is_file() {
+            return Ok(prepared);
         }
 
         if inner.pending.fetch_add(1, Ordering::SeqCst) >= inner.max_pending {
@@ -473,8 +555,11 @@ impl Speech {
         if path.is_file() {
             return Ok(path);
         }
-        fs::create_dir_all(&inner.cache_dir).map_err(SpeechError::Failed)?;
-        let part = inner.cache_dir.join(format!("{key}.part"));
+        if prepared.is_file() {
+            return Ok(prepared);
+        }
+        fs::create_dir_all(&dir).map_err(SpeechError::Failed)?;
+        let part = dir.join(format!("{key}.part"));
         let job = self
             .job(&voice, language, &text, &part)
             .ok_or(SpeechError::Unavailable)?;
@@ -490,31 +575,79 @@ impl Speech {
             let _ = fs::remove_file(&part);
             return Err(SpeechError::Failed(error));
         }
-        self.prune_cache();
+        if let Some(limit) = limit {
+            prune(&dir, limit);
+        }
         Ok(path)
     }
 
-    /// Deletes the oldest cached files beyond the limit.
-    fn prune_cache(&self) {
-        let Ok(entries) = fs::read_dir(&self.inner.cache_dir) else {
-            return;
-        };
-        let mut files: Vec<_> = entries
-            .filter_map(Result::ok)
-            .filter(|entry| entry.path().extension() == Some(OsStr::new("wav")))
-            .filter_map(|entry| {
-                let modified = entry.metadata().and_then(|m| m.modified()).ok()?;
-                Some((modified, entry.path()))
-            })
-            .collect();
-        if files.len() <= self.inner.max_cache_files {
-            return;
+    /// Where speech prepared ahead with cache key `key` is.
+    fn prepared_path(&self, key: &str) -> PathBuf {
+        self.inner
+            .cache_dir
+            .join(PREPARED_FOLDER)
+            .join(format!("{key}.wav"))
+    }
+
+    /// The file name that `text` in `language` would have when prepared,
+    /// and whether it is there; `None` if no engine speaks the language.
+    pub fn prepared_file(
+        &self,
+        language: &str,
+        voice: Option<&str>,
+        text: &str,
+    ) -> Option<(String, bool)> {
+        if !is_language(language) {
+            return None;
         }
-        files.sort();
-        let excess = files.len() - self.inner.max_cache_files;
-        for (_, path) in files.into_iter().take(excess) {
-            let _ = fs::remove_file(path);
-        }
+        let text = clean_text(text).ok()?;
+        let voice = self.choose(language, voice)?;
+        let key = cache_key(voice.engine, &voice.id, language, &text);
+        let exists = self.prepared_path(&key).is_file();
+        Some((format!("{key}.wav"), exists))
+    }
+
+    /// Whether no announcement waits to be spoken, so work done ahead may
+    /// run.
+    pub fn idle(&self) -> bool {
+        self.inner.pending.load(Ordering::SeqCst) == 0
+    }
+
+    /// The folder of speech prepared ahead.
+    pub fn prepared_dir(&self) -> PathBuf {
+        self.inner.cache_dir.join(PREPARED_FOLDER)
+    }
+}
+
+/// Marks a cached file as asked for now, so the cache keeps it longer.
+fn touch(path: &Path) {
+    let _ = File::options()
+        .append(true)
+        .open(path)
+        .and_then(|file| file.set_modified(SystemTime::now()));
+}
+
+/// Deletes the WAV files in `dir` beyond `limit`, those asked for longest
+/// ago first.
+fn prune(dir: &Path, limit: usize) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<_> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension() == Some(OsStr::new("wav")))
+        .filter_map(|entry| {
+            let modified = entry.metadata().and_then(|m| m.modified()).ok()?;
+            Some((modified, entry.path()))
+        })
+        .collect();
+    if files.len() <= limit {
+        return;
+    }
+    files.sort();
+    let excess = files.len() - limit;
+    for (_, path) in files.into_iter().take(excess) {
+        let _ = fs::remove_file(path);
     }
 }
 
@@ -894,6 +1027,71 @@ pub mod tests {
             .unwrap()
             .count();
         assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn the_cache_keeps_what_was_asked_for_lately() {
+        let (speech, _, _folder) = speech(false, true);
+        let speech = speech.with_limits(MAX_PENDING, 2);
+        let first = speech.synthesize("de", None, "one").unwrap();
+        let second = speech.synthesize("de", None, "two").unwrap();
+        let long_ago = SystemTime::now() - Duration::from_secs(3_600);
+        for path in [&first, &second] {
+            File::options()
+                .append(true)
+                .open(path)
+                .unwrap()
+                .set_modified(long_ago)
+                .unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        // Asking for "one" again keeps it; "two" goes first.
+        speech.synthesize("de", None, "one").unwrap();
+        let third = speech.synthesize("de", None, "three").unwrap();
+        assert!(first.exists() && third.exists());
+        assert!(!second.exists());
+    }
+
+    #[test]
+    fn speech_said_once_stays_out_of_the_cache() {
+        let (speech, jobs, folder) = speech(false, true);
+        let speech = speech.with_limits(MAX_PENDING, 2).with_once_limit(2);
+        speech.synthesize("de", None, "Start!").unwrap();
+        let mut once = Vec::new();
+        for text in ["Max, 4,32", "Max, 4,33", "Max, 4,34"] {
+            once.push(speech.synthesize_as("de", None, text, Keep::Once).unwrap());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // Several displays ask for the same at once: made only once.
+        let again = speech
+            .synthesize_as("de", None, "Max, 4,34", Keep::Once)
+            .unwrap();
+        assert_eq!(again, once[2]);
+        assert_eq!(jobs.lock().unwrap().len(), 4);
+        // Only the newest few are kept, apart from the cache.
+        assert!(!once[0].exists());
+        assert!(once[1].exists() && once[2].exists());
+        let cached = fs::read_dir(folder.path().join(CACHE_FOLDER))
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().extension() == Some(OsStr::new("wav")))
+            .count();
+        assert_eq!(cached, 1);
+    }
+
+    #[test]
+    fn the_cache_tells_its_size_and_is_cleared() {
+        let (speech, _, _folder) = speech(false, true);
+        assert_eq!(speech.cache_size(), CacheSize::default());
+        speech.synthesize("de", None, "Start!").unwrap();
+        speech
+            .synthesize_as("de", None, "Max, 4,32", Keep::Once)
+            .unwrap();
+        let size = speech.cache_size();
+        assert_eq!(size.files, 1);
+        assert_eq!(size.bytes, "RIFF Start!".len() as u64);
+        speech.forget_cache();
+        assert_eq!(speech.cache_size(), CacheSize::default());
     }
 
     #[test]

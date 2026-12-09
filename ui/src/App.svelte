@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import AccountPage from './AccountPage.svelte'
   import AnalysisPage from './AnalysisPage.svelte'
   import AuthForm from './AuthForm.svelte'
@@ -48,6 +49,7 @@
     type Page,
   } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
+  import { PrepareSender, prepareItems } from './lib/prepare'
   import { chaosKey, SimKeys } from './lib/simkeys'
   import { connected, controllerNotice, simulated } from './lib/controller'
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts'
@@ -176,6 +178,28 @@
   const t = (key: MessageKey, params?: Params) => translate(language, key, params)
 
   const snapshot = $derived(connection.snapshot)
+
+  // Race control tells the service which announcements to prepare ahead:
+  // those without times for the drivers on the track.
+  const prepareSender = new PrepareSender((items) => api.prepareSpeech(items))
+  /** What the list depends on; it changes rarely, snapshots often. */
+  const prepareKey = $derived(
+    snapshot === null
+      ? null
+      : JSON.stringify([
+          snapshot.kind,
+          snapshot.speech,
+          snapshot.track.lanes.map((lane) => [lane.name, lane.driver?.name, lane.driver?.spoken_name]),
+        ]),
+  )
+  $effect(() => {
+    if (prepareKey === null || !can(role, 'prepare_speech')) return
+    untrack(() => {
+      const speech = snapshot?.speech ?? null
+      if (snapshot === null || speech === null) return
+      prepareSender.update(prepareItems(snapshot.track.lanes, snapshot.kind, speech))
+    })
+  })
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0)
   /** Simulated passes and chaos buttons, only while the simulator is the
    * controller. */

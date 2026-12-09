@@ -46,6 +46,7 @@ mod run_log;
 mod session;
 mod speech;
 mod speech_api;
+mod speech_prepare;
 mod speech_settings_api;
 mod ui;
 mod voice_api;
@@ -84,6 +85,7 @@ use crate::roster_api::RosterState;
 use crate::run_api::RunState;
 use crate::session::Session;
 use crate::speech::Speech;
+use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
 use crate::ui::UiSource;
 use crate::voice_api::VoiceState;
@@ -262,6 +264,12 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         ))
     });
     let app = App::new(session, sim, profile_dir, roster);
+    // Announcements without times, prepared ahead in the background.
+    let preparer = Preparer::start(
+        speech.clone(),
+        app.data_dir(),
+        app.speech_settings().prepare,
+    );
 
     // The controller the chosen track names is opened, and its blocking
     // event channel read, on a thread of its own.
@@ -339,11 +347,13 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             auth: auth.clone(),
             app: app.clone(),
             speech: speech.clone(),
+            preparer: preparer.clone(),
         }))
         .merge(voice_api::router(VoiceState {
             auth: auth.clone(),
             app: app.clone(),
             installer: VoiceInstaller::detect(speech.clone()),
+            preparer: preparer.clone(),
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())

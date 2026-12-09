@@ -48,6 +48,8 @@ export interface SpeechChoice {
   muted: string[]
   /** Race event kinds spoken in their short form. */
   short: string[]
+  /** Whether announcements without times are prepared ahead. */
+  prepare: boolean
   /** The voice of each language by its code; a language left out has the
    * default voice. */
   voices: Record<string, string>
@@ -365,6 +367,21 @@ export interface Voice {
   /** The language it speaks; `null`: every language. */
   language: string | null
   engine: SpeechEngine
+}
+
+/** An announcement for the service to prepare ahead. */
+export interface PrepareItem {
+  language: string
+  /** `null`: the language's default voice. */
+  voice: string | null
+  text: string
+}
+
+/** How much the speech cache holds, and how far the preparation got. */
+export interface SpeechCache {
+  files: number
+  bytes: number
+  prepared: { enabled: boolean; total: number; done: number }
 }
 
 /** A Piper voice of the catalogue on the internet. */
@@ -973,6 +990,21 @@ export class Api {
     throw new ApiError(
       typeof code === 'string' && errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal',
     )
+  }
+
+  /** How much the speech cache holds (administrators). */
+  speechCache(): Promise<SpeechCache> {
+    return this.#request('GET', '/api/settings/speech/cache')
+  }
+
+  /** Throws the speech cache away (administrators). */
+  clearSpeechCache(): Promise<void> {
+    return this.#request('DELETE', '/api/settings/speech/cache')
+  }
+
+  /** The announcements the service prepares ahead (race control). */
+  prepareSpeech(items: PrepareItem[]): Promise<void> {
+    return this.#request('PUT', '/api/speech/prepare', { items })
   }
 
   /** The voices of the Piper catalogue on the internet (administrators). */

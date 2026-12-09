@@ -164,13 +164,13 @@ describe('Api', () => {
   it('reads and saves the speech settings', async () => {
     const saved = {
       output: 'browser' as const,
-      muted: ['fastest_lap'], short: [],
+      muted: ['fastest_lap'], short: [], prepare: true,
       voices: { de: 'espeak-ng' },
       engines: { piper: true, espeak: true },
     }
     const { api, calls } = fakeApi(() => json(200, saved))
     expect(await api.speechSettings()).toEqual(saved)
-    const choice = { output: 'browser' as const, muted: ['fastest_lap'], short: [], voices: { de: 'espeak-ng' } }
+    const choice = { output: 'browser' as const, muted: ['fastest_lap'], short: [], prepare: true, voices: { de: 'espeak-ng' } }
     await api.setSpeechSettings(choice)
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
       'GET /api/settings/speech',
@@ -215,7 +215,7 @@ describe('Api', () => {
   it('knows a voice that cannot speak its language', async () => {
     const { api } = fakeApi(() => json(404, { error: 'unknown_voice' }))
     await expect(
-      api.setSpeechSettings({ output: 'auto', muted: [], short: [], voices: { de: 'gone' } }),
+      api.setSpeechSettings({ output: 'auto', muted: [], short: [], prepare: true, voices: { de: 'gone' } }),
     ).rejects.toMatchObject({ code: 'unknown_voice' })
   })
 

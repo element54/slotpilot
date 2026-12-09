@@ -13,6 +13,7 @@
     apiErrorText,
     voicesFor,
     type Api,
+    type SpeechCache,
     type SpeechChoice,
     type SpeechSettingsReply,
     type Voice,
@@ -22,6 +23,7 @@
   import { hasShortForm, shortKinds } from './lib/speech'
   import {
     defaultVoice,
+    formatSize,
     missingVoice,
     speechTabs,
     toggleKindIn,
@@ -59,7 +61,13 @@
   }
 
   function take(reply: SpeechSettingsReply) {
-    choice = { output: reply.output, muted: reply.muted, short: reply.short, voices: reply.voices }
+    choice = {
+      output: reply.output,
+      muted: reply.muted,
+      short: reply.short,
+      prepare: reply.prepare,
+      voices: reply.voices,
+    }
     engines = reply.engines
   }
 
@@ -73,6 +81,36 @@
     }
   }
   void load()
+
+  /** How much the speech cache holds; `null` until read. */
+  let cache = $state<SpeechCache | null>(null)
+
+  async function loadCache() {
+    try {
+      cache = await api.speechCache()
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    }
+  }
+
+  // Shown on the general tab, read again while the preparation goes on.
+  $effect(() => {
+    if (tab !== 'general') return
+    void loadCache()
+    const timer = setInterval(() => void loadCache(), 3_000)
+    return () => clearInterval(timer)
+  })
+
+  async function clearCache() {
+    if (!window.confirm(t('speech_settings.cache_confirm'))) return
+    try {
+      await api.clearSpeechCache()
+      message = { text: t('speech_settings.cache_cleared'), ok: true }
+      await loadCache()
+    } catch (error) {
+      message = { text: failed(error), ok: false }
+    }
+  }
 
   /** Reads the voices again, once some were installed or removed. */
   async function reloadVoices() {
@@ -226,6 +264,35 @@
         {/each}
       </fieldset>
       <p class="muted">{t('speech_settings.output_hint')}</p>
+      <h3>{t('speech_settings.cache')}</h3>
+      <label class="choice">
+        <input type="checkbox" bind:checked={choice.prepare} />
+        {t('speech_settings.prepare')}
+      </label>
+      <p class="muted">{t('speech_settings.prepare_hint')}</p>
+      {#if cache !== null}
+        <ul class="engines">
+          <li>
+            {t('speech_settings.cache_size', {
+              files: cache.files,
+              size: formatSize(cache.bytes, language),
+            })}
+          </li>
+          {#if cache.prepared.enabled}
+            <li>
+              {t('speech_settings.prepared', {
+                done: cache.prepared.done,
+                total: cache.prepared.total,
+              })}
+            </li>
+          {:else}
+            <li>{t('speech_settings.prepared_off')}</li>
+          {/if}
+        </ul>
+      {/if}
+      <div>
+        <button type="button" onclick={clearCache}>{t('speech_settings.cache_clear')}</button>
+      </div>
       {#if engines !== null}
         <h3>{t('speech_settings.engines')}</h3>
         <ul class="engines">

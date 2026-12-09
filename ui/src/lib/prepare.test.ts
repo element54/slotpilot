@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Lane } from './protocol'
+import { PrepareSender, prepareItems, saidOnce } from './prepare'
+
+const lane = (index: number, driver: string | null): Lane =>
+  ({
+    index,
+    name: null,
+    driver:
+      driver === null
+        ? null
+        : { id: index, name: driver, short_name: driver.slice(0, 3).toUpperCase(), spoken_name: null, photo: null },
+  }) as unknown as Lane
+
+const speech = {
+  output: 'auto' as const,
+  muted: [] as string[],
+  short: [] as string[],
+  prepare: true,
+  voices: { de: 'de_DE-thorsten-medium' } as Record<string, string>,
+}
+
+describe('prepareItems', () => {
+  const lanes = [lane(0, 'Anna'), lane(1, 'Max'), lane(2, null)]
+
+  it('lists the announcements without times for the drivers on the track', () => {
+    const items = prepareItems(lanes, 'race', speech)
+    const de = items.filter((item) => item.language === 'de').map((item) => item.text)
+    expect(de).toContain('Start!')
+    expect(de).toContain('Max übernimmt die Führung')
+    expect(de).toContain('Anna: letzte Runde')
+    expect(de).toContain('Rennen beendet. Sieger: Max')
+    expect(de).toContain('Max im Ziel, Platz 2')
+    expect(de.some((text) => text.includes('Spur 3'))).toBe(false)
+    expect(de.some((text) => /\d,\d/.test(text))).toBe(false)
+    expect(new Set(de).size).toBe(de.length)
+    expect(items.find((item) => item.language === 'de')?.voice).toBe('de_DE-thorsten-medium')
+    expect(items.find((item) => item.language === 'en')?.voice).toBeNull()
+    expect(items.map((item) => item.text)).toContain('Max takes the lead')
+  })
+
+  it('takes the short forms chosen and leaves out muted events', () => {
+    const items = prepareItems(lanes, 'race', {
+      ...speech,
+      short: ['fastest_lap', 'finished'],
+      muted: ['lead_change'],
+    })
+    const de = items.filter((item) => item.language === 'de').map((item) => item.text)
+    expect(de).toContain('Max schnellste Runde')
+    expect(de).toContain('Max im Ziel')
+    expect(de).not.toContain('Max im Ziel, Platz 2')
+    expect(de).not.toContain('Max übernimmt die Führung')
+  })
+
+  it('prepares nothing when the service does not speak or it is switched off', () => {
+    expect(prepareItems(lanes, 'race', { ...speech, output: 'browser' })).toEqual([])
+    expect(prepareItems(lanes, 'race', { ...speech, output: 'off' })).toEqual([])
+    expect(prepareItems(lanes, 'race', { ...speech, prepare: false })).toEqual([])
+  })
+})
+
+describe('saidOnce', () => {
+  it('is any announcement with a lap time', () => {
+    expect(saidOnce({ kind: 'lap_completed', lane: 0, lap: 2, time_ms: 4_000 }, false)).toBe(true)
+    expect(saidOnce({ kind: 'fastest_lap', lane: 0, time_ms: 4_000 }, false)).toBe(true)
+    expect(saidOnce({ kind: 'fastest_lap', lane: 0, time_ms: 4_000 }, true)).toBe(false)
+    expect(saidOnce({ kind: 'personal_best', lane: 0, time_ms: 4_000 }, false)).toBe(true)
+    expect(saidOnce({ kind: 'finished', lane: 0, position: 1 }, false)).toBe(false)
+    expect(saidOnce({ kind: 'race_started' }, false)).toBe(false)
+  })
+})
+
+describe('PrepareSender', () => {
+  it('sends a changed list once it settles, and the same list only once', async () => {
+    vi.useFakeTimers()
+    const sent: string[][] = []
+    const sender = new PrepareSender(async (items) => {
+      sent.push(items.map((item) => item.text))
+    }, 1_000)
+    const item = (text: string) => ({ language: 'de', voice: null, text })
+    sender.update([item('a')])
+    sender.update([item('a'), item('b')])
+    await vi.advanceTimersByTimeAsync(999)
+    expect(sent).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sent).toEqual([['a', 'b']])
+    sender.update([item('a'), item('b')])
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(sent).toHaveLength(1)
+    sender.stop()
+    vi.useRealTimers()
+  })
+
+  it('tries again with the next change after a failure', async () => {
+    vi.useFakeTimers()
+    let fail = true
+    const sent: number[] = []
+    const sender = new PrepareSender(async (items) => {
+      if (fail) throw new Error('offline')
+      sent.push(items.length)
+    }, 10)
+    const items = [{ language: 'de', voice: null, text: 'a' }]
+    sender.update(items)
+    await vi.advanceTimersByTimeAsync(10)
+    fail = false
+    sender.update(items)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(sent).toEqual([1])
+    vi.useRealTimers()
+  })
+})

@@ -494,6 +494,17 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.output.off_hint': 'No display speaks.',
   'speech_settings.voices_browser':
     'These voices apply to the service only. When the browser speaks, it uses its default voice for the language.',
+  'speech_settings.cache': 'Cache',
+  'speech_settings.prepare': 'Prepare announcements ahead',
+  'speech_settings.prepare_hint':
+    'The service speaks every announcement without a time for the drivers on the lanes in the background, in every language of the UI, after any real announcement; race control, while open, sends the list. So hardly an announcement waits for the speech output during a run. Switched off, nothing more is added; what was prepared stays and is used. Announcements with lap times stay out of the cache.',
+  'speech_settings.cache_size': 'Announcements kept: {files} ({size})',
+  'speech_settings.prepared': 'Prepared ahead: {done} of {total}',
+  'speech_settings.prepared_off': 'Preparing ahead is off.',
+  'speech_settings.cache_clear': 'Clear the cache',
+  'speech_settings.cache_confirm':
+    'Delete every announcement kept? They are made again when needed; what was prepared comes back in the background.',
+  'speech_settings.cache_cleared': 'The cache is empty.',
   'speech_settings.engines': 'Found by the service',
   'speech_settings.found': 'found',
   'speech_settings.not_found': 'not found',

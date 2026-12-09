@@ -45,6 +45,7 @@
   import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route'
   import { eventClip } from '../lib/views/signals'
   import { spokenKinds } from '../lib/views/say'
+  import { saidOnce } from '../lib/prepare'
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
   import { usesKey } from '../lib/shortcuts'
@@ -247,7 +248,7 @@
         if (text === null || who === null) return null
         return who === 'browser' && synth !== null
           ? browserClip(text, language, synth)
-          : audioClip(speechUrl(language, voice, text))
+          : audioClip(speechUrl(language, voice, text, saidOnce(event, short)))
       },
     })
     if (clip !== null) speech.pushClip(clip)

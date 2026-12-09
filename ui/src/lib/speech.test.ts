@@ -100,6 +100,9 @@ describe('speechUrl', () => {
     expect(speechUrl('en', 'en_GB-alan-low', 'A & B')).toBe(
       '/api/speech?lang=en&voice=en_GB-alan-low&text=A+%26+B',
     )
+    expect(speechUrl('de', null, 'Max, 4,32', true)).toBe(
+      '/api/speech?lang=de&text=Max%2C+4%2C32&once=1',
+    )
   })
 })
 

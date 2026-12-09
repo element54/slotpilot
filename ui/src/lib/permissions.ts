@@ -31,6 +31,8 @@ export type Action =
   | 'manage_backups'
   /** Change the settings of browsers and of the speech output. */
   | 'manage_settings'
+  /** Send the announcements the service prepares ahead. */
+  | 'prepare_speech'
   /** Stop all lanes at once; anyone may, also without a login. */
   | 'call_chaos'
 
@@ -51,6 +53,7 @@ const needs: Record<Action, Role | null> = {
   test_wiring: 'admin',
   manage_backups: 'admin',
   manage_settings: 'admin',
+  prepare_speech: 'race_control',
   call_chaos: null,
 }
 

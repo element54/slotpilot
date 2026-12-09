@@ -33,7 +33,7 @@ pub enum SpeechOutput {
 }
 
 /// The speech output for every display, as administrators set it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "StoredSpeech")]
 pub struct SpeechSettings {
     /// Who speaks announcements, if anyone; signal tones do not depend on
@@ -44,6 +44,9 @@ pub struct SpeechSettings {
     /// The kinds of race event spoken in their short form: the drivers'
     /// names but no times, positions or numbers.
     pub short: BTreeSet<String>,
+    /// Whether announcements without times are prepared ahead for the
+    /// drivers on the track.
+    pub prepare: bool,
     /// The voice of the service that speaks each language, by language
     /// code; a language left out gets the default voice.
     pub voices: BTreeMap<String, String>,
@@ -58,7 +61,14 @@ struct StoredSpeech {
     enabled: Option<bool>,
     muted: BTreeSet<String>,
     short: BTreeSet<String>,
+    prepare: Option<bool>,
     voices: BTreeMap<String, String>,
+}
+
+impl Default for SpeechSettings {
+    fn default() -> Self {
+        StoredSpeech::default().into()
+    }
 }
 
 impl From<StoredSpeech> for SpeechSettings {
@@ -71,6 +81,7 @@ impl From<StoredSpeech> for SpeechSettings {
             output,
             muted: stored.muted,
             short: stored.short,
+            prepare: stored.prepare.unwrap_or(true),
             voices: stored.voices,
         }
     }
@@ -246,6 +257,7 @@ mod tests {
             output: SpeechOutput::Browser,
             muted: ["fastest_lap".to_owned(), "lap_completed".to_owned()].into(),
             short: ["finished".to_owned()].into(),
+            prepare: false,
             voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
         };
         db.set_speech_settings(&changed).unwrap();
@@ -281,5 +293,6 @@ mod tests {
         assert_eq!(settings.output, SpeechOutput::Auto);
         assert_eq!(settings.muted, ["penalty".to_owned()].into());
         assert!(settings.short.is_empty());
+        assert!(settings.prepare);
     }
 }
