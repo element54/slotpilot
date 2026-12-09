@@ -31,7 +31,9 @@
 //! - The clock never goes backwards during one connection. It may start
 //!   anywhere (usually 0) and may start again from 0 after a reconnect:
 //!   the service shifts each new connection's clock onto the race clock,
-//!   so a race goes on across a reconnect.
+//!   so a race goes on across a reconnect. A device whose own timer can
+//!   be reset (by a command or a button) or wraps around is the
+//!   connector's to smooth over, e.g. by adding an offset from then on.
 //! - Events arrive in the order they happened, per connection.
 //!
 //! If the device reports its own time with each event but cannot be asked
@@ -42,7 +44,14 @@
 //!
 //! # Lanes, sensors and debouncing
 //!
-//! Lanes count from 0. A connector reports every pass it sees and leaves
+//! Lanes count from 0. A lane is a slot of the controller, whatever the
+//! controller tells its cars apart by: on an analog track the lane a car
+//! drives on, on a digital system the car's id, whichever lane it drives
+//! on. The track profile says how many lanes there are; the service
+//! ignores events of lanes it does not know (on a digital system e.g. a
+//! pace car), so a connector may report them.
+//!
+//! A connector reports every pass it sees and leaves
 //! debouncing to the race logic, which ignores passes faster than the
 //! track profile's minimum lap time per lane. A connector should only drop
 //! what is plainly not a pass, e.g. electrical glitches shorter than the
@@ -179,6 +188,17 @@ impl TrackEvent {
             | TrackEvent::RefuelExit { at, .. }
             | TrackEvent::Chaos { at, .. }
             | TrackEvent::ChaosSwitch { at, .. } => at,
+        }
+    }
+
+    /// The lane it concerns; `None` for a chaos input without a lane.
+    pub fn lane(self) -> Option<usize> {
+        match self {
+            TrackEvent::Pass { lane, .. }
+            | TrackEvent::Leave { lane, .. }
+            | TrackEvent::RefuelEnter { lane, .. }
+            | TrackEvent::RefuelExit { lane, .. } => Some(lane),
+            TrackEvent::Chaos { lane, .. } | TrackEvent::ChaosSwitch { lane, .. } => lane,
         }
     }
 }
