@@ -36,6 +36,10 @@
             "halts": {
               "description": "Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false.",
               "type": "boolean"
+            },
+            "own_start_lights": {
+              "description": "Plays a controller that runs start lights of its own and reports them (red lights, lights out, false starts), as a digital system may, instead of the service timing them. Missing: false.",
+              "type": "boolean"
             }
           }
         },

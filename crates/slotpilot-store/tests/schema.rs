@@ -206,7 +206,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &base,
             "controller",
-            json!({"kind": "simulator", "halts": true}),
+            json!({"kind": "simulator", "halts": true, "own_start_lights": true}),
         ),
         set(
             &wired,

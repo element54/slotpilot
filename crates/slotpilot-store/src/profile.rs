@@ -166,6 +166,9 @@ pub struct SimulatorOptions {
     /// It stops all cars at once, as a digital system does, instead of
     /// switching a relay per lane.
     pub halts: bool,
+    /// It runs start lights of its own and reports them, as a digital
+    /// system may, instead of the service timing them.
+    pub own_start_lights: bool,
 }
 
 impl ControllerChoice {
@@ -547,9 +550,13 @@ impl TrackProfile {
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let controller = match file.controller {
             None => ControllerChoice::default(),
-            Some(ControllerFile::Simulator { halts }) => {
-                ControllerChoice::Simulator(SimulatorOptions { halts })
-            }
+            Some(ControllerFile::Simulator {
+                halts,
+                own_start_lights,
+            }) => ControllerChoice::Simulator(SimulatorOptions {
+                halts,
+                own_start_lights,
+            }),
             Some(ControllerFile::LegacyArduinoDue { port }) => {
                 let port = port.trim();
                 if port.is_empty() {
@@ -621,6 +628,7 @@ impl TrackProfile {
                 }
                 ControllerChoice::Simulator(options) => Some(ControllerFile::Simulator {
                     halts: options.halts,
+                    own_start_lights: options.own_start_lights,
                 }),
                 ControllerChoice::LegacyArduinoDue { port } => {
                     Some(ControllerFile::LegacyArduinoDue { port: port.clone() })
@@ -912,6 +920,9 @@ enum ControllerFile {
         /// Missing: it switches a relay per lane.
         #[serde(default, skip_serializing_if = "is_false")]
         halts: bool,
+        /// Missing: the service times the start lights.
+        #[serde(default, skip_serializing_if = "is_false")]
+        own_start_lights: bool,
     },
     LegacyArduinoDue {
         port: String,
@@ -1691,14 +1702,18 @@ mod tests {
     #[test]
     fn the_simulator_may_play_a_controller_that_halts_every_car() {
         let mut value = track_json();
-        value["controller"] = json!({"kind": "simulator", "halts": true});
+        value["controller"] = json!({"kind": "simulator", "halts": true, "own_start_lights": true});
         let profile = track(value).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::Simulator(SimulatorOptions { halts: true })
+            ControllerChoice::Simulator(SimulatorOptions {
+                halts: true,
+                own_start_lights: true
+            })
         );
         let written = profile.to_json();
         assert!(written.contains("\"halts\": true"), "{written}");
+        assert!(written.contains("\"own_start_lights\": true"), "{written}");
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
         // The default simulator needs no controller section.
         let plain = track(track_json()).unwrap();

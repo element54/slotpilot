@@ -97,6 +97,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         ControllerChoice::Simulator(options) => {
             return Wanted::Simulator(SimOptions {
                 halts: options.halts,
+                own_start_lights: options.own_start_lights,
             });
         }
         ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
@@ -841,10 +842,16 @@ pub(crate) mod tests {
         ));
         track.controller = ControllerChoice::default();
         assert_eq!(wanted(&track), Wanted::Simulator(SimOptions::default()));
-        track.controller = ControllerChoice::Simulator(SimulatorOptions { halts: true });
+        track.controller = ControllerChoice::Simulator(SimulatorOptions {
+            halts: true,
+            own_start_lights: true,
+        });
         assert_eq!(
             wanted(&track),
-            Wanted::Simulator(SimOptions { halts: true })
+            Wanted::Simulator(SimOptions {
+                halts: true,
+                own_start_lights: true
+            })
         );
     }
 

@@ -89,6 +89,9 @@ describe('track profiles', () => {
     form.simHalts = false;
     expect(trackFileFrom(form).controller).toBeUndefined();
     expect(newTrackForm().simHalts).toBe(false);
+    form.simOwnLights = true;
+    expect(trackFileFrom(form).controller).toEqual({ kind: 'simulator', own_start_lights: true });
+    expect(trackFormFrom(trackFileFrom(form)).simOwnLights).toBe(true);
   });
 
   it('start new lanes without a length but copy the last one', () => {

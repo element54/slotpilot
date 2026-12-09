@@ -159,6 +159,7 @@ describe('featureList', () => {
         lane_power: true,
         halts: false,
         start_lights: false,
+        own_start_lights: false,
         sectors: true,
         refuel_points: false,
         chaos: true,
@@ -169,10 +170,11 @@ describe('featureList', () => {
         lane_power: false,
         halts: true,
         start_lights: false,
+        own_start_lights: true,
         sectors: false,
         refuel_points: false,
         chaos: false,
       }),
-    ).toEqual(['halts']);
+    ).toEqual(['halts', 'own_start_lights']);
   });
 });
