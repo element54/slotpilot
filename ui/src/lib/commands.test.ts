@@ -1,18 +1,18 @@
-import { describe, expect, it } from 'vitest'
-import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './commands'
-import { translate } from './i18n'
+import { describe, expect, it } from 'vitest';
+import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './commands';
+import { translate } from './i18n';
 
 describe('commandsFor', () => {
   it('offers the race commands that fit the state', () => {
-    expect(commandsFor('race', 'setup')).toEqual(['start'])
-    expect(commandsFor('race', 'running')).toEqual(['pause', 'end', 'restart', 'discard'])
-    expect(commandsFor('race', 'paused')).toEqual(['resume', 'end', 'restart', 'discard'])
-    expect(commandsFor('race', 'over')).toEqual(['back_to_setup', 'restart', 'discard'])
-  })
+    expect(commandsFor('race', 'setup')).toEqual(['start']);
+    expect(commandsFor('race', 'running')).toEqual(['pause', 'end', 'restart', 'discard']);
+    expect(commandsFor('race', 'paused')).toEqual(['resume', 'end', 'restart', 'discard']);
+    expect(commandsFor('race', 'over')).toEqual(['back_to_setup', 'restart', 'discard']);
+  });
 
   it('lets practice run like a race', () => {
-    expect(commandsFor('practice', 'running')).toEqual(['pause', 'end', 'restart', 'discard'])
-  })
+    expect(commandsFor('practice', 'running')).toEqual(['pause', 'end', 'restart', 'discard']);
+  });
 
   it('adds ending a run and starting the next one in qualifying', () => {
     expect(commandsFor('qualifying', 'running')).toEqual([
@@ -21,24 +21,24 @@ describe('commandsFor', () => {
       'end',
       'restart',
       'discard',
-    ])
+    ]);
     expect(commandsFor('qualifying', 'paused')).toEqual([
       'resume',
       'end_run',
       'end',
       'restart',
       'discard',
-    ])
+    ]);
     expect(commandsFor('qualifying', 'between_runs')).toEqual([
       'start',
       'end',
       'restart',
       'discard',
-    ])
-  })
+    ]);
+  });
 
   it('ends or discards a heat and starts the next in a race in heats', () => {
-    expect(commandsFor('race', 'setup', true)).toEqual(['start'])
+    expect(commandsFor('race', 'setup', true)).toEqual(['start']);
     expect(commandsFor('race', 'running', true)).toEqual([
       'pause',
       'end_run',
@@ -46,7 +46,7 @@ describe('commandsFor', () => {
       'end',
       'restart',
       'discard',
-    ])
+    ]);
     expect(commandsFor('race', 'paused', true)).toEqual([
       'resume',
       'end_run',
@@ -54,77 +54,91 @@ describe('commandsFor', () => {
       'end',
       'restart',
       'discard',
-    ])
-    expect(commandsFor('race', 'between_runs', true)).toEqual(['start', 'end', 'restart', 'discard'])
-    expect(commandsFor('race', 'over', true)).toEqual(['back_to_setup', 'restart', 'discard'])
-  })
+    ]);
+    expect(commandsFor('race', 'between_runs', true)).toEqual([
+      'start',
+      'end',
+      'restart',
+      'discard',
+    ]);
+    expect(commandsFor('race', 'over', true)).toEqual(['back_to_setup', 'restart', 'discard']);
+  });
 
   it('ignores heats outside a race', () => {
-    expect(commandsFor('qualifying', 'running', true)).toEqual(commandsFor('qualifying', 'running'))
-  })
-})
+    expect(commandsFor('qualifying', 'running', true)).toEqual(
+      commandsFor('qualifying', 'running'),
+    );
+  });
+});
 
 describe('commandLabel', () => {
   it('names the commands', () => {
-    expect(commandLabel('pause', 'running', false)).toBe('action.pause')
-    expect(commandLabel('start', 'setup', true)).toBe('action.start')
-    expect(commandLabel('end', 'running', false)).toBe('action.end')
-  })
+    expect(commandLabel('pause', 'running', false)).toBe('action.pause');
+    expect(commandLabel('start', 'setup', true)).toBe('action.start');
+    expect(commandLabel('end', 'running', false)).toBe('action.end');
+  });
 
   it('names the next run or heat and ending a heat', () => {
-    expect(commandLabel('start', 'between_runs', false)).toBe('action.next_run')
-    expect(commandLabel('end_run', 'running', false)).toBe('action.end_run')
-    expect(commandLabel('start', 'between_runs', true)).toBe('action.next_heat')
-    expect(commandLabel('end_run', 'running', true)).toBe('action.end_heat')
-    expect(commandLabel('discard_heat', 'running', true)).toBe('action.discard_heat')
-  })
-})
+    expect(commandLabel('start', 'between_runs', false)).toBe('action.next_run');
+    expect(commandLabel('end_run', 'running', false)).toBe('action.end_run');
+    expect(commandLabel('start', 'between_runs', true)).toBe('action.next_heat');
+    expect(commandLabel('end_run', 'running', true)).toBe('action.end_heat');
+    expect(commandLabel('discard_heat', 'running', true)).toBe('action.discard_heat');
+  });
+});
 
 describe('while the start lights count down', () => {
   it('offer calling the start off instead of starting or resuming', () => {
-    expect(commandsFor('race', 'setup', false, true)).toEqual(['pause'])
+    expect(commandsFor('race', 'setup', false, true)).toEqual(['pause']);
     expect(commandsFor('race', 'paused', false, true)).toEqual([
       'pause',
       'end',
       'restart',
       'discard',
-    ])
+    ]);
     expect(commandsFor('qualifying', 'between_runs', false, true)).toEqual([
       'pause',
       'end',
       'restart',
       'discard',
-    ])
-  })
+    ]);
+  });
 
   it('call the pause button calling the start off', () => {
-    expect(commandLabel('pause', 'setup', false, true)).toBe('action.cancel_start')
-    expect(commandLabel('pause', 'running', false)).toBe('action.pause')
-  })
-})
+    expect(commandLabel('pause', 'setup', false, true)).toBe('action.cancel_start');
+    expect(commandLabel('pause', 'running', false)).toBe('action.pause');
+  });
+});
 
 describe('needsController', () => {
   it('holds back starting and resuming without a connected controller', () => {
-    expect(needsController('start')).toBe(true)
-    expect(needsController('resume')).toBe(true)
-  })
+    expect(needsController('start')).toBe(true);
+    expect(needsController('resume')).toBe(true);
+  });
 
   it('lets race control pause, end and discard at any time', () => {
-    for (const command of ['pause', 'end', 'end_run', 'restart', 'discard', 'back_to_setup'] as const) {
-      expect(needsController(command)).toBe(false)
+    for (const command of [
+      'pause',
+      'end',
+      'end_run',
+      'restart',
+      'discard',
+      'back_to_setup',
+    ] as const) {
+      expect(needsController(command)).toBe(false);
     }
-  })
-})
+  });
+});
 
 describe('chaosSwitchNotice', () => {
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-    translate('en', key, params)
-  const lane = (index: number) => ['Anna', 'Ben'][index]
+    translate('en', key, params);
+  const lane = (index: number) => ['Anna', 'Ben'][index];
 
   it('names the switches that are on, and nothing while none is', () => {
-    expect(chaosSwitchNotice([], lane, t)).toBeNull()
+    expect(chaosSwitchNotice([], lane, t)).toBeNull();
     expect(chaosSwitchNotice([1, null], lane, t)).toBe(
       'Chaos switch on: Ben, without a lane. The race goes on once it is off.',
-    )
-  })
-})
+    );
+  });
+});

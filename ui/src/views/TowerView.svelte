@@ -2,32 +2,26 @@
   // The timing tower: the standings as a table, leader first, with the
   // clock, the fastest lap and the race events beside it. Sizes follow the
   // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes.
-  import FuelBar from '../FuelBar.svelte'
-  import { formatClock, formatLapTime } from '../lib/format'
-  import { laneLabel, laneName } from '../lib/lanes'
-  import { penaltyBadges } from '../lib/penalties'
-  import type { LogViewProps } from '../lib/views/props'
-  import { gapLabel, sessionTitle } from '../lib/session'
-  import { clockText, raceClock } from '../lib/views/clock'
-  import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed'
-  import { fastestLap, viewRows } from '../lib/views/standings'
+  import FuelBar from '../FuelBar.svelte';
+  import { formatClock, formatLapTime } from '../lib/format';
+  import { laneLabel, laneName } from '../lib/lanes';
+  import { penaltyBadges } from '../lib/penalties';
+  import type { LogViewProps } from '../lib/views/props';
+  import { gapLabel, sessionTitle } from '../lib/session';
+  import { clockText, raceClock } from '../lib/views/clock';
+  import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
+  import { fastestLap, viewRows } from '../lib/views/standings';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    log,
-    t,
-  }: LogViewProps = $props()
+  let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const clock = $derived(raceClock(snapshot))
-  const fastest = $derived(fastestLap(snapshot.standings))
-  const race = $derived(snapshot.kind === 'race')
-  const ranked = $derived(snapshot.state !== 'setup')
-  const withFuel = $derived(race && snapshot.fuel)
-  const withSpeed = $derived(showsSpeed(snapshot, lanes, speed))
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const clock = $derived(raceClock(snapshot));
+  const fastest = $derived(fastestLap(snapshot.standings));
+  const race = $derived(snapshot.kind === 'race');
+  const ranked = $derived(snapshot.state !== 'setup');
+  const withFuel = $derived(race && snapshot.fuel);
+  const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));
   /** The widths of the columns shown, in draft pixels; the driver's name
    * takes the rest. With speeds, the others give way a little, so that the
    * name keeps its room in a race with fuel. */
@@ -48,7 +42,7 @@
     ]
       .map((width) => (width === null ? 'minmax(0, 1fr)' : `calc(${width} * var(--v))`))
       .join(' '),
-  )
+  );
 </script>
 
 <div class="tower">
@@ -122,7 +116,9 @@
             <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>
           {/if}
           {#if withFuel}
-            <span class="tank">{#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}</span>
+            <span class="tank">
+              {#if entry.fuel}<FuelBar fuel={entry.fuel} {t} />{/if}
+            </span>
           {/if}
         </div>
       {/each}
@@ -136,7 +132,9 @@
 
   <aside>
     <div class="box">
-      <div class="caption">{t(clock.counts === 'remaining' ? 'view.remaining' : 'view.elapsed')}</div>
+      <div class="caption">
+        {t(clock.counts === 'remaining' ? 'view.remaining' : 'view.elapsed')}
+      </div>
       <div class="clock mono">
         {clockText(clock)}
       </div>
@@ -144,7 +142,9 @@
         <div class="progress"><div style:width="{clock.progress * 100}%"></div></div>
       {/if}
       {#if clock.laps}
-        <div class="detail">{t('view.leader_lap', { lap: clock.laps.lap, total: clock.laps.total })}</div>
+        <div class="detail">
+          {t('view.leader_lap', { lap: clock.laps.lap, total: clock.laps.total })}
+        </div>
       {/if}
     </div>
 
@@ -164,7 +164,10 @@
     <div class="box events">
       <div class="caption">{t('view.events')}</div>
       {#each log as entry (entry.id)}
-        <div class="event"><span class="mono muted">{formatClock(entry.at_ms, 'down')}</span> {entry.text}</div>
+        <div class="event">
+          <span class="mono muted">{formatClock(entry.at_ms, 'down')}</span>
+          {entry.text}
+        </div>
       {:else}
         <div class="event muted">{t('view.no_events')}</div>
       {/each}

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import type { Fuel } from '../protocol'
-import { fuelWarningKey, fuelWarnings, phoneButtons, phoneLanes, rememberedLanes } from './phone'
-import type { ViewRow } from './standings'
+import { describe, expect, it } from 'vitest';
+import type { Fuel } from '../protocol';
+import { fuelWarningKey, fuelWarnings, phoneButtons, phoneLanes, rememberedLanes } from './phone';
+import type { ViewRow } from './standings';
 
 function row(lane: number, fuel: Fuel | null): ViewRow {
   return {
@@ -20,7 +20,7 @@ function row(lane: number, fuel: Fuel | null): ViewRow {
     laps_deducted: 0,
     disqualified: false,
     stop_and_go: null,
-  }
+  };
 }
 
 const fuel = (percent: number, extra: Partial<Fuel> = {}): Fuel => ({
@@ -31,21 +31,21 @@ const fuel = (percent: number, extra: Partial<Fuel> = {}): Fuel => ({
   laps_left: Math.ceil(percent / 10),
   low_level: 20,
   ...extra,
-})
+});
 
 describe('phone view', () => {
   it('takes the lanes of the link, else the remembered ones, else asks', () => {
-    expect(phoneLanes([1], 'all')).toEqual({ lanes: [1], fixed: true })
-    expect(phoneLanes(null, '2,3')).toEqual({ lanes: [1, 2], fixed: false })
-    expect(phoneLanes(null, 'all')).toEqual({ lanes: null, fixed: false })
-    expect(phoneLanes(null, null)).toBe(null)
-    expect(phoneLanes(null, 'nonsense')).toBe(null)
-  })
+    expect(phoneLanes([1], 'all')).toEqual({ lanes: [1], fixed: true });
+    expect(phoneLanes(null, '2,3')).toEqual({ lanes: [1, 2], fixed: false });
+    expect(phoneLanes(null, 'all')).toEqual({ lanes: null, fixed: false });
+    expect(phoneLanes(null, null)).toBe(null);
+    expect(phoneLanes(null, 'nonsense')).toBe(null);
+  });
 
   it('remembers a choice as the link writes it', () => {
-    expect(rememberedLanes([2, 0])).toBe('1,3')
-    expect(rememberedLanes(null)).toBe('all')
-  })
+    expect(rememberedLanes([2, 0])).toBe('1,3');
+    expect(rememberedLanes(null)).toBe('all');
+  });
 
   it('warns about low and empty tanks that are not being filled', () => {
     const rows = [
@@ -54,34 +54,34 @@ describe('phone view', () => {
       row(2, fuel(0)),
       row(3, fuel(10, { refuelling: true })),
       row(4, null),
-    ]
+    ];
     expect(fuelWarnings(rows)).toEqual([
       { lane: 1, empty: false },
       { lane: 2, empty: true },
-    ])
-  })
+    ]);
+  });
 
   it('tells a driver where to refuel, and not to on a lane that does not', () => {
-    expect(fuelWarningKey({ lane: 0, empty: false }, 'start_finish')).toBe('phone.fuel_low')
-    expect(fuelWarningKey({ lane: 0, empty: true }, 'start_finish')).toBe('phone.fuel_empty')
-    expect(fuelWarningKey({ lane: 0, empty: false }, 'sensor')).toBe('phone.fuel_low_sensor')
-    expect(fuelWarningKey({ lane: 0, empty: true }, 'zone')).toBe('phone.fuel_empty_zone')
-    expect(fuelWarningKey({ lane: 0, empty: true }, 'none')).toBe('phone.fuel_empty_none')
-    expect(fuelWarningKey({ lane: 0, empty: false }, 'none')).toBe('phone.fuel_low_none')
-  })
+    expect(fuelWarningKey({ lane: 0, empty: false }, 'start_finish')).toBe('phone.fuel_low');
+    expect(fuelWarningKey({ lane: 0, empty: true }, 'start_finish')).toBe('phone.fuel_empty');
+    expect(fuelWarningKey({ lane: 0, empty: false }, 'sensor')).toBe('phone.fuel_low_sensor');
+    expect(fuelWarningKey({ lane: 0, empty: true }, 'zone')).toBe('phone.fuel_empty_zone');
+    expect(fuelWarningKey({ lane: 0, empty: true }, 'none')).toBe('phone.fuel_empty_none');
+    expect(fuelWarningKey({ lane: 0, empty: false }, 'none')).toBe('phone.fuel_low_none');
+  });
 
   it('offers chaos to everyone while something runs, pause and resume to race control', () => {
-    expect(phoneButtons('running', null)).toEqual({ chaos: true, toggle: null })
-    expect(phoneButtons('running', 'race_control')).toEqual({ chaos: true, toggle: 'pause' })
-    expect(phoneButtons('paused', 'admin')).toEqual({ chaos: false, toggle: 'resume' })
-    expect(phoneButtons('paused', null)).toEqual({ chaos: false, toggle: null })
-    expect(phoneButtons('setup', 'admin')).toEqual({ chaos: false, toggle: null })
-    expect(phoneButtons('between_runs', null)).toEqual({ chaos: false, toggle: null })
-  })
+    expect(phoneButtons('running', null)).toEqual({ chaos: true, toggle: null });
+    expect(phoneButtons('running', 'race_control')).toEqual({ chaos: true, toggle: 'pause' });
+    expect(phoneButtons('paused', 'admin')).toEqual({ chaos: false, toggle: 'resume' });
+    expect(phoneButtons('paused', null)).toEqual({ chaos: false, toggle: null });
+    expect(phoneButtons('setup', 'admin')).toEqual({ chaos: false, toggle: null });
+    expect(phoneButtons('between_runs', null)).toEqual({ chaos: false, toggle: null });
+  });
 
   it('offers chaos and, to race control, a pause while the start lights count down', () => {
-    expect(phoneButtons('setup', null, true)).toEqual({ chaos: true, toggle: null })
-    expect(phoneButtons('paused', 'race_control', true)).toEqual({ chaos: true, toggle: 'pause' })
-    expect(phoneButtons('between_runs', 'admin', true)).toEqual({ chaos: true, toggle: 'pause' })
-  })
-})
+    expect(phoneButtons('setup', null, true)).toEqual({ chaos: true, toggle: null });
+    expect(phoneButtons('paused', 'race_control', true)).toEqual({ chaos: true, toggle: 'pause' });
+    expect(phoneButtons('between_runs', 'admin', true)).toEqual({ chaos: true, toggle: 'pause' });
+  });
+});

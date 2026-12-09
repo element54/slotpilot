@@ -1,12 +1,12 @@
 // The test of the speech output on the speech settings page: typical
 // announcements, said as the displays say them, with sample drivers.
 
-import { translate, type Language } from './i18n'
-import type { Announcement } from './protocol'
-import { spokenText } from './speech'
+import { translate, type Language } from './i18n';
+import type { Announcement } from './protocol';
+import { spokenText } from './speech';
 
 /** The drivers of the samples, by lane. */
-const SAMPLE_DRIVERS = ['Anna', 'Max']
+const SAMPLE_DRIVERS = ['Anna', 'Max'];
 
 /** The race events the samples say, in this order. */
 const SAMPLE_EVENTS: Announcement[] = [
@@ -19,13 +19,13 @@ const SAMPLE_EVENTS: Announcement[] = [
   { kind: 'chaos_called', lane: null },
   { kind: 'finished', lane: 1, position: 1 },
   { kind: 'race_over', winner: 1 },
-]
+];
 
 /** The sample announcements as `language` says them; the events in
  * `short` in their short form. */
 export function sampleTexts(language: Language, short: readonly string[] = []): string[] {
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-    translate(language, key, params)
+    translate(language, key, params);
   return SAMPLE_EVENTS.map((event) =>
     spokenText(
       event,
@@ -35,7 +35,7 @@ export function sampleTexts(language: Language, short: readonly string[] = []): 
       'race',
       short.includes(event.kind),
     ),
-  ).filter((text): text is string => text !== null)
+  ).filter((text): text is string => text !== null);
 }
 
 /** How long the service took to speak, e.g. `1,2 s` in German. */
@@ -43,6 +43,6 @@ export function spokenSeconds(ms: number, language: string): string {
   const seconds = new Intl.NumberFormat(language, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
-  }).format(ms / 1_000)
-  return `${seconds} s`
+  }).format(ms / 1_000);
+  return `${seconds} s`;
 }

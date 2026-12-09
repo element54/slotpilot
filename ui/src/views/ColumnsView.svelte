@@ -4,12 +4,12 @@
   // own column on one shared screen. Each column scales with its own size
   // (drawn on a 400 × 1000 grid); the track power and the state of the run
   // sit once in a bar across all columns.
-  import { formatLapTime } from '../lib/format'
-  import { fuelState } from '../lib/fuel'
-  import { laneLabel, laneName } from '../lib/lanes'
-  import { penaltyBadges } from '../lib/penalties'
-  import type { ViewProps } from '../lib/views/props'
-  import { gapLabel } from '../lib/session'
+  import { formatLapTime } from '../lib/format';
+  import { fuelState } from '../lib/fuel';
+  import { laneLabel, laneName } from '../lib/lanes';
+  import { penaltyBadges } from '../lib/penalties';
+  import type { ViewProps } from '../lib/views/props';
+  import { gapLabel } from '../lib/session';
   import {
     carAhead,
     formatDelta,
@@ -17,28 +17,23 @@
     lapDelta,
     lapTarget,
     recentLaps,
-  } from '../lib/views/cockpit'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { fastestLap, viewRows } from '../lib/views/standings'
+  } from '../lib/views/cockpit';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { fastestLap, viewRows } from '../lib/views/standings';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    t,
-  }: ViewProps = $props()
+  let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber)
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane)
-  const fastest = $derived(fastestLap(snapshot.standings))
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length))
-  const ranked = $derived(snapshot.state !== 'setup')
-  const race = $derived(snapshot.kind === 'race')
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber);
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
+  const fastest = $derived(fastestLap(snapshot.standings));
+  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const ranked = $derived(snapshot.state !== 'setup');
+  const race = $derived(snapshot.kind === 'race');
   const powered = $derived(
     snapshot.track.power_relays ? snapshot.track_power : snapshot.state === 'running',
-  )
+  );
 </script>
 
 <div class="columns-view" style:--columns={lanes.length}>
@@ -64,7 +59,9 @@
             <div class="lap-line">
               <span class="caption">{t('view.lap')}</span>
               <span class="lap mono">
-                {entry?.laps ?? 0}{#if target !== null}<span class="total">&nbsp;/ {target}</span>{/if}
+                {entry?.laps ?? 0}{#if target !== null}<span class="total">
+                    &nbsp;/ {target}
+                  </span>{/if}
               </span>
             </div>
           </header>
@@ -137,7 +134,9 @@
                   <div class="big mono">{gapLabel(ahead.gap, t) || '–'}</div>
                   <div class="hint">{name(ahead.lane)}</div>
                 {:else}
-                  <div class="big">{ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–'}</div>
+                  <div class="big">
+                    {ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–'}
+                  </div>
                 {/if}
               {:else}
                 <div class="label">{t('cockpit.fastest_lap')}</div>
@@ -159,7 +158,9 @@
                   {formatSpeed(speeds.last)}<span class="unit">&nbsp;{t('view.kmh')}</span>
                 </div>
                 {#if speeds.best}
-                  <div class="hint">{t('view.speed_best', { speed: formatSpeed(speeds.best) })}</div>
+                  <div class="hint">
+                    {t('view.speed_best', { speed: formatSpeed(speeds.best) })}
+                  </div>
                 {/if}
               </div>
             {/if}

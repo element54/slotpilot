@@ -1,20 +1,20 @@
 <script lang="ts">
-  import { fuelState } from './lib/fuel'
-  import type { MessageKey, Params } from './lib/i18n'
-  import type { Fuel } from './lib/protocol'
+  import { fuelState } from './lib/fuel';
+  import type { MessageKey, Params } from './lib/i18n';
+  import type { Fuel } from './lib/protocol';
 
   let {
     fuel,
     t,
     label = false,
   }: {
-    fuel: Fuel
-    t: (key: MessageKey, params?: Params) => string
+    fuel: Fuel;
+    t: (key: MessageKey, params?: Params) => string;
     /** Writes "Tank" in front of the bar. */
-    label?: boolean
-  } = $props()
+    label?: boolean;
+  } = $props();
 
-  const state = $derived(fuelState(fuel))
+  const state = $derived(fuelState(fuel));
 </script>
 
 <div class="fuel fuel-{state.level}" class:refuelling={fuel.refuelling}>

@@ -2,21 +2,21 @@
   // The start lights as in Formula 1: five pods whose red lamps come on one
   // by one and go out for the start; then all show green for a moment, and
   // they flash yellow during a pause.
-  import type { MessageKey, Params } from './lib/i18n'
-  import type { StartLights } from './lib/protocol'
+  import type { MessageKey, Params } from './lib/i18n';
+  import type { StartLights } from './lib/protocol';
 
   let {
     lights,
     t,
     size = 'compact',
   }: {
-    lights: StartLights
-    t: (key: MessageKey, params?: Params) => string
+    lights: StartLights;
+    t: (key: MessageKey, params?: Params) => string;
     /** `large` for a big screen, `compact` beside other content. */
-    size?: 'large' | 'compact'
-  } = $props()
+    size?: 'large' | 'compact';
+  } = $props();
 
-  const PODS = 5
+  const PODS = 5;
 
   const label = $derived(
     lights.red > 0
@@ -24,13 +24,13 @@
       : lights.green
         ? t('lights.go')
         : t('lights.paused'),
-  )
+  );
 
   function lamp(pod: number): string {
-    if (pod < lights.red) return 'red'
-    if (lights.green) return 'green'
-    if (lights.yellow) return 'yellow'
-    return 'off'
+    if (pod < lights.red) return 'red';
+    if (lights.green) return 'green';
+    if (lights.yellow) return 'yellow';
+    return 'off';
   }
 </script>
 

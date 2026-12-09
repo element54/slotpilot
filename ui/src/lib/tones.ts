@@ -1,46 +1,46 @@
 // Short tones made in the browser, for the start lights and the signal
 // tones of race events: no files and no network needed.
 
-import type { Clip } from './speech'
-import type { Tone } from './views/signals'
+import type { Clip } from './speech';
+import type { Tone } from './views/signals';
 
-let context: AudioContext | null = null
+let context: AudioContext | null = null;
 
 /** Plays a beep of `hz` for `seconds`. Browsers allow it only after a click
  * on the page, as for speech. */
 export function beep(hz: number, seconds: number): void {
-  context ??= new AudioContext()
-  const at = context.currentTime
-  const oscillator = context.createOscillator()
-  const gain = context.createGain()
-  oscillator.type = 'sine'
-  oscillator.frequency.value = hz
+  context ??= new AudioContext();
+  const at = context.currentTime;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = 'sine';
+  oscillator.frequency.value = hz;
   // Fade in and out quickly so the beep does not click.
-  gain.gain.setValueAtTime(0, at)
-  gain.gain.linearRampToValueAtTime(0.4, at + 0.01)
-  gain.gain.setValueAtTime(0.4, at + seconds - 0.03)
-  gain.gain.linearRampToValueAtTime(0, at + seconds)
-  oscillator.connect(gain).connect(context.destination)
-  oscillator.start(at)
-  oscillator.stop(at + seconds)
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(0.4, at + 0.01);
+  gain.gain.setValueAtTime(0.4, at + seconds - 0.03);
+  gain.gain.linearRampToValueAtTime(0, at + seconds);
+  oscillator.connect(gain).connect(context.destination);
+  oscillator.start(at);
+  oscillator.stop(at + seconds);
 }
 
 /** The tone of the start lights: a short low beep for each red light, a
  * longer high one for the start. */
 export function lightsBeep(tone: 'red' | 'go'): void {
-  if (tone === 'red') beep(660, 0.15)
-  else beep(1320, 0.6)
+  if (tone === 'red') beep(660, 0.15);
+  else beep(1320, 0.6);
 }
 
 /** One note of a signal tone; times in seconds from its start. */
 interface Note {
-  hz: number
-  at: number
-  length: number
-  wave?: OscillatorType
-  volume?: number
+  hz: number;
+  at: number;
+  length: number;
+  wave?: OscillatorType;
+  volume?: number;
   /** Whether it dies away like a struck bell, rather than ending flat. */
-  ring?: boolean
+  ring?: boolean;
 }
 
 /** The notes of each signal tone of a race event. */
@@ -80,59 +80,59 @@ const signalNotes: Record<Tone, Note[]> = {
     { hz: 440, at: 0, length: 0.18, wave: 'sawtooth', volume: 0.15 },
     { hz: 330, at: 0.22, length: 0.3, wave: 'sawtooth', volume: 0.15 },
   ],
-}
+};
 
 /** The pause after a tone before speech follows, in seconds. */
-const AFTER_TONE_S = 0.1
+const AFTER_TONE_S = 0.1;
 
 /** The signal tone `tone` as a clip, to queue with speech. Browsers play it
  * only after a click on the page. */
 export function toneClip(tone: Tone): Clip {
-  const notes = signalNotes[tone]
-  let oscillators: OscillatorNode[] = []
-  let finish = () => {}
+  const notes = signalNotes[tone];
+  let oscillators: OscillatorNode[] = [];
+  let finish = () => {};
   return {
     play: () =>
       new Promise<void>((resolve) => {
-        context ??= new AudioContext()
-        const audio = context
-        void audio.resume()
-        const start = audio.currentTime + 0.01
-        oscillators = notes.map((note) => playNote(audio, note, start))
-        const seconds = Math.max(...notes.map((note) => note.at + note.length)) + AFTER_TONE_S
-        const timer = setTimeout(() => finish(), seconds * 1_000)
+        context ??= new AudioContext();
+        const audio = context;
+        void audio.resume();
+        const start = audio.currentTime + 0.01;
+        oscillators = notes.map((note) => playNote(audio, note, start));
+        const seconds = Math.max(...notes.map((note) => note.at + note.length)) + AFTER_TONE_S;
+        const timer = setTimeout(() => finish(), seconds * 1_000);
         finish = () => {
-          clearTimeout(timer)
-          resolve()
-        }
+          clearTimeout(timer);
+          resolve();
+        };
       }),
     stop: () => {
-      for (const oscillator of oscillators) oscillator.stop()
-      oscillators = []
-      finish()
+      for (const oscillator of oscillators) oscillator.stop();
+      oscillators = [];
+      finish();
     },
-  }
+  };
 }
 
 function playNote(audio: AudioContext, note: Note, start: number): OscillatorNode {
-  const at = start + note.at
-  const end = at + note.length
-  const volume = note.volume ?? 0.35
-  const oscillator = audio.createOscillator()
-  const gain = audio.createGain()
-  oscillator.type = note.wave ?? 'sine'
-  oscillator.frequency.value = note.hz
+  const at = start + note.at;
+  const end = at + note.length;
+  const volume = note.volume ?? 0.35;
+  const oscillator = audio.createOscillator();
+  const gain = audio.createGain();
+  oscillator.type = note.wave ?? 'sine';
+  oscillator.frequency.value = note.hz;
   // Fade in quickly so the note does not click.
-  gain.gain.setValueAtTime(0, at)
-  gain.gain.linearRampToValueAtTime(volume, at + 0.005)
+  gain.gain.setValueAtTime(0, at);
+  gain.gain.linearRampToValueAtTime(volume, at + 0.005);
   if (note.ring) {
-    gain.gain.exponentialRampToValueAtTime(0.0001, end)
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
   } else {
-    gain.gain.setValueAtTime(volume, Math.max(at + 0.005, end - 0.02))
-    gain.gain.linearRampToValueAtTime(0, end)
+    gain.gain.setValueAtTime(volume, Math.max(at + 0.005, end - 0.02));
+    gain.gain.linearRampToValueAtTime(0, end);
   }
-  oscillator.connect(gain).connect(audio.destination)
-  oscillator.start(at)
-  oscillator.stop(end)
-  return oscillator
+  oscillator.connect(gain).connect(audio.destination);
+  oscillator.start(at);
+  oscillator.stop(end);
+  return oscillator;
 }

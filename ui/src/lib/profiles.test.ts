@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest';
 import {
   MAX_LANES,
   addChaosButton,
@@ -15,7 +15,7 @@ import {
   trackProblems,
   type RaceFile,
   type TrackFile,
-} from './profiles'
+} from './profiles';
 
 const trackFile: TrackFile = {
   format: 'slotpilot.track',
@@ -26,7 +26,7 @@ const trackFile: TrackFile = {
     { name: 'Left', color: '#3b82f6', min_lap_s: 1.5 },
     { color: '#ef4444', min_lap_s: 2 },
   ],
-}
+};
 
 const raceFile: RaceFile = {
   format: 'slotpilot.race',
@@ -37,96 +37,96 @@ const raceFile: RaceFile = {
   pause: { running_lap: 'restart', race_clock: 'stops' },
   practice: { ranking: 'laps', time_limit_s: 600 },
   qualifying: { length: { kind: 'laps', laps: 5 }, format: 'one_at_a_time', lane: 2 },
-}
+};
 
 describe('track profiles', () => {
   it('survive the form unchanged', () => {
-    const form = trackFormFrom(trackFile)
-    expect(form.lanes[1].name).toBe('')
-    expect(form.lanes[0].minLapS).toBe(1.5)
-    expect(trackFileFrom(form)).toEqual(trackFile)
-  })
+    const form = trackFormFrom(trackFile);
+    expect(form.lanes[1].name).toBe('');
+    expect(form.lanes[0].minLapS).toBe(1.5);
+    expect(trackFileFrom(form)).toEqual(trackFile);
+  });
 
   it('trim names and leave blank lane names out', () => {
-    const form = trackFormFrom(trackFile)
-    form.name = '  Club  '
-    form.lanes[0].name = '   '
-    const file = trackFileFrom(form)
-    expect(file.name).toBe('Club')
-    expect(file.lanes[0]).toEqual({ color: '#3b82f6', min_lap_s: 1.5 })
-  })
+    const form = trackFormFrom(trackFile);
+    form.name = '  Club  ';
+    form.lanes[0].name = '   ';
+    const file = trackFileFrom(form);
+    expect(file.name).toBe('Club');
+    expect(file.lanes[0]).toEqual({ color: '#3b82f6', min_lap_s: 1.5 });
+  });
 
   it('round times to milliseconds', () => {
-    const form = trackFormFrom(trackFile)
-    form.lanes[0].minLapS = 1.23456
-    expect(trackFileFrom(form).lanes[0].min_lap_s).toBe(1.235)
-  })
+    const form = trackFormFrom(trackFile);
+    form.lanes[0].minLapS = 1.23456;
+    expect(trackFileFrom(form).lanes[0].min_lap_s).toBe(1.235);
+  });
 
   it('keep a lane length in whole centimetres, or none', () => {
     const file: TrackFile = {
       ...trackFile,
       lanes: [{ ...trackFile.lanes[0], length_cm: 1235 }, trackFile.lanes[1]],
-    }
-    const form = trackFormFrom(file)
-    expect(form.lanes[0].lengthCm).toBe(1235)
-    expect(form.lanes[1].lengthCm).toBeNull()
-    expect(trackFileFrom(form)).toEqual(file)
-    expect(trackProblems(form)).toEqual([])
+    };
+    const form = trackFormFrom(file);
+    expect(form.lanes[0].lengthCm).toBe(1235);
+    expect(form.lanes[1].lengthCm).toBeNull();
+    expect(trackFileFrom(form)).toEqual(file);
+    expect(trackProblems(form)).toEqual([]);
 
     for (const length of [0, -3, 12.5]) {
-      form.lanes[1].lengthCm = length
+      form.lanes[1].lengthCm = length;
       expect(trackProblems(form)).toEqual([
         { key: 'profiles.problem.length', params: { number: 2 } },
-      ])
+      ]);
     }
-  })
+  });
 
   it('start new lanes without a length but copy the last one', () => {
-    let form = newTrackForm()
-    expect(form.lanes[0].lengthCm).toBeNull()
-    form.lanes[1].lengthCm = 980
-    form = addLane(form)
-    expect(form.lanes[2].lengthCm).toBe(980)
-  })
+    let form = newTrackForm();
+    expect(form.lanes[0].lengthCm).toBeNull();
+    form.lanes[1].lengthCm = 980;
+    form = addLane(form);
+    expect(form.lanes[2].lengthCm).toBe(980);
+  });
 
   it('start with two lanes in different colours', () => {
-    const form = newTrackForm()
-    expect(form.lanes).toHaveLength(2)
-    expect(form.lanes[0].color).not.toBe(form.lanes[1].color)
-    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.name' }])
-  })
+    const form = newTrackForm();
+    expect(form.lanes).toHaveLength(2);
+    expect(form.lanes[0].color).not.toBe(form.lanes[1].color);
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.name' }]);
+  });
 
   it('have 1 to 8 lanes', () => {
-    let form = newTrackForm()
-    for (let i = 0; i < 10; i++) form = addLane(form)
-    expect(form.lanes).toHaveLength(MAX_LANES)
-    expect(new Set(form.lanes.map((l) => l.color)).size).toBe(MAX_LANES)
-    for (let i = 0; i < 10; i++) form = removeLane(form, 0)
-    expect(form.lanes).toHaveLength(1)
-  })
+    let form = newTrackForm();
+    for (let i = 0; i < 10; i++) form = addLane(form);
+    expect(form.lanes).toHaveLength(MAX_LANES);
+    expect(new Set(form.lanes.map((l) => l.color)).size).toBe(MAX_LANES);
+    for (let i = 0; i < 10; i++) form = removeLane(form, 0);
+    expect(form.lanes).toHaveLength(1);
+  });
 
   it('report every problem with the lane number', () => {
-    const form = trackFormFrom(trackFile)
-    form.name = ' '
-    form.lanes[0].color = 'blue'
-    form.lanes[1].minLapS = 0
+    const form = trackFormFrom(trackFile);
+    form.name = ' ';
+    form.lanes[0].color = 'blue';
+    form.lanes[1].minLapS = 0;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.name' },
       { key: 'profiles.problem.color', params: { number: 1 } },
       { key: 'profiles.problem.min_lap', params: { number: 2 } },
-    ])
-    form.lanes[1].minLapS = null
-    form.lanes[0].color = '#ABCDEF'
-    form.name = 'x'
+    ]);
+    form.lanes[1].minLapS = null;
+    form.lanes[0].color = '#ABCDEF';
+    form.name = 'x';
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.min_lap', params: { number: 2 } },
-    ])
-    form.lanes[1].minLapS = 0.0004
-    expect(trackProblems(form)).toHaveLength(1)
-    form.lanes[1].minLapS = 0.001
-    expect(trackProblems(form)).toEqual([])
-  })
-})
+    ]);
+    form.lanes[1].minLapS = 0.0004;
+    expect(trackProblems(form)).toHaveLength(1);
+    form.lanes[1].minLapS = 0.001;
+    expect(trackProblems(form)).toEqual([]);
+  });
+});
 
 const wiredFile: TrackFile = {
   ...trackFile,
@@ -144,131 +144,131 @@ const wiredFile: TrackFile = {
     { input: 7, active: 'low' },
     { input: 8, active: 'high', kind: 'switch' },
   ],
-}
+};
 
 describe('track wiring', () => {
   it('is the simulator without a controller section', () => {
-    const form = trackFormFrom(trackFile)
-    expect(form.controller).toBe('simulator')
-    expect(form.lanes[0].sensor.number).toBeNull()
-    expect(newTrackForm().controller).toBe('simulator')
-  })
+    const form = trackFormFrom(trackFile);
+    expect(form.controller).toBe('simulator');
+    expect(form.lanes[0].sensor.number).toBeNull();
+    expect(newTrackForm().controller).toBe('simulator');
+  });
 
   it('survives the form unchanged', () => {
-    expect(trackFileFrom(trackFormFrom(wiredFile))).toEqual(wiredFile)
-  })
+    expect(trackFileFrom(trackFormFrom(wiredFile))).toEqual(wiredFile);
+  });
 
   it('keeps the wiring when the simulator is chosen, for switching back', () => {
-    const form = trackFormFrom(wiredFile)
-    form.controller = 'simulator'
-    const file = trackFileFrom(form)
-    expect(file.controller).toBeUndefined()
-    expect(file.lanes[0].sensor).toEqual({ input: 1, active: 'low' })
-  })
+    const form = trackFormFrom(wiredFile);
+    form.controller = 'simulator';
+    const file = trackFileFrom(form);
+    expect(file.controller).toBeUndefined();
+    expect(file.lanes[0].sensor).toEqual({ input: 1, active: 'low' });
+  });
 
   it('needs a port and a sensor on every lane for the legacy controller', () => {
-    const form = trackFormFrom(wiredFile)
-    form.port = '  '
-    form.lanes[1].sensor.number = null
+    const form = trackFormFrom(wiredFile);
+    form.port = '  ';
+    form.lanes[1].sensor.number = null;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.port' },
       { key: 'profiles.problem.sensor', params: { number: 2 } },
-    ])
-    form.controller = 'simulator'
-    expect(trackProblems(form)).toEqual([])
-  })
+    ]);
+    form.controller = 'simulator';
+    expect(trackProblems(form)).toEqual([]);
+  });
 
   it('reads and writes the USB box with its box number', () => {
-    const onBox: TrackFile = { ...wiredFile, controller: { kind: 'legacy_usb_box', box: 2 } }
-    const form = trackFormFrom(onBox)
-    expect(form.controller).toBe('legacy_usb_box')
-    expect(form.boxNumber).toBe(2)
-    expect(trackFileFrom(form)).toEqual(onBox)
+    const onBox: TrackFile = { ...wiredFile, controller: { kind: 'legacy_usb_box', box: 2 } };
+    const form = trackFormFrom(onBox);
+    expect(form.controller).toBe('legacy_usb_box');
+    expect(form.boxNumber).toBe(2);
+    expect(trackFileFrom(form)).toEqual(onBox);
     // Without a box number: the only box plugged in, written without one.
-    const any: TrackFile = { ...wiredFile, controller: { kind: 'legacy_usb_box' } }
-    expect(trackFormFrom(any).boxNumber).toBeNull()
-    expect(trackFileFrom(trackFormFrom(any))).toEqual(any)
+    const any: TrackFile = { ...wiredFile, controller: { kind: 'legacy_usb_box' } };
+    expect(trackFormFrom(any).boxNumber).toBeNull();
+    expect(trackFileFrom(trackFormFrom(any))).toEqual(any);
     // The port is kept for switching back, and the box number the other way.
-    const legacy = trackFormFrom(wiredFile)
-    expect(legacy.boxNumber).toBeNull()
-    legacy.controller = 'legacy_usb_box'
-    expect(trackFileFrom(legacy).controller).toEqual({ kind: 'legacy_usb_box' })
-    legacy.controller = 'legacy_arduino_due'
-    expect(trackFileFrom(legacy).controller).toEqual(wiredFile.controller)
-  })
+    const legacy = trackFormFrom(wiredFile);
+    expect(legacy.boxNumber).toBeNull();
+    legacy.controller = 'legacy_usb_box';
+    expect(trackFileFrom(legacy).controller).toEqual({ kind: 'legacy_usb_box' });
+    legacy.controller = 'legacy_arduino_due';
+    expect(trackFileFrom(legacy).controller).toEqual(wiredFile.controller);
+  });
 
   it('needs a box number from 1 to 255 if any, a sensor on every lane and pins up to 16 for the USB box', () => {
-    const form = trackFormFrom({ ...wiredFile, controller: { kind: 'legacy_usb_box', box: 1 } })
-    expect(trackProblems(form)).toEqual([])
-    form.boxNumber = null
-    expect(trackProblems(form)).toEqual([])
-    form.boxNumber = 0
-    form.lanes[1].sensor.number = null
-    form.lanes[0].chaos.number = 17
-    form.lanes[0].power.number = 16
-    form.chaosButtons[0].number = 20
+    const form = trackFormFrom({ ...wiredFile, controller: { kind: 'legacy_usb_box', box: 1 } });
+    expect(trackProblems(form)).toEqual([]);
+    form.boxNumber = null;
+    expect(trackProblems(form)).toEqual([]);
+    form.boxNumber = 0;
+    form.lanes[1].sensor.number = null;
+    form.lanes[0].chaos.number = 17;
+    form.lanes[0].power.number = 16;
+    form.chaosButtons[0].number = 20;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.box_number' },
       { key: 'profiles.problem.input', params: { number: 1, max: 16 } },
       { key: 'profiles.problem.sensor', params: { number: 2 } },
       { key: 'profiles.problem.chaos_input', params: { max: 16 } },
-    ])
-    form.boxNumber = 256
-    expect(trackProblems(form)[0]).toEqual({ key: 'profiles.problem.box_number' })
+    ]);
+    form.boxNumber = 256;
+    expect(trackProblems(form)[0]).toEqual({ key: 'profiles.problem.box_number' });
     // The port does not matter for the box.
-    form.boxNumber = 1
-    form.port = ''
-    expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.port' })
-  })
+    form.boxNumber = 1;
+    form.port = '';
+    expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.port' });
+  });
 
   it('keeps whether a chaos input is a button or a switch', () => {
-    const form = trackFormFrom(wiredFile)
-    expect(form.lanes[0].chaos.switch).toBe(false)
-    expect(form.chaosButtons.map((button) => button.switch)).toEqual([false, true])
-    form.lanes[0].chaos.switch = true
+    const form = trackFormFrom(wiredFile);
+    expect(form.lanes[0].chaos.switch).toBe(false);
+    expect(form.chaosButtons.map((button) => button.switch)).toEqual([false, true]);
+    form.lanes[0].chaos.switch = true;
     expect(trackFileFrom(form).lanes[0].chaos_button).toEqual({
       input: 3,
       active: 'low',
       kind: 'switch',
-    })
-  })
+    });
+  });
 
   it('adds and removes chaos buttons without a lane, leaving empty ones out', () => {
-    let form = trackFormFrom(trackFile)
-    expect(form.chaosButtons).toEqual([])
-    form = addChaosButton(form)
-    form = addChaosButton(form)
-    form.chaosButtons[0].number = 5
-    expect(trackFileFrom(form).chaos_buttons).toEqual([{ input: 5, active: 'low' }])
-    form = removeChaosButton(form, 0)
-    form = removeChaosButton(form, 0)
-    expect(trackFileFrom(form).chaos_buttons).toBeUndefined()
-  })
+    let form = trackFormFrom(trackFile);
+    expect(form.chaosButtons).toEqual([]);
+    form = addChaosButton(form);
+    form = addChaosButton(form);
+    form.chaosButtons[0].number = 5;
+    expect(trackFileFrom(form).chaos_buttons).toEqual([{ input: 5, active: 'low' }]);
+    form = removeChaosButton(form, 0);
+    form = removeChaosButton(form, 0);
+    expect(trackFileFrom(form).chaos_buttons).toBeUndefined();
+  });
 
   it('checks the inputs of chaos buttons without a lane too', () => {
-    const form = trackFormFrom(wiredFile)
-    form.chaosButtons[0].number = 2
+    const form = trackFormFrom(wiredFile);
+    form.chaosButtons[0].number = 2;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.input_twice', params: { input: 2 } },
-    ])
-    form.chaosButtons[0].number = 99
+    ]);
+    form.chaosButtons[0].number = 99;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.chaos_input', params: { max: 64 } },
-    ])
-  })
+    ]);
+  });
 
   it('checks the numbers and that none is used twice', () => {
-    const form = trackFormFrom(wiredFile)
-    form.lanes[0].sensor.number = 0
-    form.lanes[0].power.number = 17
-    form.lanes[1].chaos.number = 3
+    const form = trackFormFrom(wiredFile);
+    form.lanes[0].sensor.number = 0;
+    form.lanes[0].power.number = 17;
+    form.lanes[1].chaos.number = 3;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.input', params: { number: 1, max: 64 } },
       { key: 'profiles.problem.output', params: { number: 1, max: 16 } },
       { key: 'profiles.problem.input_twice', params: { input: 3 } },
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('start lights on the controller', () => {
   const lit: TrackFile = {
@@ -282,162 +282,162 @@ describe('start lights on the controller', () => {
       yellow: { output: 6, on: 'high' },
       yellow_blinks: false,
     },
-  }
+  };
 
   it('are none without a start_lights section', () => {
-    const form = trackFormFrom(wiredFile)
-    expect(form.startLights.red).toHaveLength(5)
-    expect(form.startLights.red.every((pin) => pin.number === null)).toBe(true)
-    expect(form.startLights.yellowBlinks).toBe(true)
-    expect(trackFileFrom(form).start_lights).toBeUndefined()
-  })
+    const form = trackFormFrom(wiredFile);
+    expect(form.startLights.red).toHaveLength(5);
+    expect(form.startLights.red.every((pin) => pin.number === null)).toBe(true);
+    expect(form.startLights.yellowBlinks).toBe(true);
+    expect(trackFileFrom(form).start_lights).toBeUndefined();
+  });
 
   it('survive the form unchanged', () => {
-    expect(trackFileFrom(trackFormFrom(lit))).toEqual(lit)
-  })
+    expect(trackFileFrom(trackFormFrom(lit))).toEqual(lit);
+  });
 
   it('write the reds in order, leaving empty ones out, and blinking only when off', () => {
-    const form = newTrackForm()
-    form.startLights.red[1].number = 7
-    form.startLights.red[3].number = 8
-    form.startLights.red[3].level = 'high'
+    const form = newTrackForm();
+    form.startLights.red[1].number = 7;
+    form.startLights.red[3].number = 8;
+    form.startLights.red[3].level = 'high';
     expect(trackFileFrom(form).start_lights).toEqual({
       red: [
         { output: 7, on: 'low' },
         { output: 8, on: 'high' },
       ],
-    })
-    form.startLights.red[1].number = null
-    form.startLights.red[3].number = null
-    form.startLights.yellowBlinks = false
+    });
+    form.startLights.red[1].number = null;
+    form.startLights.red[3].number = null;
+    form.startLights.yellowBlinks = false;
     // Without any lamp there is no section.
-    expect(trackFileFrom(form).start_lights).toBeUndefined()
-  })
+    expect(trackFileFrom(form).start_lights).toBeUndefined();
+  });
 
   it('need outputs in range, none used twice', () => {
-    const form = trackFormFrom(lit)
-    expect(trackProblems(form)).toEqual([])
-    form.startLights.green.number = 1
-    form.startLights.yellow.number = 17
+    const form = trackFormFrom(lit);
+    expect(trackProblems(form)).toEqual([]);
+    form.startLights.green.number = 1;
+    form.startLights.yellow.number = 17;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.output_twice', params: { output: 1 } },
       { key: 'profiles.problem.light_output', params: { max: 16 } },
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('race profiles', () => {
   it('survive the form unchanged', () => {
-    const form = raceFormFrom(raceFile)
-    expect(form.mode).toBe('time')
-    expect(form.durationMin).toBe(5)
-    expect(form.practiceLimitMin).toBe(10)
-    expect(form.qualifyingLane).toBe(2)
-    expect(raceFileFrom(form)).toEqual(raceFile)
-  })
+    const form = raceFormFrom(raceFile);
+    expect(form.mode).toBe('time');
+    expect(form.durationMin).toBe(5);
+    expect(form.practiceLimitMin).toBe(10);
+    expect(form.qualifyingLane).toBe(2);
+    expect(raceFileFrom(form)).toEqual(raceFile);
+  });
 
   it('keep the scale of every car only if one is given', () => {
-    expect(raceFormFrom(raceFile).scale).toBeNull()
-    expect(raceFileFrom(raceFormFrom(raceFile))).not.toHaveProperty('scale')
-    const scaled = { ...raceFile, scale: 32 }
-    expect(raceFormFrom(scaled).scale).toBe(32)
-    expect(raceFileFrom(raceFormFrom(scaled))).toEqual(scaled)
-  })
+    expect(raceFormFrom(raceFile).scale).toBeNull();
+    expect(raceFileFrom(raceFormFrom(raceFile))).not.toHaveProperty('scale');
+    const scaled = { ...raceFile, scale: 32 };
+    expect(raceFormFrom(scaled).scale).toBe(32);
+    expect(raceFileFrom(raceFormFrom(scaled))).toEqual(scaled);
+  });
 
   it('need a whole scale from 1 to 1000', () => {
-    const form = raceFormFrom(raceFile)
+    const form = raceFormFrom(raceFile);
     for (const scale of [0, 1001, 24.5]) {
-      form.scale = scale
+      form.scale = scale;
       expect(raceProblems(form)).toEqual([
         { key: 'profiles.problem.scale', params: { max: 1000 } },
-      ])
+      ]);
     }
-    form.scale = 43
-    expect(raceProblems(form)).toEqual([])
-  })
+    form.scale = 43;
+    expect(raceProblems(form)).toEqual([]);
+  });
 
   it('fill in the defaults of missing practice and qualifying', () => {
-    const { practice: _, qualifying: __, ...minimal } = raceFile
-    const form = raceFormFrom(minimal)
-    expect(form.practiceRanking).toBe('best_lap')
-    expect(form.practiceLimited).toBe(false)
-    expect(form.qualifyingMode).toBe('time')
-    expect(form.qualifyingDurationMin).toBe(2)
-    expect(form.qualifyingFormat).toBe('simultaneous')
+    const { practice: _, qualifying: __, ...minimal } = raceFile;
+    const form = raceFormFrom(minimal);
+    expect(form.practiceRanking).toBe('best_lap');
+    expect(form.practiceLimited).toBe(false);
+    expect(form.qualifyingMode).toBe('time');
+    expect(form.qualifyingDurationMin).toBe(2);
+    expect(form.qualifyingFormat).toBe('simultaneous');
     expect(raceFileFrom(form)).toEqual({
       ...minimal,
       practice: { ranking: 'best_lap' },
       qualifying: { length: { kind: 'time', duration_s: 120 }, format: 'simultaneous' },
-    })
-  })
+    });
+  });
 
   it('write only what the chosen mode needs', () => {
-    const form = raceFormFrom(raceFile)
-    form.mode = 'laps'
-    form.laps = 20
-    form.practiceLimited = false
-    form.qualifyingFormat = 'simultaneous'
-    const file = raceFileFrom(form)
-    expect(file.mode).toEqual({ kind: 'laps', laps: 20 })
-    expect(file.practice).toEqual({ ranking: 'laps' })
-    expect(file.qualifying).toEqual({ length: { kind: 'laps', laps: 5 }, format: 'simultaneous' })
-  })
+    const form = raceFormFrom(raceFile);
+    form.mode = 'laps';
+    form.laps = 20;
+    form.practiceLimited = false;
+    form.qualifyingFormat = 'simultaneous';
+    const file = raceFileFrom(form);
+    expect(file.mode).toEqual({ kind: 'laps', laps: 20 });
+    expect(file.practice).toEqual({ ranking: 'laps' });
+    expect(file.qualifying).toEqual({ length: { kind: 'laps', laps: 5 }, format: 'simultaneous' });
+  });
 
   it('give minutes in seconds, rounded to milliseconds', () => {
-    const form = raceFormFrom(raceFile)
-    form.durationMin = 1.5
-    form.qualifyingMode = 'time'
-    form.qualifyingDurationMin = 0.33333333
-    const file = raceFileFrom(form)
-    expect(file.mode).toEqual({ kind: 'time', duration_s: 90 })
-    expect(file.qualifying?.length).toEqual({ kind: 'time', duration_s: 20 })
-  })
+    const form = raceFormFrom(raceFile);
+    form.durationMin = 1.5;
+    form.qualifyingMode = 'time';
+    form.qualifyingDurationMin = 0.33333333;
+    const file = raceFileFrom(form);
+    expect(file.mode).toEqual({ kind: 'time', duration_s: 90 });
+    expect(file.qualifying?.length).toEqual({ kind: 'time', duration_s: 20 });
+  });
 
   it('start as a valid lap race once named', () => {
-    const form = newRaceForm()
-    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.name' }])
-    form.name = '10 laps'
-    expect(raceProblems(form)).toEqual([])
-    expect(raceFileFrom(form).mode).toEqual({ kind: 'laps', laps: 10 })
-  })
+    const form = newRaceForm();
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.name' }]);
+    form.name = '10 laps';
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).mode).toEqual({ kind: 'laps', laps: 10 });
+  });
 
   it('report problems of the parts in use only', () => {
-    const form = raceFormFrom(raceFile)
-    form.laps = 0
-    form.practiceLimited = false
-    form.practiceLimitMin = -1
-    expect(raceProblems(form)).toEqual([])
+    const form = raceFormFrom(raceFile);
+    form.laps = 0;
+    form.practiceLimited = false;
+    form.practiceLimitMin = -1;
+    expect(raceProblems(form)).toEqual([]);
 
-    form.mode = 'laps'
-    form.practiceLimited = true
-    form.qualifyingLaps = 2.5
-    form.qualifyingLane = 9
+    form.mode = 'laps';
+    form.practiceLimited = true;
+    form.qualifyingLaps = 2.5;
+    form.qualifyingLane = 9;
     expect(raceProblems(form)).toEqual([
       { key: 'profiles.problem.laps' },
       { key: 'profiles.problem.practice_limit' },
       { key: 'profiles.problem.qualifying_length' },
       { key: 'profiles.problem.qualifying_lane', params: { max: MAX_LANES } },
-    ])
+    ]);
 
-    form.mode = 'time'
-    form.durationMin = null
-    expect(raceProblems(form)[0]).toEqual({ key: 'profiles.problem.duration' })
-  })
-})
+    form.mode = 'time';
+    form.durationMin = null;
+    expect(raceProblems(form)[0]).toEqual({ key: 'profiles.problem.duration' });
+  });
+});
 
 describe('races in heats', () => {
   it('are off without a meeting section', () => {
-    const form = raceFormFrom(raceFile)
-    expect(form.meeting).toBe('none')
-    expect(raceFileFrom(form).meeting).toBeUndefined()
-  })
+    const form = raceFormFrom(raceFile);
+    expect(form.meeting).toBe('none');
+    expect(raceFileFrom(form).meeting).toBeUndefined();
+  });
 
   it('survive the form unchanged', () => {
     const rotation: RaceFile = {
       ...raceFile,
       meeting: { format: 'rotation', rotation: 'alternating' },
-    }
-    expect(raceFileFrom(raceFormFrom(rotation))).toEqual(rotation)
+    };
+    expect(raceFileFrom(raceFormFrom(rotation))).toEqual(rotation);
     const final: RaceFile = {
       ...raceFile,
       meeting: {
@@ -447,17 +447,20 @@ describe('races in heats', () => {
         finalists: 3,
         final_rotation: 'alternating',
       },
-    }
-    expect(raceFileFrom(raceFormFrom(final))).toEqual(final)
-  })
+    };
+    expect(raceFileFrom(raceFormFrom(final))).toEqual(final);
+  });
 
   it('write only what the format needs', () => {
-    const form = raceFormFrom(raceFile)
-    form.meeting = 'heats_and_final'
-    expect(raceFileFrom(form).meeting).toEqual({ format: 'heats_and_final', seeding: 'consecutive' })
-    form.meeting = 'rotation'
-    expect(raceFileFrom(form).meeting).toEqual({ format: 'rotation', rotation: 'sequential' })
-  })
+    const form = raceFormFrom(raceFile);
+    form.meeting = 'heats_and_final';
+    expect(raceFileFrom(form).meeting).toEqual({
+      format: 'heats_and_final',
+      seeding: 'consecutive',
+    });
+    form.meeting = 'rotation';
+    expect(raceFileFrom(form).meeting).toEqual({ format: 'rotation', rotation: 'sequential' });
+  });
 
   it('read missing or null fields as their defaults', () => {
     const form = raceFormFrom({
@@ -468,37 +471,37 @@ describe('races in heats', () => {
         heat_rotation: null,
         finalists: null,
       },
-    })
-    expect(form.meetingHeatRotation).toBe('none')
-    expect(form.meetingFinalistsLimited).toBe(false)
-    expect(form.meetingFinalRotation).toBe('none')
-    expect(raceFormFrom({ ...raceFile, meeting: null }).meeting).toBe('none')
-  })
+    });
+    expect(form.meetingHeatRotation).toBe('none');
+    expect(form.meetingFinalistsLimited).toBe(false);
+    expect(form.meetingFinalRotation).toBe('none');
+    expect(raceFormFrom({ ...raceFile, meeting: null }).meeting).toBe('none');
+  });
 
   it('need a whole number of finalists up to the lane count', () => {
-    const form = raceFormFrom(raceFile)
-    form.meeting = 'heats_and_final'
-    form.meetingFinalistsLimited = true
+    const form = raceFormFrom(raceFile);
+    form.meeting = 'heats_and_final';
+    form.meetingFinalistsLimited = true;
     for (const finalists of [0, 2.5, 9, null]) {
-      form.meetingFinalists = finalists
+      form.meetingFinalists = finalists;
       expect(raceProblems(form)).toEqual([
         { key: 'profiles.problem.finalists', params: { max: MAX_LANES } },
-      ])
+      ]);
     }
-    form.meetingFinalists = 8
-    expect(raceProblems(form)).toEqual([])
-    form.meeting = 'rotation'
-    form.meetingFinalists = 0
-    expect(raceProblems(form)).toEqual([])
-  })
-})
+    form.meetingFinalists = 8;
+    expect(raceProblems(form)).toEqual([]);
+    form.meeting = 'rotation';
+    form.meetingFinalists = 0;
+    expect(raceProblems(form)).toEqual([]);
+  });
+});
 
 describe('fuel', () => {
   it('is off without a fuel section', () => {
-    const form = raceFormFrom(raceFile)
-    expect(form.fuel).toBe(false)
-    expect(raceFileFrom(form).fuel).toBeUndefined()
-  })
+    const form = raceFormFrom(raceFile);
+    expect(form.fuel).toBe(false);
+    expect(raceFileFrom(form).fuel).toBeUndefined();
+  });
 
   it('survives the form unchanged', () => {
     const fuels: RaceFile['fuel'][] = [
@@ -523,84 +526,84 @@ describe('fuel', () => {
         delay_s: 2,
         empty_tank: { mode: 'laps_do_not_count' },
       },
-    ]
+    ];
     for (const fuel of fuels) {
-      const file = { ...raceFile, fuel }
-      expect(raceFileFrom(raceFormFrom(file))).toEqual(raceFileFrom(raceFormFrom(file)))
-      expect(raceFileFrom(raceFormFrom(file)).fuel).toEqual(fuel)
+      const file = { ...raceFile, fuel };
+      expect(raceFileFrom(raceFormFrom(file))).toEqual(raceFileFrom(raceFormFrom(file)));
+      expect(raceFileFrom(raceFormFrom(file)).fuel).toEqual(fuel);
     }
-  })
+  });
 
   it('fills in the defaults of missing fields', () => {
-    const form = raceFormFrom({ ...raceFile, fuel: { consumption_per_lap: 5 } })
+    const form = raceFormFrom({ ...raceFile, fuel: { consumption_per_lap: 5 } });
     expect(raceFileFrom(form).fuel).toEqual({
       consumption_per_lap: 5,
       low_level: 20,
       refuel: { mode: 'rate', per_second: 10 },
       delay_s: 1,
       empty_tank: { mode: 'laps_do_not_count' },
-    })
-  })
+    });
+  });
 
   it('checks the numbers when switched on', () => {
-    const form = raceFormFrom(raceFile)
-    form.fuelConsumption = 0
-    expect(raceProblems(form)).toEqual([])
-    form.fuel = true
-    form.fuelLow = 101
-    form.fuelRate = 0
-    form.fuelDelayS = -1
-    form.fuelEmpty = 'penalty'
-    form.fuelPenaltyS = null
+    const form = raceFormFrom(raceFile);
+    form.fuelConsumption = 0;
+    expect(raceProblems(form)).toEqual([]);
+    form.fuel = true;
+    form.fuelLow = 101;
+    form.fuelRate = 0;
+    form.fuelDelayS = -1;
+    form.fuelEmpty = 'penalty';
+    form.fuelPenaltyS = null;
     expect(raceProblems(form).map((p) => p.key)).toEqual([
       'profiles.problem.fuel_consumption',
       'profiles.problem.fuel_low',
       'profiles.problem.fuel_refuel',
       'profiles.problem.fuel_delay',
       'profiles.problem.fuel_penalty',
-    ])
-    form.fuelRefuel = 'amount'
-    form.fuelAmount = 101
-    expect(raceProblems(form).map((p) => p.key)).toContain('profiles.problem.fuel_refuel')
-  })
-})
+    ]);
+    form.fuelRefuel = 'amount';
+    form.fuelAmount = 101;
+    expect(raceProblems(form).map((p) => p.key)).toContain('profiles.problem.fuel_refuel');
+  });
+});
 
 describe('start lights', () => {
   it('are off without a start_lights section', () => {
-    const form = raceFormFrom(raceFile)
-    expect(form.startLights).toBe(false)
-    expect(raceFileFrom(form).start_lights).toBeUndefined()
-  })
+    const form = raceFormFrom(raceFile);
+    expect(form.startLights).toBe(false);
+    expect(raceFileFrom(form).start_lights).toBeUndefined();
+  });
 
   it('survive the form unchanged', () => {
     const lights: RaceFile['start_lights'][] = [
       { race: true, qualifying: true, resume: true, false_start: 'abort' },
       { race: true, qualifying: false, resume: false, false_start: 'report' },
-    ]
+    ];
     for (const start_lights of lights) {
-      const file = { ...raceFile, start_lights }
-      expect(raceFileFrom(raceFormFrom(file)).start_lights).toEqual(start_lights)
+      const file = { ...raceFile, start_lights };
+      expect(raceFileFrom(raceFormFrom(file)).start_lights).toEqual(start_lights);
     }
-  })
+  });
 
   it('fill in the defaults of missing fields', () => {
-    const form = raceFormFrom({ ...raceFile, start_lights: {} })
+    const form = raceFormFrom({ ...raceFile, start_lights: {} });
     expect(raceFileFrom(form).start_lights).toEqual({
       race: true,
       qualifying: true,
       resume: true,
       false_start: 'abort',
-    })
-  })
-})
+    });
+  });
+});
 
 describe('penalties', () => {
   it('are left out while everything is as by default', () => {
-    const form = raceFormFrom(raceFile)
-    expect(form.penaltyCatalog).toEqual([])
-    expect(form.penaltyFalseStart).toBe('none')
-    expect(raceFileFrom(form).penalties).toBeUndefined()
-  })
+    const form = raceFormFrom(raceFile);
+    expect(form.penaltyCatalog).toEqual([]);
+    expect(form.penaltyFalseStart).toBe('none');
+    expect(raceFileFrom(form).penalties).toBeUndefined();
+  });
 
   it('survive the form unchanged', () => {
     const penalties: RaceFile['penalties'] = {
@@ -613,39 +616,39 @@ describe('penalties', () => {
       ],
       false_start: { kind: 'time', time_s: 10 },
       chaos: { kind: 'stop_and_go' },
-    }
-    expect(raceFileFrom(raceFormFrom({ ...raceFile, penalties })).penalties).toEqual(penalties)
-  })
+    };
+    expect(raceFileFrom(raceFormFrom({ ...raceFile, penalties })).penalties).toEqual(penalties);
+  });
 
   it('fill in the stop-and-go defaults', () => {
-    const form = raceFormFrom({ ...raceFile, penalties: { chaos: { kind: 'laps', laps: 1 } } })
+    const form = raceFormFrom({ ...raceFile, penalties: { chaos: { kind: 'laps', laps: 1 } } });
     expect(raceFileFrom(form).penalties).toEqual({
       stop_and_go: { stand_s: 5, within_laps: 3, replacement_s: 20 },
       catalog: [],
       false_start: null,
       chaos: { kind: 'laps', laps: 1 },
-    })
-  })
+    });
+  });
 
   it('need names and amounts that take something', () => {
-    const form = raceFormFrom(raceFile)
+    const form = raceFormFrom(raceFile);
     form.penaltyCatalog = [
       { name: ' ', kind: 'stop_and_go', amount: null },
       { name: 'Cutting', kind: 'laps', amount: 0 },
-    ]
-    form.penaltyFalseStart = 'time'
-    form.penaltyFalseStartAmount = 0
-    form.penaltyStandS = 0
-    form.penaltyWithinLaps = 1.5
+    ];
+    form.penaltyFalseStart = 'time';
+    form.penaltyFalseStartAmount = 0;
+    form.penaltyStandS = 0;
+    form.penaltyWithinLaps = 1.5;
     expect(raceProblems(form).map((p) => p.key)).toEqual([
       'profiles.problem.penalty_stand',
       'profiles.problem.penalty_within',
       'profiles.problem.penalty_name',
       'profiles.problem.penalty_amount',
       'profiles.problem.penalty_amount',
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('refuel points', () => {
   const refuelFile: TrackFile = {
@@ -661,44 +664,51 @@ describe('refuel points', () => {
         },
       },
     ],
-  }
+  };
 
   it('are start/finish without a refuel section', () => {
-    const form = trackFormFrom(wiredFile)
-    expect(form.lanes[0].refuel).toBe('start_finish')
-    expect(trackFileFrom(form).lanes[0].refuel).toBeUndefined()
-    expect(trackFormFrom({ ...wiredFile, lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'start_finish' } }] })
-      .lanes[0].refuel).toBe('start_finish')
-  })
+    const form = trackFormFrom(wiredFile);
+    expect(form.lanes[0].refuel).toBe('start_finish');
+    expect(trackFileFrom(form).lanes[0].refuel).toBeUndefined();
+    expect(
+      trackFormFrom({
+        ...wiredFile,
+        lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'start_finish' } }],
+      }).lanes[0].refuel,
+    ).toBe('start_finish');
+  });
 
   it('survive the form unchanged', () => {
-    expect(trackFileFrom(trackFormFrom(refuelFile))).toEqual(refuelFile)
-    const none: TrackFile = { ...wiredFile, lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'none' } }] }
-    expect(trackFileFrom(trackFormFrom(none))).toEqual(none)
-  })
+    expect(trackFileFrom(trackFormFrom(refuelFile))).toEqual(refuelFile);
+    const none: TrackFile = {
+      ...wiredFile,
+      lanes: [{ ...wiredFile.lanes[0], refuel: { kind: 'none' } }],
+    };
+    expect(trackFileFrom(trackFormFrom(none))).toEqual(none);
+  });
 
   it('write only the inputs of the chosen kind, keeping the others for switching back', () => {
-    const form = trackFormFrom(refuelFile)
-    form.lanes[1].refuel = 'sensor'
-    form.lanes[1].refuelSensor.number = 12
+    const form = trackFormFrom(refuelFile);
+    form.lanes[1].refuel = 'sensor';
+    form.lanes[1].refuelSensor.number = 12;
     expect(trackFileFrom(form).lanes[1].refuel).toEqual({
       kind: 'sensor',
       sensor: { input: 12, active: 'low' },
-    })
-    form.lanes[1].refuel = 'zone'
-    expect(trackFileFrom(form).lanes[1].refuel).toEqual(refuelFile.lanes[1].refuel)
-  })
+    });
+    form.lanes[1].refuel = 'zone';
+    expect(trackFileFrom(form).lanes[1].refuel).toEqual(refuelFile.lanes[1].refuel);
+  });
 
   it('need their inputs with the legacy controller, each used once', () => {
-    const form = trackFormFrom(refuelFile)
-    form.lanes[0].refuelSensor.number = null
-    form.lanes[1].refuelExit.number = 10
+    const form = trackFormFrom(refuelFile);
+    form.lanes[0].refuelSensor.number = null;
+    form.lanes[1].refuelExit.number = 10;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.refuel_inputs', params: { number: 1 } },
       { key: 'profiles.problem.input_twice', params: { input: 10 } },
-    ])
-    form.controller = 'simulator'
-    form.lanes[1].refuelExit.number = null
-    expect(trackProblems(form)).toEqual([])
-  })
-})
+    ]);
+    form.controller = 'simulator';
+    form.lanes[1].refuelExit.number = null;
+    expect(trackProblems(form)).toEqual([]);
+  });
+});

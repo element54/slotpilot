@@ -5,69 +5,67 @@
 // diag_api.rs (testing the wiring), backup_api.rs (backup and restore) and
 // about_api.rs (version and licences).
 
-import { licenseEntries, type About, type LicenseEntry } from './about'
-import type { MessageKey, Params } from './i18n'
-import type { Profile, RaceFile, TrackFile } from './profiles'
-import type { ControllerStatus, SpeechOutput } from './protocol'
-import type { RosterKind } from './transfer'
-import type { IoLevels } from './wiring'
+import { licenseEntries, type About, type LicenseEntry } from './about';
+import type { MessageKey, Params } from './i18n';
+import type { Profile, RaceFile, TrackFile } from './profiles';
+import type { ControllerStatus, SpeechOutput } from './protocol';
+import type { RosterKind } from './transfer';
+import type { IoLevels } from './wiring';
 
-export type Role = 'admin' | 'race_control'
+export type Role = 'admin' | 'race_control';
 
-export const roles: readonly Role[] = ['admin', 'race_control']
+export const roles: readonly Role[] = ['admin', 'race_control'];
 
 /** The shortest password the service accepts. */
-export const MIN_PASSWORD_CHARS = 8
+export const MIN_PASSWORD_CHARS = 8;
 
 export interface User {
-  id: number
-  name: string
-  role: Role
+  id: number;
+  name: string;
+  role: Role;
 }
 
 /** How long a login may be set to last, in hours: 1 hour to 30 days. */
-export const MIN_SESSION_LIFETIME_H = 1
-export const MAX_SESSION_LIFETIME_H = 30 * 24
+export const MIN_SESSION_LIFETIME_H = 1;
+export const MAX_SESSION_LIFETIME_H = 30 * 24;
 
 /** Service settings that administrators change. */
 export interface Settings {
   /** How long a new login lasts, in hours. */
-  session_lifetime_h: number
+  session_lifetime_h: number;
 }
 
 /** What the service opens in a browser on its machine after the start:
  * nothing, the start page, or a preset by its slug. */
 export interface BrowserSettings {
-  open: 'off' | 'home' | 'preset'
+  open: 'off' | 'home' | 'preset';
   /** The preset's slug, with `open: 'preset'`. */
-  preset: string | null
+  preset: string | null;
 }
 
 /** What the displays speak (see `SpeechSettings` of the protocol). */
 export interface SpeechChoice {
-  output: SpeechOutput
+  output: SpeechOutput;
   /** Race event kinds that no display speaks. */
-  muted: string[]
+  muted: string[];
   /** Race event kinds spoken in their short form. */
-  short: string[]
+  short: string[];
   /** Whether announcements without times are prepared ahead. */
-  prepare: boolean
+  prepare: boolean;
   /** The voice of each language by its code; a language left out has the
    * default voice. */
-  voices: Record<string, string>
+  voices: Record<string, string>;
 }
 
 /** The speech settings as the service has them, with the engines it found. */
 export interface SpeechSettingsReply extends SpeechChoice {
-  engines: { piper: boolean; espeak: boolean }
+  engines: { piper: boolean; espeak: boolean };
 }
 
 /** Where this browser stands. */
 export type Me =
   /** No user exists yet: create the first administrator. */
-  | { state: 'setup' }
-  | { state: 'logged_out' }
-  | { state: 'logged_in'; user: User }
+  { state: 'setup' } | { state: 'logged_out' } | { state: 'logged_in'; user: User };
 
 export type ApiErrorCode =
   | 'bad_request'
@@ -131,7 +129,7 @@ export type ApiErrorCode =
   | 'download_running'
   | 'invalid_voice'
   | 'voice_too_large'
-  | 'internal'
+  | 'internal';
 
 const errorCodes: readonly string[] = [
   'bad_request',
@@ -196,44 +194,44 @@ const errorCodes: readonly string[] = [
   'invalid_voice',
   'voice_too_large',
   'internal',
-] satisfies ApiErrorCode[]
+] satisfies ApiErrorCode[];
 
 /** The connector to test; mirrors `StartBody` in
  * crates/slotpilot-server/src/diag_api.rs. */
 export type ConnectorTestSpec =
   | { kind: 'simulator'; lanes: number; raw: boolean }
   | {
-      kind: 'legacy_arduino_due'
-      port: string
+      kind: 'legacy_arduino_due';
+      port: string;
       /** Each lane's start/finish sensor, by input number. */
-      sensors: number[]
+      sensors: number[];
       /** Chaos buttons, by input number. */
-      chaos: number[]
-      active: 'low' | 'high'
-      raw: boolean
+      chaos: number[];
+      active: 'low' | 'high';
+      raw: boolean;
     }
   | {
-      kind: 'legacy_usb_box'
+      kind: 'legacy_usb_box';
       /** Missing: the only box plugged in. */
-      box_number?: number
+      box_number?: number;
       /** Each lane's start/finish sensor, by input number. */
-      sensors: number[]
+      sensors: number[];
       /** Chaos buttons, by input number. */
-      chaos: number[]
-      active: 'low' | 'high'
-      raw: boolean
-    }
+      chaos: number[];
+      active: 'low' | 'high';
+      raw: boolean;
+    };
 
 /** What the connector test logs; mirrors `LogItem` in
  * crates/slotpilot-server/src/connector_test.rs. Lanes and chaos buttons
  * count from 0; `at_ms` is on the controller clock. */
 export type ConnectorLogItem =
   | {
-      kind: 'connecting'
-      controller: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box'
-      port: string | null
+      kind: 'connecting';
+      controller: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box';
+      port: string | null;
       /** The box number asked for, if any. */
-      box_number: number | null
+      box_number: number | null;
     }
   /** `box_number`: the USB box's own. */
   | { kind: 'connected'; inputs: number; outputs: number; box_number: number | null }
@@ -248,233 +246,234 @@ export type ConnectorLogItem =
   | { kind: 'events_lost'; count: number }
   | { kind: 'sent'; hex: string }
   | { kind: 'received'; hex: string }
-  | { kind: 'outputs'; outputs: boolean[] | null }
+  | { kind: 'outputs'; outputs: boolean[] | null };
 
 export type ConnectorLogEntry = ConnectorLogItem & {
-  seq: number
+  seq: number;
   /** Host time since the test started, for reading the log only. */
-  since_start_ms: number
-}
+  since_start_ms: number;
+};
 
-export type ConnectorTestState = 'idle' | 'connecting' | 'connected' | 'failed' | 'lost' | 'stopped'
+export type ConnectorTestState =
+  'idle' | 'connecting' | 'connected' | 'failed' | 'lost' | 'stopped';
 
 /** How the connector test stands; mirrors `TestStatus` in
  * crates/slotpilot-server/src/connector_test.rs. */
 export interface ConnectorTestStatus {
-  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | null
-  port: string | null
-  box_number: number | null
-  state: ConnectorTestState
-  lanes: number
-  io: IoLevels | null
+  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | null;
+  port: string | null;
+  box_number: number | null;
+  state: ConnectorTestState;
+  lanes: number;
+  io: IoLevels | null;
   /** Whether the outputs are set directly. */
-  direct_outputs: boolean
-  clock_ms: number | null
+  direct_outputs: boolean;
+  clock_ms: number | null;
   /** Whether raw bytes are logged. */
-  raw: boolean
-  entries: ConnectorLogEntry[]
+  raw: boolean;
+  entries: ConnectorLogEntry[];
   /** The `seq` to ask for next. */
-  next: number
+  next: number;
 }
 
 /** What the page for testing the track profile shows; mirrors
  * `Diagnostics` in crates/slotpilot-server/src/app.rs. */
 export interface TrackDiagnostics {
-  track: { id: string; name: string }
-  controller: ControllerStatus
+  track: { id: string; name: string };
+  controller: ControllerStatus;
   /** The controller clock, in ms. */
-  clock_ms: number | null
+  clock_ms: number | null;
   /** `null` for a controller without inputs and outputs, such as the
    * simulator, or one not connected. */
-  io: IoLevels | null
+  io: IoLevels | null;
   /** The track power per lane, as last switched. */
-  power: boolean[]
+  power: boolean[];
   /** Whether relays may be switched now. */
-  can_switch: boolean
+  can_switch: boolean;
   /** How long passes took to show, per display. */
-  latency: DisplayLatency[]
+  latency: DisplayLatency[];
 }
 
 /** One pass shown on one display, all times in ms; mirrors `Measurement`
  * in crates/slotpilot-server/src/latency.rs. */
 export interface LatencyMeasurement {
-  display: string
+  display: string;
   /** Counting from 0. */
-  lane: number
+  lane: number;
   /** How old the pass was when it arrived from the controller. */
-  controller_ms: number
+  controller_ms: number;
   /** From its arrival until the service sent the snapshot. */
-  service_ms: number
+  service_ms: number;
   /** From sending until the browser said it drew it. */
-  round_trip_ms: number
+  round_trip_ms: number;
   /** The sum: at most this long until it showed. */
-  total_ms: number
+  total_ms: number;
 }
 
 /** A display's measurements summed up, in ms. */
 export interface DisplayLatency {
-  display: string
-  count: number
-  median_ms: number
-  max_ms: number
+  display: string;
+  count: number;
+  median_ms: number;
+  max_ms: number;
   /** How many took longer than the 200 ms allowed. */
-  over_limit: number
-  last: LatencyMeasurement
+  over_limit: number;
+  last: LatencyMeasurement;
 }
 
 /** The largest photo the service takes, in bytes. */
-export const MAX_PHOTO_BYTES = 25 * 1024 * 1024
+export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
 export interface DriverInput {
-  name: string
+  name: string;
   /** Exactly three characters. */
-  short_name: string
+  short_name: string;
   /** How announcements should say the name; `null`: as written. */
-  spoken_name: string | null
+  spoken_name: string | null;
 }
 
 export interface Driver extends DriverInput {
-  id: number
+  id: number;
   /** Where the photo is served; `null` without one. */
-  photo: string | null
+  photo: string | null;
 }
 
 export interface CarInput {
-  name: string
-  maker: string | null
-  model: string | null
+  name: string;
+  maker: string | null;
+  model: string | null;
   /** The denominator of 1:n, e.g. 32. */
-  scale: number | null
+  scale: number | null;
   /** E.g. "GT3". */
-  class: string | null
+  class: string | null;
 }
 
 export interface Car extends CarInput {
-  id: number
+  id: number;
 }
 
 /** A saved race view: `settings` as `presetSettings` in views/route.ts
  * writes them. */
 export interface Preset {
-  slug: string
-  name: string
-  settings: Record<string, unknown>
+  slug: string;
+  name: string;
+  settings: Record<string, unknown>;
 }
 
-export type SpeechEngine = 'piper' | 'espeak-ng'
+export type SpeechEngine = 'piper' | 'espeak-ng';
 
 /** A voice of the service's speech output. */
 export interface Voice {
-  id: string
+  id: string;
   /** The language it speaks; `null`: every language. */
-  language: string | null
-  engine: SpeechEngine
+  language: string | null;
+  engine: SpeechEngine;
 }
 
 /** An announcement for the service to prepare ahead. */
 export interface PrepareItem {
-  language: string
+  language: string;
   /** `null`: the language's default voice. */
-  voice: string | null
-  text: string
+  voice: string | null;
+  text: string;
 }
 
 /** How much the speech cache holds, and how far the preparation got. */
 export interface SpeechCache {
-  files: number
-  bytes: number
-  prepared: { enabled: boolean; total: number; done: number }
+  files: number;
+  bytes: number;
+  prepared: { enabled: boolean; total: number; done: number };
 }
 
 /** A Piper voice of the catalogue on the internet. */
 export interface CatalogVoice {
-  id: string
+  id: string;
   /** The language code, e.g. `de`. */
-  language: string
+  language: string;
   /** Language and region, e.g. `de_DE`. */
-  locale: string
-  name: string
+  locale: string;
+  name: string;
   /** `x_low`, `low`, `medium` or `high`. */
-  quality: string
-  speakers: number
-  size_bytes: number
+  quality: string;
+  speakers: number;
+  size_bytes: number;
 }
 
 /** A Piper voice in the service's voices folder. */
 export interface InstalledVoice {
-  id: string
-  language: string
-  size_bytes: number
+  id: string;
+  language: string;
+  size_bytes: number;
 }
 
 /** The voice download under way or the last one. */
 export interface VoiceDownload {
-  id: string
-  language: string
-  state: 'running' | 'done' | 'failed'
-  done_bytes: number
-  total_bytes: number
+  id: string;
+  language: string;
+  state: 'running' | 'done' | 'failed';
+  done_bytes: number;
+  total_bytes: number;
   /** Why it failed: the server was not reached, the file is not what the
    * catalogue says, or it could not be written. */
-  error: 'network' | 'checksum' | 'write' | null
-  detail: string | null
+  error: 'network' | 'checksum' | 'write' | null;
+  detail: string | null;
 }
 
 export interface InstalledVoices {
-  voices: InstalledVoice[]
-  download: VoiceDownload | null
+  voices: InstalledVoice[];
+  download: VoiceDownload | null;
 }
 
 /** The voices that speak `language`, the default first. */
 export function voicesFor(voices: Voice[], language: string): Voice[] {
-  return voices.filter((voice) => voice.language === null || voice.language === language)
+  return voices.filter((voice) => voice.language === null || voice.language === language);
 }
 
 /** Where the service draws `text` as a QR code (SVG). */
 export function qrUrl(text: string): string {
-  return `/api/qr?${new URLSearchParams({ text })}`
+  return `/api/qr?${new URLSearchParams({ text })}`;
 }
 
-export type ResultKind = 'practice' | 'qualifying' | 'race' | 'heat' | 'meeting'
+export type ResultKind = 'practice' | 'qualifying' | 'race' | 'heat' | 'meeting';
 
 export interface ResultProfile {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
-export type ResultLength = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number }
+export type ResultLength = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number };
 
 export interface ResultHeat {
   /** Counting from 1, over all rounds. */
-  number: number
-  round: 'heats' | 'final'
+  number: number;
+  round: 'heats' | 'final';
 }
 
 export interface ResultDriver {
-  id: number
-  name: string
-  short_name: string
+  id: number;
+  name: string;
+  short_name: string;
 }
 
 /** One row of a result; times in seconds. */
 export interface ResultEntry {
-  position: number
+  position: number;
   /** 1-based; `null` in the overall result of a race in heats. */
-  lane: number | null
-  driver: ResultDriver | null
-  car: { id: number; name: string } | null
-  laps: number
-  time_s: number | null
-  best_lap_s: number | null
-  penalty_s: number
-  finished: boolean
-  heats: number | null
-  lap_times_s: number[]
+  lane: number | null;
+  driver: ResultDriver | null;
+  car: { id: number; name: string } | null;
+  laps: number;
+  time_s: number | null;
+  best_lap_s: number | null;
+  penalty_s: number;
+  finished: boolean;
+  heats: number | null;
+  lap_times_s: number[];
   /** Laps taken off by penalties (`laps` is without them); in qualifying
    * the best laps struck. Missing when none. */
-  laps_deducted?: number
+  laps_deducted?: number;
   /** Classified last. Missing when not. */
-  disqualified?: boolean
+  disqualified?: boolean;
 }
 
 /** What a penalty in a result takes; times in seconds. */
@@ -483,25 +482,25 @@ export type ResultPenaltyKind =
   | { kind: 'laps'; laps: number }
   /** `replacement_s` is added to the total if it is not served. */
   | { kind: 'stop_and_go'; replacement_s: number }
-  | { kind: 'disqualified' }
+  | { kind: 'disqualified' };
 
 /** A penalty in a result. */
 export interface ResultPenalty {
   /** Counting from 0 in the order given. */
-  id: number
+  id: number;
   /** The entry it is for: its lane (from 1; `null` in the overall result
    * of a race in heats) and driver. */
-  lane: number | null
-  driver: ResultDriver | null
-  penalty: ResultPenaltyKind
-  status: 'active' | 'pending' | 'served' | 'replaced' | 'revoked'
+  lane: number | null;
+  driver: ResultDriver | null;
+  penalty: ResultPenaltyKind;
+  status: 'active' | 'pending' | 'served' | 'replaced' | 'revoked';
   /** The driver's laps when it was given. */
-  lap: number
+  lap: number;
   /** The race clock when it was given; `null` if given after the run. */
-  at_s: number | null
+  at_s: number | null;
   /** The catalog entry it came from; missing if none. */
-  name?: string
-  source: 'race_control' | 'false_start' | 'chaos'
+  name?: string;
+  source: 'race_control' | 'false_start' | 'chaos';
 }
 
 /** What a correction in a result did; laps count from 1 as the corrected
@@ -510,35 +509,35 @@ export type ResultCorrectionKind =
   | { kind: 'split_lap'; lap: number }
   | { kind: 'remove_lap'; lap: number }
   | { kind: 'set_lap_time'; lap: number; time_s: number }
-  | { kind: 'adjust_laps'; laps: number }
+  | { kind: 'adjust_laps'; laps: number };
 
 /** A correction of an entry's laps in a result. */
 export interface ResultCorrection {
   /** Counting from 0 in the order made. */
-  id: number
+  id: number;
   /** The entry it is for: its lane (from 1) and driver. */
-  lane: number | null
-  driver: ResultDriver | null
-  correction: ResultCorrectionKind
+  lane: number | null;
+  driver: ResultDriver | null;
+  correction: ResultCorrectionKind;
   /** Taken back; it has no effect. */
-  revoked: boolean
+  revoked: boolean;
   /** The race clock when it was made; `null` if made after the run. */
-  at_s: number | null
+  at_s: number | null;
 }
 
 /** A correction to make in a saved result. */
 export interface MakeCorrection {
-  lane: number | null
-  driver: number | null
-  correction: ResultCorrectionKind
+  lane: number | null;
+  driver: number | null;
+  correction: ResultCorrectionKind;
 }
 
 /** A penalty to give in a saved result. */
 export interface GivePenalty {
-  lane: number | null
-  driver: number | null
-  penalty: ResultPenaltyKind
-  name?: string
+  lane: number | null;
+  driver: number | null;
+  penalty: ResultPenaltyKind;
+  name?: string;
 }
 
 /** What a race event of a result is about. */
@@ -577,7 +576,7 @@ export type ResultEventKind =
   | 'stop_and_go_served'
   | 'stop_and_go_replaced'
   | 'correction'
-  | 'correction_revoked'
+  | 'correction_revoked';
 
 /** What became of a pass at start/finish. Counted: `started` (timing
  * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
@@ -595,207 +594,207 @@ export type PassStatus =
   | 'empty_tank'
   | 'not_in_run'
   | 'between_runs'
-  | 'disqualified'
+  | 'disqualified';
 
 /** Something that happened during a run; times in seconds. */
 export interface ResultEvent {
-  kind: ResultEventKind
+  kind: ResultEventKind;
   /** The race clock of the run (of the heat, of the qualifying run);
    * negative before its start, e.g. while the start lights count down. */
-  at_s: number
+  at_s: number;
   /** Counting from 1: a lane's laps so far (the lap under way for its
    * final lap and a false start); for a pause and the end of the time
    * the leader's lap under way. */
-  lap: number
+  lap: number;
   /** 1-based; `null` for an event of the whole race. A chaos button's
    * lane is the button's. */
-  lane: number | null
+  lane: number | null;
   /** A personal best's or fastest lap's time; a counted pass's lap time. */
-  time_s: number | null
+  time_s: number | null;
   /** How long a pause lasted or a car stood to refuel; `null` while it
    * lasts. */
-  duration_s: number | null
+  duration_s: number | null;
   /** The position a lane finished in. */
-  position: number | null
+  position: number | null;
   /** Only for a pass: what became of it. */
-  pass?: PassStatus
+  pass?: PassStatus;
   /** Only for a refuelling stop and a car reaching or leaving its refuel
    * point: where it refuelled; missing in older results. */
-  place?: RefuelPlace
+  place?: RefuelPlace;
   /** Only for an event about a penalty: its id in the result's
    * `penalties`. */
-  penalty?: number
+  penalty?: number;
   /** Only for an event about a correction: its id in the result's
    * `corrections`. */
-  correction?: number
+  correction?: number;
 }
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor
  * of its own, or in a refuel zone. */
-export type RefuelPlace = 'start_finish' | 'sensor' | 'zone'
+export type RefuelPlace = 'start_finish' | 'sensor' | 'zone';
 
 /** A saved result in the `slotpilot.result` format, best first. */
 export interface RaceResult {
-  format: 'slotpilot.result'
-  version: 1
-  kind: ResultKind
-  heat: ResultHeat | null
+  format: 'slotpilot.result';
+  version: 1;
+  kind: ResultKind;
+  heat: ResultHeat | null;
   /** UTC, e.g. `2026-12-06T14:00:00Z`. */
-  started_at: string
-  ended_at: string
-  track: ResultProfile
-  race_profile: ResultProfile
-  length: ResultLength | null
-  entries: ResultEntry[]
+  started_at: string;
+  ended_at: string;
+  track: ResultProfile;
+  race_profile: ResultProfile;
+  length: ResultLength | null;
+  entries: ResultEntry[];
   /** Missing in results saved before race events were kept. */
-  events?: ResultEvent[]
+  events?: ResultEvent[];
   /** Every penalty given in the run or afterwards, also those taken back;
    * missing when none. */
-  penalties?: ResultPenalty[]
+  penalties?: ResultPenalty[];
   /** Every correction of an entry's laps, also those taken back; missing
    * when none. */
-  corrections?: ResultCorrection[]
+  corrections?: ResultCorrection[];
 }
 
 /** The run under way as a result so far, from `GET /api/run`. */
 export interface LiveRun {
-  run: string
-  result: RaceResult
+  run: string;
+  result: RaceResult;
 }
 
 /** A result as the list shows it. */
 export interface ResultSummary {
-  id: number
+  id: number;
   /** Shared by the results of one run, e.g. the heats of a race in heats. */
-  run: string
-  kind: ResultKind
-  heat: ResultHeat | null
-  started_at: string
-  ended_at: string
-  track: ResultProfile
-  race_profile: ResultProfile
-  length: ResultLength | null
-  winner: ResultDriver | null
-  entries: number
+  run: string;
+  kind: ResultKind;
+  heat: ResultHeat | null;
+  started_at: string;
+  ended_at: string;
+  track: ResultProfile;
+  race_profile: ResultProfile;
+  length: ResultLength | null;
+  winner: ResultDriver | null;
+  entries: number;
 }
 
 export interface SavedResult {
-  id: number
-  run: string
-  result: RaceResult
+  id: number;
+  run: string;
+  result: RaceResult;
 }
 
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
-  return `/api/results/${id}/export.${format}`
+  return `/api/results/${id}/export.${format}`;
 }
 
 /** Where a saved result's event log downloads as CSV. */
 export function resultEventsUrl(id: number): string {
-  return `/api/results/${id}/events.csv`
+  return `/api/results/${id}/events.csv`;
 }
 
 /** Where administrators download a backup of the whole data folder. */
-export const BACKUP_URL = '/api/backup'
+export const BACKUP_URL = '/api/backup';
 
 /** What restoring a backup reports. */
 export interface Restored {
   /** The backup of what was there before, in the service's data folder. */
-  safety_backup: string
+  safety_backup: string;
   /** When the restored backup was made, and by which version. */
-  created_at: string
-  app_version: string
+  created_at: string;
+  app_version: string;
 }
 
 /** Where drivers or cars are exported: JSON (drivers with photos), or
  * CSV. */
 export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): string {
-  return `/api/${kind}/export.${format}`
+  return `/api/${kind}/export.${format}`;
 }
 
 /** How a roster import went. */
 export interface ImportCounts {
-  created: number
-  replaced: number
-  skipped: number
+  created: number;
+  replaced: number;
+  skipped: number;
 }
 
 /** A refused request; `network` if the service could not be reached. */
 export class ApiError extends Error {
-  readonly code: ApiErrorCode | 'network'
+  readonly code: ApiErrorCode | 'network';
   /** With `too_many_attempts`: seconds until the next try. */
-  readonly retryAfterS: number | undefined
+  readonly retryAfterS: number | undefined;
 
   constructor(code: ApiErrorCode | 'network', retryAfterS?: number) {
-    super(code)
-    this.code = code
-    this.retryAfterS = retryAfterS
+    super(code);
+    this.code = code;
+    this.retryAfterS = retryAfterS;
   }
 }
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export class Api {
-  #fetch: Fetch
+  #fetch: Fetch;
 
   constructor(fetchFn: Fetch = (url, init) => fetch(url, init)) {
-    this.#fetch = fetchFn
+    this.#fetch = fetchFn;
   }
 
   me(): Promise<Me> {
-    return this.#request('GET', '/api/me')
+    return this.#request('GET', '/api/me');
   }
 
   /** Creates the first administrator and logs them in. */
   setup(name: string, password: string): Promise<Me> {
-    return this.#request('POST', '/api/setup', { name, password })
+    return this.#request('POST', '/api/setup', { name, password });
   }
 
   login(name: string, password: string): Promise<Me> {
-    return this.#request('POST', '/api/login', { name, password })
+    return this.#request('POST', '/api/login', { name, password });
   }
 
   logout(): Promise<void> {
-    return this.#request('POST', '/api/logout')
+    return this.#request('POST', '/api/logout');
   }
 
   changePassword(current: string, next: string): Promise<void> {
     return this.#request('PUT', '/api/me/password', {
       current_password: current,
       new_password: next,
-    })
+    });
   }
 
   users(): Promise<User[]> {
-    return this.#request('GET', '/api/users')
+    return this.#request('GET', '/api/users');
   }
 
   createUser(name: string, password: string, role: Role): Promise<User> {
-    return this.#request('POST', '/api/users', { name, password, role })
+    return this.#request('POST', '/api/users', { name, password, role });
   }
 
   deleteUser(id: number): Promise<void> {
-    return this.#request('DELETE', `/api/users/${id}`)
+    return this.#request('DELETE', `/api/users/${id}`);
   }
 
   setRole(id: number, role: Role): Promise<User> {
-    return this.#request('PUT', `/api/users/${id}/role`, { role })
+    return this.#request('PUT', `/api/users/${id}/role`, { role });
   }
 
   drivers(): Promise<Driver[]> {
-    return this.#request('GET', '/api/drivers')
+    return this.#request('GET', '/api/drivers');
   }
 
   createDriver(driver: DriverInput): Promise<Driver> {
-    return this.#request('POST', '/api/drivers', driver)
+    return this.#request('POST', '/api/drivers', driver);
   }
 
   updateDriver(id: number, driver: DriverInput): Promise<Driver> {
-    return this.#request('PUT', `/api/drivers/${id}`, driver)
+    return this.#request('PUT', `/api/drivers/${id}`, driver);
   }
 
   deleteDriver(id: number): Promise<void> {
-    return this.#request('DELETE', `/api/drivers/${id}`)
+    return this.#request('DELETE', `/api/drivers/${id}`);
   }
 
   /** Replaces the driver's photo with `photo` (JPEG, PNG or WebP). */
@@ -803,33 +802,33 @@ export class Api {
     return this.#send('PUT', `/api/drivers/${id}/photo`, {
       headers: { 'Content-Type': photo.type || 'application/octet-stream' },
       body: photo,
-    })
+    });
   }
 
   deletePhoto(id: number): Promise<void> {
-    return this.#request('DELETE', `/api/drivers/${id}/photo`)
+    return this.#request('DELETE', `/api/drivers/${id}/photo`);
   }
 
   cars(): Promise<Car[]> {
-    return this.#request('GET', '/api/cars')
+    return this.#request('GET', '/api/cars');
   }
 
   createCar(car: CarInput): Promise<Car> {
-    return this.#request('POST', '/api/cars', car)
+    return this.#request('POST', '/api/cars', car);
   }
 
   updateCar(id: number, car: CarInput): Promise<Car> {
-    return this.#request('PUT', `/api/cars/${id}`, car)
+    return this.#request('PUT', `/api/cars/${id}`, car);
   }
 
   deleteCar(id: number): Promise<void> {
-    return this.#request('DELETE', `/api/cars/${id}`)
+    return this.#request('DELETE', `/api/cars/${id}`);
   }
 
   /** Adds the drivers of a drivers file, or the cars of a cars file;
    * clashing names in `replace` are replaced, other clashes skipped. */
   importRoster(kind: RosterKind, file: unknown, replace: string[]): Promise<ImportCounts> {
-    return this.#request('POST', `/api/${kind}/import`, { file, replace })
+    return this.#request('POST', `/api/${kind}/import`, { file, replace });
   }
 
   /** Imports a profile file under `id`; without `replace`, an existing id
@@ -840,7 +839,7 @@ export class Api {
     profile: unknown,
     replace: boolean,
   ): Promise<Profile<TrackFile | RaceFile>> {
-    return this.#request('POST', `/api/${kind}/import`, { id, profile, replace })
+    return this.#request('POST', `/api/${kind}/import`, { id, profile, replace });
   }
 
   /** Replaces everything with the backup `file` (administrators, in setup
@@ -849,181 +848,181 @@ export class Api {
     return this.#send('POST', '/api/backup/restore', {
       headers: { 'Content-Type': 'application/zip' },
       body: file,
-    })
+    });
   }
 
   /** Every usable track profile, sorted by name. */
   tracks(): Promise<Profile<TrackFile>[]> {
-    return this.#request('GET', '/api/tracks')
+    return this.#request('GET', '/api/tracks');
   }
 
   track(id: string): Promise<Profile<TrackFile>> {
-    return this.#request('GET', `/api/tracks/${encodeURIComponent(id)}`)
+    return this.#request('GET', `/api/tracks/${encodeURIComponent(id)}`);
   }
 
   /** Creates a track profile (administrators only); its id comes from the name. */
   createTrack(track: TrackFile): Promise<Profile<TrackFile>> {
-    return this.#request('POST', '/api/tracks', track)
+    return this.#request('POST', '/api/tracks', track);
   }
 
   updateTrack(id: string, track: TrackFile): Promise<Profile<TrackFile>> {
-    return this.#request('PUT', `/api/tracks/${encodeURIComponent(id)}`, track)
+    return this.#request('PUT', `/api/tracks/${encodeURIComponent(id)}`, track);
   }
 
   deleteTrack(id: string): Promise<void> {
-    return this.#request('DELETE', `/api/tracks/${encodeURIComponent(id)}`)
+    return this.#request('DELETE', `/api/tracks/${encodeURIComponent(id)}`);
   }
 
   /** Every usable race profile, sorted by name. */
   races(): Promise<Profile<RaceFile>[]> {
-    return this.#request('GET', '/api/races')
+    return this.#request('GET', '/api/races');
   }
 
   race(id: string): Promise<Profile<RaceFile>> {
-    return this.#request('GET', `/api/races/${encodeURIComponent(id)}`)
+    return this.#request('GET', `/api/races/${encodeURIComponent(id)}`);
   }
 
   /** Creates a race profile; its id comes from the name. */
   createRace(race: RaceFile): Promise<Profile<RaceFile>> {
-    return this.#request('POST', '/api/races', race)
+    return this.#request('POST', '/api/races', race);
   }
 
   updateRace(id: string, race: RaceFile): Promise<Profile<RaceFile>> {
-    return this.#request('PUT', `/api/races/${encodeURIComponent(id)}`, race)
+    return this.#request('PUT', `/api/races/${encodeURIComponent(id)}`, race);
   }
 
   deleteRace(id: string): Promise<void> {
-    return this.#request('DELETE', `/api/races/${encodeURIComponent(id)}`)
+    return this.#request('DELETE', `/api/races/${encodeURIComponent(id)}`);
   }
 
   /** Every preset, sorted by name (race control and administrators). */
   presets(): Promise<Preset[]> {
-    return this.#request('GET', '/api/presets')
+    return this.#request('GET', '/api/presets');
   }
 
   /** One preset; needs no login, for displays. */
   preset(slug: string): Promise<Preset> {
-    return this.#request('GET', `/api/presets/${encodeURIComponent(slug)}`)
+    return this.#request('GET', `/api/presets/${encodeURIComponent(slug)}`);
   }
 
   /** Saves a new preset; its slug comes from the name. */
   createPreset(name: string, settings: Record<string, unknown>): Promise<Preset> {
-    return this.#request('POST', '/api/presets', { name, settings })
+    return this.#request('POST', '/api/presets', { name, settings });
   }
 
   /** Changes name and settings; the slug, and so the link, stays. */
   updatePreset(slug: string, name: string, settings: Record<string, unknown>): Promise<Preset> {
-    return this.#request('PUT', `/api/presets/${encodeURIComponent(slug)}`, { name, settings })
+    return this.#request('PUT', `/api/presets/${encodeURIComponent(slug)}`, { name, settings });
   }
 
   deletePreset(slug: string): Promise<void> {
-    return this.#request('DELETE', `/api/presets/${encodeURIComponent(slug)}`)
+    return this.#request('DELETE', `/api/presets/${encodeURIComponent(slug)}`);
   }
 
   /** Every saved result, newest first; needs no login. */
   results(): Promise<ResultSummary[]> {
-    return this.#request('GET', '/api/results')
+    return this.#request('GET', '/api/results');
   }
 
   /** One result with every lap time; needs no login. */
   result(id: number): Promise<SavedResult> {
-    return this.#request('GET', `/api/results/${id}`)
+    return this.#request('GET', `/api/results/${id}`);
   }
 
   /** The run under way with every lap time and its race events; needs no
    * login. Fails with `no_run` in setup. */
   run(): Promise<LiveRun> {
-    return this.#request('GET', '/api/run')
+    return this.#request('GET', '/api/run');
   }
 
   /** Race control and administrators only. */
   deleteResult(id: number): Promise<void> {
-    return this.#request('DELETE', `/api/results/${id}`)
+    return this.#request('DELETE', `/api/results/${id}`);
   }
 
   /** Gives a penalty in saved result `id`, which is classified again; not
    * for the run race control still holds (`run_under_way`). Race control
    * and administrators only. */
   givePenalty(id: number, penalty: GivePenalty): Promise<SavedResult> {
-    return this.#request('POST', `/api/results/${id}/penalties`, penalty)
+    return this.#request('POST', `/api/results/${id}/penalties`, penalty);
   }
 
   /** Takes penalty `penalty` of saved result `id` back. */
   revokePenalty(id: number, penalty: number): Promise<SavedResult> {
-    return this.#request('DELETE', `/api/results/${id}/penalties/${penalty}`)
+    return this.#request('DELETE', `/api/results/${id}/penalties/${penalty}`);
   }
 
   /** Corrects the laps of an entry of saved result `id`, which is
    * classified again; not for the run race control still holds. */
   correct(id: number, correction: MakeCorrection): Promise<SavedResult> {
-    return this.#request('POST', `/api/results/${id}/corrections`, correction)
+    return this.#request('POST', `/api/results/${id}/corrections`, correction);
   }
 
   /** Takes correction `correction` of saved result `id` back; only the
    * latest of its entry. */
   revokeCorrection(id: number, correction: number): Promise<SavedResult> {
-    return this.#request('DELETE', `/api/results/${id}/corrections/${correction}`)
+    return this.#request('DELETE', `/api/results/${id}/corrections/${correction}`);
   }
 
   /** The service's version and source; needs no login. */
   about(): Promise<About> {
-    return this.#request('GET', '/api/about')
+    return this.#request('GET', '/api/about');
   }
 
   /** The licences of the crates the service is linked with; needs no
    * login. */
   async serviceLicenses(): Promise<LicenseEntry[]> {
-    return licenseEntries(await this.#request('GET', '/api/about/licenses'))
+    return licenseEntries(await this.#request('GET', '/api/about/licenses'));
   }
 
   /** The licences of what the browser UI bundles, written next to it when
    * it was built; none if the UI was not built (as in development). */
   async uiLicenses(): Promise<LicenseEntry[]> {
-    return licenseEntries(await this.#request('GET', '/licenses.json').catch(() => null))
+    return licenseEntries(await this.#request('GET', '/licenses.json').catch(() => null));
   }
 
   /** The voices that can speak now; needs no login. */
   async voices(): Promise<Voice[]> {
-    const reply: { voices: Voice[] } = await this.#request('GET', '/api/speech/voices')
-    return reply.voices
+    const reply: { voices: Voice[] } = await this.#request('GET', '/api/speech/voices');
+    return reply.voices;
   }
 
   /** The service's speech of `text` as a WAV file, for testing; `voice`
    * `null`: the language's default. */
   async speak(language: string, voice: string | null, text: string): Promise<Blob> {
-    const params = new URLSearchParams({ lang: language })
-    if (voice !== null) params.set('voice', voice)
-    params.set('text', text)
-    let response: Response
+    const params = new URLSearchParams({ lang: language });
+    if (voice !== null) params.set('voice', voice);
+    params.set('text', text);
+    let response: Response;
     try {
       response = await this.#fetch(`/api/speech?${params}`, {
         method: 'GET',
         credentials: 'same-origin',
-      })
+      });
     } catch {
-      throw new ApiError('network')
+      throw new ApiError('network');
     }
-    if (response.ok) return response.blob()
-    const refusal = (await response.json().catch(() => null)) as { error?: unknown } | null
-    const code = refusal?.error
+    if (response.ok) return response.blob();
+    const refusal = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    const code = refusal?.error;
     throw new ApiError(
       typeof code === 'string' && errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal',
-    )
+    );
   }
 
   /** How much the speech cache holds (administrators). */
   speechCache(): Promise<SpeechCache> {
-    return this.#request('GET', '/api/settings/speech/cache')
+    return this.#request('GET', '/api/settings/speech/cache');
   }
 
   /** Throws the speech cache away (administrators). */
   clearSpeechCache(): Promise<void> {
-    return this.#request('DELETE', '/api/settings/speech/cache')
+    return this.#request('DELETE', '/api/settings/speech/cache');
   }
 
   /** The announcements the service prepares ahead (race control). */
   prepareSpeech(items: PrepareItem[]): Promise<void> {
-    return this.#request('PUT', '/api/speech/prepare', { items })
+    return this.#request('PUT', '/api/speech/prepare', { items });
   }
 
   /** The voices of the Piper catalogue on the internet (administrators). */
@@ -1031,115 +1030,115 @@ export class Api {
     const reply: { voices: CatalogVoice[] } = await this.#request(
       'GET',
       '/api/settings/speech/catalog',
-    )
-    return reply.voices
+    );
+    return reply.voices;
   }
 
   /** The installed Piper voices and the download under way or the last one. */
   installedVoices(): Promise<InstalledVoices> {
-    return this.#request('GET', '/api/settings/speech/installed')
+    return this.#request('GET', '/api/settings/speech/installed');
   }
 
   /** Starts downloading a voice of the catalogue in the service. */
   downloadVoice(id: string): Promise<VoiceDownload> {
-    return this.#request('POST', `/api/settings/speech/voices/${encodeURIComponent(id)}/download`)
+    return this.#request('POST', `/api/settings/speech/voices/${encodeURIComponent(id)}/download`);
   }
 
   /** Installs a Piper model (`.onnx`) with its config (`.onnx.json`). */
   uploadVoice(model: File, config: File): Promise<InstalledVoice> {
-    const form = new FormData()
-    form.append('model', model, model.name)
-    form.append('config', config, config.name)
-    return this.#send('POST', '/api/settings/speech/voices/upload', { body: form })
+    const form = new FormData();
+    form.append('model', model, model.name);
+    form.append('config', config, config.name);
+    return this.#send('POST', '/api/settings/speech/voices/upload', { body: form });
   }
 
   /** Removes an installed Piper voice. */
   deleteVoice(id: string): Promise<void> {
-    return this.#request('DELETE', `/api/settings/speech/voices/${encodeURIComponent(id)}`)
+    return this.#request('DELETE', `/api/settings/speech/voices/${encodeURIComponent(id)}`);
   }
 
   /** The service settings (administrators only). */
   settings(): Promise<Settings> {
-    return this.#request('GET', '/api/settings')
+    return this.#request('GET', '/api/settings');
   }
 
   /** Changes the service settings (administrators only). */
   setSettings(settings: Settings): Promise<Settings> {
-    return this.#request('PUT', '/api/settings', settings)
+    return this.#request('PUT', '/api/settings', settings);
   }
 
   /** What opens in a browser after the service starts (administrators
    * only). */
   browserSettings(): Promise<BrowserSettings> {
-    return this.#request('GET', '/api/settings/browser')
+    return this.#request('GET', '/api/settings/browser');
   }
 
   setBrowserSettings(settings: BrowserSettings): Promise<BrowserSettings> {
-    return this.#request('PUT', '/api/settings/browser', settings)
+    return this.#request('PUT', '/api/settings/browser', settings);
   }
 
   /** What the displays speak and with which voice (administrators only). */
   speechSettings(): Promise<SpeechSettingsReply> {
-    return this.#request('GET', '/api/settings/speech')
+    return this.#request('GET', '/api/settings/speech');
   }
 
   setSpeechSettings(settings: SpeechChoice): Promise<SpeechSettingsReply> {
-    return this.#request('PUT', '/api/settings/speech', settings)
+    return this.#request('PUT', '/api/settings/speech', settings);
   }
 
   /** Sets another user's password (administrators only); their sessions end. */
   setPassword(id: number, password: string): Promise<void> {
-    return this.#request('PUT', `/api/users/${id}/password`, { password })
+    return this.#request('PUT', `/api/users/${id}/password`, { password });
   }
 
   trackDiagnostics(): Promise<TrackDiagnostics> {
-    return this.#request('GET', '/api/diagnostics/track')
+    return this.#request('GET', '/api/diagnostics/track');
   }
 
   /** Switches a lane's relay (`lane` counting from 0) to test the wiring;
    * in setup only. */
   /** Forgets how long passes took to show. Administrators only. */
   clearLatency(): Promise<void> {
-    return this.#request('DELETE', '/api/diagnostics/latency')
+    return this.#request('DELETE', '/api/diagnostics/latency');
   }
 
   testLanePower(lane: number, on: boolean): Promise<TrackDiagnostics> {
-    return this.#request('POST', '/api/diagnostics/track/power', { lane, on })
+    return this.#request('POST', '/api/diagnostics/track/power', { lane, on });
   }
 
   /** The serial ports of the service machine. */
   serialPorts(): Promise<string[]> {
-    return this.#request('GET', '/api/diagnostics/ports')
+    return this.#request('GET', '/api/diagnostics/ports');
   }
 
   /** How the connector test stands, with the log from `after` on. */
   connectorTest(after: number): Promise<ConnectorTestStatus> {
-    return this.#request('GET', `/api/diagnostics/connector?after=${after}`)
+    return this.#request('GET', `/api/diagnostics/connector?after=${after}`);
   }
 
   /** Starts a connector test; in setup only. */
   startConnectorTest(spec: ConnectorTestSpec): Promise<void> {
-    return this.#request('POST', '/api/diagnostics/connector', spec)
+    return this.#request('POST', '/api/diagnostics/connector', spec);
   }
 
   stopConnectorTest(): Promise<void> {
-    return this.#request('DELETE', '/api/diagnostics/connector')
+    return this.#request('DELETE', '/api/diagnostics/connector');
   }
 
   /** Whether the test logs raw bytes from now on. */
   connectorTestRaw(on: boolean): Promise<void> {
-    return this.#request('PUT', '/api/diagnostics/connector/raw', { on })
+    return this.#request('PUT', '/api/diagnostics/connector/raw', { on });
   }
 
   /** Sets every output of the controller under test (`null`: hands them
    * back). */
   connectorTestOutputs(outputs: boolean[] | null): Promise<void> {
-    return this.#request('PUT', '/api/diagnostics/connector/outputs', { outputs })
+    return this.#request('PUT', '/api/diagnostics/connector/outputs', { outputs });
   }
 
   /** Presses something on the simulator under test (`lane` from 0). */
   connectorTestSim(action: 'pass' | 'leave' | 'chaos', lane: number): Promise<void> {
-    return this.#request('POST', '/api/diagnostics/connector/sim', { action, lane })
+    return this.#request('POST', '/api/diagnostics/connector/sim', { action, lane });
   }
 
   #request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -1149,31 +1148,31 @@ export class Api {
       body === undefined
         ? {}
         : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
-    )
+    );
   }
 
   async #send<T>(method: string, url: string, extra: RequestInit): Promise<T> {
     // The session cookie goes along on its own: same origin.
-    const init: RequestInit = { method, ...extra, credentials: 'same-origin' }
-    let response: Response
+    const init: RequestInit = { method, ...extra, credentials: 'same-origin' };
+    let response: Response;
     try {
-      response = await this.#fetch(url, init)
+      response = await this.#fetch(url, init);
     } catch {
-      throw new ApiError('network')
+      throw new ApiError('network');
     }
     if (response.ok) {
-      return (response.status === 204 ? undefined : await response.json()) as T
+      return (response.status === 204 ? undefined : await response.json()) as T;
     }
     const refusal = (await response.json().catch(() => null)) as {
-      error?: unknown
-      retry_after_s?: unknown
-    } | null
-    const code = refusal?.error
-    const retry = refusal?.retry_after_s
+      error?: unknown;
+      retry_after_s?: unknown;
+    } | null;
+    const code = refusal?.error;
+    const retry = refusal?.retry_after_s;
     throw new ApiError(
       typeof code === 'string' && errorCodes.includes(code) ? (code as ApiErrorCode) : 'internal',
       typeof retry === 'number' ? retry : undefined,
-    )
+    );
   }
 }
 
@@ -1182,11 +1181,11 @@ export function apiErrorText(
   error: unknown,
   t: (key: MessageKey, params?: Params) => string,
 ): string {
-  const code = error instanceof ApiError ? error.code : 'internal'
+  const code = error instanceof ApiError ? error.code : 'internal';
   return t(`api_error.${code}`, {
     seconds: error instanceof ApiError ? (error.retryAfterS ?? 1) : 1,
     min: MIN_PASSWORD_CHARS,
     min_h: MIN_SESSION_LIFETIME_H,
     max_h: MAX_SESSION_LIFETIME_H,
-  })
+  });
 }

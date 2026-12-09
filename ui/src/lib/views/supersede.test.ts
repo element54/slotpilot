@@ -1,98 +1,98 @@
-import { describe, expect, it } from 'vitest'
-import type { Announcement } from '../protocol'
-import { supersedes } from './supersede'
+import { describe, expect, it } from 'vitest';
+import type { Announcement } from '../protocol';
+import { supersedes } from './supersede';
 
 const fastest = (lane: number): Announcement => ({
   kind: 'fastest_lap',
   lane,
   time_ms: 4_000,
-})
+});
 const personal = (lane: number): Announcement => ({
   kind: 'personal_best',
   lane,
   time_ms: 4_000,
-})
+});
 const lap = (lane: number): Announcement => ({
   kind: 'lap_completed',
   lane,
   lap: 3,
   time_ms: 4_000,
-})
-const lead = (lane: number): Announcement => ({ kind: 'lead_change', lane })
-const paused: Announcement = { kind: 'race_paused' }
-const resumed: Announcement = { kind: 'race_resumed' }
+});
+const lead = (lane: number): Announcement => ({ kind: 'lead_change', lane });
+const paused: Announcement = { kind: 'race_paused' };
+const resumed: Announcement = { kind: 'race_resumed' };
 
 describe('supersedes', () => {
   it('keeps only the newest fastest lap, of any lane', () => {
-    expect(supersedes(fastest(1), fastest(0))).toBe(true)
-    expect(supersedes(fastest(0), fastest(0))).toBe(true)
-  })
+    expect(supersedes(fastest(1), fastest(0))).toBe(true);
+    expect(supersedes(fastest(0), fastest(0))).toBe(true);
+  });
 
   it('lets a fastest lap replace a personal best of the same lane only', () => {
-    expect(supersedes(fastest(0), personal(0))).toBe(true)
-    expect(supersedes(fastest(1), personal(0))).toBe(false)
-    expect(supersedes(personal(0), fastest(0))).toBe(false)
-  })
+    expect(supersedes(fastest(0), personal(0))).toBe(true);
+    expect(supersedes(fastest(1), personal(0))).toBe(false);
+    expect(supersedes(personal(0), fastest(0))).toBe(false);
+  });
 
   it('keeps the newest personal best and lap time per lane', () => {
-    expect(supersedes(personal(0), personal(0))).toBe(true)
-    expect(supersedes(personal(1), personal(0))).toBe(false)
-    expect(supersedes(lap(0), lap(0))).toBe(true)
-    expect(supersedes(lap(1), lap(0))).toBe(false)
-    expect(supersedes(fastest(0), lap(0))).toBe(false)
-  })
+    expect(supersedes(personal(0), personal(0))).toBe(true);
+    expect(supersedes(personal(1), personal(0))).toBe(false);
+    expect(supersedes(lap(0), lap(0))).toBe(true);
+    expect(supersedes(lap(1), lap(0))).toBe(false);
+    expect(supersedes(fastest(0), lap(0))).toBe(false);
+  });
 
   it('keeps only the newest lead change', () => {
-    expect(supersedes(lead(1), lead(0))).toBe(true)
-  })
+    expect(supersedes(lead(1), lead(0))).toBe(true);
+  });
 
   it('drops a low tank once it is empty and the final lap once finished', () => {
-    expect(supersedes({ kind: 'fuel_empty', lane: 0 }, { kind: 'fuel_low', lane: 0 })).toBe(true)
-    expect(supersedes({ kind: 'fuel_empty', lane: 1 }, { kind: 'fuel_low', lane: 0 })).toBe(false)
+    expect(supersedes({ kind: 'fuel_empty', lane: 0 }, { kind: 'fuel_low', lane: 0 })).toBe(true);
+    expect(supersedes({ kind: 'fuel_empty', lane: 1 }, { kind: 'fuel_low', lane: 0 })).toBe(false);
     expect(
       supersedes({ kind: 'finished', lane: 0, position: 1 }, { kind: 'final_lap', lane: 0 }),
-    ).toBe(true)
+    ).toBe(true);
     expect(
       supersedes({ kind: 'finished', lane: 1, position: 1 }, { kind: 'final_lap', lane: 0 }),
-    ).toBe(false)
-  })
+    ).toBe(false);
+  });
 
   it('lets a pause and a resume cancel what came before', () => {
-    expect(supersedes(resumed, paused)).toBe(true)
-    expect(supersedes(resumed, { kind: 'chaos_called', lane: 0 })).toBe(true)
-    expect(supersedes(resumed, { kind: 'connection_lost' })).toBe(true)
-    expect(supersedes(paused, resumed)).toBe(true)
-    expect(supersedes({ kind: 'chaos_called', lane: null }, resumed)).toBe(true)
-    expect(supersedes(paused, paused)).toBe(false)
-  })
+    expect(supersedes(resumed, paused)).toBe(true);
+    expect(supersedes(resumed, { kind: 'chaos_called', lane: 0 })).toBe(true);
+    expect(supersedes(resumed, { kind: 'connection_lost' })).toBe(true);
+    expect(supersedes(paused, resumed)).toBe(true);
+    expect(supersedes({ kind: 'chaos_called', lane: null }, resumed)).toBe(true);
+    expect(supersedes(paused, paused)).toBe(false);
+  });
 
   it('drops everything waiting when a run is discarded', () => {
-    expect(supersedes({ kind: 'race_discarded' }, fastest(0))).toBe(true)
-    expect(supersedes({ kind: 'heat_discarded', heat: 2 }, paused)).toBe(true)
-  })
+    expect(supersedes({ kind: 'race_discarded' }, fastest(0))).toBe(true);
+    expect(supersedes({ kind: 'heat_discarded', heat: 2 }, paused)).toBe(true);
+  });
 
   it('drops the lap news when a run is over, but not who finished', () => {
-    const over: Announcement = { kind: 'race_over', winner: 0 }
+    const over: Announcement = { kind: 'race_over', winner: 0 };
     for (const older of [lap(0), personal(0), fastest(1), lead(1)]) {
-      expect(supersedes(over, older)).toBe(true)
+      expect(supersedes(over, older)).toBe(true);
     }
-    expect(supersedes(over, { kind: 'final_lap', lane: 0 })).toBe(true)
-    expect(supersedes(over, { kind: 'fuel_low', lane: 0 })).toBe(true)
-    expect(supersedes({ kind: 'heat_over', heat: 1 }, fastest(0))).toBe(true)
-    expect(supersedes({ kind: 'meeting_over', winner: null }, lead(0))).toBe(true)
-    expect(supersedes(over, { kind: 'finished', lane: 0, position: 1 })).toBe(false)
-    expect(supersedes(over, { kind: 'time_up' })).toBe(false)
-  })
+    expect(supersedes(over, { kind: 'final_lap', lane: 0 })).toBe(true);
+    expect(supersedes(over, { kind: 'fuel_low', lane: 0 })).toBe(true);
+    expect(supersedes({ kind: 'heat_over', heat: 1 }, fastest(0))).toBe(true);
+    expect(supersedes({ kind: 'meeting_over', winner: null }, lead(0))).toBe(true);
+    expect(supersedes(over, { kind: 'finished', lane: 0, position: 1 })).toBe(false);
+    expect(supersedes(over, { kind: 'time_up' })).toBe(false);
+  });
 
   it('never drops events that stand on their own', () => {
     const penalty: Announcement = {
       kind: 'penalty',
       lane: 0,
       penalty: { kind: 'disqualified' },
-    }
-    expect(supersedes(penalty, penalty)).toBe(false)
-    expect(supersedes(fastest(0), penalty)).toBe(false)
-    expect(supersedes({ kind: 'false_start', lane: 0, aborted: true }, paused)).toBe(false)
-    expect(supersedes({ kind: 'time_up' }, lap(0))).toBe(false)
-  })
-})
+    };
+    expect(supersedes(penalty, penalty)).toBe(false);
+    expect(supersedes(fastest(0), penalty)).toBe(false);
+    expect(supersedes({ kind: 'false_start', lane: 0, aborted: true }, paused)).toBe(false);
+    expect(supersedes({ kind: 'time_up' }, lap(0))).toBe(false);
+  });
+});

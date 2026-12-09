@@ -3,9 +3,9 @@
   // role may open, the race views, the login, language and theme. Pages and
   // views are links, so they also work from a page that is not race control;
   // `onpage` and `onview` open them in place instead.
-  import { untrack } from 'svelte'
-  import type { Me, Role } from './lib/api'
-  import { languages, type Language, type MessageKey, type Params } from './lib/i18n'
+  import { untrack } from 'svelte';
+  import type { Me, Role } from './lib/api';
+  import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import {
     entriesOf,
     foldOpen,
@@ -17,14 +17,14 @@
     type Entry,
     type Fold,
     type Page,
-  } from './lib/menu'
-  import type { Theme } from './lib/theme'
-  import type { Design } from './lib/views/route'
-  import { chooserIcon as ChooserIcon, designIcons, pageIcons } from './lib/icons'
-  import LogOut from '@lucide/svelte/icons/log-out'
-  import Moon from '@lucide/svelte/icons/moon'
-  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
-  import Sun from '@lucide/svelte/icons/sun'
+  } from './lib/menu';
+  import type { Theme } from './lib/theme';
+  import type { Design } from './lib/views/route';
+  import { chooserIcon as ChooserIcon, designIcons, pageIcons } from './lib/icons';
+  import LogOut from '@lucide/svelte/icons/log-out';
+  import Moon from '@lucide/svelte/icons/moon';
+  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+  import Sun from '@lucide/svelte/icons/sun';
 
   let {
     t,
@@ -42,25 +42,25 @@
     onlanguage,
     ontheme,
   }: {
-    t: (key: MessageKey, params?: Params) => string
-    me: Me | null
-    role: Role | null
+    t: (key: MessageKey, params?: Params) => string;
+    me: Me | null;
+    role: Role | null;
     /** The page or view shown. */
-    current: { page: Page } | { view: Design }
+    current: { page: Page } | { view: Design };
     /** Whether the menu always lies over the page; else only on narrow
      * screens. */
-    overlay?: boolean
+    overlay?: boolean;
     /** The link of a race view. */
-    viewHref: (view: Design) => string
-    onpage?: (page: Page) => void
-    onview?: (view: Design) => void
-    onclose: () => void
-    onlogout: () => void
-    language: Language
-    theme: Theme
-    onlanguage: (language: Language) => void
-    ontheme: (theme: Theme) => void
-  } = $props()
+    viewHref: (view: Design) => string;
+    onpage?: (page: Page) => void;
+    onview?: (view: Design) => void;
+    onclose: () => void;
+    onlogout: () => void;
+    language: Language;
+    theme: Theme;
+    onlanguage: (language: Language) => void;
+    ontheme: (theme: Theme) => void;
+  } = $props();
 
   const pageLabels: Record<Page, MessageKey> = {
     race: 'nav.race',
@@ -81,57 +81,57 @@
     about: 'about.title',
     account: 'password.title',
     login: 'auth.login',
-  }
+  };
 
   const isCurrent = (entry: Entry) =>
     ('page' in entry && 'page' in current && entry.page === current.page) ||
-    ('view' in entry && 'view' in current && entry.view === current.view)
+    ('view' in entry && 'view' in current && entry.view === current.view);
 
   const keyOf = (entry: Entry) =>
-    'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href
+    'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href;
 
   /** Where this browser keeps which sections and groups it opened. */
-  const FOLDS_KEY = 'menu-folds'
-  const stored = parseFolds(localStorage.getItem(FOLDS_KEY))
+  const FOLDS_KEY = 'menu-folds';
+  const stored = parseFolds(localStorage.getItem(FOLDS_KEY));
   /** Which sections and groups are open. Those holding the page shown
    * when the menu appeared start open (looked up in the whole menu, since
    * the login may not be known yet). */
-  const opened = $state<Partial<Record<Fold, boolean>>>({})
+  const opened = $state<Partial<Record<Fold, boolean>>>({});
   untrack(() => {
     for (const { section, items } of menuFor('admin')) {
-      opened[section] = foldOpen(section, stored, entriesOf(items).some(isCurrent))
+      opened[section] = foldOpen(section, stored, entriesOf(items).some(isCurrent));
       for (const item of items) {
         if ('group' in item) {
-          opened[item.group] = foldOpen(item.group, stored, item.entries.some(isCurrent))
+          opened[item.group] = foldOpen(item.group, stored, item.entries.some(isCurrent));
         }
       }
     }
-  })
-  const isOpen = (fold: Fold) => opened[fold] ?? foldOpen(fold, stored, false)
+  });
+  const isOpen = (fold: Fold) => opened[fold] ?? foldOpen(fold, stored, false);
 
   /** Opens or closes `fold` and keeps the choice in this browser. */
   function toggleFold(event: MouseEvent, fold: Fold) {
-    event.preventDefault()
-    const open = !isOpen(fold)
-    opened[fold] = open
+    event.preventDefault();
+    const open = !isOpen(fold);
+    opened[fold] = open;
     localStorage.setItem(
       FOLDS_KEY,
       storeFold(parseFolds(localStorage.getItem(FOLDS_KEY)), fold, open),
-    )
+    );
   }
 
   /** A click on a link that this page handles itself; with a modifier key,
    * the browser opens it as usual (e.g. in a new tab). */
   function inPlace(event: MouseEvent, handle: (() => void) | null) {
     if (handle === null || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) {
-      return
+      return;
     }
-    event.preventDefault()
-    handle()
+    event.preventDefault();
+    handle();
   }
 
-  const pageHandler = (page: Page) => (onpage ? () => onpage(page) : null)
-  const viewHandler = (view: Design) => (onview ? () => onview(view) : null)
+  const pageHandler = (page: Page) => (onpage ? () => onpage(page) : null);
+  const viewHandler = (view: Design) => (onview ? () => onview(view) : null);
 </script>
 
 {#snippet link(entry: Entry)}
@@ -166,7 +166,7 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (overlay && event.key === 'Escape') onclose()
+    if (overlay && event.key === 'Escape') onclose();
   }}
 />
 

@@ -1,47 +1,47 @@
 // Messages from the SlotPilot service, mirroring
 // crates/slotpilot-server/src/protocol.rs.
 
-export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'over'
+export type RaceStatus = 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
 
 /** What runs: practice, qualifying or a race. */
-export type SessionKind = 'practice' | 'qualifying' | 'race'
+export type SessionKind = 'practice' | 'qualifying' | 'race';
 
-export type Mode = { kind: 'laps'; laps: number } | { kind: 'time'; duration_ms: number }
+export type Mode = { kind: 'laps'; laps: number } | { kind: 'time'; duration_ms: number };
 
-export type Gap = { kind: 'laps'; laps: number } | { kind: 'time'; ms: number }
+export type Gap = { kind: 'laps'; laps: number } | { kind: 'time'; ms: number };
 
 export interface Standing {
-  lane: number
-  laps: number
-  last_lap_ms: number | null
-  best_lap_ms: number | null
-  finished: boolean
-  gap: Gap | null
+  lane: number;
+  laps: number;
+  last_lap_ms: number | null;
+  best_lap_ms: number | null;
+  finished: boolean;
+  gap: Gap | null;
   /** The tank, in a race with fuel. */
-  fuel: Fuel | null
+  fuel: Fuel | null;
   /** Penalty time added to the driver's total. */
-  penalty_ms: number
+  penalty_ms: number;
   /** The times of the last laps (at most six), oldest first; the last is
    * lap `laps`. */
-  recent_laps_ms: number[]
+  recent_laps_ms: number[];
   /** The best lap before the last one; `null` before the second lap. */
-  previous_best_lap_ms: number | null
+  previous_best_lap_ms: number | null;
   /** Laps taken off by penalties; in qualifying, best laps struck. */
-  laps_deducted: number
+  laps_deducted: number;
   /** Classified last; passes no longer count. */
-  disqualified: boolean
+  disqualified: boolean;
   /** A stop-and-go still to serve, if any. */
-  stop_and_go: StopAndGo | null
+  stop_and_go: StopAndGo | null;
 }
 
 /** A stop-and-go a driver still has to serve. */
 export interface StopAndGo {
   /** Laps the driver may still complete before it is replaced by its
    * time; 0: it must be served on the lap under way. */
-  laps_left: number
+  laps_left: number;
   /** How long the car has stood still for it so far; `null` while it does
    * not stand there. */
-  stand_ms: number | null
+  stand_ms: number | null;
 }
 
 /** A penalty; times in ms. */
@@ -49,28 +49,28 @@ export type Penalty =
   | { kind: 'time'; time_ms: number }
   | { kind: 'laps'; laps: number }
   | { kind: 'stop_and_go' }
-  | { kind: 'disqualified' }
+  | { kind: 'disqualified' };
 
-export type PenaltyStatus = 'active' | 'pending' | 'served' | 'replaced' | 'revoked'
+export type PenaltyStatus = 'active' | 'pending' | 'served' | 'replaced' | 'revoked';
 
 /** Who gave a penalty: race control, or the race profile for a false
  * start or a lane's chaos button. */
-export type PenaltySource = 'race_control' | 'false_start' | 'chaos'
+export type PenaltySource = 'race_control' | 'false_start' | 'chaos';
 
 /** A penalty given in the run under way or just over. */
 export interface PenaltyEntry {
-  id: number
+  id: number;
   /** The heat, counting from 0, in a race in heats. */
-  heat: number | null
+  heat: number | null;
   /** The standings row it is for: the lane, in qualifying the participant. */
-  lane: number
-  penalty: Penalty
-  status: PenaltyStatus
+  lane: number;
+  penalty: Penalty;
+  status: PenaltyStatus;
   /** The driver's laps when it was given. */
-  lap: number
+  lap: number;
   /** The catalog entry it came from, if any. */
-  name: string | null
-  source: PenaltySource
+  name: string | null;
+  source: PenaltySource;
 }
 
 /** A correction of a lane's laps; laps count from 1 as the corrected
@@ -83,193 +83,193 @@ export type Correction =
   | { kind: 'split_lap'; lap: number }
   | { kind: 'remove_lap'; lap: number }
   | { kind: 'set_lap_time'; lap: number; time_ms: number }
-  | { kind: 'adjust_laps'; laps: number }
+  | { kind: 'adjust_laps'; laps: number };
 
 /** A correction made in the run under way or just over. */
 export interface CorrectionEntry {
-  id: number
+  id: number;
   /** The heat, counting from 0, in a race in heats. */
-  heat: number | null
+  heat: number | null;
   /** The standings row it is for: the lane, in qualifying the participant. */
-  lane: number
-  correction: Correction
+  lane: number;
+  correction: Correction;
   /** Taken back; it has no effect. */
-  revoked: boolean
+  revoked: boolean;
 }
 
 /** The penalties of the chosen race profile. */
 export interface PenaltyRules {
-  catalog: { name: string; penalty: Penalty }[]
-  stop_and_go: { stand_ms: number; within_laps: number; replacement_ms: number }
+  catalog: { name: string; penalty: Penalty }[];
+  stop_and_go: { stand_ms: number; within_laps: number; replacement_ms: number };
 }
 
 /** A tank as the race views show it. */
 export interface Fuel {
   /** Percent of a full tank, rounded up: 0 only when empty. */
-  percent: number
+  percent: number;
   /** Fuel is flowing in right now. */
-  refuelling: boolean
+  refuelling: boolean;
   /** At or below the race profile's low level, but not empty. */
-  low: boolean
-  empty: boolean
+  low: boolean;
+  empty: boolean;
   /** How many more laps count with this fuel, the lap that empties the
    * tank included. */
-  laps_left: number
+  laps_left: number;
   /** The race profile's low level, in whole percent. */
-  low_level: number
+  low_level: number;
 }
 
 export interface DriverRef {
-  id: number
-  name: string
+  id: number;
+  name: string;
   /** Three characters, for narrow views. */
-  short_name: string
+  short_name: string;
   /** How announcements say the name; `null`: as written. */
-  spoken_name: string | null
+  spoken_name: string | null;
   /** Where the photo is served; `null` without one. */
-  photo: string | null
+  photo: string | null;
 }
 
 export interface CarRef {
-  id: number
-  name: string
+  id: number;
+  name: string;
   /** The car's own scale as the denominator of 1:n, if it has one. */
-  scale: number | null
+  scale: number | null;
 }
 
 export interface Lane {
   /** `null`: show the lane number in the UI language. */
-  name: string | null
+  name: string | null;
   /** `#rrggbb` */
-  color: string
+  color: string;
   /** Who drives on this lane, if race control has assigned someone. */
-  driver: DriverRef | null
-  car: CarRef | null
+  driver: DriverRef | null;
+  car: CarRef | null;
   /** Where the car refuels in a race with fuel. */
-  refuel: Refuel
+  refuel: Refuel;
   /** The length of one lap on this lane in centimetres, if the track
    * profile gives it. */
-  length_cm: number | null
+  length_cm: number | null;
   /** The scale of the car on this lane as the denominator of 1:n, for
    * speeds scaled up: the race profile's, else the car's own, if any. */
-  scale: number | null
+  scale: number | null;
 }
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
  * sensor of its own, in a refuel zone, or not at all. */
-export type Refuel = 'start_finish' | 'sensor' | 'zone' | 'none'
+export type Refuel = 'start_finish' | 'sensor' | 'zone' | 'none';
 
 export interface ProfileRef {
-  id: string
-  name: string
+  id: string;
+  name: string;
 }
 
 /** Who speaks the announcements of a display: `auto` the service if it has
  * a voice for the display's language, else the browser; `server` only the
  * service; `browser` only the browser, with its own voices; `off` nobody. */
-export type SpeechOutput = 'auto' | 'server' | 'browser' | 'off'
+export type SpeechOutput = 'auto' | 'server' | 'browser' | 'off';
 
 /** The speech output of every display: who speaks, the race events none
  * speaks, and the service's voice of each language (a language left out
  * has the default voice). Signal tones do not depend on it. */
 export interface SpeechSettings {
-  output: SpeechOutput
-  muted: string[]
+  output: SpeechOutput;
+  muted: string[];
   /** Race events spoken in their short form, without times, positions or
    * numbers. */
-  short: string[]
+  short: string[];
   /** Whether race control sends the announcements without times to be
    * prepared ahead. */
-  prepare: boolean
-  voices: Record<string, string>
+  prepare: boolean;
+  voices: Record<string, string>;
 }
 
 export interface Snapshot {
-  type: 'snapshot'
+  type: 'snapshot';
   /** What runs, or is chosen for the next start. */
-  kind: SessionKind
-  state: RaceStatus
+  kind: SessionKind;
+  state: RaceStatus;
   /** The track profile of the race, or chosen for the next one. */
   track: ProfileRef & {
-    lanes: Lane[]
+    lanes: Lane[];
     /** Whether the track power can be switched; the simulator pretends it can. */
-    power_relays: boolean
+    power_relays: boolean;
     /** Whether drivers have chaos buttons; the simulator pretends they do. */
-    chaos_buttons: boolean
-  }
+    chaos_buttons: boolean;
+  };
   /** The race profile of the race, or chosen for the next one. */
-  race_profile: ProfileRef
-  mode: Mode
+  race_profile: ProfileRef;
+  mode: Mode;
   /** Whether races under the race profile use fuel. */
-  fuel: boolean
-  elapsed_ms: number
-  standings: Standing[]
+  fuel: boolean;
+  elapsed_ms: number;
+  standings: Standing[];
   /** The profiles to choose from before the start. */
-  profiles: { tracks: ProfileRef[]; races: ProfileRef[] }
+  profiles: { tracks: ProfileRef[]; races: ProfileRef[] };
   practice: {
-    ranking: 'best_lap' | 'laps'
+    ranking: 'best_lap' | 'laps';
     /** `null`: open-ended. */
-    time_limit_ms: number | null
-  }
+    time_limit_ms: number | null;
+  };
   qualifying: {
     /** How long each participant drives. */
-    length: Mode
+    length: Mode;
     /** One at a time: the lane everybody drives on; `null`: all at once. */
-    lane: number | null
+    lane: number | null;
     /** Lanes whose drivers drive in the current or next run. */
-    run: number[]
-  }
+    run: number[];
+  };
   /** The race in heats, if the race profile drives one; `null` for one
    * driver per lane. While a heat runs, `track.lanes` and `standings` show
    * that heat; between heats, the last heat driven. */
-  meeting: Meeting | null
+  meeting: Meeting | null;
   /** A run interrupted by a crash of the service, found on its start;
    * race control continues it (paused) or discards it. */
-  recovery: Recovery | null
+  recovery: Recovery | null;
   /** The start lights, if the race profile has them and they show
    * anything: red while they count down to a start or resume, green for a
    * few seconds after the start, yellow during a pause. */
-  start_lights: StartLights | null
+  start_lights: StartLights | null;
   /** Whether the track power should be on: in setup and between runs, so
    * cars can drive to the grid, and while a run runs; off while the start
    * lights count down, during a pause, after the end and while an
    * interrupted run is offered. */
-  track_power: boolean
+  track_power: boolean;
   /** The track controller and how the connection to it stands. */
-  controller: ControllerStatus | null
+  controller: ControllerStatus | null;
   /** What the displays speak, as administrators set it. */
-  speech: SpeechSettings | null
+  speech: SpeechSettings | null;
   /** The chaos switches that are on, by lane counted from 0 (`null`: one
    * without a lane); nothing starts or resumes until they are off. */
-  chaos_switches: (number | null)[]
+  chaos_switches: (number | null)[];
   /** The penalties of the run under way or just over, also those taken
    * back; in a race in heats those of every heat. */
-  penalties: PenaltyEntry[]
+  penalties: PenaltyEntry[];
   /** The race profile's penalty catalog and stop-and-go rules. */
-  penalty_rules: PenaltyRules
+  penalty_rules: PenaltyRules;
   /** The corrections of the run under way or just over, also those taken
    * back; in a race in heats those of every heat driven so far. */
-  corrections: CorrectionEntry[]
+  corrections: CorrectionEntry[];
 }
 
 /** The track controller and how the connection to it stands. */
 export interface ControllerStatus {
   /** `legacy`: the Arduino Due on a serial port; `usb_box`: the legacy
    * USB box. */
-  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box'
+  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box';
   /** The serial port of a controller that has one. */
-  port: string | null
+  port: string | null;
   /** The box number of a USB box: the one the track profile names, or the
    * one found once connected. */
-  box_number: number | null
+  box_number: number | null;
   /** `failed` is tried again every few seconds. */
   /** `testing`: an administrator tests a connector, which may need the
    * port; the service connects again when the test is over. */
-  state: 'connecting' | 'connected' | 'failed' | 'testing'
+  state: 'connecting' | 'connected' | 'failed' | 'testing';
   /** Why it is not connected, if it failed. */
-  error: ControllerError | null
+  error: ControllerError | null;
   /** The system's own words about the failure, for finding the cause. */
-  detail: string | null
+  detail: string | null;
 }
 
 export type ControllerError =
@@ -281,86 +281,86 @@ export type ControllerError =
   | 'no_answer'
   | 'unknown_board'
   | 'wiring'
-  | 'lost'
+  | 'lost';
 
 /** Which start lights are on. */
 export interface StartLights {
   /** Red lights on, 0 to 5; above 0 only during a countdown. */
-  red: number
-  green: boolean
-  yellow: boolean
+  red: number;
+  green: boolean;
+  yellow: boolean;
 }
 
 /** A run interrupted by a crash, as race control is asked about it. */
 export interface Recovery {
-  kind: SessionKind
-  track: string
-  race_profile: string
+  kind: SessionKind;
+  track: string;
+  race_profile: string;
   /** When the run began, UTC. */
-  started_at: string
+  started_at: string;
   /** How far the run got, in ms of race time. */
-  elapsed_ms: number
+  elapsed_ms: number;
 }
 
-export type Rotation = 'sequential' | 'alternating'
-export type Seeding = 'consecutive' | 'spread'
+export type Rotation = 'sequential' | 'alternating';
+export type Seeding = 'consecutive' | 'spread';
 
 /** How the drivers are put into heats, as in the race profile file. */
 export type MeetingFormat =
   | { format: 'rotation'; rotation: Rotation }
   | {
-      format: 'heats_and_final'
-      seeding: Seeding
-      heat_rotation: Rotation | null
-      finalists: number | null
-      final_rotation: Rotation | null
-    }
+      format: 'heats_and_final';
+      seeding: Seeding;
+      heat_rotation: Rotation | null;
+      finalists: number | null;
+      final_rotation: Rotation | null;
+    };
 
 /** How the start order of a race in heats is decided. */
-export type StartOrder = 'random' | 'manual' | 'qualifying'
+export type StartOrder = 'random' | 'manual' | 'qualifying';
 
 export interface Entrant {
-  driver: DriverRef
-  car: CarRef | null
+  driver: DriverRef;
+  car: CarRef | null;
 }
 
-export type Round = 'heats' | 'final'
+export type Round = 'heats' | 'final';
 
 export interface Heat {
-  round: Round
+  round: Round;
   /** Who drives on which lane, by driver id; empty lanes have no seat. */
-  seats: { lane: number; driver: number }[]
-  driven: boolean
+  seats: { lane: number; driver: number }[];
+  driven: boolean;
 }
 
 export interface MeetingStanding {
-  driver: number
+  driver: number;
   /** Completed laps, added up over the heats. */
-  laps: number
+  laps: number;
   /** When the last lap of each heat was completed, added up. */
-  time_ms: number
-  best_lap_ms: number | null
+  time_ms: number;
+  best_lap_ms: number | null;
   /** Drives or drove the final. */
-  finalist: boolean
+  finalist: boolean;
   /** Heats driven. */
-  heats: number
+  heats: number;
 }
 
 export interface Meeting {
-  format: MeetingFormat
-  order: StartOrder
+  format: MeetingFormat;
+  order: StartOrder;
   /** Whether a qualifying result exists to take the start order from. */
-  qualifying_result: boolean
+  qualifying_result: boolean;
   /** In setup in start order; during the race in the order it started with. */
-  entrants: Entrant[]
+  entrants: Entrant[];
   /** Planned so far, in driving order; the final is added after the heats. */
-  heats: Heat[]
+  heats: Heat[];
   /** The heat under way or next to start; `null` in setup and when over. */
-  current_heat: number | null
+  current_heat: number | null;
   /** Best first; finalists first, by the final. */
-  standings: MeetingStanding[]
+  standings: MeetingStanding[];
   /** Each round on its own: the heats, and the final once planned. */
-  rounds: { round: Round; standings: MeetingStanding[] }[]
+  rounds: { round: Round; standings: MeetingStanding[] }[];
 }
 
 /** An event worth announcing; lanes count from 0, times in ms. */
@@ -372,7 +372,7 @@ export type Announcement =
         | 'race_paused'
         | 'race_resumed'
         | 'race_discarded'
-        | 'time_up'
+        | 'time_up';
     }
   | { kind: 'race_over'; winner: number | null }
   /** A heat of a race in heats is over; `heat` counts from 1. */
@@ -399,11 +399,11 @@ export type Announcement =
   | { kind: 'stop_and_go_served'; lane: number }
   /** In a qualifying one at a time, the run of the driver of `lane` is
    * over; they stand in `position` (from 1) for now. */
-  | { kind: 'qualifying_run_over'; lane: number; position: number }
+  | { kind: 'qualifying_run_over'; lane: number; position: number };
 
 export interface AnnouncementsMessage {
-  type: 'announcements'
-  events: Announcement[]
+  type: 'announcements';
+  events: Announcement[];
 }
 
 export type ErrorCode =
@@ -422,20 +422,20 @@ export type ErrorCode =
   | 'not_connected'
   /** The simulator is not the track's controller. */
   | 'not_simulated'
-  | 'chaos_switch_on'
+  | 'chaos_switch_on';
 
 export interface ErrorMessage {
-  type: 'error'
-  code: ErrorCode
+  type: 'error';
+  code: ErrorCode;
 }
 
 /** Follows a snapshot with a pass; answered with `probe_ack` once drawn. */
 export interface ProbeMessage {
-  type: 'probe'
-  id: number
+  type: 'probe';
+  id: number;
 }
 
-export type ServerMessage = Snapshot | AnnouncementsMessage | ErrorMessage | ProbeMessage
+export type ServerMessage = Snapshot | AnnouncementsMessage | ErrorMessage | ProbeMessage;
 
 export type RaceCommand =
   | 'start'
@@ -446,7 +446,7 @@ export type RaceCommand =
   | 'discard_heat'
   | 'back_to_setup'
   | 'discard'
-  | 'restart'
+  | 'restart';
 
 export type ClientMessage =
   | { type: RaceCommand }
@@ -482,25 +482,25 @@ export type ClientMessage =
   | { type: 'correct'; lane: number; heat?: number; correction: Correction }
   /** Takes correction `id` back (of `heat` in a race in heats); only the
    * latest of its lane. */
-  | { type: 'revoke_correction'; id: number; heat?: number }
+  | { type: 'revoke_correction'; id: number; heat?: number };
 
 /** A driver and their car, by id. */
 export interface EntrantInput {
-  driver: number
-  car: number | null
+  driver: number;
+  car: number | null;
 }
 
 /** Reads a message from the service; `null` if it is not one. */
 export function parseServerMessage(text: string): ServerMessage | null {
-  let value: unknown
+  let value: unknown;
   try {
-    value = JSON.parse(text)
+    value = JSON.parse(text);
   } catch {
-    return null
+    return null;
   }
-  if (typeof value !== 'object' || value === null) return null
-  const type = (value as { type?: unknown }).type
+  if (typeof value !== 'object' || value === null) return null;
+  const type = (value as { type?: unknown }).type;
   return type === 'snapshot' || type === 'announcements' || type === 'error' || type === 'probe'
     ? (value as ServerMessage)
-    : null
+    : null;
 }

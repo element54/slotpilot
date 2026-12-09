@@ -2,8 +2,8 @@
   // Builds the link of a race view: lanes first, then the design, theme,
   // language, speech output and signal tones. The link, or a preset saved in the service,
   // opens the view on any display without a login; both come with a QR code.
-  import Logo from '../Logo.svelte'
-  import { untrack } from 'svelte'
+  import Logo from '../Logo.svelte';
+  import { untrack } from 'svelte';
   import {
     Api,
     apiErrorText,
@@ -12,9 +12,9 @@
     type Preset,
     voicesFor,
     type Voice,
-  } from '../lib/api'
-  import { Connection, serviceUrl } from '../lib/connection.svelte'
-  import { browserSynth, speechHint } from '../lib/speech'
+  } from '../lib/api';
+  import { Connection, serviceUrl } from '../lib/connection.svelte';
+  import { browserSynth, speechHint } from '../lib/speech';
   import {
     detectLanguage,
     languages,
@@ -22,9 +22,9 @@
     type Language,
     type MessageKey,
     type Params,
-  } from '../lib/i18n'
-  import { laneLabel } from '../lib/lanes'
-  import { initialTheme, type Theme } from '../lib/theme'
+  } from '../lib/i18n';
+  import { laneLabel } from '../lib/lanes';
+  import { initialTheme, type Theme } from '../lib/theme';
   import {
     designs,
     MAX_LANES,
@@ -36,38 +36,38 @@
     type Design,
     type ViewDraft,
     type ViewSettings,
-  } from '../lib/views/route'
-  import { sayKinds, toggleSay, type SayKind } from '../lib/views/say'
-  import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals'
-  import { speedModes, type SpeedMode } from '../lib/views/speed'
+  } from '../lib/views/route';
+  import { sayKinds, toggleSay, type SayKind } from '../lib/views/say';
+  import { isToneKind, toggleTone, type ToneKind } from '../lib/views/signals';
+  import { speedModes, type SpeedMode } from '../lib/views/speed';
 
-  let { initial }: { initial: ViewDraft } = $props()
+  let { initial }: { initial: ViewDraft } = $props();
 
   // The page itself uses this browser's language and theme.
-  const uiLanguage = detectLanguage(localStorage.getItem('language'), navigator.languages)
-  document.documentElement.lang = uiLanguage
+  const uiLanguage = detectLanguage(localStorage.getItem('language'), navigator.languages);
+  document.documentElement.lang = uiLanguage;
   document.documentElement.dataset.theme = initialTheme(
     localStorage.getItem('theme'),
     window.matchMedia('(prefers-color-scheme: dark)').matches,
-  )
-  const t = (key: MessageKey, params?: Params) => translate(uiLanguage, key, params)
+  );
+  const t = (key: MessageKey, params?: Params) => translate(uiLanguage, key, params);
 
-  const connection = new Connection(serviceUrl(window.location))
-  const trackLanes = $derived(connection.snapshot?.track.lanes ?? [])
+  const connection = new Connection(serviceUrl(window.location));
+  const trackLanes = $derived(connection.snapshot?.track.lanes ?? []);
   /** Without a connection, offer every lane a track can have. */
-  const laneCount = $derived(trackLanes.length || MAX_LANES)
+  const laneCount = $derived(trackLanes.length || MAX_LANES);
 
   // The link may bring a choice to start from; the page does not follow
   // later changes of it.
-  const start = untrack(() => $state.snapshot(initial))
-  let lanes = $state<number[] | null>(start.lanes)
-  let design = $state<Design>(start.design ?? 'tv')
-  let theme = $state<Theme | null>(start.theme)
-  let language = $state<Language | null>(start.language)
-  let sound = $state(start.sound)
-  let say = $state<SayKind[]>(start.say)
-  let tones = $state<ToneKind[]>(start.tones)
-  let speed = $state<SpeedMode>(start.speed)
+  const start = untrack(() => $state.snapshot(initial));
+  let lanes = $state<number[] | null>(start.lanes);
+  let design = $state<Design>(start.design ?? 'tv');
+  let theme = $state<Theme | null>(start.theme);
+  let language = $state<Language | null>(start.language);
+  let sound = $state(start.sound);
+  let say = $state<SayKind[]>(start.say);
+  let tones = $state<ToneKind[]>(start.tones);
+  let speed = $state<SpeedMode>(start.speed);
 
   const settings: ViewSettings = $derived({
     design,
@@ -78,21 +78,21 @@
     say,
     tones,
     speed,
-  })
-  const chosen = (lane: number) => lanes === null || lanes.includes(lane)
-  const address = $derived(viewUrl(settings))
-  const origin = window.location.origin
-  const link = $derived(`${origin}${address}`)
-  const empty = $derived(lanes !== null && lanes.length === 0)
+  });
+  const chosen = (lane: number) => lanes === null || lanes.includes(lane);
+  const address = $derived(viewUrl(settings));
+  const origin = window.location.origin;
+  const link = $derived(`${origin}${address}`);
+  const empty = $derived(lanes !== null && lanes.length === 0);
 
-  const api = new Api()
+  const api = new Api();
 
   /** The voices of the service; `null` while loading. */
-  let voices = $state<Voice[] | null>(null)
+  let voices = $state<Voice[] | null>(null);
   api.voices().then(
     (list) => (voices = list),
     () => (voices = []),
-  )
+  );
 
   /** What to say about the speech of the view, in the language it speaks. */
   const voiceHint = $derived(
@@ -101,97 +101,97 @@
       voices === null ? null : voicesFor(voices, language ?? uiLanguage).length > 0,
       browserSynth() !== null,
     ),
-  )
+  );
 
   // Presets: displays open them without a login; race control and
   // administrators save them.
-  let me = $state<Me | null>(null)
-  let presets = $state<Preset[]>([])
+  let me = $state<Me | null>(null);
+  let presets = $state<Preset[]>([]);
   /** The preset loaded or saved last; its link and QR code are shown. */
-  let current = $state<Preset | null>(null)
-  let presetName = $state('')
-  let presetError = $state<string | null>(null)
-  let presetSaved = $state(false)
-  const loggedIn = $derived(me?.state === 'logged_in')
-  const presetLink = $derived(current ? `${origin}${presetUrl(current.slug)}` : null)
+  let current = $state<Preset | null>(null);
+  let presetName = $state('');
+  let presetError = $state<string | null>(null);
+  let presetSaved = $state(false);
+  const loggedIn = $derived(me?.state === 'logged_in');
+  const presetLink = $derived(current ? `${origin}${presetUrl(current.slug)}` : null);
 
   api.me().then(
     async (answer) => {
-      me = answer
-      if (answer.state === 'logged_in') await refreshPresets()
+      me = answer;
+      if (answer.state === 'logged_in') await refreshPresets();
     },
     () => (me = null),
-  )
+  );
 
   async function refreshPresets() {
     try {
-      presets = await api.presets()
+      presets = await api.presets();
     } catch (error) {
-      presetError = apiErrorText(error, t)
+      presetError = apiErrorText(error, t);
     }
   }
 
   function loadPreset(preset: Preset) {
-    const loaded = viewFromPreset(preset.settings)
-    lanes = loaded.lanes
-    design = loaded.design
-    theme = loaded.theme
-    language = loaded.language
-    sound = loaded.sound
-    say = loaded.say
-    tones = loaded.tones
-    speed = loaded.speed
-    current = preset
-    presetName = preset.name
-    presetError = null
+    const loaded = viewFromPreset(preset.settings);
+    lanes = loaded.lanes;
+    design = loaded.design;
+    theme = loaded.theme;
+    language = loaded.language;
+    sound = loaded.sound;
+    say = loaded.say;
+    tones = loaded.tones;
+    speed = loaded.speed;
+    current = preset;
+    presetName = preset.name;
+    presetError = null;
   }
 
   async function savePreset(update: boolean) {
-    presetError = null
+    presetError = null;
     try {
-      const values = presetSettings(settings)
+      const values = presetSettings(settings);
       const saved =
         update && current
           ? await api.updatePreset(current.slug, presetName, values)
-          : await api.createPreset(presetName, values)
-      current = saved
-      presetName = saved.name
-      presetSaved = true
-      setTimeout(() => (presetSaved = false), 2_000)
-      await refreshPresets()
+          : await api.createPreset(presetName, values);
+      current = saved;
+      presetName = saved.name;
+      presetSaved = true;
+      setTimeout(() => (presetSaved = false), 2_000);
+      await refreshPresets();
     } catch (error) {
-      presetError = apiErrorText(error, t)
+      presetError = apiErrorText(error, t);
     }
   }
 
   async function deletePreset(preset: Preset) {
-    if (!confirm(t('view.preset_confirm_delete', { name: preset.name }))) return
-    presetError = null
+    if (!confirm(t('view.preset_confirm_delete', { name: preset.name }))) return;
+    presetError = null;
     try {
-      await api.deletePreset(preset.slug)
-      if (current?.slug === preset.slug) current = null
-      await refreshPresets()
+      await api.deletePreset(preset.slug);
+      if (current?.slug === preset.slug) current = null;
+      await refreshPresets();
     } catch (error) {
-      presetError = apiErrorText(error, t)
+      presetError = apiErrorText(error, t);
     }
   }
 
-  let copied = $state(false)
-  let linkField: HTMLInputElement | undefined = $state()
+  let copied = $state(false);
+  let linkField: HTMLInputElement | undefined = $state();
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(link)
-      copied = true
-      setTimeout(() => (copied = false), 2_000)
+      await navigator.clipboard.writeText(link);
+      copied = true;
+      setTimeout(() => (copied = false), 2_000);
     } catch {
       // No clipboard outside secure contexts (plain http on the LAN):
       // select the link so that it can be copied by hand.
-      linkField?.select()
+      linkField?.select();
     }
   }
 
-  const laneNumber = (number: number) => t('lane.name', { number })
+  const laneNumber = (number: number) => t('lane.name', { number });
 </script>
 
 <main>
@@ -205,7 +205,11 @@
   <fieldset>
     <legend>{t('view.lanes')}</legend>
     <label class="choice">
-      <input type="checkbox" checked={lanes === null} onchange={() => (lanes = lanes === null ? [] : null)} />
+      <input
+        type="checkbox"
+        checked={lanes === null}
+        onchange={() => (lanes = lanes === null ? [] : null)}
+      />
       {t('view.all_lanes')}
     </label>
     <div class="lanes">
@@ -328,7 +332,12 @@
   <div class="link">
     <label>
       <span>{t('view.link')}</span>
-      <input readonly value={link} bind:this={linkField} onfocus={(event) => event.currentTarget.select()} />
+      <input
+        readonly
+        value={link}
+        bind:this={linkField}
+        onfocus={(event) => event.currentTarget.select()}
+      />
     </label>
     <div class="actions">
       <button onclick={copy} disabled={empty}>{copied ? t('view.copied') : t('view.copy')}</button>
@@ -427,8 +436,6 @@
     gap: 20px;
     flex-wrap: wrap;
   }
-
-
 
   h1 {
     margin: 0;

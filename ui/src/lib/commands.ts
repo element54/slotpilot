@@ -1,5 +1,5 @@
-import type { MessageKey, Params } from './i18n'
-import type { RaceCommand, RaceStatus, SessionKind } from './protocol'
+import type { MessageKey, Params } from './i18n';
+import type { RaceCommand, RaceStatus, SessionKind } from './protocol';
 
 /** The commands race control can give, in button order. Qualifying and a
  * race in heats (`heats`) add ending a run or heat early, and between runs
@@ -13,24 +13,28 @@ export function commandsFor(
   countingDown = false,
 ): RaceCommand[] {
   if (countingDown) {
-    if (state === 'setup') return ['pause']
+    if (state === 'setup') return ['pause'];
     return commandsFor(kind, state, heats).map((command) =>
       command === 'start' || command === 'resume' ? 'pause' : command,
-    )
+    );
   }
   const early: RaceCommand[] =
-    kind === 'qualifying' ? ['end_run'] : heats && kind === 'race' ? ['end_run', 'discard_heat'] : []
+    kind === 'qualifying'
+      ? ['end_run']
+      : heats && kind === 'race'
+        ? ['end_run', 'discard_heat']
+        : [];
   switch (state) {
     case 'setup':
-      return ['start']
+      return ['start'];
     case 'running':
-      return ['pause', ...early, 'end', 'restart', 'discard']
+      return ['pause', ...early, 'end', 'restart', 'discard'];
     case 'paused':
-      return ['resume', ...early, 'end', 'restart', 'discard']
+      return ['resume', ...early, 'end', 'restart', 'discard'];
     case 'between_runs':
-      return ['start', 'end', 'restart', 'discard']
+      return ['start', 'end', 'restart', 'discard'];
     case 'over':
-      return ['back_to_setup', 'restart', 'discard']
+      return ['back_to_setup', 'restart', 'discard'];
   }
 }
 
@@ -41,19 +45,19 @@ export function commandLabel(
   heats: boolean,
   countingDown = false,
 ): MessageKey {
-  if (command === 'pause' && countingDown) return 'action.cancel_start'
+  if (command === 'pause' && countingDown) return 'action.cancel_start';
   if (command === 'start' && state === 'between_runs') {
-    return heats ? 'action.next_heat' : 'action.next_run'
+    return heats ? 'action.next_heat' : 'action.next_run';
   }
-  if (command === 'end_run' && heats) return 'action.end_heat'
-  return `action.${command}`
+  if (command === 'end_run' && heats) return 'action.end_heat';
+  return `action.${command}`;
 }
 
 /** Whether a command needs the controller connected: the service refuses
  * to start or resume without it (e.g. while it reconnects or a connector
  * test has the port), while pausing, ending and discarding always work. */
 export function needsController(command: RaceCommand): boolean {
-  return command === 'start' || command === 'resume'
+  return command === 'start' || command === 'resume';
 }
 
 /** What race control's notice says while chaos switches are on (`lane`
@@ -64,7 +68,7 @@ export function chaosSwitchNotice(
   lane: (index: number) => string,
   t: (key: MessageKey, params?: Params) => string,
 ): string | null {
-  if (switches.length === 0) return null
-  const names = switches.map((index) => (index === null ? t('chaos_switch.general') : lane(index)))
-  return t('chaos_switch.on', { names: names.join(', ') })
+  if (switches.length === 0) return null;
+  const names = switches.map((index) => (index === null ? t('chaos_switch.general') : lane(index)));
+  return t('chaos_switch.on', { names: names.join(', ') });
 }

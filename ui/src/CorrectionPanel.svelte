@@ -10,12 +10,12 @@
     correctionText,
     revocableCorrections,
     type CorrectionKind,
-  } from './lib/corrections'
-  import { formatLapTime } from './lib/format'
-  import type { MessageKey, Params } from './lib/i18n'
-  import type { ClientMessage, Snapshot } from './lib/protocol'
-  import PencilLine from '@lucide/svelte/icons/pencil-line'
-  import Undo2 from '@lucide/svelte/icons/undo-2'
+  } from './lib/corrections';
+  import { formatLapTime } from './lib/format';
+  import type { MessageKey, Params } from './lib/i18n';
+  import type { ClientMessage, Snapshot } from './lib/protocol';
+  import PencilLine from '@lucide/svelte/icons/pencil-line';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
 
   let {
     snapshot,
@@ -23,49 +23,49 @@
     send,
     t,
   }: {
-    snapshot: Snapshot
+    snapshot: Snapshot;
     /** What the standings call row `row`: its driver, else the lane. */
-    name: (row: number) => string
-    send: (message: ClientMessage) => void
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+    name: (row: number) => string;
+    send: (message: ClientMessage) => void;
+    t: (key: MessageKey, params?: Params) => string;
+  } = $props();
 
   /** The rows of the standings, in their order. */
-  const rows = $derived(snapshot.standings.map((standing) => standing.lane))
+  const rows = $derived(snapshot.standings.map((standing) => standing.lane));
   /** The heat corrections go to: the one on show. */
   const heat = $derived(
     snapshot.meeting === null ? null : (snapshot.meeting.current_heat ?? lastDrivenHeat()),
-  )
+  );
 
   function lastDrivenHeat(): number | null {
-    const heats = snapshot.meeting?.heats ?? []
-    for (let index = heats.length - 1; index >= 0; index--) if (heats[index].driven) return index
-    return null
+    const heats = snapshot.meeting?.heats ?? [];
+    for (let index = heats.length - 1; index >= 0; index--) if (heats[index].driven) return index;
+    return null;
   }
 
-  let row = $state<number | null>(null)
-  let kind = $state<CorrectionKind>('split_lap')
-  let lap = $state(1)
-  let value = $state(1)
+  let row = $state<number | null>(null);
+  let kind = $state<CorrectionKind>('split_lap');
+  let lap = $state(1);
+  let value = $state(1);
 
   $effect(() => {
-    if (row === null || !rows.includes(row)) row = rows[0] ?? null
-  })
+    if (row === null || !rows.includes(row)) row = rows[0] ?? null;
+  });
 
-  const standing = $derived(snapshot.standings.find((s) => s.lane === row) ?? null)
-  const correction = $derived(correctionFromInput(kind, lap, value))
-  const made = $derived(correctionsOfHeat(snapshot.corrections, heat))
-  const revocable = $derived(revocableCorrections(made))
+  const standing = $derived(snapshot.standings.find((s) => s.lane === row) ?? null);
+  const correction = $derived(correctionFromInput(kind, lap, value));
+  const made = $derived(correctionsOfHeat(snapshot.corrections, heat));
+  const revocable = $derived(revocableCorrections(made));
 
   function correct(event: SubmitEvent) {
-    event.preventDefault()
-    if (row === null || correction === null) return
-    send({ type: 'correct', lane: row, ...(heat === null ? {} : { heat }), correction })
+    event.preventDefault();
+    if (row === null || correction === null) return;
+    send({ type: 'correct', lane: row, ...(heat === null ? {} : { heat }), correction });
   }
 
   function revoke(id: number, of: number | null) {
-    if (!window.confirm(t('corrections.confirm_revoke'))) return
-    send({ type: 'revoke_correction', id, ...(of === null ? {} : { heat: of }) })
+    if (!window.confirm(t('corrections.confirm_revoke'))) return;
+    send({ type: 'revoke_correction', id, ...(of === null ? {} : { heat: of }) });
   }
 </script>
 

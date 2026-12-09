@@ -1,5 +1,5 @@
-import type de from './de'
-import type { Message } from './message'
+import type de from './de';
+import type { Message } from './message';
 
 const en: Record<keyof typeof de, Message> = {
   'status.setup': 'Ready to start',
@@ -30,7 +30,8 @@ const en: Record<keyof typeof de, Message> = {
   'action.restart': 'Restart',
   'confirm.end': 'End the {kind} now with a result?',
   'confirm.discard': 'Discard the {kind}? There will be no result.',
-  'confirm.restart': 'Start the {kind} again from scratch? The current standings are lost; it begins when you press Start.',
+  'confirm.restart':
+    'Start the {kind} again from scratch? The current standings are lost; it begins when you press Start.',
   'error.bad_message': 'The message was not understood.',
   'error.not_allowed': 'Not possible right now.',
   'error.unknown_lane': 'There is no such lane.',
@@ -46,7 +47,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.empty_name': 'The name must not be empty.',
   'api_error.invalid_short_name': 'The short name needs exactly 3 characters without spaces.',
   'api_error.invalid_scale': 'The scale must be from 1:1 to 1:1000.',
-  'api_error.unsupported_photo': 'The photo cannot be read. Photos must be JPEG, PNG, WebP or HEIC.',
+  'api_error.unsupported_photo':
+    'The photo cannot be read. Photos must be JPEG, PNG, WebP or HEIC.',
   'api_error.photo_too_large': 'The photo is too large (at most {mib} MB).',
   'roster.drivers': 'Drivers',
   'roster.cars': 'Cars',
@@ -166,12 +168,14 @@ const en: Record<keyof typeof de, Message> = {
   'power.off': 'Track power off',
   'key.shift': 'Shift',
   'key.alt': 'Alt',
-  'shortcuts.simulate_refuel': 'Simulated refuel sensor or refuel zone of that lane: hold to stand there (press: entry, release: exit)',
+  'shortcuts.simulate_refuel':
+    'Simulated refuel sensor or refuel zone of that lane: hold to stand there (press: entry, release: exit)',
   'shortcuts.simulate_chaos': 'Simulated chaos button of that lane',
   'announce.chaos_called_general': 'Chaos!',
   'profiles.problem.chaos_input': 'Chaos buttons without a lane: inputs are 1 to {max}.',
   'profiles.chaos_buttons': 'Chaos buttons without a lane',
-  'profiles.chaos_buttons_hint': 'E.g. for a marshal or race control; they pause like the lane buttons.',
+  'profiles.chaos_buttons_hint':
+    'E.g. for a marshal or race control; they pause like the lane buttons.',
   'profiles.add_chaos_button': 'Add chaos button',
   'profiles.remove_chaos_button': 'Remove',
   'profiles.chaos_button': 'Button {number}',
@@ -187,7 +191,10 @@ const en: Record<keyof typeof de, Message> = {
   'penalty.stop_and_go': 'Stop and go',
   'penalty.disqualified': 'Disqualification',
   'penalty.badge.laps': { one: '−{count} lap', other: '−{count} laps' },
-  'penalty.badge.due': { one: 'Stop & Go · {count} lap left', other: 'Stop & Go · {count} laps left' },
+  'penalty.badge.due': {
+    one: 'Stop & Go · {count} lap left',
+    other: 'Stop & Go · {count} laps left',
+  },
   'penalty.badge.due_now': 'Stop & Go · this lap',
   'penalty.badge.standing': 'Stop & Go · standing {seconds} s',
   'penalty.badge.disqualified': 'DSQ',
@@ -257,7 +264,8 @@ const en: Record<keyof typeof de, Message> = {
   'controller.failed_box_any': 'Legacy USB-Box: {reason} Trying again every few seconds.',
   'controller.error.port': 'the serial port cannot be opened.',
   'controller.error.not_found': 'no Legacy USB-Box with this box number is plugged in.',
-  'controller.error.several_boxes': 'several Legacy USB-Boxes are plugged in; enter the box number in the track profile.',
+  'controller.error.several_boxes':
+    'several Legacy USB-Boxes are plugged in; enter the box number in the track profile.',
   'controller.error.access':
     'the service may not open the device; on Linux it needs a udev rule (see the README).',
   'controller.error.io': 'talking to the controller failed.',
@@ -363,9 +371,11 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.lane_count': 'A track has 1 to {max} lanes.',
   'profiles.problem.color': 'Lane {number}: the colour must be #rrggbb.',
   'profiles.problem.port': 'The Legacy Arduino Due needs a port.',
-  'profiles.problem.box_number': 'Box numbers are 1 to 255; leave the field empty for the only box plugged in.',
+  'profiles.problem.box_number':
+    'Box numbers are 1 to 255; leave the field empty for the only box plugged in.',
   'profiles.problem.sensor': 'Lane {number}: the controller needs a sensor input.',
-  'profiles.problem.refuel_inputs': 'Lane {number}: the controller needs the inputs of the refuel point.',
+  'profiles.problem.refuel_inputs':
+    'Lane {number}: the controller needs the inputs of the refuel point.',
   'profiles.problem.input': 'Lane {number}: inputs are 1 to {max}.',
   'profiles.problem.output': 'Lane {number}: outputs are 1 to {max}.',
   'profiles.problem.light_output': 'Start lights: outputs are 1 to {max}.',
@@ -377,13 +387,15 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
   'profiles.box_number': 'Box number',
   'profiles.box_number_auto': 'automatic',
-  'profiles.box_number_hint': 'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
+  'profiles.box_number_hint':
+    'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
   'profiles.port': 'Port',
   'profiles.port_hint': 'e.g. /dev/ttyACM0 or COM3',
   'profiles.sensor': 'Start/finish sensor',
   'profiles.power': 'Track power relay',
   'profiles.track_lights': 'Start lights on the controller',
-  'profiles.track_lights_hint': 'The outputs of the lamps, if start lights are connected; they light up like the start lights on screen. With fewer than five reds, the last stays on until the start. Empty: no lamp.',
+  'profiles.track_lights_hint':
+    'The outputs of the lamps, if start lights are connected; they light up like the start lights on screen. With fewer than five reds, the last stays on until the start. Empty: no lamp.',
   'profiles.light_red': 'Red {number}',
   'profiles.light_green': 'Green',
   'profiles.light_yellow': 'Yellow',
@@ -409,7 +421,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.level.low': 'Low',
   'profiles.level.high': 'High',
   'profiles.problem.min_lap': 'Lane {number}: the minimum lap time must be above 0 s.',
-  'profiles.problem.length': 'Lane {number}: the lap length must be a whole number of at least 1 cm.',
+  'profiles.problem.length':
+    'Lane {number}: the lap length must be a whole number of at least 1 cm.',
   'profiles.problem.laps': 'The number of laps must be a whole number from 1.',
   'profiles.problem.duration': 'The duration must be above 0.',
   'profiles.problem.practice_limit': 'The practice time limit must be above 0.',
@@ -433,7 +446,8 @@ const en: Record<keyof typeof de, Message> = {
   'browser_settings.open_home': 'Start page',
   'browser_settings.open_preset': 'Saved view',
   'browser_settings.preset': 'View',
-  'browser_settings.no_presets': 'There is no saved view yet. Views are saved under “Set up a display”.',
+  'browser_settings.no_presets':
+    'There is no saved view yet. Views are saved under “Set up a display”.',
   'browser_settings.hint':
     'The default browser of the machine the service runs on opens. Starting with --no-browser opens nothing.',
   'speech_settings.title': 'Speech output',
@@ -486,7 +500,8 @@ const en: Record<keyof typeof de, Message> = {
   'voice_install.is_installed': 'installed',
   'voice_install.downloading': 'Downloading {voice} …',
   'voice_install.downloaded': '{voice} is installed.',
-  'voice_install.failed.network': '{voice} could not be downloaded: no connection or file not found.',
+  'voice_install.failed.network':
+    '{voice} could not be downloaded: no connection or file not found.',
   'voice_install.failed.checksum': '{voice} was damaged on the way and was thrown away.',
   'voice_install.failed.write': '{voice} could not be stored in the data folder.',
   'voice_install.confirm_delete': 'Really delete the voice {voice}?',
@@ -499,16 +514,16 @@ const en: Record<keyof typeof de, Message> = {
   'voice_install.uploaded': '{voice} is installed.',
   'speech_settings.output': 'Who speaks the announcements?',
   'speech_settings.output_hint':
-    'Applies to every display. Text notices, signal tones and the start lights\' tones stay as each display has them in any case.',
+    "Applies to every display. Text notices, signal tones and the start lights' tones stay as each display has them in any case.",
   'speech_settings.output.auto': 'Automatic',
   'speech_settings.output.auto_hint':
-    'The service (Piper or eSpeak NG) if it has a voice for the display\'s language, else the display\'s browser.',
+    "The service (Piper or eSpeak NG) if it has a voice for the display's language, else the display's browser.",
   'speech_settings.output.server': 'Service',
   'speech_settings.output.server_hint':
     'Only Piper or eSpeak NG in the service, offline. Without a voice for the language the display stays silent.',
   'speech_settings.output.browser': 'Browser',
   'speech_settings.output.browser_hint':
-    'Each display\'s browser speaks itself, in its default voice for the language; depending on the browser also over the internet. Spares a weak service machine.',
+    "Each display's browser speaks itself, in its default voice for the language; depending on the browser also over the internet. Spares a weak service machine.",
   'speech_settings.output.off': 'Off',
   'speech_settings.output.off_hint': 'No display speaks.',
   'speech_settings.voices_browser':
@@ -529,8 +544,7 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.not_found': 'not found',
   'speech_settings.events_hint':
     'No display speaks an event switched off here, even if chosen there. Its text notice and signal tone stay. The short form names only the drivers, without times, positions or numbers (e.g. “Max fastest lap”); the text notices stay in full.',
-  'speech_settings.events_off':
-    'Speech output is off; this choice applies once it is on again.',
+  'speech_settings.events_off': 'Speech output is off; this choice applies once it is on again.',
   'speech_settings.short': 'Short form',
   'speech_settings.all_short': 'All short',
   'speech_settings.all_long': 'All long',
@@ -624,7 +638,8 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.average': 'Average',
   'analysis.spread': 'Consistency (±)',
   'analysis.laps': 'Laps',
-  'analysis.stats_hint': 'Average and consistency without disturbed laps (pause, off, refuelling stop).',
+  'analysis.stats_hint':
+    'Average and consistency without disturbed laps (pause, off, refuelling stop).',
   'analysis.events': 'Events',
   'analysis.no_events': 'No events yet',
   'analysis.no_laps': 'No lap times yet.',
@@ -674,7 +689,8 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.full_log': 'Full event log',
   'log.title': 'Event log',
   'log.live': 'Run under way, updated live',
-  'log.no_run': 'Nothing runs right now. The log appears as soon as a run begins; open saved runs from the results.',
+  'log.no_run':
+    'Nothing runs right now. The log appears as soon as a run begins; open saved runs from the results.',
   'log.empty': 'No entries for this choice.',
   'log.count': '{shown} of {total} entries',
   'log.column.clock': 'Race clock',
@@ -728,7 +744,10 @@ const en: Record<keyof typeof de, Message> = {
   'cockpit.new_best': 'New personal best, was {time}',
   'cockpit.lap_short': 'L {lap}',
   'cockpit.fuel': 'Fuel',
-  'cockpit.fuel_laps': { one: 'Lasts about {count} more lap.', other: 'Lasts about {count} more laps.' },
+  'cockpit.fuel_laps': {
+    one: 'Lasts about {count} more lap.',
+    other: 'Lasts about {count} more laps.',
+  },
   'cockpit.fuel_low': {
     one: 'Lasts about {count} more lap. Stop over start/finish to refuel.',
     other: 'Lasts about {count} more laps. Stop over start/finish to refuel.',
@@ -819,14 +838,18 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.fuel_penalty': 'Penalty per lap (s)',
   'profiles.problem.fuel_consumption': 'The consumption per lap must be above 0 and at most 100 %.',
   'profiles.problem.fuel_low': 'The warning level must be from 0 to 100 %.',
-  'profiles.problem.fuel_refuel': 'The refuel amount must be above 0, a fixed amount at most 100 %.',
+  'profiles.problem.fuel_refuel':
+    'The refuel amount must be above 0, a fixed amount at most 100 %.',
   'profiles.problem.fuel_delay': 'The delay must not be negative.',
   'profiles.problem.fuel_penalty': 'The penalty must be above 0 seconds.',
   'profiles.problem.penalty_stand': 'The stop and go must stand for more than 0 seconds.',
-  'profiles.problem.penalty_within': 'The laps to serve a stop and go must be a whole number from 0.',
-  'profiles.problem.penalty_replacement': 'The time instead of a stop and go must be above 0 seconds.',
+  'profiles.problem.penalty_within':
+    'The laps to serve a stop and go must be a whole number from 0.',
+  'profiles.problem.penalty_replacement':
+    'The time instead of a stop and go must be above 0 seconds.',
   'profiles.problem.penalty_name': 'Every penalty in the catalog needs a name.',
-  'profiles.problem.penalty_amount': 'A time penalty needs more than 0 seconds, laps deducted whole laps from 1.',
+  'profiles.problem.penalty_amount':
+    'A time penalty needs more than 0 seconds, laps deducted whole laps from 1.',
   'profiles.penalties_hint':
     'Race control gives penalties in races and qualifying, also after the run. Qualifying knows only laps deducted (the best laps are struck) and disqualification.',
   'profiles.penalty_stand': 'Stop and go: stand (s)',
@@ -857,7 +880,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.sound_on_display': 'Play announcements and tones on the display',
   'view.voice.none':
     'The service has no voice for this language (Piper or eSpeak NG); the display speaks no announcements.',
-  'view.voice.browser': 'The service has no voice for this language; the display\'s browser speaks.',
+  'view.voice.browser': "The service has no voice for this language; the display's browser speaks.",
   'view.voice.no_browser': 'This browser cannot speak; the display speaks no announcements.',
   'view.voice.off': 'Speech output is off; the display plays tones only.',
   'view.say': 'Event',
@@ -886,7 +909,8 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.qualifying_run_over': 'End of a run (qualifying one at a time)',
   'view.say.start_lights': 'Start light tones',
   'view.say.false_start': 'False start',
-  'view.sound_prompt': 'This display plays announcements and tones. The browser plays sound only after a click.',
+  'view.sound_prompt':
+    'This display plays announcements and tones. The browser plays sound only after a click.',
   'view.sound_enable': 'Turn sound on',
   'view.sound_skip': 'Without sound',
   'view.sound_mute': 'Sound off',
@@ -903,7 +927,8 @@ const en: Record<keyof typeof de, Message> = {
   'view.preset_load': 'Load',
   'view.preset_open': 'Open',
   'view.preset_delete': 'Delete',
-  'view.preset_confirm_delete': 'Delete preset “{name}”? Links and QR codes to it will stop working.',
+  'view.preset_confirm_delete':
+    'Delete preset “{name}”? Links and QR codes to it will stop working.',
   'view.preset_saved': 'Saved',
   'view.preset_link': 'Link to preset “{name}”',
   'view.preset_missing': 'This preset does not exist (any more).',
@@ -919,10 +944,12 @@ const en: Record<keyof typeof de, Message> = {
   'speech.lap_time': '{name}, {time}',
   'api_error.name_too_long': 'The name is too long.',
   'recovery.title': 'Interrupted race found',
-  'recovery.text': '{kind} on “{track}” with “{race}”, begun {when}, interrupted at {clock} race time.',
+  'recovery.text':
+    '{kind} on “{track}” with “{race}”, begun {when}, interrupted at {clock} race time.',
   'recovery.continue': 'Continue (paused)',
   'recovery.discard': 'Discard',
-  'recovery.confirm_discard': 'Really discard the interrupted race? Heats of it already saved are deleted.',
+  'recovery.confirm_discard':
+    'Really discard the interrupted race? Heats of it already saved are deleted.',
   'results.title': 'Results',
   'results.empty': 'No results yet. Every finished run is saved here.',
   'results.kind.heat': 'Race in heats: heat {number}',
@@ -981,7 +1008,8 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.raw': 'Log raw bytes',
   'connector_test.connect': 'Connect',
   'connector_test.disconnect': 'Disconnect',
-  'connector_test.invalid_inputs': 'Please enter input numbers from 1 to 64, separated by commas, each only once.',
+  'connector_test.invalid_inputs':
+    'Please enter input numbers from 1 to 64, separated by commas, each only once.',
   'connector_test.state': 'State',
   'connector_test.state.idle': 'No test',
   'connector_test.state.connecting': 'Connecting …',
@@ -1005,7 +1033,8 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.connecting': 'Connecting to {port} …',
   'connector_test.log.ready': 'Ready.',
   'connector_test.log.connected': 'Connected: {inputs} inputs, {outputs} outputs.',
-  'connector_test.log.connected_box': 'Connected to Legacy USB-Box {box}: {inputs} inputs, {outputs} outputs.',
+  'connector_test.log.connected_box':
+    'Connected to Legacy USB-Box {box}: {inputs} inputs, {outputs} outputs.',
   'connector_test.log.failed': 'Could not connect: {reason}',
   'connector_test.log.lost': 'The connection was lost.',
   'connector_test.log.stopped': 'Test ended.',
@@ -1031,7 +1060,8 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.board': 'Board',
   'wiring.board_io': '{inputs} inputs, {outputs} outputs',
   'wiring.clock': 'Controller clock',
-  'wiring.no_io_simulator': 'The simulator has no inputs or outputs. Choose a track profile with the Legacy Arduino Due or the Legacy USB-Box in setup.',
+  'wiring.no_io_simulator':
+    'The simulator has no inputs or outputs. Choose a track profile with the Legacy Arduino Due or the Legacy USB-Box in setup.',
   'wiring.no_io': 'Inputs and outputs appear once the controller is connected.',
   'wiring.sensor': 'Start/finish sensor',
   'wiring.chaos': 'Chaos button',
@@ -1047,10 +1077,12 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.off': 'off',
   'wiring.switch_on': 'Switch on',
   'wiring.switch_off': 'Switch off',
-  'wiring.switch_hint': 'Relays can only be switched in setup with the controller connected. The start hands the track power back to the race.',
+  'wiring.switch_hint':
+    'Relays can only be switched in setup with the controller connected. The start hands the track power back to the race.',
   'wiring.inputs': 'Inputs',
   'wiring.outputs': 'Outputs',
-  'wiring.legend': 'H = high, L = low. Blue border: used by the track profile (hover to see what for). Red border: not used, but it changed.',
+  'wiring.legend':
+    'H = high, L = low. Blue border: used by the track profile (hover to see what for). Red border: not used, but it changed.',
   'wiring.strays': 'These inputs changed although the track profile does not use them: {inputs}',
   'wiring.strays_clear': 'Reset',
   'wiring.no_lane': 'without lane',
@@ -1066,8 +1098,10 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.light_yellow': 'Yellow',
   'wiring.refuel': 'Refuelling',
   'wiring.latency': 'Time until a pass shows',
-  'wiring.latency_hint': 'Measured for every pass on every open display (race control and race views), as an upper bound: how old the pass was when it arrived from the controller, plus the service, plus the round trip to the browser until it was drawn. At most 200 ms are allowed.',
-  'wiring.latency_none': 'Nothing measured yet. Every pass is measured as soon as a browser shows it; with the simulator, press 1–8 in race control.',
+  'wiring.latency_hint':
+    'Measured for every pass on every open display (race control and race views), as an upper bound: how old the pass was when it arrived from the controller, plus the service, plus the round trip to the browser until it was drawn. At most 200 ms are allowed.',
+  'wiring.latency_none':
+    'Nothing measured yet. Every pass is measured as soon as a browser shows it; with the simulator, press 1–8 in race control.',
   'wiring.latency_display': 'Display',
   'wiring.latency_count': 'Passes',
   'wiring.latency_median': 'Median',
@@ -1098,7 +1132,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.penalty_revoked': 'The penalty was already taken back.',
   'api_error.penalty_not_allowed': 'This penalty does not exist here.',
   'api_error.unknown_correction': 'There is no such correction.',
-  'api_error.correction_not_allowed': 'Practice and the overall result of a race in heats take no corrections; correct the heats.',
+  'api_error.correction_not_allowed':
+    'Practice and the overall result of a race in heats take no corrections; correct the heats.',
   'api_error.no_such_lap': 'The driver has no such lap.',
   'api_error.invalid_lap_time': 'The lap time must be above 0 and end before the next lap does.',
   'api_error.invalid_laps': 'Laps to add or take off must not be 0 nor leave fewer than none.',
@@ -1110,7 +1145,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_voice':
     'This is no Piper voice: it takes the model (.onnx) and its config (.onnx.json).',
   'api_error.voice_too_large': 'The voice is too large.',
-  'api_error.run_under_way': 'The run is still in race control; give penalties and correct laps there.',
+  'api_error.run_under_way':
+    'The run is still in race control; give penalties and correct laps there.',
   'backup.title': 'Backup',
   'backup.download_title': 'Back up',
   'backup.download_hint':
@@ -1145,8 +1181,10 @@ const en: Record<keyof typeof de, Message> = {
   'roster.import_not_cars': '“{file}” is not a SlotPilot cars file.',
   'roster.import_no_drivers': '“{file}” holds no drivers.',
   'roster.import_no_cars': '“{file}” holds no cars.',
-  'roster.imported_drivers': 'Imported: {created} new and {replaced} replaced drivers, {skipped} skipped.',
-  'roster.imported_cars': 'Imported: {created} new and {replaced} replaced cars, {skipped} skipped.',
+  'roster.imported_drivers':
+    'Imported: {created} new and {replaced} replaced drivers, {skipped} skipped.',
+  'roster.imported_cars':
+    'Imported: {created} new and {replaced} replaced cars, {skipped} skipped.',
   'profiles.download': 'Download',
   'profiles.import': 'Import files…',
   'profiles.import_not_profile': 'Not a profile file of this kind: {files}',
@@ -1161,6 +1199,6 @@ const en: Record<keyof typeof de, Message> = {
   'clash.import': 'Import',
   'language.de': 'Deutsch',
   'language.en': 'English',
-}
+};
 
-export default en
+export default en;

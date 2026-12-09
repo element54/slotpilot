@@ -8,20 +8,20 @@
   // as the speech settings say. The side menu is there but closed, its button
   // showing only while the mouse moves or the screen is touched; arrow keys
   // and swipes move on to the next design.
-  import { untrack } from 'svelte'
-  import { announcementText } from '../lib/announcements'
-  import { Api, voicesFor, type Me } from '../lib/api'
-  import { Connection, serviceUrl } from '../lib/connection.svelte'
+  import { untrack } from 'svelte';
+  import { announcementText } from '../lib/announcements';
+  import { Api, voicesFor, type Me } from '../lib/api';
+  import { Connection, serviceUrl } from '../lib/connection.svelte';
   import {
     detectLanguage,
     translate,
     type Language,
     type MessageKey,
     type Params,
-  } from '../lib/i18n'
-  import { laneLabel, laneSpokenLabel } from '../lib/lanes'
-  import { roleOf } from '../lib/permissions'
-  import type { Announcement, StartLights } from '../lib/protocol'
+  } from '../lib/i18n';
+  import { laneLabel, laneSpokenLabel } from '../lib/lanes';
+  import { roleOf } from '../lib/permissions';
+  import type { Announcement, StartLights } from '../lib/protocol';
   import {
     audioClip,
     browserClip,
@@ -32,278 +32,273 @@
     speechUrl,
     spokenText,
     unlockBrowserSpeech,
-  } from '../lib/speech'
-  import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights'
-  import { lightsBeep, toneClip } from '../lib/tones'
-  import { initialTheme, type Theme } from '../lib/theme'
-  import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events'
-  import {
-    PHONE_LANES_KEY,
-    phoneButtons,
-    phoneLanes,
-    rememberedLanes,
-  } from '../lib/views/phone'
-  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route'
-  import { eventClip } from '../lib/views/signals'
-  import { spokenKinds } from '../lib/views/say'
-  import { supersedes } from '../lib/views/supersede'
-  import { saidOnce } from '../lib/prepare'
-  import { shownLanes } from '../lib/views/standings'
-  import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
-  import { usesKey } from '../lib/shortcuts'
-  import ChronoView from './ChronoView.svelte'
-  import CockpitView from './CockpitView.svelte'
-  import ColumnsView from './ColumnsView.svelte'
-  import PhoneView from './PhoneView.svelte'
-  import SportView from './SportView.svelte'
-  import TowerView from './TowerView.svelte'
-  import TvView from './TvView.svelte'
-  import VintageView from './VintageView.svelte'
-  import SideMenu from '../SideMenu.svelte'
-  import StartLightsPanel from '../StartLightsPanel.svelte'
-  import { displayName } from '../lib/probe'
-  import Menu from '@lucide/svelte/icons/menu'
+  } from '../lib/speech';
+  import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights';
+  import { lightsBeep, toneClip } from '../lib/tones';
+  import { initialTheme, type Theme } from '../lib/theme';
+  import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
+  import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
+  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
+  import { eventClip } from '../lib/views/signals';
+  import { spokenKinds } from '../lib/views/say';
+  import { supersedes } from '../lib/views/supersede';
+  import { saidOnce } from '../lib/prepare';
+  import { shownLanes } from '../lib/views/standings';
+  import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch';
+  import { usesKey } from '../lib/shortcuts';
+  import ChronoView from './ChronoView.svelte';
+  import CockpitView from './CockpitView.svelte';
+  import ColumnsView from './ColumnsView.svelte';
+  import PhoneView from './PhoneView.svelte';
+  import SportView from './SportView.svelte';
+  import TowerView from './TowerView.svelte';
+  import TvView from './TvView.svelte';
+  import VintageView from './VintageView.svelte';
+  import SideMenu from '../SideMenu.svelte';
+  import StartLightsPanel from '../StartLightsPanel.svelte';
+  import { displayName } from '../lib/probe';
+  import Menu from '@lucide/svelte/icons/menu';
 
-  let { settings: initial }: { settings: ViewSettings } = $props()
+  let { settings: initial }: { settings: ViewSettings } = $props();
 
   /** The settings shown: those of the link, until the design, language or
    * theme is changed here; the address follows them. */
-  let settings = $state(untrack(() => $state.snapshot(initial)))
+  let settings = $state(untrack(() => $state.snapshot(initial)));
 
   function change(next: Partial<ViewSettings>) {
-    settings = { ...settings, ...next }
-    history.replaceState(null, '', viewUrl($state.snapshot(settings)))
+    settings = { ...settings, ...next };
+    history.replaceState(null, '', viewUrl($state.snapshot(settings)));
   }
 
   function showDesign(design: Design) {
-    menuOpen = false
-    if (design !== settings.design) change({ design })
+    menuOpen = false;
+    if (design !== settings.design) change({ design });
   }
 
   const language = $derived(
     settings.language ?? detectLanguage(localStorage.getItem('language'), navigator.languages),
-  )
+  );
   const theme = $derived(
     settings.theme ??
       initialTheme(
         localStorage.getItem('theme'),
         window.matchMedia('(prefers-color-scheme: dark)').matches,
       ),
-  )
+  );
   $effect(() => {
-    document.documentElement.lang = language
-    document.documentElement.dataset.theme = theme
-  })
+    document.documentElement.lang = language;
+    document.documentElement.dataset.theme = theme;
+  });
 
-  const t = (key: MessageKey, params?: Params) => translate(language, key, params)
+  const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
-  const connection = new Connection(serviceUrl(window.location))
-  const snapshot = $derived(connection.snapshot)
-  const phone = $derived(settings.design === 'phone')
+  const connection = new Connection(serviceUrl(window.location));
+  const snapshot = $derived(connection.snapshot);
+  const phone = $derived(settings.design === 'phone');
 
   // The phone shows the lanes of the link, else those the driver chose on
   // this phone before; with neither, it asks.
-  let remembered = $state(localStorage.getItem(PHONE_LANES_KEY))
-  let picking = $state(false)
-  const phoneChoice = $derived(phoneLanes(settings.lanes, remembered))
-  const choosing = $derived(phone && (picking || phoneChoice === null))
-  const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes)
+  let remembered = $state(localStorage.getItem(PHONE_LANES_KEY));
+  let picking = $state(false);
+  const phoneChoice = $derived(phoneLanes(settings.lanes, remembered));
+  const choosing = $derived(phone && (picking || phoneChoice === null));
+  const chosenLanes = $derived(phone ? (phoneChoice?.lanes ?? null) : settings.lanes);
   $effect(() => {
-    connection.display = displayName(settings.design, chosenLanes)
-  })
-  const lanes = $derived(shownLanes(chosenLanes, snapshot?.track.lanes.length ?? 0))
+    connection.display = displayName(settings.design, chosenLanes);
+  });
+  const lanes = $derived(shownLanes(chosenLanes, snapshot?.track.lanes.length ?? 0));
   /** The lanes ticked in the picker; `null`: all. */
-  let picked = $state<number[] | null>([])
+  let picked = $state<number[] | null>([]);
 
   function pickLanes() {
-    picked = phoneChoice?.lanes ?? []
-    picking = true
+    picked = phoneChoice?.lanes ?? [];
+    picking = true;
   }
 
   function savePicked() {
-    remembered = rememberedLanes(picked)
-    localStorage.setItem(PHONE_LANES_KEY, remembered)
-    picking = false
+    remembered = rememberedLanes(picked);
+    localStorage.setItem(PHONE_LANES_KEY, remembered);
+    picking = false;
   }
 
   // The menu shows what the login may open; race control logged in on the
   // phone may pause and resume; chaos is for everyone.
-  const api = new Api()
-  let me = $state<Me | null>(null)
-  const role = $derived(roleOf(me))
+  const api = new Api();
+  let me = $state<Me | null>(null);
+  const role = $derived(roleOf(me));
   function refreshLogin() {
     api.me().then(
       (next) => (me = next),
       () => (me = null),
-    )
+    );
   }
-  refreshLogin()
+  refreshLogin();
 
   async function logout() {
     try {
-      await api.logout()
+      await api.logout();
     } finally {
-      refreshLogin()
-      connection.reconnect()
+      refreshLogin();
+      connection.reconnect();
     }
   }
 
   /** Whether the side menu is open; a display starts with it closed. */
-  let menuOpen = $state(false)
+  let menuOpen = $state(false);
   /** Whether the menu button shows: for a while after the mouse moved or
    * the screen was touched. */
-  const BUTTON_SHOWN_MS = 3_000
-  let awake = $state(false)
-  let sleepTimer: ReturnType<typeof setTimeout> | undefined
+  const BUTTON_SHOWN_MS = 3_000;
+  let awake = $state(false);
+  let sleepTimer: ReturnType<typeof setTimeout> | undefined;
   function wake() {
-    awake = true
-    clearTimeout(sleepTimer)
-    sleepTimer = setTimeout(() => (awake = false), BUTTON_SHOWN_MS)
+    awake = true;
+    clearTimeout(sleepTimer);
+    sleepTimer = setTimeout(() => (awake = false), BUTTON_SHOWN_MS);
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-    if (usesKey(event.target as HTMLElement | null, event.key)) return
-    const step = arrowStep(event.key)
-    if (step === null) return
-    event.preventDefault()
-    showDesign(stepDesign(settings.design, step))
+    if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (usesKey(event.target as HTMLElement | null, event.key)) return;
+    const step = arrowStep(event.key);
+    if (step === null) return;
+    event.preventDefault();
+    showDesign(stepDesign(settings.design, step));
   }
 
   /** Where a touch of one finger began; `null`: none, or more fingers. */
-  let touchStart: { x: number; y: number } | null = null
+  let touchStart: { x: number; y: number } | null = null;
   function ontouchstart(event: TouchEvent) {
-    wake()
-    const touch = event.touches[0]
-    touchStart = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null
+    wake();
+    const touch = event.touches[0];
+    touchStart = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
   }
   function ontouchend(event: TouchEvent) {
-    const start = touchStart
-    touchStart = null
-    const touch = event.changedTouches[0]
-    if (start === null || menuOpen || !touch) return
-    const step = swipeStep(touch.clientX - start.x, touch.clientY - start.y)
-    if (step !== null) showDesign(stepDesign(settings.design, step))
+    const start = touchStart;
+    touchStart = null;
+    const touch = event.changedTouches[0];
+    if (start === null || menuOpen || !touch) return;
+    const step = swipeStep(touch.clientX - start.x, touch.clientY - start.y);
+    if (step !== null) showDesign(stepDesign(settings.design, step));
   }
   const buttons = $derived(
-    phoneButtons(
-      snapshot?.state ?? 'setup',
-      role,
-      isCountingDown(snapshot?.start_lights ?? null),
-    ),
-  )
+    phoneButtons(snapshot?.state ?? 'setup', role, isCountingDown(snapshot?.start_lights ?? null)),
+  );
 
   // Displays fill the screen; the phone scrolls when its lanes do not fit.
   $effect(() => {
-    document.body.style.overflow = phone ? 'auto' : 'hidden'
-  })
+    document.body.style.overflow = phone ? 'auto' : 'hidden';
+  });
 
   /** What the view calls a lane: its driver, else the lane's name. */
   const name = (lane: number) =>
-    laneLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }))
+    laneLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }));
 
   /** How announcements say a lane: its driver's spoken name, else as shown. */
   const spokenName = (lane: number) =>
-    laneSpokenLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }))
+    laneSpokenLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }));
 
   /** Whether announcements are spoken; `null`: not asked yet. */
-  let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)))
+  let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)));
   /** A queued race event; `spoken`: its clip speaks, not only beeps. Only
    * what is spoken makes waiting events needless. */
-  type Queued = { event: Announcement; spoken: boolean }
+  type Queued = { event: Announcement; spoken: boolean };
   const speech = new SpeechQueue<Queued>(
     audioClip,
     undefined,
     (newer, older) => newer.spoken && supersedes(newer.event, older.event),
-  )
+  );
 
   function setSound(on: boolean) {
-    soundOn = on
-    if (on) unlockBrowserSpeech()
-    else speech.clear()
+    soundOn = on;
+    if (on) unlockBrowserSpeech();
+    else speech.clear();
   }
 
   /** The browser's own speech synthesis, if it has one. */
-  const synth = browserSynth()
+  const synth = browserSynth();
 
   /** Whether the service has a voice for the view's language; `null` until
    * known. Asked again when the language changes. */
-  let serverSpeaks = $state<boolean | null>(null)
+  let serverSpeaks = $state<boolean | null>(null);
   $effect(() => {
-    const wanted = language
-    serverSpeaks = null
+    const wanted = language;
+    serverSpeaks = null;
     api.voices().then(
       (voices) => {
-        if (wanted === language) serverSpeaks = voicesFor(voices, wanted).length > 0
+        if (wanted === language) serverSpeaks = voicesFor(voices, wanted).length > 0;
       },
       () => {
-        if (wanted === language) serverSpeaks = false
+        if (wanted === language) serverSpeaks = false;
       },
-    )
-  })
+    );
+  });
 
   /** The chosen tone of `event`, then its speech if chosen, to be queued;
    * `null` for nothing. */
   function sound(event: Announcement): QueuedClip<Queued> | null {
-    if (soundOn !== true) return null
+    if (soundOn !== true) return null;
     // The service decides what is spoken at all and in which voice.
-    const speechSettings = snapshot?.speech ?? null
-    const say = spokenKinds(settings.say, speechSettings)
-    const voice = speechSettings?.voices[language] ?? null
-    const who = speaker(speechSettings?.output ?? 'auto', serverSpeaks, synth !== null)
-    let spoken = false
-    const clip = eventClip(event, { say, tones: settings.tones }, {
-      tone: toneClip,
-      speech: (event) => {
-        const short = speechSettings?.short.includes(event.kind) ?? false
-        const text = spokenText(event, spokenName, t, language, snapshot?.kind, short)
-        if (text === null || who === null) return null
-        spoken = true
-        return who === 'browser' && synth !== null
-          ? browserClip(text, language, synth)
-          : audioClip(speechUrl(language, voice, text, saidOnce(event, short)))
+    const speechSettings = snapshot?.speech ?? null;
+    const say = spokenKinds(settings.say, speechSettings);
+    const voice = speechSettings?.voices[language] ?? null;
+    const who = speaker(speechSettings?.output ?? 'auto', serverSpeaks, synth !== null);
+    let spoken = false;
+    const clip = eventClip(
+      event,
+      { say, tones: settings.tones },
+      {
+        tone: toneClip,
+        speech: (event) => {
+          const short = speechSettings?.short.includes(event.kind) ?? false;
+          const text = spokenText(event, spokenName, t, language, snapshot?.kind, short);
+          if (text === null || who === null) return null;
+          spoken = true;
+          return who === 'browser' && synth !== null
+            ? browserClip(text, language, synth)
+            : audioClip(speechUrl(language, voice, text, saidOnce(event, short)));
+        },
       },
-    })
-    return clip === null ? null : { clip, tag: { event, spoken } }
+    );
+    return clip === null ? null : { clip, tag: { event, spoken } };
   }
 
   // A beep for each red light and for the start, if this display plays the
   // tones of the start lights.
-  let lastLights: StartLights | null = null
+  let lastLights: StartLights | null = null;
   $effect(() => {
-    const lights = snapshot?.start_lights ?? null
-    const tone = lightsTone(lastLights, lights)
-    lastLights = lights
+    const lights = snapshot?.start_lights ?? null;
+    const tone = lightsTone(lastLights, lights);
+    lastLights = lights;
     if (tone !== null && soundOn === true && settings.say.includes('start_lights')) {
-      lightsBeep(tone)
+      lightsBeep(tone);
     }
-  })
+  });
 
   /** The race events of the shown lanes and of the race, newest first. */
-  const LOG_LENGTH = 12
-  let log = $state<LogEntry[]>([])
-  let nextEntry = 0
+  const LOG_LENGTH = 12;
+  let log = $state<LogEntry[]>([]);
+  let nextEntry = 0;
 
   connection.onannouncements = (events: Announcement[]) => {
-    const at_ms = connection.snapshot?.elapsed_ms ?? 0
-    const entries: LogEntry[] = []
-    let clips: QueuedClip<Queued>[] = []
+    const at_ms = connection.snapshot?.elapsed_ms ?? 0;
+    const entries: LogEntry[] = [];
+    let clips: QueuedClip<Queued>[] = [];
     for (const event of events) {
-      if (!isForLanes(event, chosenLanes)) continue
+      if (!isForLanes(event, chosenLanes)) continue;
       if (startsAnew(event)) {
-        log = []
-        entries.length = 0
-        clips = []
-        speech.clear()
+        log = [];
+        entries.length = 0;
+        clips = [];
+        speech.clear();
       }
-      const clip = sound(event)
-      if (clip !== null) clips.push(clip)
-      const text = announcementText(event, name, t, undefined, snapshot?.kind)
-      if (text !== null) entries.push({ id: nextEntry++, at_ms, text })
+      const clip = sound(event);
+      if (clip !== null) clips.push(clip);
+      const text = announcementText(event, name, t, undefined, snapshot?.kind);
+      if (text !== null) entries.push({ id: nextEntry++, at_ms, text });
     }
-    if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH)
-    speech.pushAll(clips)
-  }
+    if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH);
+    speech.pushAll(clips);
+  };
 </script>
 
 <svelte:window
@@ -326,8 +321,8 @@
   <form
     class="picker"
     onsubmit={(event) => {
-      event.preventDefault()
-      savePicked()
+      event.preventDefault();
+      savePicked();
     }}
   >
     <h1>{t('phone.pick')}</h1>
@@ -366,7 +361,7 @@
     {buttons}
     onchaos={() => connection.send({ type: 'chaos' })}
     ontoggle={() => {
-      if (buttons.toggle) connection.send({ type: buttons.toggle })
+      if (buttons.toggle) connection.send({ type: buttons.toggle });
     }}
     onchangelanes={phoneChoice?.fixed ? null : pickLanes}
   />

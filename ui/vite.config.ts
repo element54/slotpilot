@@ -1,6 +1,6 @@
-import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
-import { licenses } from './build/licenses.ts'
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { defineConfig } from 'vite';
+import { licenses } from './build/licenses.ts';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -36,4 +36,4 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8080' },
     },
   },
-})
+});

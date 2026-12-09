@@ -3,12 +3,12 @@
   // every input and output, what they mean for each lane, inputs that
   // change although the profile does not use them, and the lanes' relays
   // switched by hand in setup. Administrators only.
-  import { onDestroy } from 'svelte'
-  import { ApiError, apiErrorText, type Api, type TrackDiagnostics } from './lib/api'
-  import { controllerKindKey, controllerNotice } from './lib/controller'
-  import { formatRaceClock } from './lib/format'
-  import type { MessageKey, Params } from './lib/i18n'
-  import type { TrackFile } from './lib/profiles'
+  import { onDestroy } from 'svelte';
+  import { ApiError, apiErrorText, type Api, type TrackDiagnostics } from './lib/api';
+  import { controllerKindKey, controllerNotice } from './lib/controller';
+  import { formatRaceClock } from './lib/format';
+  import type { MessageKey, Params } from './lib/i18n';
+  import type { TrackFile } from './lib/profiles';
   import {
     changedInputs,
     ioLabels,
@@ -17,121 +17,121 @@
     refuelStates,
     type LightKind,
     type PinUse,
-  } from './lib/wiring'
-  import Eraser from '@lucide/svelte/icons/eraser'
+  } from './lib/wiring';
+  import Eraser from '@lucide/svelte/icons/eraser';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, onloginchange }: Props = $props()
+  let { api, t, onloginchange }: Props = $props();
 
   /** How often the levels are fetched. */
-  const POLL_MS = 200
+  const POLL_MS = 200;
   /** How often the track profile is read again, in case it was edited. */
-  const PROFILE_MS = 5_000
+  const PROFILE_MS = 5_000;
 
-  let diagnostics = $state<TrackDiagnostics | null>(null)
-  let track = $state<TrackFile | null>(null)
-  let trackRead = { id: '', at: 0 }
-  let error = $state<string | null>(null)
+  let diagnostics = $state<TrackDiagnostics | null>(null);
+  let track = $state<TrackFile | null>(null);
+  let trackRead = { id: '', at: 0 };
+  let error = $state<string | null>(null);
   /** Inputs the profile does not use that changed while the page is open. */
-  let strays = $state<number[]>([])
-  let lastInputs: boolean[] | null = null
+  let strays = $state<number[]>([]);
+  let lastInputs: boolean[] | null = null;
 
   function failed(reason: unknown) {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
-    error = apiErrorText(reason, t)
+    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
+    error = apiErrorText(reason, t);
   }
 
   async function poll() {
     try {
-      const next = await api.trackDiagnostics()
-      error = null
-      diagnostics = next
-      const now = Date.now()
+      const next = await api.trackDiagnostics();
+      error = null;
+      diagnostics = next;
+      const now = Date.now();
       if (next.track.id !== trackRead.id || now - trackRead.at > PROFILE_MS) {
-        trackRead = { id: next.track.id, at: now }
-        track = (await api.track(next.track.id)).profile
+        trackRead = { id: next.track.id, at: now };
+        track = (await api.track(next.track.id)).profile;
       }
-      noteStrays(next)
+      noteStrays(next);
     } catch (reason) {
-      failed(reason)
+      failed(reason);
     }
   }
 
   function noteStrays(next: TrackDiagnostics) {
-    const inputs = next.io?.inputs ?? null
+    const inputs = next.io?.inputs ?? null;
     if (inputs === null || track === null) {
-      lastInputs = inputs
-      return
+      lastInputs = inputs;
+      return;
     }
-    const used = labels?.inputs
+    const used = labels?.inputs;
     const fresh = changedInputs(lastInputs, inputs).filter(
       (number) => !used?.has(number) && !strays.includes(number),
-    )
-    if (fresh.length > 0) strays = [...strays, ...fresh].sort((a, b) => a - b)
-    lastInputs = inputs
+    );
+    if (fresh.length > 0) strays = [...strays, ...fresh].sort((a, b) => a - b);
+    lastInputs = inputs;
   }
 
-  let busy = false
+  let busy = false;
   const timer = setInterval(() => {
-    if (busy) return
-    busy = true
-    void poll().finally(() => (busy = false))
-  }, POLL_MS)
-  onDestroy(() => clearInterval(timer))
-  void poll()
+    if (busy) return;
+    busy = true;
+    void poll().finally(() => (busy = false));
+  }, POLL_MS);
+  onDestroy(() => clearInterval(timer));
+  void poll();
 
-  const labels = $derived(track ? ioLabels(track) : null)
-  const states = $derived(track && diagnostics?.io ? laneStates(track, diagnostics.io) : null)
+  const labels = $derived(track ? ioLabels(track) : null);
+  const states = $derived(track && diagnostics?.io ? laneStates(track, diagnostics.io) : null);
   /** The inputs of each lane's refuel point, with their state if known. */
   const refuelling = $derived(
     track ? refuelStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : null,
-  )
-  const notice = $derived(diagnostics ? controllerNotice(diagnostics.controller, t) : null)
+  );
+  const notice = $derived(diagnostics ? controllerNotice(diagnostics.controller, t) : null);
 
   const laneName = (lane: number) =>
-    track?.lanes[lane]?.name || t('lane.name', { number: lane + 1 })
+    track?.lanes[lane]?.name || t('lane.name', { number: lane + 1 });
 
   /** The lamps of the start lights with their state, if the track has any. */
   const lights = $derived(
     track ? lightStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : [],
-  )
+  );
 
   const lightName = (kind: LightKind, light: number | null) =>
-    t(`wiring.${kind}`, { number: light ?? 1 })
+    t(`wiring.${kind}`, { number: light ?? 1 });
 
   function useText(use: PinUse): string {
-    if ('light' in use) return lightName(use.kind, use.light)
-    const lane = use.lane === null ? t('wiring.no_lane') : laneName(use.lane)
-    return t(`wiring.use.${use.kind}`, { lane })
+    if ('light' in use) return lightName(use.kind, use.light);
+    const lane = use.lane === null ? t('wiring.no_lane') : laneName(use.lane);
+    return t(`wiring.use.${use.kind}`, { lane });
   }
 
   async function switchPower(lane: number, on: boolean) {
     try {
-      diagnostics = await api.testLanePower(lane, on)
-      error = null
+      diagnostics = await api.testLanePower(lane, on);
+      error = null;
     } catch (reason) {
-      failed(reason)
+      failed(reason);
     }
   }
 
   async function clearLatency() {
     try {
-      await api.clearLatency()
-      error = null
-      await poll()
+      await api.clearLatency();
+      error = null;
+      await poll();
     } catch (reason) {
-      failed(reason)
+      failed(reason);
     }
   }
 
   const yesNo = (value: boolean | null, yes: MessageKey, no: MessageKey) =>
-    value === null ? '–' : t(value ? yes : no)
+    value === null ? '–' : t(value ? yes : no);
 </script>
 
 {#if error}
@@ -145,7 +145,9 @@
       <dt>{t('wiring.controller')}</dt>
       <dd>
         {t(controllerKindKey(diagnostics.controller.kind))}{#if diagnostics.controller.port}
-          · <code>{diagnostics.controller.port}</code>{/if}{#if diagnostics.controller.box_number !== null}
+          · <code>
+            {diagnostics.controller.port}
+          </code>{/if}{#if diagnostics.controller.box_number !== null}
           · {t('profiles.box_number')} {diagnostics.controller.box_number}{/if}
       </dd>
       <dt>{t('wiring.state')}</dt>

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
-  import DataTable from './DataTable.svelte'
+  import DataTable from './DataTable.svelte';
   import {
     ApiError,
     apiErrorText,
@@ -10,49 +10,49 @@
     type Api,
     type Role,
     type User,
-  } from './lib/api'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { sameEditor, type Editor } from './lib/menu'
-  import type { Column } from './lib/table'
-  import IconButton from './IconButton.svelte'
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
-  import Check from '@lucide/svelte/icons/check'
-  import KeyRound from '@lucide/svelte/icons/key-round'
-  import Trash from '@lucide/svelte/icons/trash'
-  import UserPlus from '@lucide/svelte/icons/user-plus'
+  } from './lib/api';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { sameEditor, type Editor } from './lib/menu';
+  import type { Column } from './lib/table';
+  import IconButton from './IconButton.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Check from '@lucide/svelte/icons/check';
+  import KeyRound from '@lucide/svelte/icons/key-round';
+  import Trash from '@lucide/svelte/icons/trash';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
 
   interface Props {
-    api: Api
+    api: Api;
     /** The logged-in user. */
-    user: User
-    t: (key: MessageKey, params?: Params) => string
+    user: User;
+    t: (key: MessageKey, params?: Params) => string;
     /** The form shown instead of the table, as the address names it
      * (`null`: the table). */
-    editor: Editor | null
+    editor: Editor | null;
     /** Opens a form, as a new address. */
-    onopen: (editor: Editor) => void
+    onopen: (editor: Editor) => void;
     /** Goes back to the table. */
-    onclose: () => void
+    onclose: () => void;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, user, t, editor, onopen, onclose, onloginchange }: Props = $props()
+  let { api, user, t, editor, onopen, onclose, onloginchange }: Props = $props();
 
-  let users = $state<User[]>([])
-  let error = $state<string | null>(null)
-  let message = $state<string | null>(null)
+  let users = $state<User[]>([]);
+  let error = $state<string | null>(null);
+  let message = $state<string | null>(null);
 
   /** The form shown instead of the table: a new user, or the password of
    * another one; filled once the address names it and the list is there. */
-  let form = $state<{ kind: 'new' } | { kind: 'password'; user: User } | null>(null)
+  let form = $state<{ kind: 'new' } | { kind: 'password'; user: User } | null>(null);
   /** Whether the list came from the service, so a form can be filled. */
-  let loaded = $state(false)
+  let loaded = $state(false);
   /** The form the fields were last filled for; another one fills them anew. */
-  let filled: Editor | null = null
-  let name = $state('')
-  let password = $state('')
-  let role = $state<Role>('race_control')
+  let filled: Editor | null = null;
+  let name = $state('');
+  let password = $state('');
+  let role = $state<Role>('race_control');
 
   const columns = $derived<Column<User>[]>([
     { id: 'name', label: t('auth.name'), sort: (row) => row.name },
@@ -62,89 +62,89 @@
       sort: (row) => t(`role.${row.role}`),
     },
     { id: 'actions', label: '' },
-  ])
+  ]);
 
   function failed(reason: unknown): string {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
-    return apiErrorText(reason, t)
+    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
+    return apiErrorText(reason, t);
   }
 
   /** Runs a change, then shows the list as the service has it. */
   async function manage(change: () => Promise<unknown>): Promise<boolean> {
-    error = null
-    message = null
-    let ok = true
+    error = null;
+    message = null;
+    let ok = true;
     try {
-      await change()
+      await change();
     } catch (reason) {
-      error = failed(reason)
-      ok = false
+      error = failed(reason);
+      ok = false;
     }
     try {
-      users = await api.users()
-      loaded = true
+      users = await api.users();
+      loaded = true;
     } catch (reason) {
-      error ??= failed(reason)
+      error ??= failed(reason);
     }
-    return ok
+    return ok;
   }
 
-  void manage(async () => {})
+  void manage(async () => {});
 
   $effect(() => {
-    const shown = editor
+    const shown = editor;
     if (shown === null) {
-      filled = null
-      form = null
-      return
+      filled = null;
+      form = null;
+      return;
     }
-    if (!loaded || sameEditor(filled, shown)) return
-    filled = shown
-    let next: NonNullable<typeof form>
+    if (!loaded || sameEditor(filled, shown)) return;
+    filled = shown;
+    let next: NonNullable<typeof form>;
     if (shown.kind === 'new') {
-      next = { kind: 'new' }
+      next = { kind: 'new' };
     } else {
-      const other = users.find((row) => String(row.id) === shown.id)
+      const other = users.find((row) => String(row.id) === shown.id);
       if (other === undefined || other.id === user.id || shown.kind !== 'password') {
-        error = t('table.not_found')
-        form = null
-        onclose()
-        return
+        error = t('table.not_found');
+        form = null;
+        onclose();
+        return;
       }
-      next = { kind: 'password', user: other }
+      next = { kind: 'password', user: other };
     }
-    error = null
-    message = null
-    name = password = ''
-    role = 'race_control'
-    form = next
-  })
+    error = null;
+    message = null;
+    name = password = '';
+    role = 'race_control';
+    form = next;
+  });
 
   async function submit(event: SubmitEvent) {
-    event.preventDefault()
-    const current = form
-    if (current === null) return
+    event.preventDefault();
+    const current = form;
+    if (current === null) return;
     const done =
       current.kind === 'new'
         ? await manage(() => api.createUser(name, password, role))
-        : await manage(() => api.setPassword(current.user.id, password))
-    if (!done) return
+        : await manage(() => api.setPassword(current.user.id, password));
+    if (!done) return;
     if (current.kind === 'password') {
-      message = t('users.password_set', { name: current.user.name })
+      message = t('users.password_set', { name: current.user.name });
     }
-    password = ''
-    onclose()
+    password = '';
+    onclose();
   }
 
   function deleteUser(other: User) {
-    if (!window.confirm(t('users.confirm_delete', { name: other.name }))) return
-    void manage(() => api.deleteUser(other.id))
+    if (!window.confirm(t('users.confirm_delete', { name: other.name }))) return;
+    void manage(() => api.deleteUser(other.id));
   }
 
   function setRole(other: User, next: Role) {
     void manage(() => api.setRole(other.id, next)).then(() => {
-      if (other.id === user.id) onloginchange()
-    })
+      if (other.id === user.id) onloginchange();
+    });
   }
 </script>
 

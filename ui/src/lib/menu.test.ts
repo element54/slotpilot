@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest';
 import {
   entriesOf,
   foldOpen,
@@ -15,10 +15,10 @@ import {
   sameEditor,
   storeFold,
   type Entry,
-} from './menu'
+} from './menu';
 
 const nameOf = (entry: Entry) =>
-  'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href
+  'page' in entry ? entry.page : 'view' in entry ? `view:${entry.view}` : entry.href;
 
 /** The sections and their pages, as plain names; a group as
  * `[group, [pages]]`. */
@@ -28,29 +28,68 @@ function outline(role: Parameters<typeof menuFor>[0]) {
     section.items.map((item) =>
       'group' in item ? [item.group, item.entries.map(nameOf)] : nameOf(item),
     ),
-  ])
+  ]);
 }
 
 describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:columns', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
-    ])
-  })
+      [
+        'views',
+        [
+          '/view',
+          'view:tv',
+          'view:tower',
+          'view:cockpit',
+          'view:columns',
+          'view:phone',
+          'view:sport',
+          'view:chrono',
+          'view:vintage',
+        ],
+      ],
+    ]);
+  });
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:columns', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      [
+        'views',
+        [
+          '/view',
+          'view:tv',
+          'view:tower',
+          'view:cockpit',
+          'view:columns',
+          'view:phone',
+          'view:sport',
+          'view:chrono',
+          'view:vintage',
+        ],
+      ],
       ['race_control', ['drivers', 'cars', 'race_profiles']],
-    ])
-  })
+    ]);
+  });
 
   it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:columns', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      [
+        'views',
+        [
+          '/view',
+          'view:tv',
+          'view:tower',
+          'view:cockpit',
+          'view:columns',
+          'view:phone',
+          'view:sport',
+          'view:chrono',
+          'view:vintage',
+        ],
+      ],
       ['race_control', ['drivers', 'cars', 'race_profiles']],
       [
         'admin',
@@ -61,100 +100,99 @@ describe('menuFor', () => {
           ['tools', ['track_test', 'connector_test', 'backup']],
         ],
       ],
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('menu entries', () => {
   it('does not list the analysis: it opens from the results', () => {
-    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf))
-    expect(names).not.toContain('analysis')
-    expect(names).not.toContain('view:analysis')
-  })
+    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf));
+    expect(names).not.toContain('analysis');
+    expect(names).not.toContain('view:analysis');
+  });
 
   it('opens the analysis as a page for everyone, with a path of its own', () => {
-    expect(pageAllowed('analysis', null)).toBe(true)
-    expect(pageUrl('analysis')).toBe('/analysis')
-    expect(pageFromPath('/analysis')).toBe('analysis')
-    expect(isWidePage('analysis')).toBe(true)
-  })
-})
+    expect(pageAllowed('analysis', null)).toBe(true);
+    expect(pageUrl('analysis')).toBe('/analysis');
+    expect(pageFromPath('/analysis')).toBe('analysis');
+    expect(isWidePage('analysis')).toBe(true);
+  });
+});
 
 describe('the about page', () => {
   it('is the last entry, for everyone, outside the sections', () => {
-    expect(lastEntry).toEqual({ page: 'about' })
-    expect(pageAllowed('about', null)).toBe(true)
-    expect(pageAllowed('about', 'race_control')).toBe(true)
-    expect(pageAllowed('about', 'admin')).toBe(true)
-    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf))
-    expect(names).not.toContain('about')
-  })
+    expect(lastEntry).toEqual({ page: 'about' });
+    expect(pageAllowed('about', null)).toBe(true);
+    expect(pageAllowed('about', 'race_control')).toBe(true);
+    expect(pageAllowed('about', 'admin')).toBe(true);
+    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf));
+    expect(names).not.toContain('about');
+  });
 
   it('has a path of its own', () => {
-    expect(pageUrl('about')).toBe('/about')
-    expect(pageFromPath('/about')).toBe('about')
-    expect(isWidePage('about')).toBe(false)
-  })
-})
+    expect(pageUrl('about')).toBe('/about');
+    expect(pageFromPath('/about')).toBe('about');
+    expect(isWidePage('about')).toBe(false);
+  });
+});
 
 describe('pageAllowed', () => {
   it('allows the public pages to everyone', () => {
-    expect(pageAllowed('race', null)).toBe(true)
-    expect(pageAllowed('results', null)).toBe(true)
-    expect(pageAllowed('log', null)).toBe(true)
-  })
+    expect(pageAllowed('race', null)).toBe(true);
+    expect(pageAllowed('results', null)).toBe(true);
+    expect(pageAllowed('log', null)).toBe(true);
+  });
 
   it('allows the login page only without a login', () => {
-    expect(pageAllowed('login', null)).toBe(true)
-    expect(pageAllowed('login', 'admin')).toBe(false)
-  })
+    expect(pageAllowed('login', null)).toBe(true);
+    expect(pageAllowed('login', 'admin')).toBe(false);
+  });
 
   it('allows the account page to anyone logged in', () => {
-    expect(pageAllowed('account', null)).toBe(false)
-    expect(pageAllowed('account', 'race_control')).toBe(true)
-  })
+    expect(pageAllowed('account', null)).toBe(false);
+    expect(pageAllowed('account', 'race_control')).toBe(true);
+  });
 
   it('follows the roles for the other pages', () => {
-    expect(pageAllowed('drivers', null)).toBe(false)
-    expect(pageAllowed('drivers', 'race_control')).toBe(true)
-    expect(pageAllowed('cars', null)).toBe(false)
-    expect(pageAllowed('cars', 'race_control')).toBe(true)
-    expect(pageAllowed('race_profiles', 'race_control')).toBe(true)
-    expect(pageAllowed('track_profiles', 'race_control')).toBe(false)
-    expect(pageAllowed('users', 'race_control')).toBe(false)
-    expect(pageAllowed('track_profiles', 'admin')).toBe(true)
-    expect(pageAllowed('users', 'admin')).toBe(true)
-    expect(pageAllowed('track_test', 'race_control')).toBe(false)
-    expect(pageAllowed('track_test', 'admin')).toBe(true)
-    expect(pageAllowed('connector_test', 'race_control')).toBe(false)
-    expect(pageAllowed('connector_test', 'admin')).toBe(true)
-    expect(pageAllowed('backup', 'race_control')).toBe(false)
-    expect(pageAllowed('backup', 'admin')).toBe(true)
+    expect(pageAllowed('drivers', null)).toBe(false);
+    expect(pageAllowed('drivers', 'race_control')).toBe(true);
+    expect(pageAllowed('cars', null)).toBe(false);
+    expect(pageAllowed('cars', 'race_control')).toBe(true);
+    expect(pageAllowed('race_profiles', 'race_control')).toBe(true);
+    expect(pageAllowed('track_profiles', 'race_control')).toBe(false);
+    expect(pageAllowed('users', 'race_control')).toBe(false);
+    expect(pageAllowed('track_profiles', 'admin')).toBe(true);
+    expect(pageAllowed('users', 'admin')).toBe(true);
+    expect(pageAllowed('track_test', 'race_control')).toBe(false);
+    expect(pageAllowed('track_test', 'admin')).toBe(true);
+    expect(pageAllowed('connector_test', 'race_control')).toBe(false);
+    expect(pageAllowed('connector_test', 'admin')).toBe(true);
+    expect(pageAllowed('backup', 'race_control')).toBe(false);
+    expect(pageAllowed('backup', 'admin')).toBe(true);
     for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {
-      expect(pageAllowed(page, null)).toBe(false)
-      expect(pageAllowed(page, 'race_control')).toBe(false)
-      expect(pageAllowed(page, 'admin')).toBe(true)
+      expect(pageAllowed(page, null)).toBe(false);
+      expect(pageAllowed(page, 'race_control')).toBe(false);
+      expect(pageAllowed(page, 'admin')).toBe(true);
     }
-
-  })
-})
+  });
+});
 
 describe('initialMenuOpen', () => {
   it('keeps the choice of this browser', () => {
-    expect(initialMenuOpen('closed', true)).toBe(false)
-    expect(initialMenuOpen('open', false)).toBe(true)
-  })
+    expect(initialMenuOpen('closed', true)).toBe(false);
+    expect(initialMenuOpen('open', false)).toBe(true);
+  });
 
   it('is open on wide screens and closed on narrow ones by default', () => {
-    expect(initialMenuOpen(null, true)).toBe(true)
-    expect(initialMenuOpen(null, false)).toBe(false)
-    expect(initialMenuOpen('nonsense', true)).toBe(true)
-  })
-})
+    expect(initialMenuOpen(null, true)).toBe(true);
+    expect(initialMenuOpen(null, false)).toBe(false);
+    expect(initialMenuOpen('nonsense', true)).toBe(true);
+  });
+});
 
 describe('entriesOf', () => {
   it('lists the entries of groups in their place', () => {
-    const admin = menuFor('admin').find((section) => section.section === 'admin')!
+    const admin = menuFor('admin').find((section) => section.section === 'admin')!;
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
       'users',
@@ -164,100 +202,100 @@ describe('entriesOf', () => {
       'track_test',
       'connector_test',
       'backup',
-    ])
-  })
-})
+    ]);
+  });
+});
 
 describe('foldOpen', () => {
   it('folds the views, admin, settings and tools by default', () => {
-    expect(foldOpen('public', {}, false)).toBe(true)
-    expect(foldOpen('race_control', {}, false)).toBe(true)
-    expect(foldOpen('views', {}, false)).toBe(false)
-    expect(foldOpen('admin', {}, false)).toBe(false)
-    expect(foldOpen('settings', {}, false)).toBe(false)
-    expect(foldOpen('tools', {}, false)).toBe(false)
-  })
+    expect(foldOpen('public', {}, false)).toBe(true);
+    expect(foldOpen('race_control', {}, false)).toBe(true);
+    expect(foldOpen('views', {}, false)).toBe(false);
+    expect(foldOpen('admin', {}, false)).toBe(false);
+    expect(foldOpen('settings', {}, false)).toBe(false);
+    expect(foldOpen('tools', {}, false)).toBe(false);
+  });
 
   it('keeps what this browser opened or closed', () => {
-    const folds = parseFolds(storeFold(parseFolds(storeFold({}, 'admin', true)), 'public', false))
-    expect(foldOpen('admin', folds, false)).toBe(true)
-    expect(foldOpen('public', folds, false)).toBe(false)
-    expect(foldOpen('tools', folds, false)).toBe(false)
-  })
+    const folds = parseFolds(storeFold(parseFolds(storeFold({}, 'admin', true)), 'public', false));
+    expect(foldOpen('admin', folds, false)).toBe(true);
+    expect(foldOpen('public', folds, false)).toBe(false);
+    expect(foldOpen('tools', folds, false)).toBe(false);
+  });
 
   it('opens what holds the page shown', () => {
-    expect(foldOpen('tools', { tools: false }, true)).toBe(true)
-  })
-})
+    expect(foldOpen('tools', { tools: false }, true)).toBe(true);
+  });
+});
 
 describe('parseFolds', () => {
   it('ignores what it cannot read', () => {
-    expect(parseFolds(null)).toEqual({})
-    expect(parseFolds('nonsense')).toEqual({})
-    expect(parseFolds('[true]')).toEqual({})
-    expect(parseFolds('{"admin": "yes", "tools": true}')).toEqual({ tools: true })
-  })
-})
+    expect(parseFolds(null)).toEqual({});
+    expect(parseFolds('nonsense')).toEqual({});
+    expect(parseFolds('[true]')).toEqual({});
+    expect(parseFolds('{"admin": "yes", "tools": true}')).toEqual({ tools: true });
+  });
+});
 
 describe('pageUrl', () => {
   it('opens race control at the root', () => {
-    expect(pageUrl('race')).toBe('/')
-  })
+    expect(pageUrl('race')).toBe('/');
+  });
 
   it('gives every other page a path of its own', () => {
-    expect(pageUrl('results')).toBe('/results')
-    expect(pageUrl('connector_test')).toBe('/connector-test')
-    expect(pageUrl('login_settings')).toBe('/login-settings')
-    expect(pageUrl('browser_settings')).toBe('/browser-settings')
-    expect(pageUrl('speech_settings')).toBe('/speech-settings')
-  })
-})
+    expect(pageUrl('results')).toBe('/results');
+    expect(pageUrl('connector_test')).toBe('/connector-test');
+    expect(pageUrl('login_settings')).toBe('/login-settings');
+    expect(pageUrl('browser_settings')).toBe('/browser-settings');
+    expect(pageUrl('speech_settings')).toBe('/speech-settings');
+  });
+});
 
 describe('pageFromPath', () => {
   it('reads the page of a path', () => {
-    expect(pageFromPath('/results')).toBe('results')
-    expect(pageFromPath('/login')).toBe('login')
-    expect(pageFromPath('/race-profiles/')).toBe('race_profiles')
-  })
+    expect(pageFromPath('/results')).toBe('results');
+    expect(pageFromPath('/login')).toBe('login');
+    expect(pageFromPath('/race-profiles/')).toBe('race_profiles');
+  });
 
   it('opens the race without a valid page', () => {
-    expect(pageFromPath('/')).toBe('race')
-    expect(pageFromPath('')).toBe('race')
-    expect(pageFromPath('/nonsense')).toBe('race')
-    expect(pageFromPath('/race_profiles')).toBe('race')
-  })
+    expect(pageFromPath('/')).toBe('race');
+    expect(pageFromPath('')).toBe('race');
+    expect(pageFromPath('/nonsense')).toBe('race');
+    expect(pageFromPath('/race_profiles')).toBe('race');
+  });
 
   it('reads back every page it writes', () => {
     for (const page of pages) {
-      expect(pageFromPath(pageUrl(page))).toBe(page)
+      expect(pageFromPath(pageUrl(page))).toBe(page);
     }
-  })
-})
+  });
+});
 
 describe('editor paths', () => {
   it('gives the form for a new entry a path of its own', () => {
-    expect(pageUrl('cars', { kind: 'new' })).toBe('/cars/new')
-    expect(placeFromPath('/cars/new')).toEqual({ page: 'cars', editor: { kind: 'new' } })
-  })
+    expect(pageUrl('cars', { kind: 'new' })).toBe('/cars/new');
+    expect(placeFromPath('/cars/new')).toEqual({ page: 'cars', editor: { kind: 'new' } });
+  });
 
   it('puts the action after the id', () => {
-    expect(pageUrl('cars', { kind: 'edit', id: '5711' })).toBe('/cars/5711/edit')
+    expect(pageUrl('cars', { kind: 'edit', id: '5711' })).toBe('/cars/5711/edit');
     expect(pageUrl('race_profiles', { kind: 'copy', id: 'short' })).toBe(
       '/race-profiles/short/copy',
-    )
-    expect(pageUrl('users', { kind: 'password', id: '3' })).toBe('/users/3/password')
+    );
+    expect(pageUrl('users', { kind: 'password', id: '3' })).toBe('/users/3/password');
     expect(placeFromPath('/drivers/12/edit/')).toEqual({
       page: 'drivers',
       editor: { kind: 'edit', id: '12' },
-    })
-  })
+    });
+  });
 
   it('escapes ids, which may have dots and spaces', () => {
-    const editor = { kind: 'edit', id: 'long race v1.2' } as const
-    const url = pageUrl('track_profiles', editor)
-    expect(url).toBe('/track-profiles/long%20race%20v1.2/edit')
-    expect(placeFromPath(url)).toEqual({ page: 'track_profiles', editor })
-  })
+    const editor = { kind: 'edit', id: 'long race v1.2' } as const;
+    const url = pageUrl('track_profiles', editor);
+    expect(url).toBe('/track-profiles/long%20race%20v1.2/edit');
+    expect(placeFromPath(url)).toEqual({ page: 'track_profiles', editor });
+  });
 
   it('shows the table for a path of a list page it does not know', () => {
     const paths = [
@@ -266,16 +304,16 @@ describe('editor paths', () => {
       '/drivers//edit',
       '/cars/a/b/edit',
       '/users/%E0/password',
-    ]
+    ];
     for (const path of paths) {
-      expect(placeFromPath(path)).toEqual({ page: path.split('/')[1], editor: null })
+      expect(placeFromPath(path)).toEqual({ page: path.split('/')[1], editor: null });
     }
-  })
+  });
 
   it('has no forms on other pages', () => {
-    expect(pageUrl('results', { kind: 'new' })).toBe('/results')
-    expect(placeFromPath('/results/new')).toEqual({ page: 'race', editor: null })
-  })
+    expect(pageUrl('results', { kind: 'new' })).toBe('/results');
+    expect(placeFromPath('/results/new')).toEqual({ page: 'race', editor: null });
+  });
 
   it('reads back every form it writes', () => {
     const editors = [
@@ -283,32 +321,45 @@ describe('editor paths', () => {
       ['drivers', { kind: 'edit', id: '1' }],
       ['race_profiles', { kind: 'copy', id: 'a.b' }],
       ['users', { kind: 'password', id: '7' }],
-    ] as const
+    ] as const;
     for (const [page, editor] of editors) {
-      expect(placeFromPath(pageUrl(page, editor))).toEqual({ page, editor })
+      expect(placeFromPath(pageUrl(page, editor))).toEqual({ page, editor });
     }
-  })
+  });
 
   it('compares forms', () => {
-    expect(sameEditor(null, null)).toBe(true)
-    expect(sameEditor({ kind: 'new' }, null)).toBe(false)
-    expect(sameEditor({ kind: 'new' }, { kind: 'new' })).toBe(true)
-    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'edit', id: '1' })).toBe(true)
-    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'copy', id: '1' })).toBe(false)
-    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'edit', id: '2' })).toBe(false)
-  })
-})
+    expect(sameEditor(null, null)).toBe(true);
+    expect(sameEditor({ kind: 'new' }, null)).toBe(false);
+    expect(sameEditor({ kind: 'new' }, { kind: 'new' })).toBe(true);
+    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'edit', id: '1' })).toBe(true);
+    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'copy', id: '1' })).toBe(false);
+    expect(sameEditor({ kind: 'edit', id: '1' }, { kind: 'edit', id: '2' })).toBe(false);
+  });
+});
 
 describe('isWidePage', () => {
   it('gives the list pages the whole width', () => {
-    for (const page of ['log', 'drivers', 'cars', 'race_profiles', 'track_profiles', 'users'] as const) {
-      expect(isWidePage(page)).toBe(true)
+    for (const page of [
+      'log',
+      'drivers',
+      'cars',
+      'race_profiles',
+      'track_profiles',
+      'users',
+    ] as const) {
+      expect(isWidePage(page)).toBe(true);
     }
-  })
+  });
 
   it('keeps the race and the forms of settings at a readable width', () => {
-    for (const page of ['race', 'login_settings', 'browser_settings', 'account', 'login'] as const) {
-      expect(isWidePage(page)).toBe(false)
+    for (const page of [
+      'race',
+      'login_settings',
+      'browser_settings',
+      'account',
+      'login',
+    ] as const) {
+      expect(isWidePage(page)).toBe(false);
     }
-  })
-})
+  });
+});

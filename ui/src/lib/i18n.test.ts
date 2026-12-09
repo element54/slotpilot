@@ -1,46 +1,46 @@
-import { describe, expect, it } from 'vitest'
-import { detectLanguage, languages, translate } from './i18n'
-import de from './i18n/de'
+import { describe, expect, it } from 'vitest';
+import { detectLanguage, languages, translate } from './i18n';
+import de from './i18n/de';
 
 describe('translate', () => {
   it('returns the text in the language', () => {
-    expect(translate('de', 'action.resume')).toBe('Fortsetzen')
-    expect(translate('en', 'action.resume')).toBe('Resume')
-  })
+    expect(translate('de', 'action.resume')).toBe('Fortsetzen');
+    expect(translate('en', 'action.resume')).toBe('Resume');
+  });
 
   it('fills in parameters', () => {
-    expect(translate('de', 'lane.name', { number: 2 })).toBe('Spur 2')
-    expect(translate('en', 'mode.time', { minutes: 5 })).toBe('Time race · 5 min')
-  })
+    expect(translate('de', 'lane.name', { number: 2 })).toBe('Spur 2');
+    expect(translate('en', 'mode.time', { minutes: 5 })).toBe('Time race · 5 min');
+  });
 
   it('picks the plural form from count', () => {
-    expect(translate('de', 'gap.laps', { count: 1 })).toBe('+1 Runde')
-    expect(translate('de', 'gap.laps', { count: 3 })).toBe('+3 Runden')
-    expect(translate('en', 'gap.laps', { count: 1 })).toBe('+1 lap')
-    expect(translate('en', 'gap.laps', { count: 2 })).toBe('+2 laps')
-  })
+    expect(translate('de', 'gap.laps', { count: 1 })).toBe('+1 Runde');
+    expect(translate('de', 'gap.laps', { count: 3 })).toBe('+3 Runden');
+    expect(translate('en', 'gap.laps', { count: 1 })).toBe('+1 lap');
+    expect(translate('en', 'gap.laps', { count: 2 })).toBe('+2 laps');
+  });
 
   it('has every text in every language', () => {
     for (const language of languages) {
       for (const key of Object.keys(de) as (keyof typeof de)[]) {
-        expect(translate(language, key, { count: 2 }), `${language} ${key}`).not.toBe('')
+        expect(translate(language, key, { count: 2 }), `${language} ${key}`).not.toBe('');
       }
     }
-  })
-})
+  });
+});
 
 describe('detectLanguage', () => {
   it('uses a saved choice', () => {
-    expect(detectLanguage('de', ['en-US'])).toBe('de')
-  })
+    expect(detectLanguage('de', ['en-US'])).toBe('de');
+  });
 
   it('otherwise uses the first supported browser language', () => {
-    expect(detectLanguage(null, ['fr-FR', 'de-AT', 'en'])).toBe('de')
-    expect(detectLanguage('xx', ['en-GB'])).toBe('en')
-  })
+    expect(detectLanguage(null, ['fr-FR', 'de-AT', 'en'])).toBe('de');
+    expect(detectLanguage('xx', ['en-GB'])).toBe('en');
+  });
 
   it('falls back to English', () => {
-    expect(detectLanguage(null, ['fr', 'it'])).toBe('en')
-    expect(detectLanguage(null, [])).toBe('en')
-  })
-})
+    expect(detectLanguage(null, ['fr', 'it'])).toBe('en');
+    expect(detectLanguage(null, [])).toBe('en');
+  });
+});

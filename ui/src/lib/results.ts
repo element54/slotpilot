@@ -1,38 +1,38 @@
 // Logic of the results page: titles, lengths, times and grouping.
 
-import type { ResultLength, ResultSummary } from './api'
-import { formatClock, formatLapTime } from './format'
-import type { MessageKey, Params } from './i18n'
+import type { ResultLength, ResultSummary } from './api';
+import { formatClock, formatLapTime } from './format';
+import type { MessageKey, Params } from './i18n';
 
-type Translate = (key: MessageKey, params?: Params) => string
+type Translate = (key: MessageKey, params?: Params) => string;
 
 /** What a result is of, e.g. "Race in heats: heat 3". */
 export function resultTitle(result: Pick<ResultSummary, 'kind' | 'heat'>, t: Translate): string {
   switch (result.kind) {
     case 'heat': {
-      const number = result.heat?.number ?? 0
+      const number = result.heat?.number ?? 0;
       return result.heat?.round === 'final'
         ? t('results.kind.final', { number })
-        : t('results.kind.heat', { number })
+        : t('results.kind.heat', { number });
     }
     case 'meeting':
-      return t('results.kind.meeting')
+      return t('results.kind.meeting');
     default:
-      return t(`kind.${result.kind}`)
+      return t(`kind.${result.kind}`);
   }
 }
 
 /** How long the run was meant to last; empty for open practice. */
 export function resultLength(length: ResultLength | null, t: Translate): string {
-  if (length === null) return ''
+  if (length === null) return '';
   return length.kind === 'laps'
     ? t('results.laps', { laps: length.laps })
-    : formatClock(length.duration_s * 1_000, 'down')
+    : formatClock(length.duration_s * 1_000, 'down');
 }
 
 /** Seconds as a lap time, `–` if none. */
 export function formatSeconds(seconds: number | null): string {
-  return formatLapTime(seconds === null ? null : Math.round(seconds * 1_000))
+  return formatLapTime(seconds === null ? null : Math.round(seconds * 1_000));
 }
 
 /** A UTC time of a result in the browser's local time. */
@@ -40,36 +40,36 @@ export function formatWhen(utc: string, language: string): string {
   return new Date(utc).toLocaleString(language, {
     dateStyle: 'medium',
     timeStyle: 'short',
-  })
+  });
 }
 
 /** Results grouped by run, in the order the newest of each run comes;
  * within a run newest first, so the overall result leads its heats. */
 export function groupRuns(results: ResultSummary[]): ResultSummary[][] {
-  const groups = new Map<string, ResultSummary[]>()
+  const groups = new Map<string, ResultSummary[]>();
   for (const result of results) {
-    const group = groups.get(result.run)
-    if (group) group.push(result)
-    else groups.set(result.run, [result])
+    const group = groups.get(result.run);
+    if (group) group.push(result);
+    else groups.set(result.run, [result]);
   }
-  return [...groups.values()]
+  return [...groups.values()];
 }
 
 export interface LapTime {
   /** Counting from 1. */
-  lap: number
-  time: number
+  lap: number;
+  time: number;
   /** The driver's best lap. */
-  best: boolean
+  best: boolean;
 }
 
 /** Every lap with the best one marked. */
 export function markedLapTimes(times: number[]): LapTime[] {
-  const best = times.length > 0 ? Math.min(...times) : null
-  let marked = false
+  const best = times.length > 0 ? Math.min(...times) : null;
+  let marked = false;
   return times.map((time, index) => {
-    const isBest = !marked && time === best
-    if (isBest) marked = true
-    return { lap: index + 1, time, best: isBest }
-  })
+    const isBest = !marked && time === best;
+    if (isBest) marked = true;
+    return { lap: index + 1, time, best: isBest };
+  });
 }

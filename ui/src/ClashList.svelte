@@ -1,27 +1,27 @@
 <script lang="ts">
   // Asks what to do with imported items that exist already: skip or
   // replace, for each one or for all at once.
-  import type { MessageKey, Params } from './lib/i18n'
-  import type { ClashChoice } from './lib/transfer'
+  import type { MessageKey, Params } from './lib/i18n';
+  import type { ClashChoice } from './lib/transfer';
 
   interface Item {
-    key: string
-    label: string
-    detail?: string
+    key: string;
+    label: string;
+    detail?: string;
   }
 
   interface Props {
-    items: Item[]
-    choices: Record<string, ClashChoice>
-    t: (key: MessageKey, params?: Params) => string
-    onconfirm: () => void
-    oncancel: () => void
+    items: Item[];
+    choices: Record<string, ClashChoice>;
+    t: (key: MessageKey, params?: Params) => string;
+    onconfirm: () => void;
+    oncancel: () => void;
   }
 
-  let { items, choices = $bindable(), t, onconfirm, oncancel }: Props = $props()
+  let { items, choices = $bindable(), t, onconfirm, oncancel }: Props = $props();
 
   function setAll(choice: ClashChoice) {
-    choices = Object.fromEntries(items.map((item) => [item.key, choice]))
+    choices = Object.fromEntries(items.map((item) => [item.key, choice]));
   }
 </script>
 

@@ -5,9 +5,9 @@
   // eSpeak NG), with one save for these three; installing Piper voices,
   // which acts at once; and a test of the speech in this browser, with the
   // choices as they stand, saved or not. Administrators only.
-  import DataTable from './DataTable.svelte'
-  import SpeechTestPanel from './SpeechTestPanel.svelte'
-  import VoiceInstallPanel from './VoiceInstallPanel.svelte'
+  import DataTable from './DataTable.svelte';
+  import SpeechTestPanel from './SpeechTestPanel.svelte';
+  import VoiceInstallPanel from './VoiceInstallPanel.svelte';
   import {
     ApiError,
     apiErrorText,
@@ -17,10 +17,10 @@
     type SpeechChoice,
     type SpeechSettingsReply,
     type Voice,
-  } from './lib/api'
-  import type { Language, MessageKey, Params } from './lib/i18n'
-  import type { SpeechOutput } from './lib/protocol'
-  import { hasShortForm, shortKinds } from './lib/speech'
+  } from './lib/api';
+  import type { Language, MessageKey, Params } from './lib/i18n';
+  import type { SpeechOutput } from './lib/protocol';
+  import { hasShortForm, shortKinds } from './lib/speech';
   import {
     defaultVoice,
     formatSize,
@@ -30,36 +30,36 @@
     voiceLanguages,
     withVoice,
     type SpeechTab,
-  } from './lib/speechSettings'
-  import type { Column } from './lib/table'
-  import { serverKinds } from './lib/views/say'
-  import Check from '@lucide/svelte/icons/check'
-  import Eraser from '@lucide/svelte/icons/eraser'
+  } from './lib/speechSettings';
+  import type { Column } from './lib/table';
+  import { serverKinds } from './lib/views/say';
+  import Check from '@lucide/svelte/icons/check';
+  import Eraser from '@lucide/svelte/icons/eraser';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
-    language: Language
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, language, onloginchange }: Props = $props()
+  let { api, t, language, onloginchange }: Props = $props();
 
-  let tab = $state<SpeechTab>('general')
+  let tab = $state<SpeechTab>('general');
   /** The choice being edited; `null` until read. */
-  let choice = $state<SpeechChoice | null>(null)
-  let engines = $state<SpeechSettingsReply['engines'] | null>(null)
-  let voices = $state<Voice[]>([])
-  let message = $state<{ text: string; ok: boolean } | null>(null)
+  let choice = $state<SpeechChoice | null>(null);
+  let engines = $state<SpeechSettingsReply['engines'] | null>(null);
+  let voices = $state<Voice[]>([]);
+  let message = $state<{ text: string; ok: boolean } | null>(null);
 
-  const languages = $derived(voiceLanguages(voices))
+  const languages = $derived(voiceLanguages(voices));
 
-  const outputs: readonly SpeechOutput[] = ['auto', 'server', 'browser', 'off']
+  const outputs: readonly SpeechOutput[] = ['auto', 'server', 'browser', 'off'];
 
   function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
-    return apiErrorText(error, t)
+    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+    return apiErrorText(error, t);
   }
 
   function take(reply: SpeechSettingsReply) {
@@ -69,114 +69,114 @@
       short: reply.short,
       prepare: reply.prepare,
       voices: reply.voices,
-    }
-    engines = reply.engines
+    };
+    engines = reply.engines;
   }
 
   async function load() {
     try {
-      const [settings, list] = await Promise.all([api.speechSettings(), api.voices()])
-      voices = list
-      take(settings)
+      const [settings, list] = await Promise.all([api.speechSettings(), api.voices()]);
+      voices = list;
+      take(settings);
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
-  void load()
+  void load();
 
   /** How much the speech cache holds; `null` until read. */
-  let cache = $state<SpeechCache | null>(null)
+  let cache = $state<SpeechCache | null>(null);
 
   async function loadCache() {
     try {
-      cache = await api.speechCache()
+      cache = await api.speechCache();
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 
   // Shown on the general tab, read again while the preparation goes on.
   $effect(() => {
-    if (tab !== 'general') return
-    void loadCache()
-    const timer = setInterval(() => void loadCache(), 3_000)
-    return () => clearInterval(timer)
-  })
+    if (tab !== 'general') return;
+    void loadCache();
+    const timer = setInterval(() => void loadCache(), 3_000);
+    return () => clearInterval(timer);
+  });
 
   async function clearCache() {
-    if (!window.confirm(t('speech_settings.cache_confirm'))) return
+    if (!window.confirm(t('speech_settings.cache_confirm'))) return;
     try {
-      await api.clearSpeechCache()
-      message = { text: t('speech_settings.cache_cleared'), ok: true }
-      await loadCache()
+      await api.clearSpeechCache();
+      message = { text: t('speech_settings.cache_cleared'), ok: true };
+      await loadCache();
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 
   /** Reads the voices again, once some were installed or removed. */
   async function reloadVoices() {
     try {
-      const [settings, list] = await Promise.all([api.speechSettings(), api.voices()])
-      voices = list
+      const [settings, list] = await Promise.all([api.speechSettings(), api.voices()]);
+      voices = list;
       // Keeps unsaved changes; a removed voice is no longer chosen.
-      if (choice !== null) choice.voices = settings.voices
-      engines = settings.engines
+      if (choice !== null) choice.voices = settings.voices;
+      engines = settings.engines;
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 
   async function save(event: SubmitEvent) {
-    event.preventDefault()
-    if (choice === null) return
-    message = null
+    event.preventDefault();
+    if (choice === null) return;
+    message = null;
     try {
-      take(await api.setSpeechSettings(choice))
-      message = { text: t('settings.saved'), ok: true }
+      take(await api.setSpeechSettings(choice));
+      message = { text: t('settings.saved'), ok: true };
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 
   function languageName(language: string): string {
-    return language === 'de' || language === 'en' ? t(`language.${language}`) : language
+    return language === 'de' || language === 'en' ? t(`language.${language}`) : language;
   }
 
   function voiceLabel(voice: Voice): string {
-    return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id
+    return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id;
   }
 
   /** The default choice of `language`, naming the voice that speaks then. */
   function defaultLabel(language: string): string {
-    const voice = defaultVoice(voices, language)
-    return t('speech_settings.default', { voice: voice === null ? '–' : voiceLabel(voice) })
+    const voice = defaultVoice(voices, language);
+    return t('speech_settings.default', { voice: voice === null ? '–' : voiceLabel(voice) });
   }
 
   function setVoice(language: string, voice: string | null) {
-    if (choice !== null) choice = withVoice(choice, language, voice)
+    if (choice !== null) choice = withVoice(choice, language, voice);
   }
 
   function toggleKind(kind: string) {
-    if (choice !== null) choice.muted = toggleKindIn(choice.muted, kind)
+    if (choice !== null) choice.muted = toggleKindIn(choice.muted, kind);
   }
 
   function setMuted(muted: string[]) {
-    if (choice !== null) choice.muted = muted
+    if (choice !== null) choice.muted = muted;
   }
 
   function toggleShort(kind: string) {
-    if (choice !== null) choice.short = toggleKindIn(choice.short, kind)
+    if (choice !== null) choice.short = toggleKindIn(choice.short, kind);
   }
 
   function setShort(short: string[]) {
-    if (choice !== null) choice.short = short
+    if (choice !== null) choice.short = short;
   }
 
   /** A row of the voices: a voice of a language, or its default (`null`). */
   interface VoiceRow {
-    language: string
-    voice: Voice | null
+    language: string;
+    voice: Voice | null;
   }
 
   const voiceRows = $derived(
@@ -184,10 +184,10 @@
       { language, voice: null },
       ...voicesFor(voices, language).map((voice) => ({ language, voice })),
     ]),
-  )
+  );
 
   const engineName = (voice: Voice | null) =>
-    voice === null ? '' : voice.engine === 'piper' ? 'Piper' : 'eSpeak NG'
+    voice === null ? '' : voice.engine === 'piper' ? 'Piper' : 'eSpeak NG';
 
   const voiceColumns = $derived<Column<VoiceRow>[]>([
     { id: 'chosen', label: t('speech_settings.chosen') },
@@ -206,22 +206,22 @@
       label: t('speech_settings.engine'),
       sort: (row) => engineName(row.voice) || null,
     },
-  ])
+  ]);
 
   const eventColumns = $derived<Column<(typeof serverKinds)[number]>[]>([
     { id: 'event', label: t('speech_settings.event'), sort: (kind) => t(`view.say.${kind}`) },
     { id: 'spoken', label: t('speech_settings.spoken') },
     { id: 'short', label: t('speech_settings.short') },
-  ])
+  ]);
 
   /** Moves between tabs with the arrow keys, as tab lists do. */
   function tabKey(event: KeyboardEvent) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-    if (step === 0) return
-    event.preventDefault()
-    const index = (speechTabs.indexOf(tab) + step + speechTabs.length) % speechTabs.length
-    tab = speechTabs[index]
-    document.getElementById(`speech-tab-${tab}`)?.focus()
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const index = (speechTabs.indexOf(tab) + step + speechTabs.length) % speechTabs.length;
+    tab = speechTabs[index];
+    document.getElementById(`speech-tab-${tab}`)?.focus();
   }
 </script>
 
@@ -420,7 +420,9 @@
             {#if row.voice === null}
               {defaultLabel(row.language)}
             {:else}
-              <span class={row.voice.engine === 'piper' ? 'model' : ''}>{voiceLabel(row.voice)}</span>
+              <span class={row.voice.engine === 'piper' ? 'model' : ''}>
+                {voiceLabel(row.voice)}
+              </span>
             {/if}
           {:else}
             {engineName(row.voice)}
@@ -435,7 +437,9 @@
       <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
     {/if}
     <div>
-      <button class="primary" type="submit" disabled={choice === null}><Check />{t('action.save')}</button>
+      <button class="primary" type="submit" disabled={choice === null}>
+        <Check />{t('action.save')}
+      </button>
     </div>
   {/if}
 </form>

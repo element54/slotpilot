@@ -1,53 +1,53 @@
-import { describe, expect, it } from 'vitest'
-import { can, roleOf } from './permissions'
+import { describe, expect, it } from 'vitest';
+import { can, roleOf } from './permissions';
 
 describe('can', () => {
   it('lets spectators only watch', () => {
-    expect(can(null, 'control_race')).toBe(false)
-    expect(can(null, 'choose_profiles')).toBe(false)
-    expect(can(null, 'simulate')).toBe(false)
-    expect(can(null, 'manage_users')).toBe(false)
-    expect(can(null, 'manage_backups')).toBe(false)
-    expect(can(null, 'manage_settings')).toBe(false)
-    expect(can(null, 'manage_roster')).toBe(false)
-    expect(can(null, 'edit_race_profiles')).toBe(false)
-    expect(can(null, 'edit_track_profiles')).toBe(false)
-    expect(can(null, 'delete_results')).toBe(false)
-    expect(can(null, 'call_chaos')).toBe(true)
-  })
+    expect(can(null, 'control_race')).toBe(false);
+    expect(can(null, 'choose_profiles')).toBe(false);
+    expect(can(null, 'simulate')).toBe(false);
+    expect(can(null, 'manage_users')).toBe(false);
+    expect(can(null, 'manage_backups')).toBe(false);
+    expect(can(null, 'manage_settings')).toBe(false);
+    expect(can(null, 'manage_roster')).toBe(false);
+    expect(can(null, 'edit_race_profiles')).toBe(false);
+    expect(can(null, 'edit_track_profiles')).toBe(false);
+    expect(can(null, 'delete_results')).toBe(false);
+    expect(can(null, 'call_chaos')).toBe(true);
+  });
 
   it('lets race control run races but not manage users', () => {
-    expect(can('race_control', 'control_race')).toBe(true)
-    expect(can('race_control', 'choose_profiles')).toBe(true)
-    expect(can('race_control', 'simulate')).toBe(true)
-    expect(can('race_control', 'manage_users')).toBe(false)
-    expect(can('race_control', 'manage_backups')).toBe(false)
-    expect(can('race_control', 'manage_settings')).toBe(false)
-    expect(can('race_control', 'manage_roster')).toBe(true)
-    expect(can('race_control', 'edit_race_profiles')).toBe(true)
-    expect(can('race_control', 'edit_track_profiles')).toBe(false)
-    expect(can('race_control', 'delete_results')).toBe(true)
-  })
+    expect(can('race_control', 'control_race')).toBe(true);
+    expect(can('race_control', 'choose_profiles')).toBe(true);
+    expect(can('race_control', 'simulate')).toBe(true);
+    expect(can('race_control', 'manage_users')).toBe(false);
+    expect(can('race_control', 'manage_backups')).toBe(false);
+    expect(can('race_control', 'manage_settings')).toBe(false);
+    expect(can('race_control', 'manage_roster')).toBe(true);
+    expect(can('race_control', 'edit_race_profiles')).toBe(true);
+    expect(can('race_control', 'edit_track_profiles')).toBe(false);
+    expect(can('race_control', 'delete_results')).toBe(true);
+  });
 
   it('lets administrators do everything', () => {
-    expect(can('admin', 'control_race')).toBe(true)
-    expect(can('admin', 'choose_profiles')).toBe(true)
-    expect(can('admin', 'simulate')).toBe(true)
-    expect(can('admin', 'manage_users')).toBe(true)
-    expect(can('admin', 'manage_backups')).toBe(true)
-    expect(can('admin', 'manage_settings')).toBe(true)
-    expect(can('admin', 'edit_race_profiles')).toBe(true)
-    expect(can('admin', 'edit_track_profiles')).toBe(true)
-  })
-})
+    expect(can('admin', 'control_race')).toBe(true);
+    expect(can('admin', 'choose_profiles')).toBe(true);
+    expect(can('admin', 'simulate')).toBe(true);
+    expect(can('admin', 'manage_users')).toBe(true);
+    expect(can('admin', 'manage_backups')).toBe(true);
+    expect(can('admin', 'manage_settings')).toBe(true);
+    expect(can('admin', 'edit_race_profiles')).toBe(true);
+    expect(can('admin', 'edit_track_profiles')).toBe(true);
+  });
+});
 
 describe('roleOf', () => {
   it('is the role of the logged-in user, else none', () => {
     expect(roleOf({ state: 'logged_in', user: { id: 1, name: 'Anna', role: 'admin' } })).toBe(
       'admin',
-    )
-    expect(roleOf({ state: 'logged_out' })).toBeNull()
-    expect(roleOf({ state: 'setup' })).toBeNull()
-    expect(roleOf(null)).toBeNull()
-  })
-})
+    );
+    expect(roleOf({ state: 'logged_out' })).toBeNull();
+    expect(roleOf({ state: 'setup' })).toBeNull();
+    expect(roleOf(null)).toBeNull();
+  });
+});

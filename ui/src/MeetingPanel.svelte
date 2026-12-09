@@ -1,11 +1,11 @@
 <script lang="ts">
   // A race in heats for race control: the heat plan with the heat under
   // way or next, and the standings over all heats and per round.
-  import { formatLapTime } from './lib/format'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { laneName } from './lib/lanes'
-  import { entrantOf, heatStatus, heatTitle } from './lib/meeting'
-  import type { Lane, Meeting, MeetingStanding, RaceStatus } from './lib/protocol'
+  import { formatLapTime } from './lib/format';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { laneName } from './lib/lanes';
+  import { entrantOf, heatStatus, heatTitle } from './lib/meeting';
+  import type { Lane, Meeting, MeetingStanding, RaceStatus } from './lib/protocol';
 
   let {
     meeting,
@@ -13,20 +13,20 @@
     lanes,
     t,
   }: {
-    meeting: Meeting
-    state: RaceStatus
-    lanes: Lane[]
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
+    meeting: Meeting;
+    state: RaceStatus;
+    lanes: Lane[];
+    t: (key: MessageKey, params?: Params) => string;
+  } = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const name = (driver: number) => entrantOf(meeting, driver)?.driver.name ?? '–'
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const name = (driver: number) => entrantOf(meeting, driver)?.driver.name ?? '–';
   const title = (index: number) => {
-    const { key, params } = heatTitle(meeting.heats, index)
-    return t(key, params)
-  }
+    const { key, params } = heatTitle(meeting.heats, index);
+    return t(key, params);
+  };
   /** Rounds shown on their own: only when there is more than one. */
-  const rounds = $derived(meeting.rounds.length > 1 ? meeting.rounds : [])
+  const rounds = $derived(meeting.rounds.length > 1 ? meeting.rounds : []);
 </script>
 
 {#snippet table(standings: MeetingStanding[])}

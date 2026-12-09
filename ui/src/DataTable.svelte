@@ -2,34 +2,34 @@
      headings that sort, and buttons of the page beside the search. The
      logic is in lib/table.ts. -->
 <script lang="ts" generics="T">
-  import type { Snippet } from 'svelte'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { ariaSort, nextSort, tableRows, type Column, type Sort } from './lib/table'
-  import ChevronDown from '@lucide/svelte/icons/chevron-down'
-  import ChevronUp from '@lucide/svelte/icons/chevron-up'
-  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
-  import Search from '@lucide/svelte/icons/search'
+  import type { Snippet } from 'svelte';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { ariaSort, nextSort, tableRows, type Column, type Sort } from './lib/table';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronUp from '@lucide/svelte/icons/chevron-up';
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+  import Search from '@lucide/svelte/icons/search';
 
   interface Props {
-    rows: readonly T[]
-    columns: readonly Column<T>[]
+    rows: readonly T[];
+    columns: readonly Column<T>[];
     /** A key unique to each row. */
-    key: (row: T) => string | number
+    key: (row: T) => string | number;
     /** The content of one cell. */
-    cell: Snippet<[T, Column<T>]>
-    t: (key: MessageKey, params?: Params) => string
+    cell: Snippet<[T, Column<T>]>;
+    t: (key: MessageKey, params?: Params) => string;
     /** What the table holds, for screen readers. */
-    label: string
+    label: string;
     /** Shown instead of the table while there are no rows at all. */
-    empty: string
+    empty: string;
     /** Buttons of the page, beside the search. */
-    toolbar?: Snippet
+    toolbar?: Snippet;
     /** Classes of a row, e.g. to grey it out. */
-    rowClass?: (row: T) => string
+    rowClass?: (row: T) => string;
     /** The sort the table starts with; `null`: the rows as given. */
-    initialSort?: Sort | null
+    initialSort?: Sort | null;
     /** Whether to offer the search. */
-    search?: boolean
+    search?: boolean;
   }
 
   let {
@@ -44,14 +44,14 @@
     rowClass,
     initialSort = null,
     search = true,
-  }: Props = $props()
+  }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  let sort = $state<Sort | null>(initialSort)
-  let query = $state('')
+  let sort = $state<Sort | null>(initialSort);
+  let query = $state('');
 
-  const locale = document.documentElement.lang || undefined
-  const shown = $derived(tableRows(rows, columns, sort, search ? query : '', locale ?? 'en'))
+  const locale = document.documentElement.lang || undefined;
+  const shown = $derived(tableRows(rows, columns, sort, search ? query : '', locale ?? 'en'));
 </script>
 
 <div class="data-table">

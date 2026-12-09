@@ -1,49 +1,54 @@
-import { describe, expect, it } from 'vitest'
-import type { ConnectorLogEntry } from './api'
-import { appendLog, logLine, logText, parseInputs, LOG_LIMIT } from './connectorTest'
-import { translate } from './i18n'
+import { describe, expect, it } from 'vitest';
+import type { ConnectorLogEntry } from './api';
+import { appendLog, logLine, logText, parseInputs, LOG_LIMIT } from './connectorTest';
+import { translate } from './i18n';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
-  translate('en', key, params)
+  translate('en', key, params);
 
 const entry = (seq: number, item: Partial<ConnectorLogEntry> & { kind: string }) =>
-  ({ seq, since_start_ms: seq * 10, ...item }) as ConnectorLogEntry
+  ({ seq, since_start_ms: seq * 10, ...item }) as ConnectorLogEntry;
 
 describe('parseInputs', () => {
   it('reads input numbers separated by commas or spaces', () => {
-    expect(parseInputs('1, 2 5')).toEqual([1, 2, 5])
-    expect(parseInputs('  ')).toEqual([])
-  })
+    expect(parseInputs('1, 2 5')).toEqual([1, 2, 5]);
+    expect(parseInputs('  ')).toEqual([]);
+  });
 
   it('refuses what is no input number', () => {
-    expect(parseInputs('1, x')).toBeNull()
-    expect(parseInputs('0')).toBeNull()
-    expect(parseInputs('65')).toBeNull()
-    expect(parseInputs('1.5')).toBeNull()
-  })
+    expect(parseInputs('1, x')).toBeNull();
+    expect(parseInputs('0')).toBeNull();
+    expect(parseInputs('65')).toBeNull();
+    expect(parseInputs('1.5')).toBeNull();
+  });
 
   it('refuses an input given twice', () => {
-    expect(parseInputs('3, 3')).toBeNull()
-  })
-})
+    expect(parseInputs('3, 3')).toBeNull();
+  });
+});
 
 describe('appendLog', () => {
   it('keeps the newest entries up to the limit', () => {
-    const old = Array.from({ length: LOG_LIMIT }, (_, seq) => entry(seq, { kind: 'lost', detail: null }))
-    const next = appendLog(old, [entry(LOG_LIMIT, { kind: 'lost', detail: null })])
-    expect(next).toHaveLength(LOG_LIMIT)
-    expect(next[0].seq).toBe(1)
-    expect(next.at(-1)!.seq).toBe(LOG_LIMIT)
-  })
+    const old = Array.from({ length: LOG_LIMIT }, (_, seq) =>
+      entry(seq, { kind: 'lost', detail: null }),
+    );
+    const next = appendLog(old, [entry(LOG_LIMIT, { kind: 'lost', detail: null })]);
+    expect(next).toHaveLength(LOG_LIMIT);
+    expect(next[0].seq).toBe(1);
+    expect(next.at(-1)!.seq).toBe(LOG_LIMIT);
+  });
 
   it('starts again when a new test begins', () => {
-    const old = [entry(5, { kind: 'lost', detail: null })]
-    const connecting = { kind: 'connecting', controller: 'simulator', port: null, box_number: null } as const
-    expect(appendLog(old, [entry(0, connecting)])).toEqual([
-      entry(0, connecting),
-    ])
-  })
-})
+    const old = [entry(5, { kind: 'lost', detail: null })];
+    const connecting = {
+      kind: 'connecting',
+      controller: 'simulator',
+      port: null,
+      box_number: null,
+    } as const;
+    expect(appendLog(old, [entry(0, connecting)])).toEqual([entry(0, connecting)]);
+  });
+});
 
 describe('logLine', () => {
   it('writes passes with lane numbers from 1 and the controller time', () => {
@@ -52,8 +57,8 @@ describe('logLine', () => {
       clock: '01:01.234',
       text: 'Lane 1: pass',
       tone: 'event',
-    })
-  })
+    });
+  });
 
   it('writes input changes as H and L', () => {
     const line = logLine(
@@ -66,10 +71,10 @@ describe('logLine', () => {
         at_ms: 1_000,
       }),
       t,
-    )
-    expect(line.text).toBe('Inputs: 2→L 8→H')
-    expect(line.tone).toBe('input')
-  })
+    );
+    expect(line.text).toBe('Inputs: 2→L 8→H');
+    expect(line.tone).toBe('input');
+  });
 
   it('writes raw bytes as hex, without a controller time', () => {
     expect(logLine(entry(3, { kind: 'sent', hex: '49' }), t)).toEqual({
@@ -77,61 +82,63 @@ describe('logLine', () => {
       clock: null,
       text: '→ 49',
       tone: 'raw',
-    })
-    expect(logLine(entry(4, { kind: 'received', hex: '49 0f' }), t).text).toBe('← 49 0f')
-  })
+    });
+    expect(logLine(entry(4, { kind: 'received', hex: '49 0f' }), t).text).toBe('← 49 0f');
+  });
 
   it('names chaos buttons from 1', () => {
-    expect(
-      logLine(entry(1, { kind: 'chaos', button: 0, lane: null, at_ms: 0 }), t).text,
-    ).toBe('Chaos button 1 pressed')
-    expect(
-      logLine(entry(1, { kind: 'chaos', button: null, lane: 1, at_ms: 0 }), t).text,
-    ).toBe('Lane 2: chaos button pressed')
-  })
+    expect(logLine(entry(1, { kind: 'chaos', button: 0, lane: null, at_ms: 0 }), t).text).toBe(
+      'Chaos button 1 pressed',
+    );
+    expect(logLine(entry(1, { kind: 'chaos', button: null, lane: 1, at_ms: 0 }), t).text).toBe(
+      'Lane 2: chaos button pressed',
+    );
+  });
 
   it('marks failures', () => {
-    const line = logLine(
-      entry(1, { kind: 'failed', error: 'no_answer', detail: 'timed out' }),
-      t,
-    )
-    expect(line.tone).toBe('alert')
-    expect(line.text).toBe('Could not connect: the controller does not answer. (timed out)')
-  })
+    const line = logLine(entry(1, { kind: 'failed', error: 'no_answer', detail: 'timed out' }), t);
+    expect(line.tone).toBe('alert');
+    expect(line.text).toBe('Could not connect: the controller does not answer. (timed out)');
+  });
 
   it('says why a connection was lost, if known', () => {
-    const lost = t('connector_test.log.lost')
-    const line = logLine(entry(1, { kind: 'lost', detail: 'no answer to 5 requests in a row' }), t)
-    expect(line.tone).toBe('alert')
-    expect(line.text).toBe(`${lost} (no answer to 5 requests in a row)`)
-    expect(logLine(entry(2, { kind: 'lost', detail: null }), t).text).toBe(lost)
-  })
-})
+    const lost = t('connector_test.log.lost');
+    const line = logLine(entry(1, { kind: 'lost', detail: 'no answer to 5 requests in a row' }), t);
+    expect(line.tone).toBe('alert');
+    expect(line.text).toBe(`${lost} (no answer to 5 requests in a row)`);
+    expect(logLine(entry(2, { kind: 'lost', detail: null }), t).text).toBe(lost);
+  });
+});
 
 describe('logLine for the USB box', () => {
   it('names the box by its number, once known', () => {
-    const connecting = { kind: 'connecting', controller: 'legacy_usb_box', port: null } as const
-    expect(logLine(entry(0, { ...connecting, box_number: 2 }), t).text).toBe('Connecting to Legacy USB-Box 2 …')
+    const connecting = { kind: 'connecting', controller: 'legacy_usb_box', port: null } as const;
+    expect(logLine(entry(0, { ...connecting, box_number: 2 }), t).text).toBe(
+      'Connecting to Legacy USB-Box 2 …',
+    );
     expect(logLine(entry(0, { ...connecting, box_number: null }), t).text).toBe(
       'Connecting to the Legacy USB-Box …',
-    )
+    );
     expect(
       logLine(entry(1, { kind: 'connected', inputs: 8, outputs: 8, box_number: 3 }), t).text,
-    ).toBe('Connected to Legacy USB-Box 3: 8 inputs, 8 outputs.')
-  })
-})
+    ).toBe('Connected to Legacy USB-Box 3: 8 inputs, 8 outputs.');
+  });
+});
 
 describe('logText', () => {
   it('writes one line per entry for the download', () => {
     const text = logText(
       [
-        entry(0, { kind: 'connecting', controller: 'legacy_arduino_due', port: '/dev/ttyACM0', box_number: null }),
+        entry(0, {
+          kind: 'connecting',
+          controller: 'legacy_arduino_due',
+          port: '/dev/ttyACM0',
+          box_number: null,
+        }),
         entry(1, { kind: 'pass', lane: 1, at_ms: 1_500 }),
       ],
       t,
-    )
-    expect(text).toBe(
-      '0.000\t\tConnecting to /dev/ttyACM0 …\n0.010\t00:01.500\tLane 2: pass\n',
-    )
-  })
-})
+    );
+    expect(text).toBe('0.000\t\tConnecting to /dev/ttyACM0 …\n0.010\t00:01.500\tLane 2: pass\n');
+  });
+});

@@ -2,53 +2,47 @@
   // The big-screen view: one large card per lane, in lane order. Sizes
   // follow the 1600 × 900 draft and scale with the screen; the cards scale
   // with their own size, so that 1 to 8 lanes fit.
-  import Logo from '../Logo.svelte'
-  import FuelBar from '../FuelBar.svelte'
-  import { formatLapTime } from '../lib/format'
-  import { laneLabel, laneName } from '../lib/lanes'
-  import { penaltyBadges } from '../lib/penalties'
-  import type { LogViewProps } from '../lib/views/props'
-  import { gapLabel, sessionTitle } from '../lib/session'
-  import { clockText, raceClock } from '../lib/views/clock'
-  import type { LogEntry } from '../lib/views/events'
-  import { gridColumns } from '../lib/views/layout'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
+  import Logo from '../Logo.svelte';
+  import FuelBar from '../FuelBar.svelte';
+  import { formatLapTime } from '../lib/format';
+  import { laneLabel, laneName } from '../lib/lanes';
+  import { penaltyBadges } from '../lib/penalties';
+  import type { LogViewProps } from '../lib/views/props';
+  import { gapLabel, sessionTitle } from '../lib/session';
+  import { clockText, raceClock } from '../lib/views/clock';
+  import type { LogEntry } from '../lib/views/events';
+  import { gridColumns } from '../lib/views/layout';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    log,
-    t,
-  }: LogViewProps = $props()
+  let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const row = (lane: number) => rows.find((entry) => entry.lane === lane)
-  const clock = $derived(raceClock(snapshot))
-  const fastest = $derived(fastestLap(snapshot.standings))
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const row = (lane: number) => rows.find((entry) => entry.lane === lane);
+  const clock = $derived(raceClock(snapshot));
+  const fastest = $derived(fastestLap(snapshot.standings));
   const totalLaps = $derived(
     snapshot.kind === 'race' && snapshot.mode.kind === 'laps' ? snapshot.mode.laps : null,
-  )
-  const columns = $derived(gridColumns(lanes.length))
-  const ranked = $derived(snapshot.state !== 'setup')
+  );
+  const columns = $derived(gridColumns(lanes.length));
+  const ranked = $derived(snapshot.state !== 'setup');
 
   /** The newest race event, shown for a while. */
-  const EVENT_SHOWN_MS = 10_000
-  let latest = $state<LogEntry | null>(null)
+  const EVENT_SHOWN_MS = 10_000;
+  let latest = $state<LogEntry | null>(null);
   $effect(() => {
-    const entry = log[0] ?? null
-    latest = entry
-    if (entry === null) return
-    const timer = setTimeout(() => (latest = null), EVENT_SHOWN_MS)
-    return () => clearTimeout(timer)
-  })
+    const entry = log[0] ?? null;
+    latest = entry;
+    if (entry === null) return;
+    const timer = setTimeout(() => (latest = null), EVENT_SHOWN_MS);
+    return () => clearTimeout(timer);
+  });
 
   function gapText(entry: ViewRow): string {
-    if (snapshot.kind !== 'race' || entry.laps === 0) return '–'
-    if (entry.position === 1) return t('view.leads')
-    return gapLabel(entry.gap, t) || '–'
+    if (snapshot.kind !== 'race' || entry.laps === 0) return '–';
+    if (entry.position === 1) return t('view.leads');
+    return gapLabel(entry.gap, t) || '–';
   }
 </script>
 
@@ -103,7 +97,9 @@
             <div>
               <div class="label">{t('view.lap')}</div>
               <div class="lap mono">
-                {entry?.laps ?? 0}{#if totalLaps !== null}<span class="total">/ {totalLaps}</span>{/if}
+                {entry?.laps ?? 0}{#if totalLaps !== null}<span class="total">
+                    / {totalLaps}
+                  </span>{/if}
               </div>
             </div>
             <div>
@@ -156,7 +152,9 @@
     {#if fastest}
       <span>
         {t('view.fastest_lap')}:
-        <b>{laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)} · {formatLapTime(fastest.ms)} s</b>
+        <b>
+          {laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)} · {formatLapTime(fastest.ms)} s
+        </b>
       </span>
     {/if}
     {#if latest}
@@ -200,8 +198,6 @@
     gap: calc(22 * var(--v));
     min-width: 0;
   }
-
-
 
   .session {
     font-size: calc(20 * var(--v));

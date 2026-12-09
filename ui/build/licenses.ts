@@ -4,38 +4,38 @@
 // licence texts, for the about page. The format is that of the service's
 // `/api/about/licenses`: identical texts are kept once, in `texts`.
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Plugin } from 'vite'
-import type { LicensedPackage, LicenseList } from '../src/lib/about.ts'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Plugin } from 'vite';
+import type { LicensedPackage, LicenseList } from '../src/lib/about.ts';
 
 /** Something shipped that is not a package of node_modules. */
 export interface ExtraItem {
-  name: string
-  version?: string
-  license: string
-  repository?: string
+  name: string;
+  version?: string;
+  license: string;
+  repository?: string;
   /** Licence files, by the path they are read from. */
-  files: string[]
+  files: string[];
 }
 
 /** The folder of the package from node_modules that a module of the
  * bundle comes from, or `null` for the app's own modules. */
 export function packageDir(moduleId: string): string | null {
-  const id = moduleId.replace(/\\/g, '/').split('?')[0]
-  if (id.startsWith('\0')) return null
-  const marker = '/node_modules/'
-  const at = id.lastIndexOf(marker)
-  if (at < 0) return null
-  const parts = id.slice(at + marker.length).split('/')
-  const length = parts[0].startsWith('@') ? 2 : 1
-  if (parts.length <= length) return null
-  return id.slice(0, at + marker.length) + parts.slice(0, length).join('/')
+  const id = moduleId.replace(/\\/g, '/').split('?')[0];
+  if (id.startsWith('\0')) return null;
+  const marker = '/node_modules/';
+  const at = id.lastIndexOf(marker);
+  if (at < 0) return null;
+  const parts = id.slice(at + marker.length).split('/');
+  const length = parts[0].startsWith('@') ? 2 : 1;
+  if (parts.length <= length) return null;
+  return id.slice(0, at + marker.length) + parts.slice(0, length).join('/');
 }
 
 /** Whether a file name looks like a licence or notice. */
 export function isLicenseFile(name: string): boolean {
-  return /^(licen[cs]e|copying|notice|unlicense|copyright)/i.test(name)
+  return /^(licen[cs]e|copying|notice|unlicense|copyright)/i.test(name);
 }
 
 /** The repository's address from a package.json's `repository`. */
@@ -45,50 +45,56 @@ export function repositoryUrl(repository: unknown): string | null {
       ? repository
       : typeof repository === 'object' && repository !== null && 'url' in repository
         ? String(repository.url)
-        : null
-  if (raw === null) return null
+        : null;
+  if (raw === null) return null;
   return raw
     .replace(/^git\+/, '')
     .replace(/^git:\/\//, 'https://')
     .replace(/^github:/, 'https://github.com/')
-    .replace(/\.git$/, '')
+    .replace(/\.git$/, '');
 }
 
 /** Collects the list, keeping identical texts once. */
 export class LicenseCollector {
-  readonly #packages: LicensedPackage[] = []
-  readonly #texts: string[] = []
-  readonly #index = new Map<string, number>()
+  readonly #packages: LicensedPackage[] = [];
+  readonly #texts: string[] = [];
+  readonly #index = new Map<string, number>();
 
   add(item: Omit<LicensedPackage, 'files'>, files: { name: string; text: string }[]) {
     this.#packages.push({
       ...item,
       files: files.map(({ name, text }) => {
-        const normal = text.replace(/\r\n/g, '\n')
-        let at = this.#index.get(normal)
+        const normal = text.replace(/\r\n/g, '\n');
+        let at = this.#index.get(normal);
         if (at === undefined) {
-          at = this.#texts.push(normal) - 1
-          this.#index.set(normal, at)
+          at = this.#texts.push(normal) - 1;
+          this.#index.set(normal, at);
         }
-        return { name, text: at }
+        return { name, text: at };
       }),
-    })
+    });
   }
 
   list(): LicenseList {
     const packages = [...this.#packages].sort(
       (a, b) => a.name.localeCompare(b.name) || (a.version ?? '').localeCompare(b.version ?? ''),
-    )
-    return { packages, texts: [...this.#texts] }
+    );
+    return { packages, texts: [...this.#texts] };
   }
 }
 
-function readPackage(dir: string): { item: Omit<LicensedPackage, 'files'>; files: { name: string; text: string }[] } {
-  const json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, unknown>
+function readPackage(dir: string): {
+  item: Omit<LicensedPackage, 'files'>;
+  files: { name: string; text: string }[];
+} {
+  const json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<
+    string,
+    unknown
+  >;
   const files = readdirSync(dir)
     .filter((name) => isLicenseFile(name) && statSync(join(dir, name)).isFile())
     .sort()
-    .map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }))
+    .map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') }));
   return {
     item: {
       name: String(json.name),
@@ -97,7 +103,7 @@ function readPackage(dir: string): { item: Omit<LicensedPackage, 'files'>; files
       repository: repositoryUrl(json.repository),
     },
     files,
-  }
+  };
 }
 
 export function licenses(extra: ExtraItem[] = []): Plugin {
@@ -105,18 +111,18 @@ export function licenses(extra: ExtraItem[] = []): Plugin {
     name: 'slotpilot-licenses',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const dirs = new Set<string>()
+      const dirs = new Set<string>();
       for (const file of Object.values(bundle)) {
-        if (file.type !== 'chunk') continue
+        if (file.type !== 'chunk') continue;
         for (const id of Object.keys(file.modules)) {
-          const dir = packageDir(id)
-          if (dir !== null && existsSync(join(dir, 'package.json'))) dirs.add(dir)
+          const dir = packageDir(id);
+          if (dir !== null && existsSync(join(dir, 'package.json'))) dirs.add(dir);
         }
       }
-      const collector = new LicenseCollector()
+      const collector = new LicenseCollector();
       for (const dir of dirs) {
-        const { item, files } = readPackage(dir)
-        collector.add(item, files)
+        const { item, files } = readPackage(dir);
+        collector.add(item, files);
       }
       for (const item of extra) {
         collector.add(
@@ -130,13 +136,13 @@ export function licenses(extra: ExtraItem[] = []): Plugin {
             name: path.replace(/^.*[\\/]/, ''),
             text: readFileSync(path, 'utf8'),
           })),
-        )
+        );
       }
       this.emitFile({
         type: 'asset',
         fileName: 'licenses.json',
         source: JSON.stringify(collector.list()),
-      })
+      });
     },
-  }
+  };
 }

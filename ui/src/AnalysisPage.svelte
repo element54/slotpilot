@@ -4,13 +4,13 @@
   // chart (each lane's best lap marked, laps with a pause shaded), each
   // driver's best lap, average, consistency and laps, and the race events
   // with their lap.
-  import { apiErrorText, type Api, type RaceResult } from './lib/api'
-  import { formatLapTime } from './lib/format'
-  import type { MessageKey, Params } from './lib/i18n'
-  import { laneName } from './lib/lanes'
-  import type { Snapshot } from './lib/protocol'
-  import { formatWhen, resultTitle } from './lib/results'
-  import { logUrl } from './lib/eventLog'
+  import { apiErrorText, type Api, type RaceResult } from './lib/api';
+  import { formatLapTime } from './lib/format';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { laneName } from './lib/lanes';
+  import type { Snapshot } from './lib/protocol';
+  import { formatWhen, resultTitle } from './lib/results';
+  import { logUrl } from './lib/eventLog';
   import {
     analysisEntries,
     chartPath,
@@ -24,7 +24,7 @@
     timeScale,
     timeTicks,
     timeY,
-  } from './lib/analysis'
+  } from './lib/analysis';
 
   let {
     api,
@@ -33,71 +33,71 @@
     language,
     t,
   }: {
-    api: Api
+    api: Api;
     /** For the colours and names of the lanes, if the track is the same. */
-    snapshot: Snapshot | null
+    snapshot: Snapshot | null;
     /** The saved result shown, by its id. */
-    resultId: number
-    language: string
-    t: (key: MessageKey, params?: Params) => string
-  } = $props()
-  let result = $state<RaceResult | null>(null)
+    resultId: number;
+    language: string;
+    t: (key: MessageKey, params?: Params) => string;
+  } = $props();
+  let result = $state<RaceResult | null>(null);
   /** Why there is nothing to show: the request failed. */
-  let problem = $state<string | null>(null)
-  let loaded = $state(false)
+  let problem = $state<string | null>(null);
+  let loaded = $state(false);
 
   function show(next: RaceResult) {
-    result = next
-    problem = null
-    loaded = true
+    result = next;
+    problem = null;
+    loaded = true;
   }
 
   function fail(error: unknown) {
-    result = null
-    problem = apiErrorText(error, t)
-    loaded = true
+    result = null;
+    problem = apiErrorText(error, t);
+    loaded = true;
   }
 
   // The saved result is read once.
   $effect(() => {
-    api.result(resultId).then((saved) => show(saved.result), fail)
-  })
+    api.result(resultId).then((saved) => show(saved.result), fail);
+  });
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const entries = $derived(result ? analysisEntries(result.entries, null) : [])
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const entries = $derived(result ? analysisEntries(result.entries, null) : []);
   /** The lanes of the track the service has, if the result is of it. */
   const trackLanes = $derived(
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
-  )
-  const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)'
+  );
+  const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)';
   const nameOf = (lane: number) =>
     entries.find((row) => row.lane === lane)?.entry.driver?.name ??
-    laneName(trackLanes, lane, laneNumber)
+    laneName(trackLanes, lane, laneNumber);
   const labelOf = (lane: number) => {
-    const driver = entries.find((row) => row.lane === lane)?.entry.driver?.name
-    const name = laneName(trackLanes, lane, laneNumber)
-    return driver ? `${driver} · ${name}` : name
-  }
+    const driver = entries.find((row) => row.lane === lane)?.entry.driver?.name;
+    const name = laneName(trackLanes, lane, laneNumber);
+    return driver ? `${driver} · ${name}` : name;
+  };
   /** Lines differ by dashes too, not only by colour. */
-  const DASHES = ['', '10 6', '2 5', '14 5 3 5']
-  const dash = (index: number) => DASHES[index % DASHES.length]
+  const DASHES = ['', '10 6', '2 5', '14 5 3 5'];
+  const dash = (index: number) => DASHES[index % DASHES.length];
 
   // The chart: 1100 × 320 units, stretched to its box.
-  const W = 1100
-  const H = 320
-  const laps = $derived(Math.max(1, ...entries.map((row) => row.entry.lap_times_s.length)))
-  const scale = $derived(timeScale(entries.map((row) => row.entry.lap_times_s)))
-  const ticks = $derived(timeTicks(scale))
-  const events = $derived(shownEvents(result?.events ?? [], null))
-  const pauses = $derived(pauseLaps(events))
+  const W = 1100;
+  const H = 320;
+  const laps = $derived(Math.max(1, ...entries.map((row) => row.entry.lap_times_s.length)));
+  const scale = $derived(timeScale(entries.map((row) => row.entry.lap_times_s)));
+  const ticks = $derived(timeTicks(scale));
+  const events = $derived(shownEvents(result?.events ?? [], null));
+  const pauses = $derived(pauseLaps(events));
   /** Half a lap either side of a lap, for its shading. */
-  const lapWidth = $derived(laps <= 1 ? W : W / (laps - 1))
-  const anyLaps = $derived(entries.some((row) => row.entry.lap_times_s.length > 0))
+  const lapWidth = $derived(laps <= 1 ? W : W / (laps - 1));
+  const anyLaps = $derived(entries.some((row) => row.entry.lap_times_s.length > 0));
 
   const seconds = (value: number | null) =>
-    formatLapTime(value === null ? null : Math.round(value * 1_000))
-  const spread = (value: number | null) => (value === null ? '–' : value.toFixed(2))
-  const tickLabel = (value: number) => `${Number(value.toFixed(2))} s`
+    formatLapTime(value === null ? null : Math.round(value * 1_000));
+  const spread = (value: number | null) => (value === null ? '–' : value.toFixed(2));
+  const tickLabel = (value: number) => `${Number(value.toFixed(2))} s`;
 
   const subtitle = $derived(
     result === null
@@ -105,7 +105,7 @@
       : [formatWhen(result.started_at, language), result.track.name, result.race_profile.name]
           .filter(Boolean)
           .join(' · '),
-  )
+  );
 </script>
 
 <div class="analysis">
@@ -155,7 +155,13 @@
                 />
               {/each}
               {#each ticks as tick (tick)}
-                <line class="grid" x1="0" x2={W} y1={timeY(tick, scale, H)} y2={timeY(tick, scale, H)} />
+                <line
+                  class="grid"
+                  x1="0"
+                  x2={W}
+                  y1={timeY(tick, scale, H)}
+                  y2={timeY(tick, scale, H)}
+                />
               {/each}
               {#each entries as row, index (row.lane)}
                 {@const times = row.entry.lap_times_s}
@@ -194,10 +200,22 @@
         <section class="card driver" style:--lane-color={colorOf(row.lane)}>
           <h2>{labelOf(row.lane)}</h2>
           <dl title={t('analysis.stats_hint')}>
-            <div><dt>{t('analysis.best')}</dt><dd class="mono">{seconds(stats.best)}</dd></div>
-            <div><dt>{t('analysis.average')}</dt><dd class="mono">{seconds(stats.average)}</dd></div>
-            <div><dt>{t('analysis.spread')}</dt><dd class="mono">{spread(stats.spread)}</dd></div>
-            <div><dt>{t('analysis.laps')}</dt><dd class="mono">{stats.laps}</dd></div>
+            <div>
+              <dt>{t('analysis.best')}</dt>
+              <dd class="mono">{seconds(stats.best)}</dd>
+            </div>
+            <div>
+              <dt>{t('analysis.average')}</dt>
+              <dd class="mono">{seconds(stats.average)}</dd>
+            </div>
+            <div>
+              <dt>{t('analysis.spread')}</dt>
+              <dd class="mono">{spread(stats.spread)}</dd>
+            </div>
+            <div>
+              <dt>{t('analysis.laps')}</dt>
+              <dd class="mono">{stats.laps}</dd>
+            </div>
           </dl>
         </section>
       {/each}

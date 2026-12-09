@@ -1,7 +1,7 @@
-import { formatLapTime } from './format'
-import type { MessageKey, Params } from './i18n'
-import { penaltyText } from './penalties'
-import type { Announcement, SessionKind } from './protocol'
+import { formatLapTime } from './format';
+import type { MessageKey, Params } from './i18n';
+import { penaltyText } from './penalties';
+import type { Announcement, SessionKind } from './protocol';
 
 /** The text shown for a race event, or `null` for events not shown (every
  * lap time, which only speech output announces). `name(lane)` is what the
@@ -20,75 +20,75 @@ export function announcementText(
         return t('announce.qualifying_best', {
           name: name(event.lane),
           time: time(event.time_ms),
-        })
+        });
       case 'race_over':
         if (event.winner !== null) {
-          return t('announce.qualifying_over_pole', { name: name(event.winner) })
+          return t('announce.qualifying_over_pole', { name: name(event.winner) });
         }
-        break
+        break;
     }
   }
   if (session !== 'race') {
-    const kind = t(`kind.${session}`)
+    const kind = t(`kind.${session}`);
     switch (event.kind) {
       case 'race_paused':
-        return t('announce.session_paused', { kind })
+        return t('announce.session_paused', { kind });
       case 'race_discarded':
-        return t('announce.session_discarded', { kind })
+        return t('announce.session_discarded', { kind });
       case 'race_over':
         return event.winner === null
           ? t('announce.session_over', { kind })
-          : t('announce.session_over_first', { kind, name: name(event.winner) })
+          : t('announce.session_over_first', { kind, name: name(event.winner) });
     }
   }
   switch (event.kind) {
     case 'lap_completed':
-      return null
+      return null;
     case 'race_over':
       return event.winner === null
         ? t('announce.race_over')
-        : t('announce.race_over_winner', { name: name(event.winner) })
+        : t('announce.race_over_winner', { name: name(event.winner) });
     case 'heat_over':
     case 'heat_discarded':
-      return t(`announce.${event.kind}`, { heat: event.heat })
+      return t(`announce.${event.kind}`, { heat: event.heat });
     case 'meeting_over':
       return event.winner === null
         ? t('announce.race_over')
-        : t('announce.race_over_winner', { name: event.winner.name })
+        : t('announce.race_over_winner', { name: event.winner.name });
     case 'personal_best':
     case 'fastest_lap':
       return t(`announce.${event.kind}`, {
         name: name(event.lane),
         time: time(event.time_ms),
-      })
+      });
     case 'lead_change':
     case 'final_lap':
     case 'fuel_low':
     case 'fuel_empty':
-      return t(`announce.${event.kind}`, { name: name(event.lane) })
+      return t(`announce.${event.kind}`, { name: name(event.lane) });
     case 'penalty':
       return t('announce.penalty', {
         name: name(event.lane),
         penalty: penaltyText(event.penalty, t),
-      })
+      });
     case 'stop_and_go_served':
-      return t('announce.stop_and_go_served', { name: name(event.lane) })
+      return t('announce.stop_and_go_served', { name: name(event.lane) });
     case 'qualifying_run_over':
       return t('announce.qualifying_run_over', {
         name: name(event.lane),
         position: event.position,
-      })
+      });
     case 'chaos_called':
       return event.lane === null
         ? t('announce.chaos_called_general')
-        : t('announce.chaos_called', { name: name(event.lane) })
+        : t('announce.chaos_called', { name: name(event.lane) });
     case 'finished':
-      return t('announce.finished', { name: name(event.lane), position: event.position })
+      return t('announce.finished', { name: name(event.lane), position: event.position });
     case 'false_start':
       return t(event.aborted ? 'announce.false_start_aborted' : 'announce.false_start', {
         name: name(event.lane),
-      })
+      });
     default:
-      return t(`announce.${event.kind}`)
+      return t(`announce.${event.kind}`);
   }
 }

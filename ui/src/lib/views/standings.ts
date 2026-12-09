@@ -1,63 +1,62 @@
 // The standings as a race view shows them: only the chosen lanes, in the
 // order of the race, with values derived from the snapshot.
 
-import type { Fuel, Gap, SessionKind, Standing, StopAndGo } from '../protocol'
+import type { Fuel, Gap, SessionKind, Standing, StopAndGo } from '../protocol';
 
 export interface ViewRow {
-  lane: number
+  lane: number;
   /** Position in the whole race, counted from 1, also when only some lanes
    * are shown. */
-  position: number
-  laps: number
-  last_lap_ms: number | null
-  best_lap_ms: number | null
-  finished: boolean
+  position: number;
+  laps: number;
+  last_lap_ms: number | null;
+  best_lap_ms: number | null;
+  finished: boolean;
   /** Gap to the race leader; races only. */
-  gap: Gap | null
+  gap: Gap | null;
   /** Gap to the row above in the view; races only. */
-  interval: Gap | null
+  interval: Gap | null;
   /** The best lap is the fastest lap of all lanes. */
-  fastest: boolean
+  fastest: boolean;
   /** The last lap was a personal best. */
-  newBest: boolean
+  newBest: boolean;
   /** The tank, in a race with fuel. */
-  fuel: Fuel | null
+  fuel: Fuel | null;
   /** Penalty time added to the driver's total. */
-  penalty_ms: number
+  penalty_ms: number;
   /** Laps taken off by penalties; in qualifying, best laps struck. */
-  laps_deducted: number
-  disqualified: boolean
+  laps_deducted: number;
+  disqualified: boolean;
   /** A stop-and-go still to serve; races only. */
-  stop_and_go: StopAndGo | null
+  stop_and_go: StopAndGo | null;
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
 export function shownLanes(chosen: number[] | null, laneCount: number): number[] {
-  const all = Array.from({ length: laneCount }, (_, index) => index)
-  return chosen === null ? all : all.filter((lane) => chosen.includes(lane))
+  const all = Array.from({ length: laneCount }, (_, index) => index);
+  return chosen === null ? all : all.filter((lane) => chosen.includes(lane));
 }
 
 /** How far `behind` is behind `ahead`, from their gaps to the leader;
  * `null` before the first lap, or if the time is not known (on the same
  * lap, but both laps behind the leader). */
 export function gapBetween(ahead: Standing, behind: Standing): Gap | null {
-  if (ahead.laps === 0) return null
-  if (behind.laps < ahead.laps) return { kind: 'laps', laps: ahead.laps - behind.laps }
-  const leaderTime = (gap: Gap | null) =>
-    gap === null ? 0 : gap.kind === 'time' ? gap.ms : null
-  const own = leaderTime(behind.gap)
-  const other = leaderTime(ahead.gap)
-  if (own === null || other === null || own < other) return null
-  return { kind: 'time', ms: own - other }
+  if (ahead.laps === 0) return null;
+  if (behind.laps < ahead.laps) return { kind: 'laps', laps: ahead.laps - behind.laps };
+  const leaderTime = (gap: Gap | null) => (gap === null ? 0 : gap.kind === 'time' ? gap.ms : null);
+  const own = leaderTime(behind.gap);
+  const other = leaderTime(ahead.gap);
+  if (own === null || other === null || own < other) return null;
+  return { kind: 'time', ms: own - other };
 }
 
 /** The fastest lap of all lanes, or `null` before the first lap time. */
 export function fastestLap(standings: Standing[]): { lane: number; ms: number } | null {
-  let fastest: { lane: number; ms: number } | null = null
+  let fastest: { lane: number; ms: number } | null = null;
   for (const { lane, best_lap_ms: ms } of standings) {
-    if (ms !== null && (fastest === null || ms < fastest.ms)) fastest = { lane, ms }
+    if (ms !== null && (fastest === null || ms < fastest.ms)) fastest = { lane, ms };
   }
-  return fastest
+  return fastest;
 }
 
 /** The rows of the chosen lanes (`null`: all), in the order of the race. */
@@ -66,12 +65,12 @@ export function viewRows(
   lanes: number[] | null,
   kind: SessionKind,
 ): ViewRow[] {
-  const fastest = fastestLap(standings)
-  const race = kind === 'race'
-  const rows: ViewRow[] = []
-  let above: Standing | null = null
+  const fastest = fastestLap(standings);
+  const race = kind === 'race';
+  const rows: ViewRow[] = [];
+  let above: Standing | null = null;
   standings.forEach((standing, index) => {
-    if (lanes !== null && !lanes.includes(standing.lane)) return
+    if (lanes !== null && !lanes.includes(standing.lane)) return;
     rows.push({
       lane: standing.lane,
       position: index + 1,
@@ -88,8 +87,8 @@ export function viewRows(
       laps_deducted: standing.laps_deducted,
       disqualified: standing.disqualified,
       stop_and_go: race ? standing.stop_and_go : null,
-    })
-    above = standing
-  })
-  return rows
+    });
+    above = standing;
+  });
+  return rows;
 }

@@ -4,11 +4,11 @@
 // service holds the same settings as a JSON object and opens with
 // `/preset/<slug>`. Everything else is race control.
 
-import { languages, type Language } from '../i18n'
-import type { Theme } from '../theme'
-import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say'
-import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals'
-import { defaultSpeed, speedFrom, type SpeedMode } from './speed'
+import { languages, type Language } from '../i18n';
+import type { Theme } from '../theme';
+import { defaultSay, formatSay, parseSay, sayFrom, type SayKind } from './say';
+import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from './signals';
+import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 
 /** The designs of the run under way, offered in the chooser and in
  * presets, in the order the arrow keys step through them. */
@@ -21,50 +21,50 @@ export const designs = [
   'sport',
   'chrono',
   'vintage',
-] as const
-export type Design = (typeof designs)[number]
+] as const;
+export type Design = (typeof designs)[number];
 
 /** The most lanes a track can have. */
-export const MAX_LANES = 8
+export const MAX_LANES = 8;
 
 export interface ViewSettings {
-  design: Design
+  design: Design;
   /** Lane indices counted from 0, ascending; `null`: all lanes of the track. */
-  lanes: number[] | null
+  lanes: number[] | null;
   /** `null`: the theme saved in the browser, else the system's. */
-  theme: Theme | null
+  theme: Theme | null;
   /** `null`: the language saved in the browser, else the browser's. */
-  language: Language | null
+  language: Language | null;
   /** Whether the display speaks; it asks for a click first. */
-  sound: boolean
+  sound: boolean;
   /** The race events announced, and whether the start lights beep. */
-  say: SayKind[]
+  say: SayKind[];
   /** The race events that play a signal tone. */
-  tones: ToneKind[]
+  tones: ToneKind[];
   /** How speeds are shown, on lanes whose length the track profile gives. */
-  speed: SpeedMode
+  speed: SpeedMode;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
-export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null }
+export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null };
 
 export type Route =
   | { page: 'control' }
   | { page: 'view'; settings: ViewSettings }
   | { page: 'chooser'; settings: ViewDraft }
-  | { page: 'preset'; slug: string }
+  | { page: 'preset'; slug: string };
 
 /** Lanes counted from 1, separated by commas, as lane indices counted from
  * 0; `null` (all lanes) if none is valid. */
 export function parseLanes(text: string | null): number[] | null {
-  const lanes = new Set<number>()
+  const lanes = new Set<number>();
   for (const part of (text ?? '').split(',')) {
-    const trimmed = part.trim()
-    if (!/^\d+$/.test(trimmed)) continue
-    const number = Number(trimmed)
-    if (number >= 1 && number <= MAX_LANES) lanes.add(number - 1)
+    const trimmed = part.trim();
+    if (!/^\d+$/.test(trimmed)) continue;
+    const number = Number(trimmed);
+    if (number >= 1 && number <= MAX_LANES) lanes.add(number - 1);
   }
-  return lanes.size === 0 ? null : [...lanes].sort((a, b) => a - b)
+  return lanes.size === 0 ? null : [...lanes].sort((a, b) => a - b);
 }
 
 /** Lane indices as written in a link: counted from 1. */
@@ -72,36 +72,36 @@ export function formatLanes(lanes: number[]): string {
   return [...lanes]
     .sort((a, b) => a - b)
     .map((lane) => lane + 1)
-    .join(',')
+    .join(',');
 }
 
 const isDesign = (value: string | null): value is Design =>
-  (designs as readonly (string | null)[]).includes(value)
+  (designs as readonly (string | null)[]).includes(value);
 const isLanguage = (value: string | null): value is Language =>
-  (languages as readonly (string | null)[]).includes(value)
-const isTheme = (value: string | null): value is Theme => value === 'light' || value === 'dark'
+  (languages as readonly (string | null)[]).includes(value);
+const isTheme = (value: string | null): value is Theme => value === 'light' || value === 'dark';
 
 /** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
-const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '')
+const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '');
 
 /** The page that a link with path `pathname` and query string `search`
  * opens. */
 export function parseRoute(pathname: string, search: string): Route {
-  const [first, second, ...more] = pathParts(pathname)
+  const [first, second, ...more] = pathParts(pathname);
   if (first === 'preset' && second !== undefined && more.length === 0) {
-    let slug: string
+    let slug: string;
     try {
-      slug = decodeURIComponent(second)
+      slug = decodeURIComponent(second);
     } catch {
-      return { page: 'control' }
+      return { page: 'control' };
     }
-    return { page: 'preset', slug }
+    return { page: 'preset', slug };
   }
-  if (first !== 'view' || more.length > 0) return { page: 'control' }
-  const params = new URLSearchParams(search)
-  const design = second ?? null
-  const theme = params.get('theme')
-  const language = params.get('lang')
+  if (first !== 'view' || more.length > 0) return { page: 'control' };
+  const params = new URLSearchParams(search);
+  const design = second ?? null;
+  const theme = params.get('theme');
+  const language = params.get('lang');
   const rest = {
     lanes: parseLanes(params.get('lanes')),
     theme: isTheme(theme) ? theme : null,
@@ -110,46 +110,50 @@ export function parseRoute(pathname: string, search: string): Route {
     say: parseSay(params.get('say')),
     tones: parseTones(params.get('tones')),
     speed: speedFrom(params.get('speed')),
-  }
-  if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } }
-  return { page: 'view', settings: { design, ...rest } }
+  };
+  if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
+  return { page: 'view', settings: { design, ...rest } };
 }
 
 /** The lane choice with `lane` switched on or off, on a track with
  * `laneCount` lanes; `null` once all its lanes are chosen. */
-export function toggleLane(lanes: number[] | null, lane: number, laneCount: number): number[] | null {
-  const all = Array.from({ length: laneCount }, (_, index) => index)
-  const chosen = new Set(lanes ?? all)
-  if (chosen.has(lane)) chosen.delete(lane)
-  else chosen.add(lane)
-  if (all.every((index) => chosen.has(index))) return null
-  return [...chosen].sort((a, b) => a - b)
+export function toggleLane(
+  lanes: number[] | null,
+  lane: number,
+  laneCount: number,
+): number[] | null {
+  const all = Array.from({ length: laneCount }, (_, index) => index);
+  const chosen = new Set(lanes ?? all);
+  if (chosen.has(lane)) chosen.delete(lane);
+  else chosen.add(lane);
+  if (all.every((index) => chosen.has(index))) return null;
+  return [...chosen].sort((a, b) => a - b);
 }
 
 /** The address of the page that builds links to views. */
-export const CHOOSER_URL = '/view'
+export const CHOOSER_URL = '/view';
 
 /** The address of the link that opens a view. */
 export function viewUrl(settings: ViewSettings): string {
-  const parts: string[] = []
+  const parts: string[] = [];
   if (settings.lanes !== null && settings.lanes.length > 0) {
-    parts.push(`lanes=${formatLanes(settings.lanes)}`)
+    parts.push(`lanes=${formatLanes(settings.lanes)}`);
   }
-  if (settings.theme !== null) parts.push(`theme=${settings.theme}`)
-  if (settings.language !== null) parts.push(`lang=${settings.language}`)
-  if (settings.sound) parts.push('sound=on')
-  const say = formatSay(settings.say)
-  if (say !== null) parts.push(`say=${say}`)
-  const tones = formatTones(settings.tones)
-  if (tones !== null) parts.push(`tones=${tones}`)
-  if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`)
-  const path = `${CHOOSER_URL}/${settings.design}`
-  return parts.length === 0 ? path : `${path}?${parts.join('&')}`
+  if (settings.theme !== null) parts.push(`theme=${settings.theme}`);
+  if (settings.language !== null) parts.push(`lang=${settings.language}`);
+  if (settings.sound) parts.push('sound=on');
+  const say = formatSay(settings.say);
+  if (say !== null) parts.push(`say=${say}`);
+  const tones = formatTones(settings.tones);
+  if (tones !== null) parts.push(`tones=${tones}`);
+  if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`);
+  const path = `${CHOOSER_URL}/${settings.design}`;
+  return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
 
 /** The address of a saved preset. */
 export function presetUrl(slug: string): string {
-  return `/preset/${encodeURIComponent(slug)}`
+  return `/preset/${encodeURIComponent(slug)}`;
 }
 
 /** View settings as a preset stores them: a JSON object, lanes counted
@@ -164,7 +168,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     say: [...settings.say],
     tones: [...settings.tones],
     speed: settings.speed,
-  }
+  };
 }
 
 /** The view settings of a stored preset. Presets may come from an older or
@@ -174,11 +178,11 @@ export function viewFromPreset(stored: unknown): ViewSettings {
   const value = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<
     string,
     unknown
-  >
-  const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null)
-  const design = text('design')
-  const theme = text('theme')
-  const language = text('language')
+  >;
+  const text = (key: string) => (typeof value[key] === 'string' ? (value[key] as string) : null);
+  const design = text('design');
+  const theme = text('theme');
+  const language = text('language');
   const lanes = Array.isArray(value.lanes)
     ? [
         ...new Set(
@@ -187,7 +191,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
           ),
         ),
       ].sort((a, b) => a - b)
-    : null
+    : null;
   return {
     design: isDesign(design) ? design : designs[0],
     lanes,
@@ -197,5 +201,5 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],
     tones: Array.isArray(value.tones) ? tonesFrom(value.tones) : [...defaultTones],
     speed: speedFrom(value.speed),
-  }
+  };
 }

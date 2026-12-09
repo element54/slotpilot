@@ -1,9 +1,9 @@
 // The side menu of race control and the race views: pages grouped by who
 // may open them, and the race views.
 
-import type { Role } from './api'
-import { can, type Action } from './permissions'
-import { CHOOSER_URL, designs, type Design } from './views/route'
+import type { Role } from './api';
+import { can, type Action } from './permissions';
+import { CHOOSER_URL, designs, type Design } from './views/route';
 
 /** The pages of the race control app. */
 export const pages = [
@@ -25,26 +25,26 @@ export const pages = [
   'about',
   'account',
   'login',
-] as const
-export type Page = (typeof pages)[number]
+] as const;
+export type Page = (typeof pages)[number];
 
-export type Section = 'public' | 'views' | 'race_control' | 'admin'
+export type Section = 'public' | 'views' | 'race_control' | 'admin';
 
 /** A group of entries within a section. */
-export type Group = 'settings' | 'tools'
+export type Group = 'settings' | 'tools';
 
 /** What can be folded away in the menu: a section or a group. */
-export type Fold = Section | Group
+export type Fold = Section | Group;
 
 /** A menu entry: a page of race control, a race view, or another link. */
-export type Entry = { page: Page } | { view: Design } | { href: string }
+export type Entry = { page: Page } | { view: Design } | { href: string };
 
 /** An item of a section: an entry, or a group of entries. */
-export type Item = Entry | { group: Group; entries: Entry[] }
+export type Item = Entry | { group: Group; entries: Entry[] };
 
 export interface MenuSection {
-  section: Section
-  items: Item[]
+  section: Section;
+  items: Item[];
 }
 
 /** The action each page needs; `null`: anyone. */
@@ -65,7 +65,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   browser_settings: 'manage_settings',
   speech_settings: 'manage_settings',
   about: null,
-}
+};
 
 const layout: MenuSection[] = [
   { section: 'public', items: [{ page: 'race' }, { page: 'results' }, { page: 'log' }] },
@@ -93,26 +93,26 @@ const layout: MenuSection[] = [
       },
     ],
   },
-]
+];
 
 /** The entry below all sections, for everyone. */
-export const lastEntry: Entry = { page: 'about' }
+export const lastEntry: Entry = { page: 'about' };
 
 /** The sections and groups folded away until this browser opens them. */
-const foldedByDefault: readonly Fold[] = ['views', 'admin', 'settings', 'tools']
+const foldedByDefault: readonly Fold[] = ['views', 'admin', 'settings', 'tools'];
 
 /** Whether a user with `role` (`null`: not logged in) may open `page`. */
 export function pageAllowed(page: Page, role: Role | null): boolean {
-  if (page === 'login') return role === null
-  if (page === 'account') return role !== null
-  const need = pageNeeds[page]
-  return need === null || can(role, need)
+  if (page === 'login') return role === null;
+  if (page === 'account') return role !== null;
+  const need = pageNeeds[page];
+  return need === null || can(role, need);
 }
 
 /** The menu for `role`: public, views, race control, admin, each only with the
  * entries the role may open, and without empty sections or groups. */
 export function menuFor(role: Role | null): MenuSection[] {
-  const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role)
+  const allowed = (entry: Entry) => !('page' in entry) || pageAllowed(entry.page, role);
   return layout
     .map(({ section, items }) => ({
       section,
@@ -122,20 +122,20 @@ export function menuFor(role: Role | null): MenuSection[] {
         )
         .filter((item) => ('group' in item ? item.entries.length > 0 : allowed(item))),
     }))
-    .filter((section) => section.items.length > 0)
+    .filter((section) => section.items.length > 0);
 }
 
 /** The folds this browser opened (`true`) or closed (`false`), as stored
  * by `storeFold`; anything unreadable counts as never touched. */
 export function parseFolds(stored: string | null): Partial<Record<Fold, boolean>> {
   try {
-    const value: unknown = JSON.parse(stored ?? '')
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+    const value: unknown = JSON.parse(stored ?? '');
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
     return Object.fromEntries(
       Object.entries(value).filter(([, open]) => typeof open === 'boolean'),
-    ) as Partial<Record<Fold, boolean>>
+    ) as Partial<Record<Fold, boolean>>;
   } catch {
-    return {}
+    return {};
   }
 }
 
@@ -145,7 +145,7 @@ export function storeFold(
   fold: Fold,
   open: boolean,
 ): string {
-  return JSON.stringify({ ...folds, [fold]: open })
+  return JSON.stringify({ ...folds, [fold]: open });
 }
 
 /** Whether `fold` starts open: always if it holds the page shown, else as
@@ -156,20 +156,20 @@ export function foldOpen(
   folds: Partial<Record<Fold, boolean>>,
   holdsCurrent: boolean,
 ): boolean {
-  return holdsCurrent || (folds[fold] ?? !foldedByDefault.includes(fold))
+  return holdsCurrent || (folds[fold] ?? !foldedByDefault.includes(fold));
 }
 
 /** The entries of `items`, those in groups included. */
 export function entriesOf(items: Item[]): Entry[] {
-  return items.flatMap((item) => ('group' in item ? item.entries : [item]))
+  return items.flatMap((item) => ('group' in item ? item.entries : [item]));
 }
 
 /** Whether the menu starts open: as this browser left it (`stored`), else
  * open on wide screens only. */
 export function initialMenuOpen(stored: string | null, wide: boolean): boolean {
-  if (stored === 'open') return true
-  if (stored === 'closed') return false
-  return wide
+  if (stored === 'open') return true;
+  if (stored === 'closed') return false;
+  return wide;
 }
 
 /** The path of each page of race control. */
@@ -192,7 +192,7 @@ const paths: Record<Page, string> = {
   about: '/about',
   account: '/account',
   login: '/login',
-}
+};
 
 /** The pages that are a table over the whole width (`DataTable.svelte`);
  * the others keep a readable width. */
@@ -205,22 +205,22 @@ const widePages: readonly Page[] = [
   'track_profiles',
   'users',
   'speech_settings',
-]
+];
 
 /** Whether `page` uses the whole width of the window. */
 export function isWidePage(page: Page): boolean {
-  return widePages.includes(page)
+  return widePages.includes(page);
 }
 
 /** What a list page shows instead of its table: a form for a new entry,
  * or an action on an existing one, named by its id. */
-export type Editor = { kind: 'new' } | { kind: EditorAction; id: string }
-export type EditorAction = 'edit' | 'copy' | 'password'
+export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
+export type EditorAction = 'edit' | 'copy' | 'password';
 
 /** Where the app is: a page, and on a list page the form it shows, if any. */
 export interface Place {
-  page: Page
-  editor: Editor | null
+  page: Page;
+  editor: Editor | null;
 }
 
 /** The forms each list page has besides `new`: `/<page>/new`,
@@ -232,53 +232,53 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   race_profiles: ['edit', 'copy'],
   track_profiles: ['edit', 'copy'],
   users: ['password'],
-}
+};
 
 /** The address of a page of race control, with the form it shows, if any. */
 export function pageUrl(page: Page, editor: Editor | null = null): string {
-  if (editor === null || editorActions[page] === undefined) return paths[page]
-  if (editor.kind === 'new') return `${paths[page]}/new`
-  return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`
+  if (editor === null || editorActions[page] === undefined) return paths[page];
+  if (editor.kind === 'new') return `${paths[page]}/new`;
+  return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`;
 }
 
 /** The page of race control at `pathname` and the form it shows; a list
  * page with a path it does not know shows its table, anything else opens
  * the race. */
 export function placeFromPath(pathname: string): Place {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  const page = pages.find((page) => paths[page] === path)
-  if (page !== undefined) return { page, editor: null }
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const page = pages.find((page) => paths[page] === path);
+  if (page !== undefined) return { page, editor: null };
   for (const [listPage, actions] of Object.entries(editorActions) as [
     Page,
     readonly EditorAction[],
   ][]) {
-    const prefix = `${paths[listPage]}/`
-    if (!path.startsWith(prefix)) continue
-    const rest = path.slice(prefix.length).split('/')
+    const prefix = `${paths[listPage]}/`;
+    if (!path.startsWith(prefix)) continue;
+    const rest = path.slice(prefix.length).split('/');
     if (rest.length === 1 && rest[0] === 'new') {
-      return { page: listPage, editor: { kind: 'new' } }
+      return { page: listPage, editor: { kind: 'new' } };
     }
-    const action = rest[1] as EditorAction
+    const action = rest[1] as EditorAction;
     if (rest.length === 2 && rest[0] !== '' && actions.includes(action)) {
       try {
-        return { page: listPage, editor: { kind: action, id: decodeURIComponent(rest[0]) } }
+        return { page: listPage, editor: { kind: action, id: decodeURIComponent(rest[0]) } };
       } catch {
         // A broken escape: show the table.
       }
     }
-    return { page: listPage, editor: null }
+    return { page: listPage, editor: null };
   }
-  return { page: 'race', editor: null }
+  return { page: 'race', editor: null };
 }
 
 /** The page of race control at `pathname`; anything else opens the race. */
 export function pageFromPath(pathname: string): Page {
-  return placeFromPath(pathname).page
+  return placeFromPath(pathname).page;
 }
 
 /** Whether two forms are the same; `null` is the table. */
 export function sameEditor(a: Editor | null, b: Editor | null): boolean {
-  if (a === null || b === null) return a === b
-  if (a.kind === 'new' || b.kind === 'new') return a.kind === b.kind
-  return a.kind === b.kind && a.id === b.id
+  if (a === null || b === null) return a === b;
+  if (a.kind === 'new' || b.kind === 'new') return a.kind === b.kind;
+  return a.kind === b.kind && a.id === b.id;
 }

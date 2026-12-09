@@ -5,7 +5,7 @@
 /** Whether two names count as the same driver, car or profile: ignoring
  * case and outer spaces. */
 export function sameName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase()
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /** The id a profile file is imported under: its file name without
@@ -15,18 +15,18 @@ export function profileIdFromFileName(fileName: string): string | null {
     .replace(/\.json$/i, '')
     .replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '-')
     .replace(/^\.+/, '')
-    .replace(/[. ]+$/, '')
-  return id === '' ? null : id.slice(0, 100)
+    .replace(/[. ]+$/, '');
+  return id === '' ? null : id.slice(0, 100);
 }
 
 /** How a profile file is imported. */
 export interface ProfileImport {
   /** The id it is saved under. */
-  id: string
-  name: string
+  id: string;
+  name: string;
   /** The id of the profile it clashes with (same id, else same name);
    * replacing saves it under that id. */
-  clash: string | null
+  clash: string | null;
 }
 
 /** How to import the profile file `fileName` with `profile`, given the
@@ -36,45 +36,45 @@ export function planProfileImport(
   profile: { name: string },
   existing: { id: string; profile: { name: string } }[],
 ): ProfileImport {
-  const id = profileIdFromFileName(fileName) ?? 'imported'
+  const id = profileIdFromFileName(fileName) ?? 'imported';
   const clash =
     existing.find((other) => other.id === id) ??
-    existing.find((other) => sameName(other.profile.name, profile.name))
-  return { id, name: profile.name, clash: clash?.id ?? null }
+    existing.find((other) => sameName(other.profile.name, profile.name));
+  return { id, name: profile.name, clash: clash?.id ?? null };
 }
 
 /** Drivers or cars: each kind is exported and imported on its own, in a
  * file format of its own (`slotpilot.drivers`, `slotpilot.cars`). */
-export type RosterKind = 'drivers' | 'cars'
+export type RosterKind = 'drivers' | 'cars';
 
 /** The names in `file`, if it is a file of `kind` this version reads; the
  * service checks the rest. */
 export function rosterNames(kind: RosterKind, file: unknown): string[] | null {
-  if (typeof file !== 'object' || file === null) return null
-  const { format, version, [kind]: items } = file as Record<string, unknown>
-  if (format !== `slotpilot.${kind}` || version !== 1 || !Array.isArray(items)) return null
-  return items.map((item) => String((item as { name?: unknown } | null)?.name ?? ''))
+  if (typeof file !== 'object' || file === null) return null;
+  const { format, version, [kind]: items } = file as Record<string, unknown>;
+  if (format !== `slotpilot.${kind}` || version !== 1 || !Array.isArray(items)) return null;
+  return items.map((item) => String((item as { name?: unknown } | null)?.name ?? ''));
 }
 
 /** A driver or car in the file whose name exists already. */
 export interface Clash {
   /** Unique per name, ignoring case. */
-  key: string
-  name: string
+  key: string;
+  name: string;
 }
 
-export type ClashChoice = 'skip' | 'replace'
+export type ClashChoice = 'skip' | 'replace';
 
 /** The names in a roster file that exist already among `known`, each name
  * once. */
 export function rosterClashes(names: string[], known: { name: string }[]): Clash[] {
-  const clashes: Clash[] = []
+  const clashes: Clash[] = [];
   for (const name of names) {
-    const key = name.trim().toLowerCase()
+    const key = name.trim().toLowerCase();
     if (known.some((other) => sameName(other.name, name)) && !clashes.some((c) => c.key === key))
-      clashes.push({ key, name })
+      clashes.push({ key, name });
   }
-  return clashes
+  return clashes;
 }
 
 /** The same choice for every clash. */
@@ -82,37 +82,37 @@ export function allChoices(
   clashes: { key: string }[],
   choice: ClashChoice,
 ): Record<string, ClashChoice> {
-  return Object.fromEntries(clashes.map((clash) => [clash.key, choice]))
+  return Object.fromEntries(clashes.map((clash) => [clash.key, choice]));
 }
 
 /** The names to replace, as the import sends them; any other clash is
  * skipped. */
 export function replaceList(clashes: Clash[], choices: Record<string, ClashChoice>): string[] {
-  return clashes.filter((clash) => choices[clash.key] === 'replace').map((clash) => clash.name)
+  return clashes.filter((clash) => choices[clash.key] === 'replace').map((clash) => clash.name);
 }
 
 /** Whether a backup can be restored now, or what is missing. */
-export type RestoreState = 'ready' | 'no_file' | 'unconfirmed' | 'not_in_setup' | 'busy'
+export type RestoreState = 'ready' | 'no_file' | 'unconfirmed' | 'not_in_setup' | 'busy';
 
 export function backupState(state: {
-  file: boolean
-  confirmed: boolean
-  inSetup: boolean
-  busy: boolean
+  file: boolean;
+  confirmed: boolean;
+  inSetup: boolean;
+  busy: boolean;
 }): RestoreState {
-  if (state.busy) return 'busy'
-  if (!state.inSetup) return 'not_in_setup'
-  if (!state.file) return 'no_file'
-  if (!state.confirmed) return 'unconfirmed'
-  return 'ready'
+  if (state.busy) return 'busy';
+  if (!state.inSetup) return 'not_in_setup';
+  if (!state.file) return 'no_file';
+  if (!state.confirmed) return 'unconfirmed';
+  return 'ready';
 }
 
 /** Offers `text` as a file to download. */
 export function downloadText(fileName: string, text: string, type = 'application/json') {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1_000)
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }

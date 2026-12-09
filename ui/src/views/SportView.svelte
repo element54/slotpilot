@@ -5,15 +5,15 @@
   // Sizes follow the 1600 × 900 draft; the cards scale with their own size,
   // so that 1 to 8 lanes fit. All dials share one scale, so that their
   // needles compare.
-  import Logo from '../Logo.svelte'
-  import { formatLapTime } from '../lib/format'
-  import { laneLabel, laneName } from '../lib/lanes'
-  import type { ViewProps } from '../lib/views/props'
-  import { gapLabel, sessionTitle } from '../lib/session'
-  import { clockText, raceClock } from '../lib/views/clock'
-  import { lapTarget } from '../lib/views/cockpit'
-  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial'
-  import { gridColumns } from '../lib/views/layout'
+  import Logo from '../Logo.svelte';
+  import { formatLapTime } from '../lib/format';
+  import { laneLabel, laneName } from '../lib/lanes';
+  import type { ViewProps } from '../lib/views/props';
+  import { gapLabel, sessionTitle } from '../lib/session';
+  import { clockText, raceClock } from '../lib/views/clock';
+  import { lapTarget } from '../lib/views/cockpit';
+  import { arcPath, dialPoint, ticksPath } from '../lib/views/dial';
+  import { gridColumns } from '../lib/views/layout';
   import {
     DIAL_END,
     DIAL_START,
@@ -25,50 +25,47 @@
     scaleLabels,
     slowBand,
     type Band,
-  } from '../lib/views/sport'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings'
+  } from '../lib/views/sport';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { fastestLap, viewRows, type ViewRow } from '../lib/views/standings';
 
-  let {
-    snapshot,
-    lanes,
-    speed,
-    t,
-  }: ViewProps = $props()
+  let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const row = (lane: number) => rows.find((entry) => entry.lane === lane)
-  const clock = $derived(raceClock(snapshot))
-  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length))
-  const columns = $derived(gridColumns(lanes.length))
-  const ranked = $derived(snapshot.state !== 'setup')
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const row = (lane: number) => rows.find((entry) => entry.lane === lane);
+  const clock = $derived(raceClock(snapshot));
+  const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
+  const columns = $derived(gridColumns(lanes.length));
+  const ranked = $derived(snapshot.state !== 'setup');
 
   // The lap time dial: 460 × 460, centred.
-  const C = 230
-  const scale = $derived(lapScale(fastestLap(snapshot.standings)?.ms ?? null))
+  const C = 230;
+  const scale = $derived(lapScale(fastestLap(snapshot.standings)?.ms ?? null));
   const labels = $derived(
     scaleLabels(scale).map((text, index) => {
-      const angle = DIAL_START + ((DIAL_END - DIAL_START) * index) / scale.steps
-      const [x, y] = dialPoint(C, C, 150, angle)
-      return { text, x, y }
+      const angle = DIAL_START + ((DIAL_END - DIAL_START) * index) / scale.steps;
+      const [x, y] = dialPoint(C, C, 150, angle);
+      return { text, x, y };
     }),
-  )
-  const minorTicks = ticksPath(C, C, 196, 210, DIAL_START, DIAL_END, 30)
-  const majorTicks = $derived(ticksPath(C, C, 186, 212, DIAL_START, DIAL_END, scale.steps))
+  );
+  const minorTicks = ticksPath(C, C, 196, 210, DIAL_START, DIAL_END, 30);
+  const majorTicks = $derived(ticksPath(C, C, 186, 212, DIAL_START, DIAL_END, scale.steps));
   const bandPath = (band: Band | null) =>
-    band === null ? '' : arcPath(C, C, 202, lapAngle(band.from_ms, scale), lapAngle(band.to_ms, scale))
+    band === null
+      ? ''
+      : arcPath(C, C, 202, lapAngle(band.from_ms, scale), lapAngle(band.to_ms, scale));
 
   // The fuel gauge: 230 × 150, turning about a point near its bottom.
-  const FX = 115
-  const FY = 125
-  const fuelArc = arcPath(FX, FY, 100, -90, 90)
-  const fuelTicks = ticksPath(FX, FY, 84, 96, -90, 90, 4)
+  const FX = 115;
+  const FY = 125;
+  const fuelArc = arcPath(FX, FY, 100, -90, 90);
+  const fuelTicks = ticksPath(FX, FY, 84, 96, -90, 90, 4);
 
   function gapText(entry: ViewRow): string {
-    if (snapshot.kind !== 'race' || entry.laps === 0) return ''
-    if (entry.position === 1) return t('view.leads')
-    return gapLabel(entry.gap, t)
+    if (snapshot.kind !== 'race' || entry.laps === 0) return '';
+    if (entry.position === 1) return t('view.leads');
+    return gapLabel(entry.gap, t);
   }
 </script>
 
@@ -128,7 +125,8 @@
               </text>
               {#if speeds}
                 <text class="speed mono" x={C} y="374">
-                  {formatSpeed(speeds.last)} {t('view.kmh')}
+                  {formatSpeed(speeds.last)}
+                  {t('view.kmh')}
                 </text>
               {/if}
               {#if best !== null}

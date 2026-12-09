@@ -2,56 +2,56 @@
   // Settings of the browser on the service machine: what opens there once
   // the service has started (nothing, the start page or a saved preset).
   // Administrators only; `--no-browser` on the command line overrides it.
-  import { ApiError, apiErrorText, type Api, type BrowserSettings, type Preset } from './lib/api'
-  import { browserSettingsToSave, chosenPreset } from './lib/browserSettings'
-  import type { MessageKey, Params } from './lib/i18n'
-  import Check from '@lucide/svelte/icons/check'
+  import { ApiError, apiErrorText, type Api, type BrowserSettings, type Preset } from './lib/api';
+  import { browserSettingsToSave, chosenPreset } from './lib/browserSettings';
+  import type { MessageKey, Params } from './lib/i18n';
+  import Check from '@lucide/svelte/icons/check';
 
   interface Props {
-    api: Api
-    t: (key: MessageKey, params?: Params) => string
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
     /** Called when the login may have changed, e.g. it expired. */
-    onloginchange: () => void
+    onloginchange: () => void;
   }
 
-  let { api, t, onloginchange }: Props = $props()
+  let { api, t, onloginchange }: Props = $props();
 
   /** The choice; `null` until read. */
-  let open = $state<BrowserSettings['open'] | null>(null)
-  let preset = $state<string | null>(null)
-  let presets = $state<Preset[]>([])
-  let message = $state<{ text: string; ok: boolean } | null>(null)
+  let open = $state<BrowserSettings['open'] | null>(null);
+  let preset = $state<string | null>(null);
+  let presets = $state<Preset[]>([]);
+  let message = $state<{ text: string; ok: boolean } | null>(null);
 
-  const toSave = $derived(open === null ? null : browserSettingsToSave(open, preset))
+  const toSave = $derived(open === null ? null : browserSettingsToSave(open, preset));
 
   function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
-    return apiErrorText(error, t)
+    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+    return apiErrorText(error, t);
   }
 
   async function load() {
     try {
-      const [settings, list] = await Promise.all([api.browserSettings(), api.presets()])
-      presets = list
-      open = settings.open
-      preset = chosenPreset(settings.preset, list) ?? list[0]?.slug ?? null
+      const [settings, list] = await Promise.all([api.browserSettings(), api.presets()]);
+      presets = list;
+      open = settings.open;
+      preset = chosenPreset(settings.preset, list) ?? list[0]?.slug ?? null;
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
-  void load()
+  void load();
 
   async function save(event: SubmitEvent) {
-    event.preventDefault()
-    if (toSave === null) return
-    message = null
+    event.preventDefault();
+    if (toSave === null) return;
+    message = null;
     try {
-      const saved = await api.setBrowserSettings(toSave)
-      open = saved.open
-      if (saved.preset !== null) preset = saved.preset
-      message = { text: t('settings.saved'), ok: true }
+      const saved = await api.setBrowserSettings(toSave);
+      open = saved.open;
+      if (saved.preset !== null) preset = saved.preset;
+      message = { text: t('settings.saved'), ok: true };
     } catch (error) {
-      message = { text: failed(error), ok: false }
+      message = { text: failed(error), ok: false };
     }
   }
 </script>
@@ -91,7 +91,9 @@
     <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
   {/if}
   <div>
-    <button class="primary" type="submit" disabled={toSave === null}><Check />{t('action.save')}</button>
+    <button class="primary" type="submit" disabled={toSave === null}>
+      <Check />{t('action.save')}
+    </button>
   </div>
 </form>
 

@@ -3,17 +3,17 @@
   // best lap and the tank, a notice when a tank runs low, and big buttons:
   // chaos for everyone, pause and resume for race control. Sizes follow the
   // 390 × 844 draft; more lanes than fit scroll.
-  import Logo from '../Logo.svelte'
-  import FuelBar from '../FuelBar.svelte'
-  import { formatLapTime } from '../lib/format'
-  import { laneLabel } from '../lib/lanes'
-  import { penaltyBadges } from '../lib/penalties'
-  import type { ViewProps } from '../lib/views/props'
-  import { gapLabel, sessionTitle } from '../lib/session'
-  import { clockText, raceClock } from '../lib/views/clock'
-  import { fuelWarningKey, fuelWarnings } from '../lib/views/phone'
-  import { formatSpeed, lapSpeeds } from '../lib/views/speed'
-  import { viewRows } from '../lib/views/standings'
+  import Logo from '../Logo.svelte';
+  import FuelBar from '../FuelBar.svelte';
+  import { formatLapTime } from '../lib/format';
+  import { laneLabel } from '../lib/lanes';
+  import { penaltyBadges } from '../lib/penalties';
+  import type { ViewProps } from '../lib/views/props';
+  import { gapLabel, sessionTitle } from '../lib/session';
+  import { clockText, raceClock } from '../lib/views/clock';
+  import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
+  import { formatSpeed, lapSpeeds } from '../lib/views/speed';
+  import { viewRows } from '../lib/views/standings';
 
   let {
     snapshot,
@@ -25,18 +25,18 @@
     ontoggle,
     onchangelanes,
   }: ViewProps & {
-    buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null }
-    onchaos: () => void
-    ontoggle: () => void
+    buttons: { chaos: boolean; toggle: 'pause' | 'resume' | null };
+    onchaos: () => void;
+    ontoggle: () => void;
     /** Lets the driver choose other lanes; `null` if the link fixes them. */
-    onchangelanes: (() => void) | null
-  } = $props()
+    onchangelanes: (() => void) | null;
+  } = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number })
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind))
-  const clock = $derived(raceClock(snapshot))
-  const ranked = $derived(snapshot.state !== 'setup')
-  const warnings = $derived(fuelWarnings(rows))
+  const laneNumber = (number: number) => t('lane.name', { number });
+  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const clock = $derived(raceClock(snapshot));
+  const ranked = $derived(snapshot.state !== 'setup');
+  const warnings = $derived(fuelWarnings(rows));
 </script>
 
 <div class="phone">
@@ -187,8 +187,6 @@
   .session {
     font-size: 13px;
   }
-
-
 
   .clock {
     font-size: 28px;

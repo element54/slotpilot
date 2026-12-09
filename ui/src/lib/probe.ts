@@ -1,20 +1,20 @@
 /** Answers the service's probes, which measure how long a pass takes to
  * show: after a snapshot with a pass the service sends `probe`, and each
  * display answers with `probe_ack` once it has drawn that snapshot. */
-import type { ClientMessage } from './protocol'
-import { formatLanes } from './views/route'
+import type { ClientMessage } from './protocol';
+import { formatLanes } from './views/route';
 
 /** How a display names itself to the service: `control` for race
  * control, else the design and its lanes counted from 1, if not all. */
 export function displayName(design: string | null, lanes: number[] | null): string {
-  if (design === null) return 'control'
-  return lanes === null ? design : `${design} ${formatLanes(lanes)}`
+  if (design === null) return 'control';
+  return lanes === null ? design : `${design} ${formatLanes(lanes)}`;
 }
 
 /** Runs `then` once the browser has drawn what changed: after the next
  * frame was painted. Hidden pages draw nothing and so never answer. */
 export function afterPaint(then: () => void) {
-  requestAnimationFrame(() => setTimeout(then, 0))
+  requestAnimationFrame(() => setTimeout(then, 0));
 }
 
 /** Answers probe `id` once drawn; a page that shows no display (`null`)
@@ -25,6 +25,6 @@ export function answerProbe(
   send: (message: ClientMessage) => void,
   schedule: (then: () => void) => void = afterPaint,
 ) {
-  if (display === null) return
-  schedule(() => send({ type: 'probe_ack', id, display }))
+  if (display === null) return;
+  schedule(() => send({ type: 'probe_ack', id, display }));
 }
