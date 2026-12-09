@@ -57,7 +57,7 @@ SlotPilot is built with Rust (axum, tokio, SQLite) and a Svelte + TypeScript bro
 
 ## Getting started
 
-Download the archive for your system from the [releases](https://github.com/element54/slotpilot/releases): Linux (x86_64, and aarch64 for a Raspberry Pi with a 64-bit system), Windows (x86_64) or macOS (Apple silicon and Intel). Unpack it, start `slotpilot-server` and open http://localhost:8080, or the machine's address from another device on the network. The browser UI is built into the program. On the first visit the browser asks for the first administrator.
+Download the archive for your system from the [releases](https://github.com/element54/slotpilot/releases): Linux (x86_64, and aarch64 for a Raspberry Pi with a 64-bit system), Windows (x86_64) or macOS (Apple silicon and Intel). Unpack it, start `slotpilot-server` and open http://localhost:8080, or the machine's address from another device on the network. The browser UI is built into the program. On the first visit the browser shows only a setup page that creates the first administrator.
 
 The macOS binaries are not signed: allow the program once under System Settings → Privacy & Security, or remove the quarantine flag with `xattr -d com.apple.quarantine slotpilot-server`.
 
