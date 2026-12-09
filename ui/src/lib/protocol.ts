@@ -164,11 +164,16 @@ export interface ProfileRef {
   name: string
 }
 
-/** The speech output of every display: whether they speak at all, the race
- * events none speaks, and the voice of each language (a language left out
+/** Who speaks the announcements of a display: `auto` the service if it has
+ * a voice for the display's language, else the browser; `server` only the
+ * service; `browser` only the browser, with its own voices; `off` nobody. */
+export type SpeechOutput = 'auto' | 'server' | 'browser' | 'off'
+
+/** The speech output of every display: who speaks, the race events none
+ * speaks, and the service's voice of each language (a language left out
  * has the default voice). Signal tones do not depend on it. */
 export interface SpeechSettings {
-  enabled: boolean
+  output: SpeechOutput
   muted: string[]
   voices: Record<string, string>
 }

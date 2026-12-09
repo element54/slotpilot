@@ -375,14 +375,41 @@ pub struct Snapshot {
     pub corrections: Vec<CorrectionEntryDto>,
 }
 
-/// The speech output of every display: whether they speak at all, the
-/// race events none speaks, and the voice of each language (a language
+/// The speech output of every display: who speaks, the race events none
+/// speaks, and the voice of the service for each language (a language
 /// left out has the default voice). Signal tones do not depend on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SpeechDto {
-    pub enabled: bool,
+    pub output: SpeechOutputDto,
     pub muted: Vec<String>,
     pub voices: BTreeMap<String, String>,
+}
+
+/// Who speaks the announcements of a display.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeechOutputDto {
+    /// The service if it has a voice for the display's language, else the
+    /// browser.
+    Auto,
+    /// Only the service (Piper or eSpeak NG).
+    Server,
+    /// Only the browser, with its own voices.
+    Browser,
+    /// No display speaks.
+    Off,
+}
+
+impl From<slotpilot_store::SpeechOutput> for SpeechOutputDto {
+    fn from(output: slotpilot_store::SpeechOutput) -> Self {
+        use slotpilot_store::SpeechOutput;
+        match output {
+            SpeechOutput::Auto => SpeechOutputDto::Auto,
+            SpeechOutput::Server => SpeechOutputDto::Server,
+            SpeechOutput::Browser => SpeechOutputDto::Browser,
+            SpeechOutput::Off => SpeechOutputDto::Off,
+        }
+    }
 }
 
 /// The track controller and how the connection to it stands.
@@ -1073,7 +1100,7 @@ mod tests {
                 detail: Some("the controller does not answer".into()),
             }),
             speech: Some(SpeechDto {
-                enabled: true,
+                output: SpeechOutputDto::Auto,
                 muted: vec!["lap_completed".into()],
                 voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
             }),
@@ -1179,7 +1206,7 @@ mod tests {
                     "detail": "the controller does not answer"
                 },
                 "speech": {
-                    "enabled": true,
+                    "output": "auto",
                     "muted": ["lap_completed"],
                     "voices": {"de": "de_DE-thorsten-medium"}
                 },

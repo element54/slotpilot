@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Settings of the speech output for every display, in three tabs:
-  // whether displays speak at all, which race events none speaks, and the
-  // voice of each language (a Piper model or eSpeak NG). Administrators
-  // only; one save for all three.
+  // Settings of the speech output for every display, in three tabs: who
+  // speaks (automatic, the service, the browser, or nobody), which race
+  // events none speaks, and the service's voice of each language (a Piper
+  // model or eSpeak NG). Administrators only; one save for all three.
   import DataTable from './DataTable.svelte'
   import {
     ApiError,
@@ -14,6 +14,7 @@
     type Voice,
   } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
+  import type { SpeechOutput } from './lib/protocol'
   import {
     defaultVoice,
     missingVoice,
@@ -44,13 +45,15 @@
 
   const languages = $derived(voiceLanguages(voices))
 
+  const outputs: readonly SpeechOutput[] = ['auto', 'server', 'browser', 'off']
+
   function failed(error: unknown): string {
     if (error instanceof ApiError && error.code === 'unauthorized') onloginchange()
     return apiErrorText(error, t)
   }
 
   function take(reply: SpeechSettingsReply) {
-    choice = { enabled: reply.enabled, muted: reply.muted, voices: reply.voices }
+    choice = { output: reply.output, muted: reply.muted, voices: reply.voices }
     engines = reply.engines
   }
 
@@ -182,11 +185,19 @@
     {#if choice === null}
       <p class="muted">…</p>
     {:else if tab === 'general'}
-      <label class="choice">
-        <input type="checkbox" bind:checked={choice.enabled} />
-        {t('speech_settings.enabled')}
-      </label>
-      <p class="muted">{t('speech_settings.enabled_hint')}</p>
+      <fieldset class="outputs">
+        <legend>{t('speech_settings.output')}</legend>
+        {#each outputs as output (output)}
+          <label class="choice">
+            <input type="radio" name="output" value={output} bind:group={choice.output} />
+            <span>
+              {t(`speech_settings.output.${output}`)}
+              <small class="muted">{t(`speech_settings.output.${output}_hint`)}</small>
+            </span>
+          </label>
+        {/each}
+      </fieldset>
+      <p class="muted">{t('speech_settings.output_hint')}</p>
       {#if engines !== null}
         <h3>{t('speech_settings.engines')}</h3>
         <ul class="engines">
@@ -195,13 +206,13 @@
             eSpeak NG: {t(engines.espeak ? 'speech_settings.found' : 'speech_settings.not_found')}
           </li>
         </ul>
-        {#if !engines.piper && !engines.espeak}
+        {#if !engines.piper && !engines.espeak && choice.output === 'server'}
           <p class="error">{t('view.voice.none')}</p>
         {/if}
       {/if}
     {:else if tab === 'events'}
       <p class="muted">{t('speech_settings.events_hint')}</p>
-      {#if !choice.enabled}
+      {#if choice.output === 'off'}
         <p class="warning">{t('speech_settings.events_off')}</p>
       {/if}
       <div class="row">
@@ -236,6 +247,9 @@
       </DataTable>
     {:else}
       <p class="muted">{t('speech_settings.voices_hint')}</p>
+      {#if choice.output !== 'server'}
+        <p class="muted">{t('speech_settings.voices_browser')}</p>
+      {/if}
       {#if engines !== null && !engines.piper}
         <p class="warning">{t('speech_settings.no_piper')}</p>
       {/if}
@@ -346,6 +360,20 @@
     flex-direction: row;
     align-items: center;
     gap: 8px;
+  }
+
+  .outputs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .outputs .choice {
+    align-items: flex-start;
+  }
+
+  .outputs small {
+    display: block;
   }
 
   .row {

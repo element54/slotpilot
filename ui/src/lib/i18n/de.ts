@@ -440,9 +440,22 @@ const de = {
   'speech_settings.tab.general': 'Allgemein',
   'speech_settings.tab.events': 'Ereignisse',
   'speech_settings.tab.voices': 'Piper',
-  'speech_settings.enabled': 'Ansagen auf den Anzeigen sprechen',
-  'speech_settings.enabled_hint':
-    'Gilt für alle Anzeigen. Ausgeschaltet spricht keine Anzeige mehr; Textmeldungen, Signaltöne und die Töne der Startampel bleiben, wie jede Anzeige sie eingestellt hat.',
+  'speech_settings.output': 'Wer spricht die Ansagen?',
+  'speech_settings.output_hint':
+    'Gilt für alle Anzeigen. Textmeldungen, Signaltöne und die Töne der Startampel bleiben in jedem Fall, wie jede Anzeige sie eingestellt hat.',
+  'speech_settings.output.auto': 'Automatisch',
+  'speech_settings.output.auto_hint':
+    'Der Dienst (Piper oder eSpeak NG), wenn er eine Stimme für die Sprache der Anzeige hat, sonst der Browser der Anzeige.',
+  'speech_settings.output.server': 'Dienst',
+  'speech_settings.output.server_hint':
+    'Nur Piper oder eSpeak NG im Dienst, offline. Ohne Stimme für die Sprache bleibt die Anzeige still.',
+  'speech_settings.output.browser': 'Browser',
+  'speech_settings.output.browser_hint':
+    'Der Browser jeder Anzeige spricht selbst, mit seiner Standardstimme der Sprache; je nach Browser auch über das Internet. Entlastet einen schwachen Rechner des Dienstes.',
+  'speech_settings.output.off': 'Aus',
+  'speech_settings.output.off_hint': 'Keine Anzeige spricht.',
+  'speech_settings.voices_browser':
+    'Diese Stimmen gelten nur für den Dienst. Spricht der Browser, nimmt er seine Standardstimme der Sprache.',
   'speech_settings.engines': 'Im Dienst gefunden',
   'speech_settings.found': 'gefunden',
   'speech_settings.not_found': 'nicht gefunden',
@@ -771,7 +784,11 @@ const de = {
   'profiles.lights_false_start.report': 'Nur melden, Start läuft weiter',
   'view.sound': 'Ton',
   'view.sound_on_display': 'Ansagen und Töne auf der Anzeige abspielen',
-  'view.voice.none': 'Im Dienst ist keine Sprachausgabe installiert (Piper oder eSpeak NG).',
+  'view.voice.none':
+    'Der Dienst hat keine Stimme für diese Sprache (Piper oder eSpeak NG); die Anzeige spricht keine Ansagen.',
+  'view.voice.browser': 'Der Dienst hat keine Stimme für diese Sprache; der Browser der Anzeige spricht.',
+  'view.voice.no_browser': 'Dieser Browser kann nicht sprechen; die Anzeige spricht keine Ansagen.',
+  'view.voice.off': 'Die Sprachausgabe ist ausgeschaltet; die Anzeige spielt nur Töne.',
   'view.say': 'Ereignis',
   'view.say.speech': 'Ansage',
   'view.say.tone': 'Ton',

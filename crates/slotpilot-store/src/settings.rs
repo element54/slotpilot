@@ -16,26 +16,57 @@ const SETUP_CHOICES_KEY: &str = "setup_choices";
 const BROWSER_START_KEY: &str = "browser_start";
 const SPEECH_KEY: &str = "speech";
 
+/// Who speaks the announcements of the displays.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeechOutput {
+    /// The service (Piper or eSpeak NG) if it can speak the display's
+    /// language, else the browser.
+    #[default]
+    Auto,
+    /// Only the service.
+    Server,
+    /// Only the browser, with its own voices (which may be online ones).
+    Browser,
+    /// No display speaks.
+    Off,
+}
+
 /// The speech output for every display, as administrators set it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "StoredSpeech")]
 pub struct SpeechSettings {
-    /// Whether any display speaks announcements; signal tones do not
-    /// depend on it.
-    pub enabled: bool,
+    /// Who speaks announcements, if anyone; signal tones do not depend on
+    /// it.
+    pub output: SpeechOutput,
     /// The kinds of race event no display speaks, e.g. `fastest_lap`.
     pub muted: BTreeSet<String>,
-    /// The voice that speaks each language, by language code; a language
-    /// left out gets the default voice.
+    /// The voice of the service that speaks each language, by language
+    /// code; a language left out gets the default voice.
     pub voices: BTreeMap<String, String>,
 }
 
-impl Default for SpeechSettings {
-    fn default() -> Self {
+/// The speech settings as kept, also as older versions kept them: with
+/// `enabled` instead of `output`.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct StoredSpeech {
+    output: Option<SpeechOutput>,
+    enabled: Option<bool>,
+    muted: BTreeSet<String>,
+    voices: BTreeMap<String, String>,
+}
+
+impl From<StoredSpeech> for SpeechSettings {
+    fn from(stored: StoredSpeech) -> Self {
+        let output = stored.output.unwrap_or(match stored.enabled {
+            Some(false) => SpeechOutput::Off,
+            _ => SpeechOutput::Auto,
+        });
         SpeechSettings {
-            enabled: true,
-            muted: BTreeSet::new(),
-            voices: BTreeMap::new(),
+            output,
+            muted: stored.muted,
+            voices: stored.voices,
         }
     }
 }
@@ -111,7 +142,7 @@ impl Database {
         self.set_setting(BROWSER_START_KEY, &start.to_setting())
     }
 
-    /// The speech output for every display; the defaults (on, every event,
+    /// The speech output for every display; the defaults (automatic, every event,
     /// default voices) unless set or if what is stored cannot be read.
     pub fn speech_settings(&self) -> Result<SpeechSettings, DbError> {
         Ok(self
@@ -201,18 +232,35 @@ mod tests {
     }
 
     #[test]
-    fn speech_is_on_for_every_event_with_default_voices_until_set() {
+    fn speech_is_automatic_for_every_event_with_default_voices_until_set() {
         let mut db = Database::open_in_memory().unwrap();
         let settings = db.speech_settings().unwrap();
         assert_eq!(settings, SpeechSettings::default());
-        assert!(settings.enabled);
+        assert_eq!(settings.output, SpeechOutput::Auto);
         let changed = SpeechSettings {
-            enabled: false,
+            output: SpeechOutput::Browser,
             muted: ["fastest_lap".to_owned(), "lap_completed".to_owned()].into(),
             voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
         };
         db.set_speech_settings(&changed).unwrap();
         assert_eq!(db.speech_settings().unwrap(), changed);
+    }
+
+    #[test]
+    fn speech_settings_of_older_versions_keep_whether_speech_was_off() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_setting(
+            SPEECH_KEY,
+            r#"{"enabled": false, "muted": [], "voices": {}}"#,
+        )
+        .unwrap();
+        assert_eq!(db.speech_settings().unwrap().output, SpeechOutput::Off);
+        db.set_setting(
+            SPEECH_KEY,
+            r#"{"enabled": true, "muted": [], "voices": {}}"#,
+        )
+        .unwrap();
+        assert_eq!(db.speech_settings().unwrap().output, SpeechOutput::Auto);
     }
 
     #[test]
@@ -224,7 +272,7 @@ mod tests {
         db.set_setting(SPEECH_KEY, r#"{"muted": ["penalty"]}"#)
             .unwrap();
         let settings = db.speech_settings().unwrap();
-        assert!(settings.enabled);
+        assert_eq!(settings.output, SpeechOutput::Auto);
         assert_eq!(settings.muted, ["penalty".to_owned()].into());
     }
 }

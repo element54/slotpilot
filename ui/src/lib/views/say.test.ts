@@ -49,7 +49,7 @@ describe('say', () => {
 })
 
 describe('spokenKinds', () => {
-  const speech = { enabled: true, muted: ['fastest_lap'], voices: {} }
+  const speech = { output: 'auto' as const, muted: ['fastest_lap'], voices: {} }
 
   it('leaves out what the service mutes, but never the start lights', () => {
     const say: SayKind[] = ['start_lights', 'race_started', 'fastest_lap']
@@ -59,7 +59,7 @@ describe('spokenKinds', () => {
 
   it('keeps only the tones of the start lights while speech is off', () => {
     const say: SayKind[] = ['start_lights', 'race_started']
-    expect(spokenKinds(say, { ...speech, enabled: false })).toEqual(['start_lights'])
+    expect(spokenKinds(say, { ...speech, output: 'off' as const })).toEqual(['start_lights'])
   })
 
   it('keeps the display\'s choice before the service said anything', () => {

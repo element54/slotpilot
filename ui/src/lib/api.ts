@@ -6,7 +6,7 @@
 
 import type { MessageKey, Params } from './i18n'
 import type { Profile, RaceFile, TrackFile } from './profiles'
-import type { ControllerStatus } from './protocol'
+import type { ControllerStatus, SpeechOutput } from './protocol'
 import type { RosterKind } from './transfer'
 import type { IoLevels } from './wiring'
 
@@ -43,7 +43,7 @@ export interface BrowserSettings {
 
 /** What the displays speak (see `SpeechSettings` of the protocol). */
 export interface SpeechChoice {
-  enabled: boolean
+  output: SpeechOutput
   /** Race event kinds that no display speaks. */
   muted: string[]
   /** The voice of each language by its code; a language left out has the
