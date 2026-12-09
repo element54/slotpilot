@@ -3,7 +3,7 @@
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
 //! not; and only the parser refuses an input or output used twice. No
-//! sample here relies on either. For roster files, only the parser checks
+//! sample here relies on either. For drivers files, only the parser checks
 //! that a photo decodes to an image of its type and size, and that a short
 //! name stays 3 characters when uppercased.
 
@@ -994,21 +994,29 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
     }
 }
 
-const ROSTER_SCHEMA: &str = include_str!("../../../schemas/slotpilot.roster.v1.schema.json");
+const DRIVERS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.drivers.v1.schema.json");
+const CARS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.cars.v1.schema.json");
 
 /// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
 const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUg==";
 
-fn roster() -> Kind {
+fn drivers() -> Kind {
     Kind {
-        validator: validator(ROSTER_SCHEMA),
-        parse: |json| slotpilot_store::RosterFile::from_json(json).is_ok(),
+        validator: validator(DRIVERS_SCHEMA),
+        parse: |json| slotpilot_store::DriversFile::from_json(json).is_ok(),
     }
 }
 
-fn roster_sample() -> Value {
+fn cars() -> Kind {
+    Kind {
+        validator: validator(CARS_SCHEMA),
+        parse: |json| slotpilot_store::CarsFile::from_json(json).is_ok(),
+    }
+}
+
+fn drivers_sample() -> Value {
     json!({
-        "format": "slotpilot.roster",
+        "format": "slotpilot.drivers",
         "version": 1,
         "exported_at": "2026-12-06T18:30:00Z",
         "drivers": [
@@ -1016,37 +1024,50 @@ fn roster_sample() -> Value {
              "photo": {"type": "image/png", "data": PNG_BASE64}},
             {"name": "Bert", "short_name": " ber ", "spoken_name": null, "photo": null},
         ],
+    })
+}
+
+fn cars_sample() -> Value {
+    json!({
+        "format": "slotpilot.cars",
+        "version": 1,
+        "exported_at": "2026-12-06T18:30:00Z",
         "cars": [
-            {"name": "Porsche 911", "maker": "Carrera", "model": null, "scale": "1:32", "class": "GT3"},
-            {"name": "BMW"},
+            {"name": "Porsche 911", "maker": "Carrera", "model": null, "scale": 32, "class": "GT3"},
+            {"name": "BMW", "scale": null},
         ],
     })
 }
 
 #[test]
-fn written_rosters_match_the_schema() {
+fn written_drivers_and_cars_match_their_schemas() {
     let db = slotpilot_store::Database::open_in_memory().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let photos = slotpilot_store::Photos::new(folder.path());
-    let file = slotpilot_store::RosterFile::from_json(&roster_sample().to_string()).unwrap();
-    db.import_roster(&file, &slotpilot_store::Replace::default(), &photos)
-        .unwrap();
-    let written = db.export_roster(&photos, "2026-12-06T18:30:00Z").unwrap();
-    roster().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
+    let none = slotpilot_store::Replace::default();
+    let file = slotpilot_store::DriversFile::from_json(&drivers_sample().to_string()).unwrap();
+    db.import_drivers(&file, &none, &photos).unwrap();
+    let file = slotpilot_store::CarsFile::from_json(&cars_sample().to_string()).unwrap();
+    db.import_cars(&file, &none).unwrap();
+    let written = db.export_drivers(&photos, "2026-12-06T18:30:00Z").unwrap();
+    drivers().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
+    let written = db.export_cars("2026-12-06T18:30:00Z").unwrap();
+    cars().agree(&serde_json::from_str(&written.to_json()).unwrap(), true);
 }
 
 #[test]
-fn the_roster_schema_and_parser_agree() {
-    let kind = roster();
-    let base = roster_sample();
+fn the_drivers_schema_and_parser_agree() {
+    let kind = drivers();
+    let base = drivers_sample();
     kind.agree(&base, true);
     kind.agree(&without(&base, "exported_at"), true);
     kind.agree(&set(&base, "drivers", json!([])), true);
     for invalid in [
-        set(&base, "format", json!("slotpilot.track")),
+        set(&base, "format", json!("slotpilot.cars")),
+        set(&base, "format", json!("slotpilot.roster")),
         set(&base, "version", json!(2)),
         without(&base, "drivers"),
-        without(&base, "cars"),
+        set(&base, "cars", json!([])),
         set(&base, "extra", json!(1)),
         set(&base, "drivers/0/name", json!("  ")),
         without(&base, "drivers/0/short_name"),
@@ -1057,9 +1078,30 @@ fn the_roster_schema_and_parser_agree() {
         set(&base, "drivers/0/photo/data", json!("not base64!")),
         without(&base, "drivers/0/photo/data"),
         set(&base, "drivers/0/photo/extra", json!(1)),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
+fn the_cars_schema_and_parser_agree() {
+    let kind = cars();
+    let base = cars_sample();
+    kind.agree(&base, true);
+    kind.agree(&without(&base, "exported_at"), true);
+    kind.agree(&set(&base, "cars", json!([])), true);
+    kind.agree(&without(&base, "cars/1/scale"), true);
+    for invalid in [
+        set(&base, "format", json!("slotpilot.drivers")),
+        set(&base, "version", json!(2)),
+        without(&base, "cars"),
+        set(&base, "drivers", json!([])),
         set(&base, "cars/0/name", json!("")),
         without(&base, "cars/1/name"),
         set(&base, "cars/0/maker", json!(3)),
+        set(&base, "cars/0/scale", json!("1:32")),
+        set(&base, "cars/0/scale", json!(0)),
+        set(&base, "cars/0/scale", json!(1001)),
         set(&base, "cars/0/colour", json!("red")),
     ] {
         kind.agree(&invalid, false);

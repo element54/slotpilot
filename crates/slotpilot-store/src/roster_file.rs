@@ -1,7 +1,10 @@
-//! Drivers and cars as one file, to move them to another SlotPilot: the
-//! `slotpilot.roster` format, JSON with the photos embedded (described by
-//! `schemas/slotpilot.roster.v1.schema.json`), and a CSV without photos for
-//! spreadsheets. Ids are not part of it: they mean nothing elsewhere.
+//! Drivers and cars as files, to move them to another SlotPilot. Each kind
+//! has a format of its own: `slotpilot.drivers`, JSON with the photos
+//! embedded, and `slotpilot.cars` (described by
+//! `schemas/slotpilot.drivers.v1.schema.json` and
+//! `schemas/slotpilot.cars.v1.schema.json`), plus a CSV each without
+//! photos for spreadsheets. Ids are not part of them: they mean nothing
+//! elsewhere.
 //!
 //! Importing matches drivers and cars by name, ignoring case and outer
 //! spaces. A name that exists already is skipped, unless the importer asks
@@ -12,30 +15,43 @@ use std::fmt;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use crate::cars::{CarDetails, CarId, CarInput};
+use crate::cars::{CarDetails, CarInput};
 use crate::db::{Database, DbError};
 use crate::drivers::{DriverId, DriverInput};
 use crate::photos::{ImageType, MAX_PHOTO_BYTES, Photos};
 use crate::record::RecordError;
-use crate::scale::parse_scale;
 
-/// The `format` of a roster file.
-pub const ROSTER_FORMAT: &str = "slotpilot.roster";
-/// The version of the roster format this SlotPilot writes and reads.
+/// The `format` of a drivers file.
+pub const DRIVERS_FORMAT: &str = "slotpilot.drivers";
+/// The `format` of a cars file.
+pub const CARS_FORMAT: &str = "slotpilot.cars";
+/// The version of both formats that this SlotPilot writes and reads.
 pub const ROSTER_VERSION: u32 = 1;
 
-/// Drivers and cars, as written to and read from a roster file.
+/// Drivers, as written to and read from a drivers file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RosterFile {
+pub struct DriversFile {
     pub format: String,
     pub version: u32,
     /// When the file was written, in UTC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exported_at: Option<String>,
     pub drivers: Vec<RosterDriver>,
+}
+
+/// Cars, as written to and read from a cars file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CarsFile {
+    pub format: String,
+    pub version: u32,
+    /// When the file was written, in UTC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exported_at: Option<String>,
     pub cars: Vec<RosterCar>,
 }
 
@@ -50,7 +66,7 @@ pub struct RosterDriver {
     pub photo: Option<RosterPhoto>,
 }
 
-/// A photo embedded in a roster file.
+/// A photo embedded in a drivers file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RosterPhoto {
@@ -69,62 +85,35 @@ pub struct RosterCar {
     pub maker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    /// The denominator of 1:n. Files written before it became a number
-    /// carry text such as `1:32`, read as [`parse_scale`] does; text it
-    /// cannot read is no scale.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "scale_number_or_text"
-    )]
+    /// The denominator of 1:n.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
 }
 
-/// A car's scale as a number, or as text in files of older versions.
-fn scale_number_or_text<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Scale {
-        Number(u32),
-        Text(String),
-    }
-    Ok(match Option::<Scale>::deserialize(deserializer)? {
-        None => None,
-        Some(Scale::Number(scale)) => Some(scale),
-        Some(Scale::Text(text)) => parse_scale(&text),
-    })
-}
-
-/// Why a roster file was refused.
+/// Why a drivers or cars file was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RosterFileError {
     /// Not JSON, or JSON of another shape.
     Malformed(String),
-    /// Not a roster file.
+    /// Not a file of the kind expected.
     WrongFormat,
-    /// A version of the roster format this SlotPilot does not know.
+    /// A version of the format this SlotPilot does not know.
     UnsupportedVersion(u64),
-    /// A driver breaks a rule: their index in the file and why.
-    Driver(usize, String),
-    /// A car breaks a rule: its index in the file and why.
-    Car(usize, String),
+    /// A driver or car breaks a rule: its index in the file and why.
+    Entry(usize, String),
 }
 
 impl fmt::Display for RosterFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RosterFileError::Malformed(error) => write!(f, "not a roster file: {error}"),
-            RosterFileError::WrongFormat => write!(f, "not a {ROSTER_FORMAT} file"),
+            RosterFileError::Malformed(error) => write!(f, "not a usable file: {error}"),
+            RosterFileError::WrongFormat => write!(f, "not a file of drivers or cars as expected"),
             RosterFileError::UnsupportedVersion(version) => {
-                write!(f, "roster format version {version} is not supported")
+                write!(f, "format version {version} is not supported")
             }
-            RosterFileError::Driver(index, why) => write!(f, "driver {}: {why}", index + 1),
-            RosterFileError::Car(index, why) => write!(f, "car {}: {why}", index + 1),
+            RosterFileError::Entry(index, why) => write!(f, "entry {}: {why}", index + 1),
         }
     }
 }
@@ -134,36 +123,25 @@ impl std::error::Error for RosterFileError {}
 /// Which clashing names to replace; any other clash is skipped. Names are
 /// compared with [`same_name`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Replace {
-    pub drivers: HashSet<String>,
-    pub cars: HashSet<String>,
-}
+pub struct Replace(HashSet<String>);
 
 impl Replace {
-    /// Replaces the drivers and cars with these names.
-    pub fn new<'a>(
-        drivers: impl IntoIterator<Item = &'a str>,
-        cars: impl IntoIterator<Item = &'a str>,
-    ) -> Self {
-        Replace {
-            drivers: drivers.into_iter().map(name_key).collect(),
-            cars: cars.into_iter().map(name_key).collect(),
-        }
+    /// Replaces the drivers or cars with these names.
+    pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        Replace(names.into_iter().map(name_key).collect())
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.0.contains(&name_key(name))
     }
 }
 
-/// How an import went, per kind.
+/// How an import went.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct ImportCounts {
     pub created: usize,
     pub replaced: usize,
     pub skipped: usize,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-pub struct ImportReport {
-    pub drivers: ImportCounts,
-    pub cars: ImportCounts,
 }
 
 /// The key two names clash on: trimmed and lowercased.
@@ -212,6 +190,15 @@ impl RosterDriver {
             spoken_name: self.spoken_name.clone(),
         }
     }
+
+    /// Checks the driver as if entered, and the photo.
+    fn check(&self) -> Result<(), String> {
+        self.input().checked().map_err(|error| error.to_string())?;
+        if let Some(photo) = &self.photo {
+            photo.bytes()?;
+        }
+        Ok(())
+    }
 }
 
 impl RosterCar {
@@ -226,83 +213,93 @@ impl RosterCar {
             },
         }
     }
+
+    /// Checks the car as if entered.
+    fn check(&self) -> Result<(), String> {
+        self.input()
+            .checked()
+            .map(drop)
+            .map_err(|error| error.to_string())
+    }
 }
 
-impl RosterFile {
-    /// Reads a roster file and checks every driver, car and photo. The
-    /// format and version are checked first, so a newer file is told apart
-    /// from a broken one.
+/// Reads a file of `format`: the format and version are checked first, so
+/// a newer file is told apart from a broken one.
+fn read_file<T: DeserializeOwned>(json: &str, format: &str) -> Result<T, RosterFileError> {
+    let value: serde_json::Value = serde_json::from_str(json)
+        .map_err(|error| RosterFileError::Malformed(error.to_string()))?;
+    if value.get("format").and_then(|f| f.as_str()) != Some(format) {
+        return Err(RosterFileError::WrongFormat);
+    }
+    match value.get("version").and_then(|v| v.as_u64()) {
+        Some(version) if version == u64::from(ROSTER_VERSION) => {}
+        Some(version) => return Err(RosterFileError::UnsupportedVersion(version)),
+        None => return Err(RosterFileError::Malformed("no version".to_owned())),
+    }
+    serde_json::from_value(value).map_err(|error| RosterFileError::Malformed(error.to_string()))
+}
+
+/// Checks every entry with `check`.
+fn check_entries<T>(
+    entries: &[T],
+    check: impl Fn(&T) -> Result<(), String>,
+) -> Result<(), RosterFileError> {
+    for (index, entry) in entries.iter().enumerate() {
+        check(entry).map_err(|why| RosterFileError::Entry(index, why))?;
+    }
+    Ok(())
+}
+
+impl DriversFile {
+    /// Reads a drivers file and checks every driver and photo.
     pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
-        let value: serde_json::Value = serde_json::from_str(json)
-            .map_err(|error| RosterFileError::Malformed(error.to_string()))?;
-        if value.get("format").and_then(|f| f.as_str()) != Some(ROSTER_FORMAT) {
-            return Err(RosterFileError::WrongFormat);
-        }
-        match value.get("version").and_then(|v| v.as_u64()) {
-            Some(version) if version == u64::from(ROSTER_VERSION) => {}
-            Some(version) => return Err(RosterFileError::UnsupportedVersion(version)),
-            None => return Err(RosterFileError::Malformed("no version".to_owned())),
-        }
-        let file: RosterFile = serde_json::from_value(value)
-            .map_err(|error| RosterFileError::Malformed(error.to_string()))?;
-        for (index, driver) in file.drivers.iter().enumerate() {
-            let invalid = |why: String| RosterFileError::Driver(index, why);
-            driver
-                .input()
-                .checked()
-                .map_err(|error| invalid(error.to_string()))?;
-            if let Some(photo) = &driver.photo {
-                photo.bytes().map_err(invalid)?;
-            }
-        }
-        for (index, car) in file.cars.iter().enumerate() {
-            car.input()
-                .checked()
-                .map_err(|error| RosterFileError::Car(index, error.to_string()))?;
-        }
+        let file: DriversFile = read_file(json, DRIVERS_FORMAT)?;
+        check_entries(&file.drivers, RosterDriver::check)?;
         Ok(file)
     }
 
     pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(self).expect("a roster serializes")
+        serde_json::to_string_pretty(self).expect("drivers serialize")
     }
 
-    /// Drivers and cars as CSV for spreadsheets, without photos: a header
-    /// row, then one row per driver and one per car, told apart by the
-    /// first column (`driver` or `car`).
+    /// The drivers as CSV for spreadsheets, without photos: a header row,
+    /// then one row per driver.
+    pub fn to_csv(&self) -> String {
+        let mut csv =
+            crate::results::csv_row(&["name", "short_name", "spoken_name"].map(str::to_owned));
+        for driver in &self.drivers {
+            csv.push_str(&crate::results::csv_row(&[
+                driver.name.clone(),
+                driver.short_name.clone(),
+                driver.spoken_name.clone().unwrap_or_default(),
+            ]));
+        }
+        csv
+    }
+}
+
+impl CarsFile {
+    /// Reads a cars file and checks every car.
+    pub fn from_json(json: &str) -> Result<Self, RosterFileError> {
+        let file: CarsFile = read_file(json, CARS_FORMAT)?;
+        check_entries(&file.cars, RosterCar::check)?;
+        Ok(file)
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).expect("cars serialize")
+    }
+
+    /// The cars as CSV for spreadsheets: a header row, then one row per
+    /// car.
     pub fn to_csv(&self) -> String {
         let text = |value: &Option<String>| value.clone().unwrap_or_default();
         let mut csv = crate::results::csv_row(
-            &[
-                "type",
-                "name",
-                "short_name",
-                "spoken_name",
-                "maker",
-                "model",
-                "scale",
-                "class",
-            ]
-            .map(str::to_owned),
+            &["name", "maker", "model", "scale", "class"].map(str::to_owned),
         );
-        for driver in &self.drivers {
-            csv.push_str(&crate::results::csv_row(&[
-                "driver".to_owned(),
-                driver.name.clone(),
-                driver.short_name.clone(),
-                text(&driver.spoken_name),
-                String::new(),
-                String::new(),
-                String::new(),
-                String::new(),
-            ]));
-        }
         for car in &self.cars {
             csv.push_str(&crate::results::csv_row(&[
-                "car".to_owned(),
                 car.name.clone(),
-                String::new(),
-                String::new(),
                 text(&car.maker),
                 text(&car.model),
                 car.scale.map(|scale| scale.to_string()).unwrap_or_default(),
@@ -351,12 +348,12 @@ impl From<rusqlite::Error> for ImportError {
 }
 
 impl Database {
-    /// Every driver with their photo and every car, as a roster file.
-    pub fn export_roster(
+    /// Every driver with their photo, as a drivers file.
+    pub fn export_drivers(
         &self,
         photos: &Photos,
         exported_at: &str,
-    ) -> Result<RosterFile, RecordError> {
+    ) -> Result<DriversFile, RecordError> {
         let mut drivers = Vec::new();
         for driver in self.drivers()? {
             let photo = photos
@@ -370,6 +367,16 @@ impl Database {
                 photo,
             });
         }
+        Ok(DriversFile {
+            format: DRIVERS_FORMAT.to_owned(),
+            version: ROSTER_VERSION,
+            exported_at: Some(exported_at.to_owned()),
+            drivers,
+        })
+    }
+
+    /// Every car, as a cars file.
+    pub fn export_cars(&self, exported_at: &str) -> Result<CarsFile, RecordError> {
         let cars = self
             .cars()?
             .into_iter()
@@ -381,27 +388,26 @@ impl Database {
                 class: car.details.class,
             })
             .collect();
-        Ok(RosterFile {
-            format: ROSTER_FORMAT.to_owned(),
+        Ok(CarsFile {
+            format: CARS_FORMAT.to_owned(),
             version: ROSTER_VERSION,
             exported_at: Some(exported_at.to_owned()),
-            drivers,
             cars,
         })
     }
 
-    /// Adds the drivers and cars of `file`, checked by
-    /// [`RosterFile::from_json`]. One whose name exists already is replaced
-    /// if `replace` names it, else skipped. A replaced driver gets the
-    /// photo of the file, or none. The database changes all at once or not
-    /// at all; photos are written afterwards.
-    pub fn import_roster(
+    /// Adds the drivers of `file`, checked by [`DriversFile::from_json`].
+    /// One whose name exists already is replaced if `replace` names it,
+    /// else skipped. A replaced driver gets the photo of the file, or none.
+    /// The database changes all at once or not at all; photos are written
+    /// afterwards.
+    pub fn import_drivers(
         &self,
-        file: &RosterFile,
+        file: &DriversFile,
         replace: &Replace,
         photos: &Photos,
-    ) -> Result<ImportReport, ImportError> {
-        let mut report = ImportReport::default();
+    ) -> Result<ImportCounts, ImportError> {
+        let mut counts = ImportCounts::default();
         let mut new_photos: Vec<(DriverId, Option<Vec<u8>>)> = Vec::new();
         let tx = self.conn().unchecked_transaction()?;
         for driver in &file.drivers {
@@ -416,41 +422,21 @@ impl Database {
                 .filter(|known| same_name(&known.name, &driver.name))
                 .min_by_key(|known| known.id);
             let id = match existing {
-                Some(known) if replace.drivers.contains(&name_key(&driver.name)) => {
+                Some(known) if replace.contains(&driver.name) => {
                     self.update_driver(known.id, &input)?;
-                    report.drivers.replaced += 1;
+                    counts.replaced += 1;
                     known.id
                 }
                 Some(_) => {
-                    report.drivers.skipped += 1;
+                    counts.skipped += 1;
                     continue;
                 }
                 None => {
-                    report.drivers.created += 1;
+                    counts.created += 1;
                     self.create_driver(&input)?.id
                 }
             };
             new_photos.push((id, photo));
-        }
-        for car in &file.cars {
-            let input = car.input();
-            let existing: Option<CarId> = self
-                .cars()?
-                .into_iter()
-                .filter(|known| same_name(&known.name, &car.name))
-                .map(|known| known.id)
-                .min();
-            match existing {
-                Some(id) if replace.cars.contains(&name_key(&car.name)) => {
-                    self.update_car(id, &input)?;
-                    report.cars.replaced += 1;
-                }
-                Some(_) => report.cars.skipped += 1,
-                None => {
-                    self.create_car(&input)?;
-                    report.cars.created += 1;
-                }
-            }
         }
         tx.commit()?;
         for (id, photo) in new_photos {
@@ -462,12 +448,48 @@ impl Database {
                 tracing::error!("cannot write the photo of driver {}: {error}", id.0);
             }
         }
-        Ok(report)
+        Ok(counts)
+    }
+
+    /// Adds the cars of `file`, checked by [`CarsFile::from_json`]. One
+    /// whose name exists already is replaced if `replace` names it, else
+    /// skipped. The database changes all at once or not at all.
+    pub fn import_cars(
+        &self,
+        file: &CarsFile,
+        replace: &Replace,
+    ) -> Result<ImportCounts, ImportError> {
+        let mut counts = ImportCounts::default();
+        let tx = self.conn().unchecked_transaction()?;
+        for car in &file.cars {
+            let input = car.input();
+            let existing = self
+                .cars()?
+                .into_iter()
+                .filter(|known| same_name(&known.name, &car.name))
+                .map(|known| known.id)
+                .min();
+            match existing {
+                Some(id) if replace.contains(&car.name) => {
+                    self.update_car(id, &input)?;
+                    counts.replaced += 1;
+                }
+                Some(_) => counts.skipped += 1,
+                None => {
+                    self.create_car(&input)?;
+                    counts.created += 1;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(counts)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
     use crate::photos::tests::png;
 
@@ -505,21 +527,23 @@ mod tests {
         (folder, photos, db)
     }
 
-    fn file_json(drivers: serde_json::Value, cars: serde_json::Value) -> String {
-        serde_json::json!({
-            "format": "slotpilot.roster",
-            "version": 1,
-            "drivers": drivers,
-            "cars": cars,
-        })
-        .to_string()
+    fn drivers_json(drivers: serde_json::Value) -> String {
+        json!({"format": "slotpilot.drivers", "version": 1, "drivers": drivers}).to_string()
+    }
+
+    fn cars_json(cars: serde_json::Value) -> String {
+        json!({"format": "slotpilot.cars", "version": 1, "cars": cars}).to_string()
+    }
+
+    fn lines(csv: String) -> Vec<String> {
+        csv.trim_end().split("\r\n").map(str::to_owned).collect()
     }
 
     #[test]
-    fn an_export_holds_drivers_with_photos_and_cars() {
+    fn a_drivers_export_holds_every_driver_with_their_photo() {
         let (_folder, photos, db) = sample();
-        let file = db.export_roster(&photos, "2026-12-06T18:30:00Z").unwrap();
-        assert_eq!(file.format, "slotpilot.roster");
+        let file = db.export_drivers(&photos, "2026-12-06T18:30:00Z").unwrap();
+        assert_eq!(file.format, "slotpilot.drivers");
         assert_eq!(file.version, 1);
         assert_eq!(file.exported_at.as_deref(), Some("2026-12-06T18:30:00Z"));
         assert_eq!(file.drivers.len(), 2);
@@ -530,56 +554,57 @@ mod tests {
         assert_eq!(photo.mime, "image/png");
         assert_eq!(photo.bytes().unwrap(), png());
         assert_eq!(file.drivers[1].photo, None);
+        assert_eq!(DriversFile::from_json(&file.to_json()).unwrap(), file);
+    }
+
+    #[test]
+    fn a_cars_export_holds_every_car() {
+        let (_folder, _photos, db) = sample();
+        let file = db.export_cars("2026-12-06T18:30:00Z").unwrap();
+        assert_eq!(file.format, "slotpilot.cars");
+        assert_eq!(file.cars.len(), 1);
         assert_eq!(file.cars[0].maker.as_deref(), Some("Carrera"));
+        assert_eq!(CarsFile::from_json(&file.to_json()).unwrap(), file);
     }
 
     #[test]
-    fn an_export_reads_back_the_same() {
+    fn drivers_and_cars_have_a_csv_each_without_photos() {
         let (_folder, photos, db) = sample();
-        let file = db.export_roster(&photos, "2026-12-06T18:30:00Z").unwrap();
-        assert_eq!(RosterFile::from_json(&file.to_json()).unwrap(), file);
-    }
-
-    #[test]
-    fn the_csv_has_one_row_per_driver_and_car_without_photos() {
-        let (_folder, photos, db) = sample();
-        let csv = db.export_roster(&photos, "x").unwrap().to_csv();
-        let lines: Vec<&str> = csv.trim_end().split("\r\n").collect();
+        let drivers = db.export_drivers(&photos, "x").unwrap();
         assert_eq!(
-            lines,
+            lines(drivers.to_csv()),
             [
-                "type,name,short_name,spoken_name,maker,model,scale,class",
-                "driver,Anna Schmidt,SMI,Anna Schmitt,,,,",
-                "driver,Bert,BER,,,,,",
-                "car,Porsche 911,,,Carrera,,,",
+                "name,short_name,spoken_name",
+                "Anna Schmidt,SMI,Anna Schmitt",
+                "Bert,BER,",
             ]
         );
+        let cars = db.export_cars("x").unwrap();
+        assert_eq!(
+            lines(cars.to_csv()),
+            ["name,maker,model,scale,class", "Porsche 911,Carrera,,,"]
+        );
     }
 
     #[test]
-    fn scales_are_numbers_and_text_from_older_files_is_read() {
-        let json = file_json(
-            serde_json::json!([]),
-            serde_json::json!([
-                {"name": "A", "scale": 32},
-                {"name": "B", "scale": "1:24"},
-                {"name": "C", "scale": "GT3"},
-                {"name": "D", "scale": null},
-                {"name": "E"},
-            ]),
-        );
-        let file = RosterFile::from_json(&json).unwrap();
+    fn scales_are_numbers() {
+        let file = CarsFile::from_json(&cars_json(json!([
+            {"name": "A", "scale": 32},
+            {"name": "D", "scale": null},
+            {"name": "E"},
+        ])))
+        .unwrap();
         let scales: Vec<_> = file.cars.iter().map(|car| car.scale).collect();
-        assert_eq!(scales, [Some(32), Some(24), None, None, None]);
+        assert_eq!(scales, [Some(32), None, None]);
         assert!(file.to_json().contains(r#""scale": 32"#));
-        assert!(file.to_csv().contains("car,A,,,,,32,\r\n"));
-        let json = file_json(
-            serde_json::json!([]),
-            serde_json::json!([{"name": "A", "scale": 0}]),
-        );
+        assert!(file.to_csv().contains("A,,,32,\r\n"));
         assert!(matches!(
-            RosterFile::from_json(&json),
-            Err(RosterFileError::Car(0, _))
+            CarsFile::from_json(&cars_json(json!([{"name": "A", "scale": "1:32"}]))),
+            Err(RosterFileError::Malformed(_))
+        ));
+        assert!(matches!(
+            CarsFile::from_json(&cars_json(json!([{"name": "A", "scale": 0}]))),
+            Err(RosterFileError::Entry(0, _))
         ));
     }
 
@@ -587,64 +612,72 @@ mod tests {
     fn other_formats_and_versions_are_refused() {
         let other = r#"{"format": "slotpilot.track", "version": 1}"#;
         assert_eq!(
-            RosterFile::from_json(other),
+            DriversFile::from_json(other),
             Err(RosterFileError::WrongFormat)
         );
-        let newer = r#"{"format": "slotpilot.roster", "version": 2, "drivers": [], "cars": []}"#;
         assert_eq!(
-            RosterFile::from_json(newer),
+            CarsFile::from_json(&drivers_json(json!([]))),
+            Err(RosterFileError::WrongFormat)
+        );
+        assert_eq!(
+            DriversFile::from_json(&cars_json(json!([]))),
+            Err(RosterFileError::WrongFormat)
+        );
+        let roster = r#"{"format": "slotpilot.roster", "version": 1, "drivers": [], "cars": []}"#;
+        assert_eq!(
+            DriversFile::from_json(roster),
+            Err(RosterFileError::WrongFormat)
+        );
+        let newer = r#"{"format": "slotpilot.drivers", "version": 2, "drivers": []}"#;
+        assert_eq!(
+            DriversFile::from_json(newer),
             Err(RosterFileError::UnsupportedVersion(2))
         );
         assert!(matches!(
-            RosterFile::from_json("not json"),
+            DriversFile::from_json("not json"),
             Err(RosterFileError::Malformed(_))
         ));
     }
 
     #[test]
     fn unknown_fields_are_refused() {
-        let json = file_json(
-            serde_json::json!([{"name": "Anna", "short_name": "ANN", "nick": "x"}]),
-            serde_json::json!([]),
-        );
+        let json = drivers_json(json!([{"name": "Anna", "short_name": "ANN", "nick": "x"}]));
         assert!(matches!(
-            RosterFile::from_json(&json),
+            DriversFile::from_json(&json),
+            Err(RosterFileError::Malformed(_))
+        ));
+        let json = json!({"format": "slotpilot.drivers", "version": 1, "drivers": [], "cars": []});
+        assert!(matches!(
+            DriversFile::from_json(&json.to_string()),
             Err(RosterFileError::Malformed(_))
         ));
     }
 
     #[test]
     fn drivers_and_cars_are_checked_as_when_entered() {
-        let json = file_json(
-            serde_json::json!([{"name": "Anna", "short_name": "ANNA"}]),
-            serde_json::json!([]),
-        );
+        let json = drivers_json(json!([{"name": "Anna", "short_name": "ANNA"}]));
         assert!(matches!(
-            RosterFile::from_json(&json),
-            Err(RosterFileError::Driver(0, _))
+            DriversFile::from_json(&json),
+            Err(RosterFileError::Entry(0, _))
         ));
-        let json = file_json(serde_json::json!([]), serde_json::json!([{"name": " "}]));
         assert!(matches!(
-            RosterFile::from_json(&json),
-            Err(RosterFileError::Car(0, _))
+            CarsFile::from_json(&cars_json(json!([{"name": "GT3"}, {"name": " "}]))),
+            Err(RosterFileError::Entry(1, _))
         ));
     }
 
     #[test]
     fn photos_must_be_images_of_their_type() {
         for photo in [
-            serde_json::json!({"type": "image/png", "data": "not base64!"}),
-            serde_json::json!({"type": "image/jpeg", "data": BASE64.encode(png())}),
-            serde_json::json!({"type": "image/png", "data": BASE64.encode(b"text")}),
+            json!({"type": "image/png", "data": "not base64!"}),
+            json!({"type": "image/jpeg", "data": BASE64.encode(png())}),
+            json!({"type": "image/png", "data": BASE64.encode(b"text")}),
         ] {
-            let json = file_json(
-                serde_json::json!([{"name": "Anna", "short_name": "ANN", "photo": photo}]),
-                serde_json::json!([]),
-            );
+            let json = drivers_json(json!([{"name": "Anna", "short_name": "ANN", "photo": photo}]));
             assert!(
                 matches!(
-                    RosterFile::from_json(&json),
-                    Err(RosterFileError::Driver(0, _))
+                    DriversFile::from_json(&json),
+                    Err(RosterFileError::Entry(0, _))
                 ),
                 "{photo}"
             );
@@ -655,70 +688,59 @@ mod tests {
     fn photos_larger_than_allowed_are_refused() {
         let mut big = png();
         big.resize(MAX_PHOTO_BYTES + 1, 0);
-        let json = file_json(
-            serde_json::json!([{"name": "Anna", "short_name": "ANN",
-                "photo": {"type": "image/png", "data": BASE64.encode(&big)}}]),
-            serde_json::json!([]),
-        );
+        let json = drivers_json(json!([{"name": "Anna", "short_name": "ANN",
+            "photo": {"type": "image/png", "data": BASE64.encode(&big)}}]));
         assert!(matches!(
-            RosterFile::from_json(&json),
-            Err(RosterFileError::Driver(0, _))
+            DriversFile::from_json(&json),
+            Err(RosterFileError::Entry(0, _))
         ));
-    }
-
-    fn names(db: &Database) -> (Vec<String>, Vec<String>) {
-        (
-            db.drivers().unwrap().into_iter().map(|d| d.name).collect(),
-            db.cars().unwrap().into_iter().map(|c| c.name).collect(),
-        )
     }
 
     #[test]
     fn importing_into_an_empty_database_creates_everything_with_photos() {
         let (_folder, photos, db) = sample();
-        let file = db.export_roster(&photos, "x").unwrap();
+        let drivers = db.export_drivers(&photos, "x").unwrap();
+        let cars = db.export_cars("x").unwrap();
         let target_folder = tempfile::tempdir().unwrap();
         let target_photos = Photos::new(target_folder.path());
         let target = Database::open_in_memory().unwrap();
-        let report = target
-            .import_roster(&file, &Replace::default(), &target_photos)
+        let counts = target
+            .import_drivers(&drivers, &Replace::default(), &target_photos)
             .unwrap();
-        assert_eq!(report.drivers.created, 2);
-        assert_eq!(report.cars.created, 1);
-        let (drivers, cars) = names(&target);
-        assert_eq!(drivers, ["Anna Schmidt", "Bert"]);
+        assert_eq!(counts.created, 2);
+        let counts = target.import_cars(&cars, &Replace::default()).unwrap();
+        assert_eq!(counts.created, 1);
+        let names: Vec<_> = target
+            .drivers()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(names, ["Anna Schmidt", "Bert"]);
+        let cars: Vec<_> = target.cars().unwrap().into_iter().map(|c| c.name).collect();
         assert_eq!(cars, ["Porsche 911"]);
         let anna = &target.drivers().unwrap()[0];
         assert_eq!(target_photos.read(anna.id).unwrap().unwrap().bytes, png());
     }
 
     #[test]
-    fn clashing_names_are_skipped_unless_replaced() {
+    fn clashing_drivers_are_skipped_unless_replaced() {
         let (_folder, photos, db) = sample();
-        let json = file_json(
-            serde_json::json!([
-                {"name": " anna schmidt ", "short_name": "ANS"},
-                {"name": "BERT", "short_name": "BRT"},
-                {"name": "Cleo", "short_name": "CLE"},
-            ]),
-            serde_json::json!([{"name": "porsche 911", "maker": "Other"}, {"name": "BMW"}]),
-        );
-        let file = RosterFile::from_json(&json).unwrap();
-        let replace = Replace::new(["Anna Schmidt"], ["Porsche 911"]);
-        let report = db.import_roster(&file, &replace, &photos).unwrap();
+        let file = DriversFile::from_json(&drivers_json(json!([
+            {"name": " anna schmidt ", "short_name": "ANS"},
+            {"name": "BERT", "short_name": "BRT"},
+            {"name": "Cleo", "short_name": "CLE"},
+        ])))
+        .unwrap();
+        let counts = db
+            .import_drivers(&file, &Replace::new(["Anna Schmidt"]), &photos)
+            .unwrap();
         assert_eq!(
-            report,
-            ImportReport {
-                drivers: ImportCounts {
-                    created: 1,
-                    replaced: 1,
-                    skipped: 1
-                },
-                cars: ImportCounts {
-                    created: 1,
-                    replaced: 1,
-                    skipped: 0
-                },
+            counts,
+            ImportCounts {
+                created: 1,
+                replaced: 1,
+                skipped: 1
             }
         );
         let drivers = db.drivers().unwrap();
@@ -733,6 +755,27 @@ mod tests {
             drivers.iter().any(|d| d.short_name == "BER"),
             "Bert is kept"
         );
+    }
+
+    #[test]
+    fn clashing_cars_are_skipped_unless_replaced() {
+        let (_folder, _photos, db) = sample();
+        let file = CarsFile::from_json(&cars_json(json!([
+            {"name": "porsche 911", "maker": "Other"},
+            {"name": "BMW"},
+        ])))
+        .unwrap();
+        let counts = db
+            .import_cars(&file, &Replace::new(["Porsche 911"]))
+            .unwrap();
+        assert_eq!(
+            counts,
+            ImportCounts {
+                created: 1,
+                replaced: 1,
+                skipped: 0
+            }
+        );
         let cars = db.cars().unwrap();
         assert_eq!(cars.len(), 2);
         let porsche = cars
@@ -740,5 +783,7 @@ mod tests {
             .find(|c| same_name(&c.name, "Porsche 911"))
             .unwrap();
         assert_eq!(porsche.details.maker.as_deref(), Some("Other"));
+        let counts = db.import_cars(&file, &Replace::default()).unwrap();
+        assert_eq!(counts.skipped, 2);
     }
 }

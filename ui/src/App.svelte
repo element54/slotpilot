@@ -408,8 +408,10 @@
         part={page === 'users' ? 'users' : 'password'}
         onloginchange={recheckLogin}
       />
-    {:else if page === 'roster' && me?.state === 'logged_in'}
-      <RosterPage {api} {t} onloginchange={recheckLogin} />
+    {:else if (page === 'drivers' || page === 'cars') && me?.state === 'logged_in'}
+      {#key page}
+        <RosterPage kind={page} {api} {t} onloginchange={recheckLogin} />
+      {/key}
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}

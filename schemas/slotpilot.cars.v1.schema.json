@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot cars, format version 1",
+  "description": "Cars, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "cars"],
+  "properties": {
+    "format": { "const": "slotpilot.cars" },
+    "version": { "const": 1 },
+    "exported_at": {
+      "description": "When the file was written, in UTC, e.g. 2026-12-06T18:30:00Z.",
+      "type": ["string", "null"]
+    },
+    "cars": { "type": "array", "items": { "$ref": "#/$defs/car" } }
+  },
+  "$defs": {
+    "name": { "description": "Not empty after trimming.", "type": "string", "pattern": "\\S" },
+    "optional_text": { "type": ["string", "null"] },
+    "car": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "maker": { "$ref": "#/$defs/optional_text" },
+        "model": { "$ref": "#/$defs/optional_text" },
+        "scale": {
+          "description": "The scale as the denominator of 1:n, e.g. 32 for 1:32.",
+          "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 1000 }, { "type": "null" }]
+        },
+        "class": { "description": "Free text, e.g. GT3.", "$ref": "#/$defs/optional_text" }
+      }
+    }
+  }
+}

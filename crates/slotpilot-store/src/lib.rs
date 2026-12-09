@@ -7,8 +7,8 @@
 //!   sessions, settings, drivers, cars and which of them are on which lane;
 //! - presets of race views in the database ([`Preset`]);
 //! - driver photos as files in `photos/` ([`Photos`]);
-//! - drivers and cars exported to and imported from one file
-//!   ([`RosterFile`]);
+//! - drivers and cars exported to and imported from a file each
+//!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
 //!   ([`RaceResult`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -62,8 +62,8 @@ pub use results::{
     ResultPenaltyStatus, ResultProfile, ResultRound, ResultTimedLap, SavedResult, utc_timestamp,
 };
 pub use roster_file::{
-    ImportCounts, ImportError, ImportReport, ROSTER_FORMAT, ROSTER_VERSION, Replace, RosterCar,
-    RosterDriver, RosterFile, RosterFileError, RosterPhoto, same_name,
+    CARS_FORMAT, CarsFile, DRIVERS_FORMAT, DriversFile, ImportCounts, ImportError, ROSTER_VERSION,
+    Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto, same_name,
 };
-pub use scale::{SCALES, parse_scale, valid_scale};
+pub use scale::{SCALES, valid_scale};
 pub use users::{Role, User, UserError};

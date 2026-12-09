@@ -39,7 +39,7 @@ describe('menuFor', () => {
     expect(outline('race_control')).toEqual([
       ['public', ['race', 'results', 'log']],
       ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
-      ['race_control', ['roster', 'race_profiles']],
+      ['race_control', ['drivers', 'cars', 'race_profiles']],
     ])
   })
 
@@ -47,7 +47,7 @@ describe('menuFor', () => {
     expect(outline('admin')).toEqual([
       ['public', ['race', 'results', 'log']],
       ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
-      ['race_control', ['roster', 'race_profiles']],
+      ['race_control', ['drivers', 'cars', 'race_profiles']],
       ['admin', ['track_profiles', 'users', ['tools', ['track_test', 'connector_test', 'backup']]]],
     ])
   })
@@ -71,8 +71,10 @@ describe('pageAllowed', () => {
   })
 
   it('follows the roles for the other pages', () => {
-    expect(pageAllowed('roster', null)).toBe(false)
-    expect(pageAllowed('roster', 'race_control')).toBe(true)
+    expect(pageAllowed('drivers', null)).toBe(false)
+    expect(pageAllowed('drivers', 'race_control')).toBe(true)
+    expect(pageAllowed('cars', null)).toBe(false)
+    expect(pageAllowed('cars', 'race_control')).toBe(true)
     expect(pageAllowed('race_profiles', 'race_control')).toBe(true)
     expect(pageAllowed('track_profiles', 'race_control')).toBe(false)
     expect(pageAllowed('users', 'race_control')).toBe(false)

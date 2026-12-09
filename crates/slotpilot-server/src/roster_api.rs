@@ -1,7 +1,7 @@
 //! The JSON HTTP API for drivers, cars and driver photos under
 //! `/api/drivers` and `/api/cars`, for race control and administrators,
-//! and their export and import as one file under `/api/roster` (the
-//! `slotpilot.roster` JSON with photos, or a CSV without).
+//! and their export and import, each kind on its own (a `slotpilot.drivers`
+//! file with photos or a `slotpilot.cars` file, or a CSV without photos).
 //! Photos are served to everyone, since race views show them without a
 //! login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
 //! get a new snapshot, so lanes show the new names at once.
@@ -16,8 +16,9 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Car, CarDetails, CarId, CarInput, Driver, DriverId, DriverInput, ImportReport, Invalid,
-    MAX_PHOTO_BYTES, PhotoError, RecordError, Replace, RosterFile, utc_timestamp,
+    Car, CarDetails, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile,
+    ImportCounts, ImportError, Invalid, MAX_PHOTO_BYTES, PhotoError, RecordError, Replace,
+    RosterFileError, utc_timestamp,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -48,12 +49,31 @@ pub fn router(state: RosterState) -> Router {
         )
         .route("/api/cars", get(cars).post(create_car))
         .route("/api/cars/{id}", put(update_car).delete(delete_car))
-        .route("/api/roster/export.json", get(export_json))
-        .route("/api/roster/export.csv", get(export_csv))
         .route(
-            "/api/roster/import",
-            post(import)
+            "/api/drivers/export.json",
+            get(|state, headers| export_json(state, headers, Kind::Drivers)),
+        )
+        .route(
+            "/api/drivers/export.csv",
+            get(|state, headers| export_csv(state, headers, Kind::Drivers)),
+        )
+        .route(
+            "/api/drivers/import",
+            post(|state, headers, body| import(state, headers, body, Kind::Drivers))
                 // Room for many drivers with photos, Base64-encoded.
+                .layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)),
+        )
+        .route(
+            "/api/cars/export.json",
+            get(|state, headers| export_json(state, headers, Kind::Cars)),
+        )
+        .route(
+            "/api/cars/export.csv",
+            get(|state, headers| export_csv(state, headers, Kind::Cars)),
+        )
+        .route(
+            "/api/cars/import",
+            post(|state, headers, body| import(state, headers, body, Kind::Cars))
                 .layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)),
         )
         .layer(middleware::from_fn(same_origin_only))
@@ -418,13 +438,34 @@ async fn delete_car(
     .await
 }
 
-/// A roster file as a download named after the time it was made.
-fn download(extension: &str, content_type: &'static str, body: String) -> Response {
+/// What an export or import is about: drivers and cars move apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Drivers,
+    Cars,
+}
+
+impl Kind {
+    /// The kind's name in file names.
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Drivers => "drivers",
+            Kind::Cars => "cars",
+        }
+    }
+}
+
+/// A file of drivers or cars as a download named after its kind and the
+/// time it was made.
+fn download(kind: Kind, extension: &str, content_type: &'static str, body: String) -> Response {
     let stamp: String = utc_timestamp(std::time::SystemTime::now())
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .collect();
-    let disposition = format!("attachment; filename=\"slotpilot-roster-{stamp}.{extension}\"");
+    let disposition = format!(
+        "attachment; filename=\"slotpilot-{}-{stamp}.{extension}\"",
+        kind.name()
+    );
     let mut response = body.into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
@@ -434,81 +475,101 @@ fn download(extension: &str, content_type: &'static str, body: String) -> Respon
     response
 }
 
-fn roster_file(app: &App) -> Result<RosterFile, ApiError> {
+/// Every driver with their photo, or every car, as JSON (`csv`: false) or
+/// CSV.
+fn export(app: &App, kind: Kind, csv: bool) -> Result<String, ApiError> {
     let roster = app.roster();
     let now = utc_timestamp(std::time::SystemTime::now());
-    roster
-        .db()
-        .export_roster(roster.photos(), &now)
-        .map_err(|error| ApiError::Code(internal(error)))
+    let db = roster.db();
+    let failed = |error: RecordError| ApiError::Code(internal(error));
+    Ok(match kind {
+        Kind::Drivers => {
+            let file = db.export_drivers(roster.photos(), &now).map_err(failed)?;
+            if csv { file.to_csv() } else { file.to_json() }
+        }
+        Kind::Cars => {
+            let file = db.export_cars(&now).map_err(failed)?;
+            if csv { file.to_csv() } else { file.to_json() }
+        }
+    })
 }
 
-/// Every driver with their photo and every car, as a `slotpilot.roster` file.
-async fn export_json(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
-    staff(&state, &headers, Access::Read, |app| {
+/// Every driver with their photo, or every car, as a `slotpilot.drivers`
+/// or `slotpilot.cars` file.
+async fn export_json(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    kind: Kind,
+) -> ApiResult<Response> {
+    staff(&state, &headers, Access::Read, move |app| {
         Ok(download(
+            kind,
             "json",
             "application/json",
-            roster_file(app)?.to_json(),
+            export(app, kind, false)?,
         ))
     })
     .await
 }
 
-/// Every driver and car as CSV, without photos.
-async fn export_csv(State(state): State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
-    staff(&state, &headers, Access::Read, |app| {
+/// Every driver, or every car, as CSV without photos.
+async fn export_csv(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    kind: Kind,
+) -> ApiResult<Response> {
+    staff(&state, &headers, Access::Read, move |app| {
         Ok(download(
+            kind,
             "csv",
             "text/csv; charset=utf-8",
-            roster_file(app)?.to_csv(),
+            export(app, kind, true)?,
         ))
     })
     .await
 }
 
-/// An import: the roster file and which clashing names to replace; other
-/// clashes are skipped.
+/// An import: the file and which clashing names to replace; other clashes
+/// are skipped.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ImportBody {
-    roster: serde_json::Value,
+    file: serde_json::Value,
     #[serde(default)]
-    replace: ReplaceBody,
+    replace: Vec<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReplaceBody {
-    #[serde(default)]
-    drivers: Vec<String>,
-    #[serde(default)]
-    cars: Vec<String>,
-}
-
-/// Adds the drivers and cars of a roster file; a name that exists already
-/// is replaced if the body says so, else skipped.
+/// Adds the drivers of a drivers file, or the cars of a cars file; a name
+/// that exists already is replaced if the body says so, else skipped.
 async fn import(
     State(state): State<RosterState>,
     headers: HeaderMap,
     body: Result<Json<ImportBody>, JsonRejection>,
-) -> ApiResult<Json<ImportReport>> {
+    kind: Kind,
+) -> ApiResult<Json<ImportCounts>> {
     let Json(body) = body?;
     staff(&state, &headers, Access::Change, move |app| {
-        let file = RosterFile::from_json(&body.roster.to_string()).map_err(|error| {
-            tracing::warn!("roster file refused: {error}");
+        let refused = |error: RosterFileError| {
+            tracing::warn!("{} file refused: {error}", kind.name());
             ApiError::Code(ErrorCode::InvalidRoster)
-        })?;
-        let replace = Replace::new(
-            body.replace.drivers.iter().map(String::as_str),
-            body.replace.cars.iter().map(String::as_str),
-        );
+        };
+        let failed = |error: ImportError| ApiError::Code(internal(error));
+        let json = body.file.to_string();
+        let replace = Replace::new(body.replace.iter().map(String::as_str));
         let roster = app.roster();
-        let report = roster
-            .db()
-            .import_roster(&file, &replace, roster.photos())
-            .map_err(|error| ApiError::Code(internal(error)))?;
-        Ok(Json(report))
+        let db = roster.db();
+        let counts = match kind {
+            Kind::Drivers => {
+                let file = DriversFile::from_json(&json).map_err(refused)?;
+                db.import_drivers(&file, &replace, roster.photos())
+                    .map_err(failed)?
+            }
+            Kind::Cars => {
+                let file = CarsFile::from_json(&json).map_err(refused)?;
+                db.import_cars(&file, &replace).map_err(failed)?
+            }
+        };
+        Ok(Json(counts))
     })
     .await
 }
@@ -869,7 +930,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn drivers_and_cars_go_out_as_one_file_and_come_back() {
+    async fn drivers_and_cars_go_out_as_files_of_their_own_and_come_back() {
         let f = fixture();
         f.call(
             Method::POST,
@@ -888,40 +949,87 @@ mod tests {
         f.call(
             Method::POST,
             "/api/cars",
-            Some(json!({"name": "GT3", "maker": "X"})),
+            Some(json!({"name": "GT3", "maker": "X", "scale": 32})),
         )
         .await;
 
-        let reply = f.call(Method::GET, "/api/roster/export.json", None).await;
+        let reply = f.call(Method::GET, "/api/drivers/export.json", None).await;
         assert_eq!(reply.status, StatusCode::OK);
-        let file = reply.json();
-        assert_eq!(file["format"], "slotpilot.roster");
-        assert_eq!(file["drivers"][0]["name"], "Anna Berg");
-        assert_eq!(file["drivers"][0]["photo"]["type"], "image/png");
-        assert_eq!(file["cars"][0]["maker"], "X");
+        let drivers_file = reply.json();
+        assert_eq!(drivers_file["format"], "slotpilot.drivers");
+        assert_eq!(drivers_file["drivers"][0]["name"], "Anna Berg");
+        assert_eq!(drivers_file["drivers"][0]["photo"]["type"], "image/png");
+        assert_eq!(drivers_file.get("cars"), None);
 
-        let reply = f.call(Method::GET, "/api/roster/export.csv", None).await;
+        let reply = f.call(Method::GET, "/api/cars/export.json", None).await;
+        let cars_file = reply.json();
+        assert_eq!(cars_file["format"], "slotpilot.cars");
+        assert_eq!(cars_file.get("drivers"), None);
+        assert_eq!(cars_file["cars"][0]["maker"], "X");
+
+        let reply = f.call(Method::GET, "/api/drivers/export.csv", None).await;
         assert_eq!(
             reply.content_type.as_deref(),
             Some("text/csv; charset=utf-8")
         );
         let csv = String::from_utf8(reply.bytes).unwrap();
-        assert!(csv.contains("driver,Anna Berg,BER,"), "{csv}");
+        assert_eq!(csv, "name,short_name,spoken_name\r\nAnna Berg,BER,\r\n");
+        let reply = f.call(Method::GET, "/api/cars/export.csv", None).await;
+        let csv = String::from_utf8(reply.bytes).unwrap();
+        assert_eq!(csv, "name,maker,model,scale,class\r\nGT3,X,,32,\r\n");
 
-        // Into another service: everything is created.
+        // Into another service: each file creates its own kind.
         let other = fixture();
         let reply = other
             .call(
                 Method::POST,
-                "/api/roster/import",
-                Some(json!({"roster": file})),
+                "/api/drivers/import",
+                Some(json!({"file": drivers_file})),
             )
             .await;
         assert_eq!(reply.status, StatusCode::OK);
-        assert_eq!(reply.json()["drivers"]["created"], 1);
-        assert_eq!(reply.json()["cars"]["created"], 1);
+        assert_eq!(
+            reply.json(),
+            json!({"created": 1, "replaced": 0, "skipped": 0})
+        );
+        let reply = other
+            .call(
+                Method::POST,
+                "/api/cars/import",
+                Some(json!({"file": cars_file})),
+            )
+            .await;
+        assert_eq!(reply.json()["created"], 1);
         let drivers = other.call(Method::GET, "/api/drivers", None).await.json();
         assert!(drivers[0]["photo"].is_string());
+        let cars = other.call(Method::GET, "/api/cars", None).await.json();
+        assert_eq!(cars[0]["name"], "GT3");
+    }
+
+    #[tokio::test]
+    async fn an_import_refuses_a_file_of_the_other_kind() {
+        let f = fixture();
+        let drivers = json!({"format": "slotpilot.drivers", "version": 1,
+            "drivers": [{"name": "Anna", "short_name": "ANN"}]});
+        let cars = json!({"format": "slotpilot.cars", "version": 1, "cars": [{"name": "GT3"}]});
+        let both = json!({"format": "slotpilot.roster", "version": 1,
+            "drivers": [{"name": "Anna", "short_name": "ANN"}], "cars": [{"name": "GT3"}]});
+        for (path, file) in [
+            ("/api/drivers/import", &cars),
+            ("/api/cars/import", &drivers),
+            ("/api/drivers/import", &both),
+            ("/api/cars/import", &both),
+        ] {
+            let reply = f
+                .call(Method::POST, path, Some(json!({"file": file})))
+                .await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
+            assert_eq!(reply.json(), json!({"error": "invalid_roster"}));
+        }
+        let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
+        assert_eq!(drivers, json!([]));
+        let cars = f.call(Method::GET, "/api/cars", None).await.json();
+        assert_eq!(cars, json!([]));
     }
 
     #[tokio::test]
@@ -933,58 +1041,84 @@ mod tests {
             Some(json!({"name": "Anna", "short_name": "ANN"})),
         )
         .await;
+        f.call(
+            Method::POST,
+            "/api/drivers",
+            Some(json!({"name": "Bert", "short_name": "BER"})),
+        )
+        .await;
         f.call(Method::POST, "/api/cars", Some(json!({"name": "GT3"})))
             .await;
-        let file = json!({
-            "format": "slotpilot.roster", "version": 1,
-            "drivers": [{"name": "anna", "short_name": "ANA"}],
-            "cars": [{"name": "GT3", "class": "GT"}],
+        let drivers = json!({
+            "format": "slotpilot.drivers", "version": 1,
+            "drivers": [
+                {"name": "anna", "short_name": "ANA"},
+                {"name": "Bert", "short_name": "BEE"},
+            ],
         });
-        let body = json!({"roster": file, "replace": {"drivers": ["Anna"]}});
-        let reply = f.call(Method::POST, "/api/roster/import", Some(body)).await;
+        let body = json!({"file": drivers, "replace": ["Anna"]});
+        let reply = f
+            .call(Method::POST, "/api/drivers/import", Some(body))
+            .await;
         assert_eq!(
             reply.json(),
-            json!({
-                "drivers": {"created": 0, "replaced": 1, "skipped": 0},
-                "cars": {"created": 0, "replaced": 0, "skipped": 1},
-            })
+            json!({"created": 0, "replaced": 1, "skipped": 1})
         );
-        let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
-        assert_eq!(drivers[0]["short_name"], "ANA");
-        let cars = f.call(Method::GET, "/api/cars", None).await.json();
-        assert_eq!(cars[0]["class"], Value::Null);
-    }
+        let list = f.call(Method::GET, "/api/drivers", None).await.json();
+        assert_eq!(list[0]["short_name"], "ANA");
+        assert_eq!(list[1]["short_name"], "BER");
 
-    #[tokio::test]
-    async fn broken_roster_files_change_nothing() {
-        let f = fixture();
-        let file = json!({
-            "format": "slotpilot.roster", "version": 1,
-            "drivers": [{"name": "Anna", "short_name": "ANN"}, {"name": "", "short_name": "BBB"}],
-            "cars": [],
-        });
+        let cars = json!({"format": "slotpilot.cars", "version": 1,
+            "cars": [{"name": "GT3", "class": "GT"}]});
         let reply = f
             .call(
                 Method::POST,
-                "/api/roster/import",
-                Some(json!({"roster": file})),
+                "/api/cars/import",
+                Some(json!({"file": cars})),
             )
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
-        assert_eq!(reply.json(), json!({"error": "invalid_roster"}));
+        assert_eq!(
+            reply.json(),
+            json!({"created": 0, "replaced": 0, "skipped": 1})
+        );
+        let list = f.call(Method::GET, "/api/cars", None).await.json();
+        assert_eq!(list[0]["class"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn broken_files_change_nothing() {
+        let f = fixture();
+        let drivers = json!({
+            "format": "slotpilot.drivers", "version": 1,
+            "drivers": [{"name": "Anna", "short_name": "ANN"}, {"name": "", "short_name": "BBB"}],
+        });
+        let cars = json!({"format": "slotpilot.cars", "version": 1,
+            "cars": [{"name": "GT3"}, {"name": "X", "scale": "1:32"}]});
+        for (path, file) in [("/api/drivers/import", drivers), ("/api/cars/import", cars)] {
+            let reply = f
+                .call(Method::POST, path, Some(json!({"file": file})))
+                .await;
+            assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{path}");
+            assert_eq!(reply.json(), json!({"error": "invalid_roster"}));
+        }
         let drivers = f.call(Method::GET, "/api/drivers", None).await.json();
         assert_eq!(drivers, json!([]));
+        let cars = f.call(Method::GET, "/api/cars", None).await.json();
+        assert_eq!(cars, json!([]));
     }
 
     #[tokio::test]
     async fn export_and_import_need_a_login() {
         let f = fixture();
         for (method, path) in [
-            (Method::GET, "/api/roster/export.json"),
-            (Method::GET, "/api/roster/export.csv"),
-            (Method::POST, "/api/roster/import"),
+            (Method::GET, "/api/drivers/export.json"),
+            (Method::GET, "/api/drivers/export.csv"),
+            (Method::POST, "/api/drivers/import"),
+            (Method::GET, "/api/cars/export.json"),
+            (Method::GET, "/api/cars/export.csv"),
+            (Method::POST, "/api/cars/import"),
         ] {
-            let body = br#"{"roster": {}}"#.to_vec();
+            let body = br#"{"file": {}}"#.to_vec();
             let reply = f.send(method, path, false, "application/json", body).await;
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
         }
