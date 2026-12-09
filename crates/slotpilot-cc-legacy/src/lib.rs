@@ -23,7 +23,7 @@ pub mod usbbox;
 
 pub use config::{
     ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs,
-    StartLightOutputs,
+    SpeedTrapInputs, StartLightOutputs,
 };
 pub use shared::Ended;
 pub use tap::{Tap, Traffic};

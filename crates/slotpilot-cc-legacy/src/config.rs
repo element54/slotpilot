@@ -44,7 +44,7 @@ pub struct Output {
 }
 
 /// The inputs and outputs of one lane.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaneConfig {
     /// The start/finish sensor, which is also the refuel point unless
     /// `refuel` names one of its own.
@@ -53,6 +53,39 @@ pub struct LaneConfig {
     pub power: Option<Output>,
     /// The lane's refuel point apart from start/finish, if it has one.
     pub refuel: Option<RefuelInputs>,
+    /// The timing points between start/finish and start/finish, in the
+    /// direction of travel: entry `n - 1` is timing point `n`.
+    pub timing_points: Vec<Input>,
+    /// The lane's speed trap, if it has one of its own.
+    pub speed_trap: Option<SpeedTrapInputs>,
+}
+
+impl LaneConfig {
+    /// A lane with only a start/finish sensor and maybe a relay.
+    pub fn new(sensor: Input, power: Option<Output>) -> LaneConfig {
+        LaneConfig {
+            sensor,
+            power,
+            refuel: None,
+            timing_points: Vec::new(),
+            speed_trap: None,
+        }
+    }
+
+    /// Every input the lane uses.
+    pub fn inputs(&self) -> impl Iterator<Item = Input> + '_ {
+        std::iter::once(self.sensor)
+            .chain(self.refuel.into_iter().flat_map(|r| r.inputs()))
+            .chain(self.timing_points.iter().copied())
+            .chain(self.speed_trap.into_iter().flat_map(|t| [t.entry, t.exit]))
+    }
+}
+
+/// The two sensors of a speed trap, in the direction of travel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpeedTrapInputs {
+    pub entry: Input,
+    pub exit: Input,
 }
 
 /// The inputs of a refuel point apart from start/finish.
@@ -130,7 +163,8 @@ pub const DEFAULT_TICK: Duration = Duration::from_millis(1);
 
 impl LegacyConfig {
     /// What the controller can do with this wiring: relays, start light
-    /// lamps, refuel points and chaos inputs as wired; no timing points.
+    /// lamps, refuel points, timing points, speed traps and chaos inputs as
+    /// wired.
     pub fn features(&self) -> Features {
         let lights = &self.start_lights;
         Features {
@@ -140,7 +174,8 @@ impl LegacyConfig {
                 || lights.green.is_some()
                 || lights.yellow.is_some(),
             own_start_lights: false,
-            sectors: false,
+            sectors: self.lanes.iter().any(|lane| !lane.timing_points.is_empty()),
+            speed_trap: self.lanes.iter().any(|lane| lane.speed_trap.is_some()),
             refuel_points: self.lanes.iter().any(|lane| lane.refuel.is_some()),
             chaos: !self.chaos_buttons.is_empty(),
         }
@@ -169,9 +204,7 @@ impl LegacyConfig {
         let inputs = self
             .lanes
             .iter()
-            .flat_map(|lane| {
-                std::iter::once(lane.sensor).chain(lane.refuel.into_iter().flat_map(|r| r.inputs()))
-            })
+            .flat_map(LaneConfig::inputs)
             .chain(self.chaos_buttons.iter().map(|button| button.input));
         for input in inputs {
             if input.number == 0 || input.number > input_count {
@@ -262,11 +295,7 @@ mod tests {
     }
 
     fn lane(sensor: u8, relay: Option<(u8, Level)>) -> LaneConfig {
-        LaneConfig {
-            sensor: low(sensor),
-            power: relay.map(|(number, on)| Output { number, on }),
-            refuel: None,
-        }
+        LaneConfig::new(low(sensor), relay.map(|(number, on)| Output { number, on }))
     }
 
     #[test]
@@ -297,10 +326,35 @@ mod tests {
                 start_lights: true,
                 own_start_lights: false,
                 sectors: false,
+                speed_trap: false,
                 refuel_points: true,
                 chaos: true,
             }
         );
+        let timed = LegacyConfig::new(vec![LaneConfig {
+            timing_points: vec![low(7)],
+            speed_trap: Some(SpeedTrapInputs {
+                entry: low(8),
+                exit: low(9),
+            }),
+            ..lane(1, None)
+        }]);
+        assert!(timed.features().sectors);
+        assert!(timed.features().speed_trap);
+    }
+
+    #[test]
+    fn rejects_timing_points_and_traps_the_board_does_not_have() {
+        let mut config = LegacyConfig::new(vec![lane(1, None)]);
+        config.lanes[0].timing_points = vec![low(2), low(17)];
+        assert_eq!(config.validate(16, 0), Err(ConfigError::NoSuchInput(17)));
+        config.lanes[0].timing_points = vec![low(2)];
+        config.lanes[0].speed_trap = Some(SpeedTrapInputs {
+            entry: low(3),
+            exit: low(20),
+        });
+        assert_eq!(config.validate(16, 0), Err(ConfigError::NoSuchInput(20)));
+        assert_eq!(config.validate(32, 0), Ok(()));
     }
 
     #[test]

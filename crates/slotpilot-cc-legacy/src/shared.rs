@@ -189,8 +189,8 @@ pub(crate) fn levels(mask: u64, count: u8) -> Vec<bool> {
     (0..count).map(|bit| mask >> bit & 1 == 1).collect()
 }
 
-/// Hands on what the tracker reported: passes, freed sensors, refuel
-/// points and pressed chaos buttons as track events on `passes`; all but
+/// Hands on what the tracker reported: passes, freed sensors, timing
+/// points, speed traps, refuel points and pressed chaos buttons as track events on `passes`; all but
 /// passes on the optional `inputs`. Returns `false` once nobody listens
 /// for passes any more.
 pub(crate) fn forward(
@@ -212,6 +212,14 @@ pub(crate) fn forward(
         let track_event = match event {
             LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
             LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
+            LegacyEvent::TimingPoint { lane, point, at } => Some(TrackEvent::Sector {
+                lane,
+                sector: point,
+                at,
+            }),
+            LegacyEvent::SpeedTrap { lane, entered, at } => {
+                Some(TrackEvent::SpeedTrap { lane, entered, at })
+            }
             LegacyEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
             LegacyEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
             LegacyEvent::ChaosPressed { button, at } => {

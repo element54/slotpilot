@@ -123,6 +123,7 @@ impl RunLog {
             AnnouncementDto::PersonalBest { .. } => ResultEventKind::PersonalBest,
             AnnouncementDto::FastestLap { .. } => ResultEventKind::FastestLap,
             AnnouncementDto::TrackRecord { .. } => ResultEventKind::TrackRecord,
+            AnnouncementDto::TopSpeed { .. } => ResultEventKind::TopSpeed,
             AnnouncementDto::LeadChange { .. } => ResultEventKind::LeadChange,
             AnnouncementDto::FinalLap { .. } => ResultEventKind::FinalLap,
             AnnouncementDto::Finished { .. } => ResultEventKind::Finished,
@@ -156,6 +157,7 @@ impl RunLog {
             penalty: None,
             correction: None,
             sector: None,
+            speed_m_s: None,
         }
     }
 
@@ -305,6 +307,12 @@ impl RunLog {
                 time_s: Some(millis_to_seconds(time_ms)),
                 ..lane_event(lane, moment.laps_of(lane))
             },
+            AnnouncementDto::TopSpeed {
+                lane, speed_mm_s, ..
+            } => ResultEvent {
+                speed_m_s: Some(f64::from(speed_mm_s) / 1_000.0),
+                ..lane_event(lane, moment.laps_of(lane) + 1)
+            },
             AnnouncementDto::Finished { lane, position } => ResultEvent {
                 position: Some(position),
                 ..lane_event(lane, moment.laps_of(lane))
@@ -371,6 +379,35 @@ impl RunLog {
             lane: Some(lane + 1),
             sector: Some(sector),
             ..Self::event(ResultEventKind::Sector, moment, moment.laps_of(lane))
+        };
+        self.push(moment, false, event);
+    }
+
+    /// Sector `sector` of lap `lap` on track lane `lane` took `time`.
+    pub fn sector_time(
+        &mut self,
+        lane: usize,
+        lap: usize,
+        sector: usize,
+        time: Duration,
+        moment: &Moment,
+    ) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            sector: Some(sector),
+            time_s: Some(seconds(time)),
+            ..Self::event(ResultEventKind::SectorTime, moment, lap)
+        };
+        self.push(moment, false, event);
+    }
+
+    /// The car on track lane `lane` went at `mm_per_s` through its speed
+    /// trap on lap `lap`.
+    pub fn speed(&mut self, lane: usize, lap: usize, mm_per_s: u32, moment: &Moment) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            speed_m_s: Some(f64::from(mm_per_s) / 1_000.0),
+            ..Self::event(ResultEventKind::Speed, moment, lap)
         };
         self.push(moment, false, event);
     }

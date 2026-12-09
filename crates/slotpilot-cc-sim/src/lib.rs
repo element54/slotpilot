@@ -5,7 +5,8 @@
 //! sensor (to refuel) until [`Simulator::leave`]; a refuel point of its
 //! own is reached and left with [`Simulator::refuel_enter`] and
 //! [`Simulator::refuel_exit`]; timing points between start/finish and
-//! start/finish are passed with [`Simulator::sector`]. Chaos buttons are pressed with
+//! start/finish are passed with [`Simulator::sector`] and speed traps
+//! with [`Simulator::speed_trap`]. Chaos buttons are pressed with
 //! [`Simulator::chaos`]; the track power that the race logic switches is
 //! kept for [`Simulator::power`]. As its [`SimOptions`] say, it may play a
 //! controller that halts every car at once or runs start lights of its
@@ -174,6 +175,7 @@ impl Controller for SimController {
                 start_lights: !own_start_lights,
                 own_start_lights,
                 sectors: true,
+                speed_trap: true,
                 refuel_points: true,
                 chaos: true,
             },
@@ -225,6 +227,22 @@ impl Simulator {
     /// start/finish not among them) on `lane` now.
     pub fn sector(&self, lane: usize, sector: usize) -> Result<(), SimError> {
         self.send(lane, |lane, at| TrackEvent::Sector { lane, sector, at })
+    }
+
+    /// Simulates the car on `lane` passing through its speed trap, the
+    /// second sensor now and the first `took` before.
+    pub fn speed_trap(&self, lane: usize, took: Duration) -> Result<(), SimError> {
+        if lane >= self.lanes {
+            return Err(SimError::UnknownLane);
+        }
+        let now = (self.clock)();
+        self.events
+            .send(TrackEvent::SpeedTrap {
+                lane,
+                entered: Timestamp::from_duration(now.saturating_sub(took)),
+                at: Timestamp::from_duration(now),
+            })
+            .map_err(|_| SimError::Disconnected)
     }
 
     /// Simulates the car on `lane` leaving the start/finish sensor now.
@@ -480,6 +498,26 @@ mod tests {
             })
         );
         assert_eq!(sim.sector(2, 1), Err(SimError::UnknownLane));
+    }
+
+    #[test]
+    fn a_speed_trap_reports_both_sensors() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(2_500);
+        assert_eq!(sim.speed_trap(0, Duration::from_millis(40)), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::SpeedTrap {
+                lane: 0,
+                entered: Timestamp::from_millis(2_460),
+                at: Timestamp::from_millis(2_500)
+            })
+        );
+        assert_eq!(
+            sim.speed_trap(2, Duration::from_millis(40)),
+            Err(SimError::UnknownLane)
+        );
     }
 
     #[test]

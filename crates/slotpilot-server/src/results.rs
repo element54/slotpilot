@@ -9,9 +9,11 @@ use slotpilot_core::{
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
-    ResultKind, ResultLength, ResultProfile, ResultRound, ResultTimedLap, utc_timestamp,
+    ResultKind, ResultLapTiming, ResultLength, ResultProfile, ResultRound, ResultTimedLap,
+    utc_timestamp,
 };
 
+use crate::lap_timing::{Driver, LapTiming};
 use crate::protocol::{EntrantDto, LaneEntry};
 
 /// What every result of a run shares.
@@ -23,6 +25,8 @@ pub struct RunInfo {
     pub race_profile: ResultProfile,
     /// A mini race, set up without a race profile.
     pub mini: bool,
+    /// The race profile's scale for every car, if it sets one.
+    pub scale: Option<u32>,
 }
 
 /// The current time in UTC, as results record it.
@@ -55,6 +59,21 @@ struct Row {
     timed: Vec<TimedLap>,
     laps_deducted: usize,
     disqualified: bool,
+    /// Sector times and top speeds by lap.
+    timing: Vec<ResultLapTiming>,
+}
+
+/// What the laps of `driver` measured besides their times.
+fn lap_timing(timing: &LapTiming, driver: Driver) -> Vec<ResultLapTiming> {
+    timing
+        .laps_of(driver)
+        .into_iter()
+        .map(|(lap, times)| ResultLapTiming {
+            lap,
+            sectors_s: times.sectors.iter().map(|time| time.map(seconds)).collect(),
+            top_speed_m_s: times.speed.map(|mm| f64::from(mm) / 1_000.0),
+        })
+        .collect()
 }
 
 fn result(
@@ -87,6 +106,7 @@ fn result(
             .enumerate()
             .map(|(index, row)| {
                 let entry = row.entry.unwrap_or_default();
+                let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
                     position: index + 1,
                     lane: row.lane.map(|lane| lane + 1),
@@ -118,6 +138,8 @@ fn result(
                         .collect(),
                     laps_deducted: row.laps_deducted,
                     disqualified: row.disqualified,
+                    lap_timing: row.timing,
+                    scale,
                 }
             })
             .collect(),
@@ -149,6 +171,7 @@ pub fn practice_result(
     practice: &Practice,
     lanes: &[LaneEntry],
     length: Option<ResultLength>,
+    timing: &LapTiming,
 ) -> RaceResult {
     let rows = practice
         .standings()
@@ -166,6 +189,7 @@ pub fn practice_result(
             timed: Vec::new(),
             laps_deducted: 0,
             disqualified: false,
+            timing: lap_timing(timing, (None, s.lane)),
         })
         .collect();
     result(info, ResultKind::Practice, None, length, rows)
@@ -178,6 +202,7 @@ pub fn qualifying_result(
     qualifying: &Qualifying,
     lanes: &[LaneEntry],
     length: ResultLength,
+    timing: &LapTiming,
 ) -> RaceResult {
     let rows = qualifying
         .standings()
@@ -195,12 +220,18 @@ pub fn qualifying_result(
             timed: qualifying.raw_laps(s.participant),
             laps_deducted: s.struck_laps,
             disqualified: s.disqualified,
+            timing: lap_timing(timing, (None, s.participant.0 as usize)),
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
 }
 
-pub fn race_result(info: &RunInfo, race: &Race, lanes: &[LaneEntry]) -> RaceResult {
+pub fn race_result(
+    info: &RunInfo,
+    race: &Race,
+    lanes: &[LaneEntry],
+    timing: &LapTiming,
+) -> RaceResult {
     let rows = race
         .standings()
         .into_iter()
@@ -217,6 +248,7 @@ pub fn race_result(info: &RunInfo, race: &Race, lanes: &[LaneEntry]) -> RaceResu
             timed: race.raw_laps(s.lane),
             laps_deducted: s.laps_deducted,
             disqualified: s.disqualified,
+            timing: lap_timing(timing, (None, s.lane)),
         })
         .collect();
     let length = Some(length_of(race.rules().mode));
@@ -229,6 +261,7 @@ pub fn heat_result(
     meeting: &Meeting,
     index: usize,
     entrants: &[EntrantDto],
+    timing: &LapTiming,
 ) -> RaceResult {
     let mut results: Vec<_> = meeting
         .heat_results(index)
@@ -256,6 +289,7 @@ pub fn heat_result(
                 .map_or_else(Vec::new, |race| race.raw_laps(seat)),
             laps_deducted: r.laps_deducted,
             disqualified: r.disqualified,
+            timing: lap_timing(timing, (Some(index), r.lane)),
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -271,6 +305,7 @@ pub fn running_heat_result(
     info: &RunInfo,
     meeting: &Meeting,
     entrants: &[EntrantDto],
+    timing: &LapTiming,
 ) -> Option<RaceResult> {
     let index = meeting.current_heat()?;
     let race = meeting.heat_race()?;
@@ -280,8 +315,9 @@ pub fn running_heat_result(
         .into_iter()
         .map(|s| {
             let seat = heat.seats.get(s.lane);
+            let lane = seat.map_or(s.lane, |seat| seat.lane);
             Row {
-                lane: Some(seat.map_or(s.lane, |seat| seat.lane)),
+                lane: Some(lane),
                 entry: seat.and_then(|seat| entrant_entry(entrants, seat.participant)),
                 laps: s.laps,
                 time: race.total_time(s.lane),
@@ -293,6 +329,7 @@ pub fn running_heat_result(
                 timed: race.raw_laps(s.lane),
                 laps_deducted: s.laps_deducted,
                 disqualified: s.disqualified,
+                timing: lap_timing(timing, (Some(index), lane)),
             }
         })
         .collect();
@@ -337,6 +374,7 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
                 timed: Vec::new(),
                 laps_deducted: 0,
                 disqualified: false,
+                timing: Vec::new(),
             }
         })
         .collect();

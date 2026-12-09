@@ -276,6 +276,20 @@ impl Qualifying {
             .collect()
     }
 
+    /// Who drives on `lane` (counting from 0) in the run under way; `None`
+    /// between runs, after the qualifying and on a lane not in the run.
+    pub fn participant_on(&self, lane: usize) -> Option<ParticipantId> {
+        if self.is_over() {
+            return None;
+        }
+        let run = self.current.as_ref()?;
+        run.entries
+            .iter()
+            .map(|&i| &self.entries[i])
+            .find(|entry| entry.lane == lane)
+            .map(|entry| entry.participant)
+    }
+
     /// Starts the next run with the start signal at `at` (controller time).
     pub fn start_run(&mut self, at: Timestamp) -> Result<(), QualifyingControlError> {
         match self.state() {
@@ -678,6 +692,23 @@ mod tests {
             order: order.to_vec(),
         };
         Qualifying::new(track(2), rules(length), format).unwrap()
+    }
+
+    #[test]
+    fn tells_who_drives_on_a_lane_in_the_run_under_way() {
+        let q = simultaneous(QualifyingLength::Laps(3), &[Some(A), None, Some(B)]);
+        assert_eq!(q.participant_on(0), Some(A));
+        assert_eq!(q.participant_on(1), None);
+        assert_eq!(q.participant_on(2), Some(B));
+
+        let mut q = one_at_a_time(QualifyingLength::Laps(1), &[A, B]);
+        assert_eq!(q.participant_on(1), None);
+        q.start_run(START).unwrap();
+        assert_eq!(q.participant_on(1), Some(A));
+        assert_eq!(q.participant_on(0), None);
+        q.end_run(t(1_000)).unwrap();
+        q.start_run(t(2_000)).unwrap();
+        assert_eq!(q.participant_on(1), Some(B));
     }
 
     fn best_laps(q: &Qualifying) -> Vec<(ParticipantId, Option<Duration>)> {

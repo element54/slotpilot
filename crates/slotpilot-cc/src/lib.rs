@@ -74,6 +74,16 @@
 //! point it sees, with no leave; one without timing points never sends
 //! it.
 //!
+//! # Speed traps
+//!
+//! A lane may have a speed trap: two sensors a known distance apart. The
+//! connector pairs the car passing the first (`entered`) and the second
+//! and reports [`TrackEvent::SpeedTrap`] when it passes the second; the
+//! service knows the distance from the track profile and works out the
+//! speed. A connector reports a trap only when the car passed the first
+//! sensor since it last passed the second, and never sends it without a
+//! speed trap.
+//!
 //! # Refuel points
 //!
 //! A lane may refuel apart from start/finish, as its track profile says:
@@ -205,6 +215,13 @@ pub enum TrackEvent {
         sector: usize,
         at: Timestamp,
     },
+    /// The car of `lane` passed through its speed trap: it passed the
+    /// trap's first sensor at `entered` and its second at `at`.
+    SpeedTrap {
+        lane: usize,
+        entered: Timestamp,
+        at: Timestamp,
+    },
     /// The car of `lane` reached its refuel point apart from start/finish:
     /// its refuel sensor became active, or it passed the entry of its
     /// refuel zone. It stands there until [`TrackEvent::RefuelExit`].
@@ -245,6 +262,7 @@ impl TrackEvent {
             TrackEvent::Pass { at, .. }
             | TrackEvent::Leave { at, .. }
             | TrackEvent::Sector { at, .. }
+            | TrackEvent::SpeedTrap { at, .. }
             | TrackEvent::RefuelEnter { at, .. }
             | TrackEvent::RefuelExit { at, .. }
             | TrackEvent::Chaos { at, .. }
@@ -262,6 +280,7 @@ impl TrackEvent {
             TrackEvent::Pass { lane, .. }
             | TrackEvent::Leave { lane, .. }
             | TrackEvent::Sector { lane, .. }
+            | TrackEvent::SpeedTrap { lane, .. }
             | TrackEvent::RefuelEnter { lane, .. }
             | TrackEvent::RefuelExit { lane, .. }
             | TrackEvent::FalseStart { lane, .. } => Some(lane),
@@ -354,6 +373,8 @@ pub struct Features {
     pub own_start_lights: bool,
     /// It reports passes of timing points ([`TrackEvent::Sector`]).
     pub sectors: bool,
+    /// It reports passes through speed traps ([`TrackEvent::SpeedTrap`]).
+    pub speed_trap: bool,
     /// It reports refuel points apart from start/finish
     /// ([`TrackEvent::RefuelEnter`], [`TrackEvent::RefuelExit`]).
     pub refuel_points: bool,

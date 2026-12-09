@@ -8,7 +8,9 @@ A connector opens the device and returns a `Connection`:
 
 - `events`: a blocking `std::sync::mpsc::Receiver<TrackEvent>` with passes,
   cars leaving the sensor, passes of timing points between start/finish
-  and start/finish (`Sector`, numbered from 1 in the direction of travel), cars reaching and leaving a refuel point apart
+  and start/finish (`Sector`, numbered from 1 in the direction of travel),
+  passes through a speed trap of two sensors (`SpeedTrap`, with the times
+  of both), cars reaching and leaving a refuel point apart
   from start/finish (`RefuelEnter`, `RefuelExit`: a refuel sensor becoming
   active and free again, or the entry and exit of a refuel zone), chaos
   buttons (`Chaos`, once per press) and chaos switches (`ChaosSwitch`, on

@@ -492,13 +492,14 @@ mod tests {
     /// Two lanes on inputs 1 and 2 with relays on outputs 3 and 4 (high =
     /// power on), chaos buttons on inputs 5 (lane 2) and 6 (no lane).
     fn config() -> LegacyConfig {
-        let lane = |sensor, relay| LaneConfig {
-            sensor: low(sensor),
-            power: Some(Output {
-                number: relay,
-                on: Level::High,
-            }),
-            refuel: None,
+        let lane = |sensor, relay| {
+            LaneConfig::new(
+                low(sensor),
+                Some(Output {
+                    number: relay,
+                    on: Level::High,
+                }),
+            )
         };
         let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
         config.chaos_buttons = vec![
