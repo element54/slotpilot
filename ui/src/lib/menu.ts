@@ -10,7 +10,8 @@ export const pages = [
   'race',
   'results',
   'log',
-  'roster',
+  'drivers',
+  'cars',
   'race_profiles',
   'track_profiles',
   'users',
@@ -46,7 +47,8 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race: null,
   results: null,
   log: null,
-  roster: 'manage_roster',
+  drivers: 'manage_roster',
+  cars: 'manage_roster',
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
   users: 'manage_users',
@@ -58,7 +60,10 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
 const layout: MenuSection[] = [
   { section: 'public', items: [{ page: 'race' }, { page: 'results' }, { page: 'log' }] },
   { section: 'views', items: [{ href: CHOOSER_URL }, ...designs.map((view) => ({ view }))] },
-  { section: 'race_control', items: [{ page: 'roster' }, { page: 'race_profiles' }] },
+  {
+    section: 'race_control',
+    items: [{ page: 'drivers' }, { page: 'cars' }, { page: 'race_profiles' }],
+  },
   {
     section: 'admin',
     items: [
@@ -151,7 +156,8 @@ const paths: Record<Page, string> = {
   race: '/',
   results: '/results',
   log: '/log',
-  roster: '/roster',
+  drivers: '/drivers',
+  cars: '/cars',
   race_profiles: '/race-profiles',
   track_profiles: '/track-profiles',
   users: '/users',

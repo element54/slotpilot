@@ -7,6 +7,7 @@
 import type { MessageKey, Params } from './i18n'
 import type { Profile, RaceFile, TrackFile } from './profiles'
 import type { ControllerStatus } from './protocol'
+import type { RosterKind } from './transfer'
 import type { IoLevels } from './wiring'
 
 export type Role = 'admin' | 'race_control'
@@ -611,21 +612,17 @@ export interface Restored {
   app_version: string
 }
 
-/** Where drivers and cars are exported: JSON with photos, or CSV. */
-export function rosterExportUrl(format: 'json' | 'csv'): string {
-  return `/api/roster/export.${format}`
+/** Where drivers or cars are exported: JSON (drivers with photos), or
+ * CSV. */
+export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): string {
+  return `/api/${kind}/export.${format}`
 }
 
-/** How a roster import went, per kind. */
+/** How a roster import went. */
 export interface ImportCounts {
   created: number
   replaced: number
   skipped: number
-}
-
-export interface ImportReport {
-  drivers: ImportCounts
-  cars: ImportCounts
 }
 
 /** A refused request; `network` if the service could not be reached. */
@@ -734,13 +731,10 @@ export class Api {
     return this.#request('DELETE', `/api/cars/${id}`)
   }
 
-  /** Adds the drivers and cars of a roster file; clashing names in
-   * `replace` are replaced, other clashes skipped. */
-  importRoster(
-    roster: unknown,
-    replace: { drivers: string[]; cars: string[] },
-  ): Promise<ImportReport> {
-    return this.#request('POST', '/api/roster/import', { roster, replace })
+  /** Adds the drivers of a drivers file, or the cars of a cars file;
+   * clashing names in `replace` are replaced, other clashes skipped. */
+  importRoster(kind: RosterKind, file: unknown, replace: string[]): Promise<ImportCounts> {
+    return this.#request('POST', `/api/${kind}/import`, { file, replace })
   }
 
   /** Imports a profile file under `id`; without `replace`, an existing id

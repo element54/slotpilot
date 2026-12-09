@@ -4,7 +4,7 @@ import {
   backupState,
   planProfileImport,
   profileIdFromFileName,
-  replaceLists,
+  replaceList,
   rosterClashes,
   rosterNames,
   sameName,
@@ -60,47 +60,37 @@ describe('profile files', () => {
 })
 
 describe('roster files', () => {
-  const file = {
-    format: 'slotpilot.roster',
+  const drivers = {
+    format: 'slotpilot.drivers',
     version: 1,
     drivers: [
       { name: 'Anna', short_name: 'ANN' },
       { name: 'Bert', short_name: 'BER' },
     ],
-    cars: [{ name: 'GT3' }],
   }
+  const cars = { format: 'slotpilot.cars', version: 1, cars: [{ name: 'GT3' }] }
 
-  it('are recognised by format and version', () => {
-    expect(rosterNames(file)).toEqual({ drivers: ['Anna', 'Bert'], cars: ['GT3'] })
-    expect(rosterNames({ ...file, format: 'slotpilot.track' })).toBe(null)
-    expect(rosterNames({ ...file, version: 2 })).toBe(null)
-    expect(rosterNames({ ...file, drivers: 'x' })).toBe(null)
-    expect(rosterNames(null)).toBe(null)
+  it('are recognised by kind, format and version', () => {
+    expect(rosterNames('drivers', drivers)).toEqual(['Anna', 'Bert'])
+    expect(rosterNames('cars', cars)).toEqual(['GT3'])
+    expect(rosterNames('cars', drivers)).toBe(null)
+    expect(rosterNames('drivers', cars)).toBe(null)
+    expect(rosterNames('drivers', { ...drivers, format: 'slotpilot.roster', cars: [] })).toBe(null)
+    expect(rosterNames('drivers', { ...drivers, version: 2 })).toBe(null)
+    expect(rosterNames('drivers', { ...drivers, drivers: 'x' })).toBe(null)
+    expect(rosterNames('drivers', null)).toBe(null)
   })
 
-  it('clash where a driver or car of that name exists', () => {
-    const clashes = rosterClashes(
-      { drivers: ['Anna', 'Bert', 'anna'], cars: ['GT3'] },
-      [{ name: 'ANNA ' }],
-      [{ name: 'gt3' }],
-    )
-    expect(clashes).toEqual([
-      { key: 'driver:anna', kind: 'driver', name: 'Anna' },
-      { key: 'car:gt3', kind: 'car', name: 'GT3' },
-    ])
+  it('clash where one of that name exists', () => {
+    const clashes = rosterClashes(['Anna', 'Bert', 'anna'], [{ name: 'ANNA ' }])
+    expect(clashes).toEqual([{ key: 'anna', name: 'Anna' }])
   })
 
   it('send the names to replace; the rest is skipped', () => {
-    const clashes = rosterClashes({ drivers: ['Anna', 'Bert'], cars: ['GT3'] }, [
-      { name: 'Anna' },
-      { name: 'Bert' },
-    ], [{ name: 'GT3' }])
-    const choices = { ...allChoices(clashes, 'skip'), 'driver:bert': 'replace' as const }
-    expect(replaceLists(clashes, choices)).toEqual({ drivers: ['Bert'], cars: [] })
-    expect(replaceLists(clashes, allChoices(clashes, 'replace'))).toEqual({
-      drivers: ['Anna', 'Bert'],
-      cars: ['GT3'],
-    })
+    const clashes = rosterClashes(['Anna', 'Bert'], [{ name: 'Anna' }, { name: 'Bert' }])
+    const choices = { ...allChoices(clashes, 'skip'), bert: 'replace' as const }
+    expect(replaceList(clashes, choices)).toEqual(['Bert'])
+    expect(replaceList(clashes, allChoices(clashes, 'replace'))).toEqual(['Anna', 'Bert'])
   })
 })
 

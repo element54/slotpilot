@@ -7,7 +7,7 @@
   interface Item {
     key: string
     label: string
-    detail: string
+    detail?: string
   }
 
   interface Props {
@@ -37,7 +37,9 @@
       <li>
         <div class="what">
           <strong>{item.label}</strong>
-          <span class="muted">{item.detail}</span>
+          {#if item.detail}
+            <span class="muted">{item.detail}</span>
+          {/if}
         </div>
         <label>
           <input type="radio" value="skip" bind:group={choices[item.key]} />

@@ -1,4 +1,4 @@
-// Moving data in and out: profile files, the roster file of drivers and
+// Moving data in and out: profile files, roster files of drivers or of
 // cars, and backups. Mirrors the clash rules of
 // crates/slotpilot-store/src/roster_file.rs and profile_api.rs.
 
@@ -43,49 +43,37 @@ export function planProfileImport(
   return { id, name: profile.name, clash: clash?.id ?? null }
 }
 
-/** The names in a roster file. */
-export interface RosterNames {
-  drivers: string[]
-  cars: string[]
-}
+/** Drivers or cars: each kind is exported and imported on its own, in a
+ * file format of its own (`slotpilot.drivers`, `slotpilot.cars`). */
+export type RosterKind = 'drivers' | 'cars'
 
-/** The names of the drivers and cars in a roster file, if `file` is one
- * this version reads; the service checks the rest. */
-export function rosterNames(file: unknown): RosterNames | null {
+/** The names in `file`, if it is a file of `kind` this version reads; the
+ * service checks the rest. */
+export function rosterNames(kind: RosterKind, file: unknown): string[] | null {
   if (typeof file !== 'object' || file === null) return null
-  const { format, version, drivers, cars } = file as Record<string, unknown>
-  if (format !== 'slotpilot.roster' || version !== 1) return null
-  if (!Array.isArray(drivers) || !Array.isArray(cars)) return null
-  const names = (items: unknown[]) =>
-    items.map((item) => String((item as { name?: unknown } | null)?.name ?? ''))
-  return { drivers: names(drivers), cars: names(cars) }
+  const { format, version, [kind]: items } = file as Record<string, unknown>
+  if (format !== `slotpilot.${kind}` || version !== 1 || !Array.isArray(items)) return null
+  return items.map((item) => String((item as { name?: unknown } | null)?.name ?? ''))
 }
 
 /** A driver or car in the file whose name exists already. */
 export interface Clash {
-  /** Unique per kind and name, ignoring case. */
+  /** Unique per name, ignoring case. */
   key: string
-  kind: 'driver' | 'car'
   name: string
 }
 
 export type ClashChoice = 'skip' | 'replace'
 
-/** The drivers and cars of a roster file whose names exist already, each
- * name once. */
-export function rosterClashes(
-  names: RosterNames,
-  drivers: { name: string }[],
-  cars: { name: string }[],
-): Clash[] {
+/** The names in a roster file that exist already among `known`, each name
+ * once. */
+export function rosterClashes(names: string[], known: { name: string }[]): Clash[] {
   const clashes: Clash[] = []
-  const add = (kind: Clash['kind'], name: string, known: { name: string }[]) => {
-    const key = `${kind}:${name.trim().toLowerCase()}`
+  for (const name of names) {
+    const key = name.trim().toLowerCase()
     if (known.some((other) => sameName(other.name, name)) && !clashes.some((c) => c.key === key))
-      clashes.push({ key, kind, name })
+      clashes.push({ key, name })
   }
-  for (const name of names.drivers) add('driver', name, drivers)
-  for (const name of names.cars) add('car', name, cars)
   return clashes
 }
 
@@ -99,15 +87,8 @@ export function allChoices(
 
 /** The names to replace, as the import sends them; any other clash is
  * skipped. */
-export function replaceLists(
-  clashes: Clash[],
-  choices: Record<string, ClashChoice>,
-): { drivers: string[]; cars: string[] } {
-  const chosen = (kind: Clash['kind']) =>
-    clashes
-      .filter((clash) => clash.kind === kind && choices[clash.key] === 'replace')
-      .map((clash) => clash.name)
-  return { drivers: chosen('driver'), cars: chosen('car') }
+export function replaceList(clashes: Clash[], choices: Record<string, ClashChoice>): string[] {
+  return clashes.filter((clash) => choices[clash.key] === 'replace').map((clash) => clash.name)
 }
 
 /** Whether a backup can be restored now, or what is missing. */
