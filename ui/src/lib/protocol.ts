@@ -406,6 +406,10 @@ export type Announcement =
   | { kind: 'personal_best' | 'fastest_lap'; lane: number; time_ms: number }
   /** The fastest lap ever saved on the track profile, beaten. */
   | { kind: 'track_record'; lane: number; time_ms: number }
+  /** The highest speed of the run (of the heat) through a speed trap,
+   * once an earlier one is beaten: the model's own, and the car's scale
+   * to scale it up, if known. */
+  | { kind: 'top_speed'; lane: number; speed_mm_s: number; scale: number | null }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
   /** A chaos button paused the race: the one of `lane`, or one without a
@@ -484,6 +488,9 @@ export type ClientMessage =
   /** The car of `lane` reaches its refuel sensor or refuel zone, until
    * `sim_refuel_exit`; ignored on lanes that refuel elsewhere. */
   | { type: 'sim_refuel_enter' | 'sim_refuel_exit'; lane: number }
+  /** The car of `lane` passes its next timing point, in turn, and its
+   * speed trap of sensors, if it has them. */
+  | { type: 'sim_sector'; lane: number }
   /** Simulates a chaos button: the one of `lane`, or without `lane` one
    * that belongs to no lane. */
   | { type: 'sim_chaos'; lane?: number }

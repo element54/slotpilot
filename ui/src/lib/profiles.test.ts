@@ -3,6 +3,7 @@ import {
   MAX_LANES,
   addChaosButton,
   addLane,
+  addTimingPoint,
   newRaceForm,
   newTrackForm,
   raceFormFrom,
@@ -10,6 +11,7 @@ import {
   raceProblems,
   removeChaosButton,
   removeLane,
+  removeTimingPoint,
   trackFileFrom,
   trackFormFrom,
   trackProblems,
@@ -723,5 +725,98 @@ describe('refuel points', () => {
     form.controller = 'simulator';
     form.lanes[1].refuelExit.number = null;
     expect(trackProblems(form)).toEqual([]);
+  });
+});
+
+describe('timing points and speed traps', () => {
+  const timedFile: TrackFile = {
+    ...wiredFile,
+    lanes: [
+      {
+        ...wiredFile.lanes[0],
+        timing_points: [{ sensor: { input: 9, active: 'low' } }],
+        speed_trap: {
+          kind: 'sensors',
+          entry: { input: 10, active: 'low' },
+          exit: { input: 11, active: 'high' },
+          distance_cm: 40,
+        },
+      },
+      {
+        ...wiredFile.lanes[1],
+        timing_points: [{ sensor: { input: 12, active: 'low' } }],
+        speed_trap: { kind: 'sector', sector: 2, length_cm: 350 },
+      },
+    ],
+  };
+
+  it('are none without their sections', () => {
+    const form = trackFormFrom(wiredFile);
+    expect(form.lanes[0].timingPoints).toEqual([]);
+    expect(form.lanes[0].trap).toBe('none');
+    const lane = trackFileFrom(form).lanes[0];
+    expect(lane.timing_points).toBeUndefined();
+    expect(lane.speed_trap).toBeUndefined();
+  });
+
+  it('survive the form unchanged', () => {
+    expect(trackFileFrom(trackFormFrom(timedFile))).toEqual(timedFile);
+  });
+
+  it('write only the trap of the chosen kind, keeping the other for switching back', () => {
+    const form = trackFormFrom(timedFile);
+    form.lanes[0].trap = 'sector';
+    form.lanes[0].trapSector = 1;
+    form.lanes[0].trapLengthCm = 120;
+    expect(trackFileFrom(form).lanes[0].speed_trap).toEqual({
+      kind: 'sector',
+      sector: 1,
+      length_cm: 120,
+    });
+    form.lanes[0].trap = 'sensors';
+    expect(trackFileFrom(form).lanes[0].speed_trap).toEqual(timedFile.lanes[0].speed_trap);
+    form.lanes[0].trap = 'none';
+    expect(trackFileFrom(form).lanes[0].speed_trap).toBeUndefined();
+  });
+
+  it('add and remove timing points, at most 8 per lane', () => {
+    let form = trackFormFrom(wiredFile);
+    for (let i = 0; i < 10; i++) form = addTimingPoint(form, 1);
+    expect(form.lanes[1].timingPoints).toHaveLength(8);
+    expect(form.lanes[0].timingPoints).toHaveLength(0);
+    form = removeTimingPoint(form, 1, 0);
+    expect(form.lanes[1].timingPoints).toHaveLength(7);
+  });
+
+  it('need their inputs with the legacy controller, each used once, and sensible numbers', () => {
+    const form = trackFormFrom(timedFile);
+    form.lanes[0].timingPoints[0].number = null;
+    form.lanes[0].trapExit.number = 12;
+    form.lanes[0].trapDistanceCm = 0;
+    form.lanes[1].trapSector = 3;
+    form.lanes[1].trapLengthCm = null;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.timing_inputs', params: { number: 1 } },
+      { key: 'profiles.problem.trap_distance', params: { number: 1 } },
+      { key: 'profiles.problem.trap_sector', params: { number: 2, max: 2 } },
+      { key: 'profiles.problem.trap_length', params: { number: 2 } },
+      { key: 'profiles.problem.input_twice', params: { input: 12 } },
+    ]);
+    form.controller = 'simulator';
+    form.lanes[0].timingPoints[0].number = 9;
+    form.lanes[0].trapExit.number = null;
+    form.lanes[0].trapDistanceCm = 40;
+    form.lanes[1].trapSector = 2;
+    form.lanes[1].trapLengthCm = 350;
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('time a sector only on a lane with timing points', () => {
+    const form = trackFormFrom(timedFile);
+    form.lanes[1].timingPoints = [];
+    form.lanes[1].trapSector = 1;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.trap_points', params: { number: 2 } },
+    ]);
   });
 });

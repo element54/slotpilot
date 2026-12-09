@@ -4,6 +4,8 @@
 // the lane's refuel sensor or refuel zone (pressing is the entry,
 // releasing the exit), on lanes that have one. Shift with a digit presses
 // the chaos button of that lane, Shift with 0 one that belongs to no lane.
+// The letter keys of the top row from Q (Q W E R T Z U I on a German
+// keyboard, by their position) pass the lane's next timing point in turn.
 
 import type { ClientMessage, Refuel } from './protocol';
 
@@ -71,6 +73,17 @@ export class SimKeys {
 function laneOf(key: string, lanes: number): number | null {
   const digit = Number(key);
   return Number.isInteger(digit) && digit >= 1 && digit <= lanes ? digit - 1 : null;
+}
+
+/** The key codes that pass a lane's next timing point, lane 1 first: the
+ * top row of letters from Q, by position, whatever the layout. */
+const SECTOR_KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU', 'KeyI'];
+
+/** The message for a key going down without modifiers: the next timing
+ * point of the lane whose key it is (`lanes` lanes). */
+export function sectorKey(code: string, lanes: number): ClientMessage | null {
+  const lane = SECTOR_KEYS.indexOf(code);
+  return lane < 0 || lane >= lanes ? null : { type: 'sim_sector', lane };
 }
 
 /** The message for a key going down with Shift: the chaos button of the

@@ -18,6 +18,7 @@ export interface ControllerFeatures {
   start_lights: boolean;
   own_start_lights: boolean;
   sectors: boolean;
+  speed_trap: boolean;
   refuel_points: boolean;
   chaos: boolean;
 }
@@ -36,6 +37,7 @@ const FEATURES = [
   'start_lights',
   'own_start_lights',
   'sectors',
+  'speed_trap',
   'refuel_points',
   'chaos',
 ] as const;
@@ -51,7 +53,8 @@ export function featureList(features: ControllerFeatures): Feature[] {
  * button of no lane, or a lamp of the start lights (`light`: which red,
  * counting from 1). */
 export type PinUse =
-  | { kind: 'sensor' | 'power' | RefuelInput; lane: number }
+  | { kind: 'sensor' | 'power' | RefuelInput | TrapInput; lane: number }
+  | { kind: 'timing_point'; lane: number; point: number }
   | { kind: 'chaos'; lane: number | null }
   | { kind: LightKind; light: number | null; lane: null };
 
@@ -106,6 +109,50 @@ function refuelInputs(lane: LaneFile): { kind: RefuelInput; pin: InputFile }[] {
           ]
         : [];
   return inputs.flatMap(({ kind, pin }) => (pin ? [{ kind, pin }] : []));
+}
+
+/** What an input of a speed trap of sensors is for. */
+export type TrapInput = 'trap_entry' | 'trap_exit';
+
+/** An input of a lane for timing: a timing point (`point` counting from
+ * 1) or a sensor of its speed trap. */
+export interface TimingInput {
+  kind: 'timing_point' | TrapInput;
+  point: number | null;
+  pin: InputFile;
+}
+
+/** The inputs of a lane's timing points and speed trap. */
+function timingInputs(lane: LaneFile): TimingInput[] {
+  const points = (lane.timing_points ?? []).flatMap((point, index) =>
+    point.sensor ? [{ kind: 'timing_point' as const, point: index + 1, pin: point.sensor }] : [],
+  );
+  const trap = lane.speed_trap?.kind === 'sensors' ? lane.speed_trap : null;
+  const traps = [
+    { kind: 'trap_entry' as const, point: null, pin: trap?.entry },
+    { kind: 'trap_exit' as const, point: null, pin: trap?.exit },
+  ].flatMap(({ kind, point, pin }) => (pin ? [{ kind, point, pin }] : []));
+  return [...points, ...traps];
+}
+
+/** The inputs of each lane's timing points and speed trap and whether
+ * each is active (a car passing it); `null` where the controller does not
+ * report the input. */
+export function timingStates(
+  track: TrackFile,
+  io: IoLevels,
+): { kind: TimingInput['kind']; point: number | null; input: number; active: boolean | null }[][] {
+  return track.lanes.map((lane) =>
+    timingInputs(lane).map(({ kind, point, pin }) => {
+      const level = io.inputs[pin.input - 1];
+      return {
+        kind,
+        point,
+        input: pin.input,
+        active: level === undefined ? null : isActive(level, pin.active),
+      };
+    }),
+  );
 }
 
 /** Whether a pin at `high` counts as active at the `active` level. */
@@ -167,6 +214,13 @@ export function ioLabels(track: TrackFile): {
     if (lane.chaos_button) add(inputs, lane.chaos_button.input, { kind: 'chaos', lane: index });
     if (lane.power) add(outputs, lane.power.output, { kind: 'power', lane: index });
     for (const { kind, pin } of refuelInputs(lane)) add(inputs, pin.input, { kind, lane: index });
+    for (const { kind, point, pin } of timingInputs(lane)) {
+      add(
+        inputs,
+        pin.input,
+        kind === 'timing_point' ? { kind, lane: index, point: point ?? 1 } : { kind, lane: index },
+      );
+    }
   });
   for (const button of track.chaos_buttons ?? []) {
     add(inputs, button.input, { kind: 'chaos', lane: null });

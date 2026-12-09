@@ -11,6 +11,7 @@ const lapNews: readonly Announcement['kind'][] = [
   'personal_best',
   'fastest_lap',
   'track_record',
+  'top_speed',
   'lead_change',
   'final_lap',
   'fuel_low',
@@ -35,6 +36,8 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'personal_best':
     case 'lap_completed':
       return older.kind === newer.kind && sameLane;
+    case 'top_speed':
+      return older.kind === 'top_speed';
     case 'lead_change':
       return older.kind === 'lead_change';
     case 'fuel_empty':

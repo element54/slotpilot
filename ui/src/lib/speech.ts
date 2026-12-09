@@ -7,6 +7,7 @@
 import { announcementText } from './announcements';
 import type { Language, MessageKey, Params } from './i18n';
 import type { Announcement, SessionKind, SpeechOutput } from './protocol';
+import { speedOf } from './timing';
 
 /** Who speaks on a display under the service's `output`: `serverSpeaks`
  * whether the service has a voice for the display's language (`null`: not
@@ -50,6 +51,7 @@ export const shortKinds = [
   'personal_best',
   'fastest_lap',
   'track_record',
+  'top_speed',
   'finished',
   'heat_over',
   'heat_discarded',
@@ -76,6 +78,7 @@ function shortText(
         : t('announce_short.fastest_lap', { name: name(event.lane) });
     case 'personal_best':
     case 'track_record':
+    case 'top_speed':
     case 'finished':
     case 'penalty':
     case 'qualifying_run_over':
@@ -106,6 +109,14 @@ export function spokenText(
   const time = (ms: number) => spokenTime(ms, language);
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) });
+  }
+  if (event.kind === 'top_speed') {
+    const speed = speedOf(event.speed_mm_s / 1_000, event.scale);
+    const number = new Intl.NumberFormat(language, {
+      maximumFractionDigits: speed.scaled ? 0 : 1,
+      useGrouping: false,
+    }).format(speed.kmh);
+    return t('speech.top_speed', { name: name(event.lane), speed: number });
   }
   if (event.kind === 'meeting_over' && event.winner !== null) {
     const winner = event.winner.spoken_name ?? event.winner.name;

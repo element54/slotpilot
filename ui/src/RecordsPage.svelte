@@ -1,22 +1,27 @@
 <script lang="ts">
   // The lap records, for everyone: per track profile the track record and
-  // the best lap of each driver, car and lane, each with the run it was
-  // driven in. The service works them out from the saved results.
+  // the best lap of each driver, car and lane, the best time of each
+  // sector of each lane and the highest top speed of each driver, each
+  // with the run it was driven in. The service works them out from the
+  // saved results.
   import DataTable from './DataTable.svelte';
   import { analysisUrl } from './lib/analysis';
-  import { apiErrorText, type Api, type TrackRecords } from './lib/api';
+  import { apiErrorText, type Api, type RecordLap, type TrackRecords } from './lib/api';
   import { formatLapTime } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import {
-    recordLists,
+    listsLaps,
     recordName,
     recordRows,
+    shownLists,
     shownTrack,
     type RecordList,
     type RecordRow,
   } from './lib/records';
   import { formatSeconds, formatWhen, resultTitle } from './lib/results';
   import type { Column } from './lib/table';
+  import { speedOf } from './lib/timing';
+  import { formatSpeed } from './lib/views/speed';
 
   interface Props {
     api: Api;
@@ -49,6 +54,13 @@
   });
 
   const track = $derived(shownTrack(records, asked, chosenTrack));
+  const lists = $derived(track === null ? [] : shownLists(track));
+  // Another track may not have the list shown.
+  $effect(() => {
+    if (lists.length > 0 && !lists.includes(list)) list = 'drivers';
+  });
+  const speedText = (lap: RecordLap) =>
+    lap.speed_m_s === undefined ? '–' : formatSpeed(speedOf(lap.speed_m_s, lap.scale));
   const rows = $derived(track === null ? [] : recordRows(track, list));
   const ms = (seconds: number) => Math.round(seconds * 1_000);
 
@@ -59,14 +71,35 @@
       label: t(`records.column.${list}`),
       sort: (row) => recordName(row.lap, list, t),
     },
-    { id: 'time', label: t('records.column.time'), sort: (row) => row.lap.time_s, numeric: true },
-    { id: 'gap', label: t('column.gap'), sort: (row) => row.gap_s ?? 0, numeric: true },
+    list === 'top_speeds'
+      ? {
+          id: 'speed',
+          label: t('records.column.speed'),
+          sort: (row) => row.lap.speed_m_s ?? 0,
+          numeric: true,
+        }
+      : {
+          id: 'time',
+          label: t(list === 'sectors' ? 'records.column.sector_time' : 'records.column.time'),
+          sort: (row) => row.lap.time_s,
+          numeric: true,
+        },
+    ...(listsLaps(list)
+      ? [
+          {
+            id: 'gap',
+            label: t('column.gap'),
+            sort: (row: RecordRow) => row.gap_s ?? 0,
+            numeric: true,
+          },
+        ]
+      : []),
     {
       id: 'with',
       label: t(list === 'cars' ? 'records.column.driver' : 'records.column.car'),
       sort: (row) => (list === 'cars' ? row.lap.driver?.name : row.lap.car?.name) ?? null,
     },
-    ...(list === 'lanes'
+    ...(list === 'lanes' || list === 'sectors'
       ? []
       : [
           {
@@ -89,8 +122,7 @@
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
-    list =
-      recordLists[(recordLists.indexOf(list) + step + recordLists.length) % recordLists.length];
+    list = lists[(lists.indexOf(list) + step + lists.length) % lists.length];
     document.getElementById(`records-tab-${list}`)?.focus();
   }
 </script>
@@ -139,7 +171,7 @@
       tabindex="-1"
       onkeydown={tabKey}
     >
-      {#each recordLists as item (item)}
+      {#each lists as item (item)}
         <button
           type="button"
           role="tab"
@@ -170,7 +202,11 @@
             {:else if column.id === 'name'}
               {recordName(row.lap, list, t)}
             {:else if column.id === 'time'}
-              <span class:best={row.gap_s === null}>{formatLapTime(ms(row.lap.time_s))}</span>
+              <span class:best={row.gap_s === null && listsLaps(list)}>
+                {formatLapTime(ms(row.lap.time_s))}
+              </span>
+            {:else if column.id === 'speed'}
+              <span class:best={row.position === 1}>{speedText(row.lap)}</span>
             {:else if column.id === 'gap'}
               {row.gap_s === null ? '' : `+${formatSeconds(row.gap_s)}`}
             {:else if column.id === 'with'}

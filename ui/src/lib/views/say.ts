@@ -27,6 +27,7 @@ export const sayKinds = [
   'personal_best',
   'fastest_lap',
   'track_record',
+  'top_speed',
   'lead_change',
   'final_lap',
   'finished',
