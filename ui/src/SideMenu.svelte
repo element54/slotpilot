@@ -60,6 +60,7 @@
     race: 'nav.race',
     results: 'results.title',
     log: 'log.title',
+    analysis: 'analysis.title',
     drivers: 'roster.drivers',
     cars: 'roster.cars',
     race_profiles: 'profiles.races',

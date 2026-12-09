@@ -1,15 +1,16 @@
 <script lang="ts">
-  // The analysis: every lap time of the run per lane as a chart (each
-  // lane's best lap marked, laps with a pause shaded), each driver's best
-  // lap, average, consistency and laps, and the race events with their
-  // lap, of a saved result. Sizes follow the 1280 × 800 draft.
-  import { Api, apiErrorText, type RaceResult } from '../lib/api'
-  import { formatLapTime } from '../lib/format'
-  import type { MessageKey, Params } from '../lib/i18n'
-  import { laneName } from '../lib/lanes'
-  import type { Snapshot } from '../lib/protocol'
-  import { formatWhen, resultTitle } from '../lib/results'
-  import { logUrl } from '../lib/eventLog'
+  // The analysis of a saved result, a page of its own opened from the
+  // results and the event log: every lap time of the run per lane as a
+  // chart (each lane's best lap marked, laps with a pause shaded), each
+  // driver's best lap, average, consistency and laps, and the race events
+  // with their lap.
+  import { apiErrorText, type Api, type RaceResult } from './lib/api'
+  import { formatLapTime } from './lib/format'
+  import type { MessageKey, Params } from './lib/i18n'
+  import { laneName } from './lib/lanes'
+  import type { Snapshot } from './lib/protocol'
+  import { formatWhen, resultTitle } from './lib/results'
+  import { logUrl } from './lib/eventLog'
   import {
     analysisEntries,
     chartPath,
@@ -23,25 +24,23 @@
     timeScale,
     timeTicks,
     timeY,
-  } from '../lib/views/analysis'
+  } from './lib/analysis'
 
   let {
+    api,
     snapshot,
-    lanes,
-    result: resultId,
+    resultId,
     language,
     t,
   }: {
-    snapshot: Snapshot
-    /** The chosen lanes, counted from 0; `null`: all. */
-    lanes: number[] | null
+    api: Api
+    /** For the colours and names of the lanes, if the track is the same. */
+    snapshot: Snapshot | null
     /** The saved result shown, by its id. */
-    result: number
+    resultId: number
     language: string
     t: (key: MessageKey, params?: Params) => string
   } = $props()
-
-  const api = new Api()
   let result = $state<RaceResult | null>(null)
   /** Why there is nothing to show: the request failed. */
   let problem = $state<string | null>(null)
@@ -65,14 +64,18 @@
   })
 
   const laneNumber = (number: number) => t('lane.name', { number })
-  const entries = $derived(result ? analysisEntries(result.entries, lanes) : [])
-  const colorOf = (lane: number) => snapshot.track.lanes[lane]?.color ?? 'var(--faint)'
+  const entries = $derived(result ? analysisEntries(result.entries, null) : [])
+  /** The lanes of the track the service has, if the result is of it. */
+  const trackLanes = $derived(
+    snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
+  )
+  const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)'
   const nameOf = (lane: number) =>
     entries.find((row) => row.lane === lane)?.entry.driver?.name ??
-    laneName(snapshot.track.lanes, lane, laneNumber)
+    laneName(trackLanes, lane, laneNumber)
   const labelOf = (lane: number) => {
     const driver = entries.find((row) => row.lane === lane)?.entry.driver?.name
-    const name = laneName(snapshot.track.lanes, lane, laneNumber)
+    const name = laneName(trackLanes, lane, laneNumber)
     return driver ? `${driver} · ${name}` : name
   }
   /** Lines differ by dashes too, not only by colour. */
@@ -85,7 +88,7 @@
   const laps = $derived(Math.max(1, ...entries.map((row) => row.entry.lap_times_s.length)))
   const scale = $derived(timeScale(entries.map((row) => row.entry.lap_times_s)))
   const ticks = $derived(timeTicks(scale))
-  const events = $derived(shownEvents(result?.events ?? [], lanes))
+  const events = $derived(shownEvents(result?.events ?? [], null))
   const pauses = $derived(pauseLaps(events))
   /** Half a lap either side of a lap, for its shading. */
   const lapWidth = $derived(laps <= 1 ? W : W / (laps - 1))
@@ -225,19 +228,11 @@
 
 <style>
   .analysis {
-    /* One pixel of the 1280 × 800 draft. */
-    --v: min(100vw / 1280, 100vh / 800);
-    width: 100vw;
-    height: 100vh;
-    box-sizing: border-box;
-    padding: calc(32 * var(--v));
+    /* One pixel of the 1280 × 800 draft; on a page of the app at its size. */
+    --v: 1px;
     display: flex;
     flex-direction: column;
     gap: calc(20 * var(--v));
-    font-family: var(--font-view);
-    background: var(--bg);
-    color: var(--fg);
-    overflow: hidden;
   }
 
   .mono {
@@ -312,7 +307,7 @@
   }
 
   .chart {
-    flex: 1.3 1 0;
+    height: clamp(280px, 50vh, 560px);
     display: flex;
   }
 
@@ -414,11 +409,8 @@
   }
 
   .cards {
-    flex: 1 1 0;
-    min-height: 0;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(calc(260 * var(--v)), 1fr));
-    grid-auto-rows: minmax(0, 1fr);
     gap: calc(20 * var(--v));
   }
 
@@ -456,7 +448,7 @@
   .events {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    grid-column: 1 / -1;
   }
 
   .full-log {
@@ -474,10 +466,7 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    /* The newest events stay in sight; older ones leave at the top. */
-    justify-content: flex-end;
     gap: calc(10 * var(--v));
-    overflow: hidden;
     font-size: calc(15 * var(--v));
   }
 

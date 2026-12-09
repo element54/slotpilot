@@ -10,6 +10,7 @@ export const pages = [
   'race',
   'results',
   'log',
+  'analysis',
   'drivers',
   'cars',
   'race_profiles',
@@ -50,6 +51,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race: null,
   results: null,
   log: null,
+  analysis: null,
   drivers: 'manage_roster',
   cars: 'manage_roster',
   race_profiles: 'edit_race_profiles',
@@ -170,6 +172,7 @@ const paths: Record<Page, string> = {
   race: '/',
   results: '/results',
   log: '/log',
+  analysis: '/analysis',
   drivers: '/drivers',
   cars: '/cars',
   race_profiles: '/race-profiles',
@@ -189,6 +192,7 @@ const paths: Record<Page, string> = {
  * the others keep a readable width. */
 const widePages: readonly Page[] = [
   'log',
+  'analysis',
   'drivers',
   'cars',
   'race_profiles',

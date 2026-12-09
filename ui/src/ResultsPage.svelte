@@ -19,14 +19,13 @@
     resultTitle,
   } from './lib/results'
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog'
-  import { eventLabel } from './lib/views/analysis'
+  import { analysisUrl, eventLabel } from './lib/analysis'
   import {
     resultPenaltyFromInput,
     resultPenaltyKinds,
     resultPenaltyText,
     type PenaltyKind,
   } from './lib/penalties'
-  import { analysisUrl } from './lib/views/route'
   import {
     CORRECTION_KINDS,
     correctionFromInput,

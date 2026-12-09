@@ -37,25 +37,12 @@ describe('start lights', () => {
 })
 
 describe('lightsSize', () => {
-  const counting: StartLights = { red: 3, green: false, yellow: false }
-  const green: StartLights = { red: 0, green: true, yellow: false }
-  const yellow: StartLights = { red: 0, green: false, yellow: true }
-
-  it('shows the countdown and green big on the whole screen in every live design', () => {
-    for (const design of ['tv', 'tower', 'cockpit', 'columns', 'phone', 'sport', 'chrono', 'vintage'] as const) {
-      expect(lightsSize(design, counting)).toBe('large')
-      expect(lightsSize(design, green)).toBe('large')
-    }
+  it('shows the countdown and green big on the whole screen', () => {
+    expect(lightsSize({ red: 3, green: false, yellow: false })).toBe('large')
+    expect(lightsSize({ red: 0, green: true, yellow: false })).toBe('large')
   })
 
   it('keeps yellow during a pause small, so the standings stay readable', () => {
-    expect(lightsSize('tv', yellow)).toBe('compact')
-    expect(lightsSize('tower', yellow)).toBe('compact')
-  })
-
-  it('shows no lights in the analysis of a saved result', () => {
-    for (const lights of [counting, green, yellow]) {
-      expect(lightsSize('analysis', lights)).toBeNull()
-    }
+    expect(lightsSize({ red: 0, green: false, yellow: true })).toBe('compact')
   })
 })

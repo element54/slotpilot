@@ -22,10 +22,7 @@ export const designs = [
   'chrono',
   'vintage',
 ] as const
-export type LiveDesign = (typeof designs)[number]
-/** A race view: a design of the run under way, or the analysis of a saved
- * result, which opens from the results only. */
-export type Design = LiveDesign | 'analysis'
+export type Design = (typeof designs)[number]
 
 /** The most lanes a track can have. */
 export const MAX_LANES = 8
@@ -46,13 +43,10 @@ export interface ViewSettings {
   tones: ToneKind[]
   /** How speeds are shown, on lanes whose length the track profile gives. */
   speed: SpeedMode
-  /** The saved result the analysis shows, by its id; only for the
-   * analysis, which needs one, and never part of a preset. */
-  result?: number
 }
 
 /** View settings while they are being chosen: the design may be missing. */
-export type ViewDraft = Omit<ViewSettings, 'design'> & { design: LiveDesign | null }
+export type ViewDraft = Omit<ViewSettings, 'design'> & { design: Design | null }
 
 export type Route =
   | { page: 'control' }
@@ -81,7 +75,7 @@ export function formatLanes(lanes: number[]): string {
     .join(',')
 }
 
-const isDesign = (value: string | null): value is LiveDesign =>
+const isDesign = (value: string | null): value is Design =>
   (designs as readonly (string | null)[]).includes(value)
 const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value)
@@ -117,12 +111,6 @@ export function parseRoute(pathname: string, search: string): Route {
     tones: parseTones(params.get('tones')),
     speed: speedFrom(params.get('speed')),
   }
-  if (design === 'analysis') {
-    const result = Number(params.get('result') ?? '')
-    if (Number.isInteger(result) && result > 0) {
-      return { page: 'view', settings: { design, ...rest, result } }
-    }
-  }
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } }
   return { page: 'view', settings: { design, ...rest } }
 }
@@ -155,16 +143,8 @@ export function viewUrl(settings: ViewSettings): string {
   const tones = formatTones(settings.tones)
   if (tones !== null) parts.push(`tones=${tones}`)
   if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`)
-  if (settings.design === 'analysis' && settings.result !== undefined) {
-    parts.push(`result=${settings.result}`)
-  }
   const path = `${CHOOSER_URL}/${settings.design}`
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`
-}
-
-/** The address of the analysis of saved result `result`. */
-export function analysisUrl(result: number): string {
-  return `${CHOOSER_URL}/analysis?result=${result}`
 }
 
 /** The address of a saved preset. */

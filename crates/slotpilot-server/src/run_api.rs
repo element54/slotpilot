@@ -1,6 +1,6 @@
 //! `GET /api/run`: the run under way (or just over) as a result so far,
-//! with every lap time and its race events, for the analysis view. The
-//! WebSocket snapshot carries only the last few laps; the view fetches this
+//! with every lap time and its race events, for the log page. The
+//! WebSocket snapshot carries only the last few laps; the page fetches this
 //! whenever the snapshot shows a new lap. Everyone may read it, like the
 //! race views. `ui/src/lib/api.ts` mirrors it.
 

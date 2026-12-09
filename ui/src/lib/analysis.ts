@@ -1,16 +1,22 @@
-// The analysis view: every lap time of a run per lane as a chart, the
-// figures of each driver and the race events. Its data is a result in the
-// `slotpilot.result` format: the run under way from the service, or a
-// saved one.
+// The analysis page of a saved result: every lap time of the run per lane
+// as a chart, the figures of each driver and the race events. Its data is a
+// result in the `slotpilot.result` format. The event log and the results
+// share its event texts.
 
-import type { ResultCorrection, ResultEntry, ResultEvent, ResultPenalty } from '../api'
-import { formatLapTime } from '../format'
-import type { MessageKey, Params } from '../i18n'
-import { resultCorrectionText } from '../corrections'
-import { resultPenaltyText } from '../penalties'
-import type { Snapshot } from '../protocol'
+import type { ResultCorrection, ResultEntry, ResultEvent, ResultPenalty } from './api'
+import { formatLapTime } from './format'
+import type { MessageKey, Params } from './i18n'
+import { resultCorrectionText } from './corrections'
+import { resultPenaltyText } from './penalties'
+import { pageUrl } from './menu'
+import type { Snapshot } from './protocol'
 
 type Translate = (key: MessageKey, params?: Params) => string
+
+/** The address of the analysis of saved result `result`. */
+export function analysisUrl(result: number): string {
+  return `${pageUrl('analysis')}?result=${result}`
+}
 
 /** Laps this much slower than a lane's usual lap were disturbed (a pause,
  * an off, a stop to refuel): they are left out of the average and the

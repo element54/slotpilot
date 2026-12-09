@@ -7,7 +7,7 @@ import {
   isCounted,
   logGroup,
   logLanes,
-  logResultFromSearch,
+  resultFromSearch,
   logUrl,
   passDetail,
   printedEvents,
@@ -131,9 +131,9 @@ describe('logUrl', () => {
   it('opens the run under way or a saved result', () => {
     expect(logUrl(null)).toBe('/log')
     expect(logUrl(12)).toBe('/log?result=12')
-    expect(logResultFromSearch('?result=12')).toBe(12)
-    expect(logResultFromSearch('')).toBeNull()
-    expect(logResultFromSearch('?result=x')).toBeNull()
+    expect(resultFromSearch('?result=12')).toBe(12)
+    expect(resultFromSearch('')).toBeNull()
+    expect(resultFromSearch('?result=x')).toBeNull()
   })
 })
 
