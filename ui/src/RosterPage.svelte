@@ -17,6 +17,7 @@
   } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
   import { suggestShortName } from './lib/lanes'
+  import { sameEditor, type Editor } from './lib/menu'
   import {
     allChoices,
     replaceList,
@@ -34,11 +35,18 @@
     kind: RosterKind
     api: Api
     t: (key: MessageKey, params?: Params) => string
+    /** The form shown instead of the table, as the address names it
+     * (`null`: the table). */
+    editor: Editor | null
+    /** Opens a form, as a new address. */
+    onopen: (editor: Editor) => void
+    /** Goes back to the table. */
+    onclose: () => void
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void
   }
 
-  let { kind, api, t, onloginchange }: Props = $props()
+  let { kind, api, t, editor, onopen, onclose, onloginchange }: Props = $props()
 
   let drivers = $state<Driver[]>([])
   let cars = $state<Car[]>([])
@@ -62,8 +70,42 @@
   let editingCar = $state<number | null>(null)
   let car = $state<CarInput>(emptyCar())
 
+  /** Whether the lists came from the service, so a form can be filled. */
+  let loaded = $state(false)
+  /** The form the fields were last filled for; another one fills them anew. */
+  let filled: Editor | null = null
+  /** Whether the fields are filled for the form the address names. */
+  let ready = $state(false)
   /** Whether the form shows instead of the table. */
-  let formOpen = $state(false)
+  const formOpen = $derived(editor !== null && ready)
+
+  $effect(() => {
+    const shown = editor
+    if (shown === null) {
+      filled = null
+      ready = false
+      return
+    }
+    if (!loaded || sameEditor(filled, shown)) return
+    filled = shown
+    if (shown.kind === 'new') {
+      if (kind === 'drivers') fillDriver(null)
+      else fillCar(null)
+    } else {
+      const found =
+        kind === 'drivers'
+          ? drivers.find((row) => String(row.id) === shown.id)
+          : cars.find((row) => String(row.id) === shown.id)
+      if (found === undefined || shown.kind !== 'edit') {
+        error = t('table.not_found')
+        onclose()
+        return
+      }
+      if ('short_name' in found) fillDriver(found)
+      else fillCar(found)
+    }
+    ready = true
+  })
 
   const driverColumns = $derived<Column<Driver>[]>([
     { id: 'photo', label: '' },
@@ -105,6 +147,7 @@
     }
     try {
       ;[drivers, cars] = await Promise.all([api.drivers(), api.cars()])
+      loaded = true
     } catch (reason) {
       error ??= failed(reason)
     }
@@ -173,28 +216,18 @@
     if (shortNameSuggested) driver.short_name = suggestShortName(driver.name) ?? ''
   }
 
-  function newEntry() {
-    if (kind === 'drivers') resetDriver()
-    else resetCar()
-    formOpen = true
-  }
-
-  function editDriver(existing: Driver) {
-    formOpen = true
-    editingDriver = existing.id
-    driver = {
-      name: existing.name,
-      short_name: existing.short_name,
-      spoken_name: existing.spoken_name,
-    }
-    shortNameSuggested = false
-  }
-
-  function resetDriver() {
-    formOpen = false
-    editingDriver = null
-    driver = emptyDriver()
-    shortNameSuggested = true
+  /** Fills the driver form with `existing` (`null`: a new driver). */
+  function fillDriver(existing: Driver | null) {
+    editingDriver = existing?.id ?? null
+    driver =
+      existing === null
+        ? emptyDriver()
+        : {
+            name: existing.name,
+            short_name: existing.short_name,
+            spoken_name: existing.spoken_name,
+          }
+    shortNameSuggested = existing === null
   }
 
   async function saveDriver(event: SubmitEvent) {
@@ -204,14 +237,12 @@
     const saved = await change(() =>
       id === null ? api.createDriver(input) : api.updateDriver(id, input),
     )
-    if (saved) resetDriver()
+    if (saved) onclose()
   }
 
   function deleteDriver(existing: Driver) {
     if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return
-    void change(() => api.deleteDriver(existing.id)).then(() => {
-      if (editingDriver === existing.id) resetDriver()
-    })
+    void change(() => api.deleteDriver(existing.id))
   }
 
   /** The driver whose photo is being converted, if any. */
@@ -241,17 +272,15 @@
     void change(() => api.uploadPhoto(existing.id, photo))
   }
 
-  function editCar(existing: Car) {
-    formOpen = true
-    editingCar = existing.id
-    const { id: _, ...input } = existing
-    car = input
-  }
-
-  function resetCar() {
-    formOpen = false
-    editingCar = null
-    car = emptyCar()
+  /** Fills the car form with `existing` (`null`: a new car). */
+  function fillCar(existing: Car | null) {
+    editingCar = existing?.id ?? null
+    if (existing === null) {
+      car = emptyCar()
+    } else {
+      const { id: _, ...input } = existing
+      car = input
+    }
   }
 
   /** Empty text fields mean "not set". */
@@ -273,14 +302,12 @@
     const saved = await change(() =>
       id === null ? api.createCar(input) : api.updateCar(id, input),
     )
-    if (saved) resetCar()
+    if (saved) onclose()
   }
 
   function deleteCar(existing: Car) {
     if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return
-    void change(() => api.deleteCar(existing.id)).then(() => {
-      if (editingCar === existing.id) resetCar()
-    })
+    void change(() => api.deleteCar(existing.id))
   }
 </script>
 
@@ -303,7 +330,7 @@
 {/if}
 
 {#snippet tools()}
-  <button class="primary" onclick={newEntry}>
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     {t(kind === 'drivers' ? 'roster.new_driver' : 'roster.new_car')}
   </button>
   <a class="button" href={rosterExportUrl(kind, 'json')} download>
@@ -365,7 +392,7 @@
                   {t('roster.photo_remove')}
                 </button>
               {/if}
-              <button onclick={() => editDriver(existing)}>{t('roster.edit')}</button>
+              <button onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}>{t('roster.edit')}</button>
               <button onclick={() => deleteDriver(existing)}>{t('roster.delete')}</button>
             </div>
           {/if}
@@ -395,7 +422,7 @@
             {existing.class ?? ''}
           {:else}
             <div class="row-actions">
-              <button onclick={() => editCar(existing)}>{t('roster.edit')}</button>
+              <button onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}>{t('roster.edit')}</button>
               <button onclick={() => deleteCar(existing)}>{t('roster.delete')}</button>
             </div>
           {/if}
@@ -406,7 +433,7 @@
 {:else if kind === 'drivers'}
   <form class="panel editor form" onsubmit={saveDriver}>
     <div class="editor-head">
-      <button type="button" onclick={resetDriver}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}>{t('table.back')}</button>
       <h2>{editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}</h2>
     </div>
     <label>
@@ -435,13 +462,13 @@
     </label>
     <div class="buttons">
       <button class="primary" type="submit">{t('action.save')}</button>
-      <button type="button" onclick={resetDriver}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {:else}
   <form class="panel editor form" onsubmit={saveCar}>
     <div class="editor-head">
-      <button type="button" onclick={resetCar}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}>{t('table.back')}</button>
       <h2>{editingCar === null ? t('roster.new_car') : t('roster.edit_car')}</h2>
     </div>
     <label>
@@ -483,7 +510,7 @@
     </div>
     <div class="buttons">
       <button class="primary" type="submit">{t('action.save')}</button>
-      <button type="button" onclick={resetCar}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {/if}
