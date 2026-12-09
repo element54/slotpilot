@@ -41,6 +41,7 @@
   import AnalysisView from './AnalysisView.svelte'
   import ChronoView from './ChronoView.svelte'
   import CockpitView from './CockpitView.svelte'
+  import ColumnsView from './ColumnsView.svelte'
   import PhoneView from './PhoneView.svelte'
   import SportView from './SportView.svelte'
   import TowerView from './TowerView.svelte'
@@ -324,6 +325,8 @@
   <TvView {snapshot} {lanes} speed={settings.speed} {log} {t} />
 {:else if settings.design === 'cockpit'}
   <CockpitView {snapshot} {lanes} speed={settings.speed} {t} />
+{:else if settings.design === 'columns'}
+  <ColumnsView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'sport'}
   <SportView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'analysis' && settings.result !== undefined}

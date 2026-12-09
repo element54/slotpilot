@@ -476,6 +476,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.design.tv': 'TV big screen',
   'view.design.tower': 'Timing tower',
   'view.design.cockpit': 'Driver cockpit',
+  'view.design.columns': 'Driver cockpit: columns',
   'view.design.phone': 'Phone',
   'view.design.analysis': 'Analysis',
   'view.design.sport': 'Analog: sports gauges',

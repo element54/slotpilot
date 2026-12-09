@@ -42,7 +42,7 @@ describe('lightsSize', () => {
   const yellow: StartLights = { red: 0, green: false, yellow: true }
 
   it('shows the countdown and green big on the whole screen in every live design', () => {
-    for (const design of ['tv', 'tower', 'cockpit', 'phone', 'sport', 'chrono', 'vintage'] as const) {
+    for (const design of ['tv', 'tower', 'cockpit', 'columns', 'phone', 'sport', 'chrono', 'vintage'] as const) {
       expect(lightsSize(design, counting)).toBe('large')
       expect(lightsSize(design, green)).toBe('large')
     }
