@@ -139,17 +139,31 @@ export interface Clip {
  * announcement is worse than none. */
 export const MAX_WAITING = 5
 
+/** A clip waiting in a `SpeechQueue`, with what it says (`tag`). */
+export interface QueuedClip<T> {
+  clip: Clip
+  tag?: T
+}
+
 /** Plays clips one after the other. Each starts loading when it is queued,
- * so the next one is ready when the one before ends. */
-export class SpeechQueue {
+ * so the next one is ready when the one before ends. A tagged clip drops
+ * the waiting ones whose tag `supersedes` says it makes needless; the one
+ * playing always ends. */
+export class SpeechQueue<T = never> {
   #load: (url: string) => Clip
-  #waiting: Clip[] = []
+  #waiting: QueuedClip<T>[] = []
   #playing: Clip | null = null
   #max: number
+  #supersedes: (newer: T, older: T) => boolean
 
-  constructor(load: (url: string) => Clip, max = MAX_WAITING) {
+  constructor(
+    load: (url: string) => Clip,
+    max = MAX_WAITING,
+    supersedes: (newer: T, older: T) => boolean = () => false,
+  ) {
     this.#load = load
     this.#max = max
+    this.#supersedes = supersedes
   }
 
   push(url: string) {
@@ -157,21 +171,37 @@ export class SpeechQueue {
   }
 
   /** Queues a clip made elsewhere, e.g. a tone followed by speech. */
-  pushClip(clip: Clip) {
-    this.#waiting.push(clip)
-    while (this.#waiting.length > this.#max) this.#waiting.shift()?.stop()
+  pushClip(clip: Clip, tag?: T) {
+    this.pushAll([{ clip, tag }])
+  }
+
+  /** Queues clips that came together, judged against each other before
+   * any of them plays. */
+  pushAll(items: readonly QueuedClip<T>[]) {
+    for (const item of items) {
+      const { tag } = item
+      if (tag !== undefined) {
+        this.#waiting = this.#waiting.filter((older) => {
+          const needless = older.tag !== undefined && this.#supersedes(tag, older.tag)
+          if (needless) older.clip.stop()
+          return !needless
+        })
+      }
+      this.#waiting.push(item)
+      while (this.#waiting.length > this.#max) this.#waiting.shift()?.clip.stop()
+    }
     if (this.#playing === null) void this.#next()
   }
 
   /** Stops what plays and drops what waits. */
   clear() {
-    for (const clip of this.#waiting) clip.stop()
+    for (const { clip } of this.#waiting) clip.stop()
     this.#waiting = []
     this.#playing?.stop()
   }
 
   async #next() {
-    const clip = this.#waiting.shift()
+    const clip = this.#waiting.shift()?.clip
     if (clip === undefined) return
     this.#playing = clip
     try {

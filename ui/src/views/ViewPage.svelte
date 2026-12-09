@@ -28,6 +28,7 @@
     browserSynth,
     speaker,
     SpeechQueue,
+    type QueuedClip,
     speechUrl,
     spokenText,
     unlockBrowserSpeech,
@@ -45,6 +46,7 @@
   import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route'
   import { eventClip } from '../lib/views/signals'
   import { spokenKinds } from '../lib/views/say'
+  import { supersedes } from '../lib/views/supersede'
   import { saidOnce } from '../lib/prepare'
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
@@ -205,7 +207,14 @@
 
   /** Whether announcements are spoken; `null`: not asked yet. */
   let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)))
-  const speech = new SpeechQueue(audioClip)
+  /** A queued race event; `spoken`: its clip speaks, not only beeps. Only
+   * what is spoken makes waiting events needless. */
+  type Queued = { event: Announcement; spoken: boolean }
+  const speech = new SpeechQueue<Queued>(
+    audioClip,
+    undefined,
+    (newer, older) => newer.spoken && supersedes(newer.event, older.event),
+  )
 
   function setSound(on: boolean) {
     soundOn = on
@@ -232,26 +241,29 @@
     )
   })
 
-  /** Plays the chosen tone of `event`, then speaks it if chosen. */
-  function sound(event: Announcement) {
-    if (soundOn !== true) return
+  /** The chosen tone of `event`, then its speech if chosen, to be queued;
+   * `null` for nothing. */
+  function sound(event: Announcement): QueuedClip<Queued> | null {
+    if (soundOn !== true) return null
     // The service decides what is spoken at all and in which voice.
     const speechSettings = snapshot?.speech ?? null
     const say = spokenKinds(settings.say, speechSettings)
     const voice = speechSettings?.voices[language] ?? null
     const who = speaker(speechSettings?.output ?? 'auto', serverSpeaks, synth !== null)
+    let spoken = false
     const clip = eventClip(event, { say, tones: settings.tones }, {
       tone: toneClip,
       speech: (event) => {
         const short = speechSettings?.short.includes(event.kind) ?? false
         const text = spokenText(event, spokenName, t, language, snapshot?.kind, short)
         if (text === null || who === null) return null
+        spoken = true
         return who === 'browser' && synth !== null
           ? browserClip(text, language, synth)
           : audioClip(speechUrl(language, voice, text, saidOnce(event, short)))
       },
     })
-    if (clip !== null) speech.pushClip(clip)
+    return clip === null ? null : { clip, tag: { event, spoken } }
   }
 
   // A beep for each red light and for the start, if this display plays the
@@ -274,18 +286,22 @@
   connection.onannouncements = (events: Announcement[]) => {
     const at_ms = connection.snapshot?.elapsed_ms ?? 0
     const entries: LogEntry[] = []
+    let clips: QueuedClip<Queued>[] = []
     for (const event of events) {
       if (!isForLanes(event, chosenLanes)) continue
       if (startsAnew(event)) {
         log = []
         entries.length = 0
+        clips = []
         speech.clear()
       }
-      sound(event)
+      const clip = sound(event)
+      if (clip !== null) clips.push(clip)
       const text = announcementText(event, name, t, undefined, snapshot?.kind)
       if (text !== null) entries.push({ id: nextEntry++, at_ms, text })
     }
     if (entries.length > 0) log = appendLog(log, entries, LOG_LENGTH)
+    speech.pushAll(clips)
   }
 </script>
 

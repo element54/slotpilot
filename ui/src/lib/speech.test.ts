@@ -184,6 +184,36 @@ describe('SpeechQueue', () => {
     expect(player.stopped).toEqual(['b', 'a'])
     expect(player.played).toEqual(['a', 'start'])
   })
+
+  it('drops waiting clips a newer one makes needless', async () => {
+    const player = fakePlayer()
+    const queue = new SpeechQueue<string>(player.load, 5, (newer, older) => newer === older)
+    queue.pushClip(player.load('a'), 'x')
+    queue.pushClip(player.load('b'), 'x')
+    queue.pushClip(player.load('c'), 'y')
+    queue.pushClip(player.load('d'), 'x')
+    queue.push('e')
+    await player.tick()
+    expect(player.stopped).toEqual(['b'])
+    await player.end('a')
+    await player.end('c')
+    await player.end('d')
+    expect(player.played).toEqual(['a', 'c', 'd', 'e'])
+  })
+
+  it('judges the clips of one batch together before any plays', async () => {
+    const player = fakePlayer()
+    const queue = new SpeechQueue<string>(player.load, 5, (newer, older) => newer === older)
+    queue.pushAll([
+      { clip: player.load('a'), tag: 'x' },
+      { clip: player.load('b'), tag: 'y' },
+      { clip: player.load('c'), tag: 'x' },
+    ])
+    await player.tick()
+    expect(player.stopped).toEqual(['a'])
+    await player.end('b')
+    expect(player.played).toEqual(['b', 'c'])
+  })
 })
 
 describe('speaker', () => {
