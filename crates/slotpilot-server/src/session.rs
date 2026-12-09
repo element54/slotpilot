@@ -2747,6 +2747,7 @@ impl Session {
     /// The race as the browsers see it at `now` on the race clock.
     fn snapshot_at(&self, now: Timestamp) -> Snapshot {
         let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
+        let features = self.controller.info().features;
         let (elapsed_ms, standings) = match &self.heat {
             None => (0, (0..self.track.lanes.len()).map(empty_standing).collect()),
             Some(Heat::Practice { practice, .. }) => (
@@ -2836,8 +2837,8 @@ impl Session {
                         }
                     })
                     .collect(),
-                power_relays: self.track.has_power_relays(),
-                chaos_buttons: self.track.has_chaos_buttons(),
+                power_relays: features.lane_power,
+                chaos_buttons: features.chaos,
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
             mini: self.mini,
@@ -5710,6 +5711,30 @@ mod tests {
         assert_eq!(setup.session.take_announcements(), []);
         // Only race control resumes.
         assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    }
+
+    /// A controller that tells the time and can do nothing else.
+    struct Bare;
+
+    impl Controller for Bare {
+        fn now(&self) -> Timestamp {
+            Timestamp::from_millis(0)
+        }
+    }
+
+    #[test]
+    fn the_track_power_and_chaos_buttons_show_if_the_controller_has_them() {
+        let setup = Setup::new(RaceMode::Laps(10));
+        let track = setup.session.snapshot().track;
+        assert!(track.power_relays && track.chaos_buttons);
+        let session = Session::new(
+            Arc::new(Bare),
+            vec![track_profile("a", 2)],
+            vec![race_profile("r", RaceMode::Laps(10))],
+        )
+        .unwrap();
+        let track = session.snapshot().track;
+        assert!(!track.power_relays && !track.chaos_buttons);
     }
 
     #[test]

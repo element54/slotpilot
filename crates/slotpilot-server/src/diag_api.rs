@@ -439,6 +439,12 @@ mod tests {
         assert_eq!(json["power"], json!([true, true]));
         assert_eq!(json["can_switch"], false);
         assert!(json["clock_ms"].is_u64());
+        assert_eq!(json["info"]["firmware"], Value::Null);
+        assert_eq!(
+            json["info"]["features"],
+            json!({"lane_power": true, "start_lights": true, "sectors": true,
+                   "refuel_points": true, "chaos": true})
+        );
     }
 
     #[tokio::test]

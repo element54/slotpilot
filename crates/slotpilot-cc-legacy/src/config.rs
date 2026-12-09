@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use slotpilot_cc::Lights;
+use slotpilot_cc::{Features, Lights};
 
 /// Most lanes a track can have.
 pub const MAX_LANES: usize = 8;
@@ -129,6 +129,21 @@ pub struct LegacyConfig {
 pub const DEFAULT_TICK: Duration = Duration::from_millis(1);
 
 impl LegacyConfig {
+    /// What the controller can do with this wiring: relays, start light
+    /// lamps, refuel points and chaos inputs as wired; no timing points.
+    pub fn features(&self) -> Features {
+        let lights = &self.start_lights;
+        Features {
+            lane_power: self.lanes.iter().any(|lane| lane.power.is_some()),
+            start_lights: !lights.red.is_empty()
+                || lights.green.is_some()
+                || lights.yellow.is_some(),
+            sectors: false,
+            refuel_points: self.lanes.iter().any(|lane| lane.refuel.is_some()),
+            chaos: !self.chaos_buttons.is_empty(),
+        }
+    }
+
     /// A configuration with the given lanes, no chaos buttons and the
     /// nominal tick length.
     pub fn new(lanes: Vec<LaneConfig>) -> LegacyConfig {
@@ -250,6 +265,38 @@ mod tests {
             power: relay.map(|(number, on)| Output { number, on }),
             refuel: None,
         }
+    }
+
+    #[test]
+    fn the_wiring_gives_the_features() {
+        let bare = LegacyConfig::new(vec![lane(1, None), lane(2, None)]);
+        assert_eq!(bare.features(), Features::default());
+        let mut wired = LegacyConfig::new(vec![
+            lane(1, Some((3, Level::High))),
+            LaneConfig {
+                refuel: Some(RefuelInputs::Sensor(low(5))),
+                ..lane(2, None)
+            },
+        ]);
+        wired.chaos_buttons = vec![ChaosButton {
+            input: low(6),
+            lane: None,
+            switch: true,
+        }];
+        wired.start_lights.green = Some(Output {
+            number: 4,
+            on: Level::High,
+        });
+        assert_eq!(
+            wired.features(),
+            Features {
+                lane_power: true,
+                start_lights: true,
+                sectors: false,
+                refuel_points: true,
+                chaos: true,
+            }
+        );
     }
 
     #[test]

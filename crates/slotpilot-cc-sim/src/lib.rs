@@ -13,7 +13,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, Lights, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 /// The simulator's clock: time since the simulated controller started.
@@ -56,6 +56,21 @@ impl Controller for SimController {
 
     fn set_lights(&self, lights: Lights) {
         *self.lights.lock().unwrap_or_else(|p| p.into_inner()) = lights;
+    }
+
+    /// The simulator can do everything a track may have, so that all of
+    /// it can be tried without hardware.
+    fn info(&self) -> ControllerInfo {
+        ControllerInfo {
+            features: Features {
+                lane_power: true,
+                start_lights: true,
+                sectors: true,
+                refuel_points: true,
+                chaos: true,
+            },
+            ..ControllerInfo::default()
+        }
     }
 }
 
@@ -198,6 +213,14 @@ mod tests {
         let (_sim, connection) = Simulator::with_clock(2, clock);
         *time.lock().unwrap() = Duration::from_millis(1_500);
         assert_eq!(connection.controller.now(), Timestamp::from_millis(1_500));
+    }
+
+    #[test]
+    fn the_simulator_has_every_feature() {
+        let (_sim, connection) = Simulator::new(2);
+        let features = connection.controller.info().features;
+        assert!(features.lane_power && features.start_lights && features.sectors);
+        assert!(features.refuel_points && features.chaos);
     }
 
     #[test]

@@ -19,8 +19,11 @@ A connector opens the device and returns a `Connection`:
   running race and opens the device again every few seconds.
 - `controller`: an `Arc<dyn Controller>` with `now()` (the controller's
   clock, which stamps every race control command), `set_power` (track power
-  per lane), `set_lights` (start lights: red lights on, green, yellow) and
-  `io` (input and output levels for testing the wiring). It is called from
+  per lane), `set_lights` (start lights: red lights on, green, yellow),
+  `info` (firmware, inputs and outputs, and the `Features` the wiring
+  gives: track power, start lights, timing points, refuel points, chaos;
+  race control shows only what the controller has) and `io` (input and
+  output levels for testing the wiring). It is called from
   several threads and must never block on the device.
 
 Lanes count from 0; a lane is whatever the controller tells cars apart by
@@ -50,7 +53,7 @@ use std::io::BufRead;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Features, TrackEvent};
 use slotpilot_core::Timestamp;
 
 /// The controller clock between reports: the last device time and when it
@@ -63,6 +66,15 @@ impl Controller for LineController {
     fn now(&self) -> Timestamp {
         let (device, seen) = *self.last.lock().unwrap();
         Timestamp::from_duration(device + seen.elapsed())
+    }
+    fn info(&self) -> ControllerInfo {
+        ControllerInfo {
+            features: Features {
+                refuel_points: true,
+                ..Features::default()
+            },
+            ..ControllerInfo::default()
+        }
     }
     // No relays, no start lights and no inputs to show: `set_power`,
     // `set_lights` and `io` keep their defaults.

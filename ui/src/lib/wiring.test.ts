@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { TrackFile } from './profiles';
-import { changedInputs, ioLabels, isActive, laneStates, lightStates, refuelStates } from './wiring';
+import {
+  changedInputs,
+  featureList,
+  ioLabels,
+  isActive,
+  laneStates,
+  lightStates,
+  refuelStates,
+} from './wiring';
 
 const track: TrackFile = {
   format: 'slotpilot.track',
@@ -141,5 +149,28 @@ describe('refuel points', () => {
     expect(refuelStates(refuelling, { inputs: [], outputs: [] })[0]).toEqual([
       { kind: 'refuel', input: 9, active: null },
     ]);
+  });
+});
+
+describe('featureList', () => {
+  it('lists what the controller can do, in a fixed order', () => {
+    expect(
+      featureList({
+        lane_power: true,
+        start_lights: false,
+        sectors: true,
+        refuel_points: false,
+        chaos: true,
+      }),
+    ).toEqual(['lane_power', 'sectors', 'chaos']);
+    expect(
+      featureList({
+        lane_power: false,
+        start_lights: false,
+        sectors: false,
+        refuel_points: false,
+        chaos: false,
+      }),
+    ).toEqual([]);
   });
 });
