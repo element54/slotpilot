@@ -235,6 +235,71 @@
         }
       ]
     },
+    "pit_stops": {
+      "description": "Optional: pit stops. Every stop at a lane's refuel point (over start/finish for lanes that refuel there or nowhere; from entry to exit in a refuel zone) that lasts at least min_stand_s counts as a pit stop, in every run, with or without fuel, a served stop-and-go too; its length is how long the car stood. In races (each heat of a race in heats) max and min limit them. Missing or null: stops count from 1 s on, without limits. The parser also refuses a min above max.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min_stand_s": {
+              "description": "Shorter stops do not count. Default: 1.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max": {
+              "description": "The most pit stops a driver may make. no_refuel: once they are made, the car gets no more fuel. penalty: each stop beyond them gives the penalty. Missing or null: no limit.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["stops", "then"],
+                  "properties": {
+                    "stops": { "type": "integer", "minimum": 1 },
+                    "then": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["kind"],
+                          "properties": { "kind": { "const": "no_refuel" } }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["kind", "penalty"],
+                          "properties": {
+                            "kind": { "const": "penalty" },
+                            "penalty": { "$ref": "#/$defs/penalty" }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "min": {
+              "description": "The pit stops a driver must make: one who finishes, or is still driving when the race ends, with fewer gets the penalty once for each one missing. Missing or null: none.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["stops", "penalty"],
+                  "properties": {
+                    "stops": { "type": "integer", "minimum": 1 },
+                    "penalty": { "$ref": "#/$defs/penalty" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
     "meeting": {
       "description": "Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed.",
       "oneOf": [

@@ -221,6 +221,20 @@
           "minimum": 1,
           "maximum": 1000
         },
+        "pit_stops": {
+          "description": "The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none, in the overall result of a race in heats and in older results.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["lap", "at_s", "stood_s"],
+            "properties": {
+              "lap": { "description": "The laps completed when it began.", "type": "integer", "minimum": 0 },
+              "at_s": { "description": "The race clock when the car arrived, in seconds.", "type": "number" },
+              "stood_s": { "description": "How long it stood, in seconds.", "type": "number", "minimum": 0 }
+            }
+          }
+        },
         "lap_timing": {
           "description": "Sector times and top speeds of the laps that measured any, by lap as driven (before corrections). Missing without timing points and speed traps, in the overall result of a race in heats and in older results.",
           "type": "array",
@@ -370,8 +384,8 @@
         },
         "name": { "description": "The name of the catalog entry it came from. Missing: none.", "type": "string" },
         "source": {
-          "description": "race_control, or the race profile for a false_start or for pressing the lane's chaos button (chaos).",
-          "enum": ["race_control", "false_start", "chaos"]
+          "description": "race_control, or the race profile for a false_start, for pressing the lane's chaos button (chaos), or for a pit stop beyond the most allowed or one missing of those required (pit_stops).",
+          "enum": ["race_control", "false_start", "chaos", "pit_stops"]
         }
       }
     },
@@ -381,7 +395,7 @@
       "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
       "properties": {
         "kind": {
-          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.",
+          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile. The others are the race events of the same name.",
           "enum": [
             "pause",
             "chaos",
@@ -405,6 +419,7 @@
             "sector_time",
             "speed",
             "top_speed",
+            "pit_stop",
             "start",
             "resume",
             "end",

@@ -208,6 +208,8 @@ struct Lane {
     at_penalty_point: bool,
     /// Since when it stands there while the race runs.
     stand_since: Option<Timestamp>,
+    /// The car gets no more fuel, e.g. after its last pit stop allowed.
+    refuel_barred: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -244,6 +246,7 @@ impl Race {
                 at_refuel_point: false,
                 at_penalty_point: false,
                 stand_since: None,
+                refuel_barred: false,
             })
             .collect();
         Self {
@@ -408,7 +411,8 @@ impl Race {
         let lap = match outcome {
             PassOutcome::Lap(lap) => lap,
             _ => {
-                if let Some(tank) = state.tank.as_mut().filter(|_| refuels_here) {
+                let refuels = refuels_here && !state.refuel_barred;
+                if let Some(tank) = state.tank.as_mut().filter(|_| refuels) {
                     tank.arrive(at);
                 }
                 return match outcome {
@@ -421,7 +425,9 @@ impl Race {
             let had_fuel = match state.refuel_point {
                 RefuelPoint::StartFinish => {
                     let had_fuel = tank.complete_lap();
-                    tank.arrive(at);
+                    if !state.refuel_barred {
+                        tank.arrive(at);
+                    }
                     had_fuel
                 }
                 RefuelPoint::Apart => tank.complete_lap_during_stop(at),
@@ -654,6 +660,7 @@ impl Race {
         state.at_refuel_point = true;
         if running
             && !state.finished
+            && !state.refuel_barred
             && let Some(tank) = &mut state.tank
         {
             tank.arrive(at);
@@ -682,6 +689,25 @@ impl Race {
         if let Some(tank) = &mut state.tank {
             tank.leave(at);
         }
+    }
+
+    /// From `at` on the car on `lane` gets no more fuel, e.g. once it has
+    /// made the last pit stop the race allows; a stop under way ends.
+    pub fn bar_refuel(&mut self, lane: usize, at: Timestamp) {
+        let Some(state) = self.lanes.get_mut(lane) else {
+            return;
+        };
+        state.refuel_barred = true;
+        if let Some(tank) = &mut state.tank {
+            tank.leave(at);
+        }
+    }
+
+    /// Whether the car on `lane` gets no more fuel.
+    pub fn refuel_barred(&self, lane: usize) -> bool {
+        self.lanes
+            .get(lane)
+            .is_some_and(|state| state.refuel_barred)
     }
 
     /// Whether the car on `lane` stands at its lane's refuel point now,
@@ -1629,6 +1655,30 @@ mod tests {
         assert_eq!(order, [(1, 4), (0, 4)]);
         assert_eq!(standings[1].penalty, ms(5_000));
         assert_eq!(standings[1].gap, Some(Gap::Time(ms(4_000))));
+    }
+
+    #[test]
+    fn a_car_barred_from_refuelling_gets_no_more_fuel() {
+        let mut race = fuel_race(1, EmptyTank::LapsDoNotCount);
+        race.record(0, t(4_000)); // 60 left, on the sensor
+        // 1 s of filling, then barred: the stop under way ends.
+        race.bar_refuel(0, t(6_000));
+        assert!(race.refuel_barred(0));
+        let gauge = race.fuel(0, t(8_000)).unwrap();
+        assert_eq!(gauge.level, 70.0);
+        assert!(!gauge.refuelling);
+        race.leave(0, t(8_000));
+        race.record(0, t(10_000)); // 30 left
+        assert_eq!(race.fuel(0, t(15_000)).unwrap().level, 30.0);
+        // Apart from start/finish too.
+        let mut race = fuel_race_refuelling_at(RefuelPoint::Apart);
+        race.record(0, t(4_000));
+        race.bar_refuel(0, t(5_000));
+        race.enter_refuel_point(0, t(6_000));
+        assert_eq!(race.fuel(0, t(10_000)).unwrap().level, 60.0);
+        assert!(race.at_refuel_point(0));
+        // A restart lets it refuel again.
+        assert!(!race.restart(START).refuel_barred(0));
     }
 
     #[test]

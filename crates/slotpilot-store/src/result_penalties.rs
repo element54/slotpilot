@@ -50,6 +50,9 @@ pub enum PenaltySource {
     FalseStart,
     /// The race profile, for pressing the lane's chaos button.
     Chaos,
+    /// The race profile, for a pit stop beyond the most allowed or one
+    /// missing of those required.
+    PitStops,
 }
 
 /// A penalty in a result.

@@ -568,6 +568,7 @@ mod tests {
                 timed_laps: Vec::new(),
                 lap_timing: Vec::new(),
                 scale: None,
+                pit_stops: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
             }],

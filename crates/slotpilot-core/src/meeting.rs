@@ -477,6 +477,14 @@ impl Meeting {
         }
     }
 
+    /// From `at` on the car on track lane `lane` gets no more fuel in the
+    /// heat under way, see [`Race::bar_refuel`].
+    pub fn bar_refuel(&mut self, lane: usize, at: Timestamp) {
+        if let Some((race, seat)) = self.seat_race(lane) {
+            race.bar_refuel(seat, at);
+        }
+    }
+
     /// Whether the car on track lane `lane` stands at its refuel point in
     /// the heat under way.
     pub fn at_refuel_point(&self, lane: usize) -> bool {
@@ -1462,5 +1470,8 @@ mod tests {
         meeting.leave_refuel_point(2, t(7_000));
         assert!(!meeting.at_refuel_point(2));
         assert_eq!(meeting.fuel(2, t(9_000)).unwrap().level, 80.0);
+        meeting.bar_refuel(2, t(9_000));
+        meeting.enter_refuel_point(2, t(10_000));
+        assert_eq!(meeting.fuel(2, t(12_000)).unwrap().level, 80.0);
     }
 }
