@@ -138,11 +138,11 @@ impl LaneRefuel {
 }
 
 /// Which track controller the service connects to.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControllerChoice {
-    /// No hardware: passes come from the keyboard.
-    #[default]
-    Simulator,
+    /// No hardware: passes come from the keyboard; `options` say what kind
+    /// of controller it plays.
+    Simulator(SimulatorOptions),
     /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
     LegacyArduinoDue { port: String },
@@ -151,10 +151,27 @@ pub enum ControllerChoice {
     LegacyUsbBox { number: Option<u8> },
 }
 
+impl Default for ControllerChoice {
+    /// The simulator, as an analog track.
+    fn default() -> Self {
+        ControllerChoice::Simulator(SimulatorOptions::default())
+    }
+}
+
+/// What kind of controller the simulator plays, to try without hardware
+/// what a real one would do. `Default` is an analog track with a relay
+/// per lane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SimulatorOptions {
+    /// It stops all cars at once, as a digital system does, instead of
+    /// switching a relay per lane.
+    pub halts: bool,
+}
+
 impl ControllerChoice {
     /// Whether it is real hardware, which needs every lane wired.
     pub fn is_hardware(&self) -> bool {
-        *self != ControllerChoice::Simulator
+        !matches!(self, ControllerChoice::Simulator(_))
     }
 
     /// The highest input number the controller may have.
@@ -529,7 +546,10 @@ impl TrackProfile {
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let controller = match file.controller {
-            None | Some(ControllerFile::Simulator {}) => ControllerChoice::Simulator,
+            None => ControllerChoice::default(),
+            Some(ControllerFile::Simulator { halts }) => {
+                ControllerChoice::Simulator(SimulatorOptions { halts })
+            }
             Some(ControllerFile::LegacyArduinoDue { port }) => {
                 let port = port.trim();
                 if port.is_empty() {
@@ -596,7 +616,12 @@ impl TrackProfile {
                 })
                 .collect(),
             controller: match &self.controller {
-                ControllerChoice::Simulator => None,
+                ControllerChoice::Simulator(options) if *options == SimulatorOptions::default() => {
+                    None
+                }
+                ControllerChoice::Simulator(options) => Some(ControllerFile::Simulator {
+                    halts: options.halts,
+                }),
                 ControllerChoice::LegacyArduinoDue { port } => {
                     Some(ControllerFile::LegacyArduinoDue { port: port.clone() })
                 }
@@ -883,7 +908,11 @@ impl StartLightsWiringFile {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum ControllerFile {
-    Simulator {},
+    Simulator {
+        /// Missing: it switches a relay per lane.
+        #[serde(default, skip_serializing_if = "is_false")]
+        halts: bool,
+    },
     LegacyArduinoDue {
         port: String,
     },
@@ -1219,6 +1248,10 @@ fn yes() -> bool {
 
 fn is_true(value: &bool) -> bool {
     *value
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn abort() -> FalseStart {
@@ -1652,7 +1685,24 @@ mod tests {
             ]
         );
         // Without a controller section: the simulator.
-        assert_eq!(profile.controller, ControllerChoice::Simulator);
+        assert_eq!(profile.controller, ControllerChoice::default());
+    }
+
+    #[test]
+    fn the_simulator_may_play_a_controller_that_halts_every_car() {
+        let mut value = track_json();
+        value["controller"] = json!({"kind": "simulator", "halts": true});
+        let profile = track(value).unwrap();
+        assert_eq!(
+            profile.controller,
+            ControllerChoice::Simulator(SimulatorOptions { halts: true })
+        );
+        let written = profile.to_json();
+        assert!(written.contains("\"halts\": true"), "{written}");
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        // The default simulator needs no controller section.
+        let plain = track(track_json()).unwrap();
+        assert!(!plain.to_json().contains("controller"));
     }
 
     /// `track_json` wired to the legacy controller: sensors on inputs 1

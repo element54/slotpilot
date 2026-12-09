@@ -442,7 +442,7 @@ mod tests {
         assert_eq!(json["info"]["firmware"], Value::Null);
         assert_eq!(
             json["info"]["features"],
-            json!({"lane_power": true, "start_lights": true, "sectors": true,
+            json!({"lane_power": true, "halts": false, "start_lights": true, "sectors": true,
                    "refuel_points": true, "chaos": true})
         );
     }

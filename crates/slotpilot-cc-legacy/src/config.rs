@@ -135,6 +135,7 @@ impl LegacyConfig {
         let lights = &self.start_lights;
         Features {
             lane_power: self.lanes.iter().any(|lane| lane.power.is_some()),
+            halts: false,
             start_lights: !lights.red.is_empty()
                 || lights.green.is_some()
                 || lights.yellow.is_some(),
@@ -291,6 +292,7 @@ mod tests {
             wired.features(),
             Features {
                 lane_power: true,
+                halts: false,
                 start_lights: true,
                 sectors: false,
                 refuel_points: true,

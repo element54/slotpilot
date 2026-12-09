@@ -529,6 +529,12 @@
         />
       </label>
       <p class="hint">{t('profiles.box_number_hint')}</p>
+    {:else}
+      <label class="check">
+        <input type="checkbox" bind:checked={track.simHalts} />
+        <span>{t('profiles.sim_halts')}</span>
+      </label>
+      <p class="hint">{t('profiles.sim_halts_hint')}</p>
     {/if}
     <fieldset>
       <legend>{t('profiles.lanes')}</legend>

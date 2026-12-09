@@ -81,6 +81,16 @@ describe('track profiles', () => {
     }
   });
 
+  it('keep whether the simulator halts every car at once', () => {
+    const file: TrackFile = { ...trackFile, controller: { kind: 'simulator', halts: true } };
+    const form = trackFormFrom(file);
+    expect(form.simHalts).toBe(true);
+    expect(trackFileFrom(form)).toEqual(file);
+    form.simHalts = false;
+    expect(trackFileFrom(form).controller).toBeUndefined();
+    expect(newTrackForm().simHalts).toBe(false);
+  });
+
   it('start new lanes without a length but copy the last one', () => {
     let form = newTrackForm();
     expect(form.lanes[0].lengthCm).toBeNull();

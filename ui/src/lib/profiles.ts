@@ -76,9 +76,11 @@ export type RefuelKind = LaneRefuelFile['kind'];
 /** The kinds of refuel point, in the order the form offers them. */
 export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none'];
 
-/** Missing: the simulator. */
+/** Missing: the simulator, as an analog track. */
 export type ControllerFile =
-  | { kind: 'simulator' }
+  /** `halts`: it stops all cars at once, as a digital system does,
+   * instead of switching a relay per lane; missing: false. */
+  | { kind: 'simulator'; halts?: boolean }
   | { kind: 'legacy_arduino_due'; port: string }
   /** `box` missing: the only USB box plugged in. */
   | { kind: 'legacy_usb_box'; box?: number };
@@ -261,6 +263,9 @@ export interface TrackForm {
   /** The USB box's box number; `null` for the only box plugged in. Kept
    * while another controller is chosen. */
   boxNumber: NumberField;
+  /** Whether the simulator stops all cars at once, as a digital system,
+   * instead of switching a relay per lane. */
+  simHalts: boolean;
   /** Chaos buttons without a lane; empty ones are left out. */
   chaosButtons: ChaosForm[];
   startLights: TrackLightsForm;
@@ -433,6 +438,7 @@ export function newTrackForm(): TrackForm {
     controller: 'simulator',
     port: '',
     boxNumber: null,
+    simHalts: false,
     chaosButtons: [],
     startLights: trackLightsForm(),
   };
@@ -461,6 +467,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy_arduino_due' ? file.controller.port : '',
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
+    simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
     chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
     startLights: trackLightsForm(file.start_lights),
   };
@@ -517,11 +524,12 @@ function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'>
   };
 }
 
-/** The controller section: none for the simulator, the default. */
+/** The controller section: none for the simulator as an analog track,
+ * the default. */
 function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
   switch (form.controller) {
     case 'simulator':
-      return {};
+      return form.simHalts ? { controller: { kind: 'simulator', halts: true } } : {};
     case 'legacy_arduino_due':
       return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
     case 'legacy_usb_box':

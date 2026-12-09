@@ -2837,7 +2837,7 @@ impl Session {
                         }
                     })
                     .collect(),
-                power_relays: features.lane_power,
+                power_relays: features.lane_power || features.halts,
                 chaos_buttons: features.chaos,
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
@@ -3754,7 +3754,7 @@ mod tests {
                     ..LaneProfile::default()
                 })
                 .collect(),
-            controller: slotpilot_store::ControllerChoice::Simulator,
+            controller: slotpilot_store::ControllerChoice::default(),
             chaos_buttons: Vec::new(),
             start_lights: None,
         }
@@ -5735,6 +5735,11 @@ mod tests {
         .unwrap();
         let track = session.snapshot().track;
         assert!(!track.power_relays && !track.chaos_buttons);
+        // A controller that halts every car at once also stops the track.
+        setup
+            .sim
+            .configure(slotpilot_cc_sim::SimOptions { halts: true });
+        assert!(setup.session.snapshot().track.power_relays);
     }
 
     #[test]

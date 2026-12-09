@@ -264,7 +264,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             profile_dir.root().display()
         ))
     });
-    let app = App::new(session, sim, profile_dir, roster);
+    let app = App::new(session, sim.clone(), profile_dir, roster);
     // Announcements without times, prepared ahead in the background.
     let preparer = Preparer::start(
         speech.clone(),
@@ -281,6 +281,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             connector::run(
                 link_app.link(),
                 &link_app,
+                &sim,
                 &connection,
                 connector::hardware_opener(controller_log),
                 connector::RETRY,

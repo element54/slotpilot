@@ -423,7 +423,7 @@ fn default_tracks() -> Vec<TrackProfile> {
         name: "2 lanes".to_owned(),
         grid: Grid::PastLine,
         lanes: vec![lane("#3b82f6"), lane("#ef4444")],
-        controller: ControllerChoice::Simulator,
+        controller: ControllerChoice::default(),
         chaos_buttons: Vec::new(),
         start_lights: None,
     }]
