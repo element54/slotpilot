@@ -10,7 +10,7 @@ import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
 import type { ControllerStatus, SpeechOutput } from './protocol';
 import type { RosterKind } from './transfer';
-import type { IoLevels } from './wiring';
+import type { ControllerInfo, IoLevels } from './wiring';
 
 export type Role = 'admin' | 'race_control';
 
@@ -286,6 +286,8 @@ export interface TrackDiagnostics {
   /** `null` for a controller without inputs and outputs, such as the
    * simulator, or one not connected. */
   io: IoLevels | null;
+  /** What the controller is and can do; `null` while not connected. */
+  info: ControllerInfo | null;
   /** The track power per lane, as last switched. */
   power: boolean[];
   /** Whether relays may be switched now. */

@@ -11,6 +11,7 @@
   import type { TrackFile } from './lib/profiles';
   import {
     changedInputs,
+    featureList,
     ioLabels,
     laneStates,
     lightStates,
@@ -166,6 +167,18 @@
             inputs: diagnostics.io.inputs.length,
             outputs: diagnostics.io.outputs.length,
           })}
+        </dd>
+      {/if}
+      {#if diagnostics.info}
+        {#if diagnostics.info.firmware !== null}
+          <dt>{t('wiring.firmware')}</dt>
+          <dd>{diagnostics.info.firmware}</dd>
+        {/if}
+        <dt>{t('wiring.features')}</dt>
+        <dd>
+          {featureList(diagnostics.info.features)
+            .map((feature) => t(`wiring.feature.${feature}`))
+            .join(', ') || t('wiring.features_none')}
         </dd>
       {/if}
       <dt>{t('wiring.clock')}</dt>

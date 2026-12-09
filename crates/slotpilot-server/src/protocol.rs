@@ -619,10 +619,11 @@ pub struct TrackDto {
     pub id: String,
     pub name: String,
     pub lanes: Vec<LaneDto>,
-    /// Whether the track power can be switched, so it is worth showing;
-    /// the simulator pretends it can.
+    /// Whether the controller can switch the track power, as it says
+    /// (`Features`), so it is worth showing; the simulator can.
     pub power_relays: bool,
-    /// Whether drivers have chaos buttons; the simulator pretends they do.
+    /// Whether the controller has chaos buttons, as it says; the simulator
+    /// has.
     pub chaos_buttons: bool,
 }
 

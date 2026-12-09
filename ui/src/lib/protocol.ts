@@ -209,9 +209,10 @@ export interface Snapshot {
   /** The track profile of the race, or chosen for the next one. */
   track: ProfileRef & {
     lanes: Lane[];
-    /** Whether the track power can be switched; the simulator pretends it can. */
+    /** Whether the controller can switch the track power, as it says; the
+     * simulator can. */
     power_relays: boolean;
-    /** Whether drivers have chaos buttons; the simulator pretends they do. */
+    /** Whether the controller has chaos buttons, as it says; the simulator has. */
     chaos_buttons: boolean;
   };
   /** The race profile chosen for races. A mini race has none: `mode`,

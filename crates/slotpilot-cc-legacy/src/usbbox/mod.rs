@@ -27,7 +27,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
-use slotpilot_cc::{Connection, Controller, Io, Lights, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
@@ -292,6 +292,12 @@ where
         shared,
         identity,
         lanes: worker.config.lanes.clone(),
+        info: ControllerInfo {
+            firmware: Some(identity.version.to_string()),
+            inputs: Some(usize::from(identity.kind.inputs())),
+            outputs: Some(usize::from(identity.kind.outputs())),
+            features: worker.config.features(),
+        },
     });
 
     let (passes, passes_rx) = mpsc::channel();
@@ -315,6 +321,7 @@ pub struct UsbBoxController {
     shared: Arc<Shared>,
     identity: Identity,
     lanes: Vec<LaneConfig>,
+    info: ControllerInfo,
 }
 
 impl Controller for UsbBoxController {
@@ -340,6 +347,10 @@ impl Controller for UsbBoxController {
             inputs: levels(self.inputs(), self.identity.kind.inputs()),
             outputs: levels(u64::from(self.outputs()), self.identity.kind.outputs()),
         })
+    }
+
+    fn info(&self) -> ControllerInfo {
+        self.info.clone()
     }
 }
 
@@ -641,6 +652,10 @@ mod tests {
         assert_eq!(identity.kind, Kind::Inputs8Outputs8);
         assert_eq!(identity.version.to_string(), "3.10");
         assert_eq!(identity.box_number, Some(1));
+        let info = usb_box.controller.info();
+        assert_eq!(info.firmware.as_deref(), Some("3.10"));
+        assert_eq!((info.inputs, info.outputs), (Some(8), Some(8)));
+        assert_eq!(info.features, config().features());
         let state = lock(&state);
         assert_eq!(state.commands()[..6], [0x00, b'B', b'E', b'?', b'C', b'>']);
         assert_eq!(state.requests[3], [b'?', 0]);

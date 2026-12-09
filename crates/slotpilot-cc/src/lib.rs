@@ -10,8 +10,8 @@
 //!   sensor, reaches or leaves its refuel point, a chaos button is
 //!   pressed), each stamped with the time it happened;
 //! - [`Connection::controller`], a [`Controller`]: the controller's clock,
-//!   the track power, the start lights and, for testing the wiring, the
-//!   levels of its inputs and outputs.
+//!   the track power, the start lights, what the controller is and can do
+//!   and, for testing the wiring, the levels of its inputs and outputs.
 //!
 //! The simulator (`slotpilot-cc-sim`) is the reference connector: it needs
 //! no hardware and implements everything below in a few lines.
@@ -139,6 +139,17 @@
 //! A connector switches the outputs its wiring gives the lamps; one
 //! without start lights ignores it, which is the default.
 //!
+//! # What the controller is and can do
+//!
+//! [`Controller::info`] tells the service the firmware and the number of
+//! inputs and outputs, if the controller says, and its [`Features`]: what
+//! it can switch and report with the wiring it has. Race control and the
+//! race views show what depends on them (e.g. the track power, chaos
+//! buttons) only if the controller has it; the page that tests the
+//! wiring lists them. It is asked often and must answer from what the
+//! connector already knows; the default knows nothing and has no
+//! features.
+//!
 //! # Plugging a connector into the service
 //!
 //! A connector is a library crate depending on this one. To let a track
@@ -256,6 +267,45 @@ pub trait Controller: Send + Sync {
     fn io(&self) -> Option<Io> {
         None
     }
+
+    /// What the controller is and what it can do with its wiring. Called
+    /// often: answer from what is known already, never by asking the
+    /// device. The default knows nothing and has no features.
+    fn info(&self) -> ControllerInfo {
+        ControllerInfo::default()
+    }
+}
+
+/// What a controller is and can do. `Default` knows nothing and can do
+/// nothing but report passes.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ControllerInfo {
+    /// The firmware version the controller reported, as it gives it.
+    pub firmware: Option<String>,
+    /// How many inputs and outputs the controller has, if it says.
+    pub inputs: Option<usize>,
+    pub outputs: Option<usize>,
+    pub features: Features,
+}
+
+/// What a controller can switch and report with the wiring it has.
+/// `Default` is nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Features {
+    /// It switches the track power of lanes with relays
+    /// ([`Controller::set_power`]).
+    pub lane_power: bool,
+    /// It has start light lamps the service switches
+    /// ([`Controller::set_lights`]).
+    pub start_lights: bool,
+    /// It reports passes of timing points ([`TrackEvent::Sector`]).
+    pub sectors: bool,
+    /// It reports refuel points apart from start/finish
+    /// ([`TrackEvent::RefuelEnter`], [`TrackEvent::RefuelExit`]).
+    pub refuel_points: bool,
+    /// It has chaos buttons or switches ([`TrackEvent::Chaos`],
+    /// [`TrackEvent::ChaosSwitch`]).
+    pub chaos: bool,
 }
 
 /// The start lights to show, as in Formula 1: the red lights come on one

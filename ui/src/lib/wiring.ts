@@ -10,6 +10,32 @@ export interface IoLevels {
   outputs: boolean[];
 }
 
+/** What a controller can switch and report with its wiring; mirrors
+ * `FeaturesDto` in crates/slotpilot-server/src/app.rs. */
+export interface ControllerFeatures {
+  lane_power: boolean;
+  start_lights: boolean;
+  sectors: boolean;
+  refuel_points: boolean;
+  chaos: boolean;
+}
+
+/** What a controller is and can do, as it says. */
+export interface ControllerInfo {
+  firmware: string | null;
+  inputs: number | null;
+  outputs: number | null;
+  features: ControllerFeatures;
+}
+
+const FEATURES = ['lane_power', 'start_lights', 'sectors', 'refuel_points', 'chaos'] as const;
+export type Feature = (typeof FEATURES)[number];
+
+/** The features a controller has, in a fixed order. */
+export function featureList(features: ControllerFeatures): Feature[] {
+  return FEATURES.filter((feature) => features[feature]);
+}
+
 /** What a pin is for: a lane's sensor, chaos button, relay, refuel
  * sensor or refuel zone entry or exit (`lane` counting from 0), a chaos
  * button of no lane, or a lamp of the start lights (`light`: which red,

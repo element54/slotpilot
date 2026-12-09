@@ -21,7 +21,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, Io, Lights, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use link::Timing;
@@ -190,6 +190,12 @@ where
         board,
         firmware,
         lanes: config.lanes.clone(),
+        info: ControllerInfo {
+            firmware: firmware.map(|firmware| firmware.to_string()),
+            inputs: Some(usize::from(board.inputs())),
+            outputs: Some(usize::from(board.outputs())),
+            features: config.features(),
+        },
     });
     let mut worker = Worker {
         link,
@@ -253,6 +259,7 @@ pub struct LegacyController {
     board: Board,
     firmware: Option<Firmware>,
     lanes: Vec<LaneConfig>,
+    info: ControllerInfo,
 }
 
 impl Controller for LegacyController {
@@ -278,6 +285,10 @@ impl Controller for LegacyController {
             inputs: levels(self.inputs(), self.board.inputs()),
             outputs: levels(u64::from(self.outputs()), self.board.outputs()),
         })
+    }
+
+    fn info(&self) -> ControllerInfo {
+        self.info.clone()
     }
 }
 
@@ -531,6 +542,10 @@ mod tests {
             legacy.controller.firmware().map(|f| f.to_string()),
             Some("1.5".to_owned())
         );
+        let info = legacy.controller.info();
+        assert_eq!(info.firmware.as_deref(), Some("1.5"));
+        assert_eq!((info.inputs, info.outputs), (Some(32), Some(15)));
+        assert_eq!(info.features, config().features());
         let state = lock(&state);
         assert_eq!(&state.commands[..6], b"I0acMt");
         assert_eq!(state.chaos_logic, Some(0));

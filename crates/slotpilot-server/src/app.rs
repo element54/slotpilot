@@ -69,6 +69,8 @@ pub struct Diagnostics {
     /// The levels of the controller's inputs and outputs; `None` if it has
     /// none to show, such as the simulator, or is not connected.
     pub io: Option<IoDto>,
+    /// What the controller is and can do; `None` while not connected.
+    pub info: Option<ControllerInfoDto>,
     /// The track power per lane, as last switched.
     pub power: Vec<bool>,
     /// Whether relays may be switched now: in setup, with a connected
@@ -76,6 +78,43 @@ pub struct Diagnostics {
     pub can_switch: bool,
     /// How long passes took to show, per display.
     pub latency: Vec<DisplayLatency>,
+}
+
+/// What a controller is and can do, as it says.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ControllerInfoDto {
+    pub firmware: Option<String>,
+    pub inputs: Option<usize>,
+    pub outputs: Option<usize>,
+    pub features: FeaturesDto,
+}
+
+/// What a controller can switch and report; see `slotpilot_cc::Features`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct FeaturesDto {
+    pub lane_power: bool,
+    pub start_lights: bool,
+    pub sectors: bool,
+    pub refuel_points: bool,
+    pub chaos: bool,
+}
+
+impl From<slotpilot_cc::ControllerInfo> for ControllerInfoDto {
+    fn from(info: slotpilot_cc::ControllerInfo) -> Self {
+        let features = info.features;
+        ControllerInfoDto {
+            firmware: info.firmware,
+            inputs: info.inputs,
+            outputs: info.outputs,
+            features: FeaturesDto {
+                lane_power: features.lane_power,
+                start_lights: features.start_lights,
+                sectors: features.sectors,
+                refuel_points: features.refuel_points,
+                chaos: features.chaos,
+            },
+        }
+    }
 }
 
 /// The levels of a controller's inputs and outputs: `true` is high; input
@@ -588,6 +627,7 @@ impl App {
             },
             controller: self.link.status(),
             clock_ms: connected.then(|| millis(controller.now())),
+            info: connected.then(|| controller.info().into()),
             io: controller.io().filter(|_| connected).map(|io| IoDto {
                 inputs: io.inputs,
                 outputs: io.outputs,

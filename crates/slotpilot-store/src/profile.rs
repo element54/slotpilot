@@ -574,21 +574,6 @@ impl TrackProfile {
         })
     }
 
-    /// Whether lanes have track power relays to switch; the simulator
-    /// pretends to have them.
-    pub fn has_power_relays(&self) -> bool {
-        self.controller == ControllerChoice::Simulator
-            || self.lanes.iter().any(|lane| lane.power.is_some())
-    }
-
-    /// Whether drivers have chaos buttons; the simulator pretends to have
-    /// them.
-    pub fn has_chaos_buttons(&self) -> bool {
-        self.controller == ControllerChoice::Simulator
-            || !self.chaos_buttons.is_empty()
-            || self.lanes.iter().any(|lane| lane.chaos_button.is_some())
-    }
-
     /// The profile as a JSON file.
     pub fn to_json(&self) -> String {
         write(&TrackFile {
@@ -1708,8 +1693,6 @@ mod tests {
             })
         );
         assert_eq!(lane.chaos_button, Some(ChaosInput::button(4, Level::Low)));
-        assert!(profile.has_power_relays());
-        assert!(profile.has_chaos_buttons());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
     }
@@ -1746,7 +1729,7 @@ mod tests {
                 .unwrap()
                 .remove("chaos_button");
         }
-        assert!(!track(value.clone()).unwrap().has_chaos_buttons());
+        assert_eq!(track(value.clone()).unwrap().chaos_buttons, []);
         value["chaos_buttons"] =
             json!([{"input": 5, "active": "low"}, {"input": 6, "active": "high"}]);
         let profile = track(value).unwrap();
@@ -1757,7 +1740,6 @@ mod tests {
                 ChaosInput::button(6, Level::High)
             ]
         );
-        assert!(profile.has_chaos_buttons());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
@@ -1768,27 +1750,6 @@ mod tests {
         let mut out_of_range = wired_track_json();
         out_of_range["chaos_buttons"] = json!([{"input": 65, "active": "low"}]);
         assert!(invalid(track(out_of_range)));
-    }
-
-    #[test]
-    fn the_simulator_has_relays_and_chaos_buttons_of_its_own() {
-        let profile = track(track_json()).unwrap();
-        assert!(profile.has_power_relays());
-        assert!(profile.has_chaos_buttons());
-        let mut value = wired_track_json();
-        for lane in 0..2 {
-            value["lanes"][lane]
-                .as_object_mut()
-                .unwrap()
-                .remove("power");
-            value["lanes"][lane]
-                .as_object_mut()
-                .unwrap()
-                .remove("chaos_button");
-        }
-        let unwired = track(value).unwrap();
-        assert!(!unwired.has_power_relays());
-        assert!(!unwired.has_chaos_buttons());
     }
 
     #[test]
