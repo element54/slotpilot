@@ -1,5 +1,6 @@
 <script lang="ts">
   import ClashList from './ClashList.svelte'
+  import DataTable from './DataTable.svelte'
   import ScaleInput from './ScaleInput.svelte'
   import { formatScale } from './lib/scale'
   import {
@@ -26,6 +27,7 @@
     type RosterKind,
   } from './lib/transfer'
   import { preparePhoto, PhotoProblem } from './lib/photo'
+  import type { Column } from './lib/table'
 
   interface Props {
     /** Whether the page shows the drivers or the cars. */
@@ -59,6 +61,32 @@
 
   let editingCar = $state<number | null>(null)
   let car = $state<CarInput>(emptyCar())
+
+  /** Whether the form shows instead of the table. */
+  let formOpen = $state(false)
+
+  const driverColumns = $derived<Column<Driver>[]>([
+    { id: 'photo', label: '' },
+    { id: 'name', label: t('driver.name'), sort: (row) => row.name },
+    { id: 'short_name', label: t('roster.short_name'), sort: (row) => row.short_name },
+    { id: 'spoken_name', label: t('driver.spoken_name'), sort: (row) => row.spoken_name },
+    { id: 'actions', label: '' },
+  ])
+
+  const carColumns = $derived<Column<Car>[]>([
+    { id: 'name', label: t('car.name'), sort: (row) => row.name },
+    { id: 'maker', label: t('car.maker'), sort: (row) => row.maker },
+    { id: 'model', label: t('car.model'), sort: (row) => row.model },
+    {
+      id: 'scale',
+      label: t('car.scale'),
+      sort: (row) => row.scale,
+      text: (row) => (row.scale === null ? '' : formatScale(row.scale)),
+      numeric: true,
+    },
+    { id: 'class', label: t('car.class'), sort: (row) => row.class },
+    { id: 'actions', label: '' },
+  ])
 
   function failed(reason: unknown): string {
     if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange()
@@ -145,7 +173,14 @@
     if (shortNameSuggested) driver.short_name = suggestShortName(driver.name) ?? ''
   }
 
+  function newEntry() {
+    if (kind === 'drivers') resetDriver()
+    else resetCar()
+    formOpen = true
+  }
+
   function editDriver(existing: Driver) {
+    formOpen = true
     editingDriver = existing.id
     driver = {
       name: existing.name,
@@ -156,6 +191,7 @@
   }
 
   function resetDriver() {
+    formOpen = false
     editingDriver = null
     driver = emptyDriver()
     shortNameSuggested = true
@@ -206,12 +242,14 @@
   }
 
   function editCar(existing: Car) {
+    formOpen = true
     editingCar = existing.id
     const { id: _, ...input } = existing
     car = input
   }
 
   function resetCar() {
+    formOpen = false
     editingCar = null
     car = emptyCar()
   }
@@ -244,12 +282,6 @@
       if (editingCar === existing.id) resetCar()
     })
   }
-
-  function carDetails(existing: Car): string {
-    const maker = [existing.maker, existing.model].filter(Boolean).join(' ')
-    const scale = existing.scale === null ? null : formatScale(existing.scale)
-    return [maker, scale, existing.class].filter(Boolean).join(' · ')
-  }
 </script>
 
 {#if error}
@@ -259,7 +291,21 @@
   <p class="success" role="status">{notice}</p>
 {/if}
 
-<div class="transfer">
+{#if pending}
+  {@const waiting = pending}
+  <ClashList
+    items={waiting.clashes.map((clash) => ({ key: clash.key, label: clash.name }))}
+    bind:choices
+    {t}
+    onconfirm={() => runImport(waiting.file, waiting.clashes)}
+    oncancel={() => (pending = null)}
+  />
+{/if}
+
+{#snippet tools()}
+  <button class="primary" onclick={newEntry}>
+    {t(kind === 'drivers' ? 'roster.new_driver' : 'roster.new_car')}
+  </button>
   <a class="button" href={rosterExportUrl(kind, 'json')} download>
     {t(kind === 'drivers' ? 'roster.export_json_photos' : 'roster.export_json')}
   </a>
@@ -273,227 +319,185 @@
       onchange={(event) => chooseImport(event.currentTarget)}
     />
   </label>
-</div>
+{/snippet}
 
-{#if pending}
-  {@const waiting = pending}
-  <ClashList
-    items={waiting.clashes.map((clash) => ({ key: clash.key, label: clash.name }))}
-    bind:choices
-    {t}
-    onconfirm={() => runImport(waiting.file, waiting.clashes)}
-    oncancel={() => (pending = null)}
-  />
+{#if !formOpen}
+  <section class="list-page">
+    <h2>{t(kind === 'drivers' ? 'roster.drivers' : 'roster.cars')}</h2>
+    {#if kind === 'drivers'}
+      <DataTable
+        rows={drivers}
+        columns={driverColumns}
+        key={(row) => row.id}
+        {t}
+        label={t('roster.drivers')}
+        empty={t('roster.no_drivers')}
+        toolbar={tools}
+        initialSort={{ column: 'name', direction: 'asc' }}
+      >
+        {#snippet cell(existing, column)}
+          {#if column.id === 'photo'}
+            {#if existing.photo}
+              <img class="avatar" src={existing.photo} alt="" />
+            {:else}
+              <span class="avatar">{existing.short_name}</span>
+            {/if}
+          {:else if column.id === 'name'}
+            <strong>{existing.name}</strong>
+          {:else if column.id === 'short_name'}
+            {existing.short_name}
+          {:else if column.id === 'spoken_name'}
+            {existing.spoken_name ?? ''}
+          {:else}
+            <div class="row-actions">
+              <label class="button">
+                {preparingPhoto === existing.id ? t('roster.photo_preparing') : t('roster.photo_choose')}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
+                  hidden
+                  disabled={preparingPhoto !== null}
+                  onchange={(event) => void uploadPhoto(existing, event.currentTarget)}
+                />
+              </label>
+              {#if existing.photo}
+                <button onclick={() => change(() => api.deletePhoto(existing.id))}>
+                  {t('roster.photo_remove')}
+                </button>
+              {/if}
+              <button onclick={() => editDriver(existing)}>{t('roster.edit')}</button>
+              <button onclick={() => deleteDriver(existing)}>{t('roster.delete')}</button>
+            </div>
+          {/if}
+        {/snippet}
+      </DataTable>
+    {:else}
+      <DataTable
+        rows={cars}
+        columns={carColumns}
+        key={(row) => row.id}
+        {t}
+        label={t('roster.cars')}
+        empty={t('roster.no_cars')}
+        toolbar={tools}
+        initialSort={{ column: 'name', direction: 'asc' }}
+      >
+        {#snippet cell(existing, column)}
+          {#if column.id === 'name'}
+            <strong>{existing.name}</strong>
+          {:else if column.id === 'maker'}
+            {existing.maker ?? ''}
+          {:else if column.id === 'model'}
+            {existing.model ?? ''}
+          {:else if column.id === 'scale'}
+            {existing.scale === null ? '' : formatScale(existing.scale)}
+          {:else if column.id === 'class'}
+            {existing.class ?? ''}
+          {:else}
+            <div class="row-actions">
+              <button onclick={() => editCar(existing)}>{t('roster.edit')}</button>
+              <button onclick={() => deleteCar(existing)}>{t('roster.delete')}</button>
+            </div>
+          {/if}
+        {/snippet}
+      </DataTable>
+    {/if}
+  </section>
+{:else if kind === 'drivers'}
+  <form class="panel editor form" onsubmit={saveDriver}>
+    <div class="editor-head">
+      <button type="button" onclick={resetDriver}>{t('table.back')}</button>
+      <h2>{editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}</h2>
+    </div>
+    <label>
+      <span>{t('driver.name')}</span>
+      <input bind:value={driver.name} oninput={nameTyped} required autocomplete="off" />
+    </label>
+    <label>
+      <span>{t('driver.short_name')}</span>
+      <input
+        bind:value={driver.short_name}
+        oninput={() => (shortNameSuggested = false)}
+        required
+        minlength="3"
+        maxlength="3"
+        autocomplete="off"
+      />
+    </label>
+    <label>
+      <span>{t('driver.spoken_name')}</span>
+      <input
+        value={driver.spoken_name ?? ''}
+        oninput={(event) => (driver.spoken_name = event.currentTarget.value)}
+        placeholder={t('driver.spoken_name_hint')}
+        autocomplete="off"
+      />
+    </label>
+    <div class="buttons">
+      <button class="primary" type="submit">{t('action.save')}</button>
+      <button type="button" onclick={resetDriver}>{t('action.cancel')}</button>
+    </div>
+  </form>
+{:else}
+  <form class="panel editor form" onsubmit={saveCar}>
+    <div class="editor-head">
+      <button type="button" onclick={resetCar}>{t('table.back')}</button>
+      <h2>{editingCar === null ? t('roster.new_car') : t('roster.edit_car')}</h2>
+    </div>
+    <label>
+      <span>{t('car.name')}</span>
+      <input bind:value={car.name} required autocomplete="off" />
+    </label>
+    <div class="pair">
+      <label>
+        <span>{t('car.maker')}</span>
+        <input
+          value={car.maker ?? ''}
+          oninput={(e) => (car.maker = e.currentTarget.value)}
+          autocomplete="off"
+        />
+      </label>
+      <label>
+        <span>{t('car.model')}</span>
+        <input
+          value={car.model ?? ''}
+          oninput={(e) => (car.model = e.currentTarget.value)}
+          autocomplete="off"
+        />
+      </label>
+    </div>
+    <div class="pair">
+      <label>
+        <span>{t('car.scale')}</span>
+        <ScaleInput id="car-scale" bind:value={car.scale} placeholder="32" />
+      </label>
+      <label>
+        <span>{t('car.class')}</span>
+        <input
+          value={car.class ?? ''}
+          oninput={(e) => (car.class = e.currentTarget.value)}
+          placeholder="GT3"
+          autocomplete="off"
+        />
+      </label>
+    </div>
+    <div class="buttons">
+      <button class="primary" type="submit">{t('action.save')}</button>
+      <button type="button" onclick={resetCar}>{t('action.cancel')}</button>
+    </div>
+  </form>
 {/if}
 
-<section class="roster">
-  {#if kind === 'drivers'}
-    <div class="panel">
-      <h2>{t('roster.drivers')}</h2>
-      {#if drivers.length === 0}
-        <p class="muted">{t('roster.no_drivers')}</p>
-      {:else}
-        <ul class="list">
-          {#each drivers as existing (existing.id)}
-            <li>
-              {#if existing.photo}
-                <img class="avatar" src={existing.photo} alt="" />
-              {:else}
-                <span class="avatar">{existing.short_name}</span>
-              {/if}
-              <div class="who">
-                <strong>{existing.name}</strong>
-                <span class="muted">
-                  {[existing.short_name, existing.spoken_name && `„${existing.spoken_name}“`]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </div>
-              <div class="actions">
-                <label class="button">
-                  {preparingPhoto === existing.id ? t('roster.photo_preparing') : t('roster.photo_choose')}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
-                    hidden
-                    disabled={preparingPhoto !== null}
-                    onchange={(event) => void uploadPhoto(existing, event.currentTarget)}
-                  />
-                </label>
-                {#if existing.photo}
-                  <button onclick={() => change(() => api.deletePhoto(existing.id))}>
-                    {t('roster.photo_remove')}
-                  </button>
-                {/if}
-                <button onclick={() => editDriver(existing)}>{t('roster.edit')}</button>
-                <button onclick={() => deleteDriver(existing)}>{t('roster.delete')}</button>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <form class="form" onsubmit={saveDriver}>
-        <h3>{editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}</h3>
-        <label>
-          <span>{t('driver.name')}</span>
-          <input bind:value={driver.name} oninput={nameTyped} required autocomplete="off" />
-        </label>
-        <label>
-          <span>{t('driver.short_name')}</span>
-          <input
-            bind:value={driver.short_name}
-            oninput={() => (shortNameSuggested = false)}
-            required
-            minlength="3"
-            maxlength="3"
-            autocomplete="off"
-          />
-        </label>
-        <label>
-          <span>{t('driver.spoken_name')}</span>
-          <input
-            value={driver.spoken_name ?? ''}
-            oninput={(event) => (driver.spoken_name = event.currentTarget.value)}
-            placeholder={t('driver.spoken_name_hint')}
-            autocomplete="off"
-          />
-        </label>
-        <div class="buttons">
-          <button class="primary" type="submit">{t('action.save')}</button>
-          {#if editingDriver !== null}
-            <button type="button" onclick={resetDriver}>{t('action.cancel')}</button>
-          {/if}
-        </div>
-      </form>
-    </div>
-  {:else}
-    <div class="panel">
-      <h2>{t('roster.cars')}</h2>
-      {#if cars.length === 0}
-        <p class="muted">{t('roster.no_cars')}</p>
-      {:else}
-        <ul class="list">
-          {#each cars as existing (existing.id)}
-            <li>
-              <div class="who">
-                <strong>{existing.name}</strong>
-                <span class="muted">{carDetails(existing)}</span>
-              </div>
-              <div class="actions">
-                <button onclick={() => editCar(existing)}>{t('roster.edit')}</button>
-                <button onclick={() => deleteCar(existing)}>{t('roster.delete')}</button>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-
-      <form class="form" onsubmit={saveCar}>
-        <h3>{editingCar === null ? t('roster.new_car') : t('roster.edit_car')}</h3>
-        <label>
-          <span>{t('car.name')}</span>
-          <input bind:value={car.name} required autocomplete="off" />
-        </label>
-        <div class="pair">
-          <label>
-            <span>{t('car.maker')}</span>
-            <input
-              value={car.maker ?? ''}
-              oninput={(e) => (car.maker = e.currentTarget.value)}
-              autocomplete="off"
-            />
-          </label>
-          <label>
-            <span>{t('car.model')}</span>
-            <input
-              value={car.model ?? ''}
-              oninput={(e) => (car.model = e.currentTarget.value)}
-              autocomplete="off"
-            />
-          </label>
-        </div>
-        <div class="pair">
-          <label>
-            <span>{t('car.scale')}</span>
-            <ScaleInput id="car-scale" bind:value={car.scale} placeholder="32" />
-          </label>
-          <label>
-            <span>{t('car.class')}</span>
-            <input
-              value={car.class ?? ''}
-              oninput={(e) => (car.class = e.currentTarget.value)}
-              placeholder="GT3"
-              autocomplete="off"
-            />
-          </label>
-        </div>
-        <div class="buttons">
-          <button class="primary" type="submit">{t('action.save')}</button>
-          {#if editingCar !== null}
-            <button type="button" onclick={resetCar}>{t('action.cancel')}</button>
-          {/if}
-        </div>
-      </form>
-    </div>
-  {/if}
-</section>
-
 <style>
-  .transfer {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin-bottom: 16px;
-  }
-
-  .roster {
-    max-width: 760px;
-  }
-
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .list li {
-    display: flex;
-    align-items: center;
-    gap: 8px 12px;
-    flex-wrap: wrap;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .who {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    flex: 1 1 160px;
-  }
-
-  .actions {
-    margin-left: auto;
-  }
-
-  .actions,
   .buttons {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
   }
 
-  .actions button,
-  .actions .button {
-    font-size: 14px;
-    padding: 6px 10px;
-  }
-
   .avatar {
-    width: 44px;
-    height: 44px;
-    flex: none;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     object-fit: cover;
     display: grid;
@@ -504,32 +508,7 @@
     border: 1px solid var(--border);
   }
 
-  .button {
-    display: inline-block;
-    font: inherit;
-    color: var(--fg);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 14px;
-    cursor: pointer;
-  }
-
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-top: 16px;
-  }
-
-  .form h3 {
-    margin: 0;
-  }
-
   .form label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
     flex: 1;
     min-width: 0;
   }
@@ -542,9 +521,5 @@
   .pair {
     display: flex;
     gap: 12px;
-  }
-
-  .muted {
-    color: var(--muted);
   }
 </style>

@@ -3,6 +3,7 @@
   // whether displays speak at all, which race events none speaks, and the
   // voice of each language (a Piper model or eSpeak NG). Administrators
   // only; one save for all three.
+  import DataTable from './DataTable.svelte'
   import {
     ApiError,
     apiErrorText,
@@ -22,6 +23,7 @@
     withVoice,
     type SpeechTab,
   } from './lib/speechSettings'
+  import type { Column } from './lib/table'
   import { serverKinds } from './lib/views/say'
 
   interface Props {
@@ -101,6 +103,46 @@
     if (choice !== null) choice.muted = muted
   }
 
+  /** A row of the voices: a voice of a language, or its default (`null`). */
+  interface VoiceRow {
+    language: string
+    voice: Voice | null
+  }
+
+  const voiceRows = $derived(
+    languages.flatMap((language): VoiceRow[] => [
+      { language, voice: null },
+      ...voicesFor(voices, language).map((voice) => ({ language, voice })),
+    ]),
+  )
+
+  const engineName = (voice: Voice | null) =>
+    voice === null ? '' : voice.engine === 'piper' ? 'Piper' : 'eSpeak NG'
+
+  const voiceColumns = $derived<Column<VoiceRow>[]>([
+    { id: 'chosen', label: t('speech_settings.chosen') },
+    {
+      id: 'language',
+      label: t('speech_settings.language'),
+      sort: (row) => languageName(row.language),
+    },
+    {
+      id: 'voice',
+      label: t('speech_settings.voice'),
+      sort: (row) => (row.voice === null ? defaultLabel(row.language) : voiceLabel(row.voice)),
+    },
+    {
+      id: 'engine',
+      label: t('speech_settings.engine'),
+      sort: (row) => engineName(row.voice) || null,
+    },
+  ])
+
+  const eventColumns = $derived<Column<(typeof serverKinds)[number]>[]>([
+    { id: 'event', label: t('speech_settings.event'), sort: (kind) => t(`view.say.${kind}`) },
+    { id: 'spoken', label: t('speech_settings.spoken') },
+  ])
+
   /** Moves between tabs with the arrow keys, as tab lists do. */
   function tabKey(event: KeyboardEvent) {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -170,72 +212,78 @@
           {t('speech_settings.all_off')}
         </button>
       </div>
-      <table class="events">
-        <thead>
-          <tr>
-            <th scope="col">{t('speech_settings.event')}</th>
-            <th scope="col">{t('speech_settings.spoken')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each serverKinds as kind (kind)}
-            {@const label = t(`view.say.${kind}`)}
-            <tr>
-              <td>{label}</td>
-              <td>
-                <input
-                  type="checkbox"
-                  aria-label={label}
-                  checked={!choice.muted.includes(kind)}
-                  onchange={() => toggleKind(kind)}
-                />
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      <DataTable
+        rows={serverKinds}
+        columns={eventColumns}
+        key={(kind) => kind}
+        {t}
+        label={t('speech_settings.tab.events')}
+        empty=""
+      >
+        {#snippet cell(kind, column)}
+          {@const label = t(`view.say.${kind}`)}
+          {#if column.id === 'event'}
+            {label}
+          {:else}
+            <input
+              type="checkbox"
+              aria-label={label}
+              checked={!choice?.muted.includes(kind)}
+              onchange={() => toggleKind(kind)}
+            />
+          {/if}
+        {/snippet}
+      </DataTable>
     {:else}
       <p class="muted">{t('speech_settings.voices_hint')}</p>
       {#if engines !== null && !engines.piper}
         <p class="warning">{t('speech_settings.no_piper')}</p>
       {/if}
       {#each languages as language (language)}
-        {@const offered = voicesFor(voices, language)}
         {@const missing = missingVoice(choice.voices, voices, language)}
-        <fieldset>
-          <legend>{languageName(language)}</legend>
-          {#if offered.length === 0}
-            <p class="muted">{t('speech_settings.no_voice')}</p>
-          {:else}
-            <label class="choice">
-              <input
-                type="radio"
-                name={`voice-${language}`}
-                checked={choice.voices[language] === undefined}
-                onchange={() => setVoice(language, null)}
-              />
-              {defaultLabel(language)}
-            </label>
-            {#each offered as voice (voice.id)}
-              <label class="choice">
-                <input
-                  type="radio"
-                  name={`voice-${language}`}
-                  checked={choice.voices[language] === voice.id}
-                  onchange={() => setVoice(language, voice.id)}
-                />
-                <span class={voice.engine === 'piper' ? 'model' : ''}>{voiceLabel(voice)}</span>
-              </label>
-            {/each}
-          {/if}
-          {#if missing !== null}
-            <p class="warning">{t('speech_settings.missing', { voice: missing })}</p>
+        {#if missing !== null}
+          <div class="row missing">
+            <p class="warning">
+              {languageName(language)}: {t('speech_settings.missing', { voice: missing })}
+            </p>
             <button type="button" onclick={() => setVoice(language, null)}>
               {defaultLabel(language)}
             </button>
-          {/if}
-        </fieldset>
+          </div>
+        {/if}
       {/each}
+      <DataTable
+        rows={voiceRows}
+        columns={voiceColumns}
+        key={(row) => `${row.language}:${row.voice?.id ?? ''}`}
+        {t}
+        label={t('speech_settings.tab.voices')}
+        empty={t('speech_settings.no_voice')}
+      >
+        {#snippet cell(row, column)}
+          {#if column.id === 'chosen'}
+            <input
+              type="radio"
+              name={`voice-${row.language}`}
+              aria-label={row.voice === null ? defaultLabel(row.language) : voiceLabel(row.voice)}
+              checked={row.voice === null
+                ? choice?.voices[row.language] === undefined
+                : choice?.voices[row.language] === row.voice.id}
+              onchange={() => setVoice(row.language, row.voice?.id ?? null)}
+            />
+          {:else if column.id === 'language'}
+            {languageName(row.language)}
+          {:else if column.id === 'voice'}
+            {#if row.voice === null}
+              {defaultLabel(row.language)}
+            {:else}
+              <span class={row.voice.engine === 'piper' ? 'model' : ''}>{voiceLabel(row.voice)}</span>
+            {/if}
+          {:else}
+            {engineName(row.voice)}
+          {/if}
+        {/snippet}
+      </DataTable>
     {/if}
   </div>
 
@@ -252,7 +300,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    max-width: 720px;
+    max-width: none;
   }
 
   .tabs {
@@ -295,6 +343,7 @@
 
   .choice {
     display: flex;
+    flex-direction: row;
     align-items: center;
     gap: 8px;
   }
@@ -304,34 +353,9 @@
     gap: 8px;
   }
 
-  .events {
-    border-collapse: collapse;
-  }
-
-  .events th,
-  .events td {
-    padding: 4px 12px 4px 0;
-    text-align: left;
-  }
-
-  .events tbody tr + tr {
-    border-top: 1px solid var(--border);
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    margin: 0;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-
-  legend {
-    padding: 0 4px;
-    font-weight: 600;
+  .missing {
+    align-items: center;
+    flex-wrap: wrap;
   }
 
   .model {

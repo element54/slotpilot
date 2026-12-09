@@ -18,6 +18,7 @@ export const pages = [
   'track_test',
   'connector_test',
   'backup',
+  'login_settings',
   'browser_settings',
   'speech_settings',
   'account',
@@ -57,6 +58,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   track_test: 'test_wiring',
   connector_test: 'test_wiring',
   backup: 'manage_backups',
+  login_settings: 'manage_settings',
   browser_settings: 'manage_settings',
   speech_settings: 'manage_settings',
 }
@@ -73,7 +75,14 @@ const layout: MenuSection[] = [
     items: [
       { page: 'track_profiles' },
       { page: 'users' },
-      { group: 'settings', entries: [{ page: 'browser_settings' }, { page: 'speech_settings' }] },
+      {
+        group: 'settings',
+        entries: [
+          { page: 'login_settings' },
+          { page: 'browser_settings' },
+          { page: 'speech_settings' },
+        ],
+      },
       {
         group: 'tools',
         entries: [{ page: 'track_test' }, { page: 'connector_test' }, { page: 'backup' }],
@@ -169,10 +178,28 @@ const paths: Record<Page, string> = {
   track_test: '/track-test',
   connector_test: '/connector-test',
   backup: '/backup',
+  login_settings: '/login-settings',
   browser_settings: '/browser-settings',
   speech_settings: '/speech-settings',
   account: '/account',
   login: '/login',
+}
+
+/** The pages that are a table over the whole width (`DataTable.svelte`);
+ * the others keep a readable width. */
+const widePages: readonly Page[] = [
+  'log',
+  'drivers',
+  'cars',
+  'race_profiles',
+  'track_profiles',
+  'users',
+  'speech_settings',
+]
+
+/** Whether `page` uses the whole width of the window. */
+export function isWidePage(page: Page): boolean {
+  return widePages.includes(page)
 }
 
 /** The address of a page of race control. */

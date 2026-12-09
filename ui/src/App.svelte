@@ -17,6 +17,8 @@
   import BackupPage from './BackupPage.svelte'
   import ConnectorTestPage from './ConnectorTestPage.svelte'
   import BrowserSettingsPage from './BrowserSettingsPage.svelte'
+  import LoginSettingsPage from './LoginSettingsPage.svelte'
+  import UsersPage from './UsersPage.svelte'
   import SpeechSettingsPage from './SpeechSettingsPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
@@ -35,7 +37,14 @@
   } from './lib/i18n'
   import { laneLabel, laneName } from './lib/lanes'
   import { penaltyBadges } from './lib/penalties'
-  import { initialMenuOpen, pageAllowed, pageFromPath, pageUrl, type Page } from './lib/menu'
+  import {
+    initialMenuOpen,
+    isWidePage,
+    pageAllowed,
+    pageFromPath,
+    pageUrl,
+    type Page,
+  } from './lib/menu'
   import { can, roleOf } from './lib/permissions'
   import { chaosKey, SimKeys } from './lib/simkeys'
   import { connected, controllerNotice, simulated } from './lib/controller'
@@ -317,7 +326,7 @@
     />
   {/if}
 
-  <main>
+  <main class:wide={isWidePage(page)}>
     <header>
       {#if !menuOpen}
         <button
@@ -402,14 +411,12 @@
 
     {#if page === 'login' && me?.state === 'logged_out'}
       <AuthForm mode="login" {api} {t} ondone={loginChanged} />
-    {:else if (page === 'account' || page === 'users') && me?.state === 'logged_in'}
-      <AccountPage
-        {api}
-        user={me.user}
-        {t}
-        part={page === 'users' ? 'users' : 'password'}
-        onloginchange={recheckLogin}
-      />
+    {:else if page === 'account' && me?.state === 'logged_in'}
+      <AccountPage {api} user={me.user} {t} onloginchange={recheckLogin} />
+    {:else if page === 'users' && me?.state === 'logged_in'}
+      <UsersPage {api} user={me.user} {t} onloginchange={recheckLogin} />
+    {:else if page === 'login_settings' && me?.state === 'logged_in'}
+      <LoginSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if (page === 'drivers' || page === 'cars') && me?.state === 'logged_in'}
       {#key page}
         <RosterPage kind={page} {api} {t} onloginchange={recheckLogin} />
@@ -705,6 +712,11 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
+  }
+
+  /* List pages: their tables use the whole width. */
+  main.wide {
+    max-width: none;
   }
 
   header {

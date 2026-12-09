@@ -3,6 +3,7 @@ import {
   entriesOf,
   foldOpen,
   initialMenuOpen,
+  isWidePage,
   menuFor,
   pageAllowed,
   pageFromPath,
@@ -53,7 +54,7 @@ describe('menuFor', () => {
         [
           'track_profiles',
           'users',
-          ['settings', ['browser_settings', 'speech_settings']],
+          ['settings', ['login_settings', 'browser_settings', 'speech_settings']],
           ['tools', ['track_test', 'connector_test', 'backup']],
         ],
       ],
@@ -101,7 +102,7 @@ describe('pageAllowed', () => {
     expect(pageAllowed('connector_test', 'admin')).toBe(true)
     expect(pageAllowed('backup', 'race_control')).toBe(false)
     expect(pageAllowed('backup', 'admin')).toBe(true)
-    for (const page of ['browser_settings', 'speech_settings'] as const) {
+    for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {
       expect(pageAllowed(page, null)).toBe(false)
       expect(pageAllowed(page, 'race_control')).toBe(false)
       expect(pageAllowed(page, 'admin')).toBe(true)
@@ -129,6 +130,7 @@ describe('entriesOf', () => {
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
       'users',
+      'login_settings',
       'browser_settings',
       'speech_settings',
       'track_test',
@@ -177,6 +179,7 @@ describe('pageUrl', () => {
   it('gives every other page a path of its own', () => {
     expect(pageUrl('results')).toBe('/results')
     expect(pageUrl('connector_test')).toBe('/connector-test')
+    expect(pageUrl('login_settings')).toBe('/login-settings')
     expect(pageUrl('browser_settings')).toBe('/browser-settings')
     expect(pageUrl('speech_settings')).toBe('/speech-settings')
   })
@@ -199,6 +202,20 @@ describe('pageFromPath', () => {
   it('reads back every page it writes', () => {
     for (const page of pages) {
       expect(pageFromPath(pageUrl(page))).toBe(page)
+    }
+  })
+})
+
+describe('isWidePage', () => {
+  it('gives the list pages the whole width', () => {
+    for (const page of ['log', 'drivers', 'cars', 'race_profiles', 'track_profiles', 'users'] as const) {
+      expect(isWidePage(page)).toBe(true)
+    }
+  })
+
+  it('keeps the race and the forms of settings at a readable width', () => {
+    for (const page of ['race', 'login_settings', 'browser_settings', 'account', 'login'] as const) {
+      expect(isWidePage(page)).toBe(false)
     }
   })
 })

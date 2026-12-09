@@ -133,7 +133,8 @@ body {
 
 button,
 select,
-a.button {
+a.button,
+label.button {
   font: inherit;
   color: var(--fg);
   background: var(--surface);
@@ -152,7 +153,8 @@ input {
   padding: 8px 12px;
 }
 
-a.button {
+a.button,
+label.button {
   display: inline-block;
   text-decoration: none;
 }
@@ -213,6 +215,34 @@ a.button.primary {
 .success {
   background: var(--running-bg);
   color: var(--running-fg);
+}
+
+/* A list page: a table over the whole width (DataTable.svelte), or the
+   form of one of its rows, shown instead of the table. */
+.list-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.list-page > h2 {
+  margin: 0;
+}
+
+.panel.editor {
+  max-width: 880px;
+}
+
+.editor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.editor-head h2 {
+  margin: 0;
 }
 
 /* Printing (results): only the page content, no controls. */
