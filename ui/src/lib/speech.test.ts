@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { translate } from './i18n'
-import { SpeechQueue, speechUrl, spokenText, spokenTime, type Clip } from './speech'
+import {
+  browserClip,
+  browserVoice,
+  speaker,
+  speechHint,
+  SpeechQueue,
+  speechUrl,
+  spokenText,
+  spokenTime,
+  type Clip,
+} from './speech'
 
 describe('spokenTime', () => {
   it('says seconds with two decimals in the language', () => {
@@ -123,5 +133,123 @@ describe('SpeechQueue', () => {
     await player.tick()
     expect(player.stopped).toEqual(['b', 'a'])
     expect(player.played).toEqual(['a', 'start'])
+  })
+})
+
+describe('speaker', () => {
+  it('lets the service speak in auto unless it has no voice for the language', () => {
+    expect(speaker('auto', true, true)).toBe('server')
+    expect(speaker('auto', null, true)).toBe('server')
+    expect(speaker('auto', false, true)).toBe('browser')
+    expect(speaker('auto', false, false)).toBeNull()
+  })
+
+  it('keeps to the service or the browser when chosen', () => {
+    expect(speaker('server', false, true)).toBe('server')
+    expect(speaker('browser', true, true)).toBe('browser')
+    expect(speaker('browser', true, false)).toBeNull()
+  })
+
+  it('says nothing when off', () => {
+    expect(speaker('off', true, true)).toBeNull()
+  })
+})
+
+describe('browserVoice', () => {
+  const voice = (lang: string, name: string, isDefault = false) =>
+    ({ lang, name, default: isDefault }) as SpeechSynthesisVoice
+
+  it('takes the default voice of the language, else its first', () => {
+    const voices = [voice('en-US', 'A', true), voice('de-DE', 'B'), voice('de-AT', 'C')]
+    expect(browserVoice(voices, 'de')?.name).toBe('B')
+    expect(browserVoice([...voices, voice('de-CH', 'D', true)], 'de')?.name).toBe('D')
+    expect(browserVoice(voices, 'en')?.name).toBe('A')
+  })
+
+  it('finds none for a language without voices', () => {
+    expect(browserVoice([voice('en-US', 'A', true)], 'de')).toBeNull()
+    expect(browserVoice([voice('dexx', 'A')], 'de')).toBeNull()
+  })
+})
+
+describe('browserClip', () => {
+  class FakeSynth {
+    spoken: SpeechSynthesisUtterance[] = []
+    cancelled = 0
+    voices: SpeechSynthesisVoice[] = []
+    speak(utterance: SpeechSynthesisUtterance) {
+      this.spoken.push(utterance)
+    }
+    cancel() {
+      this.cancelled++
+      this.spoken.at(-1)?.onend?.({} as SpeechSynthesisEvent)
+    }
+    getVoices() {
+      return this.voices
+    }
+  }
+
+  class FakeUtterance {
+    lang = ''
+    voice: SpeechSynthesisVoice | null = null
+    onend: ((event: unknown) => void) | null = null
+    onerror: ((event: unknown) => void) | null = null
+    constructor(public text: string) {}
+  }
+
+  const make = (synth: FakeSynth) =>
+    browserClip('Start!', 'de', synth as unknown as SpeechSynthesis, (text) =>
+      new FakeUtterance(text) as unknown as SpeechSynthesisUtterance,
+    )
+
+  it('speaks the text in the language and ends when the browser has spoken', async () => {
+    const synth = new FakeSynth()
+    synth.voices = [{ lang: 'de-DE', name: 'Anna', default: false } as SpeechSynthesisVoice]
+    const played = make(synth).play()
+    expect(synth.spoken).toHaveLength(1)
+    const [utterance] = synth.spoken
+    expect(utterance.text).toBe('Start!')
+    expect(utterance.lang).toBe('de')
+    expect(utterance.voice?.name).toBe('Anna')
+    utterance.onend?.({} as SpeechSynthesisEvent)
+    await played
+  })
+
+  it('ends when the browser fails', async () => {
+    const synth = new FakeSynth()
+    const played = make(synth).play()
+    synth.spoken[0].onerror?.({} as SpeechSynthesisErrorEvent)
+    await played
+  })
+
+  it('stops what it speaks, and never speaks once stopped', async () => {
+    const synth = new FakeSynth()
+    const clip = make(synth)
+    const played = clip.play()
+    clip.stop()
+    await played
+    expect(synth.cancelled).toBe(1)
+
+    const stopped = make(synth)
+    stopped.stop()
+    await stopped.play()
+    expect(synth.spoken).toHaveLength(1)
+    expect(synth.cancelled).toBe(1)
+  })
+})
+
+describe('speechHint', () => {
+  it('says when nobody will speak or the browser speaks instead', () => {
+    expect(speechHint('off', true, true)).toBe('off')
+    expect(speechHint('server', false, true)).toBe('none')
+    expect(speechHint('auto', false, true)).toBe('browser')
+    expect(speechHint('auto', false, false)).toBe('none')
+    expect(speechHint('browser', true, false)).toBe('no_browser')
+  })
+
+  it('says nothing while the service speaks or before it is known', () => {
+    expect(speechHint('auto', true, true)).toBeNull()
+    expect(speechHint('server', null, true)).toBeNull()
+    expect(speechHint('browser', false, true)).toBeNull()
   })
 })

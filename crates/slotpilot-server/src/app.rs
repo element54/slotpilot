@@ -457,7 +457,7 @@ impl App {
         snapshot.controller = Some(self.link.status());
         let speech = lock(&self.speech);
         snapshot.speech = Some(SpeechDto {
-            enabled: speech.enabled,
+            output: speech.output.into(),
             muted: speech.muted.iter().cloned().collect(),
             voices: speech.voices.clone(),
         });
@@ -1090,7 +1090,7 @@ pub(crate) mod tests {
 
     use serde_json::{Value, json};
     use slotpilot_store::{
-        CarDetails, CarInput, Database, DriverId, DriverInput, LaneAssignment, Photos,
+        CarDetails, CarInput, Database, DriverId, DriverInput, LaneAssignment, Photos, SpeechOutput,
     };
     use tempfile::TempDir;
 
@@ -1540,11 +1540,11 @@ pub(crate) mod tests {
         let (app, _events) = app_on(&folder, db.clone());
         assert_eq!(
             snapshot(&app)["speech"],
-            json!({"enabled": true, "muted": [], "voices": {}})
+            json!({"output": "auto", "muted": [], "voices": {}})
         );
         let mut updates = app.subscribe();
         let settings = SpeechSettings {
-            enabled: false,
+            output: SpeechOutput::Server,
             muted: ["fastest_lap".to_owned()].into(),
             voices: [("de".to_owned(), "espeak-ng".to_owned())].into(),
         };
@@ -1553,12 +1553,12 @@ pub(crate) mod tests {
         let sent: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(
             sent["speech"],
-            json!({"enabled": false, "muted": ["fastest_lap"], "voices": {"de": "espeak-ng"}})
+            json!({"output": "server", "muted": ["fastest_lap"], "voices": {"de": "espeak-ng"}})
         );
         drop(app);
         let (app, _events) = app_on(&folder, db);
         assert_eq!(app.speech_settings(), settings);
-        assert_eq!(snapshot(&app)["speech"]["enabled"], false);
+        assert_eq!(snapshot(&app)["speech"]["output"], "server");
     }
 
     #[test]

@@ -66,5 +66,5 @@ pub use roster_file::{
     Replace, RosterCar, RosterDriver, RosterFileError, RosterPhoto, same_name,
 };
 pub use scale::{SCALES, valid_scale};
-pub use settings::{BrowserStart, SpeechSettings};
+pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};
 pub use users::{Role, User, UserError};

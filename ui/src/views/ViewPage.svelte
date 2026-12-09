@@ -4,12 +4,13 @@
   // so a view does not change the settings of race control. With sound, the
   // view asks for a click first (browsers block audio until then) and then
   // plays the chosen tones and speaks the chosen events of its lanes and of
-  // the race, the tone first. The side menu is there but closed, its button
+  // the race, the tone first; the service's voices or the browser's speak,
+  // as the speech settings say. The side menu is there but closed, its button
   // showing only while the mouse moves or the screen is touched; arrow keys
   // and swipes move on to the next design.
   import { untrack } from 'svelte'
   import { announcementText } from '../lib/announcements'
-  import { Api, type Me } from '../lib/api'
+  import { Api, voicesFor, type Me } from '../lib/api'
   import { Connection, serviceUrl } from '../lib/connection.svelte'
   import {
     detectLanguage,
@@ -21,7 +22,16 @@
   import { laneLabel, laneSpokenLabel } from '../lib/lanes'
   import { roleOf } from '../lib/permissions'
   import type { Announcement, StartLights } from '../lib/protocol'
-  import { audioClip, SpeechQueue, speechUrl, spokenText } from '../lib/speech'
+  import {
+    audioClip,
+    browserClip,
+    browserSynth,
+    speaker,
+    SpeechQueue,
+    speechUrl,
+    spokenText,
+    unlockBrowserSpeech,
+  } from '../lib/speech'
   import { isCountingDown, lightsSize, lightsTone } from '../lib/startLights'
   import { lightsBeep, toneClip } from '../lib/tones'
   import { initialTheme, type Theme } from '../lib/theme'
@@ -198,8 +208,28 @@
 
   function setSound(on: boolean) {
     soundOn = on
-    if (!on) speech.clear()
+    if (on) unlockBrowserSpeech()
+    else speech.clear()
   }
+
+  /** The browser's own speech synthesis, if it has one. */
+  const synth = browserSynth()
+
+  /** Whether the service has a voice for the view's language; `null` until
+   * known. Asked again when the language changes. */
+  let serverSpeaks = $state<boolean | null>(null)
+  $effect(() => {
+    const wanted = language
+    serverSpeaks = null
+    api.voices().then(
+      (voices) => {
+        if (wanted === language) serverSpeaks = voicesFor(voices, wanted).length > 0
+      },
+      () => {
+        if (wanted === language) serverSpeaks = false
+      },
+    )
+  })
 
   /** Plays the chosen tone of `event`, then speaks it if chosen. */
   function sound(event: Announcement) {
@@ -208,11 +238,15 @@
     const speechSettings = snapshot?.speech ?? null
     const say = spokenKinds(settings.say, speechSettings)
     const voice = speechSettings?.voices[language] ?? null
+    const who = speaker(speechSettings?.output ?? 'auto', serverSpeaks, synth !== null)
     const clip = eventClip(event, { say, tones: settings.tones }, {
       tone: toneClip,
       speech: (event) => {
         const text = spokenText(event, spokenName, t, language, snapshot?.kind)
-        return text === null ? null : audioClip(speechUrl(language, voice, text))
+        if (text === null || who === null) return null
+        return who === 'browser' && synth !== null
+          ? browserClip(text, language, synth)
+          : audioClip(speechUrl(language, voice, text))
       },
     })
     if (clip !== null) speech.pushClip(clip)

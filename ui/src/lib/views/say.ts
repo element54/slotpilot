@@ -81,6 +81,6 @@ export const serverKinds: readonly Announcement['kind'][] = sayKinds.filter(
 export function spokenKinds(say: readonly SayKind[], speech: SpeechSettings | null): SayKind[] {
   if (speech === null) return [...say]
   return say.filter(
-    (kind) => kind === 'start_lights' || (speech.enabled && !speech.muted.includes(kind)),
+    (kind) => kind === 'start_lights' || (speech.output !== 'off' && !speech.muted.includes(kind)),
   )
 }

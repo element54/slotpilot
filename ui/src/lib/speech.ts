@@ -1,10 +1,34 @@
 // Speech output of a race view: the service speaks a text into a WAV file
-// (offline, Piper or eSpeak NG), the browser of the display plays it.
-// Announcements play one after the other, never on top of each other.
+// (offline, Piper or eSpeak NG) that the browser of the display plays, or
+// the browser speaks it itself (Web Speech API, its own voices, which may
+// be online ones), as administrators chose. Announcements play one after
+// the other, never on top of each other.
 
 import { announcementText } from './announcements'
 import type { Language, MessageKey, Params } from './i18n'
-import type { Announcement, SessionKind } from './protocol'
+import type { Announcement, SessionKind, SpeechOutput } from './protocol'
+
+/** Who speaks on a display under the service's `output`: `serverSpeaks`
+ * whether the service has a voice for the display's language (`null`: not
+ * known yet), `browserSpeaks` whether the browser can speak at all. `null`:
+ * nobody. In `auto` the service speaks unless it has no voice. */
+export function speaker(
+  output: SpeechOutput,
+  serverSpeaks: boolean | null,
+  browserSpeaks: boolean,
+): 'server' | 'browser' | null {
+  const browser = browserSpeaks ? 'browser' : null
+  switch (output) {
+    case 'auto':
+      return serverSpeaks === false ? browser : 'server'
+    case 'server':
+      return 'server'
+    case 'browser':
+      return browser
+    case 'off':
+      return null
+  }
+}
 
 /** A lap time as spoken: seconds with two decimals in the language's
  * notation, e.g. `4,32` in German. */
@@ -128,4 +152,90 @@ export function audioClip(url: string): Clip {
       finish()
     },
   }
+}
+
+/** The browser's voice for `language`: its default one, else the first;
+ * `null` if it has none, and the browser picks by language alone. */
+export function browserVoice(
+  voices: readonly SpeechSynthesisVoice[],
+  language: string,
+): SpeechSynthesisVoice | null {
+  const speaks = (voice: SpeechSynthesisVoice) => {
+    const lang = voice.lang.toLowerCase().replace('_', '-')
+    return lang === language || lang.startsWith(`${language}-`)
+  }
+  const matching = voices.filter(speaks)
+  return matching.find((voice) => voice.default) ?? matching[0] ?? null
+}
+
+/** The browser's speech synthesis, if it has one. */
+export function browserSynth(): SpeechSynthesis | null {
+  return typeof window !== 'undefined' && 'speechSynthesis' in window
+    ? window.speechSynthesis
+    : null
+}
+
+/** Lets the browser speak later: some only speak after something was
+ * spoken in answer to a click. Call it from the click that turns sound on. */
+export function unlockBrowserSpeech(synth: SpeechSynthesis | null = browserSynth()) {
+  if (synth === null) return
+  const utterance = new SpeechSynthesisUtterance('')
+  utterance.volume = 0
+  synth.speak(utterance)
+}
+
+/** A clip the browser speaks itself, in its voice for `language`. */
+export function browserClip(
+  text: string,
+  language: string,
+  synth: SpeechSynthesis,
+  utter: (text: string) => SpeechSynthesisUtterance = (text) =>
+    new SpeechSynthesisUtterance(text),
+): Clip {
+  let stopped = false
+  let speaking = false
+  let finish = () => {}
+  return {
+    play: () =>
+      new Promise<void>((resolve) => {
+        if (stopped) {
+          resolve()
+          return
+        }
+        const timer = setTimeout(() => finish(), CLIP_TIMEOUT_MS)
+        finish = () => {
+          clearTimeout(timer)
+          speaking = false
+          resolve()
+        }
+        const utterance = utter(text)
+        utterance.lang = language
+        utterance.voice = browserVoice(synth.getVoices(), language)
+        utterance.onend = () => finish()
+        utterance.onerror = () => finish()
+        speaking = true
+        synth.speak(utterance)
+      }),
+    stop: () => {
+      stopped = true
+      if (speaking) synth.cancel()
+      finish()
+    },
+  }
+}
+
+/** What a display's settings say about its speech, if anything: `off`
+ * nobody speaks, `none` nobody can (`server`, or `auto` with neither),
+ * `browser` the browser speaks for want of a voice in the service,
+ * `no_browser` the browser should speak but cannot. Arguments as for
+ * `speaker`. */
+export function speechHint(
+  output: SpeechOutput,
+  serverSpeaks: boolean | null,
+  browserSpeaks: boolean,
+): 'off' | 'none' | 'browser' | 'no_browser' | null {
+  if (output === 'off') return 'off'
+  if (output === 'browser') return browserSpeaks ? null : 'no_browser'
+  if (serverSpeaks !== false) return null
+  return output === 'auto' && browserSpeaks ? 'browser' : 'none'
 }

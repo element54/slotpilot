@@ -441,9 +441,22 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.tab.general': 'General',
   'speech_settings.tab.events': 'Events',
   'speech_settings.tab.voices': 'Piper',
-  'speech_settings.enabled': 'Speak announcements on the displays',
-  'speech_settings.enabled_hint':
-    'Applies to every display. When off, no display speaks; text notices, signal tones and the start lights\' tones stay as each display has them.',
+  'speech_settings.output': 'Who speaks the announcements?',
+  'speech_settings.output_hint':
+    'Applies to every display. Text notices, signal tones and the start lights\' tones stay as each display has them in any case.',
+  'speech_settings.output.auto': 'Automatic',
+  'speech_settings.output.auto_hint':
+    'The service (Piper or eSpeak NG) if it has a voice for the display\'s language, else the display\'s browser.',
+  'speech_settings.output.server': 'Service',
+  'speech_settings.output.server_hint':
+    'Only Piper or eSpeak NG in the service, offline. Without a voice for the language the display stays silent.',
+  'speech_settings.output.browser': 'Browser',
+  'speech_settings.output.browser_hint':
+    'Each display\'s browser speaks itself, in its default voice for the language; depending on the browser also over the internet. Spares a weak service machine.',
+  'speech_settings.output.off': 'Off',
+  'speech_settings.output.off_hint': 'No display speaks.',
+  'speech_settings.voices_browser':
+    'These voices apply to the service only. When the browser speaks, it uses its default voice for the language.',
   'speech_settings.engines': 'Found by the service',
   'speech_settings.found': 'found',
   'speech_settings.not_found': 'not found',
@@ -772,7 +785,11 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.finalists': 'The number of finalists must be between 1 and {max}.',
   'view.sound': 'Sound',
   'view.sound_on_display': 'Play announcements and tones on the display',
-  'view.voice.none': 'The service has no speech output installed (Piper or eSpeak NG).',
+  'view.voice.none':
+    'The service has no voice for this language (Piper or eSpeak NG); the display speaks no announcements.',
+  'view.voice.browser': 'The service has no voice for this language; the display\'s browser speaks.',
+  'view.voice.no_browser': 'This browser cannot speak; the display speaks no announcements.',
+  'view.voice.off': 'Speech output is off; the display plays tones only.',
   'view.say': 'Event',
   'view.say.speech': 'Speech',
   'view.say.tone': 'Tone',

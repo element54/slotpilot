@@ -10,9 +10,11 @@
     qrUrl,
     type Me,
     type Preset,
+    voicesFor,
     type Voice,
   } from '../lib/api'
   import { Connection, serviceUrl } from '../lib/connection.svelte'
+  import { browserSynth, speechHint } from '../lib/speech'
   import {
     detectLanguage,
     languages,
@@ -90,6 +92,15 @@
   api.voices().then(
     (list) => (voices = list),
     () => (voices = []),
+  )
+
+  /** What to say about the speech of the view, in the language it speaks. */
+  const voiceHint = $derived(
+    speechHint(
+      connection.snapshot?.speech?.output ?? 'auto',
+      voices === null ? null : voicesFor(voices, language ?? uiLanguage).length > 0,
+      browserSynth() !== null,
+    ),
   )
 
   // Presets: displays open them without a login; race control and
@@ -259,8 +270,8 @@
       {t('view.sound_on_display')}
     </label>
     {#if sound}
-      {#if voices !== null && voices.length === 0}
-        <p class="hint">{t('view.voice.none')}</p>
+      {#if voiceHint !== null}
+        <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
       {/if}
       <table class="say">
         <thead>

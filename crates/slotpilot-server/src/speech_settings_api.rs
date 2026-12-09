@@ -1,5 +1,6 @@
 //! The speech settings of every display, for administrators:
-//! `GET` and `PUT /api/settings/speech`. Whether displays speak at all,
+//! `GET` and `PUT /api/settings/speech`. Who speaks (`output`: `auto`, the
+//! service if it can, else the browser; `server`; `browser`; or `off`),
 //! which race events none speaks (signal tones stay as each display has
 //! them) and the voice of each language, a Piper model or eSpeak NG. The
 //! service keeps them in the database and sends them to every browser in
@@ -15,7 +16,7 @@ use axum::middleware;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{Role, SpeechSettings};
+use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::App;
@@ -45,7 +46,7 @@ pub fn router(state: SpeechSettingsState) -> Router {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SettingsBody {
-    enabled: bool,
+    output: SpeechOutput,
     muted: BTreeSet<String>,
     voices: BTreeMap<String, String>,
 }
@@ -68,7 +69,7 @@ fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
     let (piper, espeak) = speech.engines();
     SettingsDto {
         settings: SettingsBody {
-            enabled: settings.enabled,
+            output: settings.output,
             muted: settings.muted,
             voices: settings.voices,
         },
@@ -102,7 +103,7 @@ fn checked(body: SettingsBody, speech: &Speech) -> Result<SpeechSettings, ApiErr
         }
     }
     Ok(SpeechSettings {
-        enabled: body.enabled,
+        output: body.output,
         muted: body.muted,
         voices: body.voices,
     })
@@ -250,12 +251,12 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             body,
-            json!({"enabled": true, "muted": [], "voices": {},
+            json!({"output": "auto", "muted": [], "voices": {},
                    "engines": {"piper": true, "espeak": true}})
         );
 
         let changed = json!({
-            "enabled": false,
+            "output": "browser",
             "muted": ["lap_completed", "fastest_lap"],
             "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"},
         });
@@ -263,14 +264,14 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["muted"], json!(["fastest_lap", "lap_completed"]));
         let (_, body) = f.call(Method::GET, admin, None).await;
-        assert_eq!(body["enabled"], false);
+        assert_eq!(body["output"], "browser");
         assert_eq!(
             body["voices"],
             json!({"de": "de_DE-kerstin-low", "en": "espeak-ng"})
         );
         // Every browser follows them.
         let speech = &snapshot(&f.app)["speech"];
-        assert_eq!(speech["enabled"], false);
+        assert_eq!(speech["output"], "browser");
         assert_eq!(speech["voices"]["de"], "de_DE-kerstin-low");
     }
 
@@ -278,7 +279,7 @@ mod tests {
     async fn a_voice_must_speak_its_language() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
-        let base = json!({"enabled": true, "muted": []});
+        let base = json!({"output": "auto", "muted": []});
         for voices in [
             json!({"de": "en_GB-alan-medium"}),
             json!({"de": "gone"}),
@@ -294,7 +295,7 @@ mod tests {
             json!({"enabled": true, "muted": ["Fastest Lap"], "voices": {}}),
             json!({"enabled": true, "muted": [], "voices": {"Deutsch": "espeak-ng"}}),
             json!({"enabled": true, "muted": []}),
-            json!({"enabled": true, "muted": [], "voices": {}, "extra": 1}),
+            json!({"output": "auto", "muted": [], "voices": {}, "extra": 1}),
         ] {
             let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
@@ -306,7 +307,7 @@ mod tests {
     #[tokio::test]
     async fn only_administrators_see_and_change_them() {
         let f = fixture();
-        let body = json!({"enabled": false, "muted": [], "voices": {}});
+        let body = json!({"output": "off", "muted": [], "voices": {}});
         let (status, _) = f.call(Method::GET, None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let race_control = Some(f.race_control.as_str());
@@ -314,6 +315,6 @@ mod tests {
         assert_eq!(status, StatusCode::FORBIDDEN);
         let (status, _) = f.call(Method::PUT, race_control, Some(body)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(snapshot(&f.app)["speech"]["enabled"], true);
+        assert_eq!(snapshot(&f.app)["speech"]["output"], "auto");
     }
 }
