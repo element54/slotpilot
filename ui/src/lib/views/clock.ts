@@ -1,3 +1,4 @@
+import { formatClock, formatRaceClock } from '../format'
 import type { Snapshot } from '../protocol'
 
 /** The clock a race view shows. */
@@ -47,4 +48,10 @@ export function raceClock(snapshot: Snapshot): RaceClock {
       return length.kind === 'time' ? countdown(elapsed, length.duration_ms) : open
     }
   }
+}
+
+/** The clock as a race view writes it: time left in whole seconds, rounded
+ * up so that it reaches `00:00` only at the end; time so far with tenths. */
+export function clockText(clock: RaceClock): string {
+  return clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms)
 }
