@@ -1,7 +1,7 @@
-//! Testing a connector by hand, like the legacy connector's `monitor`
-//! program: an administrator chooses a connector and its settings,
-//! connects, and follows a log of what it reports: recognised events,
-//! input changes and, if wanted, the raw bytes on the wire. The outputs of
+//! Testing a connector by hand: an administrator chooses a connector and
+//! its settings, connects, and follows a log of what it reports:
+//! recognised events, input changes and, if wanted, the raw bytes on the
+//! wire. The outputs of
 //! a legacy controller (the Arduino Due or the USB box) can be set
 //! directly; the simulator's passes and chaos buttons can be pressed.
 //!
