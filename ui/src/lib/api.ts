@@ -46,6 +46,8 @@ export interface SpeechChoice {
   output: SpeechOutput
   /** Race event kinds that no display speaks. */
   muted: string[]
+  /** Race event kinds spoken in their short form. */
+  short: string[]
   /** The voice of each language by its code; a language left out has the
    * default voice. */
   voices: Record<string, string>

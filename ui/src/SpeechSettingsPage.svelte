@@ -19,11 +19,12 @@
   } from './lib/api'
   import type { Language, MessageKey, Params } from './lib/i18n'
   import type { SpeechOutput } from './lib/protocol'
+  import { hasShortForm, shortKinds } from './lib/speech'
   import {
     defaultVoice,
     missingVoice,
     speechTabs,
-    toggleMuted,
+    toggleKindIn,
     voiceLanguages,
     withVoice,
     type SpeechTab,
@@ -58,7 +59,7 @@
   }
 
   function take(reply: SpeechSettingsReply) {
-    choice = { output: reply.output, muted: reply.muted, voices: reply.voices }
+    choice = { output: reply.output, muted: reply.muted, short: reply.short, voices: reply.voices }
     engines = reply.engines
   }
 
@@ -117,11 +118,19 @@
   }
 
   function toggleKind(kind: string) {
-    if (choice !== null) choice.muted = toggleMuted(choice.muted, kind)
+    if (choice !== null) choice.muted = toggleKindIn(choice.muted, kind)
   }
 
   function setMuted(muted: string[]) {
     if (choice !== null) choice.muted = muted
+  }
+
+  function toggleShort(kind: string) {
+    if (choice !== null) choice.short = toggleKindIn(choice.short, kind)
+  }
+
+  function setShort(short: string[]) {
+    if (choice !== null) choice.short = short
   }
 
   /** A row of the voices: a voice of a language, or its default (`null`). */
@@ -162,6 +171,7 @@
   const eventColumns = $derived<Column<(typeof serverKinds)[number]>[]>([
     { id: 'event', label: t('speech_settings.event'), sort: (kind) => t(`view.say.${kind}`) },
     { id: 'spoken', label: t('speech_settings.spoken') },
+    { id: 'short', label: t('speech_settings.short') },
   ])
 
   /** Moves between tabs with the arrow keys, as tab lists do. */
@@ -240,6 +250,12 @@
         <button type="button" onclick={() => setMuted([...serverKinds])}>
           {t('speech_settings.all_off')}
         </button>
+        <button type="button" onclick={() => setShort([...shortKinds])}>
+          {t('speech_settings.all_short')}
+        </button>
+        <button type="button" onclick={() => setShort([])}>
+          {t('speech_settings.all_long')}
+        </button>
       </div>
       <DataTable
         rows={serverKinds}
@@ -253,6 +269,17 @@
           {@const label = t(`view.say.${kind}`)}
           {#if column.id === 'event'}
             {label}
+          {:else if column.id === 'short'}
+            {#if hasShortForm(kind)}
+              <input
+                type="checkbox"
+                aria-label={`${label}: ${t('speech_settings.short')}`}
+                checked={choice?.short.includes(kind)}
+                onchange={() => toggleShort(kind)}
+              />
+            {:else}
+              <span class="muted">–</span>
+            {/if}
           {:else}
             <input
               type="checkbox"
@@ -270,6 +297,7 @@
         {language}
         {voices}
         chosen={choice.voices}
+        short={choice.short}
         output={choice.output}
         {onloginchange}
       />

@@ -44,15 +44,63 @@ export function spokenTime(ms: number, language: Language): string {
   }).format(ms / 1_000)
 }
 
+/** The race events that have a short form: one with the drivers' names but
+ * no times, positions or numbers. */
+export const shortKinds = [
+  'personal_best',
+  'fastest_lap',
+  'finished',
+  'heat_over',
+  'heat_discarded',
+  'penalty',
+  'qualifying_run_over',
+] as const satisfies readonly Announcement['kind'][]
+
+/** Whether race event `kind` has a short form. */
+export function hasShortForm(kind: string): boolean {
+  return (shortKinds as readonly string[]).includes(kind)
+}
+
+/** The short form of `event`, or `null` if it has none. */
+function shortText(
+  event: Announcement,
+  name: (lane: number) => string,
+  t: (key: MessageKey, params?: Params) => string,
+  session: SessionKind,
+): string | null {
+  switch (event.kind) {
+    case 'fastest_lap':
+      return session === 'qualifying'
+        ? t('announce_short.qualifying_best', { name: name(event.lane) })
+        : t('announce_short.fastest_lap', { name: name(event.lane) })
+    case 'personal_best':
+    case 'finished':
+    case 'penalty':
+    case 'qualifying_run_over':
+      return t(`announce_short.${event.kind}`, { name: name(event.lane) })
+    case 'heat_over':
+    case 'heat_discarded':
+      return t(`announce_short.${event.kind}`)
+    default:
+      return null
+  }
+}
+
 /** What a display says for a race event; the same texts as the notices,
- * plus every lap time. `name(lane)` is how to say a lane's driver. */
+ * plus every lap time. `name(lane)` is how to say a lane's driver. `short`:
+ * in the short form, if the event has one. */
 export function spokenText(
   event: Announcement,
   name: (lane: number) => string,
   t: (key: MessageKey, params?: Params) => string,
   language: Language,
   session: SessionKind = 'race',
+  short = false,
 ): string | null {
+  if (short) {
+    const text = shortText(event, name, t, session)
+    if (text !== null) return text
+  }
   const time = (ms: number) => spokenTime(ms, language)
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) })

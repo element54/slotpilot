@@ -5,7 +5,7 @@ import {
   downloadPercent,
   formatSize,
   missingVoice,
-  toggleMuted,
+  toggleKindIn,
   uiCatalog,
   uploadPair,
   voiceLanguages,
@@ -35,7 +35,7 @@ describe('defaultVoice', () => {
 })
 
 describe('withVoice', () => {
-  const choice = { output: 'auto' as const, muted: [], voices: { de: 'espeak-ng' } }
+  const choice = { output: 'auto' as const, muted: [], short: [], voices: { de: 'espeak-ng' } }
 
   it('sets a language\'s voice or leaves it to the default', () => {
     expect(withVoice(choice, 'en', 'espeak-ng').voices).toEqual({
@@ -56,10 +56,10 @@ describe('missingVoice', () => {
   })
 })
 
-describe('toggleMuted', () => {
+describe('toggleKindIn', () => {
   it('switches an event and keeps the list in the order of the events', () => {
-    expect(toggleMuted(['penalty'], 'race_started')).toEqual(['race_started', 'penalty'])
-    expect(toggleMuted(['race_started', 'penalty'], 'race_started')).toEqual(['penalty'])
+    expect(toggleKindIn(['penalty'], 'race_started')).toEqual(['race_started', 'penalty'])
+    expect(toggleKindIn(['race_started', 'penalty'], 'race_started')).toEqual(['penalty'])
   })
 })
 
