@@ -471,9 +471,13 @@ pub fn hardware_opener(log: Option<ControllerLog>) -> Opener {
 fn logged_due(legacy: due::Legacy, log: &ControllerLog) -> Opened {
     let board = legacy.controller.board();
     log.note(&format!(
-        "connected: {} inputs, {} outputs",
+        "connected: {} inputs, {} outputs, firmware {}",
         board.inputs(),
-        board.outputs()
+        board.outputs(),
+        legacy
+            .controller
+            .firmware()
+            .map_or("unknown".to_owned(), |f| f.to_string())
     ));
     let controller = legacy.controller.clone();
     log.watch(legacy.inputs, move || {
@@ -952,7 +956,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         let opened = logged_due(legacy, &log);
-        log_with(&log, "connected: 32 inputs, 15 outputs");
+        log_with(&log, "connected: 32 inputs, 15 outputs, firmware 1.5");
         state.lock().unwrap().event(IDLE & !0b1);
         assert!(matches!(
             opened.connection.events.recv_timeout(WAIT),

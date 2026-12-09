@@ -18,15 +18,21 @@ const RECORD_LEN: usize = 20;
 pub enum Command {
     /// Ask which board configuration the firmware runs.
     Board,
+    /// Ask for the firmware version.
+    Version,
     /// Switch to analog mode and reset the controller's counters.
     AnalogMode,
     /// Fetch the oldest buffered input event.
     NextEvent,
     /// Set all outputs at once: bit `n - 1` set drives output `n` high.
+    /// The firmware applies them only when they are sent; with its own
+    /// chaos handling on, it also sets the outputs of a pressed chaos
+    /// button then.
     SetOutputs(u16),
     /// Forget the chaos buttons and outputs the controller handles itself.
     ClearChaos,
-    /// Turn the controller's own chaos handling on or off.
+    /// Turn the controller's own chaos handling on or off. It is on after
+    /// the board starts.
     ChaosLogic(bool),
 }
 
@@ -35,11 +41,14 @@ impl Command {
     pub fn encode(self) -> Vec<u8> {
         match self {
             Command::Board => vec![b'I'],
+            Command::Version => vec![b'0'],
             Command::AnalogMode => vec![b'a'],
             Command::NextEvent => vec![b't'],
             Command::SetOutputs(mask) => {
+                // The firmware ignores the third byte; the controller's
+                // original software sends the sum of the other two.
                 let [low, high] = mask.to_le_bytes();
-                vec![b'o', low, high, 0]
+                vec![b'o', low, high, low.wrapping_add(high)]
             }
             Command::ClearChaos => vec![b'c', 0, 0],
             Command::ChaosLogic(on) => vec![b'M', if on { b'R' } else { 0 }],
@@ -50,13 +59,16 @@ impl Command {
     pub fn response(self) -> ResponseKind {
         match self {
             Command::Board => ResponseKind::Board,
+            Command::Version => ResponseKind::Version,
             Command::NextEvent => ResponseKind::Event,
             other => ResponseKind::Echo(other.encode()[0]),
         }
     }
 }
 
-/// The board configuration the firmware reports.
+/// The board configuration the firmware reports: a type code, followed by
+/// the same code again as a check byte. The board's number (always 1, so
+/// several boards cannot be told apart) is not asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Board {
     /// 32 inputs and 15 outputs.
@@ -91,6 +103,18 @@ impl Board {
             Board::Inputs32Outputs15 => 15,
             Board::Inputs47 | Board::Unknown(_) => 0,
         }
+    }
+}
+
+/// The firmware version, three characters such as `1.5`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Firmware(pub [u8; 3]);
+
+impl std::fmt::Display for Firmware {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0
+            .iter()
+            .try_for_each(|b| write!(f, "{}", char::from(*b)))
     }
 }
 
@@ -153,6 +177,8 @@ pub enum ResponseKind {
     Echo(u8),
     /// The board configuration.
     Board,
+    /// The firmware version.
+    Version,
     /// An event record.
     Event,
 }
@@ -162,6 +188,7 @@ impl ResponseKind {
         match self {
             ResponseKind::Echo(letter) => letter,
             ResponseKind::Board => b'I',
+            ResponseKind::Version => b'0',
             ResponseKind::Event => b't',
         }
     }
@@ -170,6 +197,7 @@ impl ResponseKind {
         match self {
             ResponseKind::Echo(_) => 1,
             ResponseKind::Board => 3,
+            ResponseKind::Version => 4,
             ResponseKind::Event => 1 + RECORD_LEN + 1,
         }
     }
@@ -180,6 +208,7 @@ impl ResponseKind {
 pub enum Response {
     Echo(u8),
     Board(Board),
+    Version(Firmware),
     Event(EventRecord),
 }
 
@@ -250,6 +279,12 @@ impl Decoder {
         match kind {
             ResponseKind::Echo(letter) => Some(Response::Echo(letter)),
             ResponseKind::Board => Some(Response::Board(Board::from_bytes([frame[1], frame[2]]))),
+            ResponseKind::Version => {
+                let text: [u8; 3] = frame[1..4].try_into().unwrap();
+                text.iter()
+                    .all(|b| b.is_ascii_graphic())
+                    .then_some(Response::Version(Firmware(text)))
+            }
             ResponseKind::Event => {
                 let record: &[u8; RECORD_LEN] = frame[1..=RECORD_LEN].try_into().unwrap();
                 (checksum(record) == frame[RECORD_LEN + 1])
@@ -292,7 +327,17 @@ pub(crate) mod tests {
         assert_eq!(Command::Board.encode(), b"I");
         assert_eq!(Command::AnalogMode.encode(), b"a");
         assert_eq!(Command::NextEvent.encode(), b"t");
-        assert_eq!(Command::SetOutputs(0x4321).encode(), [b'o', 0x21, 0x43, 0]);
+        assert_eq!(Command::Version.encode(), b"0");
+        // The third byte is the sum of the other two, as the controller's
+        // original software sends it; the firmware ignores it.
+        assert_eq!(
+            Command::SetOutputs(0x4321).encode(),
+            [b'o', 0x21, 0x43, 0x64]
+        );
+        assert_eq!(
+            Command::SetOutputs(0xFFFF).encode(),
+            [b'o', 0xFF, 0xFF, 0xFE]
+        );
         assert_eq!(Command::ClearChaos.encode(), [b'c', 0, 0]);
         assert_eq!(Command::ChaosLogic(true).encode(), [b'M', b'R']);
         assert_eq!(Command::ChaosLogic(false).encode(), [b'M', 0]);
@@ -302,6 +347,7 @@ pub(crate) mod tests {
     fn commands_know_their_answer() {
         assert_eq!(Command::Board.response(), ResponseKind::Board);
         assert_eq!(Command::NextEvent.response(), ResponseKind::Event);
+        assert_eq!(Command::Version.response(), ResponseKind::Version);
         assert_eq!(Command::SetOutputs(1).response(), ResponseKind::Echo(b'o'));
         assert_eq!(Command::ClearChaos.response(), ResponseKind::Echo(b'c'));
     }
@@ -327,6 +373,22 @@ pub(crate) mod tests {
         assert_eq!(Board::Inputs32Outputs15.outputs(), 15);
         assert_eq!(Board::Inputs47.outputs(), 0);
         assert_eq!(Board::Inputs47.inputs(), 47);
+    }
+
+    #[test]
+    fn decodes_the_firmware_version() {
+        let mut decoder = Decoder::new();
+        decoder.expect(ResponseKind::Version);
+        let response = decoder.push(b"01.5");
+        assert_eq!(response, Some(Response::Version(Firmware(*b"1.5"))));
+        assert_eq!(Firmware(*b"1.5").to_string(), "1.5");
+    }
+
+    #[test]
+    fn a_version_must_be_printable_text() {
+        let mut decoder = Decoder::new();
+        decoder.expect(ResponseKind::Version);
+        assert_eq!(decoder.push(&[b'0', 0x01, 0x00, 0xFF]), None);
     }
 
     #[test]

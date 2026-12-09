@@ -21,6 +21,8 @@ pub struct FakeState {
     pub ignore_board_requests: usize,
     /// No answers at all, like an unplugged board.
     pub unplugged: bool,
+    /// No answer to the version request.
+    pub without_version: bool,
     /// Controller time in ticks; advances by one per poll.
     pub now: u32,
     /// Current input state.
@@ -63,6 +65,8 @@ impl FakeState {
         match letter {
             b'I' if self.ignore_board_requests > 0 => self.ignore_board_requests -= 1,
             b'I' => self.answer(&[b'I', self.board[0], self.board[1]]),
+            b'0' if self.without_version => {}
+            b'0' => self.answer(b"01.5"),
             b'a' | b'c' => self.answer(&[letter]),
             b'M' => {
                 self.chaos_logic = Some(command[1]);
@@ -112,6 +116,7 @@ impl FakeBoard {
             board: [0x0F, 0x0F],
             ignore_board_requests: 0,
             unplugged: false,
+            without_version: false,
             now: 1_000,
             inputs: IDLE,
             buffer: VecDeque::new(),
