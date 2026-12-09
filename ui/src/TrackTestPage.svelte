@@ -16,6 +16,7 @@
     laneStates,
     lightStates,
     refuelStates,
+    timingStates,
     type LightKind,
     type PinUse,
   } from './lib/wiring';
@@ -93,6 +94,10 @@
   const refuelling = $derived(
     track ? refuelStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : null,
   );
+  /** The inputs of each lane's timing points and speed trap. */
+  const timing = $derived(
+    track ? timingStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : null,
+  );
   const notice = $derived(diagnostics ? controllerNotice(diagnostics.controller, t) : null);
 
   const laneName = (lane: number) =>
@@ -109,6 +114,8 @@
   function useText(use: PinUse): string {
     if ('light' in use) return lightName(use.kind, use.light);
     const lane = use.lane === null ? t('wiring.no_lane') : laneName(use.lane);
+    if (use.kind === 'timing_point')
+      return t('wiring.use.timing_point', { lane, point: use.point });
     return t(`wiring.use.${use.kind}`, { lane });
   }
 
@@ -226,6 +233,15 @@
             <dd>{t(`profiles.refuel.${lane.refuel?.kind ?? 'start_finish'}`)}</dd>
             {#each refuelling?.[index] ?? [] as pin (pin.kind)}
               <dt>{t(`wiring.input.${pin.kind}`)}</dt>
+              <dd>
+                <span class="pin">{t('wiring.input', { number: pin.input })}</span>
+                <span class="state" class:active={pin.active}>
+                  {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
+                </span>
+              </dd>
+            {/each}
+            {#each timing?.[index] ?? [] as pin (`${pin.kind}${pin.point}`)}
+              <dt>{t(`wiring.input.${pin.kind}`, { point: pin.point ?? 1 })}</dt>
               <dd>
                 <span class="pin">{t('wiring.input', { number: pin.input })}</span>
                 <span class="state" class:active={pin.active}>

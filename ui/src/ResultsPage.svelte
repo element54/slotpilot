@@ -3,6 +3,7 @@
     ApiError,
     apiErrorText,
     resultExportUrl,
+    resultTimingUrl,
     type Api,
     type ResultSummary,
     type Role,
@@ -10,6 +11,8 @@
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
+  import { hasTiming, speedOf, timingSummary } from './lib/timing';
+  import { formatSpeed } from './lib/views/speed';
   import {
     formatSeconds,
     formatWhen,
@@ -225,6 +228,11 @@
       <a class="button" href={resultExportUrl(open.id, 'csv')} download>
         <FileSpreadsheet />{t('results.export_csv')}
       </a>
+      {#if hasTiming(result.entries)}
+        <a class="button" href={resultTimingUrl(open.id)} download>
+          <FileSpreadsheet />{t('results.export_timing_csv')}
+        </a>
+      {/if}
       {#if !overall}
         <a class="button" href={analysisUrl(open.id)}><ChartLine />{t('results.analysis')}</a>
         <a class="button" href={logUrl(open.id)}><ScrollText />{t('results.log')}</a>
@@ -465,6 +473,55 @@
         </div>
       {/if}
 
+      {#if !overall && hasTiming(result.entries)}
+        <h3>{t('results.timing')}</h3>
+        <div class="laps">
+          {#each result.entries as entry (entry.position)}
+            {@const timing = timingSummary(entry)}
+            {#if timing}
+              <table class="lap-table">
+                <caption>
+                  {entry.position}. {entry.driver?.name ??
+                    `${t('results.column.lane')} ${entry.lane}`}
+                  {#if timing.idealLap !== null}
+                    · {t('results.ideal_lap', { time: formatSeconds(timing.idealLap) })}
+                  {/if}
+                </caption>
+                <thead>
+                  <tr>
+                    <th class="num muted">{t('analysis.lap')}</th>
+                    {#each timing.bestSectors as _, sector (sector)}
+                      <th class="num">{t('analysis.sector', { sector: sector + 1 })}</th>
+                    {/each}
+                    {#if timing.topSpeed}<th class="num">km/h</th>{/if}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each entry.lap_timing ?? [] as lap (lap.lap)}
+                    <tr>
+                      <td class="num muted">{lap.lap}</td>
+                      {#each timing.bestSectors as best, sector (sector)}
+                        {@const time = lap.sectors_s?.[sector] ?? null}
+                        <td class="num" class:best={time !== null && time === best}>
+                          {time === null ? '–' : formatSeconds(time)}
+                        </td>
+                      {/each}
+                      {#if timing.topSpeed}
+                        <td class="num" class:best={lap.top_speed_m_s === timing.topSpeed.speed}>
+                          {lap.top_speed_m_s === undefined
+                            ? '–'
+                            : formatSpeed(speedOf(lap.top_speed_m_s, entry.scale))}
+                        </td>
+                      {/if}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+
       {#if printed.length > 0}
         <h3>{t('results.events')}</h3>
         <table class="event-table">
@@ -614,6 +671,7 @@
     padding-bottom: 0.25rem;
   }
 
+  .lap-table th,
   .lap-table td,
   .event-table td {
     padding: 0.1rem 0.5rem;
@@ -640,7 +698,8 @@
     width: 5em;
   }
 
-  tr.best td {
+  tr.best td,
+  td.best {
     color: var(--fastest);
     font-weight: 700;
   }

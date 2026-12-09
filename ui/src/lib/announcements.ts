@@ -2,6 +2,7 @@ import { formatLapTime } from './format';
 import type { MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
 import { isRace, type Announcement, type SessionKind } from './protocol';
+import { formatTopSpeed } from './timing';
 
 /** The text shown for a race event, or `null` for events not shown (every
  * lap time, which only speech output announces). `name(lane)` is what the
@@ -61,6 +62,11 @@ export function announcementText(
       return t(`announce.${event.kind}`, {
         name: name(event.lane),
         time: time(event.time_ms),
+      });
+    case 'top_speed':
+      return t('announce.top_speed', {
+        name: name(event.lane),
+        speed: formatTopSpeed(event.speed_mm_s, event.scale),
       });
     case 'lead_change':
     case 'final_lap':

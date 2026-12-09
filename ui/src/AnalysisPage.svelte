@@ -2,8 +2,10 @@
   // The analysis of a saved result, a page of its own opened from the
   // results and the event log: every lap time of the run per lane as a
   // chart (each lane's best lap marked, laps with a pause shaded), each
-  // driver's best lap, average, consistency and laps, and the race events
-  // with their lap.
+  // driver's best lap, average, consistency and laps, with the best time
+  // of each sector, the ideal lap and the top speed where timing points
+  // and speed traps measured them (and every lap's sectors to unfold), and
+  // the race events with their lap.
   import { apiErrorText, type Api, type RaceResult } from './lib/api';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -11,6 +13,8 @@
   import type { Snapshot } from './lib/protocol';
   import { formatWhen, raceProfileName, resultTitle } from './lib/results';
   import { logUrl } from './lib/eventLog';
+  import { speedOf, timingSummary } from './lib/timing';
+  import { formatSpeed } from './lib/views/speed';
   import {
     analysisEntries,
     chartPath,
@@ -98,6 +102,11 @@
     formatLapTime(value === null ? null : Math.round(value * 1_000));
   const spread = (value: number | null) => (value === null ? '–' : value.toFixed(2));
   const tickLabel = (value: number) => `${Number(value.toFixed(2))} s`;
+  /** A speed of `entry` in km/h, scaled up if its car's scale is known. */
+  const speedText = (metresPerSecond: number | undefined, scale: number | undefined) =>
+    metresPerSecond === undefined
+      ? '–'
+      : t('analysis.speed_kmh', { speed: formatSpeed(speedOf(metresPerSecond, scale)) });
 
   const subtitle = $derived(
     result === null
@@ -197,6 +206,7 @@
     <div class="cards">
       {#each entries as row (row.lane)}
         {@const stats = lapStats(row.entry.lap_times_s)}
+        {@const timing = timingSummary(row.entry)}
         <section class="card driver" style:--lane-color={colorOf(row.lane)}>
           <h2>{labelOf(row.lane)}</h2>
           <dl title={t('analysis.stats_hint')}>
@@ -216,7 +226,61 @@
               <dt>{t('analysis.laps')}</dt>
               <dd class="mono">{stats.laps}</dd>
             </div>
+            {#if timing && timing.sectors > 0}
+              <div>
+                <dt>{t('analysis.ideal_lap')}</dt>
+                <dd class="mono">{seconds(timing.idealLap)}</dd>
+              </div>
+            {/if}
+            {#if timing?.topSpeed}
+              <div>
+                <dt>{t('analysis.top_speed', { lap: timing.topSpeed.lap })}</dt>
+                <dd class="mono">{speedText(timing.topSpeed.speed, row.entry.scale)}</dd>
+              </div>
+            {/if}
           </dl>
+          {#if timing && timing.sectors > 0}
+            <dl class="sectors">
+              {#each timing.bestSectors as best, sector (sector)}
+                <div>
+                  <dt>{t('analysis.best_sector', { sector: sector + 1 })}</dt>
+                  <dd class="mono">{seconds(best)}</dd>
+                </div>
+              {/each}
+            </dl>
+          {/if}
+          {#if timing}
+            <details>
+              <summary>{t('analysis.lap_timing')}</summary>
+              <table class="mono">
+                <thead>
+                  <tr>
+                    <th>{t('analysis.lap')}</th>
+                    {#each timing.bestSectors as _, sector (sector)}
+                      <th>{t('analysis.sector', { sector: sector + 1 })}</th>
+                    {/each}
+                    {#if timing.topSpeed}<th>{t('analysis.speed')}</th>{/if}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each row.entry.lap_timing ?? [] as lap (lap.lap)}
+                    <tr>
+                      <td>{lap.lap}</td>
+                      {#each timing.bestSectors as best, sector (sector)}
+                        {@const time = lap.sectors_s?.[sector] ?? null}
+                        <td class:fastest={time !== null && time === best}>{seconds(time)}</td>
+                      {/each}
+                      {#if timing.topSpeed}
+                        <td class:fastest={lap.top_speed_m_s === timing.topSpeed.speed}>
+                          {speedText(lap.top_speed_m_s, row.entry.scale)}
+                        </td>
+                      {/if}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </details>
+          {/if}
         </section>
       {/each}
       <section class="card events">
@@ -461,6 +525,47 @@
     margin: 0;
     font-size: calc(26 * var(--v));
     font-weight: 700;
+  }
+
+  .sectors {
+    margin-top: calc(12 * var(--v));
+    grid-template-columns: repeat(auto-fill, minmax(calc(100 * var(--v)), 1fr));
+  }
+
+  .sectors dd {
+    font-size: calc(18 * var(--v));
+  }
+
+  details {
+    margin-top: calc(12 * var(--v));
+    font-size: calc(14 * var(--v));
+  }
+
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+  }
+
+  details table {
+    margin-top: calc(8 * var(--v));
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  details th,
+  details td {
+    padding: calc(2 * var(--v)) calc(6 * var(--v));
+    text-align: right;
+  }
+
+  details th {
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  td.fastest {
+    font-weight: 700;
+    color: var(--fastest);
   }
 
   .events {

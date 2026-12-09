@@ -5,6 +5,7 @@
 
 import type { ResultCorrection, ResultEntry, ResultEvent, ResultPenalty } from './api';
 import { formatLapTime } from './format';
+import { formatModelSpeed } from './timing';
 import type { MessageKey, Params } from './i18n';
 import { resultCorrectionText } from './corrections';
 import { resultPenaltyText } from './penalties';
@@ -193,6 +194,7 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'personal_best',
   'fastest_lap',
   'track_record',
+  'top_speed',
   'lead_change',
   'final_lap',
   'finished',
@@ -258,6 +260,7 @@ export function eventLabel(
     position: event.position ?? 0,
     duration: event.duration_s === null ? '' : formatDuration(event.duration_s),
     sector: event.sector ?? 0,
+    speed: event.speed_m_s === undefined ? '' : formatModelSpeed(event.speed_m_s),
   };
   const penalty = penalties.find((p) => p.id === event.penalty);
   if (penalty !== undefined && (event.kind === 'penalty' || event.kind === 'penalty_revoked')) {

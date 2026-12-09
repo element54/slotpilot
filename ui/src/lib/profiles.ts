@@ -60,7 +60,26 @@ export interface LaneFile {
   chaos_button?: ChaosInputFile;
   /** Where the car refuels; missing: at start/finish. */
   refuel?: LaneRefuelFile;
+  /** The timing points between start/finish and start/finish, in the
+   * direction of travel; timing point n ends sector n. Missing: none. */
+  timing_points?: TimingPointFile[];
+  /** How the lane's top speed is measured; missing: it is not. */
+  speed_trap?: SpeedTrapFile;
 }
+
+/** A timing point; its sensor is needed by the legacy controller. */
+export interface TimingPointFile {
+  sensor?: InputFile;
+}
+
+/** A speed trap: two sensors of its own `distance_cm` apart (needed by the
+ * legacy controller), or one of the lane's sectors, `length_cm` long. */
+export type SpeedTrapFile =
+  | { kind: 'sensors'; entry?: InputFile; exit?: InputFile; distance_cm: number }
+  | { kind: 'sector'; sector: number; length_cm: number };
+
+/** The most timing points a lane may have, as the service allows. */
+export const MAX_TIMING_POINTS = 8;
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
  * sensor of its own, in a refuel zone between an entry and an exit sensor,
@@ -250,7 +269,27 @@ export interface LaneForm {
   refuelSensor: PinForm;
   refuelEntry: PinForm;
   refuelExit: PinForm;
+  /** The timing points in the direction of travel; empty ones are left
+   * out of the file. */
+  timingPoints: PinForm[];
+  /** How the top speed is measured. The fields of the kind not chosen
+   * are kept for switching back. */
+  trap: SpeedTrapKind;
+  trapEntry: PinForm;
+  trapExit: PinForm;
+  /** Whole centimetres between the trap's sensors. */
+  trapDistanceCm: NumberField;
+  /** The sector timed, counting from 1, and its length in whole
+   * centimetres. */
+  trapSector: NumberField;
+  trapLengthCm: NumberField;
 }
+
+/** How a lane's top speed is measured, if at all. */
+export type SpeedTrapKind = 'none' | SpeedTrapFile['kind'];
+
+/** The kinds of speed trap, in the order the form offers them. */
+export const SPEED_TRAP_KINDS: readonly SpeedTrapKind[] = ['none', 'sensors', 'sector'];
 
 export interface TrackForm {
   name: string;
@@ -430,6 +469,13 @@ function newLane(index: number): LaneForm {
     refuelSensor: unwired(),
     refuelEntry: unwired(),
     refuelExit: unwired(),
+    timingPoints: [],
+    trap: 'none',
+    trapEntry: unwired(),
+    trapExit: unwired(),
+    trapDistanceCm: null,
+    trapSector: 1,
+    trapLengthCm: null,
   };
 }
 
@@ -467,6 +513,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       refuelSensor: inputForm(lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined),
       refuelEntry: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.entry : undefined),
       refuelExit: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.exit : undefined),
+      ...timingForm(lane),
     })),
     controller: file.controller?.kind ?? 'simulator',
     port: file.controller?.kind === 'legacy_arduino_due' ? file.controller.port : '',
@@ -476,6 +523,33 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       file.controller?.kind === 'simulator' && file.controller.own_start_lights === true,
     chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
     startLights: trackLightsForm(file.start_lights),
+  };
+}
+
+/** The timing fields of a lane's form. */
+function timingForm(
+  lane: LaneFile,
+): Pick<
+  LaneForm,
+  | 'timingPoints'
+  | 'trap'
+  | 'trapEntry'
+  | 'trapExit'
+  | 'trapDistanceCm'
+  | 'trapSector'
+  | 'trapLengthCm'
+> {
+  const trap = lane.speed_trap;
+  const sensors = trap?.kind === 'sensors' ? trap : undefined;
+  const sector = trap?.kind === 'sector' ? trap : undefined;
+  return {
+    timingPoints: (lane.timing_points ?? []).map((point) => inputForm(point.sensor)),
+    trap: trap?.kind ?? 'none',
+    trapEntry: inputForm(sensors?.entry),
+    trapExit: inputForm(sensors?.exit),
+    trapDistanceCm: sensors?.distance_cm ?? null,
+    trapSector: sector?.sector ?? 1,
+    trapLengthCm: sector?.length_cm ?? null,
   };
 }
 
@@ -506,6 +580,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...(power ? { power } : {}),
         ...(chaos ? { chaos_button: chaos } : {}),
         ...refuelFile(lane),
+        ...timingFile(lane, form.controller === 'simulator'),
       };
     }),
     ...controllerFile(form),
@@ -577,6 +652,68 @@ function refuelFile(lane: LaneForm): Pick<LaneFile, 'refuel'> {
         refuel: { kind: 'zone', ...pins({ entry: lane.refuelEntry, exit: lane.refuelExit }) },
       };
   }
+}
+
+/** A lane's timing points and speed trap; none without them. The
+ * simulator keeps timing points without an input, as it needs none. */
+function timingFile(
+  lane: LaneForm,
+  simulator: boolean,
+): Pick<LaneFile, 'timing_points' | 'speed_trap'> {
+  const points = lane.timingPoints.flatMap((pin) => {
+    const sensor = inputFile(pin);
+    return sensor ? [{ sensor }] : simulator ? [{}] : [];
+  });
+  const entry = inputFile(lane.trapEntry);
+  const exit = inputFile(lane.trapExit);
+  const trap: SpeedTrapFile | undefined =
+    lane.trap === 'sensors'
+      ? {
+          kind: 'sensors',
+          ...(entry ? { entry } : {}),
+          ...(exit ? { exit } : {}),
+          distance_cm: lane.trapDistanceCm ?? 0,
+        }
+      : lane.trap === 'sector'
+        ? { kind: 'sector', sector: lane.trapSector ?? 1, length_cm: lane.trapLengthCm ?? 0 }
+        : undefined;
+  return {
+    ...(points.length > 0 ? { timing_points: points } : {}),
+    ...(trap ? { speed_trap: trap } : {}),
+  };
+}
+
+/** The inputs of a lane's timing points and of its speed trap of sensors. */
+export function timingPins(lane: LaneForm): PinForm[] {
+  return [
+    ...lane.timingPoints,
+    ...(lane.trap === 'sensors' ? [lane.trapEntry, lane.trapExit] : []),
+  ];
+}
+
+/** Adds a timing point after the last of the lane at `index`, not yet
+ * wired; at most `MAX_TIMING_POINTS`. */
+export function addTimingPoint(form: TrackForm, index: number): TrackForm {
+  return {
+    ...form,
+    lanes: form.lanes.map((lane, i) =>
+      i !== index || lane.timingPoints.length >= MAX_TIMING_POINTS
+        ? lane
+        : { ...lane, timingPoints: [...lane.timingPoints, unwired()] },
+    ),
+  };
+}
+
+/** Removes timing point `point` (from 0) of the lane at `index`. */
+export function removeTimingPoint(form: TrackForm, index: number, point: number): TrackForm {
+  return {
+    ...form,
+    lanes: form.lanes.map((lane, i) =>
+      i !== index
+        ? lane
+        : { ...lane, timingPoints: lane.timingPoints.filter((_, p) => p !== point) },
+    ),
+  };
 }
 
 /** The inputs of a lane's refuel point of the chosen kind. */
@@ -697,7 +834,30 @@ function wiringProblems(form: TrackForm): Problem[] {
     if (legacy && refuel.some((pin) => pin.number === null)) {
       problems.push({ key: 'profiles.problem.refuel_inputs', params: { number } });
     }
-    for (const pin of [lane.sensor, lane.chaos, ...refuel]) {
+    if (legacy && timingPins(lane).some((pin) => pin.number === null)) {
+      problems.push({ key: 'profiles.problem.timing_inputs', params: { number } });
+    }
+    const whole = (value: NumberField) => value !== null && Number.isInteger(value) && value >= 1;
+    if (lane.trap === 'sensors' && !whole(lane.trapDistanceCm)) {
+      problems.push({ key: 'profiles.problem.trap_distance', params: { number } });
+    }
+    if (lane.trap === 'sector') {
+      const sectors = lane.timingPoints.length + 1;
+      if (lane.timingPoints.length === 0) {
+        problems.push({ key: 'profiles.problem.trap_points', params: { number } });
+      } else if (
+        lane.trapSector === null ||
+        !Number.isInteger(lane.trapSector) ||
+        lane.trapSector < 1 ||
+        lane.trapSector > sectors
+      ) {
+        problems.push({ key: 'profiles.problem.trap_sector', params: { number, max: sectors } });
+      }
+      if (!whole(lane.trapLengthCm)) {
+        problems.push({ key: 'profiles.problem.trap_length', params: { number } });
+      }
+    }
+    for (const pin of [lane.sensor, lane.chaos, ...refuel, ...timingPins(lane)]) {
       if (pin.number !== null && !useInput(pin.number)) {
         problems.push({ key: 'profiles.problem.input', params: { number, max: limits.input } });
       }

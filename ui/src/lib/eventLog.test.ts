@@ -62,6 +62,7 @@ describe('logGroup', () => {
       'lights',
       'power',
       'fuel',
+      'timing',
       'race',
     ]);
   });

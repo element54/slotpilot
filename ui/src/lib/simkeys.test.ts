@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chaosKey, SimKeys } from './simkeys';
+import { chaosKey, sectorKey, SimKeys } from './simkeys';
 import type { Refuel } from './protocol';
 
 describe('SimKeys', () => {
@@ -35,6 +35,18 @@ describe('SimKeys', () => {
     ]);
     expect(keys.releaseAll()).toEqual([]);
     expect(keys.down('1', 4)).not.toBeNull();
+  });
+});
+
+describe('sectorKey', () => {
+  it('passes the next timing point of the lane by the key’s position', () => {
+    expect(sectorKey('KeyQ', 4)).toEqual({ type: 'sim_sector', lane: 0 });
+    // Z on a German keyboard, Y on an English one.
+    expect(sectorKey('KeyY', 8)).toEqual({ type: 'sim_sector', lane: 5 });
+    expect(sectorKey('KeyI', 8)).toEqual({ type: 'sim_sector', lane: 7 });
+    expect(sectorKey('KeyR', 3)).toBeNull();
+    expect(sectorKey('KeyZ', 8)).toBeNull();
+    expect(sectorKey('Digit1', 8)).toBeNull();
   });
 });
 

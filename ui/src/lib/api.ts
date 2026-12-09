@@ -476,6 +476,23 @@ export interface ResultEntry {
   laps_deducted?: number;
   /** Classified last. Missing when not. */
   disqualified?: boolean;
+  /** Sector times and top speeds of the laps that measured any, by lap as
+   * driven; missing when none. */
+  lap_timing?: ResultLapTiming[];
+  /** The car's scale (denominator of 1:n) to scale speeds up; missing if
+   * unknown. */
+  scale?: number;
+}
+
+/** What one lap measured besides its time; seconds and metres per second. */
+export interface ResultLapTiming {
+  /** The lap as driven, from 1. */
+  lap: number;
+  /** By sector, sector 1 first; `null` for one not timed. Missing when
+   * none. */
+  sectors_s?: (number | null)[];
+  /** The model's own top speed; missing when not measured. */
+  top_speed_m_s?: number;
 }
 
 /** What a penalty in a result takes; times in seconds. */
@@ -563,6 +580,9 @@ export type ResultEventKind =
   | 'refuel_exit'
   | 'pass'
   | 'sector'
+  | 'sector_time'
+  | 'speed'
+  | 'top_speed'
   | 'start'
   | 'resume'
   | 'end'
@@ -632,8 +652,12 @@ export interface ResultEvent {
    * `corrections`. */
   correction?: number;
   /** Only for a sector: the timing point passed, counting from 1 in the
-   * direction of travel, start/finish not among them. */
+   * direction of travel, start/finish not among them. For a sector time:
+   * the sector timed. */
   sector?: number;
+  /** Only for a speed and a top speed: the model's own, in metres per
+   * second. */
+  speed_m_s?: number;
 }
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor
@@ -682,6 +706,12 @@ export interface RecordLap {
   mini: boolean;
   /** When the run began, UTC. */
   started_at: string;
+  /** For the best time of a sector: which, from 1. */
+  sector?: number;
+  /** For a top speed: the model's own in metres per second (`time_s` is
+   * 0), and the car's scale if known. */
+  speed_m_s?: number;
+  scale?: number;
 }
 
 /** The records of one track profile, each list fastest first. */
@@ -693,6 +723,10 @@ export interface TrackRecords {
   drivers: RecordLap[];
   cars: RecordLap[];
   lanes: RecordLap[];
+  /** The best time of each sector of each lane, by lane and sector. */
+  sectors: RecordLap[];
+  /** The highest top speed of each driver, highest first. */
+  top_speeds: RecordLap[];
 }
 
 /** The run under way as a result so far, from `GET /api/run`. */
@@ -733,6 +767,12 @@ export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
 /** Where a saved result's event log downloads as CSV. */
 export function resultEventsUrl(id: number): string {
   return `/api/results/${id}/events.csv`;
+}
+
+/** Where a saved result's sector times and top speeds download as CSV,
+ * one row per lap. */
+export function resultTimingUrl(id: number): string {
+  return `/api/results/${id}/timing.csv`;
 }
 
 /** Where administrators download a backup of the whole data folder. */

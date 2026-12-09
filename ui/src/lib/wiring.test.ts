@@ -8,6 +8,7 @@ import {
   laneStates,
   lightStates,
   refuelStates,
+  timingStates,
 } from './wiring';
 
 const track: TrackFile = {
@@ -57,6 +58,45 @@ describe('laneStates', () => {
       { sensor: false, chaos: null, power: null },
       { sensor: null, chaos: null, power: null },
     ]);
+  });
+});
+
+describe('timing points and speed traps', () => {
+  const timed: TrackFile = {
+    ...track,
+    lanes: [
+      {
+        ...track.lanes[0],
+        timing_points: [{ sensor: { input: 10, active: 'low' } }, {}],
+        speed_trap: {
+          kind: 'sensors',
+          entry: { input: 11, active: 'high' },
+          exit: { input: 12, active: 'low' },
+          distance_cm: 40,
+        },
+      },
+      { ...track.lanes[1], speed_trap: { kind: 'sector', sector: 1, length_cm: 100 } },
+    ],
+  };
+
+  it('name their inputs', () => {
+    const labels = ioLabels(timed);
+    expect(labels.inputs.get(10)).toEqual([{ kind: 'timing_point', lane: 0, point: 1 }]);
+    expect(labels.inputs.get(11)).toEqual([{ kind: 'trap_entry', lane: 0 }]);
+    expect(labels.inputs.get(12)).toEqual([{ kind: 'trap_exit', lane: 0 }]);
+  });
+
+  it('say which inputs are active', () => {
+    const inputs = Array.from({ length: 16 }, () => true);
+    inputs[9] = false;
+    const states = timingStates(timed, { inputs, outputs: [] });
+    expect(states[0]).toEqual([
+      { kind: 'timing_point', point: 1, input: 10, active: true },
+      { kind: 'trap_entry', point: null, input: 11, active: true },
+      { kind: 'trap_exit', point: null, input: 12, active: false },
+    ]);
+    // A trap in a sector has no inputs of its own.
+    expect(states[1]).toEqual([]);
   });
 });
 
@@ -161,10 +201,11 @@ describe('featureList', () => {
         start_lights: false,
         own_start_lights: false,
         sectors: true,
+        speed_trap: true,
         refuel_points: false,
         chaos: true,
       }),
-    ).toEqual(['lane_power', 'sectors', 'chaos']);
+    ).toEqual(['lane_power', 'sectors', 'speed_trap', 'chaos']);
     expect(
       featureList({
         lane_power: false,
@@ -172,6 +213,7 @@ describe('featureList', () => {
         start_lights: false,
         own_start_lights: true,
         sectors: false,
+        speed_trap: false,
         refuel_points: false,
         chaos: false,
       }),

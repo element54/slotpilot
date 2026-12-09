@@ -17,7 +17,11 @@
     MAX_BOX_NUMBER,
     MAX_LANES,
     REFUEL_KINDS,
+    MAX_TIMING_POINTS,
+    SPEED_TRAP_KINDS,
     addChaosButton,
+    addTimingPoint,
+    removeTimingPoint,
     addLane,
     newRaceForm,
     newTrackForm,
@@ -594,6 +598,71 @@
           >
             {t('profiles.remove_lane')}
           </button>
+          <div class="timing">
+            <span class="points">
+              {t('profiles.timing_points', { count: lane.timingPoints.length })}
+            </span>
+            <button
+              type="button"
+              disabled={lane.timingPoints.length >= MAX_TIMING_POINTS}
+              onclick={() => (track = addTimingPoint(track, index))}
+            >
+              {t('profiles.add_timing_point')}
+            </button>
+            <button
+              type="button"
+              disabled={lane.timingPoints.length === 0}
+              onclick={() =>
+                (track = removeTimingPoint(track, index, lane.timingPoints.length - 1))}
+            >
+              {t('profiles.remove_timing_point')}
+            </button>
+            <label>
+              <span>{t('profiles.speed_trap')}</span>
+              <select bind:value={lane.trap}>
+                {#each SPEED_TRAP_KINDS as kind (kind)}
+                  <option value={kind}>{t(`profiles.speed_trap.${kind}`)}</option>
+                {/each}
+              </select>
+            </label>
+            {#if lane.trap === 'sensors'}
+              <label class="narrow">
+                <span>{t('profiles.trap_distance_cm')}</span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={lane.trapDistanceCm ?? ''}
+                  oninput={(e) => (lane.trapDistanceCm = numberOf(e.currentTarget))}
+                />
+              </label>
+            {:else if lane.trap === 'sector'}
+              <label class="narrow">
+                <span>{t('profiles.trap_sector')}</span>
+                <input
+                  type="number"
+                  min="1"
+                  max={lane.timingPoints.length + 1}
+                  step="1"
+                  value={lane.trapSector ?? ''}
+                  oninput={(e) => (lane.trapSector = numberOf(e.currentTarget))}
+                />
+              </label>
+              <label class="narrow">
+                <span>{t('profiles.trap_length_cm')}</span>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={lane.trapLengthCm ?? ''}
+                  oninput={(e) => (lane.trapLengthCm = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
+          </div>
+          {#if lane.timingPoints.length > 0 || lane.trap !== 'none'}
+            <p class="hint timing-hint">{t('profiles.timing_hint')}</p>
+          {/if}
           {#if track.controller !== 'simulator'}
             <div class="wiring">
               {@render pin(
@@ -621,6 +690,28 @@
                 {@render pin(
                   lane.refuelExit,
                   t('profiles.refuel_exit'),
+                  'profiles.level.active',
+                  limits.input,
+                )}
+              {/if}
+              {#each lane.timingPoints as point, p (p)}
+                {@render pin(
+                  point,
+                  t('profiles.timing_point', { number: p + 1 }),
+                  'profiles.level.active',
+                  limits.input,
+                )}
+              {/each}
+              {#if lane.trap === 'sensors'}
+                {@render pin(
+                  lane.trapEntry,
+                  t('profiles.trap_entry'),
+                  'profiles.level.active',
+                  limits.input,
+                )}
+                {@render pin(
+                  lane.trapExit,
+                  t('profiles.trap_exit'),
                   'profiles.level.active',
                   limits.input,
                 )}
@@ -1346,6 +1437,24 @@
     display: flex;
     gap: 12px;
     align-items: end;
+  }
+
+  .timing {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px 12px;
+  }
+
+  .timing .points {
+    align-self: center;
+    font-weight: 600;
+  }
+
+  .timing-hint {
+    flex: 1 0 100%;
+    margin: 0;
   }
 
   .wiring {

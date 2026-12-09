@@ -19,6 +19,7 @@ export const LOG_GROUPS = [
   'lights',
   'power',
   'fuel',
+  'timing',
   'race',
 ] as const;
 export type LogGroup = (typeof LOG_GROUPS)[number];
@@ -26,6 +27,9 @@ export type LogGroup = (typeof LOG_GROUPS)[number];
 const GROUP_OF: Record<ResultEvent['kind'], LogGroup> = {
   pass: 'passes',
   sector: 'passes',
+  sector_time: 'timing',
+  speed: 'timing',
+  top_speed: 'race',
   start: 'control',
   pause: 'control',
   resume: 'control',
@@ -126,6 +130,8 @@ export function passDetail(event: ResultEvent, t: Translate): string {
 const NOT_PRINTED: readonly ResultEvent['kind'][] = [
   'pass',
   'sector',
+  'sector_time',
+  'speed',
   'refuel_enter',
   'refuel_exit',
 ];

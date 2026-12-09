@@ -60,7 +60,7 @@
   } from './lib/menu';
   import { can, roleOf } from './lib/permissions';
   import { PrepareSender, prepareItems } from './lib/prepare';
-  import { chaosKey, SimKeys } from './lib/simkeys';
+  import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, simulated } from './lib/controller';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
@@ -378,6 +378,11 @@
     const chaos = canSimulate ? chaosKey(event.code, event.shiftKey, laneCount) : null;
     if (chaos) {
       if (!event.repeat) connection.send(chaos);
+      return;
+    }
+    const sector = canSimulate && !event.shiftKey ? sectorKey(event.code, laneCount) : null;
+    if (sector) {
+      if (!event.repeat) connection.send(sector);
       return;
     }
     const digit = Number(event.key);
@@ -791,6 +796,8 @@
                 <dd>{t('shortcuts.simulate_chaos')}</dd>
                 <dt><kbd>{t('key.shift')}</kbd>+<kbd>0</kbd></dt>
                 <dd>{t('shortcuts.simulate_chaos_general')}</dd>
+                <dt><kbd>{t('key.sector_keys')}</kbd></dt>
+                <dd>{t('shortcuts.simulate_sector', { lanes: laneCount })}</dd>
                 {#if snapshot?.track.lanes.some((lane) => lane.refuel === 'sensor' || lane.refuel === 'zone')}
                   <dt><kbd>{t('key.alt')}</kbd>+<kbd>1</kbd>–<kbd>{laneCount}</kbd></dt>
                   <dd>{t('shortcuts.simulate_refuel')}</dd>

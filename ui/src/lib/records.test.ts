@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RecordLap, TrackRecords } from './api';
 import { translate } from './i18n';
-import { recordName, recordRows, shownTrack } from './records';
+import { recordName, recordRows, shownLists, shownTrack } from './records';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -30,6 +30,8 @@ function track(id: string, name: string): TrackRecords {
     drivers: [fastest, lap(4.15, { driver: { id: 8, name: 'Bert', short_name: 'BER' } })],
     cars: [fastest],
     lanes: [fastest, lap(4.2, { lane: 2, driver: null })],
+    sectors: [],
+    top_speeds: [],
   };
 }
 
@@ -52,6 +54,25 @@ describe('recordRows', () => {
       [1, 3.9, null],
       [2, 4.15, 0.25],
     ]);
+  });
+});
+
+describe('sectors and top speeds', () => {
+  it('are listed only where the track has them, without a gap', () => {
+    const plain = track('home', 'Home');
+    expect(shownLists(plain)).toEqual(['drivers', 'cars', 'lanes']);
+    const timed = {
+      ...plain,
+      sectors: [lap(1.5, { sector: 1 }), lap(2.5, { sector: 2 })],
+      top_speeds: [lap(0, { speed_m_s: 4.5 })],
+    };
+    expect(shownLists(timed)).toEqual(['drivers', 'cars', 'lanes', 'sectors', 'top_speeds']);
+    expect(recordRows(timed, 'sectors').map((row) => [row.position, row.gap_s])).toEqual([
+      [1, null],
+      [2, null],
+    ]);
+    expect(recordName(lap(1.5, { lane: 2, sector: 3 }), 'sectors', t)).toBe('Lane 2 · S3');
+    expect(recordName(lap(0, { speed_m_s: 4 }), 'top_speeds', t)).toBe('Anna');
   });
 });
 
