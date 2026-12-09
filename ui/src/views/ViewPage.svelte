@@ -38,7 +38,6 @@
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
   import { usesKey } from '../lib/shortcuts'
-  import AnalysisView from './AnalysisView.svelte'
   import ChronoView from './ChronoView.svelte'
   import CockpitView from './CockpitView.svelte'
   import ColumnsView from './ColumnsView.svelte'
@@ -64,8 +63,7 @@
 
   function showDesign(design: Design) {
     menuOpen = false
-    // A saved result belongs to the analysis it was opened in.
-    if (design !== settings.design) change({ design, result: undefined })
+    if (design !== settings.design) change({ design })
   }
 
   const language = $derived(
@@ -152,8 +150,6 @@
   function onkeydown(event: KeyboardEvent) {
     if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     if (usesKey(event.target as HTMLElement | null, event.key)) return
-    // The analysis of a saved result is no step among the live designs.
-    if (settings.design === 'analysis') return
     const step = arrowStep(event.key)
     if (step === null) return
     event.preventDefault()
@@ -171,7 +167,7 @@
     const start = touchStart
     touchStart = null
     const touch = event.changedTouches[0]
-    if (start === null || menuOpen || !touch || settings.design === 'analysis') return
+    if (start === null || menuOpen || !touch) return
     const step = swipeStep(touch.clientX - start.x, touch.clientY - start.y)
     if (step !== null) showDesign(stepDesign(settings.design, step))
   }
@@ -223,10 +219,10 @@
   }
 
   // A beep for each red light and for the start, if this display plays the
-  // tones of the start lights; the analysis of a saved result has none.
+  // tones of the start lights.
   let lastLights: StartLights | null = null
   $effect(() => {
-    const lights = settings.design === 'analysis' ? null : (snapshot?.start_lights ?? null)
+    const lights = snapshot?.start_lights ?? null
     const tone = lightsTone(lastLights, lights)
     lastLights = lights
     if (tone !== null && soundOn === true && settings.say.includes('start_lights')) {
@@ -329,8 +325,6 @@
   <ColumnsView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'sport'}
   <SportView {snapshot} {lanes} speed={settings.speed} {t} />
-{:else if settings.design === 'analysis' && settings.result !== undefined}
-  <AnalysisView {snapshot} lanes={chosenLanes} result={settings.result} {language} {t} />
 {:else if settings.design === 'chrono'}
   <ChronoView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'vintage'}
@@ -340,12 +334,10 @@
 {/if}
 
 {#if snapshot?.start_lights && !choosing && lanes.length > 0}
-  {@const size = lightsSize(settings.design, snapshot.start_lights)}
-  {#if size !== null}
-    <div class="start-lights" class:big={size === 'large'}>
-      <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
-    </div>
-  {/if}
+  {@const size = lightsSize(snapshot.start_lights)}
+  <div class="start-lights" class:big={size === 'large'}>
+    <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
+  </div>
 {/if}
 
 {#if settings.sound && soundOn === null}

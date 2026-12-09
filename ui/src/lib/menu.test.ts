@@ -65,7 +65,15 @@ describe('menuFor', () => {
 describe('menu entries', () => {
   it('does not list the analysis: it opens from the results', () => {
     const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf))
+    expect(names).not.toContain('analysis')
     expect(names).not.toContain('view:analysis')
+  })
+
+  it('opens the analysis as a page for everyone, with a path of its own', () => {
+    expect(pageAllowed('analysis', null)).toBe(true)
+    expect(pageUrl('analysis')).toBe('/analysis')
+    expect(pageFromPath('/analysis')).toBe('analysis')
+    expect(isWidePage('analysis')).toBe(true)
   })
 })
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  analysisUrl,
   designs,
   formatLanes,
   parseLanes,
@@ -110,53 +109,17 @@ describe('parseRoute', () => {
     }
   })
 
-  it('opens the analysis only of a saved result, else the chooser', () => {
-    for (const search of ['', '?result=x', '?result=-1']) {
+  it('is no place for the analysis: an old analysis link opens the chooser', () => {
+    for (const search of ['', '?result=12']) {
       const route = parseRoute('/view/analysis', search)
       expect(route.page).toBe('chooser')
       expect(route.page === 'chooser' && route.settings.design).toBeNull()
     }
-    expect(parseRoute('/view/analysis', '?result=12&lanes=2')).toEqual({
-      page: 'view',
-      settings: {
-        design: 'analysis',
-        lanes: [1],
-        theme: null,
-        language: null,
-        ...quiet,
-        result: 12,
-      },
-    })
-  })
-
-  it('ignores a result outside the analysis', () => {
-    const route = parseRoute('/view/tv', '?result=3')
-    expect(route.page === 'view' && route.settings.result).toBeFalsy()
   })
 
   it('offers the analysis neither in the chooser nor in presets', () => {
     expect(designs).not.toContain('analysis')
     expect(viewFromPreset({ design: 'analysis' }).design).toBe(designs[0])
-  })
-
-  it('opens the analysis of a saved result from the results page', () => {
-    const url = new URL(analysisUrl(7), 'http://track')
-    const route = parseRoute(url.pathname, url.search)
-    expect(route.page === 'view' && route.settings).toMatchObject({ design: 'analysis', result: 7 })
-  })
-
-  it('links a saved result only in the analysis', () => {
-    const settings: ViewSettings = {
-      design: 'analysis',
-      lanes: null,
-      theme: null,
-      language: null,
-      ...quiet,
-      result: 12,
-    }
-    expect(viewUrl(settings)).toBe('/view/analysis?result=12')
-    expect(viewUrl({ ...settings, design: 'tv' })).toBe('/view/tv')
-    expect(presetSettings(settings)).not.toHaveProperty('result')
   })
 
   it('reads the sound and announced events; the voice is the service\'s', () => {

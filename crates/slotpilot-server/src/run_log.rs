@@ -1,10 +1,11 @@
-//! The event log of the run under way, kept for the analysis view and the
-//! log page and saved with its results: every pass at start/finish with
-//! what became of it, race control's commands, pauses (by race control, a
-//! chaos button or a lost connection) with how long they lasted, the start
-//! lights, the track power, the connection to the controller, best laps,
-//! lead changes, the end of the time, finishes, fuel warnings and
-//! refuelling stops, each with the race clock and the lap it belongs to.
+//! The event log of the run under way, kept for the log page and saved
+//! with its results (the analysis of a saved one lists its race events):
+//! every pass at start/finish with what became of it, race control's
+//! commands, pauses (by race control, a chaos button or a lost connection)
+//! with how long they lasted, the start lights, the track power, the
+//! connection to the controller, best laps, lead changes, the end of the
+//! time, finishes, fuel warnings and refuelling stops, each with the race
+//! clock and the lap it belongs to.
 //!
 //! What happens before a run (or heat, or qualifying run) starts, such as
 //! the countdown of the start lights or a run thrown away just before, is

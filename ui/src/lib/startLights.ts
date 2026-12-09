@@ -2,7 +2,6 @@
 // to a start or resume, green after the start, yellow during a pause.
 
 import type { StartLights } from './protocol'
-import type { Design } from './views/route'
 
 /** Whether the lights count down to a start or resume. */
 export function isCountingDown(lights: StartLights | null): boolean {
@@ -22,11 +21,9 @@ export function lightsTone(
   return null
 }
 
-/** How a race view shows the lights: in every live design big over the
- * whole screen while they count down and while green shows, small at the
- * top while yellow shows during a pause; the analysis of a saved result
- * shows none (`null`). */
-export function lightsSize(design: Design, lights: StartLights): 'large' | 'compact' | null {
-  if (design === 'analysis') return null
+/** How a race view shows the lights: big over the whole screen while
+ * they count down and while green shows, small at the top while yellow
+ * shows during a pause, so the standings stay readable. */
+export function lightsSize(lights: StartLights): 'large' | 'compact' {
   return lights.yellow ? 'compact' : 'large'
 }

@@ -5,7 +5,7 @@
 import type { PassStatus, ResultEvent } from './api'
 import { formatLapTime } from './format'
 import type { MessageKey, Params } from './i18n'
-import { isForLanes } from './views/analysis'
+import { isForLanes } from './analysis'
 
 type Translate = (key: MessageKey, params?: Params) => string
 
@@ -132,9 +132,9 @@ export function logUrl(result: number | null): string {
   return result === null ? '/log' : `/log?result=${result}`
 }
 
-/** The saved result the log page shows by query string `search`; `null`:
- * the run under way. */
-export function logResultFromSearch(search: string): number | null {
+/** The saved result named by query string `search`, as the log and the
+ * analysis take it; `null`: none (the log shows the run under way). */
+export function resultFromSearch(search: string): number | null {
   const value = new URLSearchParams(search).get('result')
   return value !== null && /^\d+$/.test(value) ? Number(value) : null
 }

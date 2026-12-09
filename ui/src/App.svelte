@@ -1,5 +1,6 @@
 <script lang="ts">
   import AccountPage from './AccountPage.svelte'
+  import AnalysisPage from './AnalysisPage.svelte'
   import AuthForm from './AuthForm.svelte'
   import FuelBar from './FuelBar.svelte'
   import Logo from './Logo.svelte'
@@ -10,7 +11,8 @@
   import ProfilesPage from './ProfilesPage.svelte'
   import ResultsPage from './ResultsPage.svelte'
   import EventLogPage from './EventLogPage.svelte'
-  import { logResultFromSearch, logUrl } from './lib/eventLog'
+  import { analysisUrl } from './lib/analysis'
+  import { resultFromSearch, logUrl } from './lib/eventLog'
   import RosterPage from './RosterPage.svelte'
   import SideMenu from './SideMenu.svelte'
   import TrackTestPage from './TrackTestPage.svelte'
@@ -69,8 +71,9 @@
   let me = $state<Me | null>(null)
   /** The page shown, chosen in the side menu; links name it by its path. */
   let page = $state<Page>(pageFromPath(window.location.pathname))
-  /** The saved result the log page shows; `null`: the run under way. */
-  let logResult = $state<number | null>(logResultFromSearch(window.location.search))
+  /** The saved result the log page shows (`null`: the run under way), or
+   * the analysis (`null`: none, so the results open instead). */
+  let shownResult = $state<number | null>(resultFromSearch(window.location.search))
   const role = $derived(roleOf(me))
 
   $effect(() => {
@@ -79,8 +82,18 @@
   })
 
   $effect(() => {
+    // The analysis needs a saved result; without one, the results open.
+    if (page === 'analysis' && shownResult === null) page = 'results'
+  })
+
+  $effect(() => {
     // The address names the page, so a reload or a link opens it again.
-    const address = page === 'log' ? logUrl(logResult) : pageUrl(page)
+    const address =
+      page === 'log'
+        ? logUrl(shownResult)
+        : page === 'analysis' && shownResult !== null
+          ? analysisUrl(shownResult)
+          : pageUrl(page)
     if (address !== window.location.pathname + window.location.search) {
       history.replaceState(null, '', address)
     }
@@ -108,7 +121,7 @@
   function open(next: Page) {
     page = next
     // The menu opens the log of the run under way.
-    logResult = null
+    shownResult = null
     // On a narrow screen the menu covers the page: get it out of the way.
     if (narrow.matches) menuOpen = false
   }
@@ -438,9 +451,13 @@
       />
     {:else if page === 'results'}
       <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
+    {:else if page === 'analysis' && shownResult !== null}
+      {#key shownResult}
+        <AnalysisPage {api} snapshot={snapshot ?? null} resultId={shownResult} {language} {t} />
+      {/key}
     {:else if page === 'log'}
-      {#key logResult}
-        <EventLogPage {api} {t} {language} snapshot={snapshot ?? null} resultId={logResult} />
+      {#key shownResult}
+        <EventLogPage {api} {t} {language} snapshot={snapshot ?? null} resultId={shownResult} />
       {/key}
     {:else if (page === 'race_profiles' || page === 'track_profiles') && me?.state === 'logged_in'}
       {#key page}

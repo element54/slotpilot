@@ -20,8 +20,7 @@
   import type { Snapshot } from './lib/protocol'
   import type { Column } from './lib/table'
   import { formatWhen, resultTitle } from './lib/results'
-  import { eventLabel, eventLane, refreshKey } from './lib/views/analysis'
-  import { analysisUrl } from './lib/views/route'
+  import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis'
 
   interface Props {
     api: Api

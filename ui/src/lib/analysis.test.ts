@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { ResultEntry, ResultEvent } from '../api'
-import { translate } from '../i18n'
-import type { Snapshot } from '../protocol'
+import type { ResultEntry, ResultEvent } from './api'
+import { translate } from './i18n'
+import type { Snapshot } from './protocol'
 import {
+  analysisUrl,
   analysisEntries,
   chartPath,
   eventLabel,
@@ -268,5 +269,11 @@ describe('refreshKey', () => {
 
   it('stays while only the clock runs', () => {
     expect(refreshKey({ ...snapshot, elapsed_ms: 99_000 })).toBe(refreshKey(snapshot))
+  })
+})
+
+describe('analysisUrl', () => {
+  it('is a page of its own, apart from the race views', () => {
+    expect(analysisUrl(7)).toBe('/analysis?result=7')
   })
 })
