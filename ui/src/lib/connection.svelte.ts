@@ -10,7 +10,35 @@ import { answerProbe } from './probe'
 const RECONNECT_DELAY_MS = 1_000
 const ERROR_SHOWN_MS = 4_000
 
-/** The live connection to the SlotPilot service; reconnects on its own. */
+/** Whether the service answers at all; any reply counts, a failed request
+ * or a proxy's error (as `pnpm dev` gives while the service is down) not. */
+export type Reachable = () => Promise<boolean>
+
+/** The address that tells whether the service behind `socketUrl` is up. */
+export function probeUrl(socketUrl: string): string {
+  const url = new URL(socketUrl)
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+  url.pathname = '/api/me'
+  return url.href
+}
+
+function answersAt(url: string): Reachable {
+  return async () => {
+    try {
+      const response = await fetch(url, { cache: 'no-store' })
+      return response.status < 500
+    } catch {
+      return false
+    }
+  }
+}
+
+/** The live connection to the SlotPilot service; reconnects on its own.
+ *
+ * After a connection is lost it opens a new socket only once the service
+ * answers over HTTP again: browsers such as Firefox wait longer before
+ * each new socket to a host whose sockets failed, up to a minute, which
+ * would leave a display without data long after the service is back. */
 export class Connection {
   snapshot = $state<Snapshot | null>(null)
   connected = $state(false)
@@ -22,11 +50,15 @@ export class Connection {
   display: string | null = null
 
   #url: string
+  #reachable: Reachable
   #socket: WebSocket | null = null
+  /** Counts the sockets opened, so a pending check for an older one ends. */
+  #attempt = 0
   #errorTimer: ReturnType<typeof setTimeout> | undefined
 
-  constructor(url: string) {
+  constructor(url: string, reachable: Reachable = answersAt(probeUrl(url))) {
     this.#url = url
+    this.#reachable = reachable
     this.#connect()
   }
 
@@ -49,6 +81,7 @@ export class Connection {
 
   #connect() {
     const socket = new WebSocket(this.#url)
+    const attempt = ++this.#attempt
     this.#socket = socket
     socket.onopen = () => (this.connected = true)
     socket.onmessage = (event) => {
@@ -62,8 +95,20 @@ export class Connection {
     }
     socket.onclose = () => {
       this.connected = false
-      setTimeout(() => this.#connect(), RECONNECT_DELAY_MS)
+      this.#connectWhenUp(attempt)
     }
+  }
+
+  /** Checks every second whether the service answers, then connects;
+   * stops if another socket was opened meanwhile. */
+  #connectWhenUp(attempt: number) {
+    setTimeout(async () => {
+      if (attempt !== this.#attempt) return
+      const up = await this.#reachable()
+      if (attempt !== this.#attempt) return
+      if (up) this.#connect()
+      else this.#connectWhenUp(attempt)
+    }, RECONNECT_DELAY_MS)
   }
 
   #showError(code: ErrorCode) {
