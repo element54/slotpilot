@@ -59,6 +59,9 @@ jobs:
       - name: Install UI dependencies
         working-directory: ui
         run: pnpm install --frozen-lockfile
+      - name: Check UI formatting
+        working-directory: ui
+        run: pnpm format:check
       - name: Check UI types
         working-directory: ui
         run: pnpm check
