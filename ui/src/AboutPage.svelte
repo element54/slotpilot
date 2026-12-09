@@ -52,7 +52,7 @@
   }
 </script>
 
-<section class="panel">
+<section class="panel about">
   <h2>{t('about.title')}</h2>
   <div class="tabs" role="tablist" aria-label={t('about.tabs')} tabindex="-1" onkeydown={tabKey}>
     {#each tabs as item (item)}
@@ -138,6 +138,11 @@
 </section>
 
 <style>
+  /* Wider than a form, for the licence texts. */
+  .about {
+    max-width: none;
+  }
+
   .tabs {
     display: flex;
     gap: 4px;

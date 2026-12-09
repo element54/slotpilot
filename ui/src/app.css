@@ -210,13 +210,16 @@ a.button.primary {
   font-weight: 700;
 }
 
-/* A plain form or box on the page. */
+/* A plain form or box on the page, centred when narrower than it. */
 .panel {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 280px;
-  max-width: 520px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 320px;
+  max-width: 560px;
+  margin-inline: auto;
   padding: 20px;
   border-radius: 14px;
   background: var(--surface);
@@ -269,7 +272,16 @@ a.button.primary {
 }
 
 .panel.editor {
-  max-width: 880px;
+  max-width: 920px;
+}
+
+/* A notice above a list page's form: as wide as the form and centred with
+   it. */
+.over-editor {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 920px;
+  margin-inline: auto;
 }
 
 .editor-head {

@@ -149,10 +149,10 @@
 </script>
 
 {#if error}
-  <p class="error" role="alert">{error}</p>
+  <p class="error" role="alert" class:over-editor={form !== null}>{error}</p>
 {/if}
 {#if message}
-  <p class="success" role="status">{message}</p>
+  <p class="success" role="status" class:over-editor={form !== null}>{message}</p>
 {/if}
 
 {#snippet tools()}

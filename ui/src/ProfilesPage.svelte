@@ -366,10 +366,10 @@
 {/snippet}
 
 {#if error}
-  <p class="error" role="alert">{error}</p>
+  <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
 {/if}
 {#if notice}
-  <p class="success" role="status">{notice}</p>
+  <p class="success" role="status" class:over-editor={formOpen}>{notice}</p>
 {/if}
 
 {#if pending}

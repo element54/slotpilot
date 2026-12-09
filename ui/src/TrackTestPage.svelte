@@ -382,6 +382,11 @@
     max-width: none;
   }
 
+  /* The narrower boxes stay at the left, under the wide ones. */
+  .panel {
+    margin-inline: 0;
+  }
+
   section + section,
   section + p {
     margin-top: 16px;
