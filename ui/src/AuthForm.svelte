@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api'
+  import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
 
   interface Props {
@@ -30,6 +30,11 @@
     try {
       ondone(mode === 'setup' ? await api.setup(name, password) : await api.login(name, password))
     } catch (failure) {
+      // Someone else created the first administrator meanwhile.
+      if (mode === 'setup' && failure instanceof ApiError && failure.code === 'setup_done') {
+        ondone({ state: 'logged_out' })
+        return
+      }
       error = apiErrorText(failure, t)
     } finally {
       busy = false

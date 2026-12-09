@@ -198,6 +198,13 @@
   }
 
   $effect(() => {
+    // No user exists (any more, after restoring a backup without one, or
+    // the service did not answer at first): only the setup may open, and
+    // loading the page again shows it.
+    if (me?.state === 'setup') window.location.reload()
+  })
+
+  $effect(() => {
     // A refused change may mean the login has expired.
     if (connection.error === 'unauthorized') void refreshLogin()
   })
@@ -484,10 +491,6 @@
           </button>
         </div>
       </section>
-    {/if}
-
-    {#if me?.state === 'setup'}
-      <AuthForm mode="setup" {api} {t} ondone={loginChanged} />
     {/if}
 
     {#if page === 'login' && me?.state === 'logged_out'}
