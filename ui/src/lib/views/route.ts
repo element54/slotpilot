@@ -43,6 +43,9 @@ export interface ViewSettings {
   tones: ToneKind[];
   /** How speeds are shown, on lanes whose length the track profile gives. */
   speed: SpeedMode;
+  /** Whether the winner screen covers the design once a race or a
+   * qualifying is over. */
+  winner: boolean;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -110,6 +113,7 @@ export function parseRoute(pathname: string, search: string): Route {
     say: parseSay(params.get('say')),
     tones: parseTones(params.get('tones')),
     speed: speedFrom(params.get('speed')),
+    winner: params.get('winner') !== 'off',
   };
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
   return { page: 'view', settings: { design, ...rest } };
@@ -147,6 +151,7 @@ export function viewUrl(settings: ViewSettings): string {
   const tones = formatTones(settings.tones);
   if (tones !== null) parts.push(`tones=${tones}`);
   if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`);
+  if (!settings.winner) parts.push('winner=off');
   const path = `${CHOOSER_URL}/${settings.design}`;
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -168,6 +173,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     say: [...settings.say],
     tones: [...settings.tones],
     speed: settings.speed,
+    winner: settings.winner,
   };
 }
 
@@ -201,5 +207,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],
     tones: Array.isArray(value.tones) ? tonesFrom(value.tones) : [...defaultTones],
     speed: speedFrom(value.speed),
+    winner: value.winner !== false,
   };
 }

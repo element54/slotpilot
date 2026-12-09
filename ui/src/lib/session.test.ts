@@ -33,6 +33,7 @@ const base: Snapshot = {
   },
   chaos_switches: [],
   corrections: [],
+  podium: null,
 };
 
 describe('sessionLabel', () => {

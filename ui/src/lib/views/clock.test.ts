@@ -30,6 +30,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     },
     chaos_switches: [],
     corrections: [],
+    podium: null,
     ...change,
   };
 }
