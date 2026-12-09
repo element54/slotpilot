@@ -35,6 +35,16 @@
     revocableResultCorrections,
     type CorrectionKind,
   } from './lib/corrections'
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import ChartLine from '@lucide/svelte/icons/chart-line'
+  import FileBraces from '@lucide/svelte/icons/file-braces'
+  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet'
+  import Gavel from '@lucide/svelte/icons/gavel'
+  import PencilLine from '@lucide/svelte/icons/pencil-line'
+  import Printer from '@lucide/svelte/icons/printer'
+  import ScrollText from '@lucide/svelte/icons/scroll-text'
+  import Trash from '@lucide/svelte/icons/trash'
+  import Undo2 from '@lucide/svelte/icons/undo-2'
 
   interface Props {
     api: Api
@@ -206,16 +216,20 @@
     {@const result = open.result}
     {@const overall = result.kind === 'meeting'}
     <div class="actions no-print">
-      <button onclick={() => (open = null)}>{t('results.back')}</button>
-      <button onclick={() => window.print()}>{t('results.print')}</button>
-      <a class="button" href={resultExportUrl(open.id, 'json')} download>{t('results.export_json')}</a>
-      <a class="button" href={resultExportUrl(open.id, 'csv')} download>{t('results.export_csv')}</a>
+      <button onclick={() => (open = null)}><ArrowLeft />{t('results.back')}</button>
+      <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
+      <a class="button" href={resultExportUrl(open.id, 'json')} download>
+        <FileBraces />{t('results.export_json')}
+      </a>
+      <a class="button" href={resultExportUrl(open.id, 'csv')} download>
+        <FileSpreadsheet />{t('results.export_csv')}
+      </a>
       {#if !overall}
-        <a class="button" href={analysisUrl(open.id)}>{t('results.analysis')}</a>
-        <a class="button" href={logUrl(open.id)}>{t('results.log')}</a>
+        <a class="button" href={analysisUrl(open.id)}><ChartLine />{t('results.analysis')}</a>
+        <a class="button" href={logUrl(open.id)}><ScrollText />{t('results.log')}</a>
       {/if}
       {#if mayDelete}
-        <button class="danger" onclick={() => remove(open!.id)}>{t('results.delete')}</button>
+        <button class="danger" onclick={() => remove(open!.id)}><Trash />{t('results.delete')}</button>
       {/if}
     </div>
 
@@ -298,7 +312,9 @@
                   {#if mayPenalize}
                     <td class="no-print">
                       {#if given.status !== 'revoked'}
-                        <button onclick={() => revokePenalty(given.id)}>{t('penalties.revoke')}</button>
+                        <button onclick={() => revokePenalty(given.id)}>
+                          <Undo2 />{t('penalties.revoke')}
+                        </button>
                       {/if}
                     </td>
                   {/if}
@@ -334,7 +350,9 @@
               </label>
             {/if}
             <input type="text" maxlength="60" placeholder={t('penalties.reason')} bind:value={reason} />
-            <button class="primary" disabled={penalty === null}>{t('penalties.give')}</button>
+            <button class="primary" disabled={penalty === null}>
+              <Gavel />{t('penalties.give')}
+            </button>
           </form>
         {/if}
       {/if}
@@ -355,7 +373,9 @@
                   {#if mayCorrect}
                     <td class="no-print">
                       {#if revocableCorrections.has(made.id)}
-                        <button onclick={() => revokeCorrection(made.id)}>{t('corrections.revoke')}</button>
+                        <button onclick={() => revokeCorrection(made.id)}>
+                          <Undo2 />{t('corrections.revoke')}
+                        </button>
                       {/if}
                     </td>
                   {/if}
@@ -395,7 +415,9 @@
                 <input type="number" step="1" bind:value={correctValue} />
               </label>
             {/if}
-            <button class="primary" disabled={correction === null}>{t('corrections.correct')}</button>
+            <button class="primary" disabled={correction === null}>
+              <PencilLine />{t('corrections.correct')}
+            </button>
           </form>
         {/if}
       {/if}

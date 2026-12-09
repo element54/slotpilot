@@ -11,6 +11,8 @@
     type PenaltyKind,
   } from './lib/penalties'
   import type { ClientMessage, Penalty, Snapshot } from './lib/protocol'
+  import Gavel from '@lucide/svelte/icons/gavel'
+  import Undo2 from '@lucide/svelte/icons/undo-2'
 
   let {
     snapshot,
@@ -142,7 +144,7 @@
           bind:value={label}
         />
         <button class="primary" disabled={row === null || free === null}>
-          {t('penalties.give')}
+          <Gavel />{t('penalties.give')}
         </button>
       </form>
       {#if kind === 'stop_and_go'}
@@ -172,7 +174,7 @@
             </span>
             {#if penalty.status !== 'revoked'}
               <button type="button" onclick={() => revoke(penalty.id, penalty.heat)}>
-                {t('penalties.revoke')}
+                <Undo2 />{t('penalties.revoke')}
               </button>
             {/if}
           </li>

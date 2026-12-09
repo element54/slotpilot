@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type Me } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
+  import LogIn from '@lucide/svelte/icons/log-in'
+  import UserPlus from '@lucide/svelte/icons/user-plus'
 
   interface Props {
     /** `setup`: create the first administrator; `login`: log in. */
@@ -71,6 +73,7 @@
     <p class="error" role="alert">{error}</p>
   {/if}
   <button class="primary" type="submit" disabled={busy}>
+    {#if mode === 'setup'}<UserPlus />{:else}<LogIn />{/if}
     {t(mode === 'setup' ? 'auth.setup' : 'auth.login')}
   </button>
 </form>

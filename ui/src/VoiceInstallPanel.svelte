@@ -15,6 +15,10 @@
   import type { Language, MessageKey, Params } from './lib/i18n'
   import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings'
   import type { Column } from './lib/table'
+  import Download from '@lucide/svelte/icons/download'
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
+  import Trash from '@lucide/svelte/icons/trash'
+  import Upload from '@lucide/svelte/icons/upload'
 
   interface Props {
     api: Api
@@ -183,7 +187,9 @@
     {:else if column.id === 'size'}
       {formatSize(voice.size_bytes, language)}
     {:else}
-      <button type="button" onclick={() => remove(voice)}>{t('roster.delete')}</button>
+      <button type="button" onclick={() => remove(voice)}>
+        <Trash />{t('roster.delete')}
+      </button>
     {/if}
   {/snippet}
 </DataTable>
@@ -193,7 +199,7 @@
 {#if catalog === null}
   <div>
     <button type="button" onclick={loadCatalog} disabled={loadingCatalog}>
-      {loadingCatalog ? '…' : t('voice_install.load_catalog')}
+      <RefreshCw />{loadingCatalog ? '…' : t('voice_install.load_catalog')}
     </button>
   </div>
 {:else}
@@ -220,7 +226,7 @@
         <span class="muted">{t('voice_install.is_installed')}</span>
       {:else}
         <button type="button" disabled={running} onclick={() => startDownload(voice)}>
-          {t('voice_install.download')}
+          <Download />{t('voice_install.download')}
         </button>
       {/if}
     {/snippet}
@@ -244,7 +250,7 @@
   {/if}
   <div>
     <button type="button" onclick={upload} disabled={pair === null || uploading}>
-      {uploading ? '…' : t('voice_install.upload_button')}
+      <Upload />{uploading ? '…' : t('voice_install.upload_button')}
     </button>
   </div>
 </div>

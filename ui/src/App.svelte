@@ -26,6 +26,11 @@
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
   import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands'
+  import { commandIcon } from './lib/icons'
+  import Menu from '@lucide/svelte/icons/menu'
+  import Play from '@lucide/svelte/icons/play'
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
+  import Trash from '@lucide/svelte/icons/trash'
   import { isCountingDown } from './lib/startLights'
   import StartLightsPanel from './StartLightsPanel.svelte'
   import { Connection, serviceUrl } from './lib/connection.svelte'
@@ -426,7 +431,7 @@
           title={t('nav.menu.open')}
           onclick={toggleMenu}
         >
-          <span aria-hidden="true">☰</span>
+          <Menu />
           <span class="visually-hidden">{t('nav.menu.open')}</span>
         </button>
       {/if}
@@ -480,14 +485,14 @@
         </p>
         <div class="recovery-actions">
           <button onclick={() => connection.send({ type: 'recover_run' })}>
-            {t('recovery.continue')}
+            <Play />{t('recovery.continue')}
           </button>
           <button
             onclick={() => {
               if (confirm(t('recovery.confirm_discard'))) connection.send({ type: 'discard_recovery' })
             }}
           >
-            {t('recovery.discard')}
+            <Trash />{t('recovery.discard')}
           </button>
         </div>
       </section>
@@ -601,7 +606,7 @@
             </select>
           </label>
           <button onclick={() => connection.send({ type: 'reload_profiles' })}>
-            {t('action.reload_profiles')}
+            <RefreshCw />{t('action.reload_profiles')}
           </button>
         </section>
       {/if}
@@ -715,12 +720,15 @@
         {#if can(role, 'control_race')}
           <nav class="controls">
             {#each commandsFor(snapshot.kind, snapshot.state, heats, countingDown) as command (command)}
+              {@const Icon = commandIcon(command, snapshot.state, countingDown)}
               <button
                 class="command command-{command}"
                 disabled={blocked(command)}
                 onclick={() => give(command)}
               >
-                <span>{t(commandLabel(command, snapshot.state, heats, countingDown))}</span>
+                <span class="command-label">
+                  <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}
+                </span>
                 {#if keysOf(command).length > 0}
                   <span class="keys" aria-hidden="true">
                     {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
@@ -805,9 +813,13 @@
   }
 
   .menu-toggle {
-    font-size: 20px;
     line-height: 1;
-    padding: 8px 12px;
+    padding: 8px 10px;
+  }
+
+  .menu-toggle :global(svg.lucide) {
+    margin: 0;
+    vertical-align: middle;
   }
 
   main {
@@ -1104,6 +1116,12 @@
     font-weight: 700;
     padding: 12px 28px;
     border-radius: 14px;
+  }
+
+  .command-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
 
   .keys {

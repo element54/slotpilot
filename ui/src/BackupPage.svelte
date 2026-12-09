@@ -5,6 +5,8 @@
   import type { MessageKey, Params } from './lib/i18n'
   import { backupState } from './lib/transfer'
   import { pageUrl } from './lib/menu'
+  import Download from '@lucide/svelte/icons/download'
+  import Upload from '@lucide/svelte/icons/upload'
 
   interface Props {
     api: Api
@@ -65,7 +67,9 @@
     <h2>{t('backup.download_title')}</h2>
     <p class="muted">{t('backup.download_hint')}</p>
     <div>
-      <a class="button primary" href={BACKUP_URL} download>{t('backup.download')}</a>
+      <a class="button primary" href={BACKUP_URL} download>
+        <Download />{t('backup.download')}
+      </a>
     </div>
   </div>
 
@@ -104,7 +108,7 @@
       {/if}
       <div>
         <button class="primary" type="submit" disabled={restoreState !== 'ready'}>
-          {busy ? t('backup.restoring') : t('backup.restore')}
+          <Upload />{busy ? t('backup.restoring') : t('backup.restore')}
         </button>
       </div>
     </form>

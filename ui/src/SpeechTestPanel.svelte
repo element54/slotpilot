@@ -11,6 +11,10 @@
   import { browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech'
   import { defaultVoice } from './lib/speechSettings'
   import { sampleTexts, spokenSeconds } from './lib/speechTest'
+  import IconButton from './IconButton.svelte'
+  import Play from '@lucide/svelte/icons/play'
+  import Square from '@lucide/svelte/icons/square'
+  import Volume2 from '@lucide/svelte/icons/volume-2'
 
   interface Props {
     api: Api
@@ -174,7 +178,7 @@
 <ul class="samples">
   {#each samples as sample (sample)}
     <li>
-      <button type="button" onclick={() => say(sample)} disabled={busy}>▶</button>
+      <IconButton icon={Play} label={t('speech_test.speak')} onclick={() => say(sample)} disabled={busy} />
       <span>{sample}</span>
     </li>
   {/each}
@@ -191,9 +195,9 @@
 ></textarea>
 <div class="row">
   <button type="button" class="primary" onclick={() => say(own)} disabled={busy || own.trim() === ''}>
-    {busy ? '…' : t('speech_test.speak')}
+    <Volume2 />{busy ? '…' : t('speech_test.speak')}
   </button>
-  <button type="button" onclick={stop}>{t('speech_test.stop')}</button>
+  <button type="button" onclick={stop}><Square />{t('speech_test.stop')}</button>
 </div>
 
 {#if message}

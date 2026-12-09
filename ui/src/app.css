@@ -161,6 +161,42 @@ label.button {
   text-decoration: none;
 }
 
+/* Icons (Lucide) take the size and colour of the text they stand with. */
+svg.lucide {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.25em;
+}
+
+button > svg.lucide,
+.button > svg.lucide {
+  margin-inline-end: 0.4em;
+}
+
+/* A button that shows only its icon; its text is for screen readers and
+   its title for the mouse. */
+button.icon-only,
+.button.icon-only {
+  padding: 8px 10px;
+  line-height: 1;
+}
+
+button.icon-only > svg.lucide,
+.button.icon-only > svg.lucide {
+  margin: 0;
+  vertical-align: middle;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 button:disabled {
   opacity: 0.6;
   cursor: default;

@@ -105,6 +105,8 @@ jobs:
           cp LICENSE README.md "dist/$name/"
           # The HEIC decoder in the UI is LGPL-3.0; its licence travels with it.
           cp ui/node_modules/libheif-js/LICENSE "dist/$name/third-party/libheif-js-LICENSE.txt"
+          # The UI's icons are Lucide (ISC, some MIT); their notice travels too.
+          cp ui/node_modules/@lucide/svelte/LICENSE "dist/$name/third-party/lucide-LICENSE.txt"
           cd dist
           case "${{ matrix.target }}" in
             *windows*)

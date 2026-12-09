@@ -62,6 +62,7 @@
   import SideMenu from '../SideMenu.svelte'
   import StartLightsPanel from '../StartLightsPanel.svelte'
   import { displayName } from '../lib/probe'
+  import Menu from '@lucide/svelte/icons/menu'
 
   let { settings: initial }: { settings: ViewSettings } = $props()
 
@@ -426,14 +427,14 @@
   />
 {:else}
   <button
-    class="menu-button"
+    class="menu-button icon-only"
     class:awake
     aria-controls="menu"
     aria-expanded="false"
     title={t('nav.menu.open')}
     onclick={() => (menuOpen = true)}
   >
-    <span aria-hidden="true">☰</span>
+    <Menu />
     <span class="visually-hidden">{t('nav.menu.open')}</span>
   </button>
 {/if}
@@ -580,9 +581,6 @@
     left: 12px;
     top: 12px;
     z-index: 15;
-    font-size: 20px;
-    line-height: 1;
-    padding: 8px 12px;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.3s;
@@ -592,14 +590,6 @@
   .menu-button:focus-visible {
     opacity: 0.85;
     pointer-events: auto;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   .offline {
