@@ -12,6 +12,11 @@ export function formatLapTime(ms: number | null): string {
   return minutes > 0 ? `${minutes}:${pad(seconds)}.${millis}` : `${seconds}.${millis}`;
 }
 
+/** How long a car stood, in seconds with one decimal: `2.5`. */
+export function formatStand(ms: number): string {
+  return (Math.round(ms / 100) / 10).toFixed(1);
+}
+
 /** The race clock: `02:21.4`, or `1:02:21.4` from an hour. */
 export function formatRaceClock(ms: number): string {
   const hours = Math.floor(ms / 3_600_000);

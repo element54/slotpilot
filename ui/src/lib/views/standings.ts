@@ -36,6 +36,10 @@ export interface ViewRow {
   disqualified: boolean;
   /** A stop-and-go still to serve; races only. */
   stop_and_go: StopAndGo | null;
+  /** Pit stops made. */
+  pit_stops: number;
+  /** Pit stops still required; races only, `null` without such a rule. */
+  pit_stops_open: number | null;
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -94,6 +98,8 @@ export function viewRows(
       laps_deducted: standing.laps_deducted,
       disqualified: standing.disqualified,
       stop_and_go: race ? standing.stop_and_go : null,
+      pit_stops: standing.pit_stops,
+      pit_stops_open: race ? standing.pit_stops_open : null,
     });
     above = standing;
   });

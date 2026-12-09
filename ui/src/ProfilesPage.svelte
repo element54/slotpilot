@@ -1305,6 +1305,106 @@
       </div>
     </fieldset>
 
+    <fieldset>
+      <legend>{t('profiles.pit_stops')}</legend>
+      <p class="hint">{t('profiles.pit_stops_hint')}</p>
+      <label>
+        <span>{t('profiles.pit_min_stand')}</span>
+        <input
+          type="number"
+          min="0.001"
+          step="any"
+          value={race.pitMinStandS ?? ''}
+          oninput={(e) => (race.pitMinStandS = numberOf(e.currentTarget))}
+        />
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={race.pitMaxOn} />
+        <span>{t('profiles.pit_max_on')}</span>
+      </label>
+      {#if race.pitMaxOn}
+        <div class="pair">
+          <label>
+            <span>{t('profiles.pit_max')}</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={race.pitMax ?? ''}
+              oninput={(e) => (race.pitMax = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.pit_max_then')}</span>
+            <select bind:value={race.pitMaxThen}>
+              <option value="no_refuel">{t('profiles.pit_no_refuel')}</option>
+              {#each PENALTY_KINDS as kind (kind)}
+                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if race.pitMaxThen === 'time' || race.pitMaxThen === 'laps'}
+            <label>
+              <span>
+                {race.pitMaxThen === 'time'
+                  ? t('profiles.penalty_seconds')
+                  : t('profiles.penalty_laps')}
+              </span>
+              <input
+                type="number"
+                min="0"
+                step={race.pitMaxThen === 'time' ? 'any' : '1'}
+                value={race.pitMaxAmount ?? ''}
+                oninput={(e) => (race.pitMaxAmount = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+      {/if}
+      <label class="check">
+        <input type="checkbox" bind:checked={race.pitMinOn} />
+        <span>{t('profiles.pit_min_on')}</span>
+      </label>
+      {#if race.pitMinOn}
+        <div class="pair">
+          <label>
+            <span>{t('profiles.pit_min')}</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={race.pitMin ?? ''}
+              oninput={(e) => (race.pitMin = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.pit_min_penalty')}</span>
+            <select bind:value={race.pitMinPenalty}>
+              {#each PENALTY_KINDS as kind (kind)}
+                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if race.pitMinPenalty === 'time' || race.pitMinPenalty === 'laps'}
+            <label>
+              <span>
+                {race.pitMinPenalty === 'time'
+                  ? t('profiles.penalty_seconds')
+                  : t('profiles.penalty_laps')}
+              </span>
+              <input
+                type="number"
+                min="0"
+                step={race.pitMinPenalty === 'time' ? 'any' : '1'}
+                value={race.pitMinAmount ?? ''}
+                oninput={(e) => (race.pitMinAmount = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+      {/if}
+    </fieldset>
+
     {#if raceTried && raceIssues.length > 0}
       <ul class="problems" role="alert">
         {#each raceIssues as problem, index (index)}

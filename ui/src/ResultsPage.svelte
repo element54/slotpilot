@@ -6,6 +6,7 @@
     resultTimingUrl,
     type Api,
     type ResultSummary,
+    type ResultEntry,
     type Role,
     type SavedResult,
   } from './lib/api';
@@ -70,6 +71,10 @@
   const runs = $derived(groupRuns(list));
   /** The event log as printed: without the passes. */
   const printed = $derived(printedEvents(open?.result.events ?? []));
+
+  /** The lengths of an entry's pit stops, for a tooltip. */
+  const pitTitle = (entry: ResultEntry) =>
+    (entry.pit_stops ?? []).map((stop) => `${formatSeconds(stop.stood_s)} s`).join(', ');
   const nameOf = (lane: number) =>
     open?.result.entries.find((entry) => entry.lane === lane + 1)?.driver?.name ??
     t('lane.name', { number: lane + 1 });
@@ -219,6 +224,7 @@
   {#if open}
     {@const result = open.result}
     {@const overall = result.kind === 'meeting'}
+    {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
     <div class="actions no-print">
       <button onclick={() => (open = null)}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
@@ -270,6 +276,7 @@
             <th class="num">{t('results.column.time')}</th>
             <th class="num">{t('results.column.best')}</th>
             <th class="num">{t('results.column.penalty')}</th>
+            {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -298,6 +305,9 @@
               <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
               <td class="num">{formatSeconds(entry.best_lap_s)}</td>
               <td class="num">{entry.penalty_s > 0 ? formatSeconds(entry.penalty_s) : ''}</td>
+              {#if withPits}
+                <td class="num" title={pitTitle(entry)}>{(entry.pit_stops ?? []).length}</td>
+              {/if}
             </tr>
           {/each}
         </tbody>
@@ -520,6 +530,29 @@
             {/if}
           {/each}
         </div>
+      {/if}
+
+      {#if withPits}
+        <h3>{t('pits.title')}</h3>
+        <table class="event-table">
+          <tbody>
+            {#each result.entries as entry (entry.position)}
+              {#each entry.pit_stops ?? [] as stop, index (index)}
+                <tr>
+                  <td class="num muted">{formatLogClock(stop.at_s)}</td>
+                  <td class="num muted">{stop.lap}</td>
+                  <td>
+                    {t('results.pit_stop', {
+                      name: entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane}`,
+                      number: index + 1,
+                      duration: formatSeconds(stop.stood_s),
+                    })}
+                  </td>
+                </tr>
+              {/each}
+            {/each}
+          </tbody>
+        </table>
       {/if}
 
       {#if printed.length > 0}

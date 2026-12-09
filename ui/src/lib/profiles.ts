@@ -179,6 +179,21 @@ export interface RaceFile {
   /** The scale of every car as the denominator of 1:n; missing or `null`:
    * each car's own. */
   scale?: number | null;
+  /** Missing or `null`: stops count from 1 s on, without limits. */
+  pit_stops?: PitStopsFile | null;
+}
+
+/** Pit stops: which count, and the limits of a race. */
+export interface PitStopsFile {
+  /** Shorter stops do not count; missing: 1. */
+  min_stand_s?: number;
+  /** The most stops allowed, and what any beyond bring. */
+  max?: {
+    stops: number;
+    then: { kind: 'no_refuel' } | { kind: 'penalty'; penalty: PenaltyFile };
+  } | null;
+  /** The stops required; the penalty for each one missing. */
+  min?: { stops: number; penalty: PenaltyFile } | null;
 }
 
 /** A penalty in a race profile; times in seconds. */
@@ -387,6 +402,18 @@ export interface RaceForm {
   /** Given for pressing the lane's chaos button; `none`: nothing. */
   penaltyChaos: 'none' | PenaltyFile['kind'];
   penaltyChaosAmount: NumberField;
+  /** Seconds a stop must last to count as a pit stop. */
+  pitMinStandS: NumberField;
+  /** A most of pit stops, and what any beyond bring. */
+  pitMaxOn: boolean;
+  pitMax: NumberField;
+  pitMaxThen: 'no_refuel' | PenaltyFile['kind'];
+  pitMaxAmount: NumberField;
+  /** Pit stops required, and the penalty for each missing. */
+  pitMinOn: boolean;
+  pitMin: NumberField;
+  pitMinPenalty: PenaltyFile['kind'];
+  pitMinAmount: NumberField;
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -930,6 +957,15 @@ export function newRaceForm(): RaceForm {
     penaltyFalseStartAmount: 5,
     penaltyChaos: 'none',
     penaltyChaosAmount: 5,
+    pitMinStandS: 1,
+    pitMaxOn: false,
+    pitMax: 3,
+    pitMaxThen: 'no_refuel',
+    pitMaxAmount: 5,
+    pitMinOn: false,
+    pitMin: 1,
+    pitMinPenalty: 'time',
+    pitMinAmount: 10,
   };
 }
 
@@ -1039,6 +1075,85 @@ function penaltyProblems(form: RaceForm): Problem[] {
     if (kind !== 'none' && !penaltyAmountOk({ kind, amount })) {
       problems.push({ key: 'profiles.problem.penalty_amount' });
     }
+  }
+  return problems;
+}
+
+function pitStopsForm(file: PitStopsFile | null | undefined, form: RaceForm): Partial<RaceForm> {
+  if (!file) return {};
+  const max = file.max ?? null;
+  const min = file.min ?? null;
+  const maxPenalty = max?.then.kind === 'penalty' ? penaltyForm(max.then.penalty) : null;
+  const minPenalty = min ? penaltyForm(min.penalty) : null;
+  return {
+    pitMinStandS: file.min_stand_s ?? 1,
+    pitMaxOn: max !== null,
+    pitMax: max?.stops ?? form.pitMax,
+    pitMaxThen: maxPenalty?.kind ?? 'no_refuel',
+    pitMaxAmount: maxPenalty?.amount ?? form.pitMaxAmount,
+    pitMinOn: min !== null,
+    pitMin: min?.stops ?? form.pitMin,
+    pitMinPenalty: minPenalty?.kind ?? form.pitMinPenalty,
+    pitMinAmount: minPenalty?.amount ?? form.pitMinAmount,
+  };
+}
+
+/** The pit stops section, or `null` while everything is as by default. */
+function pitStopsFile(form: RaceForm): PitStopsFile | null {
+  const minStand = roundSeconds(form.pitMinStandS ?? 1);
+  if (minStand === 1 && !form.pitMaxOn && !form.pitMinOn) return null;
+  return {
+    min_stand_s: minStand,
+    ...(form.pitMaxOn
+      ? {
+          max: {
+            stops: form.pitMax ?? 1,
+            then:
+              form.pitMaxThen === 'no_refuel'
+                ? { kind: 'no_refuel' as const }
+                : {
+                    kind: 'penalty' as const,
+                    penalty: penaltyFile({ kind: form.pitMaxThen, amount: form.pitMaxAmount }),
+                  },
+          },
+        }
+      : {}),
+    ...(form.pitMinOn
+      ? {
+          min: {
+            stops: form.pitMin ?? 1,
+            penalty: penaltyFile({ kind: form.pitMinPenalty, amount: form.pitMinAmount }),
+          },
+        }
+      : {}),
+  };
+}
+
+function pitStopProblems(form: RaceForm): Problem[] {
+  const problems: Problem[] = [];
+  if (!positiveSeconds(form.pitMinStandS)) problems.push({ key: 'profiles.problem.pit_stand' });
+  const counts = [...(form.pitMaxOn ? [form.pitMax] : []), ...(form.pitMinOn ? [form.pitMin] : [])];
+  if (counts.some((count) => !wholeAtLeastOne(count))) {
+    problems.push({ key: 'profiles.problem.pit_count' });
+  }
+  if (
+    form.pitMaxOn &&
+    form.pitMaxThen !== 'no_refuel' &&
+    !penaltyAmountOk({ kind: form.pitMaxThen, amount: form.pitMaxAmount })
+  ) {
+    problems.push({ key: 'profiles.problem.penalty_amount' });
+  }
+  if (form.pitMinOn && !penaltyAmountOk({ kind: form.pitMinPenalty, amount: form.pitMinAmount })) {
+    problems.push({ key: 'profiles.problem.penalty_amount' });
+  }
+  if (
+    form.pitMaxOn &&
+    form.pitMinOn &&
+    wholeAtLeastOne(form.pitMax) &&
+    wholeAtLeastOne(form.pitMin) &&
+    (form.pitMin ?? 0) > (form.pitMax ?? 0)
+  ) {
+    problems.push({ key: 'profiles.problem.pit_min_above_max' });
   }
   return problems;
 }
@@ -1192,6 +1307,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...fuelForm(file.fuel, form),
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
+    ...pitStopsForm(file.pit_stops, form),
   };
 }
 
@@ -1209,6 +1325,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const fuel = fuelFile(form);
   const start_lights = startLightsFile(form);
   const penalties = penaltiesFile(form);
+  const pit_stops = pitStopsFile(form);
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -1230,6 +1347,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(start_lights ? { start_lights } : {}),
     ...(penalties ? { penalties } : {}),
     ...(form.scale === null ? {} : { scale: form.scale }),
+    ...(pit_stops ? { pit_stops } : {}),
   };
 }
 
@@ -1269,5 +1387,5 @@ export function raceProblems(form: RaceForm): Problem[] {
   ) {
     problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } });
   }
-  return [...problems, ...fuelProblems(form), ...penaltyProblems(form)];
+  return [...problems, ...fuelProblems(form), ...penaltyProblems(form), ...pitStopProblems(form)];
 }

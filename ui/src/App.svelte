@@ -48,6 +48,7 @@
   } from './lib/i18n';
   import { laneLabel, laneName } from './lib/lanes';
   import { penaltyBadges } from './lib/penalties';
+  import { pitBadge } from './lib/pits';
   import {
     initialMenuOpen,
     isWidePage,
@@ -740,6 +741,9 @@
                   {#each penaltyBadges(standing, t) as badge (badge)}
                     <div class="penalty">{badge}</div>
                   {/each}
+                  {#if pitBadge(standing, t)}
+                    <div class="pits">{pitBadge(standing, t)}</div>
+                  {/if}
                 </td>
                 {#if withFuel}
                   <td class="fuel">
@@ -1106,6 +1110,11 @@
 
   .penalty {
     color: var(--highlight);
+    font-size: 0.8em;
+  }
+
+  .pits {
+    color: var(--muted);
     font-size: 0.8em;
   }
 

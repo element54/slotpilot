@@ -232,6 +232,20 @@
                 <dd class="mono">{seconds(timing.idealLap)}</dd>
               </div>
             {/if}
+            {#if (row.entry.pit_stops ?? []).length > 0}
+              {@const stops = row.entry.pit_stops ?? []}
+              <div>
+                <dt>{t('pits.title')}</dt>
+                <dd class="mono" title={stops.map((stop) => seconds(stop.stood_s)).join(', ')}>
+                  {stops.length}
+                  <span class="stood">
+                    {t('analysis.pit_total', {
+                      duration: seconds(stops.reduce((sum, stop) => sum + stop.stood_s, 0)),
+                    })}
+                  </span>
+                </dd>
+              </div>
+            {/if}
             {#if timing?.topSpeed}
               <div>
                 <dt>{t('analysis.top_speed', { lap: timing.topSpeed.lap })}</dt>
@@ -525,6 +539,12 @@
     margin: 0;
     font-size: calc(26 * var(--v));
     font-weight: 700;
+  }
+
+  .stood {
+    font-size: calc(14 * var(--v));
+    font-weight: 400;
+    color: var(--muted);
   }
 
   .sectors {

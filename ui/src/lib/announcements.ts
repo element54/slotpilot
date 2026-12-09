@@ -1,4 +1,4 @@
-import { formatLapTime } from './format';
+import { formatLapTime, formatStand } from './format';
 import type { MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
 import { isRace, type Announcement, type SessionKind } from './protocol';
@@ -62,6 +62,11 @@ export function announcementText(
       return t(`announce.${event.kind}`, {
         name: name(event.lane),
         time: time(event.time_ms),
+      });
+    case 'pit_stop':
+      return t('announce.pit_stop', {
+        name: name(event.lane),
+        duration: formatStand(event.stood_ms),
       });
     case 'top_speed':
       return t('announce.top_speed', {

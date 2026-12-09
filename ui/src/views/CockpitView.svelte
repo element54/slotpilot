@@ -8,6 +8,7 @@
   import { fuelState } from '../lib/fuel';
   import { laneLabel, laneName } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
+  import { pitOpenHint } from '../lib/pits';
   import type { ViewProps } from '../lib/views/props';
   import { gapLabel } from '../lib/session';
   import {
@@ -116,6 +117,15 @@
                 {#each penaltyBadges(entry, t) as badge (badge)}
                   <div class="hint">{badge}</div>
                 {/each}
+              </div>
+            {/if}
+
+            {#if entry && (entry.pit_stops > 0 || entry.pit_stops_open !== null)}
+              {@const open = pitOpenHint(entry, t)}
+              <div class="card pits" class:urgent={(entry.pit_stops_open ?? 0) > 0}>
+                <div class="label small">{t('pits.title')}</div>
+                <div class="big mono">{entry.pit_stops}</div>
+                {#if open}<div class="hint small">{open}</div>{/if}
               </div>
             {/if}
 
@@ -400,6 +410,10 @@
 
   .penalties.urgent {
     border-color: var(--slower);
+  }
+
+  .pits.urgent {
+    border: calc(3 * var(--u)) solid var(--highlight);
   }
 
   .card {

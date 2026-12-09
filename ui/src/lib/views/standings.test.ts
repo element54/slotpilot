@@ -17,6 +17,8 @@ function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Sta
     laps_deducted: 0,
     disqualified: false,
     stop_and_go: null,
+    pit_stops: 0,
+    pit_stops_open: null,
     ...rest,
   };
 }
@@ -148,14 +150,23 @@ describe('viewRows', () => {
     expect(viewRows(withFuel, null, 'race')[0]).toMatchObject({ fuel, penalty_ms: 2_000 });
     expect(viewRows(withFuel, null, 'practice')[0]).toMatchObject({ fuel: null, penalty_ms: 0 });
     const owing = [
-      standing(0, 4, { stop_and_go: { laps_left: 1, stand_ms: null }, laps_deducted: 1 }),
+      standing(0, 4, {
+        stop_and_go: { laps_left: 1, stand_ms: null },
+        laps_deducted: 1,
+        pit_stops: 1,
+        pit_stops_open: 1,
+      }),
     ];
     expect(viewRows(owing, null, 'race')[0]).toMatchObject({
       stop_and_go: { laps_left: 1 },
       laps_deducted: 1,
+      pit_stops: 1,
+      pit_stops_open: 1,
     });
     expect(viewRows(owing, null, 'qualifying')[0]).toMatchObject({
       stop_and_go: null,
+      pit_stops: 1,
+      pit_stops_open: null,
       laps_deducted: 1,
     });
   });

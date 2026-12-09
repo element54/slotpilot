@@ -665,6 +665,52 @@ describe('penalties', () => {
   });
 });
 
+describe('pit stops', () => {
+  it('are left out while everything is as by default', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.pitMinStandS).toBe(1);
+    expect(form.pitMaxOn).toBe(false);
+    expect(form.pitMinOn).toBe(false);
+    expect(raceFileFrom(form).pit_stops).toBeUndefined();
+  });
+
+  it('survive the form unchanged', () => {
+    const pit_stops: RaceFile['pit_stops'] = {
+      min_stand_s: 2.5,
+      max: { stops: 3, then: { kind: 'penalty', penalty: { kind: 'time', time_s: 10 } } },
+      min: { stops: 1, penalty: { kind: 'disqualified' } },
+    };
+    expect(raceFileFrom(raceFormFrom({ ...raceFile, pit_stops })).pit_stops).toEqual(pit_stops);
+    const noRefuel: RaceFile['pit_stops'] = {
+      min_stand_s: 1,
+      max: { stops: 2, then: { kind: 'no_refuel' } },
+    };
+    expect(raceFileFrom(raceFormFrom({ ...raceFile, pit_stops: noRefuel })).pit_stops).toEqual(
+      noRefuel,
+    );
+  });
+
+  it('need whole numbers, a minimum stand and no more required than allowed', () => {
+    const form = raceFormFrom(raceFile);
+    form.pitMinStandS = 0;
+    form.pitMaxOn = true;
+    form.pitMax = 1;
+    form.pitMaxThen = 'laps';
+    form.pitMaxAmount = 0;
+    form.pitMinOn = true;
+    form.pitMin = 2;
+    expect(raceProblems(form).map((p) => p.key)).toEqual([
+      'profiles.problem.pit_stand',
+      'profiles.problem.penalty_amount',
+      'profiles.problem.pit_min_above_max',
+    ]);
+    form.pitMinStandS = 1;
+    form.pitMaxAmount = 1;
+    form.pitMin = 0.5;
+    expect(raceProblems(form).map((p) => p.key)).toEqual(['profiles.problem.pit_count']);
+  });
+});
+
 describe('refuel points', () => {
   const refuelFile: TrackFile = {
     ...wiredFile,

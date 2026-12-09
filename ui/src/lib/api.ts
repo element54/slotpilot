@@ -482,6 +482,18 @@ export interface ResultEntry {
   /** The car's scale (denominator of 1:n) to scale speeds up; missing if
    * unknown. */
   scale?: number;
+  /** The pit stops in order; missing when none. */
+  pit_stops?: ResultPitStop[];
+}
+
+/** A pit stop: a stop at the lane's refuel point long enough to count. */
+export interface ResultPitStop {
+  /** The laps completed when it began. */
+  lap: number;
+  /** The race clock when the car arrived, and how long it stood, in
+   * seconds. */
+  at_s: number;
+  stood_s: number;
 }
 
 /** What one lap measured besides its time; seconds and metres per second. */
@@ -519,7 +531,7 @@ export interface ResultPenalty {
   at_s: number | null;
   /** The catalog entry it came from; missing if none. */
   name?: string;
-  source: 'race_control' | 'false_start' | 'chaos';
+  source: 'race_control' | 'false_start' | 'chaos' | 'pit_stops';
 }
 
 /** What a correction in a result did; laps count from 1 as the corrected
@@ -583,6 +595,7 @@ export type ResultEventKind =
   | 'sector_time'
   | 'speed'
   | 'top_speed'
+  | 'pit_stop'
   | 'start'
   | 'resume'
   | 'end'
