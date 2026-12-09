@@ -178,6 +178,9 @@ export interface SpeechSettings {
   /** Race events spoken in their short form, without times, positions or
    * numbers. */
   short: string[]
+  /** Whether race control sends the announcements without times to be
+   * prepared ahead. */
+  prepare: boolean
   voices: Record<string, string>
 }
 

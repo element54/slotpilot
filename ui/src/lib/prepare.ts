@@ -1,0 +1,148 @@
+// Announcements the service prepares ahead: race control works out every
+// announcement without a time for the drivers on the track, in every
+// language of the UI, and sends the list; the service speaks them in the
+// background (see `speech_prepare.rs`). Announcements with a lap time are
+// said once and asked for with `once`, so they stay out of the cache.
+
+import type { PrepareItem } from './api'
+import { languages, translate, type MessageKey, type Params } from './i18n'
+import { laneSpokenLabel } from './lanes'
+import type { Announcement, Lane, SessionKind, SpeechSettings } from './protocol'
+import { hasShortForm, spokenText } from './speech'
+
+/** Whether a display says `event` only once: it holds a lap time, unless
+ * it is spoken short. */
+export function saidOnce(event: Announcement, short: boolean): boolean {
+  switch (event.kind) {
+    case 'lap_completed':
+      return true
+    case 'fastest_lap':
+    case 'personal_best':
+      return !short
+    default:
+      return false
+  }
+}
+
+/** The events worth preparing for `lanes` (indexes) out of `count`. */
+function events(lanes: number[], count: number): Announcement[] {
+  const general: Announcement[] = [
+    { kind: 'race_started' },
+    { kind: 'race_restarted' },
+    { kind: 'race_paused' },
+    { kind: 'race_resumed' },
+    { kind: 'race_discarded' },
+    { kind: 'time_up' },
+    { kind: 'race_over', winner: null },
+    { kind: 'chaos_called', lane: null },
+    { kind: 'connection_lost' },
+    { kind: 'heat_over', heat: 1 },
+    { kind: 'heat_discarded', heat: 1 },
+  ]
+  const perLane = lanes.flatMap((lane): Announcement[] => [
+    { kind: 'race_over', winner: lane },
+    { kind: 'lead_change', lane },
+    { kind: 'final_lap', lane },
+    { kind: 'fuel_low', lane },
+    { kind: 'fuel_empty', lane },
+    { kind: 'stop_and_go_served', lane },
+    { kind: 'false_start', lane, aborted: false },
+    { kind: 'false_start', lane, aborted: true },
+    { kind: 'chaos_called', lane },
+    { kind: 'fastest_lap', lane, time_ms: 0 },
+    { kind: 'personal_best', lane, time_ms: 0 },
+    { kind: 'penalty', lane, penalty: { kind: 'disqualified' } },
+    ...Array.from({ length: count }, (_, i): Announcement => ({
+      kind: 'finished',
+      lane,
+      position: i + 1,
+    })),
+    ...Array.from({ length: count }, (_, i): Announcement => ({
+      kind: 'qualifying_run_over',
+      lane,
+      position: i + 1,
+    })),
+  ])
+  return [...general, ...perLane]
+}
+
+/** Whether `event` is said the same every time in the form chosen: no
+ * time, and for events with a short form, either that or a position. */
+function fixed(event: Announcement, short: boolean): boolean {
+  if (hasShortForm(event.kind)) {
+    if (short) {
+      // One short text for every position or heat.
+      return !('position' in event && event.position > 1) && !('heat' in event && event.heat > 1)
+    }
+    return event.kind === 'finished' || event.kind === 'qualifying_run_over'
+  }
+  return true
+}
+
+/** What race control asks the service to prepare: the announcements
+ * without times for the lanes with a driver, as `session` says them, in
+ * every language of the UI; none unless the service speaks and preparing
+ * is on. */
+export function prepareItems(
+  lanes: Lane[],
+  session: SessionKind,
+  speech: SpeechSettings,
+): PrepareItem[] {
+  if (!speech.prepare || speech.output === 'off' || speech.output === 'browser') return []
+  const driven = lanes.flatMap((lane, index) => (lane.driver === null ? [] : [index]))
+  const wanted = events(driven, lanes.length).filter((event) => {
+    if (speech.muted.includes(event.kind)) return false
+    return fixed(event, speech.short.includes(event.kind))
+  })
+  const items: PrepareItem[] = []
+  for (const language of languages) {
+    const t = (key: MessageKey, params?: Params) => translate(language, key, params)
+    const name = (lane: number) =>
+      laneSpokenLabel(lanes, lane, (number) => t('lane.name', { number }))
+    const voice = speech.voices[language] ?? null
+    const seen = new Set<string>()
+    for (const event of wanted) {
+      const short = speech.short.includes(event.kind)
+      if (saidOnce(event, short)) continue
+      const text = spokenText(event, name, t, language, session, short)
+      if (text === null || seen.has(text)) continue
+      seen.add(text)
+      items.push({ language, voice, text })
+    }
+  }
+  return items
+}
+
+/** Sends the list to prepare once it has not changed for `delay` ms, and
+ * only if it differs from what was sent last. */
+export class PrepareSender {
+  #send: (items: PrepareItem[]) => Promise<void>
+  #delay: number
+  #timer: ReturnType<typeof setTimeout> | null = null
+  #sent: string | null = null
+
+  constructor(send: (items: PrepareItem[]) => Promise<void>, delay = 2_000) {
+    this.#send = send
+    this.#delay = delay
+  }
+
+  update(items: PrepareItem[]) {
+    const json = JSON.stringify(items)
+    if (this.#timer !== null) clearTimeout(this.#timer)
+    this.#timer = null
+    if (json === this.#sent) return
+    this.#timer = setTimeout(() => {
+      this.#timer = null
+      this.#sent = json
+      this.#send(items).catch(() => {
+        // Sent again with the next change.
+        if (this.#sent === json) this.#sent = null
+      })
+    }, this.#delay)
+  }
+
+  stop() {
+    if (this.#timer !== null) clearTimeout(this.#timer)
+    this.#timer = null
+  }
+}

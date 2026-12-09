@@ -112,11 +112,18 @@ export function spokenText(
   return announcementText(event, name, t, time, session)
 }
 
-/** Where the service speaks `text`; `voice` `null`: the language's default. */
-export function speechUrl(language: Language, voice: string | null, text: string): string {
+/** Where the service speaks `text`; `voice` `null`: the language's default.
+ * `once`: said only once (it holds a lap time), not worth caching. */
+export function speechUrl(
+  language: Language,
+  voice: string | null,
+  text: string,
+  once = false,
+): string {
   const params = new URLSearchParams({ lang: language })
   if (voice !== null) params.set('voice', voice)
   params.set('text', text)
+  if (once) params.set('once', '1')
   return `/api/speech?${params}`
 }
 

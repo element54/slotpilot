@@ -35,7 +35,7 @@ describe('defaultVoice', () => {
 })
 
 describe('withVoice', () => {
-  const choice = { output: 'auto' as const, muted: [], short: [], voices: { de: 'espeak-ng' } }
+  const choice = { output: 'auto' as const, muted: [], short: [], prepare: true, voices: { de: 'espeak-ng' } }
 
   it('sets a language\'s voice or leaves it to the default', () => {
     expect(withVoice(choice, 'en', 'espeak-ng').voices).toEqual({

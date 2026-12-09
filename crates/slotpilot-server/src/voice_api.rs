@@ -27,6 +27,7 @@ use slotpilot_store::Role;
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::App;
 use crate::auth::Auth;
+use crate::speech_prepare::Preparer;
 use crate::voice_install::{
     CatalogVoice, DownloadStatus, InstallError, InstalledVoice, MAX_CONFIG_BYTES, MAX_MODEL_BYTES,
     VoiceInstaller,
@@ -37,6 +38,8 @@ pub struct VoiceState {
     pub auth: Auth,
     pub app: App,
     pub installer: VoiceInstaller,
+    /// Prepares announcements again once voices changed.
+    pub preparer: Preparer,
 }
 
 pub fn router(state: VoiceState) -> Router {
@@ -197,6 +200,7 @@ async fn upload(
             .installer
             .install_upload(file, &name, &config)
             .map_err(install_error)?;
+        state.preparer.wake();
         Ok((StatusCode::CREATED, Json(voice)))
     })
     .await
@@ -210,6 +214,7 @@ async fn remove(
     as_admin(&state, &headers, move |state| {
         state.installer.delete(&id).map_err(install_error)?;
         state.app.forget_voice(&id).map_err(internal)?;
+        state.preparer.wake();
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -246,6 +251,7 @@ mod tests {
     fn fixture_with(fetch: Arc<FakeFetch>) -> Fixture {
         let (app, _events, app_folder) = app();
         let (speech, _jobs, voices_dir) = speech(true, true);
+        let preparer = Preparer::new(speech.clone(), voices_dir.path(), true);
         let installer = VoiceInstaller::new(speech, Box::new(fetch), BASE);
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let admin = auth.setup("Anna", "anna-password").unwrap().token;
@@ -260,6 +266,7 @@ mod tests {
                 auth,
                 app: app.clone(),
                 installer,
+                preparer,
             }),
             app,
             admin,

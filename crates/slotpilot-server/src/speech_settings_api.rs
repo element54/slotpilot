@@ -5,15 +5,17 @@
 //! them) and the voice of each language, a Piper model or eSpeak NG. The
 //! service keeps them in the database and sends them to every browser in
 //! the snapshot (`speech`); the displays follow them. `GET` also says which
-//! engines were found. `ui/src/lib/api.ts` mirrors it.
+//! engines were found. `GET /api/settings/speech/cache` says how many
+//! spoken texts the cache holds and how large they are, `DELETE` clears
+//! it. `ui/src/lib/api.ts` mirrors it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
@@ -21,7 +23,8 @@ use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::App;
 use crate::auth::Auth;
-use crate::speech::{Speech, is_language};
+use crate::speech::{CacheSize, MAX_TEXT_CHARS, Speech, is_language};
+use crate::speech_prepare::{MAX_PREPARED, PrepareItem, PrepareStatus, Preparer};
 
 /// The most race events that may be muted or short, and the longest name
 /// of one.
@@ -33,11 +36,14 @@ pub struct SpeechSettingsState {
     pub auth: Auth,
     pub app: App,
     pub speech: Speech,
+    pub preparer: Preparer,
 }
 
 pub fn router(state: SpeechSettingsState) -> Router {
     Router::new()
         .route("/api/settings/speech", get(settings).put(set_settings))
+        .route("/api/settings/speech/cache", get(cache).delete(clear_cache))
+        .route("/api/speech/prepare", put(prepare))
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
@@ -50,6 +56,7 @@ struct SettingsBody {
     output: SpeechOutput,
     muted: BTreeSet<String>,
     short: BTreeSet<String>,
+    prepare: bool,
     voices: BTreeMap<String, String>,
 }
 
@@ -74,6 +81,7 @@ fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
             output: settings.output,
             muted: settings.muted,
             short: settings.short,
+            prepare: settings.prepare,
             voices: settings.voices,
         },
         engines: Engines { piper, espeak },
@@ -114,23 +122,23 @@ fn checked(body: SettingsBody, speech: &Speech) -> Result<SpeechSettings, ApiErr
         output: body.output,
         muted: body.muted,
         short: body.short,
+        prepare: body.prepare,
         voices: body.voices,
     })
 }
 
-/// Runs `work` where it may block, for administrators only.
-async fn as_admin<T: Send + 'static>(
+/// Runs `work` where it may block, for `role` and above only.
+async fn as_role<T: Send + 'static>(
     state: &SpeechSettingsState,
     headers: &HeaderMap,
-    work: impl FnOnce(&App, &Speech) -> Result<T, ApiError> + Send + 'static,
+    role: Role,
+    work: impl FnOnce(&SpeechSettingsState) -> Result<T, ApiError> + Send + 'static,
 ) -> ApiResult<T> {
-    let auth = state.auth.clone();
-    let app = state.app.clone();
-    let speech = state.speech.clone();
+    let state = state.clone();
     let token = session_token(headers);
     let result = tokio::task::spawn_blocking(move || {
-        auth.require_role(token.as_deref(), Role::Admin)?;
-        work(&app, &speech)
+        state.auth.require_role(token.as_deref(), role)?;
+        work(&state)
     })
     .await;
     result.unwrap_or_else(|error| {
@@ -143,8 +151,8 @@ async fn settings(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<SettingsDto>> {
-    as_admin(&state, &headers, |app, speech| {
-        Ok(Json(dto(app.speech_settings(), speech)))
+    as_role(&state, &headers, Role::Admin, |state| {
+        Ok(Json(dto(state.app.speech_settings(), &state.speech)))
     })
     .await
 }
@@ -155,13 +163,83 @@ async fn set_settings(
     body: Result<Json<SettingsBody>, JsonRejection>,
 ) -> ApiResult<Json<SettingsDto>> {
     let Json(body) = body?;
-    as_admin(&state, &headers, move |app, speech| {
-        let settings = checked(body, speech)?;
-        app.set_speech_settings(settings.clone()).map_err(|error| {
-            tracing::error!("cannot write the speech settings: {error}");
+    as_role(&state, &headers, Role::Admin, move |state| {
+        let settings = checked(body, &state.speech)?;
+        state
+            .app
+            .set_speech_settings(settings.clone())
+            .map_err(|error| {
+                tracing::error!("cannot write the speech settings: {error}");
+                ApiError::Code(ErrorCode::Internal)
+            })?;
+        state.preparer.set_enabled(settings.prepare);
+        Ok(Json(dto(settings, &state.speech)))
+    })
+    .await
+}
+
+/// How much the cache holds, and how far the preparation got.
+#[derive(Debug, Serialize)]
+struct CacheDto {
+    #[serde(flatten)]
+    size: CacheSize,
+    prepared: PrepareStatus,
+}
+
+async fn cache(
+    State(state): State<SpeechSettingsState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<CacheDto>> {
+    as_role(&state, &headers, Role::Admin, |state| {
+        Ok(Json(CacheDto {
+            size: state.speech.cache_size(),
+            prepared: state.preparer.status(),
+        }))
+    })
+    .await
+}
+
+async fn clear_cache(
+    State(state): State<SpeechSettingsState>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    as_role(&state, &headers, Role::Admin, |state| {
+        state.speech.forget_cache();
+        state.preparer.wake();
+        tracing::info!("speech cache cleared");
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// The announcements to prepare ahead, as race control sends them.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PrepareBody {
+    items: Vec<PrepareItem>,
+}
+
+async fn prepare(
+    State(state): State<SpeechSettingsState>,
+    headers: HeaderMap,
+    body: Result<Json<PrepareBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    let fits = body.items.len() <= MAX_PREPARED
+        && body.items.iter().all(|item| {
+            is_language(&item.language)
+                && item.text.chars().count() <= MAX_TEXT_CHARS
+                && item.voice.as_ref().is_none_or(|voice| voice.len() <= 200)
+        });
+    if !fits {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    }
+    as_role(&state, &headers, Role::RaceControl, move |state| {
+        state.preparer.set_items(body.items).map_err(|error| {
+            tracing::error!("cannot keep the announcements to prepare: {error}");
             ApiError::Code(ErrorCode::Internal)
         })?;
-        Ok(Json(dto(settings, speech)))
+        Ok(StatusCode::NO_CONTENT)
     })
     .await
 }
@@ -170,7 +248,7 @@ async fn set_settings(
 mod tests {
     use axum::body::Body;
     use axum::extract::Request;
-    use axum::http::{Method, StatusCode, header};
+    use axum::http::{Method, header};
     use serde_json::{Value, json};
     use slotpilot_store::Database;
     use tempfile::TempDir;
@@ -183,6 +261,8 @@ mod tests {
 
     struct Fixture {
         service: Router,
+        speech: Speech,
+        preparer: Preparer,
         app: App,
         admin: String,
         race_control: String,
@@ -193,6 +273,7 @@ mod tests {
     fn fixture() -> Fixture {
         let (app, _events, app_folder) = app();
         let (speech, _jobs, speech_folder) = speech(true, true);
+        let preparer = Preparer::new(speech.clone(), speech_folder.path(), true);
         add_voice(speech_folder.path(), "de", "de_DE-thorsten-medium");
         add_voice(speech_folder.path(), "de", "de_DE-kerstin-low");
         add_voice(speech_folder.path(), "en", "en_GB-alan-medium");
@@ -208,8 +289,11 @@ mod tests {
             service: router(SpeechSettingsState {
                 auth,
                 app: app.clone(),
-                speech,
+                speech: speech.clone(),
+                preparer: preparer.clone(),
             }),
+            preparer,
+            speech,
             app,
             admin,
             race_control,
@@ -224,9 +308,20 @@ mod tests {
             token: Option<&str>,
             body: Option<Value>,
         ) -> (StatusCode, Value) {
+            self.call_at("/api/settings/speech", method, token, body)
+                .await
+        }
+
+        async fn call_at(
+            &self,
+            uri: &str,
+            method: Method,
+            token: Option<&str>,
+            body: Option<Value>,
+        ) -> (StatusCode, Value) {
             let mut request = Request::builder()
                 .method(method)
-                .uri("/api/settings/speech")
+                .uri(uri)
                 .header(header::HOST, "track.local:8080")
                 .header(header::CONTENT_TYPE, "application/json");
             if let Some(token) = token {
@@ -260,7 +355,7 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             body,
-            json!({"output": "auto", "muted": [], "short": [], "voices": {},
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {},
                    "engines": {"piper": true, "espeak": true}})
         );
 
@@ -268,6 +363,7 @@ mod tests {
             "output": "browser",
             "muted": ["lap_completed", "fastest_lap"],
             "short": ["finished"],
+            "prepare": false,
             "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"},
         });
         let (status, body) = f.call(Method::PUT, admin, Some(changed)).await;
@@ -291,7 +387,7 @@ mod tests {
     async fn a_voice_must_speak_its_language() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
-        let base = json!({"output": "auto", "muted": [], "short": []});
+        let base = json!({"output": "auto", "muted": [], "short": [], "prepare": true});
         for voices in [
             json!({"de": "en_GB-alan-medium"}),
             json!({"de": "gone"}),
@@ -304,10 +400,14 @@ mod tests {
             assert_eq!(reply, json!({"error": "unknown_voice"}));
         }
         for wrong in [
-            json!({"enabled": true, "muted": ["Fastest Lap"], "voices": {}}),
-            json!({"enabled": true, "muted": [], "voices": {"Deutsch": "espeak-ng"}}),
-            json!({"enabled": true, "muted": []}),
-            json!({"output": "auto", "muted": [], "short": [], "voices": {}, "extra": 1}),
+            json!({"output": "auto", "muted": ["Fastest Lap"], "short": [], "prepare": true, "voices": {}}),
+            json!({"output": "auto", "muted": [], "short": ["Finished!"], "prepare": true, "voices": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {"Deutsch": "espeak-ng"}}),
+            json!({"output": "auto", "muted": [], "short": [], "voices": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true}),
+            json!({"output": "loud", "muted": [], "short": [], "prepare": true, "voices": {}}),
+            json!({"enabled": true, "muted": [], "short": [], "prepare": true, "voices": {}}),
+            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}, "extra": 1}),
         ] {
             let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
@@ -319,7 +419,8 @@ mod tests {
     #[tokio::test]
     async fn only_administrators_see_and_change_them() {
         let f = fixture();
-        let body = json!({"output": "off", "muted": [], "short": [], "voices": {}});
+        let body =
+            json!({"output": "off", "muted": [], "short": [], "prepare": true, "voices": {}});
         let (status, _) = f.call(Method::GET, None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let race_control = Some(f.race_control.as_str());
@@ -328,5 +429,72 @@ mod tests {
         let (status, _) = f.call(Method::PUT, race_control, Some(body)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(snapshot(&f.app)["speech"]["output"], "auto");
+    }
+
+    #[tokio::test]
+    async fn admins_see_and_clear_the_cache() {
+        let f = fixture();
+        f.speech.synthesize("de", None, "Start!").unwrap();
+        let uri = "/api/settings/speech/cache";
+        let race_control = Some(f.race_control.as_str());
+        let (status, _) = f.call_at(uri, Method::GET, race_control, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = f.call_at(uri, Method::DELETE, race_control, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let admin = Some(f.admin.as_str());
+        let (status, body) = f.call_at(uri, Method::GET, admin, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["files"], 1);
+        assert!(body["bytes"].as_u64().unwrap() > 0);
+        let (status, _) = f.call_at(uri, Method::DELETE, admin, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, body) = f.call_at(uri, Method::GET, admin, None).await;
+        assert_eq!(body["files"], 0);
+        assert_eq!(body["bytes"], 0);
+        assert_eq!(
+            body["prepared"],
+            json!({"enabled": true, "total": 0, "done": 0})
+        );
+    }
+
+    #[tokio::test]
+    async fn race_control_sends_what_to_prepare() {
+        let f = fixture();
+        let items = json!({"items": [
+            {"language": "de", "voice": null, "text": "Max im Ziel"},
+            {"language": "en", "text": "Max finished"},
+        ]});
+        let uri = "/api/speech/prepare";
+        let (status, _) = f.call_at(uri, Method::PUT, None, Some(items.clone())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let race_control = Some(f.race_control.as_str());
+        let (status, _) = f.call_at(uri, Method::PUT, race_control, Some(items)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        f.preparer.pass();
+        assert_eq!(f.preparer.status().done, 2);
+
+        let long = "x".repeat(MAX_TEXT_CHARS + 1);
+        for wrong in [
+            json!({"items": [{"language": "Deutsch", "text": "x"}]}),
+            json!({"items": [{"language": "de", "text": long}]}),
+            json!({"items": [{"language": "de", "text": "x", "extra": 1}]}),
+        ] {
+            let (status, _) = f
+                .call_at(uri, Method::PUT, race_control, Some(wrong.clone()))
+                .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
+
+        // Switched off, the settings say so and nothing more is prepared.
+        let admin = Some(f.admin.as_str());
+        let off =
+            json!({"output": "auto", "muted": [], "short": [], "prepare": false, "voices": {}});
+        f.call(Method::PUT, admin, Some(off)).await;
+        assert!(!f.preparer.status().enabled);
+        let (_, body) = f
+            .call_at("/api/settings/speech/cache", Method::GET, admin, None)
+            .await;
+        assert_eq!(body["prepared"]["enabled"], false);
+        assert_eq!(snapshot(&f.app)["speech"]["prepare"], false);
     }
 }

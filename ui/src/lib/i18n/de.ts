@@ -493,6 +493,17 @@ const de = {
   'speech_settings.output.off_hint': 'Keine Anzeige spricht.',
   'speech_settings.voices_browser':
     'Diese Stimmen gelten nur für den Dienst. Spricht der Browser, nimmt er seine Standardstimme der Sprache.',
+  'speech_settings.cache': 'Zwischenspeicher',
+  'speech_settings.prepare': 'Ansagen vorab erzeugen',
+  'speech_settings.prepare_hint':
+    'Der Dienst erzeugt im Hintergrund alle Ansagen ohne Zeiten für die Fahrer auf den Spuren, in allen Sprachen der Oberfläche, nachrangig hinter echten Ansagen; die Liste schickt die geöffnete Rennleitung. So wartet im Rennen kaum eine Ansage auf die Sprachausgabe. Ausgeschaltet kommt nichts mehr dazu; schon Erzeugtes bleibt und wird genutzt. Ansagen mit Rundenzeiten belegen den Zwischenspeicher nicht.',
+  'speech_settings.cache_size': 'Gespeicherte Ansagen: {files} ({size})',
+  'speech_settings.prepared': 'Vorab erzeugt: {done} von {total}',
+  'speech_settings.prepared_off': 'Vorab erzeugen ist ausgeschaltet.',
+  'speech_settings.cache_clear': 'Zwischenspeicher leeren',
+  'speech_settings.cache_confirm':
+    'Alle gespeicherten Ansagen löschen? Sie werden bei Bedarf neu erzeugt; vorab Erzeugtes kommt im Hintergrund wieder.',
+  'speech_settings.cache_cleared': 'Der Zwischenspeicher ist leer.',
   'speech_settings.engines': 'Im Dienst gefunden',
   'speech_settings.found': 'gefunden',
   'speech_settings.not_found': 'nicht gefunden',

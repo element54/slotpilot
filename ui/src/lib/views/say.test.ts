@@ -49,7 +49,7 @@ describe('say', () => {
 })
 
 describe('spokenKinds', () => {
-  const speech = { output: 'auto' as const, muted: ['fastest_lap'], short: [], voices: {} }
+  const speech = { output: 'auto' as const, muted: ['fastest_lap'], short: [], prepare: true, voices: {} }
 
   it('leaves out what the service mutes, but never the start lights', () => {
     const say: SayKind[] = ['start_lights', 'race_started', 'fastest_lap']

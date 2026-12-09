@@ -1,7 +1,9 @@
 //! Speech for the displays, public because displays need no login:
 //!
 //! - `GET /api/speech?lang=de&voice=…&text=…`: the text spoken as WAV;
-//!   `voice` is optional and falls back to the language's default;
+//!   `voice` is optional and falls back to the language's default; with
+//!   `once=1` the text is said once (e.g. it holds a lap time) and stays
+//!   out of the cache;
 //! - `GET /api/speech/voices`: the voices that can speak now.
 //!
 //! `ui/src/lib/api.ts` mirrors it.
@@ -14,7 +16,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ApiError, ApiResult, ErrorCode};
-use crate::speech::{Speech, SpeechError, Voice};
+use crate::speech::{Keep, Speech, SpeechError, Voice};
 
 pub fn router(speech: Speech) -> Router {
     Router::new()
@@ -29,6 +31,9 @@ struct SpeakQuery {
     #[serde(default)]
     voice: Option<String>,
     text: String,
+    /// `1`: said once, not worth caching.
+    #[serde(default)]
+    once: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -58,8 +63,13 @@ async fn speak(
     };
     let result = tokio::task::spawn_blocking(move || {
         let voice = query.voice.as_deref().filter(|voice| !voice.is_empty());
+        let keep = if query.once.as_deref() == Some("1") {
+            Keep::Once
+        } else {
+            Keep::Cache
+        };
         let path = speech
-            .synthesize(&query.lang, voice, &query.text)
+            .synthesize_as(&query.lang, voice, &query.text, keep)
             .map_err(speech_error)?;
         std::fs::read(path).map_err(|error| speech_error(SpeechError::Failed(error)))
     })
@@ -138,6 +148,20 @@ mod tests {
         assert_eq!(content_type.as_deref(), Some("audio/wav"));
         assert_eq!(body, b"RIFF Start!");
         assert_eq!(jobs.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn speech_said_once_is_not_cached() {
+        let (speech, _, folder) = speech(false, true);
+        let service = router(speech.clone());
+        let (status, _, body) =
+            get(&service, "/api/speech?lang=de&text=Max%2C+4%2C32&once=1").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.starts_with(b"RIFF"));
+        assert_eq!(speech.cache_size().files, 0);
+        assert!(folder.path().join("speech-cache/once").is_dir());
+        get(&service, "/api/speech?lang=de&text=Start%21").await;
+        assert_eq!(speech.cache_size().files, 1);
     }
 
     #[tokio::test]
