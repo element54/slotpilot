@@ -14,6 +14,7 @@ export interface IoLevels {
  * `FeaturesDto` in crates/slotpilot-server/src/app.rs. */
 export interface ControllerFeatures {
   lane_power: boolean;
+  halts: boolean;
   start_lights: boolean;
   sectors: boolean;
   refuel_points: boolean;
@@ -28,7 +29,14 @@ export interface ControllerInfo {
   features: ControllerFeatures;
 }
 
-const FEATURES = ['lane_power', 'start_lights', 'sectors', 'refuel_points', 'chaos'] as const;
+const FEATURES = [
+  'lane_power',
+  'halts',
+  'start_lights',
+  'sectors',
+  'refuel_points',
+  'chaos',
+] as const;
 export type Feature = (typeof FEATURES)[number];
 
 /** The features a controller has, in a fixed order. */

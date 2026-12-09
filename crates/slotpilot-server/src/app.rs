@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use slotpilot_cc::{Controller, Lights, TrackEvent};
+use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
     BACKUPS_FOLDER, BackupError, CarId, Database, DriverId, Invalid, LaneAssignment, ProfileDir,
@@ -47,6 +47,8 @@ pub struct App {
     choices_written: Arc<Mutex<Option<SetupChoices>>>,
     /// The track power last switched, per lane.
     power_switched: Arc<Mutex<Option<Vec<bool>>>>,
+    /// What the controller was last told of the cars.
+    drive_switched: Arc<Mutex<Option<Drive>>>,
     /// The start lights last shown on the controller's lamps.
     lights_switched: Arc<Mutex<Option<Lights>>>,
     /// Relays switched by an administrator in setup to test the wiring;
@@ -93,6 +95,7 @@ pub struct ControllerInfoDto {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FeaturesDto {
     pub lane_power: bool,
+    pub halts: bool,
     pub start_lights: bool,
     pub sectors: bool,
     pub refuel_points: bool,
@@ -108,6 +111,7 @@ impl From<slotpilot_cc::ControllerInfo> for ControllerInfoDto {
             outputs: info.outputs,
             features: FeaturesDto {
                 lane_power: features.lane_power,
+                halts: features.halts,
                 start_lights: features.start_lights,
                 sectors: features.sectors,
                 refuel_points: features.refuel_points,
@@ -180,6 +184,7 @@ impl App {
             clock_written: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
+            drive_switched: Arc::default(),
             latency: Arc::default(),
             lights_switched: Arc::default(),
             power_test: Arc::default(),
@@ -536,6 +541,7 @@ impl App {
         };
         let power = self.wanted_power(&snapshot, counting_down);
         self.switch_power(&*controller, power);
+        self.switch_drive(&*controller, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
         self.store_journal(journal);
         self.store_choices(choices);
@@ -570,6 +576,15 @@ impl App {
         if switched.as_ref() != Some(&power) {
             controller.set_power(&power);
             *switched = Some(power);
+        }
+    }
+
+    /// Tells the controller what the cars should do, if it changed.
+    fn switch_drive(&self, controller: &dyn Controller, drive: Drive) {
+        let mut switched = lock(&self.drive_switched);
+        if *switched != Some(drive) {
+            controller.set_drive(drive);
+            *switched = Some(drive);
         }
     }
 
@@ -956,6 +971,7 @@ impl Target for App {
         // The new controller does not know the power switched or the
         // lights shown before.
         *lock(&self.power_switched) = None;
+        *lock(&self.drive_switched) = None;
         *lock(&self.lights_switched) = None;
         self.publish();
     }
@@ -1031,6 +1047,18 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// What the cars should do: wait for the start lights while they count
+/// down, else drive while the track power is on, else stop.
+fn wanted_drive(snapshot: &Snapshot, counting_down: bool) -> Drive {
+    if counting_down {
+        Drive::Countdown
+    } else if snapshot.track_power {
+        Drive::Free
+    } else {
+        Drive::Halted
+    }
 }
 
 /// Whether the session waits in setup: no run under way, no start lights
@@ -1304,12 +1332,13 @@ pub(crate) mod tests {
     fn a_race_runs_on_the_legacy_controller_and_survives_a_lost_connection() {
         let (app, _events, folder) = app();
         let (opener, boards) = crate::connector::tests::fake_opener();
-        let (_sim, simulator) = Simulator::new(8);
+        let (sim, simulator) = Simulator::new(8);
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
                 thread_app.link(),
                 &thread_app,
+                &sim,
                 &simulator,
                 opener,
                 Duration::from_millis(50),
@@ -1720,8 +1749,10 @@ pub(crate) mod tests {
         let (app, events, _folder) = app();
         let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
         assert_eq!(app.sim.power(), vec![true; lanes]);
+        assert_eq!(app.sim.drive(), Some(Drive::Free));
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         assert_eq!(app.sim.power(), vec![true; lanes]);
+        assert_eq!(app.sim.drive(), Some(Drive::Free));
 
         // A chaos button stops the track.
         app.handle(r#"{"type":"sim_chaos","lane":1}"#, STAFF)
@@ -1731,6 +1762,9 @@ pub(crate) mod tests {
         assert_eq!(state["state"], "paused");
         assert_eq!(state["track_power"], false);
         assert_eq!(app.sim.power(), vec![false; lanes]);
+        assert_eq!(app.sim.drive(), Some(Drive::Halted));
+        app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
+        assert_eq!(app.sim.drive(), Some(Drive::Free));
         assert_eq!(
             app.handle(r#"{"type":"sim_chaos","lane":0}"#, None),
             Err(ErrorCode::Unauthorized)
@@ -1839,12 +1873,13 @@ pub(crate) mod tests {
     fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_controller() {
         let (app, _events, folder) = app();
         let (opener, boards) = crate::connector::tests::fake_opener();
-        let (_sim, simulator) = Simulator::new(8);
+        let (sim, simulator) = Simulator::new(8);
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
                 thread_app.link(),
                 &thread_app,
+                &sim,
                 &simulator,
                 opener,
                 Duration::from_millis(50),
@@ -2120,6 +2155,7 @@ pub(crate) mod tests {
         let counting = snapshot(&app);
         assert_eq!(counting["state"], "setup");
         assert_eq!(counting["start_lights"]["red"], 1);
+        assert_eq!(app.sim.drive(), Some(Drive::Countdown));
         assert!(app.is_live());
         // Anyone's chaos calls the countdown off.
         assert_eq!(app.handle(r#"{"type":"chaos"}"#, None), Ok(()));

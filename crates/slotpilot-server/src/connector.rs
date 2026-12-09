@@ -16,6 +16,7 @@ use slotpilot_cc_legacy::{
     ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, StartLightOutputs,
     Tap, due, usbbox,
 };
+use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_store::{ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, TrackProfile};
 
 use crate::controller_log::ControllerLog;
@@ -48,7 +49,8 @@ impl Device {
 /// The controller a track profile asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wanted {
-    Simulator,
+    /// The simulator, playing the controller `SimOptions` say.
+    Simulator(SimOptions),
     Legacy {
         device: Device,
         config: LegacyConfig,
@@ -61,7 +63,7 @@ pub enum Wanted {
 impl Wanted {
     fn kind(&self) -> ControllerKind {
         match self {
-            Wanted::Simulator => ControllerKind::Simulator,
+            Wanted::Simulator(_) => ControllerKind::Simulator,
             Wanted::Legacy { device, .. } => device.kind(),
             Wanted::Unusable(kind, ..) => *kind,
         }
@@ -92,7 +94,11 @@ impl Wanted {
 /// The controller `track` asks for, with its wiring.
 pub fn wanted(track: &TrackProfile) -> Wanted {
     let device = match &track.controller {
-        ControllerChoice::Simulator => return Wanted::Simulator,
+        ControllerChoice::Simulator(options) => {
+            return Wanted::Simulator(SimOptions {
+                halts: options.halts,
+            });
+        }
         ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
         ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
     };
@@ -252,7 +258,7 @@ impl Default for Link {
         Link {
             inner: Arc::new((
                 Mutex::new(Inner {
-                    wanted: Wanted::Simulator,
+                    wanted: Wanted::Simulator(SimOptions::default()),
                     found_box: None,
                     generation: 0,
                     state: State::Connected,
@@ -322,7 +328,7 @@ impl Link {
     /// Whether the simulator is the controller, so it may be used.
     pub fn simulated(&self) -> bool {
         let inner = self.lock();
-        inner.wanted == Wanted::Simulator && !inner.suspended
+        matches!(inner.wanted, Wanted::Simulator(_)) && !inner.suspended
     }
 
     /// How the connection stands, for race control.
@@ -521,11 +527,12 @@ fn logged_usb_box(usb_box: usbbox::UsbBox, log: &ControllerLog) -> Opened {
 }
 
 /// Keeps the connection to the wanted controller until `link` is stopped.
-/// `simulator` is the simulator's connection, used whenever it is wanted;
-/// `retry` is how long to wait after a failure.
+/// `sim` and `simulator` are the simulator and its connection, used
+/// whenever it is wanted; `retry` is how long to wait after a failure.
 pub fn run(
     link: &Link,
     target: &impl Target,
+    sim: &Simulator,
     simulator: &Connection,
     mut open: Opener,
     retry: Duration,
@@ -544,8 +551,9 @@ pub fn run(
             continue;
         };
         match wanted {
-            Wanted::Simulator => {
-                tracing::info!("controller: simulator");
+            Wanted::Simulator(options) => {
+                tracing::info!("controller: simulator, {options:?}");
+                sim.configure(options);
                 last_failure = None;
                 target.attach(simulator.controller.clone());
                 link.set_state(generation, State::Connected);
@@ -657,8 +665,7 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::due::{OpenError, Timing, start};
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
-    use slotpilot_cc_sim::Simulator;
-    use slotpilot_store::{ChaosInput, Grid, LaneProfile, StartLightWiring};
+    use slotpilot_store::{ChaosInput, Grid, LaneProfile, SimulatorOptions, StartLightWiring};
 
     use super::*;
 
@@ -832,8 +839,13 @@ pub(crate) mod tests {
             wanted(&track),
             Wanted::Unusable(ControllerKind::LegacyUsbBox, ControllerError::Wiring, _)
         ));
-        track.controller = ControllerChoice::Simulator;
-        assert_eq!(wanted(&track), Wanted::Simulator);
+        track.controller = ControllerChoice::default();
+        assert_eq!(wanted(&track), Wanted::Simulator(SimOptions::default()));
+        track.controller = ControllerChoice::Simulator(SimulatorOptions { halts: true });
+        assert_eq!(
+            wanted(&track),
+            Wanted::Simulator(SimOptions { halts: true })
+        );
     }
 
     #[test]
@@ -1024,11 +1036,13 @@ pub(crate) mod tests {
             let (sender, reports) = mpsc::channel();
             let (sim, connection) = Simulator::new(8);
             let thread_link = link.clone();
+            let thread_sim = sim.clone();
             let thread = thread::spawn(move || {
                 let target = Recorder(Mutex::new(sender));
                 run(
                     &thread_link,
                     &target,
+                    &thread_sim,
                     &connection,
                     opener,
                     Duration::from_millis(50),
@@ -1118,7 +1132,7 @@ pub(crate) mod tests {
         ));
 
         // The simulator again.
-        harness.link.want(Wanted::Simulator);
+        harness.link.want(Wanted::Simulator(SimOptions::default()));
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         assert!(harness.link.simulated());
@@ -1212,7 +1226,7 @@ pub(crate) mod tests {
             thread::sleep(Duration::from_millis(2));
         }
         // Another track chosen meanwhile waits for the end of the test.
-        harness.link.want(Wanted::Simulator);
+        harness.link.want(Wanted::Simulator(SimOptions::default()));
         thread::sleep(Duration::from_millis(30));
         assert_eq!(harness.link.status().state, ControllerState::Testing);
 

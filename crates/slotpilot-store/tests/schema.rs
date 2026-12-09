@@ -204,6 +204,11 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "chaos_buttons/0/kind", json!("button")),
         set(&wired, "controller", json!({"kind": "legacy_usb_box"})),
         set(
+            &base,
+            "controller",
+            json!({"kind": "simulator", "halts": true}),
+        ),
+        set(
             &wired,
             "controller",
             json!({"kind": "legacy_usb_box", "box": 1}),
@@ -261,6 +266,16 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!({"kind": "simulator", "port": "COM3"}),
         ),
         set(&base, "controller", json!({"kind": "digital"})),
+        set(
+            &base,
+            "controller",
+            json!({"kind": "simulator", "halts": "yes"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "legacy_usb_box", "halts": true}),
+        ),
         set(
             &wired,
             "controller",

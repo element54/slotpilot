@@ -13,7 +13,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Features, Lights, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
 /// The simulator's clock: time since the simulated controller started.
@@ -28,6 +28,15 @@ pub enum SimError {
     Disconnected,
 }
 
+/// What kind of controller the simulator plays. `Default` is an analog
+/// track with a relay per lane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SimOptions {
+    /// It stops and releases all cars at once, as a digital system does,
+    /// instead of switching a relay per lane.
+    pub halts: bool,
+}
+
 /// A simulated track controller. Cheap to clone; clones share the clock
 /// and the connection.
 #[derive(Clone)]
@@ -35,14 +44,25 @@ pub struct Simulator {
     lanes: usize,
     clock: Clock,
     events: Sender<TrackEvent>,
-    power: Arc<Mutex<Vec<bool>>>,
-    lights: Arc<Mutex<Lights>>,
+    state: Arc<Mutex<SimState>>,
+}
+
+/// What the service switched, and what the simulator plays.
+#[derive(Default)]
+struct SimState {
+    options: SimOptions,
+    power: Vec<bool>,
+    drive: Option<Drive>,
+    lights: Lights,
 }
 
 struct SimController {
     clock: Clock,
-    power: Arc<Mutex<Vec<bool>>>,
-    lights: Arc<Mutex<Lights>>,
+    state: Arc<Mutex<SimState>>,
+}
+
+fn lock(state: &Mutex<SimState>) -> std::sync::MutexGuard<'_, SimState> {
+    state.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 impl Controller for SimController {
@@ -51,19 +71,26 @@ impl Controller for SimController {
     }
 
     fn set_power(&self, power: &[bool]) {
-        *self.power.lock().unwrap_or_else(|p| p.into_inner()) = power.to_vec();
+        lock(&self.state).power = power.to_vec();
+    }
+
+    fn set_drive(&self, drive: Drive) {
+        lock(&self.state).drive = Some(drive);
     }
 
     fn set_lights(&self, lights: Lights) {
-        *self.lights.lock().unwrap_or_else(|p| p.into_inner()) = lights;
+        lock(&self.state).lights = lights;
     }
 
     /// The simulator can do everything a track may have, so that all of
-    /// it can be tried without hardware.
+    /// it can be tried without hardware; it stops the cars by lane or all
+    /// at once, as its options say.
     fn info(&self) -> ControllerInfo {
+        let halts = lock(&self.state).options.halts;
         ControllerInfo {
             features: Features {
-                lane_power: true,
+                lane_power: !halts,
+                halts,
                 start_lights: true,
                 sectors: true,
                 refuel_points: true,
@@ -84,19 +111,16 @@ impl Simulator {
     /// A simulator with `lanes` lanes reading time from `clock`.
     pub fn with_clock(lanes: usize, clock: Clock) -> (Simulator, Connection) {
         let (events, receiver) = mpsc::channel();
-        let power = Arc::new(Mutex::new(Vec::new()));
-        let lights = Arc::new(Mutex::new(Lights::default()));
+        let state = Arc::new(Mutex::new(SimState::default()));
         let controller = Arc::new(SimController {
             clock: clock.clone(),
-            power: power.clone(),
-            lights: lights.clone(),
+            state: state.clone(),
         });
         let simulator = Simulator {
             lanes,
             clock,
             events,
-            power,
-            lights,
+            state,
         };
         let connection = Connection {
             controller,
@@ -171,12 +195,23 @@ impl Simulator {
     /// The track power as last switched, by lane; empty before the first
     /// switch.
     pub fn power(&self) -> Vec<bool> {
-        self.power.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        lock(&self.state).power.clone()
+    }
+
+    /// What the service last wanted of the cars; `None` until it says.
+    pub fn drive(&self) -> Option<Drive> {
+        lock(&self.state).drive
     }
 
     /// The start lights last shown; all off until the service shows any.
     pub fn lights(&self) -> Lights {
-        *self.lights.lock().unwrap_or_else(|p| p.into_inner())
+        lock(&self.state).lights
+    }
+
+    /// Plays another kind of controller from now on, e.g. as a track
+    /// profile asks.
+    pub fn configure(&self, options: SimOptions) {
+        lock(&self.state).options = options;
     }
 
     fn send(
@@ -217,10 +252,21 @@ mod tests {
 
     #[test]
     fn the_simulator_has_every_feature() {
-        let (_sim, connection) = Simulator::new(2);
+        let (sim, connection) = Simulator::new(2);
         let features = connection.controller.info().features;
         assert!(features.lane_power && features.start_lights && features.sectors);
-        assert!(features.refuel_points && features.chaos);
+        assert!(features.refuel_points && features.chaos && !features.halts);
+        sim.configure(SimOptions { halts: true });
+        let features = connection.controller.info().features;
+        assert!(features.halts && !features.lane_power);
+    }
+
+    #[test]
+    fn the_simulator_keeps_what_the_cars_should_do() {
+        let (sim, connection) = Simulator::new(2);
+        assert_eq!(sim.drive(), None);
+        connection.controller.set_drive(Drive::Halted);
+        assert_eq!(sim.drive(), Some(Drive::Halted));
     }
 
     #[test]

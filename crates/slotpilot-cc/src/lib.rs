@@ -128,6 +128,17 @@
 //! reconnects. Lanes without a relay, and controllers without relays,
 //! ignore it; that is the default.
 //!
+//! # Stopping all cars
+//!
+//! A controller without a relay per lane, such as a digital system, may
+//! still stop every car at once. [`Controller::set_drive`] gets what the
+//! race wants of the cars, as a [`Drive`]: free to drive, held for the
+//! start lights' countdown, or halted (a pause, chaos, the end). It is
+//! called whenever that changes and once for each new connection, next to
+//! [`Controller::set_power`]; a controller implements whichever fits it
+//! and says so in its [`Features`] (`lane_power`, `halts`). The default
+//! ignores it.
+//!
 //! # Start lights
 //!
 //! [`Controller::set_lights`] gets the [`Lights`] to show, as on screen:
@@ -253,6 +264,15 @@ pub trait Controller: Send + Sync {
         let _ = power;
     }
 
+    /// Lets every car drive, holds them for the start lights or halts
+    /// them, as `drive` says. Sent whenever it changes and once for each
+    /// new connection. For controllers that stop all cars at once (e.g. a
+    /// digital system) rather than switch relays per lane; the default
+    /// ignores it.
+    fn set_drive(&self, drive: Drive) {
+        let _ = drive;
+    }
+
     /// Shows `lights` on the start lights wired to the controller. Sent
     /// whenever a light changes and once for each new connection.
     /// Controllers without start lights ignore it, which is what the
@@ -295,6 +315,9 @@ pub struct Features {
     /// It switches the track power of lanes with relays
     /// ([`Controller::set_power`]).
     pub lane_power: bool,
+    /// It stops and releases every car at once
+    /// ([`Controller::set_drive`]).
+    pub halts: bool,
     /// It has start light lamps the service switches
     /// ([`Controller::set_lights`]).
     pub start_lights: bool,
@@ -306,6 +329,17 @@ pub struct Features {
     /// It has chaos buttons or switches ([`TrackEvent::Chaos`],
     /// [`TrackEvent::ChaosSwitch`]).
     pub chaos: bool,
+}
+
+/// What the race wants of the cars on the track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drive {
+    /// The cars may drive: in setup, between runs and while a run runs.
+    Free,
+    /// The start lights count down: the cars wait for them to go out.
+    Countdown,
+    /// The cars must stop: a pause, chaos, the end of a run.
+    Halted,
 }
 
 /// The start lights to show, as in Formula 1: the red lights come on one

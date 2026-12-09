@@ -19,9 +19,12 @@ A connector opens the device and returns a `Connection`:
   running race and opens the device again every few seconds.
 - `controller`: an `Arc<dyn Controller>` with `now()` (the controller's
   clock, which stamps every race control command), `set_power` (track power
-  per lane), `set_lights` (start lights: red lights on, green, yellow),
+  per lane), `set_drive` (whether cars may drive, wait for the start
+  lights or must stop, for controllers that stop all cars at once, e.g. a
+  digital system), `set_lights` (start lights: red lights on, green, yellow),
   `info` (firmware, inputs and outputs, and the `Features` the wiring
-  gives: track power, start lights, timing points, refuel points, chaos;
+  gives: track power per lane, halting all cars, start lights, timing
+  points, refuel points, chaos;
   race control shows only what the controller has) and `io` (input and
   output levels for testing the wiring). It is called from
   several threads and must never block on the device.

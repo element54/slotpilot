@@ -32,7 +32,11 @@
           "additionalProperties": false,
           "required": ["kind"],
           "properties": {
-            "kind": { "const": "simulator" }
+            "kind": { "const": "simulator" },
+            "halts": {
+              "description": "Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false.",
+              "type": "boolean"
+            }
           }
         },
         {

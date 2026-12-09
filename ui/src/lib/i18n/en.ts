@@ -394,6 +394,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
   'profiles.box_number': 'Box number',
   'profiles.box_number_auto': 'automatic',
+  'profiles.sim_halts': 'Halt all cars at once, as a digital system',
+  'profiles.sim_halts_hint':
+    'The simulator then plays a controller without a relay per lane that stops and releases every car at once.',
   'profiles.box_number_hint':
     'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
   'profiles.port': 'Port',
@@ -1090,6 +1093,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.features': 'Can do',
   'wiring.features_none': 'Passes only',
   'wiring.feature.lane_power': 'track power',
+  'wiring.feature.halts': 'halting all cars',
   'wiring.feature.start_lights': 'start lights',
   'wiring.feature.sectors': 'timing points',
   'wiring.feature.refuel_points': 'refuel points',

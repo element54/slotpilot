@@ -157,6 +157,7 @@ describe('featureList', () => {
     expect(
       featureList({
         lane_power: true,
+        halts: false,
         start_lights: false,
         sectors: true,
         refuel_points: false,
@@ -166,11 +167,12 @@ describe('featureList', () => {
     expect(
       featureList({
         lane_power: false,
+        halts: true,
         start_lights: false,
         sectors: false,
         refuel_points: false,
         chaos: false,
       }),
-    ).toEqual([]);
+    ).toEqual(['halts']);
   });
 });
