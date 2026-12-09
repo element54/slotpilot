@@ -16,6 +16,10 @@
   import { controllerKindKey } from './lib/controller'
   import { formatRaceClock } from './lib/format'
   import type { MessageKey, Params } from './lib/i18n'
+  import Download from '@lucide/svelte/icons/download'
+  import Eraser from '@lucide/svelte/icons/eraser'
+  import Plug from '@lucide/svelte/icons/plug'
+  import Unplug from '@lucide/svelte/icons/unplug'
 
   interface Props {
     api: Api
@@ -256,11 +260,11 @@
       </label>
       {#if running}
         <button type="button" onclick={() => act(() => api.stopConnectorTest())}>
-          {t('connector_test.disconnect')}
+          <Unplug />{t('connector_test.disconnect')}
         </button>
       {:else}
         <button type="submit" class="primary" disabled={!settingsValid}>
-          {t('connector_test.connect')}
+          <Plug />{t('connector_test.connect')}
         </button>
       {/if}
     </div>
@@ -361,8 +365,12 @@
       <input type="checkbox" bind:checked={follow} />
       {t('connector_test.follow')}
     </label>
-    <button onclick={() => (log = [])} disabled={log.length === 0}>{t('connector_test.clear')}</button>
-    <button onclick={download} disabled={log.length === 0}>{t('connector_test.download')}</button>
+    <button onclick={() => (log = [])} disabled={log.length === 0}>
+      <Eraser />{t('connector_test.clear')}
+    </button>
+    <button onclick={download} disabled={log.length === 0}>
+      <Download />{t('connector_test.download')}
+    </button>
   </div>
   <div class="log" bind:this={logBox}>
     {#each lines as line, index (log[index].seq)}

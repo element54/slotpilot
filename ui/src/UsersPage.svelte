@@ -14,6 +14,12 @@
   import type { MessageKey, Params } from './lib/i18n'
   import { sameEditor, type Editor } from './lib/menu'
   import type { Column } from './lib/table'
+  import IconButton from './IconButton.svelte'
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import Check from '@lucide/svelte/icons/check'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import Trash from '@lucide/svelte/icons/trash'
+  import UserPlus from '@lucide/svelte/icons/user-plus'
 
   interface Props {
     api: Api
@@ -150,7 +156,9 @@
 {/if}
 
 {#snippet tools()}
-  <button class="primary" onclick={() => onopen({ kind: 'new' })}>{t('users.create')}</button>
+  <button class="primary" onclick={() => onopen({ kind: 'new' })}>
+    <UserPlus />{t('users.create')}
+  </button>
 {/snippet}
 
 {#if form === null}
@@ -182,10 +190,12 @@
           </select>
         {:else if other.id !== user.id}
           <div class="row-actions">
-            <button onclick={() => onopen({ kind: 'password', id: String(other.id) })}>
-              {t('users.set_password')}
-            </button>
-            <button onclick={() => deleteUser(other)}>{t('users.delete')}</button>
+            <IconButton
+              icon={KeyRound}
+              label={t('users.set_password')}
+              onclick={() => onopen({ kind: 'password', id: String(other.id) })}
+            />
+            <IconButton icon={Trash} label={t('users.delete')} onclick={() => deleteUser(other)} />
           </div>
         {/if}
       {/snippet}
@@ -194,7 +204,7 @@
 {:else}
   <form class="panel editor" onsubmit={submit}>
     <div class="editor-head">
-      <button type="button" onclick={onclose}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>
         {form.kind === 'new'
           ? t('users.create')
@@ -231,6 +241,7 @@
     {/if}
     <div class="buttons">
       <button class="primary" type="submit">
+        {#if form.kind === 'new'}<UserPlus />{:else}<Check />{/if}
         {form.kind === 'new' ? t('users.create') : t('action.save')}
       </button>
       <button type="button" onclick={onclose}>{t('action.cancel')}</button>

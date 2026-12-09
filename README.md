@@ -99,4 +99,4 @@ Then run `sudo udevadm control --reload` and plug the box in again. `TAG+="uacce
 
 SlotPilot is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). See [`LICENSE`](LICENSE) for the full text.
 
-The fonts shipped with the UI are licensed under the SIL Open Font License. The HEIC photo decoder in the UI is [libheif](https://github.com/strukturag/libheif) with libde265, built for the browser by [libheif-js](https://github.com/catdad-experiments/libheif-js), licensed under the GNU Lesser General Public License version 3.
+The fonts shipped with the UI are licensed under the SIL Open Font License. The HEIC photo decoder in the UI is [libheif](https://github.com/strukturag/libheif) with libde265, built for the browser by [libheif-js](https://github.com/catdad-experiments/libheif-js), licensed under the GNU Lesser General Public License version 3. The icons are from [Lucide](https://lucide.dev), licensed under the ISC License (those derived from Feather under the MIT License).

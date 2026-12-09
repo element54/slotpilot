@@ -12,6 +12,12 @@
     setCar,
   } from './lib/meeting'
   import type { ClientMessage, EntrantInput, Meeting, StartOrder } from './lib/protocol'
+  import IconButton from './IconButton.svelte'
+  import ArrowDown from '@lucide/svelte/icons/arrow-down'
+  import ArrowUp from '@lucide/svelte/icons/arrow-up'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Shuffle from '@lucide/svelte/icons/shuffle'
+  import X from '@lucide/svelte/icons/x'
 
   let {
     meeting,
@@ -68,7 +74,9 @@
       </select>
     </label>
     {#if meeting.order === 'random'}
-      <button onclick={() => send({ type: 'draw_start_order' })}>{t('meeting.draw_again')}</button>
+      <button onclick={() => send({ type: 'draw_start_order' })}>
+        <Shuffle />{t('meeting.draw_again')}
+      </button>
     {/if}
   </div>
   {#if meeting.order === 'qualifying'}
@@ -96,20 +104,24 @@
           </select>
         </label>
         {#if meeting.order === 'manual'}
-          <button
+          <IconButton
+            icon={ArrowUp}
+            label={t('meeting.move_up')}
             disabled={index === 0}
-            aria-label={t('meeting.move_up')}
-            onclick={() => update(moveEntrant(list, index, -1))}>↑</button
-          >
-          <button
+            onclick={() => update(moveEntrant(list, index, -1))}
+          />
+          <IconButton
+            icon={ArrowDown}
+            label={t('meeting.move_down')}
             disabled={index === list.length - 1}
-            aria-label={t('meeting.move_down')}
-            onclick={() => update(moveEntrant(list, index, 1))}>↓</button
-          >
+            onclick={() => update(moveEntrant(list, index, 1))}
+          />
         {/if}
-        <button onclick={() => update(removeEntrant(list, entrant.driver.id))}>
-          {t('meeting.remove')}
-        </button>
+        <IconButton
+          icon={X}
+          label={t('meeting.remove')}
+          onclick={() => update(removeEntrant(list, entrant.driver.id))}
+        />
       </li>
     {/each}
   </ol>
@@ -137,7 +149,7 @@
           {/each}
         </select>
       </label>
-      <button disabled={newDriver === ''} onclick={add}>{t('meeting.add')}</button>
+      <button disabled={newDriver === ''} onclick={add}><Plus />{t('meeting.add')}</button>
     </div>
   {:else if drivers.length === 0}
     <p class="hint">{t('setup.no_drivers_yet')}</p>

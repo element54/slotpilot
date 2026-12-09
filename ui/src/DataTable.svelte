@@ -5,6 +5,10 @@
   import type { Snippet } from 'svelte'
   import type { MessageKey, Params } from './lib/i18n'
   import { ariaSort, nextSort, tableRows, type Column, type Sort } from './lib/table'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
+  import Search from '@lucide/svelte/icons/search'
 
   interface Props {
     rows: readonly T[]
@@ -54,14 +58,16 @@
   {#if search || toolbar}
     <div class="bar">
       {#if search}
-        <input
-          class="search"
-          type="search"
-          bind:value={query}
-          placeholder={t('table.search')}
-          aria-label={t('table.search')}
-          disabled={rows.length === 0}
-        />
+        <label class="search">
+          <Search />
+          <input
+            type="search"
+            bind:value={query}
+            placeholder={t('table.search')}
+            aria-label={t('table.search')}
+            disabled={rows.length === 0}
+          />
+        </label>
         {#if query.trim() !== '' && rows.length > 0}
           <span class="muted">{t('table.count', { shown: shown.length, total: rows.length })}</span>
         {/if}
@@ -96,7 +102,13 @@
                   >
                     {column.label}
                     <span class="arrow" aria-hidden="true">
-                      {sort?.column === column.id ? (sort.direction === 'asc' ? '▲' : '▼') : '↕'}
+                      {#if sort?.column !== column.id}
+                        <ChevronsUpDown />
+                      {:else if sort.direction === 'asc'}
+                        <ChevronUp />
+                      {:else}
+                        <ChevronDown />
+                      {/if}
                     </span>
                   </button>
                 {:else}
@@ -136,8 +148,24 @@
   }
 
   .search {
+    position: relative;
     flex: 0 1 320px;
     min-width: 160px;
+    display: flex;
+    align-items: center;
+  }
+
+  .search :global(svg.lucide) {
+    position: absolute;
+    left: 10px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .search input {
+    flex: 1;
+    min-width: 0;
+    padding-left: 34px;
   }
 
   .tools {
@@ -214,8 +242,13 @@
   }
 
   .arrow {
-    font-size: 11px;
+    display: inline-flex;
     opacity: 0.7;
+  }
+
+  .arrow :global(svg.lucide) {
+    width: 1em;
+    height: 1em;
   }
 
   /* Row states the pages set through `rowClass`. */
@@ -243,5 +276,10 @@
   td :global(.row-actions .button) {
     font-size: 14px;
     padding: 6px 10px;
+  }
+
+  td :global(.row-actions .icon-only) {
+    font-size: 16px;
+    padding: 6px 8px;
   }
 </style>

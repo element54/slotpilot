@@ -8,6 +8,7 @@
     type Api,
   } from './lib/api'
   import type { MessageKey, Params } from './lib/i18n'
+  import Check from '@lucide/svelte/icons/check'
 
   interface Props {
     api: Api
@@ -70,7 +71,7 @@
   {/if}
   <div>
     <button class="primary" type="submit" disabled={lifetimeH === null}>
-      {t('action.save')}
+      <Check />{t('action.save')}
     </button>
   </div>
 </form>

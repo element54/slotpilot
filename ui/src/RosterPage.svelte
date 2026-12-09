@@ -29,6 +29,17 @@
   } from './lib/transfer'
   import { preparePhoto, PhotoProblem } from './lib/photo'
   import type { Column } from './lib/table'
+  import IconButton from './IconButton.svelte'
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import Check from '@lucide/svelte/icons/check'
+  import FileBraces from '@lucide/svelte/icons/file-braces'
+  import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet'
+  import ImageOff from '@lucide/svelte/icons/image-off'
+  import ImageUp from '@lucide/svelte/icons/image-up'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash from '@lucide/svelte/icons/trash'
+  import Upload from '@lucide/svelte/icons/upload'
 
   interface Props {
     /** Whether the page shows the drivers or the cars. */
@@ -331,14 +342,16 @@
 
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
-    {t(kind === 'drivers' ? 'roster.new_driver' : 'roster.new_car')}
+    <Plus />{t(kind === 'drivers' ? 'roster.new_driver' : 'roster.new_car')}
   </button>
   <a class="button" href={rosterExportUrl(kind, 'json')} download>
-    {t(kind === 'drivers' ? 'roster.export_json_photos' : 'roster.export_json')}
+    <FileBraces />{t(kind === 'drivers' ? 'roster.export_json_photos' : 'roster.export_json')}
   </a>
-  <a class="button" href={rosterExportUrl(kind, 'csv')} download>{t('roster.export_csv')}</a>
+  <a class="button" href={rosterExportUrl(kind, 'csv')} download>
+    <FileSpreadsheet />{t('roster.export_csv')}
+  </a>
   <label class="button">
-    {t('roster.import')}
+    <Upload />{t('roster.import')}
     <input
       type="file"
       accept="application/json,.json"
@@ -377,8 +390,15 @@
             {existing.spoken_name ?? ''}
           {:else}
             <div class="row-actions">
-              <label class="button">
-                {preparingPhoto === existing.id ? t('roster.photo_preparing') : t('roster.photo_choose')}
+              <label
+                class="button"
+                class:icon-only={preparingPhoto !== existing.id}
+                title={t('roster.photo_choose')}
+              >
+                <ImageUp />
+                <span class:visually-hidden={preparingPhoto !== existing.id}>
+                  {preparingPhoto === existing.id ? t('roster.photo_preparing') : t('roster.photo_choose')}
+                </span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
@@ -388,12 +408,18 @@
                 />
               </label>
               {#if existing.photo}
-                <button onclick={() => change(() => api.deletePhoto(existing.id))}>
-                  {t('roster.photo_remove')}
-                </button>
+                <IconButton
+                  icon={ImageOff}
+                  label={t('roster.photo_remove')}
+                  onclick={() => change(() => api.deletePhoto(existing.id))}
+                />
               {/if}
-              <button onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}>{t('roster.edit')}</button>
-              <button onclick={() => deleteDriver(existing)}>{t('roster.delete')}</button>
+              <IconButton
+                icon={Pencil}
+                label={t('roster.edit')}
+                onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
+              />
+              <IconButton icon={Trash} label={t('roster.delete')} onclick={() => deleteDriver(existing)} />
             </div>
           {/if}
         {/snippet}
@@ -422,8 +448,12 @@
             {existing.class ?? ''}
           {:else}
             <div class="row-actions">
-              <button onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}>{t('roster.edit')}</button>
-              <button onclick={() => deleteCar(existing)}>{t('roster.delete')}</button>
+              <IconButton
+                icon={Pencil}
+                label={t('roster.edit')}
+                onclick={() => onopen({ kind: 'edit', id: String(existing.id) })}
+              />
+              <IconButton icon={Trash} label={t('roster.delete')} onclick={() => deleteCar(existing)} />
             </div>
           {/if}
         {/snippet}
@@ -433,7 +463,7 @@
 {:else if kind === 'drivers'}
   <form class="panel editor form" onsubmit={saveDriver}>
     <div class="editor-head">
-      <button type="button" onclick={onclose}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>{editingDriver === null ? t('roster.new_driver') : t('roster.edit_driver')}</h2>
     </div>
     <label>
@@ -461,14 +491,14 @@
       />
     </label>
     <div class="buttons">
-      <button class="primary" type="submit">{t('action.save')}</button>
+      <button class="primary" type="submit"><Check />{t('action.save')}</button>
       <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {:else}
   <form class="panel editor form" onsubmit={saveCar}>
     <div class="editor-head">
-      <button type="button" onclick={onclose}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>{editingCar === null ? t('roster.new_car') : t('roster.edit_car')}</h2>
     </div>
     <label>
@@ -509,7 +539,7 @@
       </label>
     </div>
     <div class="buttons">
-      <button class="primary" type="submit">{t('action.save')}</button>
+      <button class="primary" type="submit"><Check />{t('action.save')}</button>
       <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>

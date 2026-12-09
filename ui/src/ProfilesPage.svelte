@@ -39,6 +39,15 @@
     type TrackFile,
     type TrackForm,
   } from './lib/profiles'
+  import IconButton from './IconButton.svelte'
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import Check from '@lucide/svelte/icons/check'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Download from '@lucide/svelte/icons/download'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash from '@lucide/svelte/icons/trash'
+  import Upload from '@lucide/svelte/icons/upload'
 
   interface Props {
     api: Api
@@ -382,10 +391,10 @@
 
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
-    {t(kind === 'tracks' ? 'profiles.new_track' : 'profiles.new_race')}
+    <Plus />{t(kind === 'tracks' ? 'profiles.new_track' : 'profiles.new_race')}
   </button>
   <label class="button">
-    {t('profiles.import')}
+    <Upload />{t('profiles.import')}
     <input
       type="file"
       accept="application/json,.json"
@@ -398,10 +407,18 @@
 
 {#snippet rowActions(existing: Profile<TrackFile> | Profile<RaceFile>, remove: () => void)}
   <div class="row-actions">
-    <button onclick={() => download(existing)}>{t('profiles.download')}</button>
-    <button onclick={() => onopen({ kind: 'edit', id: existing.id })}>{t('profiles.edit')}</button>
-    <button onclick={() => onopen({ kind: 'copy', id: existing.id })}>{t('profiles.copy')}</button>
-    <button onclick={remove}>{t('profiles.delete')}</button>
+    <IconButton icon={Download} label={t('profiles.download')} onclick={() => download(existing)} />
+    <IconButton
+      icon={Pencil}
+      label={t('profiles.edit')}
+      onclick={() => onopen({ kind: 'edit', id: existing.id })}
+    />
+    <IconButton
+      icon={Copy}
+      label={t('profiles.copy')}
+      onclick={() => onopen({ kind: 'copy', id: existing.id })}
+    />
+    <IconButton icon={Trash} label={t('profiles.delete')} onclick={remove} />
   </div>
 {/snippet}
 
@@ -468,7 +485,7 @@
 {:else if kind === 'tracks'}
   <form class="panel editor form" onsubmit={saveTrack} novalidate>
     <div class="editor-head">
-      <button type="button" onclick={onclose}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>{editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}</h2>
     </div>
     <p class="hint">{t('profiles.applies_later')}</p>
@@ -636,14 +653,14 @@
       </ul>
     {/if}
     <div class="buttons">
-      <button class="primary" type="submit">{t('action.save')}</button>
+      <button class="primary" type="submit"><Check />{t('action.save')}</button>
       <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>
 {:else}
   <form class="panel editor form" onsubmit={saveRace} novalidate>
     <div class="editor-head">
-      <button type="button" onclick={onclose}>{t('table.back')}</button>
+      <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>{editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}</h2>
     </div>
     <p class="hint">{t('profiles.applies_later')}</p>
@@ -1144,7 +1161,7 @@
       </ul>
     {/if}
     <div class="buttons">
-      <button class="primary" type="submit">{t('action.save')}</button>
+      <button class="primary" type="submit"><Check />{t('action.save')}</button>
       <button type="button" onclick={onclose}>{t('action.cancel')}</button>
     </div>
   </form>

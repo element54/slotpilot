@@ -18,6 +18,7 @@
     type LightKind,
     type PinUse,
   } from './lib/wiring'
+  import Eraser from '@lucide/svelte/icons/eraser'
 
   interface Props {
     api: Api
@@ -278,7 +279,7 @@
       {#if strays.length > 0}
         <p class="alert">
           {t('wiring.strays', { inputs: strays.join(', ') })}
-          <button onclick={() => (strays = [])}>{t('wiring.strays_clear')}</button>
+          <button onclick={() => (strays = [])}><Eraser />{t('wiring.strays_clear')}</button>
         </p>
       {/if}
     </section>
@@ -342,7 +343,7 @@
           {/each}
         </tbody>
       </table>
-      <button onclick={clearLatency}>{t('wiring.latency_clear')}</button>
+      <button onclick={clearLatency}><Eraser />{t('wiring.latency_clear')}</button>
     {/if}
   </section>
 {/if}

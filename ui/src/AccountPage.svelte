@@ -37,6 +37,7 @@
       passwordMessage = { text: failed(error), ok: false }
     }
   }
+  import KeyRound from '@lucide/svelte/icons/key-round'
 </script>
 
 <form class="panel" onsubmit={changePassword}>
@@ -63,5 +64,5 @@
   {#if passwordMessage}
     <p class={passwordMessage.ok ? 'success' : 'error'} role="status">{passwordMessage.text}</p>
   {/if}
-  <button class="primary" type="submit">{t('password.title')}</button>
+  <button class="primary" type="submit"><KeyRound />{t('password.title')}</button>
 </form>

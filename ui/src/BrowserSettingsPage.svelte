@@ -5,6 +5,7 @@
   import { ApiError, apiErrorText, type Api, type BrowserSettings, type Preset } from './lib/api'
   import { browserSettingsToSave, chosenPreset } from './lib/browserSettings'
   import type { MessageKey, Params } from './lib/i18n'
+  import Check from '@lucide/svelte/icons/check'
 
   interface Props {
     api: Api
@@ -90,7 +91,7 @@
     <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
   {/if}
   <div>
-    <button class="primary" type="submit" disabled={toSave === null}>{t('action.save')}</button>
+    <button class="primary" type="submit" disabled={toSave === null}><Check />{t('action.save')}</button>
   </div>
 </form>
 

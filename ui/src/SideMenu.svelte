@@ -19,6 +19,11 @@
   } from './lib/menu'
   import type { Theme } from './lib/theme'
   import type { Design } from './lib/views/route'
+  import { chooserIcon as ChooserIcon, designIcons, pageIcons } from './lib/icons'
+  import LogOut from '@lucide/svelte/icons/log-out'
+  import Moon from '@lucide/svelte/icons/moon'
+  import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
+  import Sun from '@lucide/svelte/icons/sun'
 
   let {
     t,
@@ -130,26 +135,30 @@
 {#snippet link(entry: Entry)}
   {#if 'page' in entry}
     {@const page = entry.page}
+    {@const Icon = pageIcons[page]}
     <a
       class="entry"
       href={pageUrl(page)}
       aria-current={isCurrent(entry) ? 'page' : undefined}
       onclick={(event) => inPlace(event, pageHandler(page))}
     >
+      <Icon />
       {t(pageLabels[page])}
     </a>
   {:else if 'view' in entry}
     {@const view = entry.view}
+    {@const Icon = designIcons[view]}
     <a
       class="entry"
       href={viewHref(view)}
       aria-current={isCurrent(entry) ? 'page' : undefined}
       onclick={(event) => inPlace(event, viewHandler(view))}
     >
+      <Icon />
       {t(`view.design.${view}`)}
     </a>
   {:else}
-    <a class="entry" href={entry.href}>{t('nav.view_chooser')}</a>
+    <a class="entry" href={entry.href}><ChooserIcon />{t('nav.view_chooser')}</a>
   {/if}
 {/snippet}
 
@@ -166,7 +175,7 @@
   <div class="menu-head">
     <span>{t('nav.menu')}</span>
     <button class="menu-toggle" title={t('nav.menu.close')} onclick={onclose}>
-      <span aria-hidden="true">«</span>
+      <PanelLeftClose />
       <span class="visually-hidden">{t('nav.menu.close')}</span>
     </button>
   </div>
@@ -208,10 +217,13 @@
         aria-current={'page' in current && current.page === 'account' ? 'page' : undefined}
         onclick={(event) => inPlace(event, pageHandler('account'))}
       >
-        {me.user.name}
-        <span class="role">{t(`role.${me.user.role}`)}</span>
+        <pageIcons.account />
+        <span class="who">
+          {me.user.name}
+          <span class="role">{t(`role.${me.user.role}`)}</span>
+        </span>
       </a>
-      <button onclick={onlogout}>{t('auth.logout')}</button>
+      <button onclick={onlogout}><LogOut />{t('auth.logout')}</button>
     {:else if me?.state === 'logged_out'}
       <a
         class="entry"
@@ -219,6 +231,7 @@
         aria-current={'page' in current && current.page === 'login' ? 'page' : undefined}
         onclick={(event) => inPlace(event, pageHandler('login'))}
       >
+        <pageIcons.login />
         {t('auth.login')}
       </a>
     {/if}
@@ -235,6 +248,7 @@
         </select>
       </label>
       <button onclick={() => ontheme(theme === 'dark' ? 'light' : 'dark')}>
+        {#if theme === 'dark'}<Sun />{:else}<Moon />{/if}
         {t(theme === 'dark' ? 'settings.theme.light' : 'settings.theme.dark')}
       </button>
     </div>
@@ -348,7 +362,8 @@
 
   .entry {
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 10px;
     width: 100%;
     box-sizing: border-box;
     text-align: left;
@@ -372,6 +387,19 @@
     font-weight: 700;
   }
 
+  .entry :global(svg.lucide) {
+    color: var(--muted);
+  }
+
+  .entry[aria-current='page'] :global(svg.lucide) {
+    color: var(--accent);
+  }
+
+  .who {
+    display: flex;
+    flex-direction: column;
+  }
+
   .role {
     font-size: 13px;
     font-weight: 400;
@@ -393,9 +421,13 @@
   }
 
   .menu-toggle {
-    font-size: 20px;
     line-height: 1;
-    padding: 8px 12px;
+    padding: 8px 10px;
+  }
+
+  .menu-toggle :global(svg.lucide) {
+    margin: 0;
+    vertical-align: middle;
   }
 
   .menu.overlay {
@@ -419,13 +451,5 @@
       z-index: 10;
       box-shadow: 0 0 24px rgb(0 0 0 / 0.3);
     }
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 </style>

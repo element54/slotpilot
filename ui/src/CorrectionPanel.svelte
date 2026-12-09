@@ -14,6 +14,8 @@
   import { formatLapTime } from './lib/format'
   import type { MessageKey, Params } from './lib/i18n'
   import type { ClientMessage, Snapshot } from './lib/protocol'
+  import PencilLine from '@lucide/svelte/icons/pencil-line'
+  import Undo2 from '@lucide/svelte/icons/undo-2'
 
   let {
     snapshot,
@@ -106,7 +108,7 @@
       </label>
     {/if}
     <button class="primary" disabled={row === null || correction === null}>
-      {t('corrections.correct')}
+      <PencilLine />{t('corrections.correct')}
     </button>
   </form>
   {#if standing !== null && standing.recent_laps_ms.length > 0}
@@ -128,7 +130,7 @@
             <span class="meta">{t('corrections.revoked')}</span>
           {:else if revocable.has(entry.id)}
             <button type="button" onclick={() => revoke(entry.id, entry.heat)}>
-              {t('corrections.revoke')}
+              <Undo2 />{t('corrections.revoke')}
             </button>
           {/if}
         </li>

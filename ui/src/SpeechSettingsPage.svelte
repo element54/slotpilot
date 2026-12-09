@@ -33,6 +33,8 @@
   } from './lib/speechSettings'
   import type { Column } from './lib/table'
   import { serverKinds } from './lib/views/say'
+  import Check from '@lucide/svelte/icons/check'
+  import Eraser from '@lucide/svelte/icons/eraser'
 
   interface Props {
     api: Api
@@ -291,7 +293,9 @@
         </ul>
       {/if}
       <div>
-        <button type="button" onclick={clearCache}>{t('speech_settings.cache_clear')}</button>
+        <button type="button" onclick={clearCache}>
+          <Eraser />{t('speech_settings.cache_clear')}
+        </button>
       </div>
       {#if engines !== null}
         <h3>{t('speech_settings.engines')}</h3>
@@ -431,7 +435,7 @@
       <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
     {/if}
     <div>
-      <button class="primary" type="submit" disabled={choice === null}>{t('action.save')}</button>
+      <button class="primary" type="submit" disabled={choice === null}><Check />{t('action.save')}</button>
     </div>
   {/if}
 </form>
