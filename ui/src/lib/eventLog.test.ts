@@ -33,6 +33,7 @@ function pass(
 describe('logGroup', () => {
   it('puts every kind in a group of the filter', () => {
     expect(logGroup('pass')).toBe('passes');
+    expect(logGroup('sector')).toBe('passes');
     expect(logGroup('start')).toBe('control');
     expect(logGroup('pause')).toBe('control');
     expect(logGroup('chaos')).toBe('chaos');
@@ -159,6 +160,10 @@ describe('refuel points in the log', () => {
       'start/finish',
     );
     expect(passDetail(event('refuel', 20, 1), t)).toBe('');
+  });
+
+  it('leave out the timing points in print as well', () => {
+    expect(printedEvents([event('sector', 1, 1)])).toEqual([]);
   });
 
   it('are not printed, the stops are', () => {

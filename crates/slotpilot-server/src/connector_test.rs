@@ -777,10 +777,11 @@ impl ConnectorTest {
                         }
                     }
                     // Chaos comes with its button on the extra stream; the
-                    // test wires no refuel points.
+                    // test wires no refuel points and no timing points.
                     Ok(
                         TrackEvent::Chaos { .. }
                         | TrackEvent::ChaosSwitch { .. }
+                        | TrackEvent::Sector { .. }
                         | TrackEvent::RefuelEnter { .. }
                         | TrackEvent::RefuelExit { .. },
                     ) => {}
@@ -826,8 +827,8 @@ pub enum SimAction {
     Chaos,
 }
 
-/// The log entry for a track event; none for refuel points, which the
-/// test neither wires nor simulates.
+/// The log entry for a track event; none for refuel points and timing
+/// points, which the test neither wires nor simulates.
 fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
         TrackEvent::Pass { lane, at } => LogItem::Pass {
@@ -843,7 +844,8 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             lane,
             at_ms: clock_ms(at),
         },
-        TrackEvent::RefuelEnter { .. }
+        TrackEvent::Sector { .. }
+        | TrackEvent::RefuelEnter { .. }
         | TrackEvent::RefuelExit { .. }
         | TrackEvent::ChaosSwitch { .. } => return None,
     })

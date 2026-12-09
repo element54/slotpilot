@@ -219,6 +219,7 @@ impl RaceResult {
             place: None,
             penalty,
             correction,
+            sector: None,
         });
     }
 

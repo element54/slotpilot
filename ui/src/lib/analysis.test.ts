@@ -177,6 +177,9 @@ describe('eventText', () => {
     expect(eventText({ ...event('refuel', 20, 2), duration_s: 1.8 }, name, t)).toBe(
       'Lap 20: Mia refuels (+1.8 s)',
     );
+    expect(eventText({ ...event('sector', 4, 1), sector: 2 }, name, t)).toBe(
+      'Lap 4: Jonas passes timing point 2',
+    );
   });
 
   it('names the lane of a chaos button and how long the race stood', () => {

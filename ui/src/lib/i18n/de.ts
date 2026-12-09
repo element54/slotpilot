@@ -681,6 +681,7 @@ const de = {
   'analysis.event.refuel_enter': '{name} am Tankpunkt',
   'analysis.event.refuel_exit': '{name} verlässt den Tankpunkt',
   'analysis.event.pass': 'Durchfahrt {name}',
+  'analysis.event.sector': '{name} an Zwischenzeit {sector}',
   'analysis.event.start': 'Start',
   'analysis.event.resume': 'Fortgesetzt',
   'analysis.event.end': 'Von der Rennleitung beendet',

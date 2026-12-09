@@ -4,7 +4,8 @@
 //! presses, and stamped with the simulator's own clock. A car stays on the
 //! sensor (to refuel) until [`Simulator::leave`]; a refuel point of its
 //! own is reached and left with [`Simulator::refuel_enter`] and
-//! [`Simulator::refuel_exit`]. Chaos buttons are pressed with
+//! [`Simulator::refuel_exit`]; timing points between start/finish and
+//! start/finish are passed with [`Simulator::sector`]. Chaos buttons are pressed with
 //! [`Simulator::chaos`]; the track power that the race logic switches is
 //! kept for [`Simulator::power`].
 
@@ -92,6 +93,12 @@ impl Simulator {
     /// Simulates a car passing start/finish on `lane` (counting from 0) now.
     pub fn pass(&self, lane: usize) -> Result<(), SimError> {
         self.send(lane, |lane, at| TrackEvent::Pass { lane, at })
+    }
+
+    /// Simulates a car passing timing point `sector` (counting from 1,
+    /// start/finish not among them) on `lane` now.
+    pub fn sector(&self, lane: usize, sector: usize) -> Result<(), SimError> {
+        self.send(lane, |lane, at| TrackEvent::Sector { lane, sector, at })
     }
 
     /// Simulates the car on `lane` leaving the start/finish sensor now.
@@ -222,6 +229,23 @@ mod tests {
             })
         );
         assert_eq!(sim.leave(2), Err(SimError::UnknownLane));
+    }
+
+    #[test]
+    fn sectors_are_reported_with_the_current_time() {
+        let (clock, time) = manual_clock();
+        let (sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(2_500);
+        assert_eq!(sim.sector(1, 2), Ok(()));
+        assert_eq!(
+            connection.events.try_recv(),
+            Ok(TrackEvent::Sector {
+                lane: 1,
+                sector: 2,
+                at: Timestamp::from_millis(2_500)
+            })
+        );
+        assert_eq!(sim.sector(2, 1), Err(SimError::UnknownLane));
     }
 
     #[test]

@@ -155,6 +155,7 @@ impl RunLog {
             place: None,
             penalty: None,
             correction: None,
+            sector: None,
         }
     }
 
@@ -360,6 +361,16 @@ impl RunLog {
             time_s: lap.map(seconds),
             pass: Some(pass),
             ..Self::event(ResultEventKind::Pass, moment, moment.laps_of(lane))
+        };
+        self.push(moment, false, event);
+    }
+
+    /// A car passed timing point `sector` on track lane `lane`.
+    pub fn sector(&mut self, lane: usize, sector: usize, moment: &Moment) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            sector: Some(sector),
+            ..Self::event(ResultEventKind::Sector, moment, moment.laps_of(lane))
         };
         self.push(moment, false, event);
     }

@@ -195,6 +195,9 @@ pub enum ResultEventKind {
     RefuelExit,
     /// A car passed start/finish; `pass` says whether and how it counted.
     Pass,
+    /// A car passed a timing point between start/finish and start/finish;
+    /// `sector` says which.
+    Sector,
     /// The run, the heat or the qualifying run started.
     Start,
     /// Race control resumed the run after a pause.
@@ -319,6 +322,10 @@ pub struct ResultEvent {
     /// about a correction is about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub correction: Option<usize>,
+    /// The timing point (counting from 1, start/finish not among them) a
+    /// car passed; only for a sector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector: Option<usize>,
 }
 
 /// The result of one finished run, best first.
@@ -555,6 +562,7 @@ impl RaceResult {
             "position",
             "place",
             "penalty",
+            "sector",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -580,6 +588,7 @@ impl RaceResult {
                 optional(event.position),
                 event.place.as_ref().map_or_else(String::new, name_of),
                 optional(event.penalty),
+                optional(event.sector),
             ];
             csv.push_str(&csv_row(&row));
         }
@@ -725,6 +734,7 @@ pub(crate) mod tests {
                     place: None,
                     penalty: None,
                     correction: None,
+                    sector: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -738,6 +748,7 @@ pub(crate) mod tests {
                     place: None,
                     penalty: None,
                     correction: None,
+                    sector: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -751,6 +762,7 @@ pub(crate) mod tests {
                     place: None,
                     penalty: None,
                     correction: None,
+                    sector: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -764,6 +776,7 @@ pub(crate) mod tests {
                     place: None,
                     penalty: None,
                     correction: None,
+                    sector: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -777,6 +790,7 @@ pub(crate) mod tests {
                     place: None,
                     penalty: None,
                     correction: None,
+                    sector: None,
                 },
             ],
             penalties: Vec::new(),
@@ -886,24 +900,40 @@ pub(crate) mod tests {
 
     #[test]
     fn writes_the_events_as_csv_with_the_driver_of_each_lane() {
-        let csv = sample().events_csv();
+        let mut result = sample();
+        result.events.push(ResultEvent {
+            kind: ResultEventKind::Sector,
+            at_s: 9.4,
+            lap: 1,
+            lane: Some(1),
+            time_s: None,
+            duration_s: None,
+            position: None,
+            pass: None,
+            place: None,
+            penalty: None,
+            correction: None,
+            sector: Some(2),
+        });
+        let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty"
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector"
         );
-        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,");
-        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,");
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,");
         assert_eq!(
             lines[3],
-            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,"
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,"
         );
         assert_eq!(
             lines[4],
-            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,"
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,"
         );
-        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,");
-        assert_eq!(lines[6], "");
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,");
+        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2");
+        assert_eq!(lines[7], "");
     }
 
     #[test]
@@ -922,6 +952,7 @@ pub(crate) mod tests {
                 place: Some(RefuelPlace::Zone),
                 penalty: None,
                 correction: None,
+                sector: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -935,6 +966,7 @@ pub(crate) mod tests {
                 place: Some(RefuelPlace::Zone),
                 penalty: None,
                 correction: None,
+                sector: None,
             },
         ];
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
@@ -947,7 +979,7 @@ pub(crate) mod tests {
         assert!(json["events"][0].get("place").is_none());
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
-        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,");
+        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,");
     }
 
     #[test]

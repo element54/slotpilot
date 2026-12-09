@@ -6,9 +6,9 @@
 //! and hands the service a [`Connection`]:
 //!
 //! - [`Connection::events`], a channel of [`TrackEvent`]s: what happens on
-//!   the track (a car passes start/finish, leaves the sensor, reaches or
-//!   leaves its refuel point, a chaos button is pressed), each stamped
-//!   with the time it happened;
+//!   the track (a car passes start/finish or a sector sensor, leaves the
+//!   sensor, reaches or leaves its refuel point, a chaos button is
+//!   pressed), each stamped with the time it happened;
 //! - [`Connection::controller`], a [`Controller`]: the controller's clock,
 //!   the track power, the start lights and, for testing the wiring, the
 //!   levels of its inputs and outputs.
@@ -62,6 +62,17 @@
 //! unless the track profile gives the lane a refuel point of its own.
 //! Every pass must be followed by a leave; a connector that cannot tell
 //! when the car moves on reports the leave at once.
+//!
+//! # Sectors
+//!
+//! A track may have timing points between start/finish and start/finish,
+//! which split a lap into sectors. [`TrackEvent::Sector`] reports a car
+//! passing one: `sector` counts the timing points from 1 in the direction
+//! of travel, start/finish not among them, so a lap with two timing points
+//! has three sectors and the pass at point 2 ends sector 2. Start/finish
+//! stays [`TrackEvent::Pass`]. A connector reports every pass of a timing
+//! point it sees, with no leave; one without timing points never sends
+//! it.
 //!
 //! # Refuel points
 //!
@@ -153,6 +164,13 @@ pub enum TrackEvent {
     /// A connector must report it after every pass, at once if it cannot
     /// tell how long the car stood there.
     Leave { lane: usize, at: Timestamp },
+    /// A car passed timing point `sector` (counting from 1, start/finish
+    /// not among them) on `lane`, which ends that sector of its lap.
+    Sector {
+        lane: usize,
+        sector: usize,
+        at: Timestamp,
+    },
     /// The car of `lane` reached its refuel point apart from start/finish:
     /// its refuel sensor became active, or it passed the entry of its
     /// refuel zone. It stands there until [`TrackEvent::RefuelExit`].
@@ -184,6 +202,7 @@ impl TrackEvent {
         match self {
             TrackEvent::Pass { at, .. }
             | TrackEvent::Leave { at, .. }
+            | TrackEvent::Sector { at, .. }
             | TrackEvent::RefuelEnter { at, .. }
             | TrackEvent::RefuelExit { at, .. }
             | TrackEvent::Chaos { at, .. }
@@ -196,6 +215,7 @@ impl TrackEvent {
         match self {
             TrackEvent::Pass { lane, .. }
             | TrackEvent::Leave { lane, .. }
+            | TrackEvent::Sector { lane, .. }
             | TrackEvent::RefuelEnter { lane, .. }
             | TrackEvent::RefuelExit { lane, .. } => Some(lane),
             TrackEvent::Chaos { lane, .. } | TrackEvent::ChaosSwitch { lane, .. } => lane,

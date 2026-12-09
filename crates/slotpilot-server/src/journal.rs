@@ -52,6 +52,12 @@ pub enum JournalEntry {
         lane: usize,
         at_ms: u64,
     },
+    /// A car on `lane` passed timing point `sector`.
+    Sector {
+        lane: usize,
+        sector: usize,
+        at_ms: u64,
+    },
     /// The car on `lane` reached its refuel point apart from start/finish.
     RefuelEnter {
         lane: usize,
