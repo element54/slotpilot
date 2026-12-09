@@ -31,14 +31,14 @@ describe('menuFor', () => {
   it('shows spectators only the public pages and the views', () => {
     expect(outline(null)).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
     ])
   })
 
   it('adds the race control section for race control', () => {
     expect(outline('race_control')).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
       ['race_control', ['drivers', 'cars', 'race_profiles']],
     ])
   })
@@ -46,7 +46,7 @@ describe('menuFor', () => {
   it('shows administrators all sections, in order, with the tools as a group', () => {
     expect(outline('admin')).toEqual([
       ['public', ['race', 'results', 'log']],
-      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
+      ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
       ['race_control', ['drivers', 'cars', 'race_profiles']],
       [
         'admin',
@@ -58,6 +58,13 @@ describe('menuFor', () => {
         ],
       ],
     ])
+  })
+})
+
+describe('menu entries', () => {
+  it('does not list the analysis: it opens from the results', () => {
+    const names = menuFor('admin').flatMap((section) => entriesOf(section.items).map(nameOf))
+    expect(names).not.toContain('view:analysis')
   })
 })
 

@@ -1,7 +1,7 @@
 // Moving from one race view to the next: arrow keys on a display, a swipe
 // on a phone. The designs follow one another in a circle.
 
-import { designs, type Design } from './route'
+import { designs, type LiveDesign } from './route'
 
 /** A step through the designs: forward or back. */
 export type Step = 1 | -1
@@ -10,7 +10,7 @@ export type Step = 1 | -1
 const SWIPE_MIN_PX = 60
 
 /** The design `step` away from `design`, round in a circle. */
-export function stepDesign(design: Design, step: Step): Design {
+export function stepDesign(design: LiveDesign, step: Step): LiveDesign {
   const index = designs.indexOf(design)
   return designs[(index + step + designs.length) % designs.length]
 }

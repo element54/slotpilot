@@ -151,6 +151,8 @@
   function onkeydown(event: KeyboardEvent) {
     if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     if (usesKey(event.target as HTMLElement | null, event.key)) return
+    // The analysis of a saved result is no step among the live designs.
+    if (settings.design === 'analysis') return
     const step = arrowStep(event.key)
     if (step === null) return
     event.preventDefault()
@@ -168,7 +170,7 @@
     const start = touchStart
     touchStart = null
     const touch = event.changedTouches[0]
-    if (start === null || menuOpen || !touch) return
+    if (start === null || menuOpen || !touch || settings.design === 'analysis') return
     const step = swipeStep(touch.clientX - start.x, touch.clientY - start.y)
     if (step !== null) showDesign(stepDesign(settings.design, step))
   }
@@ -324,8 +326,8 @@
   <CockpitView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'sport'}
   <SportView {snapshot} {lanes} speed={settings.speed} {t} />
-{:else if settings.design === 'analysis'}
-  <AnalysisView {snapshot} lanes={chosenLanes} result={settings.result ?? null} {language} {t} />
+{:else if settings.design === 'analysis' && settings.result !== undefined}
+  <AnalysisView {snapshot} lanes={chosenLanes} result={settings.result} {language} {t} />
 {:else if settings.design === 'chrono'}
   <ChronoView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'vintage'}

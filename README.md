@@ -32,7 +32,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 ### Race views
 
-- **TV big screen, timing tower, driver cockpit, lap time analysis and three analog designs** (sports gauges, chronograph, vintage board) for displays, and a **phone view** for each driver's own lanes. Views open by link without a login. Saved runs can be opened in the analysis too.
+- **TV big screen, timing tower, driver cockpit, lap time analysis and three analog designs** (sports gauges, chronograph, vintage board) for displays, and a **phone view** for each driver's own lanes. Views open by link without a login. Saved runs open in the lap time analysis from the results page.
 - **Any lane selection, light or dark theme, German or English.** A combination can be saved as a view preset and opened by link or QR code.
 - **Spoken announcements** for fastest laps, lead changes, the final lap, low fuel and more. The voices are generated offline with Piper or eSpeak NG. Each display picks the events it announces and plays them on its own speaker; administrators can switch speech off, mute single events for every display and choose the voice of each language (a Piper model or eSpeak NG) on the speech output page.
 
