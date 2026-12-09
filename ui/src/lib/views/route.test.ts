@@ -17,7 +17,6 @@ import { defaultTones } from './signals'
 /** What a link sets about sound when it says nothing about it. */
 const quiet = {
   sound: false,
-  voice: null,
   say: [...defaultSay],
   tones: [...defaultTones],
   speed: 'scale' as const,
@@ -152,7 +151,7 @@ describe('parseRoute', () => {
     expect(presetSettings(settings)).not.toHaveProperty('result')
   })
 
-  it('reads the sound, voice and announced events', () => {
+  it('reads the sound and announced events; the voice is the service\'s', () => {
     expect(parseRoute('/view/tv', '?sound=on&voice=de_DE-thorsten-medium&say=race_started,finished')).toEqual({
       page: 'view',
       settings: {
@@ -161,7 +160,6 @@ describe('parseRoute', () => {
         theme: null,
         language: null,
         sound: true,
-        voice: 'de_DE-thorsten-medium',
         say: ['race_started', 'finished'],
         tones: [...defaultTones],
         speed: 'scale',
@@ -250,7 +248,6 @@ describe('viewUrl', () => {
       theme: 'light',
       language: 'en',
       sound: true,
-      voice: 'en GB/alan',
       say: ['lap_completed', 'final_lap'],
       tones: ['lap_completed', 'fuel_low'],
       speed: 'real',
@@ -264,7 +261,6 @@ describe('viewUrl', () => {
     const sound = {
       ...base,
       sound: true,
-      voice: null,
       say: [...defaultSay],
       tones: [...defaultTones],
       speed: 'scale' as const,
@@ -284,7 +280,6 @@ describe('presets', () => {
     theme: 'dark',
     language: 'de',
     sound: true,
-    voice: 'espeak-ng',
     say: ['race_started', 'lap_completed'],
     tones: ['lap_completed', 'final_lap'],
     speed: 'off',
@@ -327,7 +322,6 @@ describe('presets', () => {
       theme: null,
       language: null,
       sound: false,
-      voice: null,
       say: ['finished'],
       tones: ['fuel_low'],
       speed: 'scale',

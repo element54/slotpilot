@@ -8,7 +8,6 @@
     Api,
     apiErrorText,
     qrUrl,
-    voicesFor,
     type Me,
     type Preset,
     type Voice,
@@ -64,7 +63,6 @@
   let theme = $state<Theme | null>(start.theme)
   let language = $state<Language | null>(start.language)
   let sound = $state(start.sound)
-  let voice = $state<string | null>(start.voice)
   let say = $state<SayKind[]>(start.say)
   let tones = $state<ToneKind[]>(start.tones)
   let speed = $state<SpeedMode>(start.speed)
@@ -75,7 +73,6 @@
     theme,
     language,
     sound,
-    voice,
     say,
     tones,
     speed,
@@ -94,9 +91,6 @@
     (list) => (voices = list),
     () => (voices = []),
   )
-  /** Voices for the view's language; a display that follows its browser
-   * probably speaks the language of this page. */
-  const offeredVoices = $derived(voicesFor(voices ?? [], language ?? uiLanguage))
 
   // Presets: displays open them without a login; race control and
   // administrators save them.
@@ -133,7 +127,6 @@
     theme = loaded.theme
     language = loaded.language
     sound = loaded.sound
-    voice = loaded.voice
     say = loaded.say
     tones = loaded.tones
     speed = loaded.speed
@@ -269,20 +262,6 @@
       {#if voices !== null && voices.length === 0}
         <p class="hint">{t('view.voice.none')}</p>
       {/if}
-      <div class="selects">
-        <label>
-          <span>{t('view.voice')}</span>
-          <select bind:value={voice}>
-            <option value={null}>{t('view.voice.default')}</option>
-            {#each offeredVoices as option (option.id)}
-              <option value={option.id}>{option.id}</option>
-            {/each}
-            {#if voice !== null && !offeredVoices.some((option) => option.id === voice)}
-              <option value={voice}>{voice}</option>
-            {/if}
-          </select>
-        </label>
-      </div>
       <table class="say">
         <thead>
           <tr>

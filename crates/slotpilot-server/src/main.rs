@@ -15,12 +15,15 @@
 //! password without starting the service. `--controller-log <folder>`
 //! writes everything said with the track controller to a new file there
 //! (see `controller_log.rs`); `-v` logs more on the console, `--log-dir`
-//! also to a file per day (see `logging.rs`).
+//! also to a file per day (see `logging.rs`). Once it listens, it opens a
+//! browser as the browser settings say, unless `--no-browser` is given
+//! (see `browser.rs`).
 
 mod api;
 mod app;
 mod auth;
 mod backup_api;
+mod browser;
 mod cli;
 mod connector;
 mod connector_test;
@@ -42,6 +45,7 @@ mod run_log;
 mod session;
 mod speech;
 mod speech_api;
+mod speech_settings_api;
 mod ui;
 
 use std::net::SocketAddr;
@@ -64,6 +68,7 @@ use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
+use crate::browser::BrowserState;
 use crate::cli::Command;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::controller_log::ControllerLog;
@@ -76,6 +81,7 @@ use crate::roster_api::RosterState;
 use crate::run_api::RunState;
 use crate::session::Session;
 use crate::speech::Speech;
+use crate::speech_settings_api::SpeechSettingsState;
 use crate::ui::UiSource;
 
 const DEFAULT_ADDR: &str = "0.0.0.0:8080";
@@ -144,7 +150,7 @@ fn main() {
                 // Always shown, so that it can be found later.
                 println!("log files: {}", folder.display());
             }
-            serve(cli.controller_log);
+            serve(cli.controller_log, !cli.no_browser);
         }
     }
 }
@@ -199,7 +205,7 @@ fn controller_log(folder: Option<PathBuf>) -> Option<ControllerLog> {
 }
 
 #[tokio::main]
-async fn serve(controller_log_folder: Option<PathBuf>) {
+async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     let controller_log = controller_log(controller_log_folder);
     let addr: SocketAddr = std::env::var("SLOTPILOT_ADDR")
         .unwrap_or_else(|_| DEFAULT_ADDR.to_owned())
@@ -322,15 +328,24 @@ async fn serve(controller_log_folder: Option<PathBuf>) {
         }))
         .merge(result_api::router(ResultState {
             auth: auth.clone(),
-            db,
+            db: db.clone(),
             run_under_way: {
                 let app = app.clone();
                 Arc::new(move || app.run_id())
             },
         }))
         .merge(run_api::router(RunState { app: app.clone() }))
+        .merge(speech_settings_api::router(SpeechSettingsState {
+            auth: auth.clone(),
+            app: app.clone(),
+            speech: speech.clone(),
+        }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
+        .merge(browser::router(BrowserState {
+            auth: auth.clone(),
+            db: db.clone(),
+        }))
         .merge(api::router(auth))
         .merge(ui.router::<ui::BuiltUi>());
     let listener = tokio::net::TcpListener::bind(addr)
@@ -341,6 +356,9 @@ async fn serve(controller_log_folder: Option<PathBuf>) {
         "slotpilot {} listening on http://{addr}",
         env!("CARGO_PKG_VERSION")
     );
+    if open_browser {
+        browser::open_at_start(addr, &db);
+    }
     let service = router.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, service).await.expect("server runs");
 }

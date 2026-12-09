@@ -34,7 +34,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 
 - **TV big screen, timing tower, driver cockpit, lap time analysis and three analog designs** (sports gauges, chronograph, vintage board) for displays, and a **phone view** for each driver's own lanes. Views open by link without a login. Saved runs can be opened in the analysis too.
 - **Any lane selection, light or dark theme, German or English.** A combination can be saved as a view preset and opened by link or QR code.
-- **Spoken announcements** for fastest laps, lead changes, the final lap, low fuel and more. The voices are generated offline with Piper or eSpeak NG. Each display picks the events it announces and plays them on its own speaker.
+- **Spoken announcements** for fastest laps, lead changes, the final lap, low fuel and more. The voices are generated offline with Piper or eSpeak NG. Each display picks the events it announces and plays them on its own speaker; administrators can switch speech off, mute single events for every display and choose the voice of each language (a Piper model or eSpeak NG) on the speech output page.
 
 ### Data and safety
 
@@ -68,6 +68,10 @@ pnpm --dir ui install
 pnpm --dir ui build                          # the UI, built into the binary below
 cargo build --release -p slotpilot-server    # target/release/slotpilot-server
 ```
+
+### Opening a browser after the start
+
+Administrators choose under Admin → Settings → Browser settings what the service opens once it has started: nothing (the default), the start page, or a saved view. It opens in the default browser of the machine the service runs on (`xdg-open` on Linux, `open` on macOS, the URL handler on Windows); on a machine without a display this fails and is only logged. A saved view that was deleted since opens the start page instead. Start the service with `--no-browser` to open nothing whatever the setting says, e.g. while developing or when it runs as a system service.
 
 ### Console log
 

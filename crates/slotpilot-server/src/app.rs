@@ -13,7 +13,7 @@ use slotpilot_cc::{Controller, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
     BACKUPS_FOLDER, BackupError, CarId, Database, DriverId, Invalid, LaneAssignment, ProfileDir,
-    Profiles, RecordError, Role, StagedRestore, db, utc_timestamp,
+    Profiles, RecordError, Role, SpeechSettings, StagedRestore, db, utc_timestamp,
 };
 use tokio::sync::broadcast;
 
@@ -24,7 +24,7 @@ use serde::Serialize;
 
 use crate::protocol::{
     ClientMessage, ControllerDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
-    Snapshot,
+    Snapshot, SpeechDto,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -54,6 +54,9 @@ pub struct App {
     power_test: Arc<Mutex<Option<Vec<bool>>>>,
     /// How long passes take to show in the browsers.
     latency: Arc<Mutex<Latency>>,
+    /// What the displays speak, as administrators set it; kept in the
+    /// database.
+    speech: Arc<Mutex<SpeechSettings>>,
 }
 
 /// What the page for testing the track profile shows.
@@ -141,11 +144,39 @@ impl App {
             latency: Arc::default(),
             lights_switched: Arc::default(),
             power_test: Arc::default(),
+            speech: Arc::default(),
         };
+        app.load_speech_settings();
         app.restore_choices();
         app.refresh_lanes();
         app.find_interrupted_run();
         app
+    }
+
+    /// Reads the speech settings from the database.
+    fn load_speech_settings(&self) {
+        let settings = self.roster.db().speech_settings().unwrap_or_else(|error| {
+            tracing::error!("cannot read the speech settings: {error}");
+            SpeechSettings::default()
+        });
+        *lock(&self.speech) = settings;
+    }
+
+    /// What the displays speak.
+    pub fn speech_settings(&self) -> SpeechSettings {
+        lock(&self.speech).clone()
+    }
+
+    /// Changes what the displays speak, keeps it in the database and tells
+    /// every browser.
+    pub fn set_speech_settings(
+        &self,
+        settings: SpeechSettings,
+    ) -> Result<(), slotpilot_store::DbError> {
+        self.roster.db().set_speech_settings(&settings)?;
+        *lock(&self.speech) = settings;
+        self.publish();
+        Ok(())
     }
 
     /// Takes the setup choices kept from the last run of the service.
@@ -351,6 +382,7 @@ impl App {
             *lock(&self.power_test) = None;
             safety
         };
+        self.load_speech_settings();
         self.restore_choices();
         self.refresh_lanes();
         Ok(safety)
@@ -419,9 +451,16 @@ impl App {
         to_json(&ServerMessage::Snapshot(Box::new(self.with_link(snapshot))))
     }
 
-    /// `snapshot` with the state of the controller connection.
+    /// `snapshot` with the state of the controller connection and the
+    /// speech settings.
     fn with_link(&self, mut snapshot: Snapshot) -> Snapshot {
         snapshot.controller = Some(self.link.status());
+        let speech = lock(&self.speech);
+        snapshot.speech = Some(SpeechDto {
+            enabled: speech.enabled,
+            muted: speech.muted.iter().cloned().collect(),
+            voices: speech.voices.clone(),
+        });
         snapshot
     }
 
@@ -1492,6 +1531,34 @@ pub(crate) mod tests {
         drop(app);
         let (app, _events) = app_on(&folder, db);
         assert_eq!(snapshot(&app)["kind"], "practice");
+    }
+
+    #[test]
+    fn speech_settings_reach_every_browser_and_survive_a_restart() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
+        assert_eq!(
+            snapshot(&app)["speech"],
+            json!({"enabled": true, "muted": [], "voices": {}})
+        );
+        let mut updates = app.subscribe();
+        let settings = SpeechSettings {
+            enabled: false,
+            muted: ["fastest_lap".to_owned()].into(),
+            voices: [("de".to_owned(), "espeak-ng".to_owned())].into(),
+        };
+        app.set_speech_settings(settings.clone()).unwrap();
+        assert_eq!(app.speech_settings(), settings);
+        let sent: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(
+            sent["speech"],
+            json!({"enabled": false, "muted": ["fastest_lap"], "voices": {"de": "espeak-ng"}})
+        );
+        drop(app);
+        let (app, _events) = app_on(&folder, db);
+        assert_eq!(app.speech_settings(), settings);
+        assert_eq!(snapshot(&app)["speech"]["enabled"], false);
     }
 
     #[test]

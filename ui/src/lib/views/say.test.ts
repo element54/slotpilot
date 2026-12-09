@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { defaultSay, formatSay, parseSay, sayKinds, toggleSay } from './say'
+import {
+  defaultSay,
+  formatSay,
+  parseSay,
+  sayKinds,
+  serverKinds,
+  spokenKinds,
+  toggleSay,
+  type SayKind,
+} from './say'
 
 describe('say', () => {
   it('announces everything but every lap time by default', () => {
@@ -36,5 +45,31 @@ describe('say', () => {
   it('switches a kind on and off', () => {
     expect(toggleSay(['time_up'], 'race_started')).toEqual(['race_started', 'time_up'])
     expect(toggleSay(['race_started', 'time_up'], 'race_started')).toEqual(['time_up'])
+  })
+})
+
+describe('spokenKinds', () => {
+  const speech = { enabled: true, muted: ['fastest_lap'], voices: {} }
+
+  it('leaves out what the service mutes, but never the start lights', () => {
+    const say: SayKind[] = ['start_lights', 'race_started', 'fastest_lap']
+    expect(spokenKinds(say, speech)).toEqual(['start_lights', 'race_started'])
+    expect(spokenKinds(say, { ...speech, muted: ['start_lights'] })).toEqual(say)
+  })
+
+  it('keeps only the tones of the start lights while speech is off', () => {
+    const say: SayKind[] = ['start_lights', 'race_started']
+    expect(spokenKinds(say, { ...speech, enabled: false })).toEqual(['start_lights'])
+  })
+
+  it('keeps the display\'s choice before the service said anything', () => {
+    expect(spokenKinds(['fastest_lap'], null)).toEqual(['fastest_lap'])
+  })
+})
+
+describe('serverKinds', () => {
+  it('lists every race event but the start lights', () => {
+    expect(serverKinds).not.toContain('start_lights')
+    expect(serverKinds.length).toBe(sayKinds.length - 1)
   })
 })

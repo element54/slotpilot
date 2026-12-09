@@ -48,7 +48,15 @@ describe('menuFor', () => {
       ['public', ['race', 'results', 'log']],
       ['views', ['/view', 'view:tv', 'view:tower', 'view:cockpit', 'view:analysis', 'view:phone', 'view:sport', 'view:chrono', 'view:vintage']],
       ['race_control', ['drivers', 'cars', 'race_profiles']],
-      ['admin', ['track_profiles', 'users', ['tools', ['track_test', 'connector_test', 'backup']]]],
+      [
+        'admin',
+        [
+          'track_profiles',
+          'users',
+          ['settings', ['browser_settings', 'speech_settings']],
+          ['tools', ['track_test', 'connector_test', 'backup']],
+        ],
+      ],
     ])
   })
 })
@@ -86,6 +94,11 @@ describe('pageAllowed', () => {
     expect(pageAllowed('connector_test', 'admin')).toBe(true)
     expect(pageAllowed('backup', 'race_control')).toBe(false)
     expect(pageAllowed('backup', 'admin')).toBe(true)
+    for (const page of ['browser_settings', 'speech_settings'] as const) {
+      expect(pageAllowed(page, null)).toBe(false)
+      expect(pageAllowed(page, 'race_control')).toBe(false)
+      expect(pageAllowed(page, 'admin')).toBe(true)
+    }
 
   })
 })
@@ -109,6 +122,8 @@ describe('entriesOf', () => {
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
       'users',
+      'browser_settings',
+      'speech_settings',
       'track_test',
       'connector_test',
       'backup',
@@ -117,11 +132,12 @@ describe('entriesOf', () => {
 })
 
 describe('foldOpen', () => {
-  it('folds the views, admin and tools by default', () => {
+  it('folds the views, admin, settings and tools by default', () => {
     expect(foldOpen('public', {}, false)).toBe(true)
     expect(foldOpen('race_control', {}, false)).toBe(true)
     expect(foldOpen('views', {}, false)).toBe(false)
     expect(foldOpen('admin', {}, false)).toBe(false)
+    expect(foldOpen('settings', {}, false)).toBe(false)
     expect(foldOpen('tools', {}, false)).toBe(false)
   })
 
@@ -154,6 +170,8 @@ describe('pageUrl', () => {
   it('gives every other page a path of its own', () => {
     expect(pageUrl('results')).toBe('/results')
     expect(pageUrl('connector_test')).toBe('/connector-test')
+    expect(pageUrl('browser_settings')).toBe('/browser-settings')
+    expect(pageUrl('speech_settings')).toBe('/speech-settings')
   })
 })
 

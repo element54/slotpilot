@@ -21,6 +21,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
   start_lights: null,
   track_power: true,
   controller: null,
+  speech: null,
     penalties: [],
     penalty_rules: { catalog: [], stop_and_go: { stand_ms: 5000, within_laps: 3, replacement_ms: 20000 } },
     chaos_switches: [],

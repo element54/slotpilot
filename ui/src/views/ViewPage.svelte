@@ -34,6 +34,7 @@
   } from '../lib/views/phone'
   import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route'
   import { eventClip } from '../lib/views/signals'
+  import { spokenKinds } from '../lib/views/say'
   import { shownLanes } from '../lib/views/standings'
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch'
   import { usesKey } from '../lib/shortcuts'
@@ -204,11 +205,15 @@
   /** Plays the chosen tone of `event`, then speaks it if chosen. */
   function sound(event: Announcement) {
     if (soundOn !== true) return
-    const clip = eventClip(event, settings, {
+    // The service decides what is spoken at all and in which voice.
+    const speechSettings = snapshot?.speech ?? null
+    const say = spokenKinds(settings.say, speechSettings)
+    const voice = speechSettings?.voices[language] ?? null
+    const clip = eventClip(event, { say, tones: settings.tones }, {
       tone: toneClip,
       speech: (event) => {
         const text = spokenText(event, spokenName, t, language, snapshot?.kind)
-        return text === null ? null : audioClip(speechUrl(language, settings.voice, text))
+        return text === null ? null : audioClip(speechUrl(language, voice, text))
       },
     })
     if (clip !== null) speech.pushClip(clip)

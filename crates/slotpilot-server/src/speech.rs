@@ -326,6 +326,11 @@ impl Speech {
         }
     }
 
+    /// Whether Piper and eSpeak NG were found.
+    pub fn engines(&self) -> (bool, bool) {
+        (self.inner.piper.is_some(), self.inner.espeak.is_some())
+    }
+
     /// A line for the start-up log: which engines speak.
     pub fn describe(&self) -> String {
         let piper_voices = self

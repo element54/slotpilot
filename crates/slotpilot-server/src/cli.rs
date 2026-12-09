@@ -22,6 +22,8 @@ options for starting the service:
   --controller-log <folder>
                  write everything said with the track controller (bytes
                  and what became of them) to a new file in <folder>
+  --no-browser   open no browser after the start, whatever the browser
+                 settings say
 
 environment variables:
   SLOTPILOT_ADDR      address to listen on (default 0.0.0.0:8080)
@@ -50,6 +52,8 @@ pub struct Cli {
     pub log_dir: Option<PathBuf>,
     /// What the log files get, as given; `None`: the default.
     pub log_level: Option<String>,
+    /// Whether `--no-browser` was given: no browser opens after the start.
+    pub no_browser: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +70,7 @@ pub enum Command {
 const CONTROLLER_LOG: &str = "--controller-log";
 const LOG_DIR: &str = "--log-dir";
 const LOG_LEVEL: &str = "--log-level";
+const NO_BROWSER: &str = "--no-browser";
 /// Options that take a value, as `--name value` or `--name=value`.
 const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
 
@@ -73,12 +78,17 @@ const VALUE_OPTIONS: [&str; 3] = [CONTROLLER_LOG, LOG_DIR, LOG_LEVEL];
 /// anywhere; `-v` also repeated as `-vv`.
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
     let mut verbosity: u8 = 0;
+    let mut no_browser = false;
     let mut values: [Option<String>; 3] = Default::default();
     let mut words = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         if arg == "--verbose" {
             verbosity = verbosity.saturating_add(1);
+            continue;
+        }
+        if arg == NO_BROWSER {
+            no_browser = true;
             continue;
         }
         if let Some(flags) = arg.strip_prefix('-')
@@ -138,6 +148,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
             VALUE_OPTIONS[index]
         ));
     }
+    if no_browser && command != Command::Serve {
+        return Err(format!("{NO_BROWSER} is only for starting the service"));
+    }
     if log_level.is_some() && log_dir.is_none() {
         return Err(format!("{LOG_LEVEL} needs {LOG_DIR}"));
     }
@@ -147,6 +160,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Cli, String> {
         controller_log: controller_log.map(PathBuf::from),
         log_dir: log_dir.map(PathBuf::from),
         log_level,
+        no_browser,
     })
 }
 
@@ -217,6 +231,7 @@ mod tests {
                 controller_log: Some(PathBuf::from("race logs")),
                 log_dir: None,
                 log_level: None,
+                no_browser: false,
             }
         );
         assert!(parse_str(&["--controller-log"]).is_err());
@@ -240,6 +255,15 @@ mod tests {
         // A level for no file is a mistake.
         assert!(parse_str(&["--log-level", "debug"]).is_err());
         assert!(parse_str(&["reset-password", "Anna", "--log-dir", "logs"]).is_err());
+    }
+
+    #[test]
+    fn no_browser_keeps_the_browser_closed() {
+        assert!(!parse_str(&[]).unwrap().no_browser);
+        assert!(parse_str(&["--no-browser"]).unwrap().no_browser);
+        assert!(parse_str(&["-v", "--no-browser"]).unwrap().no_browser);
+        assert!(parse_str(&["reset-password", "Anna", "--no-browser"]).is_err());
+        assert!(USAGE.contains("--no-browser"));
     }
 
     #[test]

@@ -229,6 +229,8 @@ pub(crate) enum ErrorCode {
     NameTooLong,
     /// No view preset with that slug.
     UnknownPreset,
+    /// A voice that cannot speak the language it was chosen for.
+    UnknownVoice,
     /// No saved result with that id.
     UnknownResult,
     /// Nothing runs: no live result.
@@ -315,6 +317,7 @@ impl ErrorCode {
             | ErrorCode::UnknownCar
             | ErrorCode::UnknownProfile
             | ErrorCode::UnknownPreset
+            | ErrorCode::UnknownVoice
             | ErrorCode::UnknownResult
             | ErrorCode::NoRun
             | ErrorCode::UnknownLane

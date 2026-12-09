@@ -149,6 +149,43 @@ describe('Api', () => {
     expect(calls[1].init.body).toBe(JSON.stringify({ session_lifetime_h: 8 }))
   })
 
+  it('reads and changes what opens after the start', async () => {
+    const choice = { open: 'preset' as const, preset: 'tv' }
+    const { api, calls } = fakeApi(() => json(200, choice))
+    expect(await api.browserSettings()).toEqual(choice)
+    await api.setBrowserSettings(choice)
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/settings/browser',
+      'PUT /api/settings/browser',
+    ])
+    expect(calls[1].init.body).toBe(JSON.stringify(choice))
+  })
+
+  it('reads and saves the speech settings', async () => {
+    const saved = {
+      enabled: false,
+      muted: ['fastest_lap'],
+      voices: { de: 'espeak-ng' },
+      engines: { piper: true, espeak: true },
+    }
+    const { api, calls } = fakeApi(() => json(200, saved))
+    expect(await api.speechSettings()).toEqual(saved)
+    const choice = { enabled: false, muted: ['fastest_lap'], voices: { de: 'espeak-ng' } }
+    await api.setSpeechSettings(choice)
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/settings/speech',
+      'PUT /api/settings/speech',
+    ])
+    expect(calls[1].init.body).toBe(JSON.stringify(choice))
+  })
+
+  it('knows a voice that cannot speak its language', async () => {
+    const { api } = fakeApi(() => json(404, { error: 'unknown_voice' }))
+    await expect(
+      api.setSpeechSettings({ enabled: true, muted: [], voices: { de: 'gone' } }),
+    ).rejects.toMatchObject({ code: 'unknown_voice' })
+  })
+
   it('explains the allowed session lifetime', () => {
     const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
       translate('en', key, params)

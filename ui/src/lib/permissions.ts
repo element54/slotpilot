@@ -29,6 +29,8 @@ export type Action =
   | 'test_wiring'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
+  /** Change the settings of browsers and of the speech output. */
+  | 'manage_settings'
   /** Stop all lanes at once; anyone may, also without a login. */
   | 'call_chaos'
 
@@ -48,6 +50,7 @@ const needs: Record<Action, Role | null> = {
   correct_laps: 'race_control',
   test_wiring: 'admin',
   manage_backups: 'admin',
+  manage_settings: 'admin',
   call_chaos: null,
 }
 

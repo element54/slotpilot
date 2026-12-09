@@ -2746,6 +2746,7 @@ impl Session {
                     RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                 ),
             controller: None,
+            speech: None,
             chaos_switches: {
                 let mut on = self.chaos_switches.clone();
                 on.sort();

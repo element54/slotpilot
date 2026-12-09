@@ -2,7 +2,7 @@
 // tones of the start lights. Each can be switched on or off per display;
 // the choice is part of the view link and of presets.
 
-import type { Announcement } from '../protocol'
+import type { Announcement, SpeechSettings } from '../protocol'
 
 /** A race event, or the tones of the start lights. */
 export type SayKind = Announcement['kind'] | 'start_lights'
@@ -67,4 +67,20 @@ export function formatSay(say: readonly SayKind[]): string | null {
 /** `say` with `kind` switched on or off. */
 export function toggleSay(say: readonly SayKind[], kind: SayKind): SayKind[] {
   return say.includes(kind) ? say.filter((k) => k !== kind) : sayFrom([...say, kind])
+}
+
+/** The race events administrators switch on or off for every display:
+ * all but the start lights, which only beep. */
+export const serverKinds: readonly Announcement['kind'][] = sayKinds.filter(
+  (kind): kind is Announcement['kind'] => kind !== 'start_lights',
+)
+
+/** What a display that chose `say` may announce under the service's speech
+ * settings: nothing spoken while speech is off, no muted event; the tones
+ * of the start lights stay as chosen. `null`: not known yet. */
+export function spokenKinds(say: readonly SayKind[], speech: SpeechSettings | null): SayKind[] {
+  if (speech === null) return [...say]
+  return say.filter(
+    (kind) => kind === 'start_lights' || (speech.enabled && !speech.muted.includes(kind)),
+  )
 }
