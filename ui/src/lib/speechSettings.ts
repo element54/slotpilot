@@ -50,9 +50,10 @@ export function missingVoice(
   return voicesFor(voices, language).some((voice) => voice.id === id) ? null : id
 }
 
-/** `muted` with `kind` switched, in the order the events are listed. */
-export function toggleMuted(muted: readonly string[], kind: string): string[] {
-  const next = muted.includes(kind) ? muted.filter((k) => k !== kind) : [...muted, kind]
+/** A list of event kinds (muted or short) with `kind` switched, in the order
+ * the events are listed. */
+export function toggleKindIn(kinds: readonly string[], kind: string): string[] {
+  const next = kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]
   return serverKinds.filter((k) => next.includes(k))
 }
 

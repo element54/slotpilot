@@ -21,12 +21,20 @@ const SAMPLE_EVENTS: Announcement[] = [
   { kind: 'race_over', winner: 1 },
 ]
 
-/** The sample announcements as `language` says them. */
-export function sampleTexts(language: Language): string[] {
+/** The sample announcements as `language` says them; the events in
+ * `short` in their short form. */
+export function sampleTexts(language: Language, short: readonly string[] = []): string[] {
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
     translate(language, key, params)
   return SAMPLE_EVENTS.map((event) =>
-    spokenText(event, (lane) => SAMPLE_DRIVERS[lane] ?? '', t, language),
+    spokenText(
+      event,
+      (lane) => SAMPLE_DRIVERS[lane] ?? '',
+      t,
+      language,
+      'race',
+      short.includes(event.kind),
+    ),
   ).filter((text): text is string => text !== null)
 }
 

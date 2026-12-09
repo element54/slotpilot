@@ -242,7 +242,8 @@
     const clip = eventClip(event, { say, tones: settings.tones }, {
       tone: toneClip,
       speech: (event) => {
-        const text = spokenText(event, spokenName, t, language, snapshot?.kind)
+        const short = speechSettings?.short.includes(event.kind) ?? false
+        const text = spokenText(event, spokenName, t, language, snapshot?.kind, short)
         if (text === null || who === null) return null
         return who === 'browser' && synth !== null
           ? browserClip(text, language, synth)

@@ -41,6 +41,9 @@ pub struct SpeechSettings {
     pub output: SpeechOutput,
     /// The kinds of race event no display speaks, e.g. `fastest_lap`.
     pub muted: BTreeSet<String>,
+    /// The kinds of race event spoken in their short form: the drivers'
+    /// names but no times, positions or numbers.
+    pub short: BTreeSet<String>,
     /// The voice of the service that speaks each language, by language
     /// code; a language left out gets the default voice.
     pub voices: BTreeMap<String, String>,
@@ -54,6 +57,7 @@ struct StoredSpeech {
     output: Option<SpeechOutput>,
     enabled: Option<bool>,
     muted: BTreeSet<String>,
+    short: BTreeSet<String>,
     voices: BTreeMap<String, String>,
 }
 
@@ -66,6 +70,7 @@ impl From<StoredSpeech> for SpeechSettings {
         SpeechSettings {
             output,
             muted: stored.muted,
+            short: stored.short,
             voices: stored.voices,
         }
     }
@@ -240,6 +245,7 @@ mod tests {
         let changed = SpeechSettings {
             output: SpeechOutput::Browser,
             muted: ["fastest_lap".to_owned(), "lap_completed".to_owned()].into(),
+            short: ["finished".to_owned()].into(),
             voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
         };
         db.set_speech_settings(&changed).unwrap();
@@ -274,5 +280,6 @@ mod tests {
         let settings = db.speech_settings().unwrap();
         assert_eq!(settings.output, SpeechOutput::Auto);
         assert_eq!(settings.muted, ["penalty".to_owned()].into());
+        assert!(settings.short.is_empty());
     }
 }

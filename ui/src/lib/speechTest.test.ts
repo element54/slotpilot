@@ -12,6 +12,13 @@ describe('sampleTexts', () => {
     expect(en).toHaveLength(de.length)
     expect(en).toContain('Fastest lap: Anna, 4.32')
   })
+
+  it('says the events chosen short in their short form', () => {
+    const de = sampleTexts('de', ['fastest_lap', 'finished'])
+    expect(de).toContain('Anna schnellste Runde')
+    expect(de).toContain('Max im Ziel')
+    expect(de).toContain('Max, 4,59')
+  })
 })
 
 describe('spokenSeconds', () => {

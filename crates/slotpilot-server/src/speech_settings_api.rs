@@ -23,7 +23,8 @@ use crate::app::App;
 use crate::auth::Auth;
 use crate::speech::{Speech, is_language};
 
-/// The most race events that may be muted, and the longest name of one.
+/// The most race events that may be muted or short, and the longest name
+/// of one.
 const MAX_MUTED: usize = 64;
 const MAX_KIND_CHARS: usize = 40;
 
@@ -48,6 +49,7 @@ pub fn router(state: SpeechSettingsState) -> Router {
 struct SettingsBody {
     output: SpeechOutput,
     muted: BTreeSet<String>,
+    short: BTreeSet<String>,
     voices: BTreeMap<String, String>,
 }
 
@@ -71,6 +73,7 @@ fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
         settings: SettingsBody {
             output: settings.output,
             muted: settings.muted,
+            short: settings.short,
             voices: settings.voices,
         },
         engines: Engines { piper, espeak },
@@ -88,7 +91,12 @@ fn is_kind(kind: &str) -> bool {
 /// one that speaks its language now.
 fn checked(body: SettingsBody, speech: &Speech) -> Result<SpeechSettings, ApiError> {
     if body.muted.len() > MAX_MUTED
-        || !body.muted.iter().all(|kind| is_kind(kind))
+        || body.short.len() > MAX_MUTED
+        || !body
+            .muted
+            .iter()
+            .chain(&body.short)
+            .all(|kind| is_kind(kind))
         || !body.voices.keys().all(|language| is_language(language))
     {
         return Err(ApiError::Code(ErrorCode::BadRequest));
@@ -105,6 +113,7 @@ fn checked(body: SettingsBody, speech: &Speech) -> Result<SpeechSettings, ApiErr
     Ok(SpeechSettings {
         output: body.output,
         muted: body.muted,
+        short: body.short,
         voices: body.voices,
     })
 }
@@ -251,18 +260,20 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             body,
-            json!({"output": "auto", "muted": [], "voices": {},
+            json!({"output": "auto", "muted": [], "short": [], "voices": {},
                    "engines": {"piper": true, "espeak": true}})
         );
 
         let changed = json!({
             "output": "browser",
             "muted": ["lap_completed", "fastest_lap"],
+            "short": ["finished"],
             "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"},
         });
         let (status, body) = f.call(Method::PUT, admin, Some(changed)).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["muted"], json!(["fastest_lap", "lap_completed"]));
+        assert_eq!(body["short"], json!(["finished"]));
         let (_, body) = f.call(Method::GET, admin, None).await;
         assert_eq!(body["output"], "browser");
         assert_eq!(
@@ -272,6 +283,7 @@ mod tests {
         // Every browser follows them.
         let speech = &snapshot(&f.app)["speech"];
         assert_eq!(speech["output"], "browser");
+        assert_eq!(speech["short"], json!(["finished"]));
         assert_eq!(speech["voices"]["de"], "de_DE-kerstin-low");
     }
 
@@ -279,7 +291,7 @@ mod tests {
     async fn a_voice_must_speak_its_language() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
-        let base = json!({"output": "auto", "muted": []});
+        let base = json!({"output": "auto", "muted": [], "short": []});
         for voices in [
             json!({"de": "en_GB-alan-medium"}),
             json!({"de": "gone"}),
@@ -295,7 +307,7 @@ mod tests {
             json!({"enabled": true, "muted": ["Fastest Lap"], "voices": {}}),
             json!({"enabled": true, "muted": [], "voices": {"Deutsch": "espeak-ng"}}),
             json!({"enabled": true, "muted": []}),
-            json!({"output": "auto", "muted": [], "voices": {}, "extra": 1}),
+            json!({"output": "auto", "muted": [], "short": [], "voices": {}, "extra": 1}),
         ] {
             let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
@@ -307,7 +319,7 @@ mod tests {
     #[tokio::test]
     async fn only_administrators_see_and_change_them() {
         let f = fixture();
-        let body = json!({"output": "off", "muted": [], "voices": {}});
+        let body = json!({"output": "off", "muted": [], "short": [], "voices": {}});
         let (status, _) = f.call(Method::GET, None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let race_control = Some(f.race_control.as_str());

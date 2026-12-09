@@ -175,6 +175,9 @@ export type SpeechOutput = 'auto' | 'server' | 'browser' | 'off'
 export interface SpeechSettings {
   output: SpeechOutput
   muted: string[]
+  /** Race events spoken in their short form, without times, positions or
+   * numbers. */
+  short: string[]
   voices: Record<string, string>
 }
 

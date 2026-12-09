@@ -22,11 +22,13 @@
     /** The voice chosen for each language on the voices tab. */
     chosen: Record<string, string>
     output: SpeechOutput
+    /** The race events spoken in their short form. */
+    short: string[]
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void
   }
 
-  let { api, t, language, voices, chosen, output, onloginchange }: Props = $props()
+  let { api, t, language, voices, chosen, output, short, onloginchange }: Props = $props()
 
   const synth = browserSynth()
 
@@ -41,7 +43,7 @@
   let busy = $state(false)
   let message = $state<{ text: string; ok: boolean } | null>(null)
 
-  const samples = $derived(sampleTexts(spoken))
+  const samples = $derived(sampleTexts(spoken, short))
   const languageVoices = $derived(voicesFor(voices, spoken))
   const voice = $derived(picked === undefined ? (chosen[spoken] ?? null) : picked)
 

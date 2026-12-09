@@ -382,6 +382,9 @@ pub struct Snapshot {
 pub struct SpeechDto {
     pub output: SpeechOutputDto,
     pub muted: Vec<String>,
+    /// The race events spoken in their short form, without times,
+    /// positions or numbers.
+    pub short: Vec<String>,
     pub voices: BTreeMap<String, String>,
 }
 
@@ -1102,6 +1105,7 @@ mod tests {
             speech: Some(SpeechDto {
                 output: SpeechOutputDto::Auto,
                 muted: vec!["lap_completed".into()],
+                short: vec!["fastest_lap".into()],
                 voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
             }),
             penalties: vec![
@@ -1208,6 +1212,7 @@ mod tests {
                 "speech": {
                     "output": "auto",
                     "muted": ["lap_completed"],
+                    "short": ["fastest_lap"],
                     "voices": {"de": "de_DE-thorsten-medium"}
                 },
                 "penalties": [
