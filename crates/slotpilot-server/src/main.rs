@@ -25,6 +25,7 @@ mod auth;
 mod backup_api;
 mod browser;
 mod cli;
+mod compression;
 mod connector;
 mod connector_test;
 mod controller_log;
@@ -295,12 +296,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }
     });
 
-    let router = Router::new()
-        .route("/ws", get(websocket))
-        .with_state(Service {
-            app: app.clone(),
-            auth: auth.clone(),
-        })
+    let http = Router::new()
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
             app: app.clone(),
@@ -346,8 +342,16 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             auth: auth.clone(),
             db: db.clone(),
         }))
-        .merge(api::router(auth))
+        .merge(api::router(auth.clone()))
         .merge(ui.router::<ui::BuiltUi>());
+    // The WebSocket upgrade stays out of the compression.
+    let router = Router::new()
+        .route("/ws", get(websocket))
+        .with_state(Service {
+            app: app.clone(),
+            auth,
+        })
+        .merge(compression::compressed(http));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));
