@@ -1,8 +1,10 @@
 //! Service settings stored in the database, each with a default.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 
@@ -11,6 +13,65 @@ pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60)
 
 const SESSION_LIFETIME_KEY: &str = "session_lifetime_s";
 const SETUP_CHOICES_KEY: &str = "setup_choices";
+const BROWSER_START_KEY: &str = "browser_start";
+const SPEECH_KEY: &str = "speech";
+
+/// The speech output for every display, as administrators set it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeechSettings {
+    /// Whether any display speaks announcements; signal tones do not
+    /// depend on it.
+    pub enabled: bool,
+    /// The kinds of race event no display speaks, e.g. `fastest_lap`.
+    pub muted: BTreeSet<String>,
+    /// The voice that speaks each language, by language code; a language
+    /// left out gets the default voice.
+    pub voices: BTreeMap<String, String>,
+}
+
+impl Default for SpeechSettings {
+    fn default() -> Self {
+        SpeechSettings {
+            enabled: true,
+            muted: BTreeSet::new(),
+            voices: BTreeMap::new(),
+        }
+    }
+}
+
+/// What the service opens in a browser on the machine it runs on, once it
+/// has started.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum BrowserStart {
+    /// Nothing.
+    #[default]
+    Off,
+    /// The start page: race control.
+    Home,
+    /// A preset of a race view, by its slug.
+    Preset(String),
+}
+
+impl BrowserStart {
+    /// As kept in the database: `off`, `home` or `preset:<slug>`.
+    fn to_setting(&self) -> String {
+        match self {
+            BrowserStart::Off => "off".to_owned(),
+            BrowserStart::Home => "home".to_owned(),
+            BrowserStart::Preset(slug) => format!("preset:{slug}"),
+        }
+    }
+
+    /// The choice kept in the database; anything unreadable is off.
+    fn from_setting(value: &str) -> Self {
+        match value.split_once(':') {
+            Some(("preset", slug)) if !slug.is_empty() => BrowserStart::Preset(slug.to_owned()),
+            _ if value == "home" => BrowserStart::Home,
+            _ => BrowserStart::Off,
+        }
+    }
+}
 
 impl Database {
     /// How long a login lasts.
@@ -34,6 +95,34 @@ impl Database {
 
     pub fn set_setup_choices(&mut self, json: &str) -> Result<(), DbError> {
         self.set_setting(SETUP_CHOICES_KEY, json)
+    }
+
+    /// What to open in a browser once the service has started; off unless
+    /// set.
+    pub fn browser_start(&self) -> Result<BrowserStart, DbError> {
+        Ok(self
+            .setting(BROWSER_START_KEY)?
+            .map_or(BrowserStart::Off, |value| {
+                BrowserStart::from_setting(&value)
+            }))
+    }
+
+    pub fn set_browser_start(&mut self, start: &BrowserStart) -> Result<(), DbError> {
+        self.set_setting(BROWSER_START_KEY, &start.to_setting())
+    }
+
+    /// The speech output for every display; the defaults (on, every event,
+    /// default voices) unless set or if what is stored cannot be read.
+    pub fn speech_settings(&self) -> Result<SpeechSettings, DbError> {
+        Ok(self
+            .setting(SPEECH_KEY)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn set_speech_settings(&mut self, settings: &SpeechSettings) -> Result<(), DbError> {
+        let json = serde_json::to_string(settings).expect("speech settings serialize");
+        self.set_setting(SPEECH_KEY, &json)
     }
 
     fn setting(&self, key: &str) -> Result<Option<String>, DbError> {
@@ -86,5 +175,56 @@ mod tests {
             db.setup_choices().unwrap().as_deref(),
             Some(r#"{"kind":"practice"}"#)
         );
+    }
+
+    #[test]
+    fn the_browser_start_is_off_until_set() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.browser_start().unwrap(), BrowserStart::Off);
+        for start in [
+            BrowserStart::Home,
+            BrowserStart::Preset("tv-wohnzimmer".to_owned()),
+            BrowserStart::Off,
+        ] {
+            db.set_browser_start(&start).unwrap();
+            assert_eq!(db.browser_start().unwrap(), start);
+        }
+    }
+
+    #[test]
+    fn a_broken_browser_start_is_off() {
+        let mut db = Database::open_in_memory().unwrap();
+        for value in ["soon", "preset:", "preset", ""] {
+            db.set_setting(BROWSER_START_KEY, value).unwrap();
+            assert_eq!(db.browser_start().unwrap(), BrowserStart::Off, "{value}");
+        }
+    }
+
+    #[test]
+    fn speech_is_on_for_every_event_with_default_voices_until_set() {
+        let mut db = Database::open_in_memory().unwrap();
+        let settings = db.speech_settings().unwrap();
+        assert_eq!(settings, SpeechSettings::default());
+        assert!(settings.enabled);
+        let changed = SpeechSettings {
+            enabled: false,
+            muted: ["fastest_lap".to_owned(), "lap_completed".to_owned()].into(),
+            voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
+        };
+        db.set_speech_settings(&changed).unwrap();
+        assert_eq!(db.speech_settings().unwrap(), changed);
+    }
+
+    #[test]
+    fn broken_speech_settings_fall_back_to_the_defaults() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_setting(SPEECH_KEY, "not json").unwrap();
+        assert_eq!(db.speech_settings().unwrap(), SpeechSettings::default());
+        // Missing fields get their defaults.
+        db.set_setting(SPEECH_KEY, r#"{"muted": ["penalty"]}"#)
+            .unwrap();
+        let settings = db.speech_settings().unwrap();
+        assert!(settings.enabled);
+        assert_eq!(settings.muted, ["penalty".to_owned()].into());
     }
 }

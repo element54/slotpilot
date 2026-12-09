@@ -16,6 +16,8 @@
   import TrackTestPage from './TrackTestPage.svelte'
   import BackupPage from './BackupPage.svelte'
   import ConnectorTestPage from './ConnectorTestPage.svelte'
+  import BrowserSettingsPage from './BrowserSettingsPage.svelte'
+  import SpeechSettingsPage from './SpeechSettingsPage.svelte'
   import { Api, type Car, type Driver, type Me } from './lib/api'
   import { announcementText } from './lib/announcements'
   import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands'
@@ -412,6 +414,10 @@
       {#key page}
         <RosterPage kind={page} {api} {t} onloginchange={recheckLogin} />
       {/key}
+    {:else if page === 'browser_settings' && me?.state === 'logged_in'}
+      <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
+    {:else if page === 'speech_settings' && me?.state === 'logged_in'}
+      <SpeechSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}

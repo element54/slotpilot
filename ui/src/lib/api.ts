@@ -33,6 +33,29 @@ export interface Settings {
   session_lifetime_h: number
 }
 
+/** What the service opens in a browser on its machine after the start:
+ * nothing, the start page, or a preset by its slug. */
+export interface BrowserSettings {
+  open: 'off' | 'home' | 'preset'
+  /** The preset's slug, with `open: 'preset'`. */
+  preset: string | null
+}
+
+/** What the displays speak (see `SpeechSettings` of the protocol). */
+export interface SpeechChoice {
+  enabled: boolean
+  /** Race event kinds that no display speaks. */
+  muted: string[]
+  /** The voice of each language by its code; a language left out has the
+   * default voice. */
+  voices: Record<string, string>
+}
+
+/** The speech settings as the service has them, with the engines it found. */
+export interface SpeechSettingsReply extends SpeechChoice {
+  engines: { piper: boolean; espeak: boolean }
+}
+
 /** Where this browser stands. */
 export type Me =
   /** No user exists yet: create the first administrator. */
@@ -68,6 +91,7 @@ export type ApiErrorCode =
   | 'last_profile'
   | 'name_too_long'
   | 'unknown_preset'
+  | 'unknown_voice'
   | 'unknown_result'
   | 'no_run'
   | 'text_too_long'
@@ -126,6 +150,7 @@ const errorCodes: readonly string[] = [
   'last_profile',
   'name_too_long',
   'unknown_preset',
+  'unknown_voice',
   'unknown_result',
   'no_run',
   'text_too_long',
@@ -884,6 +909,25 @@ export class Api {
   /** Changes the service settings (administrators only). */
   setSettings(settings: Settings): Promise<Settings> {
     return this.#request('PUT', '/api/settings', settings)
+  }
+
+  /** What opens in a browser after the service starts (administrators
+   * only). */
+  browserSettings(): Promise<BrowserSettings> {
+    return this.#request('GET', '/api/settings/browser')
+  }
+
+  setBrowserSettings(settings: BrowserSettings): Promise<BrowserSettings> {
+    return this.#request('PUT', '/api/settings/browser', settings)
+  }
+
+  /** What the displays speak and with which voice (administrators only). */
+  speechSettings(): Promise<SpeechSettingsReply> {
+    return this.#request('GET', '/api/settings/speech')
+  }
+
+  setSpeechSettings(settings: SpeechChoice): Promise<SpeechSettingsReply> {
+    return this.#request('PUT', '/api/settings/speech', settings)
   }
 
   /** Sets another user's password (administrators only); their sessions end. */

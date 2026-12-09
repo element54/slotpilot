@@ -164,6 +164,15 @@ export interface ProfileRef {
   name: string
 }
 
+/** The speech output of every display: whether they speak at all, the race
+ * events none speaks, and the voice of each language (a language left out
+ * has the default voice). Signal tones do not depend on it. */
+export interface SpeechSettings {
+  enabled: boolean
+  muted: string[]
+  voices: Record<string, string>
+}
+
 export interface Snapshot {
   type: 'snapshot'
   /** What runs, or is chosen for the next start. */
@@ -217,6 +226,8 @@ export interface Snapshot {
   track_power: boolean
   /** The track controller and how the connection to it stands. */
   controller: ControllerStatus | null
+  /** What the displays speak, as administrators set it. */
+  speech: SpeechSettings | null
   /** The chaos switches that are on, by lane counted from 0 (`null`: one
    * without a lane); nothing starts or resumes until they are off. */
   chaos_switches: (number | null)[]

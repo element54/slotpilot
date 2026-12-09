@@ -1,5 +1,7 @@
 //! Messages exchanged with the browsers over the WebSocket, as JSON.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// A message from a browser.
@@ -358,6 +360,9 @@ pub struct Snapshot {
     /// The track controller and how the connection to it stands; filled
     /// in by the service.
     pub controller: Option<ControllerDto>,
+    /// What the displays speak, as administrators set it; filled in by
+    /// the service.
+    pub speech: Option<SpeechDto>,
     /// The penalties of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
     /// The chaos switches that are on, by lane (`null`: one without a
@@ -368,6 +373,16 @@ pub struct Snapshot {
     /// The corrections of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
     pub corrections: Vec<CorrectionEntryDto>,
+}
+
+/// The speech output of every display: whether they speak at all, the
+/// race events none speaks, and the voice of each language (a language
+/// left out has the default voice). Signal tones do not depend on it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SpeechDto {
+    pub enabled: bool,
+    pub muted: Vec<String>,
+    pub voices: BTreeMap<String, String>,
 }
 
 /// The track controller and how the connection to it stands.
@@ -1057,6 +1072,11 @@ mod tests {
                 error: Some(ControllerError::NoAnswer),
                 detail: Some("the controller does not answer".into()),
             }),
+            speech: Some(SpeechDto {
+                enabled: true,
+                muted: vec!["lap_completed".into()],
+                voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
+            }),
             penalties: vec![
                 PenaltyEntryDto {
                     id: 0,
@@ -1157,6 +1177,11 @@ mod tests {
                     "state": "failed",
                     "error": "no_answer",
                     "detail": "the controller does not answer"
+                },
+                "speech": {
+                    "enabled": true,
+                    "muted": ["lap_completed"],
+                    "voices": {"de": "de_DE-thorsten-medium"}
                 },
                 "penalties": [
                     {"id": 0, "heat": null, "lane": 1, "penalty": {"kind": "laps", "laps": 1},

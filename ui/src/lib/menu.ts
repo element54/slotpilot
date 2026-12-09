@@ -18,6 +18,8 @@ export const pages = [
   'track_test',
   'connector_test',
   'backup',
+  'browser_settings',
+  'speech_settings',
   'account',
   'login',
 ] as const
@@ -26,7 +28,7 @@ export type Page = (typeof pages)[number]
 export type Section = 'public' | 'views' | 'race_control' | 'admin'
 
 /** A group of entries within a section. */
-export type Group = 'tools'
+export type Group = 'settings' | 'tools'
 
 /** What can be folded away in the menu: a section or a group. */
 export type Fold = Section | Group
@@ -55,6 +57,8 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   track_test: 'test_wiring',
   connector_test: 'test_wiring',
   backup: 'manage_backups',
+  browser_settings: 'manage_settings',
+  speech_settings: 'manage_settings',
 }
 
 const layout: MenuSection[] = [
@@ -69,6 +73,7 @@ const layout: MenuSection[] = [
     items: [
       { page: 'track_profiles' },
       { page: 'users' },
+      { group: 'settings', entries: [{ page: 'browser_settings' }, { page: 'speech_settings' }] },
       {
         group: 'tools',
         entries: [{ page: 'track_test' }, { page: 'connector_test' }, { page: 'backup' }],
@@ -78,7 +83,7 @@ const layout: MenuSection[] = [
 ]
 
 /** The sections and groups folded away until this browser opens them. */
-const foldedByDefault: readonly Fold[] = ['views', 'admin', 'tools']
+const foldedByDefault: readonly Fold[] = ['views', 'admin', 'settings', 'tools']
 
 /** Whether a user with `role` (`null`: not logged in) may open `page`. */
 export function pageAllowed(page: Page, role: Role | null): boolean {
@@ -128,8 +133,8 @@ export function storeFold(
 }
 
 /** Whether `fold` starts open: always if it holds the page shown, else as
- * this browser left it, else as by default (views, admin and tools
- * folded). */
+ * this browser left it, else as by default (views, admin, settings and
+ * tools folded). */
 export function foldOpen(
   fold: Fold,
   folds: Partial<Record<Fold, boolean>>,
@@ -164,6 +169,8 @@ const paths: Record<Page, string> = {
   track_test: '/track-test',
   connector_test: '/connector-test',
   backup: '/backup',
+  browser_settings: '/browser-settings',
+  speech_settings: '/speech-settings',
   account: '/account',
   login: '/login',
 }

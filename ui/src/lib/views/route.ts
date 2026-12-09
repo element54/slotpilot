@@ -37,8 +37,6 @@ export interface ViewSettings {
   language: Language | null
   /** Whether the display speaks; it asks for a click first. */
   sound: boolean
-  /** The voice's id from the service; `null`: the language's default. */
-  voice: string | null
   /** The race events announced, and whether the start lights beep. */
   say: SayKind[]
   /** The race events that play a signal tone. */
@@ -86,11 +84,6 @@ const isLanguage = (value: string | null): value is Language =>
   (languages as readonly (string | null)[]).includes(value)
 const isTheme = (value: string | null): value is Theme => value === 'light' || value === 'dark'
 
-/** The longest voice id taken from a link or preset. */
-const MAX_VOICE_CHARS = 100
-const voiceOrNull = (value: unknown): string | null =>
-  typeof value === 'string' && value !== '' && value.length <= MAX_VOICE_CHARS ? value : null
-
 /** The parts of `pathname` without empty ones (`/view/tv/` → `view`, `tv`). */
 const pathParts = (pathname: string) => pathname.split('/').filter((part) => part !== '')
 
@@ -117,7 +110,6 @@ export function parseRoute(pathname: string, search: string): Route {
     theme: isTheme(theme) ? theme : null,
     language: isLanguage(language) ? language : null,
     sound: params.get('sound') === 'on',
-    voice: voiceOrNull(params.get('voice')),
     say: parseSay(params.get('say')),
     tones: parseTones(params.get('tones')),
     speed: speedFrom(params.get('speed')),
@@ -152,7 +144,6 @@ export function viewUrl(settings: ViewSettings): string {
   if (settings.theme !== null) parts.push(`theme=${settings.theme}`)
   if (settings.language !== null) parts.push(`lang=${settings.language}`)
   if (settings.sound) parts.push('sound=on')
-  if (settings.voice !== null) parts.push(`voice=${encodeURIComponent(settings.voice)}`)
   const say = formatSay(settings.say)
   if (say !== null) parts.push(`say=${say}`)
   const tones = formatTones(settings.tones)
@@ -184,7 +175,6 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     theme: settings.theme,
     language: settings.language,
     sound: settings.sound,
-    voice: settings.voice,
     say: [...settings.say],
     tones: [...settings.tones],
     speed: settings.speed,
@@ -218,7 +208,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     theme: isTheme(theme) ? theme : null,
     language: isLanguage(language) ? language : null,
     sound: value.sound === true,
-    voice: voiceOrNull(value.voice),
     say: Array.isArray(value.say) ? sayFrom(value.say) : [...defaultSay],
     tones: Array.isArray(value.tones) ? tonesFrom(value.tones) : [...defaultTones],
     speed: speedFrom(value.speed),
