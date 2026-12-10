@@ -1,0 +1,20 @@
+# The first board is an ESP32-C3 with 4 MB flash.
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# USB Serial/JTAG belongs to OSRP: no console on it or anywhere else. Log
+# messages reach the host as OSRP log lines instead.
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+
+# One OSRP connection, the setup page and mDNS need few sockets.
+CONFIG_LWIP_MAX_SOCKETS=8
+
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# Log messages are formatted into OSRP log lines in the task that logs.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
+CONFIG_ESP_TIMER_TASK_STACK_SIZE=4096
