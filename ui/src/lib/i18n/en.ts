@@ -397,6 +397,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.port': 'The controller needs a port.',
   'profiles.problem.host': 'The OSRP device needs an address (a name or IP, without spaces).',
   'profiles.problem.tcp_port': 'The TCP port must be 1 to 65535.',
+  'profiles.problem.watchdog': 'The watchdog time must be 0.5 to 60 seconds.',
   'profiles.problem.uid': 'A uid is 1 to 32 hex digits.',
   'profiles.problem.box_number':
     'Box numbers are 1 to 255; leave the field empty for the only box plugged in.',
@@ -440,6 +441,9 @@ const en: Record<keyof typeof de, Message> = {
     'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the README).',
   'profiles.port': 'Port',
   'profiles.port_hint': 'e.g. /dev/ttyACM0 or COM3',
+  'profiles.watchdog': 'Watchdog (s)',
+  'profiles.watchdog_hint':
+    'How long the controller hears nothing from SlotPilot before it cuts the track power. SlotPilot sends the value to the controller. A shorter break in the connection does not interrupt the race; a longer one pauses it from the cut on. Empty: 2 s.',
   'profiles.sensor': 'Start/finish sensor',
   'profiles.power': 'Track power relay',
   'profiles.track_lights': 'Start lights on the controller',
@@ -1207,6 +1211,7 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.chaos_released': 'Chaos button {number} released',
   'connector_test.log.inputs': 'Inputs: {pins}',
   'connector_test.log.events_lost': 'Events lost in the controller: {count}',
+  'connector_test.log.power_cut': 'The controller cut the power (watchdog)',
   'connector_test.log.outputs': 'Outputs set directly: {pins}',
   'connector_test.log.outputs_back': 'Outputs handed back.',
   'wiring.page': 'Test track profile',

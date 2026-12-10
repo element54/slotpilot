@@ -91,6 +91,10 @@ pub enum Wanted {
     Legacy {
         device: Device,
         config: WiringConfig,
+        /// How long an OSRP device waits without a word before it cuts the
+        /// power; `None` for the legacy controllers, which have no such
+        /// setting.
+        watchdog: Option<Duration>,
     },
     /// The profile cannot be used with its controller, e.g. a lane without
     /// a sensor; the parser lets no such profile through.
@@ -144,8 +148,15 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         }
         ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
         ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
-        ControllerChoice::OsrpSerial { port } => Device::Osrp(port.clone()),
-        ControllerChoice::OsrpTcp(target) => Device::OsrpTcp(target.clone()),
+        ControllerChoice::OsrpSerial { port, .. } => Device::Osrp(port.clone()),
+        ControllerChoice::OsrpTcp { target, .. } => Device::OsrpTcp(target.clone()),
+    };
+    let watchdog = match &track.controller {
+        ControllerChoice::OsrpSerial { watchdog_ms, .. }
+        | ControllerChoice::OsrpTcp { watchdog_ms, .. } => {
+            Some(Duration::from_millis(u64::from(*watchdog_ms)))
+        }
+        _ => None,
     };
     let unusable =
         |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
@@ -222,7 +233,11 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             yellow: lights.yellow.map(output),
         };
     }
-    Wanted::Legacy { device, config }
+    Wanted::Legacy {
+        device,
+        config,
+        watchdog,
+    }
 }
 
 fn level(level: slotpilot_store::Level) -> Level {
@@ -556,10 +571,26 @@ impl From<osrp::Osrp> for Opened {
     }
 }
 
-/// Opens a wired controller.
-pub type Opener = Box<dyn FnMut(&Device, WiringConfig) -> Result<Opened, Failure> + Send>;
+/// Opens a wired controller with its wiring and, for an OSRP device, its
+/// watchdog time.
+pub type Opener =
+    Box<dyn FnMut(&Device, WiringConfig, Option<Duration>) -> Result<Opened, Failure> + Send>;
 
-/// Opens an OSRP device on the network, its bytes through `tap`.
+/// How the service talks to an OSRP device whose watchdog time is
+/// `watchdog`: it goes on after a break at least as long, since a longer
+/// one pauses the race from the device's own report of the cut anyway.
+pub fn osrp_timing(watchdog: Option<Duration>) -> osrp::Timing {
+    let usual = osrp::Timing::default();
+    let watchdog = watchdog.unwrap_or(usual.watchdog);
+    osrp::Timing {
+        watchdog,
+        resume_within: usual.resume_within.max(watchdog),
+        ..usual
+    }
+}
+
+/// Opens an OSRP device on the network, its bytes through `tap`. A break
+/// ends the connection.
 pub fn open_osrp_tcp<P: std::io::Read + std::io::Write + Send + 'static>(
     network: &OsrpNetwork,
     target: &OsrpTarget,
@@ -578,28 +609,70 @@ pub fn open_osrp_tcp<P: std::io::Read + std::io::Write + Send + 'static>(
     Ok((device, address))
 }
 
+/// As [`open_osrp_tcp`], but after a short break the device is reached
+/// again and the session goes on, so the race does not see it.
+fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
+    network: &OsrpNetwork,
+    target: &OsrpTarget,
+    config: WiringConfig,
+    timing: osrp::Timing,
+    mut tap: impl FnMut(std::net::TcpStream) -> P + Send + 'static,
+) -> Result<(osrp::Osrp, Option<String>), Failure> {
+    let connected = network.connect(target)?;
+    let address = connected.address();
+    let uid = connected.uid.clone();
+    let port = tap(connected.stream);
+    let (network, target) = (network.clone(), target.clone());
+    let reopen: osrp::Reopen<P> = Box::new(move || {
+        let connected = network.connect(&target)?;
+        Ok(tap(connected.stream))
+    });
+    let device = osrp::start_resuming(port, reopen, config, timing, uid.as_deref())?;
+    Ok((device, address))
+}
+
+/// Opens an OSRP device on the serial port `path`, its port through
+/// `wrap`; after a break the port is opened again and the session goes on.
+fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
+    path: &str,
+    config: WiringConfig,
+    timing: osrp::Timing,
+    mut wrap: impl FnMut(osrp::SerialPort) -> P + Send + 'static,
+) -> Result<osrp::Osrp, osrp::OpenError> {
+    let port = wrap(osrp::open_port(path)?);
+    let path = path.to_owned();
+    let reopen: osrp::Reopen<P> = Box::new(move || osrp::open_port(&path).map(&mut wrap));
+    osrp::start_resuming(port, reopen, config, timing, None)
+}
+
 /// The opener for real hardware.
 /// With `log`, everything said with the controller is written to it.
 pub fn hardware_opener(log: Option<ControllerLog>, network: OsrpNetwork) -> Opener {
     let Some(log) = log else {
-        return Box::new(move |device, config| match device {
-            Device::OsrpTcp(target) => open_osrp_tcp(&network, target, config, |stream| stream)
-                .map(|(device, address)| Opened {
-                    address,
-                    ..Opened::from(device)
-                }),
+        return Box::new(move |device, config, watchdog| match device {
+            Device::OsrpTcp(target) => {
+                let timing = osrp_timing(watchdog);
+                open_osrp_tcp_resuming(&network, target, config, timing, |stream| stream).map(
+                    |(device, address)| Opened {
+                        address,
+                        ..Opened::from(device)
+                    },
+                )
+            }
             Device::Serial(port) => due::open(port, config)
                 .map(Opened::from)
                 .map_err(Failure::from),
             Device::UsbBox(number) => usbbox::open(*number, config)
                 .map(Opened::from)
                 .map_err(Failure::from),
-            Device::Osrp(port) => osrp::open(port, config)
-                .map(Opened::from)
-                .map_err(Failure::from),
+            Device::Osrp(port) => {
+                open_osrp_serial(port, config, osrp_timing(watchdog), |port| port)
+                    .map(Opened::from)
+                    .map_err(Failure::from)
+            }
         });
     };
-    Box::new(move |device, config| {
+    Box::new(move |device, config, watchdog| {
         log.note(&format!("opening {device:?}"));
         let opened = match device {
             Device::Serial(port) => due::open_port(port)
@@ -613,15 +686,22 @@ pub fn hardware_opener(log: Option<ControllerLog>, network: OsrpNetwork) -> Open
                     .map(|usb_box| logged_usb_box(usb_box, &log))
                     .map_err(Failure::from)
             }
-            Device::Osrp(port) => osrp::open_port(port)
-                .and_then(|port| {
-                    osrp::start(Tap::new(port, log.sink()), config, osrp::Timing::default())
+            Device::Osrp(port) => {
+                let again = log.clone();
+                open_osrp_serial(port, config, osrp_timing(watchdog), move |port| {
+                    again.note("serial port opened");
+                    Tap::new(port, again.sink())
                 })
                 .map(|device| logged_osrp(device, &log))
-                .map_err(Failure::from),
-            Device::OsrpTcp(target) => open_osrp_tcp(&network, target, config, |stream| {
-                Tap::new(stream, log.sink())
-            })
+                .map_err(Failure::from)
+            }
+            Device::OsrpTcp(target) => {
+                let again = log.clone();
+                let timing = osrp_timing(watchdog);
+                open_osrp_tcp_resuming(&network, target, config, timing, move |stream| {
+                    Tap::new(stream, again.sink())
+                })
+            }
             .map(|(device, address)| {
                 if let Some(address) = &address {
                     log.note(&format!("at {address}"));
@@ -762,7 +842,11 @@ pub fn run(
                 target.changed();
                 link.wait_for_change(generation, None);
             }
-            Wanted::Legacy { device, config } => match open(&device, config) {
+            Wanted::Legacy {
+                device,
+                config,
+                watchdog,
+            } => match open(&device, config, watchdog) {
                 Ok(Opened {
                     connection,
                     box_number,
@@ -862,7 +946,9 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::due::{OpenError, Timing, start};
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
-    use slotpilot_store::{ChaosInput, Grid, LaneProfile, SimulatorOptions, StartLightWiring};
+    use slotpilot_store::{
+        ChaosInput, Grid, LaneProfile, OSRP_WATCHDOG_MS, SimulatorOptions, StartLightWiring,
+    };
 
     use super::*;
 
@@ -967,7 +1053,7 @@ pub(crate) mod tests {
     #[test]
     fn a_track_asks_for_its_controller_and_wiring() {
         let mut track = legacy_track("/dev/ttyACM0");
-        let Wanted::Legacy { device, config } = wanted(&track) else {
+        let Wanted::Legacy { device, config, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
         assert_eq!(device, Device::Serial("/dev/ttyACM0".into()));
@@ -1095,7 +1181,7 @@ pub(crate) mod tests {
     fn a_track_on_the_usb_box_asks_for_the_box_by_its_number() {
         let mut track = legacy_track("");
         track.controller = ControllerChoice::LegacyUsbBox { number: Some(2) };
-        let Wanted::Legacy { device, config } = wanted(&track) else {
+        let Wanted::Legacy { device, config, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
         assert_eq!(device, Device::UsbBox(Some(2)));
@@ -1141,7 +1227,7 @@ pub(crate) mod tests {
     /// USB boxes are only there with [`fake_box_opener`].
     pub(crate) fn fake_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
         let (sender, boards) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config| {
+        let opener: Opener = Box::new(move |device, config, _watchdog| {
             let Device::Serial(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
@@ -1161,7 +1247,7 @@ pub(crate) mod tests {
     /// without one; there is no other box.
     pub(crate) fn fake_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
         let (sender, boxes) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config| {
+        let opener: Opener = Box::new(move |device, config, _watchdog| {
             let Device::UsbBox(None | Some(1)) = device else {
                 return Err(usbbox::OpenError::NoSuchBox(2).into());
             };
@@ -1182,7 +1268,7 @@ pub(crate) mod tests {
     /// device lacks pin 6.
     fn fake_osrp_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>) {
         let (sender, devices) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config| {
+        let opener: Opener = Box::new(move |device, config, watchdog| {
             let Device::Osrp(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
@@ -1196,7 +1282,7 @@ pub(crate) mod tests {
                 startup_timeout: Duration::from_millis(200),
                 silence: Duration::from_millis(300),
                 keepalive: Duration::from_millis(30),
-                ..osrp::Timing::default()
+                ..osrp_timing(watchdog)
             };
             osrp::start(fake, config, timing)
                 .map(Opened::from)
@@ -1214,10 +1300,13 @@ pub(crate) mod tests {
         );
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::OsrpTcp(OsrpTarget::Address {
-            host: "127.0.0.1".into(),
-            port: address.port(),
-        });
+        track.controller = ControllerChoice::OsrpTcp {
+            target: OsrpTarget::Address {
+                host: "127.0.0.1".into(),
+                port: address.port(),
+            },
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
         harness.link.want(wanted(&track));
         harness.wait_for(Link::connected);
         let status = harness.link.status();
@@ -1235,10 +1324,13 @@ pub(crate) mod tests {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = closed.local_addr().unwrap().port();
         drop(closed);
-        track.controller = ControllerChoice::OsrpTcp(OsrpTarget::Address {
-            host: "127.0.0.1".into(),
-            port,
-        });
+        track.controller = ControllerChoice::OsrpTcp {
+            target: OsrpTarget::Address {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
         harness.link.want(wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);
         let status = harness.link.status();
@@ -1247,9 +1339,52 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_short_break_of_an_osrp_device_goes_unnoticed() {
+        let (address, fake) = osrp::fake::listening();
+        let harness = Harness::with(
+            hardware_opener(None, OsrpNetwork::default()),
+            mpsc::channel().1,
+        );
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpTcp {
+            target: OsrpTarget::Address {
+                host: "127.0.0.1".into(),
+                port: address.port(),
+            },
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
+        harness.link.want(wanted(&track));
+        harness.until(|report| matches!(report, Report::Attached));
+        harness.until(|report| matches!(report, Report::Changed));
+        {
+            let mut fake = fake.lock().unwrap();
+            fake.cut();
+            fake.set_input(2, Level::Low);
+        }
+        // The pass of the break comes, and nothing else happens first.
+        loop {
+            match harness.next() {
+                Report::Event(TrackEvent::Pass { lane, .. }) => break assert_eq!(lane, 1),
+                Report::Event(_) => {}
+                other => panic!("{other:?} before the pass"),
+            }
+        }
+        assert!(harness.link.connected());
+        assert_eq!(
+            fake.lock().unwrap().received_starting("HELLO").len(),
+            2,
+            "greeted again"
+        );
+    }
+
+    #[test]
     fn a_device_asked_for_by_its_uid_shows_it() {
         let mut track = legacy_track("");
-        track.controller = ControllerChoice::OsrpTcp(OsrpTarget::Uid("7C1F".into()));
+        track.controller = ControllerChoice::OsrpTcp {
+            target: OsrpTarget::Uid("7C1F".into()),
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
         let link = Link::default();
         link.want(wanted(&track));
         let status = link.status();
@@ -1266,6 +1401,7 @@ pub(crate) mod tests {
         let mut track = legacy_track("");
         track.controller = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
+            watchdog_ms: 3_250,
         };
         harness.link.want(wanted(&track));
         let fake = devices.recv_timeout(WAIT).unwrap();
@@ -1273,6 +1409,14 @@ pub(crate) mod tests {
         let status = harness.link.status();
         assert_eq!(status.kind, ControllerKind::OsrpSerial);
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
+        // The device waits as long as the track profile says.
+        assert_eq!(
+            fake.lock().unwrap().received_starting("CFG WATCHDOG").len(),
+            1
+        );
+        assert!(
+            fake.lock().unwrap().received_starting("CFG WATCHDOG")[0].ends_with("WATCHDOG 3250")
+        );
 
         fake.lock().unwrap().set_input(2, Level::Low);
         assert!(matches!(
@@ -1283,6 +1427,7 @@ pub(crate) mod tests {
         // A device without a pin the wiring names does not fit.
         track.controller = ControllerChoice::OsrpSerial {
             port: "small".into(),
+            watchdog_ms: OSRP_WATCHDOG_MS,
         };
         harness.link.want(wanted(&track));
         harness.wait_for(|link| link.status().state == ControllerState::Failed);

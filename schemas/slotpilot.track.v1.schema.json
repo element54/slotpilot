@@ -81,7 +81,8 @@
               "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
               "type": "string",
               "pattern": "\\S"
-            }
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
           }
         },
         {
@@ -106,7 +107,8 @@
               "description": "The device's uid (1 to 32 hex digits); it is found by mDNS wherever it is.",
               "type": "string",
               "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$"
-            }
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
           },
           "oneOf": [
             { "required": ["host"], "not": { "required": ["uid"] } },
@@ -153,6 +155,12 @@
     }
   },
   "$defs": {
+    "osrpWatchdog": {
+      "description": "Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2; whole milliseconds count.",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 60
+    },
     "lane": {
       "type": "object",
       "additionalProperties": false,

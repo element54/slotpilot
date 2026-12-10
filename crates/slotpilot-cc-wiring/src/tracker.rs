@@ -168,6 +168,12 @@ impl Tracker {
         self.clock.now()
     }
 
+    /// The controller time of the raw time `raw`, as the times of events
+    /// are read.
+    pub fn timestamp(&self, raw: u32) -> Timestamp {
+        self.clock.timestamp(raw)
+    }
+
     /// The input state after the latest record, if any.
     pub fn inputs(&self) -> Option<u64> {
         self.inputs

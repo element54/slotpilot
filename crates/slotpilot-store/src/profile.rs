@@ -196,14 +196,47 @@ pub enum ControllerChoice {
     /// The legacy USB box with box number `number`; without one, the only
     /// box plugged in.
     LegacyUsbBox { number: Option<u8> },
-    /// A device that speaks OSRP on the serial port `port`.
-    OsrpSerial { port: String },
-    /// A device that speaks OSRP over TCP.
-    OsrpTcp(OsrpTarget),
+    /// A device that speaks OSRP on the serial port `port`. It cuts the
+    /// outputs after `watchdog_ms` without a word from the service.
+    OsrpSerial { port: String, watchdog_ms: u32 },
+    /// A device that speaks OSRP over TCP, with its watchdog time as above.
+    OsrpTcp {
+        target: OsrpTarget,
+        watchdog_ms: u32,
+    },
 }
 
 /// The port an OSRP device listens on unless configured otherwise.
 pub const OSRP_TCP_PORT: u16 = 7350;
+
+/// How long an OSRP device waits without a word from the service before
+/// it cuts the track power, unless the track profile says otherwise.
+pub const OSRP_WATCHDOG_MS: u32 = 2_000;
+
+/// The watchdog times a track profile may choose, in ms.
+const OSRP_WATCHDOG_RANGE: std::ops::RangeInclusive<u32> = 500..=60_000;
+
+/// The watchdog time of a track profile's `watchdog_s`, in whole ms.
+fn osrp_watchdog(seconds: Option<f64>) -> Result<u32, String> {
+    let Some(seconds) = seconds else {
+        return Ok(OSRP_WATCHDOG_MS);
+    };
+    let ms = (seconds * 1000.0).round();
+    if !ms.is_finite() || !(0.0..=f64::from(u32::MAX)).contains(&ms) {
+        return Err("the watchdog time must be 0.5 to 60 s".into());
+    }
+    let ms = ms as u32;
+    if OSRP_WATCHDOG_RANGE.contains(&ms) {
+        Ok(ms)
+    } else {
+        Err("the watchdog time must be 0.5 to 60 s".into())
+    }
+}
+
+/// `watchdog_s` as a track profile writes it: left out if the default.
+fn osrp_watchdog_s(ms: u32) -> Option<f64> {
+    (ms != OSRP_WATCHDOG_MS).then(|| f64::from(ms) / 1000.0)
+}
 
 /// Where to reach an OSRP device on the network.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -702,16 +735,22 @@ impl TrackProfile {
                 }
                 ControllerChoice::LegacyUsbBox { number }
             }
-            Some(ControllerFile::OsrpSerial { port }) => {
+            Some(ControllerFile::OsrpSerial { port, watchdog_s }) => {
                 let port = port.trim();
                 if port.is_empty() {
                     return Err(invalid("an OSRP device needs a port"));
                 }
                 ControllerChoice::OsrpSerial {
                     port: port.to_owned(),
+                    watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
                 }
             }
-            Some(ControllerFile::OsrpTcp { host, port, uid }) => {
+            Some(ControllerFile::OsrpTcp {
+                host,
+                port,
+                uid,
+                watchdog_s,
+            }) => {
                 let target = match (host, uid) {
                     (Some(host), None) => {
                         let host = host.trim();
@@ -741,7 +780,10 @@ impl TrackProfile {
                         ));
                     }
                 };
-                ControllerChoice::OsrpTcp(target)
+                ControllerChoice::OsrpTcp {
+                    target,
+                    watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
+                }
             }
         };
         let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
@@ -815,20 +857,29 @@ impl TrackProfile {
                 ControllerChoice::LegacyUsbBox { number } => {
                     Some(ControllerFile::LegacyUsbBox { number: *number })
                 }
-                ControllerChoice::OsrpSerial { port } => {
-                    Some(ControllerFile::OsrpSerial { port: port.clone() })
-                }
-                ControllerChoice::OsrpTcp(OsrpTarget::Address { host, port }) => {
-                    Some(ControllerFile::OsrpTcp {
-                        host: Some(host.clone()),
-                        port: (*port != OSRP_TCP_PORT).then_some(*port),
-                        uid: None,
+                ControllerChoice::OsrpSerial { port, watchdog_ms } => {
+                    Some(ControllerFile::OsrpSerial {
+                        port: port.clone(),
+                        watchdog_s: osrp_watchdog_s(*watchdog_ms),
                     })
                 }
-                ControllerChoice::OsrpTcp(OsrpTarget::Uid(uid)) => Some(ControllerFile::OsrpTcp {
+                ControllerChoice::OsrpTcp {
+                    target: OsrpTarget::Address { host, port },
+                    watchdog_ms,
+                } => Some(ControllerFile::OsrpTcp {
+                    host: Some(host.clone()),
+                    port: (*port != OSRP_TCP_PORT).then_some(*port),
+                    uid: None,
+                    watchdog_s: osrp_watchdog_s(*watchdog_ms),
+                }),
+                ControllerChoice::OsrpTcp {
+                    target: OsrpTarget::Uid(uid),
+                    watchdog_ms,
+                } => Some(ControllerFile::OsrpTcp {
                     host: None,
                     port: None,
                     uid: Some(uid.clone()),
+                    watchdog_s: osrp_watchdog_s(*watchdog_ms),
                 }),
             },
             chaos_buttons: self.chaos_buttons.clone(),
@@ -1130,6 +1181,9 @@ enum ControllerFile {
     },
     OsrpSerial {
         port: String,
+        /// Missing: [`OSRP_WATCHDOG_MS`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        watchdog_s: Option<f64>,
     },
     OsrpTcp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1138,6 +1192,8 @@ enum ControllerFile {
         port: Option<u16>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         uid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        watchdog_s: Option<f64>,
     },
 }
 
@@ -2141,13 +2197,59 @@ mod tests {
     }
 
     #[test]
+    fn an_osrp_device_has_a_watchdog_time_of_its_own() {
+        let with = |controller: Value| {
+            let mut file = wired_track_json();
+            file["controller"] = controller;
+            track(file)
+        };
+        let written = |profile: &TrackProfile| {
+            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["controller"].clone()
+        };
+        let serial =
+            with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 3.25})).unwrap();
+        assert_eq!(
+            serial.controller,
+            ControllerChoice::OsrpSerial {
+                port: "COM3".into(),
+                watchdog_ms: 3_250
+            }
+        );
+        assert_eq!(
+            written(&serial),
+            json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 3.25})
+        );
+        // Whole milliseconds.
+        let tcp = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 0.5004})).unwrap();
+        assert!(matches!(
+            tcp.controller,
+            ControllerChoice::OsrpTcp {
+                watchdog_ms: 500,
+                ..
+            }
+        ));
+        // The default is left out.
+        let usual = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 2})).unwrap();
+        assert_eq!(written(&usual), json!({"kind": "osrp_tcp", "uid": "AB"}));
+        for wrong in [0.0, 0.49, 60.5, -1.0] {
+            assert!(
+                with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": wrong})).is_err(),
+                "{wrong}"
+            );
+        }
+    }
+
+    #[test]
     fn finds_an_osrp_device_on_the_network_by_address_or_uid() {
         let with = |controller: Value| {
             let mut file = wired_track_json();
             file["controller"] = controller;
             track(file)
         };
-        let osrp = |target| ControllerChoice::OsrpTcp(target);
+        let osrp = |target| ControllerChoice::OsrpTcp {
+            target,
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
         let written = |profile: &TrackProfile| {
             serde_json::from_str::<Value>(&profile.to_json()).unwrap()["controller"].clone()
         };
@@ -2370,7 +2472,8 @@ mod tests {
         assert_eq!(
             osrp.controller,
             ControllerChoice::OsrpSerial {
-                port: "COM3".into()
+                port: "COM3".into(),
+                watchdog_ms: OSRP_WATCHDOG_MS,
             }
         );
         let written: Value = serde_json::from_str(&osrp.to_json()).unwrap();

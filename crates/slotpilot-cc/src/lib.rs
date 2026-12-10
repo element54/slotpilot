@@ -253,6 +253,11 @@ pub enum TrackEvent {
         on: bool,
         at: Timestamp,
     },
+    /// The controller cut the track power on its own at `at`, e.g. because
+    /// it heard nothing from the service for a while: the service pauses
+    /// what runs as of then. Report it in order with the other events, so
+    /// that passes before it count and those after it do not.
+    PowerCut { at: Timestamp },
 }
 
 impl TrackEvent {
@@ -269,12 +274,13 @@ impl TrackEvent {
             | TrackEvent::ChaosSwitch { at, .. }
             | TrackEvent::StartLights { at, .. }
             | TrackEvent::LightsOut { at }
+            | TrackEvent::PowerCut { at }
             | TrackEvent::FalseStart { at, .. } => at,
         }
     }
 
-    /// The lane it concerns; `None` for a chaos input without a lane and
-    /// the start lights.
+    /// The lane it concerns; `None` for a chaos input without a lane, the
+    /// start lights and a power cut.
     pub fn lane(self) -> Option<usize> {
         match self {
             TrackEvent::Pass { lane, .. }
@@ -285,7 +291,9 @@ impl TrackEvent {
             | TrackEvent::RefuelExit { lane, .. }
             | TrackEvent::FalseStart { lane, .. } => Some(lane),
             TrackEvent::Chaos { lane, .. } | TrackEvent::ChaosSwitch { lane, .. } => lane,
-            TrackEvent::StartLights { .. } | TrackEvent::LightsOut { .. } => None,
+            TrackEvent::StartLights { .. }
+            | TrackEvent::LightsOut { .. }
+            | TrackEvent::PowerCut { .. } => None,
         }
     }
 }

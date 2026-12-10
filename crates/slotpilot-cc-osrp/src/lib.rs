@@ -22,7 +22,8 @@ pub mod message;
 pub mod net;
 
 pub use device::{
-    OpenError, Osrp, OsrpController, PinProblem, Timing, open, open_port, start, start_expecting,
+    OpenError, Osrp, OsrpController, PinProblem, Reopen, SerialPort, Timing, open, open_port,
+    start, start_expecting, start_resuming,
 };
 pub use discovery::{Discovery, Found};
 pub use net::{TCP_PORT, connect, connect_host, open_tcp};

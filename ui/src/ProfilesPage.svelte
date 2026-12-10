@@ -16,6 +16,9 @@
   } from './lib/transfer';
   import {
     MAX_BOX_NUMBER,
+    OSRP_WATCHDOG_MAX_S,
+    OSRP_WATCHDOG_MIN_S,
+    OSRP_WATCHDOG_S,
     MAX_LANES,
     REFUEL_KINDS,
     MAX_TIMING_POINTS,
@@ -557,6 +560,21 @@
         <span>{t('profiles.sim_own_lights')}</span>
       </label>
       <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
+    {/if}
+    {#if track.controller === 'osrp_serial' || track.controller === 'osrp_tcp'}
+      <label class="narrow">
+        <span>{t('profiles.watchdog')}</span>
+        <input
+          type="number"
+          min={OSRP_WATCHDOG_MIN_S}
+          max={OSRP_WATCHDOG_MAX_S}
+          step="0.1"
+          placeholder={String(OSRP_WATCHDOG_S)}
+          value={track.watchdogS ?? ''}
+          oninput={(e) => (track.watchdogS = numberOf(e.currentTarget))}
+        />
+      </label>
+      <p class="hint">{t('profiles.watchdog_hint')}</p>
     {/if}
     <fieldset>
       <legend>{t('profiles.lanes')}</legend>

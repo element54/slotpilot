@@ -266,6 +266,7 @@ export type ConnectorLogItem =
   | { kind: 'chaos_released'; button: number; at_ms: number }
   | { kind: 'inputs'; changed: { input: number; high: boolean }[]; at_ms: number }
   | { kind: 'events_lost'; count: number }
+  | { kind: 'power_cut'; at_ms: number }
   | { kind: 'sent'; hex: string }
   | { kind: 'received'; hex: string }
   | { kind: 'outputs'; outputs: boolean[] | null };

@@ -191,6 +191,8 @@ void Device::poll(Micros now) {
       now - last_host_line_ >= static_cast<Micros>(watchdog) * 1000) {
     log("warn", "no word from the host: outputs safe");
     enter_safe_state();
+    // A host that goes on after the break learns when the power went.
+    push_event("SAFE " + std::to_string(now), now);
   }
   if (session_ && acked_ < sent_upto_ && now - ack_wait_since_ >= kResendAfter) {
     sent_upto_ = acked_;

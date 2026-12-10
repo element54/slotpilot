@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpListener};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -59,6 +59,14 @@ pub struct FakeState {
     pub skip_events: usize,
     /// Event lines to send with a wrong checksum (counted down).
     pub corrupt_events: usize,
+    /// Events up to this number are gone from the buffer, as after it
+    /// overflowed: `START` from one of them answers `lost=`.
+    pub forgotten: u32,
+    /// Connections to refuse (counted down), like a device not reachable
+    /// yet after a break.
+    pub refuse_connections: usize,
+    /// Counts the connections; a stream of an earlier one is broken.
+    connection: u32,
     /// Whether events are sent (after `START`).
     started: bool,
     /// The next event to send.
@@ -70,6 +78,39 @@ pub struct FakeState {
 }
 
 impl FakeState {
+    /// Breaks the connection, as a pulled cable or lost network does: the
+    /// stream fails, the device ends the session and keeps its events.
+    pub fn cut(&mut self) {
+        self.connection += 1;
+        self.started = false;
+        self.received_bytes.clear();
+        self.sending.clear();
+    }
+
+    /// The watchdog strikes now: every output goes to its safe level, and
+    /// the event `SAFE` is queued.
+    pub fn go_safe(&mut self) {
+        self.now += 100;
+        let lines = self
+            .cfg
+            .as_ref()
+            .map(|(lines, _)| lines.clone())
+            .unwrap_or_default();
+        for line in lines {
+            let parts: Vec<&str> = line.split(' ').collect();
+            if let ["OUT", pin, rest @ ..] = parts.as_slice()
+                && let Some(safe) = rest
+                    .iter()
+                    .find_map(|r| r.strip_prefix("safe="))
+                    .and_then(parse_level)
+            {
+                self.outputs.insert(pin.parse().unwrap_or(0), safe);
+            }
+        }
+        let at = self.now;
+        self.push_event(vec!["SAFE".into(), at.to_string()]);
+    }
+
     /// The input `pin` changes to `level` now; queued as an event.
     pub fn set_input(&mut self, pin: u8, level: Level) {
         self.now += 100;
@@ -202,16 +243,24 @@ impl FakeState {
             }
             "CFG" => self.configure(id, &words[1..]),
             "START" => {
-                let from: u32 = field(words, "from")
+                let mut from: u32 = field(words, "from")
                     .and_then(|f| f.parse().ok())
                     .unwrap_or(1);
+                let oldest = self.forgotten + 1;
+                let lost = oldest.saturating_sub(from);
+                from = from.max(oldest);
                 for (pin, level) in self.inputs.clone() {
                     self.reply(
                         id,
                         vec!["LEVEL".into(), pin.to_string(), level_text(level).into()],
                     );
                 }
-                self.ok(id, &[]);
+                let fields = if lost > 0 {
+                    vec![format!("lost={lost}")]
+                } else {
+                    Vec::new()
+                };
+                self.ok(id, &fields);
                 self.started = true;
                 self.cursor = from;
             }
@@ -385,8 +434,8 @@ fn words_of(line: &str) -> &str {
     line.split_once(' ').map_or("", |(_, rest)| rest)
 }
 
-/// The byte stream end of a [`FakeState`].
-pub struct FakeDevice(pub Arc<Mutex<FakeState>>);
+/// The byte stream end of a [`FakeState`], for one connection.
+pub struct FakeDevice(pub Arc<Mutex<FakeState>>, u32);
 
 impl FakeDevice {
     /// A device with the capability `io` and pins 1–8, each an input or
@@ -417,6 +466,9 @@ impl FakeDevice {
             acked: 0,
             skip_events: 0,
             corrupt_events: 0,
+            forgotten: 0,
+            refuse_connections: 0,
+            connection: 0,
             started: false,
             cursor: 1,
             collecting: None,
@@ -424,13 +476,32 @@ impl FakeDevice {
             received_bytes: Vec::new(),
             sending: VecDeque::new(),
         }));
-        (FakeDevice(state.clone()), state)
+        (FakeDevice(state.clone(), 0), state)
     }
+
+    /// A new connection to the device `state`, which replaces any earlier
+    /// one; refused while `refuse_connections` says so.
+    pub fn connect(state: &Arc<Mutex<FakeState>>) -> io::Result<FakeDevice> {
+        let mut fake = state.lock().unwrap();
+        if fake.refuse_connections > 0 {
+            fake.refuse_connections -= 1;
+            return Err(ErrorKind::ConnectionRefused.into());
+        }
+        fake.cut();
+        Ok(FakeDevice(state.clone(), fake.connection))
+    }
+}
+
+fn broken() -> io::Error {
+    io::Error::new(ErrorKind::ConnectionReset, "connection cut")
 }
 
 impl Write for FakeDevice {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
+        if state.connection != self.1 {
+            return Err(broken());
+        }
         state.received_bytes.extend_from_slice(bytes);
         while let Some(end) = state.received_bytes.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = state.received_bytes.drain(..=end).collect();
@@ -448,6 +519,9 @@ impl Write for FakeDevice {
 impl Read for FakeDevice {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
+        if state.connection != self.1 {
+            return Err(broken());
+        }
         if state.sending.is_empty() {
             state.produce();
         }
@@ -464,34 +538,51 @@ impl Read for FakeDevice {
     }
 }
 
-/// A fake device behind a TCP port on this machine, for one connection.
+/// A fake device behind a TCP port on this machine. Each connection
+/// replaces the one before, as on a real device; [`FakeState::cut`]
+/// breaks the one open.
 pub fn listening() -> (SocketAddr, Arc<Mutex<FakeState>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
-    let (mut fake, state) = FakeDevice::new();
+    let (_, state) = FakeDevice::new();
+    let device = state.clone();
     thread::spawn(move || {
-        let (mut socket, _) = listener.accept().unwrap();
-        socket
-            .set_read_timeout(Some(Duration::from_millis(2)))
-            .unwrap();
-        let mut buffer = [0u8; 512];
-        loop {
-            match socket.read(&mut buffer) {
-                Ok(0) => return,
-                Ok(n) => fake.write_all(&buffer[..n]).unwrap(),
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-                Err(_) => return,
-            }
-            match fake.read(&mut buffer) {
-                Ok(n) => {
-                    if socket.write_all(&buffer[..n]).is_err() {
-                        return;
-                    }
-                }
-                Err(e) if e.kind() == ErrorKind::TimedOut => {}
-                Err(_) => return,
+        for socket in listener.incoming() {
+            let Ok(socket) = socket else { return };
+            // A refused connection is closed at once.
+            if let Ok(fake) = FakeDevice::connect(&device) {
+                thread::spawn(move || pump(socket, fake));
             }
         }
     });
     (address, state)
+}
+
+/// Carries bytes between `socket` and `fake` until either ends.
+fn pump(mut socket: TcpStream, mut fake: FakeDevice) {
+    socket
+        .set_read_timeout(Some(Duration::from_millis(2)))
+        .unwrap();
+    let mut buffer = [0u8; 512];
+    loop {
+        match socket.read(&mut buffer) {
+            Ok(0) => return,
+            Ok(n) => {
+                if fake.write_all(&buffer[..n]).is_err() {
+                    return;
+                }
+            }
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(_) => return,
+        }
+        match fake.read(&mut buffer) {
+            Ok(n) => {
+                if socket.write_all(&buffer[..n]).is_err() {
+                    return;
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::TimedOut => {}
+            Err(_) => return,
+        }
+    }
 }

@@ -259,7 +259,8 @@ TEST(events_wait_for_start_and_are_sent_again_until_acknowledged) {
   CHECK_EQ(sent.size(), std::size_t(2));
   CHECK_EQ(sent[0].substr(0, 3), std::string("E1 "));
   bench.raw("A2");
-  bench.advance(2'000'000);
+  // Within the watchdog time, which would report the safe state.
+  bench.advance(1'500'000);
   CHECK(Bench::events(bench.lines()).empty());
   // Asked again from a number.
   bench.device.edge(4, Level::Low, bench.now);
@@ -324,6 +325,11 @@ TEST(outputs_go_safe_without_the_host_and_come_back_with_it) {
   bench.advance(200'000);
   CHECK(bench.device.in_safe_state());
   CHECK(bench.hardware.levels[7] == Level::Low);
+  // Reported as an event with its time, kept for a host that goes on.
+  const std::string safe_at = std::to_string(bench.now);
+  const auto reported = Bench::events(bench.command("START from=1"));
+  CHECK_EQ(reported.size(), std::size_t(1));
+  CHECK_EQ(reported[0], "E1 SAFE " + safe_at);
   bench.ask("OUT 6=H 7=H");
   CHECK(!bench.device.in_safe_state());
   CHECK(bench.hardware.levels[7] == Level::High);
