@@ -89,6 +89,12 @@ pub enum PinProblem {
 pub enum OpenError {
     /// The serial port could not be opened.
     Port(serialport::Error),
+    /// No TCP connection to the device could be made.
+    Connect(io::Error),
+    /// No device with this uid was found on the network.
+    NotFound(String),
+    /// Another device answered than the one asked for.
+    WrongDevice { expected: String, found: String },
     /// Reading or writing failed.
     Io(io::Error),
     /// The device did not answer in time.
@@ -109,6 +115,11 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OpenError::Port(e) => write!(f, "cannot open the serial port: {e}"),
+            OpenError::Connect(e) => write!(f, "cannot connect: {e}"),
+            OpenError::NotFound(uid) => write!(f, "no device with uid {uid} found on the network"),
+            OpenError::WrongDevice { expected, found } => {
+                write!(f, "device {found} answered instead of {expected}")
+            }
             OpenError::Io(e) => write!(f, "I/O failed: {e}"),
             OpenError::NoAnswer => write!(f, "the device does not answer"),
             OpenError::Incompatible(proto) => {
@@ -183,8 +194,30 @@ pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<Osrp, O
 where
     P: Read + Write + Send + 'static,
 {
+    start_expecting(port, config, timing, None)
+}
+
+/// As [`start`], but only with the device whose uid is `uid` (any case):
+/// another one that answers is left alone.
+pub fn start_expecting<P>(
+    port: P,
+    config: WiringConfig,
+    timing: Timing,
+    uid: Option<&str>,
+) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
     let mut wire = Wire::new(port, timing);
     let hello = wire.hello()?;
+    if let Some(expected) = uid
+        && !hello.uid.eq_ignore_ascii_case(expected)
+    {
+        return Err(OpenError::WrongDevice {
+            expected: expected.to_owned(),
+            found: hello.uid.clone(),
+        });
+    }
     let caps = wire.request(&Command::Caps)?.data;
     let has = |cap: &str| {
         caps.iter().any(|words| {

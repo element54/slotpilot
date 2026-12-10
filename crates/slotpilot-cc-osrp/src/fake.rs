@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Write};
+use std::net::{SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -461,4 +462,36 @@ impl Read for FakeDevice {
         }
         Ok(n)
     }
+}
+
+/// A fake device behind a TCP port on this machine, for one connection.
+pub fn listening() -> (SocketAddr, Arc<Mutex<FakeState>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (mut fake, state) = FakeDevice::new();
+    thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_millis(2)))
+            .unwrap();
+        let mut buffer = [0u8; 512];
+        loop {
+            match socket.read(&mut buffer) {
+                Ok(0) => return,
+                Ok(n) => fake.write_all(&buffer[..n]).unwrap(),
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                Err(_) => return,
+            }
+            match fake.read(&mut buffer) {
+                Ok(n) => {
+                    if socket.write_all(&buffer[..n]).is_err() {
+                        return;
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::TimedOut => {}
+                Err(_) => return,
+            }
+        }
+    });
+    (address, state)
 }
