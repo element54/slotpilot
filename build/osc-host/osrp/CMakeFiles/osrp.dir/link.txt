@@ -1,0 +1,2 @@
+/usr/bin/ar qc libosrp.a CMakeFiles/osrp.dir/src/line.cpp.o CMakeFiles/osrp.dir/src/device.cpp.o
+/usr/bin/ranlib libosrp.a

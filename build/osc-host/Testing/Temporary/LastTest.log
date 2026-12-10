@@ -1,0 +1,36 @@
+Start testing: Dec 10 07:29 CET
+----------------------------------------------------------
+1/1 Testing: osrp_tests
+1/1 Test: osrp_tests
+Command: "/home/element/Desktop/projects/slotpilot/build/osc-host/osrp_tests"
+Directory: /home/element/Desktop/projects/slotpilot/build/osc-host
+"osrp_tests" start time: Dec 10 07:29 CET
+Output:
+----------------------------------------------------------
+ok   crc_matches_the_vectors
+ok   lines_are_read_as_the_vectors_say
+ok   fields_are_quoted_only_when_they_must_be
+ok   hello_says_who_the_device_is
+ok   caps_and_pins_are_listed
+ok   configuration_checksums_are_those_of_the_specification
+ok   a_configuration_that_does_not_fit_leaves_the_old_one
+ok   inputs_are_debounced_and_stamped_with_their_first_edge
+ok   events_wait_for_start_and_are_sent_again_until_acknowledged
+ok   a_session_continues_after_a_break_and_says_what_was_lost
+ok   a_full_buffer_counts_what_it_drops
+ok   outputs_go_safe_without_the_host_and_come_back_with_it
+ok   ticks_come_while_a_host_is_connected
+ok   a_latched_link_holds_its_output_until_released
+ok   a_following_link_lets_go_with_its_input
+ok   a_repeated_command_is_answered_again_not_done_twice
+ok   the_configuration_and_name_survive_a_restart
+17 tests, 0 failures
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"osrp_tests" end time: Dec 10 07:29 CET
+"osrp_tests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 10 07:29 CET

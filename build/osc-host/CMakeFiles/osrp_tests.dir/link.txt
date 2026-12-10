@@ -1,0 +1,1 @@
+/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/osrp_tests.dir/link.d CMakeFiles/osrp_tests.dir/tests/main.cpp.o CMakeFiles/osrp_tests.dir/tests/line_test.cpp.o CMakeFiles/osrp_tests.dir/tests/device_test.cpp.o -o osrp_tests  osrp/libosrp.a

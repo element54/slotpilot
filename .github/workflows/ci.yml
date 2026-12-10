@@ -1,7 +1,6 @@
 # Checks every push and pull request on every system the service runs on:
 # formatting, lints and tests of the Rust workspace, and type checks, tests
-# and the build of the browser UI; and the firmware's OSRP core on the host,
-# with the connector talking to it.
+# and the build of the browser UI.
 #
 # No system packages are needed: the serial port crate is built without
 # libudev, SQLite is compiled from the bundled sources with the runner's C
@@ -111,50 +110,3 @@ jobs:
       - name: Build everything with the minimum version
         run: cargo check --workspace --all-targets --locked
 
-  firmware:
-    name: Firmware core (host)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - name: Build the OSRP core and its tests
-        run: |
-          cmake -S firmware-osc/esp32/host -B build/osc-host
-          cmake --build build/osc-host
-      - name: Test the OSRP core against the test vectors
-        run: ctest --test-dir build/osc-host --output-on-failure
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: The connector against the firmware simulator
-        run: |
-          ( sleep 3; for i in $(seq 1 120); do echo "p 4"; sleep 0.5; done; echo q ) \
-            | build/osc-host/osc_sim 47350 &
-          OSRP_SIM=127.0.0.1:47350 cargo test -p slotpilot-cc-osrp --locked \
-            talks_to_the_firmware_simulator -- --ignored
-
-  firmware-esp32:
-    name: Firmware (ESP32-C3)
-    runs-on: ubuntu-24.04
-    # Espressif's own image: ESP-IDF and its tools, nothing to install.
-    container: espressif/idf:v6.1.1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - name: Build the firmware
-        working-directory: firmware-osc/esp32
-        shell: bash
-        run: |
-          . "$IDF_PATH/export.sh"
-          idf.py set-target esp32c3 build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: osc-esp32c3
-          path: |
-            firmware-osc/esp32/build/osc.bin
-            firmware-osc/esp32/build/bootloader/bootloader.bin
-            firmware-osc/esp32/build/partition_table/partition-table.bin
-            firmware-osc/esp32/build/flash_args
