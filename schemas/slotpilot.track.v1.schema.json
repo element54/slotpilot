@@ -83,6 +83,35 @@
               "pattern": "\\S"
             }
           }
+        },
+        {
+          "description": "A device that speaks OSRP over TCP, at an address or found by mDNS by its uid. Inputs and outputs are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "osrp_tcp" },
+            "host": {
+              "description": "Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local.",
+              "type": "string",
+              "pattern": "^\\s*\\S+\\s*$"
+            },
+            "port": {
+              "description": "Only with host. Default 7350.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "uid": {
+              "description": "The device's uid (1 to 32 hex digits); it is found by mDNS wherever it is.",
+              "type": "string",
+              "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$"
+            }
+          },
+          "oneOf": [
+            { "required": ["host"], "not": { "required": ["uid"] } },
+            { "required": ["uid"], "not": { "anyOf": [{ "required": ["host"] }, { "required": ["port"] }] } }
+          ]
         }
       ]
     },
@@ -321,7 +350,7 @@
         "properties": {
           "controller": {
             "properties": {
-              "kind": { "enum": ["legacy_arduino_due", "legacy_usb_box", "osrp_serial"] }
+              "kind": { "enum": ["legacy_arduino_due", "legacy_usb_box", "osrp_serial", "osrp_tcp"] }
             }
           }
         }
