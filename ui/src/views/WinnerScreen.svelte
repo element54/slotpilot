@@ -42,7 +42,9 @@
   const title = $derived(qualifying ? t('winner.pole') : t('winner.title'));
 
   const name = (entry: PodiumEntry | null | undefined) =>
-    entry?.driver?.name ?? (entry?.lane != null ? t('lane.name', { number: entry.lane + 1 }) : '–');
+    entry?.team ??
+    entry?.driver?.name ??
+    (entry?.lane != null ? t('lane.name', { number: entry.lane + 1 }) : '–');
   const color = (entry: PodiumEntry) =>
     entry.lane !== null
       ? (snapshot.track.lanes[entry.lane]?.color ?? 'var(--accent)')

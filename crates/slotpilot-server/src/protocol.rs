@@ -92,11 +92,23 @@ pub enum ClientMessage {
     /// Read the profile files again.
     ReloadProfiles,
     /// Put a driver and a car on `lane` (counting from 0) for the next
-    /// races; `None` leaves the lane without one.
+    /// races; `None` leaves the lane without one. A team drives with
+    /// `team` (a saved one) or `co_drivers` (the other drivers, in the
+    /// order offered; also without a saved team); `driver` starts.
     AssignLane {
         lane: usize,
         driver: Option<i64>,
         car: Option<i64>,
+        #[serde(default)]
+        team: Option<i64>,
+        #[serde(default)]
+        co_drivers: Vec<i64>,
+    },
+    /// Hand the car of a team on `lane` (counting from 0) to `driver`, one
+    /// of the lane's drivers, during a run.
+    ChangeDriver {
+        lane: usize,
+        driver: i64,
     },
     /// Who drives in a race with more drivers than lanes, each with a car,
     /// in the order race control chose. Replaces the whole list.
@@ -325,6 +337,10 @@ pub enum ErrorCode {
     UnknownDriver,
     /// No car with that id.
     UnknownCar,
+    /// No team with that id.
+    UnknownTeam,
+    /// A driver is listed twice in a team or on a lane.
+    DriverTwice,
     /// A race in heats needs at least one driver.
     NoEntrants,
     /// The track controller is not connected, so nothing can start.
@@ -426,6 +442,8 @@ pub struct PodiumEntryDto {
     /// Counting from 0; `None` in the overall result of a race in heats.
     pub lane: Option<usize>,
     pub driver: Option<DriverRef>,
+    /// The team's name, if a team drove; `driver` then started.
+    pub team: Option<String>,
     pub laps: usize,
     /// When the last counted lap was completed, penalties included; the
     /// heats added up in a race in heats. `None` before the first lap and
@@ -710,9 +728,15 @@ pub struct LaneDto {
     pub name: Option<String>,
     /// `#rrggbb`.
     pub color: String,
-    /// Who drives on this lane, if race control has assigned someone.
+    /// Who drives on this lane, if race control has assigned someone; with
+    /// a team, the driver at the controller.
     pub driver: Option<DriverRef>,
     pub car: Option<CarRef>,
+    /// The team on this lane, if a team drives.
+    pub team: Option<TeamRef>,
+    /// Every driver of the team, in the order offered; empty for a single
+    /// driver.
+    pub drivers: Vec<DriverRef>,
     /// Where the car refuels in a race with fuel.
     pub refuel: RefuelDto,
     /// The length of one lap on this lane in centimetres, if the track
@@ -761,11 +785,31 @@ pub struct CarRef {
     pub scale: Option<u32>,
 }
 
-/// The driver and car assigned to a lane.
+/// The driver and car assigned to a lane. With a team, `driver` is the
+/// one at the controller (in setup, the one who starts).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LaneEntry {
     pub driver: Option<DriverRef>,
     pub car: Option<CarRef>,
+    /// The team on the lane, saved or put together for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<TeamRef>,
+    /// Every driver of the team, in the order offered; empty for a single
+    /// driver.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drivers: Vec<DriverRef>,
+}
+
+/// A team as race views show it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamRef {
+    /// The saved team; `None` for drivers put together for the lane only.
+    pub id: Option<i64>,
+    pub name: String,
+    /// Three characters, for narrow views.
+    pub short_name: String,
+    /// How announcements say the name; `None`: as written.
+    pub spoken_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -907,6 +951,11 @@ pub enum AnnouncementDto {
         lane: usize,
         stood_ms: u64,
     },
+    /// Race control handed the team car of `lane` to `driver`.
+    DriverChange {
+        lane: usize,
+        driver: DriverRef,
+    },
     LeadChange {
         lane: usize,
     },
@@ -1047,7 +1096,9 @@ mod tests {
             ClientMessage::AssignLane {
                 lane: 1,
                 driver: Some(7),
-                car: None
+                car: None,
+                team: None,
+                co_drivers: Vec::new(),
             }
         );
     }
@@ -1124,6 +1175,19 @@ mod tests {
                         refuel: RefuelDto::StartFinish,
                         length_cm: Some(1235),
                         scale: Some(32),
+                        team: Some(TeamRef {
+                            id: Some(4),
+                            name: "Racers".into(),
+                            short_name: "RAC".into(),
+                            spoken_name: None,
+                        }),
+                        drivers: vec![DriverRef {
+                            id: 8,
+                            name: "Bea".into(),
+                            short_name: "BEA".into(),
+                            spoken_name: None,
+                            photo: None,
+                        }],
                     },
                     LaneDto {
                         name: None,
@@ -1133,6 +1197,8 @@ mod tests {
                         refuel: RefuelDto::Zone,
                         length_cm: None,
                         scale: None,
+                        team: None,
+                        drivers: Vec::new(),
                     },
                 ],
                 power_relays: true,
@@ -1288,6 +1354,7 @@ mod tests {
                     position: 1,
                     lane: Some(1),
                     driver: None,
+                    team: Some("Racers".into()),
                     laps: 40,
                     time_ms: Some(245_312),
                     best_lap_ms: Some(5_874),
@@ -1313,9 +1380,14 @@ mod tests {
                      "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
                                 "spoken_name": "Anna", "photo": null},
                      "car": {"id": 3, "name": "GT3", "scale": 24},
-                     "refuel": "start_finish", "length_cm": 1235, "scale": 32},
+                     "refuel": "start_finish", "length_cm": 1235, "scale": 32,
+                     "team": {"id": 4, "name": "Racers", "short_name": "RAC",
+                              "spoken_name": null},
+                     "drivers": [{"id": 8, "name": "Bea", "short_name": "BEA",
+                                  "spoken_name": null, "photo": null}]},
                     {"name": null, "color": "#ef4444", "driver": null, "car": null,
-                     "refuel": "zone", "length_cm": null, "scale": null},
+                     "refuel": "zone", "length_cm": null, "scale": null,
+                     "team": null, "drivers": []},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mini": {"length": {"kind": "laps", "laps": 10}, "fuel_per_lap": null, "start_lights": true},
@@ -1386,7 +1458,8 @@ mod tests {
                 ],
                 "podium": {
                     "ranking": "race",
-                    "entries": [{"position": 1, "lane": 1, "driver": null, "laps": 40,
+                    "entries": [{"position": 1, "lane": 1, "driver": null, "team": "Racers",
+                                 "laps": 40,
                                  "time_ms": 245312, "best_lap_ms": 5874, "disqualified": false}],
                     "track_record": {"lane": 1, "driver": null, "time_ms": 5874,
                                      "previous_ms": 5902},

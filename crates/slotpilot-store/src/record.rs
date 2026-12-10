@@ -1,4 +1,4 @@
-//! Errors and text rules shared by drivers, cars, lane assignments and
+//! Errors and text rules shared by drivers, teams, cars, lane assignments and
 //! view presets.
 
 use std::fmt;
@@ -7,6 +7,7 @@ use std::io;
 use crate::cars::CarId;
 use crate::db::DbError;
 use crate::drivers::DriverId;
+use crate::teams::TeamId;
 
 /// Why a record was not saved or changed.
 #[derive(Debug)]
@@ -39,6 +40,9 @@ pub enum Invalid {
     Lane(usize),
     UnknownDriver(DriverId),
     UnknownCar(CarId),
+    UnknownTeam(TeamId),
+    /// A driver is listed twice in a team or on a lane.
+    DriverTwice(DriverId),
 }
 
 impl fmt::Display for RecordError {
@@ -81,6 +85,8 @@ impl fmt::Display for Invalid {
             Invalid::Lane(lane) => write!(f, "there is no lane {lane}"),
             Invalid::UnknownDriver(id) => write!(f, "there is no driver {}", id.0),
             Invalid::UnknownCar(id) => write!(f, "there is no car {}", id.0),
+            Invalid::UnknownTeam(id) => write!(f, "there is no team {}", id.0),
+            Invalid::DriverTwice(id) => write!(f, "driver {} is listed twice", id.0),
         }
     }
 }
@@ -119,4 +125,16 @@ pub(crate) fn required_name(name: &str) -> Result<String, Invalid> {
 /// An optional text, trimmed; empty counts as not given.
 pub(crate) fn optional_text(text: Option<&str>) -> Option<String> {
     text.and_then(trimmed)
+}
+
+/// The short name trimmed and uppercased, if it is valid.
+pub(crate) fn short_name(text: &str) -> Result<String, Invalid> {
+    let short = text.trim().to_uppercase();
+    let valid =
+        short.chars().count() == 3 && !short.chars().any(|c| c.is_whitespace() || c.is_control());
+    if valid {
+        Ok(short)
+    } else {
+        Err(Invalid::ShortName)
+    }
 }

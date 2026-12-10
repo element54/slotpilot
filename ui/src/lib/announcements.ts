@@ -63,6 +63,8 @@ export function announcementText(
         name: name(event.lane),
         time: time(event.time_ms),
       });
+    case 'driver_change':
+      return t('announce.driver_change', { name: event.driver.name });
     case 'pit_stop':
       return t('announce.pit_stop', {
         name: name(event.lane),

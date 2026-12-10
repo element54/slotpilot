@@ -724,6 +724,18 @@ impl Race {
         self.timed_laps(lane).iter().map(|lap| lap.time).collect()
     }
 
+    /// The race clock at the end of each of `lane`'s laps as corrected,
+    /// in order, e.g. to tell who drove them.
+    pub fn lap_clocks(&self, lane: usize) -> Vec<Duration> {
+        if lane >= self.lanes.len() {
+            return Vec::new();
+        }
+        self.timed_laps(lane)
+            .iter()
+            .map(|lap| self.clock_at(lane, lap.end))
+            .collect()
+    }
+
     /// `lane`'s laps as timed, before any correction, each ending at the
     /// race clock it was completed at (a [`Timestamp`] from the start
     /// signal), e.g. to correct them again in a saved result.
@@ -1082,6 +1094,17 @@ mod tests {
                 (ms(8_000), Timestamp::from_millis(12_000)),
             ]
         );
+    }
+
+    #[test]
+    fn corrected_laps_end_on_the_race_clock() {
+        let mut race = race(1, RaceMode::Laps(10), FinishRule::EachDriver);
+        race.record(0, t(4_000));
+        race.record(0, t(12_000));
+        race.correct(0, Correction::SplitLap { lap: 2 }, t(13_000))
+            .unwrap();
+        assert_eq!(race.lap_clocks(0), [ms(4_000), ms(8_000), ms(12_000)]);
+        assert!(race.lap_clocks(5).is_empty());
     }
 
     #[test]

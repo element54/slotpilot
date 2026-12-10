@@ -6,6 +6,7 @@
   // of each sector, the ideal lap and the top speed where timing points
   // and speed traps measured them (and every lap's sectors to unfold), and
   // the race events with their lap.
+  import { entryName } from './lib/teams';
   import { apiErrorText, type Api, type RaceResult } from './lib/api';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -74,11 +75,13 @@
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
   );
   const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)';
-  const nameOf = (lane: number) =>
-    entries.find((row) => row.lane === lane)?.entry.driver?.name ??
-    laneName(trackLanes, lane, laneNumber);
+  const entryOf = (lane: number) => {
+    const row = entries.find((row) => row.lane === lane);
+    return row ? entryName(row.entry) : null;
+  };
+  const nameOf = (lane: number) => entryOf(lane) ?? laneName(trackLanes, lane, laneNumber);
   const labelOf = (lane: number) => {
-    const driver = entries.find((row) => row.lane === lane)?.entry.driver?.name;
+    const driver = entryOf(lane);
     const name = laneName(trackLanes, lane, laneNumber);
     return driver ? `${driver} · ${name}` : name;
   };

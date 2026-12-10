@@ -30,6 +30,7 @@ mod compression;
 mod connector;
 mod connector_test;
 mod controller_log;
+mod crews;
 mod diag_api;
 mod journal;
 mod lap_timing;

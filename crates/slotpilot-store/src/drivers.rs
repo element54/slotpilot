@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, Row, params};
 
 use crate::db::{Database, DbError};
 use crate::photos::Photos;
-use crate::record::{Invalid, RecordError, optional_text, required_name};
+use crate::record::{Invalid, RecordError, optional_text, required_name, short_name};
 
 /// Migration 2: drivers, cars and which of them are on which lane.
 /// AUTOINCREMENT keeps ids of deleted rows from coming back, so a stale
@@ -77,18 +77,6 @@ pub fn suggest_short_name(name: &str) -> Option<String> {
     };
     let short: String = source.chars().take(3).collect();
     (short.chars().count() == 3).then_some(short)
-}
-
-/// The short name trimmed and uppercased, if it is valid.
-fn short_name(text: &str) -> Result<String, Invalid> {
-    let short = text.trim().to_uppercase();
-    let valid =
-        short.chars().count() == 3 && !short.chars().any(|c| c.is_whitespace() || c.is_control());
-    if valid {
-        Ok(short)
-    } else {
-        Err(Invalid::ShortName)
-    }
 }
 
 impl DriverInput {

@@ -18,6 +18,8 @@
   import { analysisUrl } from './lib/analysis';
   import { resultFromSearch, logUrl } from './lib/eventLog';
   import RosterPage from './RosterPage.svelte';
+  import TeamsPage from './TeamsPage.svelte';
+  import LaneAssign from './LaneAssign.svelte';
   import SideMenu from './SideMenu.svelte';
   import TrackTestPage from './TrackTestPage.svelte';
   import BackupPage from './BackupPage.svelte';
@@ -26,7 +28,8 @@
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
-  import { Api, type Car, type Driver, type Me } from './lib/api';
+  import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
+  import type { Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
   import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands';
   import { commandIcon } from './lib/icons';
@@ -280,6 +283,12 @@
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null);
   /** The start lights count down: setup is closed, a pause calls it off. */
   const countingDown = $derived(isCountingDown(snapshot?.start_lights ?? null));
+  /** Whether race control may hand a team car to another driver now. */
+  const changingDrivers = $derived(
+    can(role, 'control_race') &&
+      !countingDown &&
+      (snapshot?.state === 'running' || snapshot?.state === 'paused'),
+  );
   /** Whether the standings show tanks: in a race whose profile uses fuel. */
   const withFuel = $derived(snapshot != null && isRace(snapshot.kind) && snapshot.fuel);
 
@@ -292,7 +301,7 @@
 
   /** Drivers and cars to choose from for the lanes, loaded for race control
    * when the setup shows. */
-  let roster = $state<{ drivers: Driver[]; cars: Car[] } | null>(null);
+  let roster = $state<{ drivers: Driver[]; teams: Team[]; cars: Car[] } | null>(null);
   const assigning = $derived(
     page === 'race' && snapshot?.state === 'setup' && !countingDown && can(role, 'manage_roster'),
   );
@@ -301,17 +310,14 @@
       roster = null;
       return;
     }
-    void Promise.all([api.drivers(), api.cars()])
-      .then(([drivers, cars]) => (roster = { drivers, cars }))
-      .catch(() => (roster = { drivers: [], cars: [] }));
+    void Promise.all([api.drivers(), api.teams(), api.cars()])
+      .then(([drivers, teams, cars]) => (roster = { drivers, teams, cars }))
+      .catch(() => (roster = { drivers: [], teams: [], cars: [] }));
   });
 
-  function assign(index: number, driver: number | null, car: number | null) {
-    connection.send({ type: 'assign_lane', lane: index, driver, car });
+  function assign(index: number, assignment: Assignment) {
+    connection.send({ type: 'assign_lane', lane: index, ...assignment });
   }
-
-  /** A select's value as an id; empty means none. */
-  const idOf = (value: string) => (value === '' ? null : Number(value));
 
   const kinds: SessionKind[] = ['practice', 'qualifying', 'race', 'mini'];
 
@@ -544,6 +550,15 @@
           onloginchange={recheckLogin}
         />
       {/key}
+    {:else if page === 'teams' && me?.state === 'logged_in'}
+      <TeamsPage
+        {api}
+        {t}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'browser_settings' && me?.state === 'logged_in'}
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
@@ -654,35 +669,15 @@
         <section class="assign">
           <h2>{t('setup.lanes')}</h2>
           {#each snapshot.track.lanes as entry, index (index)}
-            <div class="assign-row" style:--lane-color={entry.color}>
-              <span class="assign-lane">{laneName(snapshot.track.lanes, index, laneNumber)}</span>
-              <label>
-                <span class="visually-hidden">{t('setup.driver')}</span>
-                <select
-                  value={entry.driver?.id ?? ''}
-                  onchange={(event) =>
-                    assign(index, idOf(event.currentTarget.value), entry.car?.id ?? null)}
-                >
-                  <option value="">{t('setup.no_driver')}</option>
-                  {#each roster.drivers as driver (driver.id)}
-                    <option value={driver.id}>{driver.name}</option>
-                  {/each}
-                </select>
-              </label>
-              <label>
-                <span class="visually-hidden">{t('setup.car')}</span>
-                <select
-                  value={entry.car?.id ?? ''}
-                  onchange={(event) =>
-                    assign(index, entry.driver?.id ?? null, idOf(event.currentTarget.value))}
-                >
-                  <option value="">{t('setup.no_car')}</option>
-                  {#each roster.cars as car (car.id)}
-                    <option value={car.id}>{car.name}</option>
-                  {/each}
-                </select>
-              </label>
-            </div>
+            <LaneAssign
+              lane={entry}
+              name={laneName(snapshot.track.lanes, index, laneNumber)}
+              drivers={roster.drivers}
+              teams={roster.teams}
+              cars={roster.cars}
+              onassign={(assignment) => assign(index, assignment)}
+              {t}
+            />
           {/each}
           {#if roster.drivers.length === 0}
             <p class="hint">{t('setup.no_drivers_yet')}</p>
@@ -724,7 +719,26 @@
                       {#if standing.finished}<span class="finished">
                           {t('standing.finished')}
                         </span>{/if}
+                      {#if entry?.team}<div class="team">{entry.team.name}</div>{/if}
                       {#if entry?.car}<div class="car">{entry.car.name}</div>{/if}
+                      {#if entry?.team && changingDrivers}
+                        <label class="at-controller">
+                          <span>{t('race.at_controller')}</span>
+                          <select
+                            value={entry.driver?.id ?? ''}
+                            onchange={(event) =>
+                              connection.send({
+                                type: 'change_driver',
+                                lane: standing.lane,
+                                driver: Number(event.currentTarget.value),
+                              })}
+                          >
+                            {#each entry.drivers as member (member.id)}
+                              <option value={member.id}>{member.name}</option>
+                            {/each}
+                          </select>
+                        </label>
+                      {/if}
                     </div>
                   </div>
                 </td>
@@ -1012,24 +1026,6 @@
     color: var(--muted);
   }
 
-  .assign-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding-left: 12px;
-    border-left: 8px solid var(--lane-color);
-  }
-
-  .assign-lane {
-    min-width: 90px;
-    font-weight: 600;
-  }
-
-  .assign select {
-    min-width: 200px;
-  }
-
   .who {
     display: flex;
     align-items: center;
@@ -1050,9 +1046,18 @@
     border: 1px solid var(--border);
   }
 
-  .car {
+  .car,
+  .team {
     font-size: 15px;
     color: var(--muted);
+  }
+
+  .at-controller {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    margin-top: 4px;
   }
 
   .notice {

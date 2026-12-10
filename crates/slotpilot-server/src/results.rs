@@ -8,11 +8,12 @@ use slotpilot_core::{
     Meeting, ParticipantId, Practice, Qualifying, Race, RaceMode, Round, TimedLap, Timestamp,
 };
 use slotpilot_store::{
-    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultEntry, ResultHeat,
-    ResultKind, ResultLapTiming, ResultLength, ResultPitStop, ResultProfile, ResultRound,
-    ResultTimedLap, utc_timestamp,
+    RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultDriverChange,
+    ResultEntry, ResultHeat, ResultKind, ResultLapTiming, ResultLength, ResultPitStop,
+    ResultProfile, ResultRound, ResultTeam, ResultTimedLap, utc_timestamp,
 };
 
+use crate::crews::{Crews, DriverChange};
 use crate::lap_timing::{Driver, LapTiming};
 use crate::pit_stops::PitStops;
 use crate::protocol::{EntrantDto, LaneEntry};
@@ -63,6 +64,9 @@ struct Row {
     /// Sector times and top speeds by lap.
     timing: Vec<ResultLapTiming>,
     pit_stops: Vec<ResultPitStop>,
+    /// A team's driver changes, and the driver of each of `lap_times`.
+    driver_changes: Vec<DriverChange>,
+    lap_drivers: Vec<i64>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -70,6 +74,25 @@ struct Row {
 pub struct Measurements<'a> {
     pub timing: &'a LapTiming,
     pub pits: &'a PitStops,
+    pub crews: &'a Crews,
+}
+
+/// The driver changes of a team on `lane` and who completed each lap
+/// ending at the race clock `ends`; nothing for a single driver.
+fn crew(
+    measured: Measurements,
+    lanes: &[LaneEntry],
+    lane: usize,
+    ends: &[Duration],
+) -> (Vec<DriverChange>, Vec<i64>) {
+    let Some(entry) = lanes.get(lane).filter(|entry| entry.team.is_some()) else {
+        return (Vec::new(), Vec::new());
+    };
+    let starting = entry.driver.as_ref().map(|driver| driver.id);
+    (
+        measured.crews.of(lane).to_vec(),
+        measured.crews.lap_drivers(lane, starting, ends),
+    )
 }
 
 /// The pit stops of `driver`.
@@ -164,6 +187,30 @@ fn result(
                     lap_timing: row.timing,
                     scale,
                     pit_stops: row.pit_stops,
+                    team: entry.team.map(|team| ResultTeam {
+                        id: team.id,
+                        name: team.name,
+                        short_name: team.short_name,
+                    }),
+                    drivers: entry
+                        .drivers
+                        .into_iter()
+                        .map(|driver| ResultDriver {
+                            id: driver.id,
+                            name: driver.name,
+                            short_name: driver.short_name,
+                        })
+                        .collect(),
+                    driver_changes: row
+                        .driver_changes
+                        .iter()
+                        .map(|change| ResultDriverChange {
+                            at_s: seconds(change.at),
+                            lap: change.lap,
+                            driver: change.driver,
+                        })
+                        .collect(),
+                    lap_drivers: row.lap_drivers,
                 }
             })
             .collect(),
@@ -187,6 +234,8 @@ fn entrant_entry(entrants: &[EntrantDto], participant: ParticipantId) -> Option<
         .map(|entrant| LaneEntry {
             driver: Some(entrant.driver.clone()),
             car: entrant.car.clone(),
+            team: None,
+            drivers: Vec::new(),
         })
 }
 
@@ -200,21 +249,27 @@ pub fn practice_result(
     let rows = practice
         .standings()
         .into_iter()
-        .map(|s| Row {
-            lane: Some(s.lane),
-            entry: lane_entry(lanes, s.lane),
-            laps: s.laps,
-            time: None,
-            best_lap: s.best_lap,
-            penalty: Duration::ZERO,
-            finished: s.finished,
-            heats: None,
-            lap_times: practice.laps(s.lane),
-            timed: Vec::new(),
-            laps_deducted: 0,
-            disqualified: false,
-            timing: lap_timing(measured.timing, (None, s.lane)),
-            pit_stops: pit_stops(measured, (None, s.lane)),
+        .map(|s| {
+            let (driver_changes, lap_drivers) =
+                crew(measured, lanes, s.lane, &practice.lap_clocks(s.lane));
+            Row {
+                lane: Some(s.lane),
+                entry: lane_entry(lanes, s.lane),
+                laps: s.laps,
+                time: None,
+                best_lap: s.best_lap,
+                penalty: Duration::ZERO,
+                finished: s.finished,
+                heats: None,
+                lap_times: practice.laps(s.lane),
+                timed: Vec::new(),
+                laps_deducted: 0,
+                disqualified: false,
+                timing: lap_timing(measured.timing, (None, s.lane)),
+                pit_stops: pit_stops(measured, (None, s.lane)),
+                driver_changes,
+                lap_drivers,
+            }
         })
         .collect();
     result(info, ResultKind::Practice, None, length, rows)
@@ -247,6 +302,8 @@ pub fn qualifying_result(
             disqualified: s.disqualified,
             timing: lap_timing(measured.timing, (None, s.participant.0 as usize)),
             pit_stops: pit_stops(measured, (None, s.participant.0 as usize)),
+            driver_changes: Vec::new(),
+            lap_drivers: Vec::new(),
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -261,21 +318,27 @@ pub fn race_result(
     let rows = race
         .standings()
         .into_iter()
-        .map(|s| Row {
-            lane: Some(s.lane),
-            entry: lane_entry(lanes, s.lane),
-            laps: s.laps,
-            time: race.total_time(s.lane),
-            best_lap: s.best_lap,
-            penalty: s.penalty,
-            finished: s.finished,
-            heats: None,
-            lap_times: race.laps(s.lane),
-            timed: race.raw_laps(s.lane),
-            laps_deducted: s.laps_deducted,
-            disqualified: s.disqualified,
-            timing: lap_timing(measured.timing, (None, s.lane)),
-            pit_stops: pit_stops(measured, (None, s.lane)),
+        .map(|s| {
+            let (driver_changes, lap_drivers) =
+                crew(measured, lanes, s.lane, &race.lap_clocks(s.lane));
+            Row {
+                lane: Some(s.lane),
+                entry: lane_entry(lanes, s.lane),
+                laps: s.laps,
+                time: race.total_time(s.lane),
+                best_lap: s.best_lap,
+                penalty: s.penalty,
+                finished: s.finished,
+                heats: None,
+                lap_times: race.laps(s.lane),
+                timed: race.raw_laps(s.lane),
+                laps_deducted: s.laps_deducted,
+                disqualified: s.disqualified,
+                timing: lap_timing(measured.timing, (None, s.lane)),
+                pit_stops: pit_stops(measured, (None, s.lane)),
+                driver_changes,
+                lap_drivers,
+            }
         })
         .collect();
     let length = Some(length_of(race.rules().mode));
@@ -318,6 +381,8 @@ pub fn heat_result(
             disqualified: r.disqualified,
             timing: lap_timing(measured.timing, (Some(index), r.lane)),
             pit_stops: pit_stops(measured, (Some(index), r.lane)),
+            driver_changes: Vec::new(),
+            lap_drivers: Vec::new(),
         })
         .collect();
     let heat = meeting.heats().get(index).map(|heat| ResultHeat {
@@ -359,6 +424,8 @@ pub fn running_heat_result(
                 disqualified: s.disqualified,
                 timing: lap_timing(measured.timing, (Some(index), lane)),
                 pit_stops: pit_stops(measured, (Some(index), lane)),
+                driver_changes: Vec::new(),
+                lap_drivers: Vec::new(),
             }
         })
         .collect();
@@ -405,6 +472,8 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
                 disqualified: false,
                 timing: Vec::new(),
                 pit_stops: Vec::new(),
+                driver_changes: Vec::new(),
+                lap_drivers: Vec::new(),
             }
         })
         .collect();

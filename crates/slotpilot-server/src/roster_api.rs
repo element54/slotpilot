@@ -1,5 +1,6 @@
-//! The JSON HTTP API for drivers, cars and driver photos under
-//! `/api/drivers` and `/api/cars`, for race control and administrators,
+//! The JSON HTTP API for drivers, teams, cars and driver photos under
+//! `/api/drivers`, `/api/teams` and `/api/cars`, for race control and
+//! administrators,
 //! and their export and import, each kind on its own (a `slotpilot.drivers`
 //! file with photos or a `slotpilot.cars` file, or a CSV without photos).
 //! Photos are served to everyone, since race views show them without a
@@ -18,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Car, CarDetails, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile,
     ImportCounts, ImportError, Invalid, MAX_PHOTO_BYTES, PhotoError, RecordError, Replace,
-    RosterFileError, utc_timestamp,
+    RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
 };
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
@@ -47,6 +48,8 @@ pub fn router(state: RosterState) -> Router {
                 // Room for the largest photo; bigger ones are refused below.
                 .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
         )
+        .route("/api/teams", get(teams).post(create_team))
+        .route("/api/teams/{id}", put(update_team).delete(delete_team))
         .route("/api/cars", get(cars).post(create_car))
         .route("/api/cars/{id}", put(update_car).delete(delete_car))
         .route(
@@ -109,6 +112,51 @@ impl From<DriverBody> for DriverInput {
             name: body.name,
             short_name: body.short_name,
             spoken_name: body.spoken_name,
+        }
+    }
+}
+
+/// A team, in and out: the same fields both ways; `members` are driver
+/// ids in the order they usually drive.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TeamBody {
+    name: String,
+    short_name: String,
+    #[serde(default)]
+    spoken_name: Option<String>,
+    #[serde(default)]
+    members: Vec<i64>,
+}
+
+#[derive(Debug, Serialize)]
+struct TeamDto {
+    id: i64,
+    #[serde(flatten)]
+    team: TeamBody,
+}
+
+impl From<TeamBody> for TeamInput {
+    fn from(body: TeamBody) -> Self {
+        TeamInput {
+            name: body.name,
+            short_name: body.short_name,
+            spoken_name: body.spoken_name,
+            members: body.members.into_iter().map(DriverId).collect(),
+        }
+    }
+}
+
+impl From<Team> for TeamDto {
+    fn from(team: Team) -> Self {
+        TeamDto {
+            id: team.id.0,
+            team: TeamBody {
+                name: team.name,
+                short_name: team.short_name,
+                spoken_name: team.spoken_name,
+                members: team.members.into_iter().map(|id| id.0).collect(),
+            },
         }
     }
 }
@@ -177,6 +225,8 @@ fn record_error(error: RecordError, unknown: ErrorCode) -> ApiError {
             Invalid::Scale => ErrorCode::InvalidScale,
             Invalid::UnknownDriver(_) => ErrorCode::UnknownDriver,
             Invalid::UnknownCar(_) => ErrorCode::UnknownCar,
+            Invalid::UnknownTeam(_) => ErrorCode::UnknownTeam,
+            Invalid::DriverTwice(_) => ErrorCode::DriverTwice,
             Invalid::Lane(_) | Invalid::PresetSettings => ErrorCode::BadRequest,
         },
         error => internal(error),
@@ -368,6 +418,71 @@ async fn delete_photo(
             .photos()
             .remove(driver.id)
             .map_err(|error| ApiError::Code(internal(error)))?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+async fn teams(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<TeamDto>>> {
+    staff(&state, &headers, Access::Read, |app| {
+        let teams = app
+            .roster()
+            .db()
+            .teams()
+            .map_err(|error| ApiError::Code(internal(error)))?;
+        Ok(Json(teams.into_iter().map(TeamDto::from).collect()))
+    })
+    .await
+}
+
+async fn create_team(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    body: Result<Json<TeamBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<TeamDto>)> {
+    let Json(body) = body?;
+    staff(&state, &headers, Access::Change, move |app| {
+        let team = app
+            .roster()
+            .db()
+            .create_team(&body.into())
+            .map_err(|e| record_error(e, ErrorCode::UnknownTeam))?;
+        Ok((StatusCode::CREATED, Json(team.into())))
+    })
+    .await
+}
+
+async fn update_team(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<TeamBody>, JsonRejection>,
+) -> ApiResult<Json<TeamDto>> {
+    let Json(body) = body?;
+    staff(&state, &headers, Access::Change, move |app| {
+        let team = app
+            .roster()
+            .db()
+            .update_team(TeamId(id), &body.into())
+            .map_err(|e| record_error(e, ErrorCode::UnknownTeam))?;
+        Ok(Json(team.into()))
+    })
+    .await
+}
+
+async fn delete_team(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Change, move |app| {
+        app.roster()
+            .db()
+            .delete_team(TeamId(id))
+            .map_err(|e| record_error(e, ErrorCode::UnknownTeam))?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -750,6 +865,53 @@ mod tests {
             )
             .await;
         assert_eq!(reply.json(), json!({"error": "bad_request"}));
+    }
+
+    #[tokio::test]
+    async fn teams_are_created_listed_changed_and_deleted() {
+        let f = fixture();
+        let anna = f
+            .call(
+                Method::POST,
+                "/api/drivers",
+                Some(json!({"name": "Anna", "short_name": "ANN"})),
+            )
+            .await
+            .json()["id"]
+            .clone();
+        let team = json!({"name": "Racers", "short_name": "rac", "spoken_name": null,
+                          "members": [anna]});
+        let reply = f.call(Method::POST, "/api/teams", Some(team)).await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(
+            reply.json(),
+            json!({"id": 1, "name": "Racers", "short_name": "RAC", "spoken_name": null,
+                   "members": [anna]})
+        );
+        let reply = f
+            .call(
+                Method::PUT,
+                "/api/teams/1",
+                Some(json!({"name": "Racers", "short_name": "RAC", "members": [anna, anna]})),
+            )
+            .await;
+        assert_eq!(reply.json(), json!({"error": "driver_twice"}));
+        let reply = f
+            .call(
+                Method::PUT,
+                "/api/teams/1",
+                Some(json!({"name": "Fast", "short_name": "FST"})),
+            )
+            .await;
+        assert_eq!(reply.json()["members"], json!([]));
+        assert_eq!(
+            f.call(Method::GET, "/api/teams", None).await.json()[0]["name"],
+            "Fast"
+        );
+        let reply = f.call(Method::DELETE, "/api/teams/1", None).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+        let reply = f.call(Method::DELETE, "/api/teams/1", None).await;
+        assert_eq!(reply.json(), json!({"error": "unknown_team"}));
     }
 
     #[tokio::test]

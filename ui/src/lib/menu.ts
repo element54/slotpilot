@@ -13,6 +13,7 @@ export const pages = [
   'log',
   'analysis',
   'drivers',
+  'teams',
   'cars',
   'race_profiles',
   'track_profiles',
@@ -56,6 +57,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   log: null,
   analysis: null,
   drivers: 'manage_roster',
+  teams: 'manage_roster',
   cars: 'manage_roster',
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
@@ -77,7 +79,7 @@ const layout: MenuSection[] = [
   { section: 'views', items: [{ href: CHOOSER_URL }, ...designs.map((view) => ({ view }))] },
   {
     section: 'race_control',
-    items: [{ page: 'drivers' }, { page: 'cars' }, { page: 'race_profiles' }],
+    items: [{ page: 'drivers' }, { page: 'teams' }, { page: 'cars' }, { page: 'race_profiles' }],
   },
   {
     section: 'admin',
@@ -185,6 +187,7 @@ const paths: Record<Page, string> = {
   log: '/log',
   analysis: '/analysis',
   drivers: '/drivers',
+  teams: '/teams',
   cars: '/cars',
   race_profiles: '/race-profiles',
   track_profiles: '/track-profiles',
@@ -207,6 +210,7 @@ const widePages: readonly Page[] = [
   'log',
   'analysis',
   'drivers',
+  'teams',
   'cars',
   'race_profiles',
   'track_profiles',
@@ -235,6 +239,7 @@ export interface Place {
  * only paths whose last part has no dot with the app, and ids may have one. */
 const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   drivers: ['edit'],
+  teams: ['edit'],
   cars: ['edit'],
   race_profiles: ['edit', 'copy'],
   track_profiles: ['edit', 'copy'],

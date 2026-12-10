@@ -136,7 +136,7 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                 .map(move |(index, time)| RecordLap {
                     time_s: *time,
                     lane: entry.lane,
-                    driver: entry.driver.clone(),
+                    driver: entry.lap_driver(index).cloned(),
                     car: entry.car.clone(),
                     lap: index + 1,
                     result: saved.id.0,
@@ -164,7 +164,7 @@ fn timing_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                 let record = move |time_s: f64| RecordLap {
                     time_s,
                     lane: entry.lane,
-                    driver: entry.driver.clone(),
+                    driver: entry.driver_of_driven_lap(lap.lap).cloned(),
                     car: entry.car.clone(),
                     lap: lap.lap,
                     result: saved.id.0,
@@ -321,6 +321,49 @@ mod tests {
             .map(|lap| (lap.lane, lap.time_s))
             .collect();
         assert_eq!(lanes, [(Some(2), 3.9), (Some(1), 4.2)]);
+    }
+
+    #[test]
+    fn a_team_lap_counts_for_the_driver_who_completed_it() {
+        let mut result = run("home", &[4.1, 3.8, 4.0], &[]);
+        let bea = ResultDriver {
+            id: 8,
+            name: "Bea".to_owned(),
+            short_name: "BEA".to_owned(),
+        };
+        let entry = &mut result.entries[0];
+        entry.drivers = vec![entry.driver.clone().unwrap(), bea];
+        entry.driver_changes = vec![crate::results::ResultDriverChange {
+            at_s: 5.0,
+            lap: 2,
+            driver: 8,
+        }];
+        entry.lap_drivers = vec![7, 8, 8];
+        entry.lap_timing = vec![
+            crate::results::ResultLapTiming {
+                lap: 1,
+                sectors_s: Vec::new(),
+                top_speed_m_s: Some(4.0),
+            },
+            crate::results::ResultLapTiming {
+                lap: 2,
+                sectors_s: Vec::new(),
+                top_speed_m_s: Some(5.0),
+            },
+        ];
+        let home = &track_records(&[saved(1, result)])[0];
+        let drivers: Vec<_> = home
+            .drivers
+            .iter()
+            .map(|lap| (lap.driver.as_ref().unwrap().id, lap.time_s))
+            .collect();
+        assert_eq!(drivers, [(8, 3.8), (7, 4.1)]);
+        let speeds: Vec<_> = home
+            .top_speeds
+            .iter()
+            .map(|lap| (lap.driver.as_ref().unwrap().id, lap.speed_m_s))
+            .collect();
+        assert_eq!(speeds, [(8, Some(5.0)), (7, Some(4.0))]);
     }
 
     #[test]

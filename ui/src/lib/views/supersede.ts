@@ -41,6 +41,8 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
       return older.kind === 'top_speed';
     case 'pit_stop':
       return false;
+    case 'driver_change':
+      return older.kind === 'driver_change' && sameLane;
     case 'lead_change':
       return older.kind === 'lead_change';
     case 'fuel_empty':

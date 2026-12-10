@@ -32,6 +32,7 @@ export const toneOf = {
   track_record: 'fanfare',
   top_speed: 'best',
   pit_stop: null,
+  driver_change: null,
   lead_change: null,
   final_lap: 'bell',
   finished: 'finish',

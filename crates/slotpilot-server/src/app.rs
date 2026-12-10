@@ -13,7 +13,8 @@ use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
     BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid, LaneAssignment,
-    ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, db, utc_timestamp,
+    ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, TeamId, db,
+    utc_timestamp,
 };
 use tokio::sync::broadcast;
 
@@ -1000,23 +1001,34 @@ impl App {
                 return self
                     .change(|session| session.set_profiles(profiles.tracks, profiles.races));
             }
-            ClientMessage::AssignLane { lane, driver, car } => {
+            ClientMessage::AssignLane {
+                lane,
+                driver,
+                car,
+                team,
+                co_drivers,
+            } => {
                 if !self.session().in_setup() {
                     return Err(ErrorCode::NotAllowed);
                 }
                 let assignment = LaneAssignment {
                     driver: driver.map(DriverId),
                     car: car.map(CarId),
+                    team: team.map(TeamId),
+                    co_drivers: co_drivers.into_iter().map(DriverId).collect(),
                 };
                 self.roster
                     .db()
-                    .set_lane_assignment(lane, assignment)
+                    .set_lane_assignment(lane, &assignment)
                     .map_err(assign_error)?;
                 self.refresh_lanes();
                 return Ok(());
             }
             ClientMessage::SelectKind { kind } => {
                 return self.change(|session| session.select_kind(kind));
+            }
+            ClientMessage::ChangeDriver { lane, driver } => {
+                return self.change(|session| session.change_driver(lane, driver));
             }
             ClientMessage::SetMini { mini } => {
                 return self.change(|session| session.set_mini(mini));
@@ -1248,6 +1260,7 @@ fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::SelectRace { .. }
         | ClientMessage::ReloadProfiles
         | ClientMessage::AssignLane { .. }
+        | ClientMessage::ChangeDriver { .. }
         | ClientMessage::SelectKind { .. }
         | ClientMessage::SetMini { .. }
         | ClientMessage::EndRun
@@ -1277,6 +1290,8 @@ fn assign_error(error: RecordError) -> ErrorCode {
         RecordError::Invalid(Invalid::Lane(_)) => ErrorCode::UnknownLane,
         RecordError::Invalid(Invalid::UnknownDriver(_)) => ErrorCode::UnknownDriver,
         RecordError::Invalid(Invalid::UnknownCar(_)) => ErrorCode::UnknownCar,
+        RecordError::Invalid(Invalid::UnknownTeam(_)) => ErrorCode::UnknownTeam,
+        RecordError::Invalid(Invalid::DriverTwice(_)) => ErrorCode::DriverTwice,
         error => {
             tracing::error!("cannot assign the lane: {error}");
             ErrorCode::NotAllowed
@@ -1293,6 +1308,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::NoEntrants => ErrorCode::NoEntrants,
         SessionError::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
         SessionError::Invalid => ErrorCode::Invalid,
+        SessionError::UnknownDriver => ErrorCode::UnknownDriver,
     }
 }
 
@@ -1694,6 +1710,10 @@ pub(crate) mod tests {
             lap_timing: Vec::new(),
             scale: None,
             pit_stops: Vec::new(),
+            team: None,
+            drivers: Vec::new(),
+            driver_changes: Vec::new(),
+            lap_drivers: Vec::new(),
         });
         app.roster()
             .db()
@@ -2364,13 +2384,7 @@ pub(crate) mod tests {
         let anna = add_driver(&app, "Anna");
         app.roster()
             .db()
-            .set_lane_assignment(
-                0,
-                LaneAssignment {
-                    driver: Some(DriverId(anna)),
-                    car: None,
-                },
-            )
+            .set_lane_assignment(0, &LaneAssignment::single(Some(DriverId(anna)), None))
             .unwrap();
         // Changes made outside the WebSocket show up after a refresh.
         assert_eq!(snapshot(&app)["track"]["lanes"][0]["driver"], Value::Null);

@@ -899,6 +899,10 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pit_stops: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
+                team: None,
+                drivers: Vec::new(),
+                driver_changes: Vec::new(),
+                lap_drivers: Vec::new(),
             },
             ResultEntry {
                 position: 2,
@@ -918,6 +922,10 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 pit_stops: Vec::new(),
                 disqualified: false,
                 laps_deducted: 0,
+                team: None,
+                drivers: Vec::new(),
+                driver_changes: Vec::new(),
+                lap_drivers: Vec::new(),
             },
         ],
         events: vec![
@@ -1055,6 +1063,27 @@ fn written_results_match_the_schema() {
         },
     ];
     result.entries[0].scale = Some(32);
+    result.entries[0].team = Some(slotpilot_store::ResultTeam {
+        id: Some(4),
+        name: "Team".to_owned(),
+        short_name: "TEA".to_owned(),
+    });
+    result.entries[0].drivers = vec![slotpilot_store::ResultDriver {
+        id: 8,
+        name: "Bea".to_owned(),
+        short_name: "BEA".to_owned(),
+    }];
+    result.entries[0].driver_changes = vec![slotpilot_store::ResultDriverChange {
+        at_s: 5.0,
+        lap: 2,
+        driver: 8,
+    }];
+    result.entries[0].lap_drivers = vec![7, 8];
+    result.entries[1].team = Some(slotpilot_store::ResultTeam {
+        id: None,
+        name: "Anna / Bea".to_owned(),
+        short_name: "A/B".to_owned(),
+    });
     result.entries[0].pit_stops = vec![slotpilot_store::ResultPitStop {
         lap: 2,
         at_s: 8.0,

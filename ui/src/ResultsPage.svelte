@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { entryName, lapsPerDriver } from './lib/teams';
   import {
     ApiError,
     apiErrorText,
@@ -75,8 +76,9 @@
   /** The lengths of an entry's pit stops, for a tooltip. */
   const pitTitle = (entry: ResultEntry) =>
     (entry.pit_stops ?? []).map((stop) => `${formatSeconds(stop.stood_s)} s`).join(', ');
+  const entryNameOf = (entry: ResultEntry | undefined) => (entry ? entryName(entry) : null);
   const nameOf = (lane: number) =>
-    open?.result.entries.find((entry) => entry.lane === lane + 1)?.driver?.name ??
+    entryNameOf(open?.result.entries.find((entry) => entry.lane === lane + 1)) ??
     t('lane.name', { number: lane + 1 });
   const mayDelete = $derived(can(role, 'delete_results'));
   const mayPenalize = $derived(can(role, 'give_penalties'));
@@ -100,7 +102,7 @@
     if (!open || !entry || penalty === null) return;
     if (
       penalty.kind === 'disqualified' &&
-      !confirm(t('penalties.confirm_disqualify', { name: entry.driver?.name ?? '' }))
+      !confirm(t('penalties.confirm_disqualify', { name: entryName(entry) ?? '' }))
     )
       return;
     error = null;
@@ -285,11 +287,20 @@
               <td class="num">{entry.position}</td>
               {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
               <td>
-                {entry.driver?.name ?? ''}
+                {entryName(entry) ?? ''}
                 {#if entry.disqualified}
                   <span class="muted">({t('penalty.badge.disqualified')})</span>
                 {:else if !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
                   <span class="muted">({t('results.not_finished')})</span>
+                {/if}
+                {#if entry.team}
+                  <div class="muted">
+                    {lapsPerDriver(entry)
+                      .map((row) =>
+                        t('results.team_laps', { name: row.driver.name, laps: row.laps }),
+                      )
+                      .join(' · ')}
+                  </div>
                 {/if}
               </td>
               <td>{entry.car?.name ?? ''}</td>
@@ -355,7 +366,7 @@
             <select bind:value={target} aria-label={t('penalties.driver')}>
               {#each result.entries as entry, index (entry.position)}
                 <option value={index}>
-                  {entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
+                  {entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
                 </option>
               {/each}
             </select>
@@ -426,7 +437,7 @@
             <select bind:value={correctTarget} aria-label={t('corrections.driver')}>
               {#each result.entries as entry, index (entry.position)}
                 <option value={index}>
-                  {entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
+                  {entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
                 </option>
               {/each}
             </select>
@@ -466,7 +477,7 @@
             {#if entry.lap_times_s.length > 0}
               <table class="lap-table">
                 <caption>
-                  {entry.position}. {entry.driver?.name ??
+                  {entry.position}. {entryName(entry) ??
                     `${t('results.column.lane')} ${entry.lane}`}
                 </caption>
                 <tbody>
@@ -491,7 +502,7 @@
             {#if timing}
               <table class="lap-table">
                 <caption>
-                  {entry.position}. {entry.driver?.name ??
+                  {entry.position}. {entryName(entry) ??
                     `${t('results.column.lane')} ${entry.lane}`}
                   {#if timing.idealLap !== null}
                     · {t('results.ideal_lap', { time: formatSeconds(timing.idealLap) })}
@@ -543,7 +554,7 @@
                   <td class="num muted">{stop.lap}</td>
                   <td>
                     {t('results.pit_stop', {
-                      name: entry.driver?.name ?? `${t('results.column.lane')} ${entry.lane}`,
+                      name: entryName(entry) ?? `${t('results.column.lane')} ${entry.lane}`,
                       number: index + 1,
                       duration: formatSeconds(stop.stood_s),
                     })}

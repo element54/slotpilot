@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
-use slotpilot_store::{Car, Database, DbError, Driver, Photos};
+use slotpilot_store::{Car, Database, DbError, Driver, Photos, Team};
 
-use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry};
+use crate::protocol::{CarRef, DriverRef, EntrantDto, EntrantInput, LaneEntry, TeamRef};
 
 /// Shared access to drivers, cars, lane assignments and photos.
 #[derive(Clone)]
@@ -110,22 +110,84 @@ impl Roster {
 
     /// Who drives what on each lane, for every lane that can exist.
     pub fn lane_entries(&self) -> Result<Vec<LaneEntry>, DbError> {
-        let (assignments, drivers, cars) = {
+        let (assignments, drivers, cars, teams) = {
             let db = self.db();
-            (db.lane_assignments()?, db.drivers()?, db.cars()?)
+            (
+                db.lane_assignments()?,
+                db.drivers()?,
+                db.cars()?,
+                db.teams()?,
+            )
         };
         let drivers: HashMap<_, _> = drivers.into_iter().map(|d| (d.id, d)).collect();
         let cars: HashMap<_, _> = cars.into_iter().map(|c| (c.id, c)).collect();
+        let teams: HashMap<_, _> = teams.into_iter().map(|t| (t.id, t)).collect();
         Ok(assignments
             .into_iter()
-            .map(|assignment| LaneEntry {
-                driver: assignment
-                    .driver
-                    .and_then(|id| drivers.get(&id))
-                    .map(|driver| self.driver_ref(driver)),
-                car: assignment.car.and_then(|id| cars.get(&id)).map(car_ref),
+            .map(|assignment| {
+                let crew: Vec<DriverRef> = assignment
+                    .drivers()
+                    .filter_map(|id| drivers.get(&id))
+                    .map(|driver| self.driver_ref(driver))
+                    .collect();
+                let team = if assignment.is_team() {
+                    Some(match assignment.team.and_then(|id| teams.get(&id)) {
+                        Some(team) => team_ref(team),
+                        None => spontaneous_team(&crew),
+                    })
+                } else {
+                    None
+                };
+                LaneEntry {
+                    driver: crew.first().cloned(),
+                    car: assignment.car.and_then(|id| cars.get(&id)).map(car_ref),
+                    drivers: if team.is_some() { crew } else { Vec::new() },
+                    team,
+                }
             })
             .collect())
+    }
+}
+
+/// A saved team as race views show it.
+pub fn team_ref(team: &Team) -> TeamRef {
+    TeamRef {
+        id: Some(team.id.0),
+        name: team.name.clone(),
+        short_name: team.short_name.clone(),
+        spoken_name: team.spoken_name.clone(),
+    }
+}
+
+/// A team put together on a lane without a saved team: named after its
+/// drivers ("Anna / Bea"), its short name made of their initials ("A/B",
+/// or the first three: "ABC").
+pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
+    let name = crew
+        .iter()
+        .map(|driver| driver.name.as_str())
+        .collect::<Vec<_>>()
+        .join(" / ");
+    let spoken = crew
+        .iter()
+        .map(|driver| driver.spoken_name.as_deref().unwrap_or(&driver.name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let initials: Vec<char> = crew
+        .iter()
+        .filter_map(|driver| driver.short_name.chars().next())
+        .collect();
+    let short_name = match initials.as_slice() {
+        [] => "---".to_owned(),
+        [one] => format!("{one}--"),
+        [one, two] => format!("{one}/{two}"),
+        more => more.iter().take(3).collect(),
+    };
+    TeamRef {
+        id: None,
+        name,
+        short_name,
+        spoken_name: Some(spoken),
     }
 }
 
@@ -296,13 +358,7 @@ pub mod tests {
             .unwrap();
         roster
             .db()
-            .set_lane_assignment(
-                1,
-                LaneAssignment {
-                    driver: Some(anna.id),
-                    car: Some(car.id),
-                },
-            )
+            .set_lane_assignment(1, &LaneAssignment::single(Some(anna.id), Some(car.id)))
             .unwrap();
         let entries = roster.lane_entries().unwrap();
         assert_eq!(entries.len(), 8);
@@ -316,5 +372,99 @@ pub mod tests {
                 scale: car.details.scale,
             })
         );
+    }
+
+    fn driver_named(roster: &Roster, name: &str) -> slotpilot_store::DriverId {
+        roster
+            .db()
+            .create_driver(&DriverInput {
+                name: name.into(),
+                short_name: name[..3].into(),
+                spoken_name: None,
+            })
+            .unwrap()
+            .id
+    }
+
+    #[test]
+    fn a_saved_team_on_a_lane_lists_its_drivers_the_starter_first() {
+        let (roster, _folder) = roster();
+        let anna = driver_named(&roster, "Anna");
+        let bea = driver_named(&roster, "Bea");
+        let team = roster
+            .db()
+            .create_team(&slotpilot_store::TeamInput {
+                name: "Racers".into(),
+                short_name: "RAC".into(),
+                spoken_name: None,
+                members: vec![anna, bea],
+            })
+            .unwrap();
+        roster
+            .db()
+            .set_lane_assignment(
+                0,
+                &LaneAssignment {
+                    driver: Some(bea),
+                    car: None,
+                    team: Some(team.id),
+                    co_drivers: vec![anna],
+                },
+            )
+            .unwrap();
+        let entry = &roster.lane_entries().unwrap()[0];
+        assert_eq!(entry.driver.as_ref().unwrap().name, "Bea");
+        assert_eq!(
+            entry
+                .drivers
+                .iter()
+                .map(|d| d.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Bea", "Anna"]
+        );
+        assert_eq!(entry.team, Some(team_ref(&team)));
+    }
+
+    #[test]
+    fn drivers_put_together_on_a_lane_are_named_after_them() {
+        let (roster, _folder) = roster();
+        let anna = driver_named(&roster, "Anna");
+        let bea = driver_named(&roster, "Bea");
+        roster
+            .db()
+            .set_lane_assignment(
+                1,
+                &LaneAssignment {
+                    driver: Some(anna),
+                    co_drivers: vec![bea],
+                    ..LaneAssignment::default()
+                },
+            )
+            .unwrap();
+        let entries = roster.lane_entries().unwrap();
+        let team = entries[1].team.clone().unwrap();
+        assert_eq!(team.id, None);
+        assert_eq!(team.name, "Anna / Bea");
+        assert_eq!(team.short_name, "A/B");
+        // A single driver has no team.
+        assert_eq!(entries[0].team, None);
+        assert!(entries[0].drivers.is_empty());
+    }
+
+    #[test]
+    fn short_names_of_teams_put_together_have_three_characters() {
+        let driver = |short: &str| DriverRef {
+            id: 1,
+            name: short.into(),
+            short_name: short.into(),
+            spoken_name: None,
+            photo: None,
+        };
+        let short = |crew: &[&str]| {
+            spontaneous_team(&crew.iter().map(|s| driver(s)).collect::<Vec<_>>()).short_name
+        };
+        assert_eq!(short(&["ANN", "BEA", "CLE", "DOR"]), "ABC");
+        assert_eq!(short(&["ANN", "BEA"]), "A/B");
+        assert_eq!(short(&["ANN"]), "A--");
     }
 }

@@ -4,7 +4,8 @@
 //!   ([`ProfileDir`]), described by the JSON Schemas in `schemas/` at the
 //!   top of the repository;
 //! - the SQLite database `slotpilot.db` ([`Database`]) with users and their
-//!   sessions, settings, drivers, cars and which of them are on which lane;
+//!   sessions, settings, drivers, teams, cars and which of them are on which
+//!   lane;
 //! - presets of race views in the database ([`Preset`]);
 //! - driver photos as files in `photos/` ([`Photos`]);
 //! - drivers and cars exported to and imported from a file each
@@ -35,6 +36,7 @@ pub mod results;
 pub mod roster_file;
 pub mod scale;
 pub mod settings;
+pub mod teams;
 pub mod users;
 
 pub use backup::{
@@ -63,10 +65,10 @@ pub use records::{RecordLap, TrackRecords, track_record, track_records};
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
-    RefuelPlace, ResultCar, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultHeat,
-    ResultId, ResultKind, ResultLapTiming, ResultLength, ResultPenalty, ResultPenaltyError,
-    ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRound,
-    ResultTimedLap, SavedResult, utc_timestamp,
+    RefuelPlace, ResultCar, ResultDriver, ResultDriverChange, ResultEntry, ResultEvent,
+    ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLapTiming, ResultLength,
+    ResultPenalty, ResultPenaltyError, ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop,
+    ResultProfile, ResultRound, ResultTeam, ResultTimedLap, SavedResult, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CarsFile, DRIVERS_FORMAT, DriversFile, ImportCounts, ImportError, ROSTER_VERSION,
@@ -74,4 +76,5 @@ pub use roster_file::{
 };
 pub use scale::{SCALES, valid_scale};
 pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};
+pub use teams::{Team, TeamId, TeamInput};
 pub use users::{Role, User, UserError};

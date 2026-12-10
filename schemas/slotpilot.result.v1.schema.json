@@ -235,6 +235,50 @@
             }
           }
         },
+        "team": {
+          "description": "The team of the entry, as named when the run was driven; driver is then the driver who started. Missing for a single driver.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "short_name"],
+          "properties": {
+            "id": { "description": "The saved team; missing for drivers put together for the run only.", "type": "integer" },
+            "name": { "type": "string" },
+            "short_name": { "type": "string" }
+          }
+        },
+        "drivers": {
+          "description": "Every driver of the team, in the order offered. Missing for a single driver.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "short_name"],
+            "properties": {
+              "id": { "type": "integer" },
+              "name": { "type": "string" },
+              "short_name": { "type": "string" }
+            }
+          }
+        },
+        "driver_changes": {
+          "description": "The team's driver changes, in order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at_s", "lap", "driver"],
+            "properties": {
+              "at_s": { "description": "The race clock of the change, in seconds.", "type": "number" },
+              "lap": { "description": "The first lap the new driver completes, counting from 1, as driven (before corrections).", "type": "integer", "minimum": 1 },
+              "driver": { "description": "The id of the driver who took over, one of drivers.", "type": "integer" }
+            }
+          }
+        },
+        "lap_drivers": {
+          "description": "The id of the driver of each of lap_times_s: the one at the controller when the lap was completed. Missing for a single driver.",
+          "type": "array",
+          "items": { "type": "integer" }
+        },
         "lap_timing": {
           "description": "Sector times and top speeds of the laps that measured any, by lap as driven (before corrections). Missing without timing points and speed traps, in the overall result of a race in heats and in older results.",
           "type": "array",
@@ -420,6 +464,7 @@
             "speed",
             "top_speed",
             "pit_stop",
+            "driver_change",
             "start",
             "resume",
             "end",

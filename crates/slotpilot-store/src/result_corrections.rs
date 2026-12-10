@@ -210,6 +210,15 @@ impl RaceResult {
         let kind = self.kind;
         let entry = &mut self.entries[index];
         entry.lap_times_s = laps.iter().map(|lap| seconds(lap.time)).collect();
+        if !entry.lap_drivers.is_empty() {
+            entry.lap_drivers = laps
+                .iter()
+                .filter_map(|lap| {
+                    let end = lap.end.since(Timestamp::from_millis(0)).unwrap_or_default();
+                    entry.driver_at(seconds(end))
+                })
+                .collect();
+        }
         entry.best_lap_s = entry.lap_times_s.iter().copied().reduce(f64::min);
         match kind {
             ResultKind::Qualifying => {
@@ -297,6 +306,33 @@ mod tests {
             (ResultEventKind::Correction, Some(1), Some(0))
         );
         assert_eq!(result.corrections[0].at_s, None);
+    }
+
+    #[test]
+    fn corrected_team_laps_keep_the_driver_who_completed_them() {
+        let mut result = sample();
+        let winner = result
+            .entries
+            .iter_mut()
+            .find(|entry| entry.lane == Some(2))
+            .unwrap();
+        winner.drivers = vec![crate::results::ResultDriver {
+            id: 8,
+            name: "Bea".to_owned(),
+            short_name: "BEA".to_owned(),
+        }];
+        winner.driver_changes = vec![crate::results::ResultDriverChange {
+            at_s: 5.0,
+            lap: 2,
+            driver: 8,
+        }];
+        winner.lap_drivers = vec![7, 8];
+        result
+            .correct(WINNER, ResultCorrectionKind::SplitLap { lap: 1 })
+            .unwrap();
+        // 2.05 s each, ending at 2.05 and 4.1 s, both before the change.
+        assert_eq!(entry(&result, 2).lap_drivers, [7, 7, 8]);
+        assert_eq!(entry(&result, 2).lap_driver(2).unwrap().name, "Bea");
     }
 
     #[test]

@@ -39,6 +39,7 @@ import Tv from '@lucide/svelte/icons/tv';
 import Undo2 from '@lucide/svelte/icons/undo-2';
 import UserRound from '@lucide/svelte/icons/user-round';
 import Users from '@lucide/svelte/icons/users';
+import UsersRound from '@lucide/svelte/icons/users-round';
 import Volume2 from '@lucide/svelte/icons/volume-2';
 import X from '@lucide/svelte/icons/x';
 import type { Page } from './menu';
@@ -55,6 +56,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   log: ScrollText,
   analysis: ChartLine,
   drivers: SteeringWheel,
+  teams: UsersRound,
   cars: Car,
   race_profiles: SlidersHorizontal,
   track_profiles: Route,
