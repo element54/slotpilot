@@ -172,7 +172,7 @@ C6 CFG IN 46 pull=up debounce=20000
 C7 CFG OUT 5 init=H safe=L
 C8 CFG WATCHDOG 2000
 C9 CFG END save=1
-R9 OK cfg=51C7
+R9 OK cfg=87E4
 ```
 
 - `CFG IN <pin> [pull=up|down|none] [debounce=<µs>]`: an input. Default
@@ -440,7 +440,7 @@ C7 CFG OUT 6 init=H safe=L
 C8 CFG OUT 7 init=H safe=L
 C9 CFG WATCHDOG 2000
 C10 CFG END
-R10 OK cfg=51C7
+R10 OK cfg=7196
 C11 START from=1
 R11 LEVEL 4 H
 R11 LEVEL 5 H
