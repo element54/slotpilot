@@ -26,6 +26,7 @@
     newRaceForm,
     newTrackForm,
     pinLimits,
+    hasPort,
     raceFileFrom,
     raceFormFrom,
     raceProblems,
@@ -512,9 +513,10 @@
         <option value="simulator">{t('profiles.controller.simulator')}</option>
         <option value="legacy_arduino_due">{t('profiles.controller.legacy_arduino_due')}</option>
         <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
+        <option value="osrp_serial">{t('profiles.controller.osrp_serial')}</option>
       </select>
     </label>
-    {#if track.controller === 'legacy_arduino_due'}
+    {#if hasPort(track.controller)}
       <label>
         <span>{t('profiles.port')}</span>
         <input bind:value={track.port} placeholder={t('profiles.port_hint')} autocomplete="off" />

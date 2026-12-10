@@ -12,16 +12,23 @@ export type Grid = 'before_line' | 'past_line';
 
 /** The highest input and output numbers a track profile may name. */
 export const MAX_INPUT = 64;
-export const MAX_OUTPUT = 16;
+export const MAX_OUTPUT = 64;
+/** The legacy controllers have no output above 16. */
+export const LEGACY_MAX_OUTPUT = 16;
 /** No USB box has more than 16 inputs or outputs. */
 export const USB_BOX_MAX_PIN = 16;
 export const MAX_BOX_NUMBER = 255;
 
 /** The highest input and output numbers the controller may have. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
-  return controller === 'legacy_usb_box'
-    ? { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN }
-    : { input: MAX_INPUT, output: MAX_OUTPUT };
+  switch (controller) {
+    case 'legacy_usb_box':
+      return { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN };
+    case 'legacy_arduino_due':
+      return { input: MAX_INPUT, output: LEGACY_MAX_OUTPUT };
+    default:
+      return { input: MAX_INPUT, output: MAX_OUTPUT };
+  }
 }
 
 export type Level = 'low' | 'high';
@@ -102,7 +109,9 @@ export type ControllerFile =
   | { kind: 'simulator'; halts?: boolean; own_start_lights?: boolean }
   | { kind: 'legacy_arduino_due'; port: string }
   /** `box` missing: the only USB box plugged in. */
-  | { kind: 'legacy_usb_box'; box?: number };
+  | { kind: 'legacy_usb_box'; box?: number }
+  /** A device that speaks OSRP; inputs and outputs are its pin numbers. */
+  | { kind: 'osrp_serial'; port: string };
 
 export interface TrackFile {
   format: 'slotpilot.track';
@@ -543,7 +552,10 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       ...timingForm(lane),
     })),
     controller: file.controller?.kind ?? 'simulator',
-    port: file.controller?.kind === 'legacy_arduino_due' ? file.controller.port : '',
+    port:
+      file.controller?.kind === 'legacy_arduino_due' || file.controller?.kind === 'osrp_serial'
+        ? file.controller.port
+        : '',
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
     simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
     simOwnLights:
@@ -648,6 +660,8 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
         : {};
     case 'legacy_arduino_due':
       return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
+    case 'osrp_serial':
+      return { controller: { kind: 'osrp_serial', port: form.port.trim() } };
     case 'legacy_usb_box':
       return {
         controller: {
@@ -812,6 +826,11 @@ export function trackProblems(form: TrackForm): Problem[] {
   return problems;
 }
 
+/** Whether the controller is found by its serial port. */
+export function hasPort(controller: ControllerFile['kind']): boolean {
+  return controller === 'legacy_arduino_due' || controller === 'osrp_serial';
+}
+
 /** Inputs and outputs in range and used once each; real hardware needs
  * a sensor on every lane and the inputs of every refuel point, the legacy
  * controller a port and the USB box a box number. */
@@ -819,7 +838,7 @@ function wiringProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
   const legacy = form.controller !== 'simulator';
   const limits = pinLimits(form.controller);
-  if (form.controller === 'legacy_arduino_due' && !form.port.trim()) {
+  if (hasPort(form.controller) && !form.port.trim()) {
     problems.push({ key: 'profiles.problem.port' });
   }
   if (form.controller === 'legacy_usb_box') {
