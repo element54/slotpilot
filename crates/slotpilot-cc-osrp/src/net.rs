@@ -1,0 +1,102 @@
+//! OSRP over TCP: connecting to a device at an address.
+
+use std::io;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::time::Duration;
+
+use slotpilot_cc_wiring::WiringConfig;
+
+use crate::device::{OpenError, Osrp, Timing, start_expecting};
+
+/// The port a device listens on unless configured otherwise.
+pub const TCP_PORT: u16 = 7350;
+
+/// How long one attempt to connect to an address may take.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Connects to the first of `addresses` that answers.
+pub fn connect(addresses: &[SocketAddr]) -> Result<TcpStream, OpenError> {
+    let mut last = io::Error::new(io::ErrorKind::NotFound, "no address");
+    for address in addresses {
+        match TcpStream::connect_timeout(address, CONNECT_TIMEOUT) {
+            Ok(stream) => {
+                // Short reads, as on a serial port, so the reader thread
+                // also sends acknowledgements and keepalives in time.
+                stream.set_nodelay(true)?;
+                stream.set_read_timeout(Some(Duration::from_millis(20)))?;
+                stream.set_write_timeout(Some(Duration::from_secs(1)))?;
+                return Ok(stream);
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(OpenError::Connect(last))
+}
+
+/// Connects to `host` (a name or an address) on `port`.
+pub fn connect_host(host: &str, port: u16) -> Result<TcpStream, OpenError> {
+    let addresses: Vec<SocketAddr> = (host, port)
+        .to_socket_addrs()
+        .map_err(OpenError::Connect)?
+        .collect();
+    connect(&addresses)
+}
+
+/// Opens the device at `host` and `port` and sets it up for `config`.
+pub fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
+    start_expecting(connect_host(host, port)?, config, Timing::default(), None)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    use slotpilot_cc::TrackEvent;
+    use slotpilot_cc_wiring::{Input, LaneConfig, Level};
+
+    use super::*;
+    use crate::fake::listening;
+
+    fn config() -> WiringConfig {
+        WiringConfig::new(vec![LaneConfig::new(
+            Input {
+                number: 1,
+                active: Level::Low,
+            },
+            None,
+        )])
+    }
+
+    #[test]
+    fn a_device_is_reached_over_tcp() {
+        let (address, state) = listening();
+        let osrp = open_tcp("127.0.0.1", address.port(), config()).unwrap();
+        assert_eq!(osrp.controller.hello().uid, state.lock().unwrap().uid);
+        state.lock().unwrap().set_input(1, Level::Low);
+        let event = osrp
+            .connection
+            .events
+            .recv_timeout(Duration::from_secs(3))
+            .unwrap();
+        assert!(matches!(event, TrackEvent::Pass { lane: 0, .. }));
+    }
+
+    #[test]
+    fn another_device_than_the_one_asked_for_is_left_alone() {
+        let (address, _state) = listening();
+        let stream = connect(&[address]).unwrap();
+        let result = start_expecting(stream, config(), Timing::default(), Some("FFFF"));
+        assert!(matches!(
+            result,
+            Err(OpenError::WrongDevice { ref expected, .. }) if expected == "FFFF"
+        ));
+    }
+
+    #[test]
+    fn nobody_listening_is_a_failure_to_connect() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        assert!(matches!(connect(&[address]), Err(OpenError::Connect(_))));
+    }
+}
