@@ -20,6 +20,8 @@ pub mod fake;
 pub mod line;
 pub mod message;
 pub mod net;
+#[cfg(test)]
+mod sessions;
 
 pub use device::{
     OpenError, Osrp, OsrpController, PinProblem, Reopen, SerialPort, Timing, open, open_port,

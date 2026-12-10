@@ -234,7 +234,7 @@ pub fn start_expecting<P>(
 where
     P: Read + Write + Send + 'static,
 {
-    begin(port, None, config, timing, uid)
+    begin(port, None, config, timing, uid, None)
 }
 
 /// As [`start_expecting`], but after a break the stream is opened again
@@ -251,15 +251,18 @@ pub fn start_resuming<P>(
 where
     P: Read + Write + Send + 'static,
 {
-    begin(port, Some(reopen), config, timing, uid)
+    begin(port, Some(reopen), config, timing, uid, None)
 }
 
-fn begin<P>(
+/// Sets up the device and starts the reader; `taken` (for tests) hears the
+/// number of every event taken in.
+pub(crate) fn begin<P>(
     port: P,
     reopen: Option<Reopen<P>>,
     config: WiringConfig,
     timing: Timing,
     uid: Option<&str>,
+    taken: Option<Sender<u32>>,
 ) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
@@ -386,6 +389,7 @@ where
         want_nack: false,
         link_levels,
         held: BTreeMap::new(),
+        taken,
     };
     forward(first, &worker.config, &passes, &inputs);
     thread::Builder::new()
@@ -660,7 +664,8 @@ impl<P: Read + Write> Wire<P> {
             let deadline = Instant::now() + self.timing.response_timeout;
             let mut data = Vec::new();
             while Instant::now() < deadline {
-                for read in self.read()? {
+                let mut lines = self.read()?.into_iter();
+                while let Some(read) = lines.next() {
                     let ours = matches!(&read, Ok(line)
                         if line.kind == Kind::Response && line.number == Some(u32::from(id)));
                     if !ours {
@@ -671,11 +676,18 @@ impl<P: Read + Write> Wire<P> {
                     else {
                         continue;
                     };
-                    match reply {
-                        Reply::Data(words) => data.push(words),
-                        Reply::Ok(fields) => return Ok(Response { data, fields }),
-                        Reply::Err { code, text } => return Err(OpenError::Refused(code, text)),
-                    }
+                    let done = match reply {
+                        Reply::Data(words) => {
+                            data.push(words);
+                            continue;
+                        }
+                        Reply::Ok(fields) => Ok(Response { data, fields }),
+                        Reply::Err { code, text } => Err(OpenError::Refused(code, text)),
+                    };
+                    // What came after the response, e.g. the events after
+                    // START, is read later.
+                    self.backlog.extend(lines);
+                    return done;
                 }
             }
             let again = match until {
@@ -886,6 +898,8 @@ struct Worker<P> {
     link_levels: BTreeMap<u8, Level>,
     /// Outputs a link holds.
     held: BTreeMap<u8, Hold>,
+    /// Hears the number of every event taken in, for tests.
+    taken: Option<Sender<u32>>,
 }
 
 /// An output held by a link.
@@ -1080,6 +1094,9 @@ impl<P: Read + Write> Worker<P> {
             FromDevice::Event { seq, event } => {
                 if seq == self.expected {
                     self.expected = self.expected.wrapping_add(1).max(1);
+                    if let Some(taken) = &self.taken {
+                        let _ = taken.send(seq);
+                    }
                     return self.apply(event, passes, inputs);
                 }
                 // Ahead: some went missing. Behind: sent again, known.
