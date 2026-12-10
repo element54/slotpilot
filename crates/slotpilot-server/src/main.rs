@@ -334,7 +334,13 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 app.link().clone(),
                 connector_test::hardware_test_opener(osrp_network.clone()),
                 TestTiming::default(),
-            ),
+            )
+            .on_connected({
+                let app = app.clone();
+                std::sync::Arc::new(move |info: &slotpilot_cc::ControllerInfo| {
+                    app.remember_pins(info, None)
+                })
+            }),
             osrp: osrp_network.clone(),
         }))
         .merge(profile_api::router(ProfileState {

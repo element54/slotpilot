@@ -2,7 +2,8 @@
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
-  import { ApiError, apiErrorText, type Api } from './lib/api';
+  import { ApiError, apiErrorText, type Api, type KnownPins } from './lib/api';
+  import { pinHint, pinsQuery } from './lib/wiring';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
@@ -88,6 +89,33 @@
   let trackTried = $state(false);
   const trackIssues = $derived(trackProblems(track));
   const limits = $derived(pinLimits(track.controller));
+
+  /** The pins the track's device named when it was last connected, so
+   * the fields can show their names; `null` while unknown. */
+  let knownPins = $state<KnownPins | null>(null);
+  const pinsKey = $derived.by(() => {
+    if (kind !== 'tracks') return null;
+    const query = pinsQuery(track, editingTrack);
+    return query === null ? null : JSON.stringify(query);
+  });
+  $effect(() => {
+    const key = pinsKey;
+    knownPins = null;
+    if (key === null) return;
+    let current = true;
+    api
+      .knownPins(JSON.parse(key) as { track: string } | { device: string })
+      .then((known) => {
+        if (current) knownPins = known;
+      })
+      .catch(() => {
+        // Without them the fields show numbers only.
+      });
+    return () => {
+      current = false;
+    };
+  });
+  const devicePins = $derived(knownPins?.pins ?? []);
 
   let editingRace = $state<string | null>(null);
   let race = $state<RaceForm>(newRaceForm());
@@ -333,6 +361,9 @@
 <!-- One input or output of a lane: its number (empty: not wired) and the
      level at which it is active or on. -->
 {#snippet pin(form: PinForm, label: string, level: MessageKey, max: number)}
+  <!-- Outputs are the pins whose level says "on". -->
+  {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
+  {@const hint = pinHint(devicePins, form.number, use)}
   <fieldset class="pin">
     <legend>{label}</legend>
     <div class="pin-fields">
@@ -345,8 +376,14 @@
           step="1"
           placeholder={t('profiles.pin_none')}
           value={form.number ?? ''}
+          list={devicePins.length > 0 ? `device-pins-${use}` : undefined}
           oninput={(e) => (form.number = numberOf(e.currentTarget))}
         />
+        {#if hint !== null}
+          <small class="pin-hint" class:missing={'missing' in hint}>
+            {'label' in hint ? hint.label : t('profiles.pin_missing')}
+          </small>
+        {/if}
       </label>
       <label>
         <span>{t(level)}</span>
@@ -575,6 +612,23 @@
         />
       </label>
       <p class="hint">{t('profiles.watchdog_hint')}</p>
+      {#if knownPins}
+        <p class="hint">
+          {t('profiles.pins_known', {
+            device: knownPins.device_id,
+            date: new Date(knownPins.seen_at_s * 1000).toLocaleString(),
+          })}
+        </p>
+        {#each ['input', 'output'] as const as use (use)}
+          <datalist id={`device-pins-${use}`}>
+            {#each devicePins.filter((pin) => pin[use]) as pin (pin.number)}
+              <option value={pin.number} label={pin.label}></option>
+            {/each}
+          </datalist>
+        {/each}
+      {:else}
+        <p class="hint">{t('profiles.pins_unknown')}</p>
+      {/if}
     {/if}
     <fieldset>
       <legend>{t('profiles.lanes')}</legend>
@@ -1611,6 +1665,15 @@
     display: flex;
     gap: 8px;
     align-items: end;
+  }
+
+  .pin-hint {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .pin-hint.missing {
+    color: var(--fuel-empty);
   }
 
   .pin label {

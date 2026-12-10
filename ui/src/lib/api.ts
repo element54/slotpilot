@@ -10,7 +10,7 @@ import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
 import type { ControllerStatus, SpeechOutput } from './protocol';
 import type { RosterKind } from './transfer';
-import type { ControllerInfo, IoLevels } from './wiring';
+import type { ControllerInfo, IoLevels, PinName } from './wiring';
 
 export type Role = 'admin' | 'race_control';
 
@@ -280,6 +280,15 @@ export type ConnectorLogEntry = ConnectorLogItem & {
 export type ConnectorTestState =
   'idle' | 'connecting' | 'connected' | 'failed' | 'lost' | 'stopped';
 
+/** The pins of a device as last seen; mirrors `KnownPinsDto` in
+ * crates/slotpilot-server/src/app.rs. */
+export interface KnownPins {
+  device_id: string;
+  pins: PinName[];
+  /** When it was connected last, in seconds since the Unix epoch. */
+  seen_at_s: number;
+}
+
 /** How the connector test stands; mirrors `TestStatus` in
  * crates/slotpilot-server/src/connector_test.rs. */
 export interface ConnectorTestStatus {
@@ -289,6 +298,8 @@ export interface ConnectorTestStatus {
   state: ConnectorTestState;
   lanes: number;
   io: IoLevels | null;
+  /** The pins the controller names, once connected; empty if none. */
+  pins: PinName[];
   /** Whether the outputs are set directly. */
   direct_outputs: boolean;
   clock_ms: number | null;
@@ -1237,6 +1248,12 @@ export class Api {
    * looking, so ask again a moment later. */
   osrpDevices(): Promise<OsrpDevice[]> {
     return this.#request('GET', '/api/diagnostics/osrp');
+  }
+
+  /** The pins a device named when it was last connected, by its uid or
+   * as the device a track profile connected to last; `null` if unknown. */
+  knownPins(query: { track: string } | { device: string }): Promise<KnownPins | null> {
+    return this.#request('GET', `/api/diagnostics/pins?${new URLSearchParams(query)}`);
   }
 
   /** How the connector test stands, with the log from `after` on. */

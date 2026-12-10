@@ -306,6 +306,7 @@ where
             inputs: Some(usize::from(identity.kind.inputs())),
             outputs: Some(usize::from(identity.kind.outputs())),
             features: worker.config.features(),
+            ..ControllerInfo::default()
         },
     });
 

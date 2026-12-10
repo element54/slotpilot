@@ -197,6 +197,7 @@ where
             inputs: Some(usize::from(board.inputs())),
             outputs: Some(usize::from(board.outputs())),
             features: config.features(),
+            ..ControllerInfo::default()
         },
     });
     let mut worker = Worker {

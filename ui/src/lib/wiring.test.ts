@@ -7,8 +7,14 @@ import {
   isActive,
   laneStates,
   lightStates,
+  pinCells,
+  pinHint,
+  pinsQuery,
+  pinLabel,
+  pinText,
   refuelStates,
   timingStates,
+  type PinName,
 } from './wiring';
 
 const track: TrackFile = {
@@ -218,5 +224,68 @@ describe('featureList', () => {
         chaos: false,
       }),
     ).toEqual(['halts', 'own_start_lights']);
+  });
+});
+
+describe('named pins', () => {
+  const pins: PinName[] = [
+    { number: 4, label: 'DI1', input: true, output: false },
+    { number: 5, label: 'DI2', input: true, output: false },
+    { number: 49, label: 'RELAY1', input: false, output: true },
+  ];
+
+  it('shows every number when the controller names no pins', () => {
+    expect(pinCells([true, false], [], 'input')).toEqual([
+      { number: 1, high: true, label: null },
+      { number: 2, high: false, label: null },
+    ]);
+  });
+
+  it('shows only the pins the controller offers, with their names', () => {
+    const inputs = Array.from({ length: 49 }, (_, index) => index === 3);
+    expect(pinCells(inputs, pins, 'input')).toEqual([
+      { number: 4, high: true, label: 'DI1' },
+      { number: 5, high: false, label: 'DI2' },
+    ]);
+    expect(pinCells([], pins, 'output')).toEqual([{ number: 49, high: false, label: 'RELAY1' }]);
+  });
+
+  it('names a pin by its number', () => {
+    expect(pinLabel(pins, 49)).toBe('RELAY1');
+    expect(pinLabel(pins, 7)).toBeNull();
+    expect(pinText(pins, 4)).toBe('4 (DI1)');
+    expect(pinText(pins, 7)).toBe('7');
+    expect(pinText([], 4)).toBe('4');
+  });
+});
+
+describe('pins in the track profile editor', () => {
+  const pins: PinName[] = [
+    { number: 4, label: 'DI1', input: true, output: false },
+    { number: 49, label: 'RELAY1', input: false, output: true },
+  ];
+
+  it('asks for a device by its uid, else for the device the track used last', () => {
+    expect(pinsQuery({ controller: 'osrp_tcp', tcpBy: 'uid', uid: ' F00D ' }, 'club')).toEqual({
+      device: 'F00D',
+    });
+    expect(pinsQuery({ controller: 'osrp_tcp', tcpBy: 'address', uid: 'F00D' }, 'club')).toEqual({
+      track: 'club',
+    });
+    expect(pinsQuery({ controller: 'osrp_serial', tcpBy: 'uid', uid: '' }, 'club')).toEqual({
+      track: 'club',
+    });
+    expect(pinsQuery({ controller: 'osrp_serial', tcpBy: 'uid', uid: '' }, null)).toBeNull();
+    expect(
+      pinsQuery({ controller: 'legacy_usb_box', tcpBy: 'uid', uid: 'F00D' }, 'club'),
+    ).toBeNull();
+  });
+
+  it('names the pin typed, or says the device has no such pin', () => {
+    expect(pinHint(pins, 4, 'input')).toEqual({ label: 'DI1' });
+    expect(pinHint(pins, 49, 'input')).toEqual({ missing: true });
+    expect(pinHint(pins, 7, 'output')).toEqual({ missing: true });
+    expect(pinHint(pins, null, 'input')).toBeNull();
+    expect(pinHint([], 4, 'input')).toBeNull();
   });
 });

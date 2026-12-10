@@ -359,6 +359,24 @@ pub struct ControllerInfo {
     pub inputs: Option<usize>,
     pub outputs: Option<usize>,
     pub features: Features,
+    /// The device's own unique id, if it has one (e.g. an OSRP device's
+    /// uid), so the service can tell devices apart.
+    pub device_id: Option<String>,
+    /// The pins the controller offers, by number, with the names it gives
+    /// them, in ascending order; empty if it names none, as when its
+    /// inputs and outputs are simply numbered from 1.
+    pub pins: Vec<PinName>,
+}
+
+/// A pin a controller offers: the number a track profile uses, the name
+/// people know it by (as printed on the board, e.g. `DI1`), and whether it
+/// can be an input or an output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinName {
+    pub number: u8,
+    pub label: String,
+    pub input: bool,
+    pub output: bool,
 }
 
 /// What a controller can switch and report with the wiring it has.

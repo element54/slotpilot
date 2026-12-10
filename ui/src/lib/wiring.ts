@@ -1,7 +1,8 @@
 // Testing a track profile's wiring: what each input and output of the
 // controller is for, and what the levels the controller reports mean.
 
-import type { InputFile, LaneFile, Level, OutputFile, TrackFile } from './profiles';
+import type { InputFile, LaneFile, Level, OutputFile, TrackFile, TrackForm } from './profiles';
+import { validUid } from './osrp';
 
 /** The levels of a controller's inputs and outputs: `true` is high; input
  * or output `n` is entry `n - 1`. */
@@ -23,12 +24,25 @@ export interface ControllerFeatures {
   chaos: boolean;
 }
 
+/** A pin a controller offers, with the name it gives it (e.g. `DI1`);
+ * mirrors `PinNameDto` in crates/slotpilot-server/src/app.rs. */
+export interface PinName {
+  number: number;
+  label: string;
+  input: boolean;
+  output: boolean;
+}
+
 /** What a controller is and can do, as it says. */
 export interface ControllerInfo {
   firmware: string | null;
   inputs: number | null;
   outputs: number | null;
   features: ControllerFeatures;
+  /** The device's own id, e.g. an OSRP device's uid. */
+  device_id: string | null;
+  /** The pins it names; empty if it names none. */
+  pins: PinName[];
 }
 
 const FEATURES = [
@@ -238,4 +252,67 @@ export function changedInputs(before: boolean[] | null, after: boolean[]): numbe
   return after.flatMap((level, index) =>
     index < before.length && before[index] !== level ? [index + 1] : [],
   );
+}
+
+/** One input or output as shown: its number, level and name, if any. */
+export interface PinCell {
+  number: number;
+  high: boolean;
+  label: string | null;
+}
+
+/** The inputs or outputs to show: every number `levels` covers, or, if
+ * the controller names its pins, only those it offers for that use, with
+ * their names. */
+export function pinCells(levels: boolean[], pins: PinName[], use: 'input' | 'output'): PinCell[] {
+  if (pins.length === 0) {
+    return levels.map((high, index) => ({ number: index + 1, high, label: null }));
+  }
+  return pins
+    .filter((pin) => pin[use])
+    .map((pin) => ({
+      number: pin.number,
+      high: levels[pin.number - 1] ?? false,
+      label: pin.label,
+    }));
+}
+
+/** The name the controller gives pin `number`, if any. */
+export function pinLabel(pins: PinName[], number: number): string | null {
+  return pins.find((pin) => pin.number === number)?.label ?? null;
+}
+
+/** A pin's number with its name, if it has one: `4 (DI1)`. */
+export function pinText(pins: PinName[], number: number): string {
+  const label = pinLabel(pins, number);
+  return label === null ? String(number) : `${number} (${label})`;
+}
+
+/** What to ask the service for the pins of the device a track profile in
+ * the editor uses: the device by its uid if the profile names one, else
+ * the device the saved profile `id` connected to last; `null` for
+ * controllers that name no pins or a profile not saved yet. */
+export function pinsQuery(
+  form: Pick<TrackForm, 'controller' | 'tcpBy' | 'uid'>,
+  id: string | null,
+): { track: string } | { device: string } | null {
+  if (form.controller !== 'osrp_serial' && form.controller !== 'osrp_tcp') return null;
+  const uid = form.uid.trim();
+  if (form.controller === 'osrp_tcp' && form.tcpBy === 'uid' && validUid(uid)) {
+    return { device: uid };
+  }
+  return id === null ? null : { track: id };
+}
+
+/** What the editor says beside a pin number: the device's name for it,
+ * or that the device has no such pin for this use; `null` while nothing
+ * is typed or the pins are unknown. */
+export function pinHint(
+  pins: PinName[],
+  number: number | null,
+  use: 'input' | 'output',
+): { label: string } | { missing: true } | null {
+  if (number === null || pins.length === 0) return null;
+  const pin = pins.find((pin) => pin.number === number && pin[use]);
+  return pin ? { label: pin.label } : { missing: true };
 }

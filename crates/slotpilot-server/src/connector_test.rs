@@ -17,7 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
 use slotpilot_cc_legacy::{
     due::{Legacy, LegacyController},
     usbbox::{UsbBox, UsbBoxController},
@@ -29,7 +29,7 @@ use slotpilot_cc_wiring::{
 };
 use slotpilot_core::Timestamp;
 
-use crate::app::IoDto;
+use crate::app::{IoDto, PinNameDto};
 use crate::connector::{Device, Failure, Link, OsrpNetwork};
 use crate::protocol::ControllerError;
 
@@ -280,6 +280,9 @@ pub struct TestStatus {
     /// Lanes: sensors of the legacy test, or the simulator's lanes.
     pub lanes: usize,
     pub io: Option<IoDto>,
+    /// The pins the controller names, once connected; empty if it names
+    /// none.
+    pub pins: Vec<PinNameDto>,
     /// Whether the outputs are set directly.
     pub direct_outputs: bool,
     pub clock_ms: Option<u64>,
@@ -499,7 +502,12 @@ pub struct ConnectorTest {
     link: Link,
     opener: TestOpener,
     timing: TestTiming,
+    connected: Option<Seen>,
 }
+
+/// Told what a controller is once a test connected it, e.g. to keep the
+/// names of its pins.
+pub type Seen = Arc<dyn Fn(&ControllerInfo) + Send + Sync>;
 
 impl ConnectorTest {
     pub fn new(link: Link, opener: TestOpener, timing: TestTiming) -> ConnectorTest {
@@ -522,7 +530,14 @@ impl ConnectorTest {
             link,
             opener,
             timing,
+            connected: None,
         }
+    }
+
+    /// Tells `seen` what each controller a test connects is.
+    pub fn on_connected(mut self, seen: Seen) -> ConnectorTest {
+        self.connected = Some(seen);
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -707,6 +722,18 @@ impl ConnectorTest {
                     inputs: io.inputs,
                     outputs: io.outputs,
                 }),
+            pins: controller
+                .as_ref()
+                .filter(|_| connected)
+                .map(|controller| {
+                    controller
+                        .info()
+                        .pins
+                        .into_iter()
+                        .map(PinNameDto::from)
+                        .collect()
+                })
+                .unwrap_or_default(),
             direct_outputs: inner.direct_outputs,
             clock_ms: controller
                 .filter(|_| connected)
@@ -810,6 +837,9 @@ impl ConnectorTest {
         };
         let input_count = legacy.hardware.input_count();
         let mut inputs = legacy.hardware.inputs();
+        if let Some(seen) = &self.connected {
+            seen(&legacy.hardware.controller().info());
+        }
         {
             let mut inner = self.lock();
             inner.legacy = Some(legacy.hardware.clone());
@@ -1107,6 +1137,11 @@ mod tests {
     #[test]
     fn an_osrp_device_is_tested_by_its_port() {
         let (test, link, _boards, _boxes, devices) = fixture_with_boxes(WAIT);
+        let (seen_sender, seen) = std::sync::mpsc::channel();
+        let seen_sender = Mutex::new(seen_sender);
+        let test = test.on_connected(Arc::new(move |info: &ControllerInfo| {
+            let _ = seen_sender.lock().unwrap().send(info.device_id.clone());
+        }));
         let spec = TestSpec::Legacy {
             device: Device::Osrp("/dev/ttyACM1".into()),
             sensors: vec![1, 2],
@@ -1121,6 +1156,10 @@ mod tests {
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
         let io = status.io.as_ref().unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
+        // The device names its pins; the service keeps them.
+        assert_eq!(status.pins.len(), 8);
+        assert_eq!(status.pins[0].label, "P1");
+        assert_eq!(seen.recv_timeout(WAIT).unwrap().as_deref(), Some("F00D"));
         fake.lock()
             .unwrap()
             .set_input(2, slotpilot_cc_wiring::Level::Low);

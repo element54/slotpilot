@@ -12,8 +12,8 @@ use std::time::{Duration, Instant, SystemTime};
 use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
-    BACKUPS_FOLDER, BackupError, CarId, Database, DriverId, Invalid, LaneAssignment, ProfileDir,
-    Profiles, RecordError, Role, SpeechSettings, StagedRestore, db, utc_timestamp,
+    BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid, LaneAssignment,
+    ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, db, utc_timestamp,
 };
 use tokio::sync::broadcast;
 
@@ -92,6 +92,50 @@ pub struct ControllerInfoDto {
     pub inputs: Option<usize>,
     pub outputs: Option<usize>,
     pub features: FeaturesDto,
+    /// The device's own id, e.g. an OSRP device's uid.
+    pub device_id: Option<String>,
+    /// The pins it offers with their names; empty if it names none.
+    pub pins: Vec<PinNameDto>,
+}
+
+/// A pin a controller offers; see `slotpilot_cc::PinName`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PinNameDto {
+    pub number: u8,
+    pub label: String,
+    pub input: bool,
+    pub output: bool,
+}
+
+impl From<slotpilot_cc::PinName> for PinNameDto {
+    fn from(pin: slotpilot_cc::PinName) -> Self {
+        PinNameDto {
+            number: pin.number,
+            label: pin.label,
+            input: pin.input,
+            output: pin.output,
+        }
+    }
+}
+
+impl From<DevicePin> for PinNameDto {
+    fn from(pin: DevicePin) -> Self {
+        PinNameDto {
+            number: pin.number,
+            label: pin.label,
+            input: pin.input,
+            output: pin.output,
+        }
+    }
+}
+
+/// The pins of a device as last seen, for the track profile editor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KnownPinsDto {
+    pub device_id: String,
+    pub pins: Vec<PinNameDto>,
+    /// When the device was connected last, in seconds since the Unix epoch.
+    pub seen_at_s: i64,
 }
 
 /// What a controller can switch and report; see `slotpilot_cc::Features`.
@@ -114,6 +158,8 @@ impl From<slotpilot_cc::ControllerInfo> for ControllerInfoDto {
             firmware: info.firmware,
             inputs: info.inputs,
             outputs: info.outputs,
+            device_id: info.device_id,
+            pins: info.pins.into_iter().map(PinNameDto::from).collect(),
             features: FeaturesDto {
                 lane_power: features.lane_power,
                 halts: features.halts,
@@ -997,6 +1043,57 @@ impl App {
         self.change(|session| session.command(command))
     }
 
+    /// Keeps the pins a connected device names, and with `track` that this
+    /// track profile uses it, so the track profile editor can name the
+    /// pins while the device is away. Controllers without an id or names
+    /// change nothing.
+    pub fn remember_pins(&self, info: &slotpilot_cc::ControllerInfo, track: Option<&str>) {
+        let Some(device_id) = &info.device_id else {
+            return;
+        };
+        if info.pins.is_empty() {
+            return;
+        }
+        let pins: Vec<DevicePin> = info
+            .pins
+            .iter()
+            .map(|pin| DevicePin {
+                number: pin.number,
+                label: pin.label.clone(),
+                input: pin.input,
+                output: pin.output,
+            })
+            .collect();
+        let seen_at_s = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| {
+                i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+            });
+        if let Err(error) = self
+            .roster
+            .db()
+            .remember_device_pins(device_id, &pins, seen_at_s, track)
+        {
+            tracing::warn!(%error, device_id, "could not keep the pins of the device");
+        }
+    }
+
+    /// The pins of the device with id `device_id`, else of the device the
+    /// track profile `track` connected to last, as last seen.
+    pub fn known_pins(&self, track: Option<&str>, device_id: Option<&str>) -> Option<KnownPinsDto> {
+        let db = self.roster.db();
+        let device_id = match device_id {
+            Some(id) => id.to_owned(),
+            None => db.track_device(track?).ok()??,
+        };
+        let known = db.device_pins(&device_id).ok()??;
+        Some(KnownPinsDto {
+            device_id: known.device_id,
+            pins: known.pins.into_iter().map(PinNameDto::from).collect(),
+            seen_at_s: known.seen_at_s,
+        })
+    }
+
     /// Applies `change` to the session and, if it worked, publishes the result.
     fn change(
         &self,
@@ -1015,7 +1112,13 @@ impl App {
 
 impl Target for App {
     fn attach(&self, controller: Arc<dyn Controller>) {
-        self.session().replace_controller(controller);
+        let info = controller.info();
+        let track = {
+            let mut session = self.session();
+            session.replace_controller(controller);
+            session.track().id.clone()
+        };
+        self.remember_pins(&info, Some(&track));
         // The new controller does not know the power switched or the
         // lights shown before.
         *lock(&self.power_switched) = None;
@@ -1279,6 +1382,52 @@ pub(crate) mod tests {
             App::new(session, sim, profile_dir, roster),
             connection.events,
         )
+    }
+
+    /// A controller that names its pins, as an OSRP device does.
+    struct NamedPins;
+
+    impl Controller for NamedPins {
+        fn now(&self) -> slotpilot_core::Timestamp {
+            slotpilot_core::Timestamp::from_millis(0)
+        }
+
+        fn info(&self) -> slotpilot_cc::ControllerInfo {
+            slotpilot_cc::ControllerInfo {
+                device_id: Some("F00D".into()),
+                pins: vec![slotpilot_cc::PinName {
+                    number: 4,
+                    label: "DI1".into(),
+                    input: true,
+                    output: false,
+                }],
+                ..slotpilot_cc::ControllerInfo::default()
+            }
+        }
+    }
+
+    #[test]
+    fn the_pins_of_a_device_are_known_after_it_connected() {
+        let (app, _events, _folder) = app();
+        assert_eq!(app.known_pins(Some("standard"), None), None);
+        app.attach(Arc::new(NamedPins));
+        let by_track = app.known_pins(Some("standard"), None).unwrap();
+        assert_eq!(by_track.device_id, "F00D");
+        assert_eq!(by_track.pins[0].label, "DI1");
+        assert_eq!(app.known_pins(None, Some("F00D")), Some(by_track));
+        assert_eq!(app.known_pins(None, Some("BEEF")), None);
+        // The simulator names none and changes nothing.
+        app.attach(Simulator::new(2).1.controller);
+        assert!(app.known_pins(Some("standard"), None).is_some());
+    }
+
+    #[test]
+    fn diagnostics_carry_the_names_of_the_pins() {
+        let (app, _events, _folder) = app();
+        app.attach(Arc::new(NamedPins));
+        let info = app.diagnostics().info.unwrap();
+        assert_eq!(info.device_id.as_deref(), Some("F00D"));
+        assert_eq!(info.pins[0].label, "DI1");
     }
 
     fn add_driver(app: &App, name: &str) -> i64 {
