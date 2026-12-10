@@ -209,47 +209,7 @@ pub(crate) fn forward(
             }
             _ => {}
         }
-        let track_event = match event {
-            LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
-            LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
-            LegacyEvent::TimingPoint { lane, point, at } => Some(TrackEvent::Sector {
-                lane,
-                sector: point,
-                at,
-            }),
-            LegacyEvent::SpeedTrap { lane, entered, at } => {
-                Some(TrackEvent::SpeedTrap { lane, entered, at })
-            }
-            LegacyEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
-            LegacyEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
-            LegacyEvent::ChaosPressed { button, at } => {
-                config.chaos_buttons.get(button).map(|button| {
-                    if button.switch {
-                        TrackEvent::ChaosSwitch {
-                            lane: button.lane,
-                            on: true,
-                            at,
-                        }
-                    } else {
-                        TrackEvent::Chaos {
-                            lane: button.lane,
-                            at,
-                        }
-                    }
-                })
-            }
-            LegacyEvent::ChaosReleased { button, at } => config
-                .chaos_buttons
-                .get(button)
-                .filter(|button| button.switch)
-                .map(|button| TrackEvent::ChaosSwitch {
-                    lane: button.lane,
-                    on: false,
-                    at,
-                }),
-            _ => None,
-        };
-        if let Some(track_event) = track_event
+        if let Some(track_event) = track_event(event, config)
             && passes.send(track_event).is_err()
         {
             return false;
@@ -260,6 +220,52 @@ pub(crate) fn forward(
         }
     }
     true
+}
+
+/// The track event that `event` is for the service, if any: passes, freed
+/// sensors, timing points, speed traps, refuel points and chaos buttons and
+/// switches as `config` wires them.
+pub fn track_event(event: LegacyEvent, config: &LegacyConfig) -> Option<TrackEvent> {
+    match event {
+        LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
+        LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
+        LegacyEvent::TimingPoint { lane, point, at } => Some(TrackEvent::Sector {
+            lane,
+            sector: point,
+            at,
+        }),
+        LegacyEvent::SpeedTrap { lane, entered, at } => {
+            Some(TrackEvent::SpeedTrap { lane, entered, at })
+        }
+        LegacyEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
+        LegacyEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
+        LegacyEvent::ChaosPressed { button, at } => {
+            config.chaos_buttons.get(button).map(|button| {
+                if button.switch {
+                    TrackEvent::ChaosSwitch {
+                        lane: button.lane,
+                        on: true,
+                        at,
+                    }
+                } else {
+                    TrackEvent::Chaos {
+                        lane: button.lane,
+                        at,
+                    }
+                }
+            })
+        }
+        LegacyEvent::ChaosReleased { button, at } => config
+            .chaos_buttons
+            .get(button)
+            .filter(|button| button.switch)
+            .map(|button| TrackEvent::ChaosSwitch {
+                lane: button.lane,
+                on: false,
+                at,
+            }),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

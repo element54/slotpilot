@@ -25,7 +25,7 @@ pub use config::{
     ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs,
     SpeedTrapInputs, StartLightOutputs,
 };
-pub use shared::Ended;
+pub use shared::{Ended, track_event};
 pub use tap::{Tap, Traffic};
 pub use tracker::LegacyEvent;
 

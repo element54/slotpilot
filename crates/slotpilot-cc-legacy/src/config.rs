@@ -237,16 +237,23 @@ impl LegacyConfig {
         Ok(())
     }
 
-    /// The output mask that switches each lane's power as in `power`
-    /// (indexed by lane; missing entries mean off) and shows `lights` on
-    /// the start lights. Outputs used for neither stay low.
-    pub fn output_mask(&self, power: &[bool], lights: Lights) -> u16 {
+    /// Every wired output with whether its load is on, to switch each
+    /// lane's power as in `power` (indexed by lane; missing entries mean
+    /// off) and show `lights` on the start lights.
+    pub fn switched_outputs(&self, power: &[bool], lights: Lights) -> Vec<(Output, bool)> {
         let relays = self.lanes.iter().enumerate().filter_map(|(lane, config)| {
             let on = power.get(lane).copied().unwrap_or(false);
             config.power.map(|output| (output, on))
         });
-        relays
-            .chain(self.start_lights.switched(lights))
+        relays.chain(self.start_lights.switched(lights)).collect()
+    }
+
+    /// The output mask that switches each lane's power as in `power`
+    /// (indexed by lane; missing entries mean off) and shows `lights` on
+    /// the start lights. Outputs used for neither stay low.
+    pub fn output_mask(&self, power: &[bool], lights: Lights) -> u16 {
+        self.switched_outputs(power, lights)
+            .into_iter()
             .filter(|(output, on)| *on == (output.on == Level::High))
             .fold(0, |mask, (output, _)| mask | 1 << (output.number - 1))
     }
@@ -451,6 +458,25 @@ mod tests {
         assert_eq!(config.validate(16, 16), Ok(()));
         config.start_lights.red = vec![high(0)];
         assert_eq!(config.validate(16, 16), Err(ConfigError::NoSuchOutput(0)));
+    }
+
+    #[test]
+    fn switched_outputs_name_each_load_on_or_off() {
+        let mut config = LegacyConfig::new(vec![
+            lane(1, Some((20, Level::High))),
+            lane(2, None),
+            lane(3, Some((21, Level::Low))),
+        ]);
+        config.start_lights.green = Some(high(40));
+        let relay = |number, on| Output { number, on };
+        assert_eq!(
+            config.switched_outputs(&[true, true], lights(0, true, false)),
+            vec![
+                (relay(20, Level::High), true),
+                (relay(21, Level::Low), false),
+                (high(40), true),
+            ]
+        );
     }
 
     #[test]
