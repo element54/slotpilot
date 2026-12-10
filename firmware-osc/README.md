@@ -1,7 +1,7 @@
 # OSC: Open Slot Central
 
 Open firmware for a slot-car track controller that speaks
-[OSRP, the Open Slot Racing Protocol](../osrp/). It reports the sensors of
+[OSRP, the Open Slot Racing Protocol](https://github.com/element54/osrp). It reports the sensors of
 an analog track with microsecond timestamps, switches the track power and
 other outputs, and cuts the power by itself when a chaos button is pressed
 (OSRP links). SlotPilot talks to it as the controller kind `osrp_serial`
@@ -29,7 +29,7 @@ ESP32 chips (and other microcontrollers) only need the glue.
   (`osrp::Device`) and reaches the pins and the flash through
   `osrp::Hardware` and `osrp::Storage`.
 - `esp32/host/`: the tests of the core, against the language-neutral
-  [test vectors](../osrp/test-vectors/) that SlotPilot's connector uses
+  [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) that SlotPilot's connector uses
   too, and the simulator.
 
 ## Tests and simulator on the host

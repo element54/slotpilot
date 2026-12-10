@@ -64,9 +64,11 @@ Download the archive for your system from the [releases](https://github.com/elem
 
 The macOS binaries are not signed: allow the program once under System Settings → Privacy & Security, or remove the quarantine flag with `xattr -d com.apple.quarantine slotpilot-server`.
 
-To build it yourself you need Rust and pnpm:
+To build it yourself you need Rust and pnpm. The OSRP specification and its test vectors come in as a Git submodule (`osrp/`, from [element54/osrp](https://github.com/element54/osrp)), so clone with `--recurse-submodules`, or run `git submodule update --init` in a clone made without:
 
 ```sh
+git clone --recurse-submodules https://github.com/element54/slotpilot.git
+cd slotpilot
 pnpm --dir ui install
 pnpm --dir ui build                          # the UI, built into the binary below
 cargo build --release -p slotpilot-server    # target/release/slotpilot-server

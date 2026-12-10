@@ -1,5 +1,5 @@
 //! Circuit Connector for track controllers that speak OSRP, the Open Slot
-//! Racing Protocol, specified in the repository's `osrp/` folder.
+//! Racing Protocol, specified at <https://github.com/element54/osrp>.
 //!
 //! The layers, from the wire up:
 //! - [`line`](mod@line) reads and writes single lines with their checksum.

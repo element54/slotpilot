@@ -1,5 +1,5 @@
 # Tests of the firmware's OSRP core on the host, against the language-neutral
-# test vectors in the repository's osrp/test-vectors, and a simulator that
+# test vectors in the osrp/ submodule's test-vectors, and a simulator that
 # speaks OSRP over TCP for trying a host without a board.
 #
 #   cmake -S firmware-osc/esp32/host -B build/osc-host
