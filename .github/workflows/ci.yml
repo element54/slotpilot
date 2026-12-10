@@ -46,6 +46,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
 
       # The UI first: debug builds of the service serve ui/dist from disk,
       # so the Rust tests below see the real build too.
@@ -92,6 +94,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Read the minimum Rust version of the workspace
         id: msrv
         run: |
@@ -112,6 +116,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Build the OSRP core and its tests
         run: |
           cmake -S firmware-osc/esp32/host -B build/osc-host
@@ -136,6 +142,8 @@ jobs:
     container: espressif/idf:v6.1.1
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - name: Build the firmware
         working-directory: firmware-osc/esp32
         shell: bash

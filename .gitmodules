@@ -1,0 +1,3 @@
+[submodule "osrp"]
+	path = osrp
+	url = https://github.com/element54/osrp.git

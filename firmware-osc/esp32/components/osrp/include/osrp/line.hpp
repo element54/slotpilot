@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // OSRP lines: reading and writing one line with its checksum, as section 2
-// of the specification in the repository's osrp/ folder says.
+// of the OSRP specification (https://github.com/element54/osrp) says.
 
 #pragma once
 
