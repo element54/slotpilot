@@ -1,0 +1,1 @@
+/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/osc_sim.dir/link.d CMakeFiles/osc_sim.dir/sim/main.cpp.o -o osc_sim  osrp/libosrp.a

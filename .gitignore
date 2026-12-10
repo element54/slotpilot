@@ -8,9 +8,3 @@ docs/
 node_modules/
 /ui/dist/
 
-# Firmware (host builds, ESP-IDF builds)
-/build/
-/firmware-osc/esp32/build/
-/firmware-osc/esp32/sdkconfig.old
-/firmware-osc/esp32/sdkconfig
-/firmware-osc/esp32/managed_components/

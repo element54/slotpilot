@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/element/Desktop/projects/slotpilot/build/osc-host/cmake_install.cmake",
+		"/home/element/Desktop/projects/slotpilot/build/osc-host/osrp/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

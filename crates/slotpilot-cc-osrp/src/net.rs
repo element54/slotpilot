@@ -108,8 +108,9 @@ mod tests {
         assert!(matches!(connect(&[address]), Err(OpenError::Connect(_))));
     }
 
-    /// Against the firmware's own core: run `osc_sim` (built from
-    /// `firmware-osc/esp32/host`) with cars passing pin 4, then
+    /// Against the OSC firmware's core, run by hand: start its simulator
+    /// `osc_sim` (https://github.com/element54/firmware-osc, built from
+    /// `esp32/host`) with cars passing pin 4, then
     /// `OSRP_SIM=127.0.0.1:7350 cargo test -p slotpilot-cc-osrp -- --ignored`.
     #[test]
     #[ignore]
