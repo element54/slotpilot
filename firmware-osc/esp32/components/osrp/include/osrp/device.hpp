@@ -96,6 +96,10 @@ class Device {
   /// Debounces, ticks, sends events again and watches the host; call often.
   void poll(Micros now);
 
+  /// A log line (`L level "text"`) for the host while one is connected,
+  /// e.g. what the firmware around the core wants to say.
+  void log(const char* level, const std::string& text);
+
   /// What to send to the host, lines with their line ends.
   std::string take_output();
 
@@ -189,7 +193,6 @@ class Device {
   void send_events(Micros now);
   void acknowledge(uint32_t seq, Micros now);
   void send(Kind kind, uint32_t number, std::vector<std::string> fields);
-  void log(const char* level, const std::string& text);
 
   Identity identity_;
   std::vector<PinInfo> pins_;

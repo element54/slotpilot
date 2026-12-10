@@ -1,0 +1,5 @@
+## Components from the ESP Component Registry, fetched by idf.py on the
+## first build.
+dependencies:
+  idf: ">=6.0"
+  espressif/mdns: "^1.8"
