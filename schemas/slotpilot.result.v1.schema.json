@@ -95,6 +95,11 @@
       "description": "Every correction of a lane's laps race control made, in order, also those taken back; the entries show the laps as corrected. Missing when there were none.",
       "type": "array",
       "items": { "$ref": "#/$defs/correction" }
+    },
+    "standings_after": {
+      "description": "For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
     }
   },
   "$defs": {

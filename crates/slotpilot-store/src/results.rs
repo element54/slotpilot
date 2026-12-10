@@ -514,6 +514,11 @@ pub struct RaceResult {
     /// taken back; the entries show the laps corrected.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub corrections: Vec<ResultCorrection>,
+    /// For a heat of a race in heats: the standings of its round right
+    /// after it, the heats until it added up (as the overall result, without
+    /// lanes and lap times). Missing for anything else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standings_after: Vec<ResultEntry>,
 }
 
 /// A saved result, as results are listed.
@@ -1036,6 +1041,7 @@ pub(crate) mod tests {
             ],
             penalties: Vec::new(),
             corrections: Vec::new(),
+            standings_after: Vec::new(),
         }
     }
 

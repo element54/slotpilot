@@ -291,10 +291,17 @@ pub struct StopAndGoDto {
 }
 
 /// A driver and their car, by id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntrantInput {
+    /// The driver, or the one of a team who starts.
     pub driver: i64,
     pub car: Option<i64>,
+    /// A saved team entering, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<i64>,
+    /// The other drivers of a team.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub co_drivers: Vec<i64>,
 }
 
 /// How the start order of a race in heats is decided.
@@ -679,8 +686,14 @@ pub enum SeedingDto {
 /// A driver with their car.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntrantDto {
+    /// The driver, or the one of a team who starts each heat; entrants go
+    /// by this driver's id.
     pub driver: DriverRef,
     pub car: Option<CarRef>,
+    /// The team, if a team enters.
+    pub team: Option<TeamRef>,
+    /// Every driver of a team, the starter first; empty for one driver.
+    pub drivers: Vec<DriverRef>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1577,11 +1590,15 @@ mod tests {
                 entrants: vec![
                     EntrantInput {
                         driver: 7,
-                        car: Some(3)
+                        car: Some(3),
+                        team: None,
+                        co_drivers: Vec::new()
                     },
                     EntrantInput {
                         driver: 8,
-                        car: None
+                        car: None,
+                        team: None,
+                        co_drivers: Vec::new()
                     },
                 ]
             }
@@ -1627,6 +1644,8 @@ mod tests {
                     spoken_name: None,
                 },
                 car: None,
+                team: None,
+                drivers: Vec::new(),
             }],
             heats: vec![HeatDto {
                 round: RoundDto::Heats,
@@ -1656,7 +1675,8 @@ mod tests {
                 "order": "manual",
                 "qualifying_result": false,
                 "entrants": [{"driver": {"id": 7, "name": "Anna", "short_name": "ANN", "spoken_name": null,
-                                         "photo": null}, "car": null}],
+                                         "photo": null}, "car": null, "team": null,
+                              "drivers": []}],
                 "heats": [{"round": "heats", "seats": [{"lane": 1, "driver": 7}],
                            "driven": true}],
                 "current_heat": 1,

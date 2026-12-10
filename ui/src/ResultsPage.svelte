@@ -324,6 +324,34 @@
         </tbody>
       </table>
 
+      {#if (result.standings_after ?? []).length > 0}
+        <h3>{t('results.standings_after')}</h3>
+        <table>
+          <thead>
+            <tr>
+              <th class="num">{t('results.column.position')}</th>
+              <th>{t('results.column.driver')}</th>
+              <th class="num">{t('results.column.heats')}</th>
+              <th class="num">{t('results.column.laps')}</th>
+              <th class="num">{t('results.column.time')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each result.standings_after ?? [] as standing (standing.position)}
+              <tr>
+                <td class="num">{standing.position}</td>
+                <td>{entryName(standing) ?? ''}</td>
+                <td class="num">{standing.heats ?? ''}</td>
+                <td class="num">{standing.laps}</td>
+                <td class="num">
+                  {standing.time_s === null ? '–' : formatSeconds(standing.time_s)}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+
       {#if (result.penalties ?? []).length > 0 || (mayPenalize && kinds.length > 0)}
         <h3>{t('penalties.title')}</h3>
         {#if (result.penalties ?? []).length > 0}

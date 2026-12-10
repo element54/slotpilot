@@ -430,8 +430,14 @@ export type MeetingFormat =
 export type StartOrder = 'random' | 'manual' | 'qualifying';
 
 export interface Entrant {
+  /** The driver, or the one of a team who starts each heat; entrants go by
+   * this driver's id. */
   driver: DriverRef;
   car: CarRef | null;
+  /** The team, if a team enters; missing from older services. */
+  team?: TeamRef | null;
+  /** Every driver of a team, the starter first; empty for one driver. */
+  drivers?: DriverRef[];
 }
 
 export type Round = 'heats' | 'final';
@@ -643,6 +649,9 @@ export type ClientMessage =
 export interface EntrantInput {
   driver: number;
   car: number | null;
+  /** A saved team entering, and its other drivers. */
+  team?: number | null;
+  co_drivers?: number[];
 }
 
 /** Reads a message from the service; `null` if it is not one. */

@@ -79,10 +79,14 @@ impl Roster {
         wanted: &[EntrantInput],
         lenient: bool,
     ) -> Result<Vec<EntrantDto>, EntrantError> {
-        let (drivers, cars) = {
+        let (drivers, cars, teams) = {
             let db = self.db();
             let read = |error: DbError| EntrantError::Db(error.to_string());
-            (db.drivers().map_err(read)?, db.cars().map_err(read)?)
+            (
+                db.drivers().map_err(read)?,
+                db.cars().map_err(read)?,
+                db.teams().map_err(read)?,
+            )
         };
         let mut entrants = Vec::new();
         for entrant in wanted {
@@ -100,9 +104,27 @@ impl Roster {
                     None => return Err(EntrantError::UnknownCar),
                 },
             };
+            let mut crew = vec![self.driver_ref(driver)];
+            for id in &entrant.co_drivers {
+                match drivers.iter().find(|d| d.id.0 == *id) {
+                    Some(driver) => crew.push(self.driver_ref(driver)),
+                    None if lenient => {}
+                    None => return Err(EntrantError::UnknownDriver),
+                }
+            }
+            let saved = entrant
+                .team
+                .and_then(|id| teams.iter().find(|team| team.id.0 == id));
+            let team = match saved {
+                Some(team) => Some(team_ref(team)),
+                None if crew.len() > 1 => Some(spontaneous_team(&crew)),
+                None => None,
+            };
             entrants.push(EntrantDto {
                 driver: self.driver_ref(driver),
                 car,
+                drivers: if team.is_some() { crew } else { Vec::new() },
+                team,
             });
         }
         Ok(entrants)
@@ -308,10 +330,14 @@ pub mod tests {
             EntrantInput {
                 driver: anna.id.0,
                 car: Some(car.0),
+                team: None,
+                co_drivers: Vec::new(),
             },
             EntrantInput {
                 driver: anna.id.0,
                 car: None,
+                team: None,
+                co_drivers: Vec::new(),
             },
         ];
         let entrants = roster.entrants(&wanted, false).unwrap();
@@ -321,12 +347,66 @@ pub mod tests {
     }
 
     #[test]
+    fn a_team_enters_with_its_drivers_the_starter_first() {
+        let (roster, _folder) = roster();
+        let anna = driver_named(&roster, "Anna");
+        let bea = driver_named(&roster, "Bea");
+        let cleo = driver_named(&roster, "Cleo");
+        let team = roster
+            .db()
+            .create_team(&slotpilot_store::TeamInput {
+                name: "Racers".into(),
+                short_name: "RAC".into(),
+                spoken_name: None,
+                members: vec![anna, bea],
+            })
+            .unwrap();
+        let wanted = [
+            EntrantInput {
+                driver: bea.0,
+                car: None,
+                team: Some(team.id.0),
+                co_drivers: vec![anna.0],
+            },
+            EntrantInput {
+                driver: cleo.0,
+                car: None,
+                team: None,
+                co_drivers: vec![anna.0, 99],
+            },
+        ];
+        let entrants = roster.entrants(&wanted, true).unwrap();
+        assert_eq!(entrants[0].driver.name, "Bea");
+        assert_eq!(
+            entrants[0].team.as_ref().map(|t| t.name.as_str()),
+            Some("Racers")
+        );
+        assert_eq!(
+            entrants[0]
+                .drivers
+                .iter()
+                .map(|d| d.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Bea", "Anna"]
+        );
+        // Put together without a saved team; an unknown driver left out.
+        assert_eq!(entrants[1].team.as_ref().map(|t| t.id), Some(None));
+        assert_eq!(entrants[1].drivers.len(), 2);
+        assert_eq!(
+            roster.entrants(&wanted, false),
+            Err(EntrantError::UnknownDriver)
+        );
+    }
+
+    #[test]
     fn unknown_entrants_are_refused_or_left_out() {
         let (roster, _folder) = roster();
         let anna = anna(&roster);
         let unknown_driver = [EntrantInput {
             driver: 99,
             car: None,
+            team: None,
+            co_drivers: Vec::new(),
         }];
         assert_eq!(
             roster.entrants(&unknown_driver, false),
@@ -336,6 +416,8 @@ pub mod tests {
         let unknown_car = [EntrantInput {
             driver: anna.id.0,
             car: Some(99),
+            team: None,
+            co_drivers: Vec::new(),
         }];
         assert_eq!(
             roster.entrants(&unknown_car, false),

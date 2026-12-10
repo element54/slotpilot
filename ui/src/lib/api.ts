@@ -771,6 +771,9 @@ export interface RaceResult {
   /** Every correction of an entry's laps, also those taken back; missing
    * when none. */
   corrections?: ResultCorrection[];
+  /** For a heat of a race in heats: the standings of its round right
+   * after it (lane `null`, no lap times); missing for anything else. */
+  standings_after?: ResultEntry[];
 }
 
 /** A lap of a saved run, as the records list it; from `GET /api/records`. */

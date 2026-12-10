@@ -4,7 +4,7 @@
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
-  import { entrantOf, heatStatus, heatTitle } from './lib/meeting';
+  import { entrantName, entrantOf, heatStatus, heatTitle } from './lib/meeting';
   import type { Lane, Meeting, MeetingStanding, RaceStatus } from './lib/protocol';
 
   let {
@@ -20,7 +20,10 @@
   } = $props();
 
   const laneNumber = (number: number) => t('lane.name', { number });
-  const name = (driver: number) => entrantOf(meeting, driver)?.driver.name ?? '–';
+  const name = (driver: number) => {
+    const entrant = entrantOf(meeting, driver);
+    return entrant ? entrantName(entrant) : '–';
+  };
   const title = (index: number) => {
     const { key, params } = heatTitle(meeting.heats, index);
     return t(key, params);

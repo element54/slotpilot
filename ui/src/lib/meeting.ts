@@ -6,12 +6,54 @@ import type { Entrant, EntrantInput, Heat, Meeting, RaceStatus } from './protoco
 
 /** The entrants as the service takes them, by id. */
 export function entrantInputs(entrants: Entrant[]): EntrantInput[] {
-  return entrants.map((entrant) => ({ driver: entrant.driver.id, car: entrant.car?.id ?? null }));
+  return entrants.map((entrant) => {
+    const input: EntrantInput = { driver: entrant.driver.id, car: entrant.car?.id ?? null };
+    if (!entrant.team) return input;
+    return {
+      ...input,
+      team: entrant.team.id,
+      co_drivers: (entrant.drivers ?? []).map((d) => d.id).filter((id) => id !== entrant.driver.id),
+    };
+  });
 }
 
-/** The list with `entrant` at the end; unchanged if the driver is in it. */
+/** Every driver of an entrant: the one who starts, and a team's others. */
+function crewOf(entrant: EntrantInput): number[] {
+  return [entrant.driver, ...(entrant.co_drivers ?? [])];
+}
+
+/** The list with `entrant` at the end; unchanged if any of its drivers is
+ * in it. */
 export function addEntrant(list: EntrantInput[], entrant: EntrantInput): EntrantInput[] {
-  return list.some((e) => e.driver === entrant.driver) ? list : [...list, entrant];
+  const taken = list.flatMap(crewOf);
+  return crewOf(entrant).some((id) => taken.includes(id)) ? list : [...list, entrant];
+}
+
+/** A saved team as an entrant: its first member starts. */
+export function teamEntrant(
+  team: { id: number; members: number[] },
+  car: number | null,
+): EntrantInput | null {
+  const [driver, ...co_drivers] = team.members;
+  if (driver === undefined) return null;
+  return { driver, car, team: team.id, co_drivers };
+}
+
+/** What a race in heats calls an entrant: its team, else its driver. */
+export function entrantName(entrant: Entrant): string {
+  return entrant.team?.name ?? entrant.driver.name;
+}
+
+/** The saved teams that can still enter: with members, none of them in
+ * the list yet. */
+export function availableTeams<T extends { members: number[] }>(
+  teams: T[],
+  list: EntrantInput[],
+): T[] {
+  const taken = list.flatMap(crewOf);
+  return teams.filter(
+    (team) => team.members.length > 0 && !team.members.some((id) => taken.includes(id)),
+  );
 }
 
 export function removeEntrant(list: EntrantInput[], driver: number): EntrantInput[] {
@@ -38,7 +80,8 @@ export function availableDrivers<T extends { id: number }>(
   drivers: T[],
   list: EntrantInput[],
 ): T[] {
-  return drivers.filter((driver) => !list.some((entrant) => entrant.driver === driver.id));
+  const taken = list.flatMap(crewOf);
+  return drivers.filter((driver) => !taken.includes(driver.id));
 }
 
 /** The title of heat `index`: heats are counted within their round; a

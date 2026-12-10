@@ -223,6 +223,10 @@ pub struct Session {
     pits: PitStops,
     /// Driver changes of the team lanes in the run under way.
     crews: Crews,
+    /// In a race in heats, the heat `crews` are of, and those of the heats
+    /// driven before.
+    crews_heat: Option<usize>,
+    past_crews: HashMap<usize, Crews>,
     /// The run under way, for its results; `None` in setup.
     run: Option<RunRecord>,
     /// Results to save or delete, not yet taken.
@@ -427,6 +431,8 @@ impl Session {
             timing: LapTiming::default(),
             pits: PitStops::default(),
             crews: Crews::default(),
+            crews_heat: None,
+            past_crews: HashMap::new(),
             run: None,
             result_changes: Vec::new(),
             journal_changes: Vec::new(),
@@ -881,6 +887,7 @@ impl Session {
             return;
         };
         let log = &self.log;
+        let past_crews = &self.past_crews;
         let timing = results::Measurements {
             timing: &self.timing,
             pits: &self.pits,
@@ -929,8 +936,12 @@ impl Session {
                         continue;
                     }
                     let info = run.heat_info(index);
+                    let measured = results::Measurements {
+                        crews: past_crews.get(&index).unwrap_or(timing.crews),
+                        ..timing
+                    };
                     save(
-                        results::heat_result(&info, meeting, index, entrants, timing),
+                        results::heat_result(&info, meeting, index, entrants, measured),
                         Some(index),
                     );
                     run.heats_saved.push(index);
@@ -992,7 +1003,11 @@ impl Session {
                 let index = shown_heat(meeting)?;
                 let info = run.heat_info(index);
                 let result = if meeting.heat_driven(index) {
-                    results::heat_result(&info, meeting, index, entrants, self.measurements())
+                    let measured = results::Measurements {
+                        crews: self.crews_of(Some(index)),
+                        ..self.measurements()
+                    };
+                    results::heat_result(&info, meeting, index, entrants, measured)
                 } else {
                     results::running_heat_result(&info, meeting, entrants, self.measurements())?
                 };
@@ -1107,6 +1122,60 @@ impl Session {
             };
             run.heat_started.push((index, utc));
         }
+        if let Some(previous) = self.crews_heat.take() {
+            self.past_crews
+                .insert(previous, std::mem::take(&mut self.crews));
+        }
+        self.crews.reset();
+        self.crews_heat = index;
+    }
+
+    /// The driver changes of heat `heat` of a race in heats (`None`: of the
+    /// run).
+    fn crews_of(&self, heat: Option<usize>) -> &Crews {
+        heat.and_then(|heat| self.past_crews.get(&heat))
+            .unwrap_or(&self.crews)
+    }
+
+    /// Who drives on track lane `lane` in the run or heat under way, as it
+    /// began (the starting driver of a team).
+    fn team_entry(&self, lane: usize) -> Option<LaneEntry> {
+        match &self.heat {
+            Some(Heat::Meeting {
+                meeting, entrants, ..
+            }) => heat_lane_entries(meeting, entrants).get(lane).cloned(),
+            _ => self
+                .run
+                .as_ref()
+                .and_then(|run| run.lanes.get(lane))
+                .cloned(),
+        }
+    }
+
+    /// The race team drivers change in: a race, or the heat of a race in
+    /// heats under way; with how its lanes map to track lanes.
+    fn team_race(&self) -> Option<(&Race, Option<&Meeting>)> {
+        match &self.heat {
+            Some(Heat::Race { race, .. }) => Some((race, None)),
+            Some(Heat::Meeting { meeting, .. }) => {
+                meeting.heat_race().map(|race| (race, Some(&**meeting)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The lane of the team race (`team_race`) that track lane `lane` is.
+    fn race_lane(&self, lane: usize) -> Option<usize> {
+        match self.team_race()? {
+            (_, None) => Some(lane),
+            (_, Some(meeting)) => {
+                let index = meeting.current_heat()?;
+                meeting.heats()[index]
+                    .seats
+                    .iter()
+                    .position(|seat| seat.lane == lane)
+            }
+        }
     }
 
     /// A new run record for `kind`, beginning now with the chosen profiles.
@@ -1121,6 +1190,8 @@ impl Session {
         self.timing = LapTiming::new(&self.track);
         self.pits = PitStops::default();
         self.crews.reset();
+        self.crews_heat = None;
+        self.past_crews.clear();
         self.penalty_meta.clear();
         self.penalty_seen.clear();
         self.correction_at.clear();
@@ -1262,10 +1333,7 @@ impl Session {
     /// heats); `None` otherwise, where race control changes them by hand
     /// and no rule applies.
     fn change_settings(&self) -> Option<DriverChangeSettings> {
-        match &self.heat {
-            Some(Heat::Race { .. }) => Some(self.profile().driver_changes),
-            _ => None,
-        }
+        self.team_race().map(|_| self.profile().driver_changes)
     }
 
     /// The race profile's plan of driver changes, in a race (not in heats)
@@ -1287,14 +1355,14 @@ impl Session {
         let Some(plan) = self.change_plan() else {
             return;
         };
-        let clock = match &self.heat {
-            Some(Heat::Race { race, .. }) => race.elapsed(at),
-            _ => return,
-        };
-        let Some(entry) = self.run.as_ref().and_then(|run| run.lanes.get(lane)) else {
+        let Some((race, _)) = self.team_race() else {
             return;
         };
-        if let Some(next) = self.crews.planned(lane, entry, plan.every)
+        let clock = race.elapsed(at);
+        let Some(entry) = self.team_entry(lane) else {
+            return;
+        };
+        if let Some(next) = self.crews.planned(lane, &entry, plan.every)
             && clock >= next.at
         {
             let _ = self.change_driver_at(lane, next.driver, at);
@@ -1315,18 +1383,17 @@ impl Session {
         {
             return;
         }
-        let (clock, running) = match &self.heat {
-            Some(Heat::Race { race, .. }) => {
-                (race.elapsed(now), race.state() == RaceState::Running)
-            }
-            _ => return,
+        let Some((race, _)) = self.team_race() else {
+            return;
         };
+        let (clock, running) = (race.elapsed(now), race.state() == RaceState::Running);
+        let heat_over = race.is_over();
         let snapshot = self.snapshot_at(now);
-        let over = snapshot.state == RaceStatus::Over;
+        let over = heat_over || snapshot.state == RaceStatus::Over;
         let mut breaches = Vec::new();
         for standing in &snapshot.standings {
             let lane = standing.lane;
-            let Some(entry) = self.run.as_ref().and_then(|run| run.lanes.get(lane)) else {
+            let Some(entry) = self.team_entry(lane) else {
                 continue;
             };
             if entry.drivers.len() < 2 || standing.disqualified || standing.laps == 0 {
@@ -1350,9 +1417,9 @@ impl Session {
             if !done || !self.crews.first(Notice::Done, lane, Duration::ZERO) {
                 continue;
             }
-            let end = match &self.heat {
-                Some(Heat::Race { race, .. }) if standing.finished => {
-                    race.lap_clocks(lane).last().copied().unwrap_or(clock)
+            let end = match (self.team_race(), self.race_lane(lane)) {
+                (Some((race, _)), Some(index)) if standing.finished => {
+                    race.lap_clocks(index).last().copied().unwrap_or(clock)
                 }
                 _ => clock,
             };
@@ -1362,7 +1429,7 @@ impl Session {
                 breaches.push((lane, ChangeRuleDto::MinChanges, None, rule.then));
             }
             if let Some(rule) = settings.min_share {
-                for (driver, time) in self.crews.driving_times(lane, entry, end) {
+                for (driver, time) in self.crews.driving_times(lane, &entry, end) {
                     if time.as_millis() * 100 < end.as_millis() * u128::from(rule.limit) {
                         breaches.push((lane, ChangeRuleDto::MinShare, Some(driver), rule.then));
                     }
@@ -1395,11 +1462,8 @@ impl Session {
         match then {
             RuleBreach::Warn => {
                 let driver = driver.and_then(|id| {
-                    self.run
-                        .as_ref()
-                        .and_then(|run| run.lanes.get(lane))
-                        .and_then(|entry| crews::team_driver(entry, id))
-                        .cloned()
+                    self.team_entry(lane)
+                        .and_then(|entry| crews::team_driver(&entry, id).cloned())
                 });
                 self.say_now(AnnouncementDto::DriverChangeRule { lane, rule, driver });
             }
@@ -1426,18 +1490,15 @@ impl Session {
         let Some(plan) = self.change_plan() else {
             return;
         };
-        let clock = match &self.heat {
-            Some(Heat::Race { race, .. }) if race.state() == RaceState::Running => {
-                race.elapsed(now)
-            }
+        let clock = match self.team_race() {
+            Some((race, _)) if race.state() == RaceState::Running => race.elapsed(now),
             _ => return,
         };
-        let lanes = self.run.as_ref().map_or(0, |run| run.lanes.len());
-        for lane in 0..lanes {
-            let Some(entry) = self.run.as_ref().and_then(|run| run.lanes.get(lane)) else {
+        for lane in 0..self.track.lanes.len() {
+            let Some(entry) = self.team_entry(lane) else {
                 continue;
             };
-            let Some(next) = self.crews.planned(lane, entry, plan.every) else {
+            let Some(next) = self.crews.planned(lane, &entry, plan.every) else {
                 continue;
             };
             if self.lane_done(lane) {
@@ -1446,7 +1507,7 @@ impl Session {
             let pit = self.change_settings().map(|s| s.procedure) == Some(ChangeProcedure::Pit);
             if clock >= next.at && pit {
                 if self.crews.first(Notice::Due, lane, next.at)
-                    && let Some(driver) = crews::team_driver(entry, next.driver).cloned()
+                    && let Some(driver) = crews::team_driver(&entry, next.driver).cloned()
                     && let Some(team) = entry.team.clone()
                 {
                     self.say_now(AnnouncementDto::DriverChangeDue { lane, team, driver });
@@ -1456,7 +1517,7 @@ impl Session {
             } else if !plan.warn.is_zero()
                 && clock + plan.warn >= next.at
                 && self.crews.first(Notice::Warning, lane, next.at)
-                && let Some(driver) = crews::team_driver(entry, next.driver).cloned()
+                && let Some(driver) = crews::team_driver(&entry, next.driver).cloned()
                 && let Some(team) = entry.team.clone()
             {
                 let left = next.at - clock;
@@ -1488,19 +1549,15 @@ impl Session {
             if standing.finished || standing.disqualified {
                 continue;
             }
-            let Some(entry) = self
-                .run
-                .as_ref()
-                .and_then(|run| run.lanes.get(standing.lane))
-            else {
+            let Some(entry) = self.team_entry(standing.lane) else {
                 continue;
             };
             standing.next_change = self
                 .crews
-                .planned(standing.lane, entry, plan.every)
+                .planned(standing.lane, &entry, plan.every)
                 .and_then(|next| {
                     Some(NextChangeDto {
-                        driver: crews::team_driver(entry, next.driver)?.clone(),
+                        driver: crews::team_driver(&entry, next.driver)?.clone(),
                         in_ms: millis(next.at.saturating_sub(clock)),
                     })
                 });
@@ -1782,19 +1839,21 @@ impl Session {
         at: Timestamp,
     ) -> Result<(), SessionError> {
         let driven = match &self.heat {
-            Some(Heat::Race { race, .. }) if race.state() != RaceState::Over => {
-                race.raw_laps(lane).len()
-            }
             Some(Heat::Practice { practice, .. }) if practice.state() != RaceState::Over => {
                 practice.laps(lane).len()
             }
+            Some(Heat::Race { .. } | Heat::Meeting { .. }) => {
+                let (race, _) = self.team_race().ok_or(SessionError::NotAllowed)?;
+                if race.state() == RaceState::Over {
+                    return Err(SessionError::NotAllowed);
+                }
+                let index = self.race_lane(lane).ok_or(SessionError::UnknownLane)?;
+                race.raw_laps(index).len()
+            }
             _ => return Err(SessionError::NotAllowed),
         };
-        let entry = self
-            .run
-            .as_ref()
-            .and_then(|run| run.lanes.get(lane))
-            .ok_or(SessionError::UnknownLane)?;
+        let entry = self.team_entry(lane).ok_or(SessionError::UnknownLane)?;
+        let entry = &entry;
         let starting = entry.driver.as_ref().map(|d| d.id);
         let Some(taking_over) = crews::team_driver(entry, driver).cloned() else {
             return Err(SessionError::UnknownDriver);
@@ -2290,11 +2349,22 @@ impl Session {
     pub fn set_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
         self.ensure_setup()?;
         self.forget_pending();
-        let twice = entrants.iter().enumerate().any(|(i, entrant)| {
-            entrants[..i]
-                .iter()
-                .any(|other| other.driver.id == entrant.driver.id)
-        });
+        let mut ids: Vec<i64> = entrants
+            .iter()
+            .flat_map(|entrant| {
+                std::iter::once(entrant.driver.id).chain(
+                    entrant
+                        .drivers
+                        .iter()
+                        .map(|d| d.id)
+                        .filter(|&id| id != entrant.driver.id),
+                )
+            })
+            .collect();
+        let count = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        let twice = ids.len() != count;
         if twice {
             return Err(SessionError::NotAllowed);
         }
@@ -2314,6 +2384,13 @@ impl Session {
             .map(|entrant| EntrantInput {
                 driver: entrant.driver.id,
                 car: entrant.car.as_ref().map(|car| car.id),
+                team: entrant.team.as_ref().and_then(|team| team.id),
+                co_drivers: entrant
+                    .drivers
+                    .iter()
+                    .map(|d| d.id)
+                    .filter(|&id| id != entrant.driver.id)
+                    .collect(),
             })
             .collect()
     }
@@ -3742,8 +3819,8 @@ impl Session {
             meeting: self.meeting_dto(),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             start_lights: self.start_lights_dto(state, now),
-            power_cut: match &self.heat {
-                Some(Heat::Race { race, .. }) if state == RaceStatus::Running => {
+            power_cut: match self.team_race() {
+                Some((race, _)) if state == RaceStatus::Running => {
                     let clock = race.elapsed(now);
                     (0..self.track.lanes.len())
                         .filter(|&lane| self.crews.is_cut(lane, clock))
@@ -3923,7 +4000,15 @@ impl Session {
         match &self.heat {
             Some(Heat::Meeting {
                 meeting, entrants, ..
-            }) => heat_lane_entries(meeting, entrants),
+            }) => {
+                let entries = heat_lane_entries(meeting, entrants);
+                // The heat on show is the one the changes are of.
+                if shown_heat(meeting) == self.crews_heat {
+                    self.crews.applied(&entries)
+                } else {
+                    entries
+                }
+            }
             None if self.kind == SessionKind::Race && self.profile().meeting.is_some() => {
                 let entrants = self.start_order();
                 self.plan_meeting(entrants.len())
@@ -4305,8 +4390,8 @@ fn heat_lane_entries(meeting: &Meeting, entrants: &[EntrantDto]) -> Vec<LaneEntr
         lanes[seat.lane] = LaneEntry {
             driver: Some(entrant.driver.clone()),
             car: entrant.car.clone(),
-            team: None,
-            drivers: Vec::new(),
+            team: entrant.team.clone(),
+            drivers: entrant.drivers.clone(),
         };
     }
     lanes
@@ -5146,6 +5231,8 @@ mod tests {
                 name: format!("Car {id}"),
                 scale: None,
             }),
+            team: None,
+            drivers: Vec::new(),
         }
     }
 
@@ -5233,11 +5320,15 @@ mod tests {
             [
                 EntrantInput {
                     driver: 3,
-                    car: Some(30)
+                    car: Some(30),
+                    team: None,
+                    co_drivers: Vec::new()
                 },
                 EntrantInput {
                     driver: 1,
-                    car: Some(10)
+                    car: Some(10),
+                    team: None,
+                    co_drivers: Vec::new()
                 }
             ]
         );
@@ -6772,6 +6863,104 @@ mod tests {
                 e.kind,
                 ResultEventKind::TooFewChanges | ResultEventKind::DrivingShareShort
             )));
+    }
+
+    /// The team of `team(lane)` as an entrant of a race in heats.
+    fn team_entrant(lane: usize) -> EntrantDto {
+        let entry = team(lane);
+        EntrantDto {
+            driver: entry.driver.unwrap(),
+            car: None,
+            team: entry.team,
+            drivers: entry.drivers,
+        }
+    }
+
+    #[test]
+    fn teams_change_lanes_between_sections_and_keep_a_standing_after_each() {
+        let mut setup = meeting(2, 2, rotation(), &[]);
+        setup
+            .session
+            .set_entrants(vec![team_entrant(0), team_entrant(1)])
+            .unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(lane_drivers(&snapshot), [Some(1), Some(2)]);
+        assert_eq!(
+            snapshot.track.lanes[0]
+                .team
+                .as_ref()
+                .map(|t| t.name.clone()),
+            Some("Team 0".into())
+        );
+        setup.pass(0, 3_000);
+        setup.pass(1, 3_500);
+        setup.at(4_000);
+        setup.session.change_driver(0, 11).unwrap();
+        assert_eq!(lane_drivers(&setup.session.snapshot()), [Some(11), Some(2)]);
+        setup.pass(0, 5_000);
+        setup.pass(1, 6_000);
+        assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+        // The next section: the teams swap lanes, each starter drives again.
+        setup.command_at(10_000, Command::Start).unwrap();
+        let snapshot = setup.session.snapshot();
+        assert_eq!(lane_drivers(&snapshot), [Some(2), Some(1)]);
+        setup.at(11_000);
+        setup.session.change_driver(1, 11).unwrap();
+        assert_eq!(
+            setup.session.change_driver(0, 11),
+            Err(SessionError::UnknownDriver)
+        );
+        setup.pass(0, 13_000);
+        setup.pass(1, 13_500);
+        setup.pass(0, 15_000);
+        setup.pass(1, 16_000);
+        let (saved, _) = results(&mut setup);
+        let heat = |number: usize| {
+            saved
+                .iter()
+                .find(|r| {
+                    r.kind == ResultKind::Heat && r.heat.as_ref().map(|h| h.number) == Some(number)
+                })
+                .unwrap()
+        };
+        let first = heat(1);
+        let team0 = first.entries.iter().find(|e| e.lane == Some(1)).unwrap();
+        assert_eq!(
+            team0.team.as_ref().map(|t| t.name.clone()),
+            Some("Team 0".into())
+        );
+        assert_eq!(team0.lap_drivers, [1, 11]);
+        assert_eq!(
+            first
+                .standings_after
+                .iter()
+                .map(|e| (e.team.as_ref().map(|t| t.name.clone()), e.laps))
+                .collect::<Vec<_>>(),
+            [(Some("Team 0".into()), 2), (Some("Team 1".into()), 2)]
+        );
+        let second = heat(2);
+        let team0 = second.entries.iter().find(|e| e.lane == Some(2)).unwrap();
+        assert_eq!(team0.lap_drivers, [11, 11]);
+        assert_eq!(second.standings_after.len(), 2);
+        assert!(second.standings_after.iter().all(|e| e.laps == 4));
+        let overall = saved
+            .iter()
+            .find(|r| r.kind == ResultKind::Meeting)
+            .unwrap();
+        assert!(overall.entries.iter().all(|e| e.team.is_some()));
+        assert!(overall.standings_after.is_empty());
+    }
+
+    #[test]
+    fn a_driver_is_on_one_entrant_only() {
+        let mut setup = meeting(2, 2, rotation(), &[]);
+        assert_eq!(
+            setup
+                .session
+                .set_entrants(vec![team_entrant(0), entrant(11)]),
+            Err(SessionError::NotAllowed)
+        );
     }
 
     #[test]

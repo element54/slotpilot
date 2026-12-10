@@ -661,6 +661,7 @@
         <MeetingSetup
           meeting={snapshot.meeting}
           drivers={roster.drivers}
+          teams={roster.teams}
           cars={roster.cars}
           send={(message) => connection.send(message)}
           {t}
