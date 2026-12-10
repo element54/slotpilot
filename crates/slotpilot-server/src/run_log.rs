@@ -159,6 +159,7 @@ impl RunLog {
             correction: None,
             sector: None,
             speed_m_s: None,
+            driver: None,
         }
     }
 
@@ -212,6 +213,23 @@ impl RunLog {
         let event = ResultEvent {
             lane: lane.map(|lane| lane + 1),
             ..Self::event(kind, moment, lap)
+        };
+        self.push(moment, false, event);
+    }
+
+    /// `kind` happened on track lane `lane` at `moment`, about team driver
+    /// `driver` if any.
+    pub fn note_driver(
+        &mut self,
+        kind: ResultEventKind,
+        lane: usize,
+        driver: Option<i64>,
+        moment: &Moment,
+    ) {
+        let event = ResultEvent {
+            lane: Some(lane + 1),
+            driver,
+            ..Self::event(kind, moment, moment.laps_of(lane) + 1)
         };
         self.push(moment, false, event);
     }

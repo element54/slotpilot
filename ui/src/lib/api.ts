@@ -594,7 +594,7 @@ export interface ResultPenalty {
   at_s: number | null;
   /** The catalog entry it came from; missing if none. */
   name?: string;
-  source: 'race_control' | 'false_start' | 'chaos' | 'pit_stops';
+  source: 'race_control' | 'false_start' | 'chaos' | 'pit_stops' | 'driver_changes';
 }
 
 /** What a correction in a result did; laps count from 1 as the corrected
@@ -660,6 +660,9 @@ export type ResultEventKind =
   | 'top_speed'
   | 'pit_stop'
   | 'driver_change'
+  | 'stint_too_long'
+  | 'too_few_changes'
+  | 'driving_share_short'
   | 'start'
   | 'resume'
   | 'end'
@@ -735,6 +738,9 @@ export interface ResultEvent {
   /** Only for a speed and a top speed: the model's own, in metres per
    * second. */
   speed_m_s?: number;
+  /** The driver (by id) of a team the event is about: who took over at a
+   * driver change, who drove too little of the team's time. */
+  driver?: number;
 }
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor

@@ -4,7 +4,7 @@
   // start lights, the track power and the connection to the controller.
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind and lane.
-  import { entryName } from './lib/teams';
+  import { entryName, teamDrivers } from './lib/teams';
   import DataTable from './DataTable.svelte';
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
   import {
@@ -122,7 +122,14 @@
   const rows = $derived(shown.map((event, index): Row => ({ event, index })));
 
   const label = (event: LogEvent) =>
-    eventLabel(event, nameOf, t, result?.penalties, result?.corrections);
+    eventLabel(
+      event,
+      nameOf,
+      t,
+      result?.penalties,
+      result?.corrections,
+      teamDrivers(result?.entries ?? []),
+    );
   const columns = $derived<Column<Row>[]>([
     {
       id: 'clock',

@@ -24,19 +24,35 @@ pub struct PlannedChange {
     pub driver: i64,
 }
 
+/// Something said or done once for a lane at a time on the race clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice {
+    /// The warning of the planned change at that time.
+    Warning,
+    /// The planned change at that time is due (waiting for a pit stop).
+    Due,
+    /// The stint begun at that time is too long.
+    LongStint,
+    /// The rules checked once the car is done.
+    Done,
+}
+
 /// The driver changes of a run, by lane (counting from 0).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Crews {
     changes: Vec<Vec<DriverChange>>,
-    /// The planned changes already warned of: lane and when.
-    warned: Vec<(usize, Duration)>,
+    /// What was said or done once already: what, lane and when.
+    noticed: Vec<(Notice, usize, Duration)>,
+    /// Lanes without power after a change, until when on the race clock.
+    cuts: Vec<(usize, Duration)>,
 }
 
 impl Crews {
     /// Forgets every change, for a new run.
     pub fn reset(&mut self) {
         self.changes.clear();
-        self.warned.clear();
+        self.noticed.clear();
+        self.cuts.clear();
     }
 
     /// The change a plan of one every `every` has next for the team on
@@ -62,14 +78,67 @@ impl Crews {
         })
     }
 
-    /// Whether the planned change on `lane` at `at` is still to be warned
-    /// of; from now on it is not.
-    pub fn warn(&mut self, lane: usize, at: Duration) -> bool {
-        if self.warned.contains(&(lane, at)) {
+    /// Whether `notice` for `lane` at `at` is new; from now on it is not.
+    pub fn first(&mut self, notice: Notice, lane: usize, at: Duration) -> bool {
+        if self.noticed.contains(&(notice, lane, at)) {
             return false;
         }
-        self.warned.push((lane, at));
+        self.noticed.push((notice, lane, at));
         true
+    }
+
+    /// When the driver at the controller of `lane` took over: the race
+    /// clock of the last change, else the start.
+    pub fn stint_start(&self, lane: usize) -> Duration {
+        self.of(lane)
+            .last()
+            .map_or(Duration::ZERO, |change| change.at)
+    }
+
+    /// How long each of the team's drivers drove until `end` on the race
+    /// clock, in the order of `entry.drivers`.
+    pub fn driving_times(
+        &self,
+        lane: usize,
+        entry: &LaneEntry,
+        end: Duration,
+    ) -> Vec<(i64, Duration)> {
+        let mut times: Vec<(i64, Duration)> = entry
+            .drivers
+            .iter()
+            .map(|d| (d.id, Duration::ZERO))
+            .collect();
+        let mut driver = entry.driver.as_ref().map(|d| d.id);
+        let mut from = Duration::ZERO;
+        let stints = self
+            .of(lane)
+            .iter()
+            .map(|change| (change.at, Some(change.driver)))
+            .chain(std::iter::once((end, None)));
+        for (until, next) in stints {
+            let until = until.min(end);
+            if let Some((_, time)) = times.iter_mut().find(|(id, _)| Some(*id) == driver) {
+                *time += until.saturating_sub(from);
+            }
+            from = from.max(until);
+            if let Some(next) = next {
+                driver = Some(next);
+            }
+        }
+        times
+    }
+
+    /// Takes the power off `lane` until `until` on the race clock.
+    pub fn cut(&mut self, lane: usize, until: Duration) {
+        self.cuts.retain(|(cut, _)| *cut != lane);
+        self.cuts.push((lane, until));
+    }
+
+    /// Whether `lane` is without power at `clock` after a change.
+    pub fn is_cut(&self, lane: usize, clock: Duration) -> bool {
+        self.cuts
+            .iter()
+            .any(|(cut, until)| *cut == lane && clock < *until)
     }
 
     pub fn change(&mut self, lane: usize, change: DriverChange) {
@@ -212,14 +281,59 @@ mod tests {
     }
 
     #[test]
-    fn a_planned_change_is_warned_of_once() {
+    fn a_notice_is_given_once() {
         let mut crews = Crews::default();
-        assert!(crews.warn(0, ms(600_000)));
-        assert!(!crews.warn(0, ms(600_000)));
-        assert!(crews.warn(1, ms(600_000)));
-        assert!(crews.warn(0, ms(1_200_000)));
+        assert!(crews.first(Notice::Warning, 0, ms(600_000)));
+        assert!(!crews.first(Notice::Warning, 0, ms(600_000)));
+        assert!(crews.first(Notice::Due, 0, ms(600_000)));
+        assert!(crews.first(Notice::Warning, 1, ms(600_000)));
+        assert!(crews.first(Notice::Warning, 0, ms(1_200_000)));
         crews.reset();
-        assert!(crews.warn(0, ms(600_000)));
+        assert!(crews.first(Notice::Warning, 0, ms(600_000)));
+    }
+
+    #[test]
+    fn driving_times_add_up_the_stints_of_each_driver() {
+        let mut crews = Crews::default();
+        let entry = team(&[7, 8, 9]);
+        assert_eq!(
+            crews.driving_times(0, &entry, ms(100_000)),
+            [(7, ms(100_000)), (8, ms(0)), (9, ms(0))]
+        );
+        assert_eq!(crews.stint_start(0), ms(0));
+        for (at, driver) in [(30_000, 8), (50_000, 7), (90_000, 8)] {
+            crews.change(
+                0,
+                DriverChange {
+                    at: ms(at),
+                    lap: 1,
+                    driver,
+                },
+            );
+        }
+        assert_eq!(crews.stint_start(0), ms(90_000));
+        assert_eq!(
+            crews.driving_times(0, &entry, ms(100_000)),
+            [(7, ms(70_000)), (8, ms(30_000)), (9, ms(0))]
+        );
+        // A change after the end does not count.
+        assert_eq!(
+            crews.driving_times(0, &entry, ms(80_000)),
+            [(7, ms(60_000)), (8, ms(20_000)), (9, ms(0))]
+        );
+    }
+
+    #[test]
+    fn a_lane_is_without_power_until_its_cut_ends() {
+        let mut crews = Crews::default();
+        crews.cut(1, ms(15_000));
+        assert!(crews.is_cut(1, ms(10_000)));
+        assert!(!crews.is_cut(1, ms(15_000)));
+        assert!(!crews.is_cut(0, ms(10_000)));
+        crews.cut(1, ms(20_000));
+        assert!(crews.is_cut(1, ms(17_000)));
+        crews.reset();
+        assert!(!crews.is_cut(1, ms(17_000)));
     }
 
     #[test]

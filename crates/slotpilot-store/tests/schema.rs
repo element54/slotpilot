@@ -857,6 +857,17 @@ fn schema_and_parser_agree_on_driver_changes() {
         changes(json!({"plan": {"every_s": 600}})),
         changes(json!({"plan": {"every_s": 600, "warn_s": 0}})),
         changes(json!({"plan": {"every_s": 90.5, "warn_s": 30}})),
+        changes(json!({"procedure": {"kind": "on_track"}})),
+        changes(json!({"procedure": {"kind": "pit"}, "plan": {"every_s": 600}})),
+        changes(json!({"procedure": {"kind": "power_off", "off_s": 4.5}})),
+        changes(json!({
+            "min_changes": {"changes": 2, "then": {"kind": "warn"}},
+            "max_stint": {"stint_s": 1200, "then": {"kind": "penalty", "penalty": {"kind": "stop_and_go"}}},
+            "min_share": {"percent": 25, "then": {"kind": "penalty", "penalty": {"kind": "time", "time_s": 10}}},
+        })),
+        changes(
+            json!({"procedure": null, "min_changes": null, "max_stint": null, "min_share": null}),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -867,6 +878,20 @@ fn schema_and_parser_agree_on_driver_changes() {
         changes(json!({"plan": {"every_s": 0}})),
         changes(json!({"plan": {"every_s": 60, "warn_s": -1}})),
         changes(json!({"plan": {"every_s": 60, "after": 3}})),
+        changes(json!({"procedure": {"kind": "swap"}})),
+        changes(json!({"procedure": {"kind": "power_off"}})),
+        changes(json!({"procedure": {"kind": "power_off", "off_s": 0}})),
+        changes(json!({"procedure": {"kind": "pit", "off_s": 2}})),
+        changes(json!({"min_changes": {"changes": 0, "then": {"kind": "warn"}}})),
+        changes(json!({"min_changes": {"changes": 2}})),
+        changes(json!({"max_stint": {"stint_s": 0, "then": {"kind": "warn"}}})),
+        changes(json!({"max_stint": {"stint_s": 60, "then": {"kind": "penalty"}}})),
+        changes(json!({"min_share": {"percent": 101, "then": {"kind": "warn"}}})),
+        changes(json!({"min_share": {"percent": 0, "then": {"kind": "warn"}}})),
+        changes(json!({"min_share": {"percent": 20.5, "then": {"kind": "warn"}}})),
+        changes(
+            json!({"min_share": {"percent": 20, "then": {"kind": "warn", "penalty": {"kind": "disqualified"}}}}),
+        ),
     ] {
         kind.agree(&invalid, false);
     }
@@ -957,6 +982,22 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ],
         events: vec![
             ResultEvent {
+                kind: ResultEventKind::DrivingShareShort,
+                at_s: 300.0,
+                lap: 40,
+                lane: Some(1),
+                time_s: None,
+                duration_s: None,
+                position: None,
+                pass: None,
+                place: None,
+                penalty: None,
+                correction: None,
+                sector: None,
+                speed_m_s: None,
+                driver: Some(2),
+            },
+            ResultEvent {
                 kind: ResultEventKind::Chaos,
                 at_s: 3.2,
                 lap: 1,
@@ -970,6 +1011,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -985,6 +1027,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -1000,6 +1043,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -1015,6 +1059,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -1030,6 +1075,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
         ],
         penalties: Vec::new(),

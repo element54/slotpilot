@@ -6,7 +6,7 @@
   // of each sector, the ideal lap and the top speed where timing points
   // and speed traps measured them (and every lap's sectors to unfold), and
   // the race events with their lap.
-  import { entryName } from './lib/teams';
+  import { entryName, teamDrivers } from './lib/teams';
   import { apiErrorText, type Api, type RaceResult } from './lib/api';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -314,7 +314,14 @@
               {:else if pauseLaps([event]).length > 0}
                 <span class="square" class:chaos={event.kind === 'chaos'}></span>
               {/if}
-              {eventText(event, nameOf, t, result?.penalties, result?.corrections)}
+              {eventText(
+                event,
+                nameOf,
+                t,
+                result?.penalties,
+                result?.corrections,
+                teamDrivers(result?.entries ?? []),
+              )}
             </li>
           {:else}
             <li class="general">{t('analysis.no_events')}</li>

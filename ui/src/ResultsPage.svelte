@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { entryName, lapsPerDriver } from './lib/teams';
+  import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
   import {
     ApiError,
     apiErrorText,
@@ -575,7 +575,14 @@
                 <td class="num muted">{formatLogClock(event.at_s)}</td>
                 <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
                 <td>
-                  {eventLabel(event, nameOf, t, open?.result.penalties, open?.result.corrections)}
+                  {eventLabel(
+                    event,
+                    nameOf,
+                    t,
+                    open?.result.penalties,
+                    open?.result.corrections,
+                    teamDrivers(open?.result.entries ?? []),
+                  )}
                 </td>
               </tr>
             {/each}

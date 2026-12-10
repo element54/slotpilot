@@ -418,11 +418,49 @@ pub struct RaceProfile {
 }
 
 /// How the drivers of a team take turns in a race; nothing planned by
-/// default, race control changes them by hand.
+/// default, race control changes them by hand while the car drives on, and
+/// no rules.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DriverChangeSettings {
     /// When the service hands a team car to the next driver on its own.
     pub plan: Option<ChangePlan>,
+    /// What happens on the track at a change.
+    pub procedure: ChangeProcedure,
+    /// The fewest changes a team must make.
+    pub min_changes: Option<ChangeRule<u32>>,
+    /// The longest a driver may drive at a stretch.
+    pub max_stint: Option<ChangeRule<Duration>>,
+    /// The least share of the team's driving time, in percent, each of its
+    /// drivers must drive.
+    pub min_share: Option<ChangeRule<u32>>,
+}
+
+/// What happens on the track at a driver change.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ChangeProcedure {
+    /// The car drives on; the drivers hand the controller over.
+    #[default]
+    OnTrack,
+    /// A planned change waits for the car's next pit stop.
+    Pit,
+    /// The team's lane gets no power for `off` after each change.
+    PowerOff { off: Duration },
+}
+
+/// A rule of driver changes: its limit, and what breaking it brings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChangeRule<T> {
+    pub limit: T,
+    pub then: RuleBreach,
+}
+
+/// What breaking a rule of driver changes brings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleBreach {
+    /// Announced and shown; race control decides.
+    Warn,
+    /// The penalty, given at once.
+    Penalty(Penalty),
 }
 
 /// A planned driver change every `every` on the race clock after the last
@@ -1475,6 +1513,66 @@ struct RaceFile {
 struct DriverChangesFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plan: Option<ChangePlanFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    procedure: Option<ProcedureFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_changes: Option<MinChangesFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_stint: Option<MaxStintFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    min_share: Option<MinShareFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum ProcedureFile {
+    OnTrack {},
+    Pit {},
+    PowerOff { off_s: f64 },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MinChangesFile {
+    changes: u32,
+    then: BreachFile,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MaxStintFile {
+    stint_s: f64,
+    then: BreachFile,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MinShareFile {
+    percent: u32,
+    then: BreachFile,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum BreachFile {
+    Warn {},
+    Penalty { penalty: PenaltyFile },
+}
+
+fn breach(file: BreachFile, what: &str) -> Result<RuleBreach, ProfileError> {
+    Ok(match file {
+        BreachFile::Warn {} => RuleBreach::Warn,
+        BreachFile::Penalty { penalty: file } => RuleBreach::Penalty(penalty(file, what)?),
+    })
+}
+
+fn breach_file(then: RuleBreach) -> BreachFile {
+    match then {
+        RuleBreach::Warn => BreachFile::Warn {},
+        RuleBreach::Penalty(penalty) => BreachFile::Penalty {
+            penalty: penalty_file(penalty),
+        },
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1514,7 +1612,59 @@ fn driver_change_settings(
             Ok(ChangePlan { every, warn })
         })
         .transpose()?;
-    Ok(DriverChangeSettings { plan })
+    let procedure = match file.procedure {
+        None | Some(ProcedureFile::OnTrack {}) => ChangeProcedure::OnTrack,
+        Some(ProcedureFile::Pit {}) => ChangeProcedure::Pit,
+        Some(ProcedureFile::PowerOff { off_s }) => ChangeProcedure::PowerOff {
+            off: positive_seconds(off_s)
+                .ok_or_else(|| invalid("driver_changes: procedure: off_s must be above 0"))?,
+        },
+    };
+    let min_changes = file
+        .min_changes
+        .map(|rule| {
+            if rule.changes == 0 {
+                return Err(invalid(
+                    "driver_changes: min_changes: changes must be at least 1",
+                ));
+            }
+            Ok(ChangeRule {
+                limit: rule.changes,
+                then: breach(rule.then, "driver_changes min_changes")?,
+            })
+        })
+        .transpose()?;
+    let max_stint = file
+        .max_stint
+        .map(|rule| {
+            Ok(ChangeRule {
+                limit: positive_seconds(rule.stint_s)
+                    .ok_or_else(|| invalid("driver_changes: max_stint: stint_s must be above 0"))?,
+                then: breach(rule.then, "driver_changes max_stint")?,
+            })
+        })
+        .transpose()?;
+    let min_share = file
+        .min_share
+        .map(|rule| {
+            if !(1..=100).contains(&rule.percent) {
+                return Err(invalid(
+                    "driver_changes: min_share: percent must be from 1 to 100",
+                ));
+            }
+            Ok(ChangeRule {
+                limit: rule.percent,
+                then: breach(rule.then, "driver_changes min_share")?,
+            })
+        })
+        .transpose()?;
+    Ok(DriverChangeSettings {
+        plan,
+        procedure,
+        min_changes,
+        max_stint,
+        min_share,
+    })
 }
 
 /// `None` when nothing is set, so the section is left out.
@@ -1523,6 +1673,25 @@ fn driver_changes_file(settings: DriverChangeSettings) -> Option<DriverChangesFi
         plan: settings.plan.map(|plan| ChangePlanFile {
             every_s: plan.every.as_secs_f64(),
             warn_s: plan.warn.as_secs_f64(),
+        }),
+        procedure: match settings.procedure {
+            ChangeProcedure::OnTrack => None,
+            ChangeProcedure::Pit => Some(ProcedureFile::Pit {}),
+            ChangeProcedure::PowerOff { off } => Some(ProcedureFile::PowerOff {
+                off_s: off.as_secs_f64(),
+            }),
+        },
+        min_changes: settings.min_changes.map(|rule| MinChangesFile {
+            changes: rule.limit,
+            then: breach_file(rule.then),
+        }),
+        max_stint: settings.max_stint.map(|rule| MaxStintFile {
+            stint_s: rule.limit.as_secs_f64(),
+            then: breach_file(rule.then),
+        }),
+        min_share: settings.min_share.map(|rule| MinShareFile {
+            percent: rule.limit,
+            then: breach_file(rule.then),
         }),
     })
 }
@@ -3157,6 +3326,74 @@ mod tests {
             race(value).unwrap().driver_changes.plan.unwrap().warn,
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn reads_the_change_procedure_and_rules() {
+        let mut value = race_json();
+        value["driver_changes"] = json!({
+            "procedure": {"kind": "power_off", "off_s": 5},
+            "min_changes": {"changes": 2, "then": {"kind": "warn"}},
+            "max_stint": {"stint_s": 1200, "then": {"kind": "penalty", "penalty": {"kind": "time", "time_s": 30}}},
+            "min_share": {"percent": 25, "then": {"kind": "penalty", "penalty": {"kind": "laps", "laps": 2}}},
+        });
+        let profile = race(value).unwrap();
+        assert_eq!(
+            profile.driver_changes,
+            DriverChangeSettings {
+                plan: None,
+                procedure: ChangeProcedure::PowerOff {
+                    off: Duration::from_secs(5)
+                },
+                min_changes: Some(ChangeRule {
+                    limit: 2,
+                    then: RuleBreach::Warn,
+                }),
+                max_stint: Some(ChangeRule {
+                    limit: Duration::from_secs(1200),
+                    then: RuleBreach::Penalty(Penalty::Time(Duration::from_secs(30))),
+                }),
+                min_share: Some(ChangeRule {
+                    limit: 25,
+                    then: RuleBreach::Penalty(Penalty::Laps(2)),
+                }),
+            }
+        );
+        let written = profile.to_json();
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        let mut value = race_json();
+        value["driver_changes"] = json!({"procedure": {"kind": "pit"}});
+        let profile = race(value).unwrap();
+        assert_eq!(profile.driver_changes.procedure, ChangeProcedure::Pit);
+        let written = profile.to_json();
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        let mut value = race_json();
+        value["driver_changes"] = json!({"procedure": {"kind": "on_track"}});
+        assert_eq!(
+            race(value).unwrap().driver_changes,
+            DriverChangeSettings::default()
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_change_procedures_and_rules() {
+        for changes in [
+            json!({"procedure": {"kind": "power_off"}}),
+            json!({"procedure": {"kind": "power_off", "off_s": 0}}),
+            json!({"procedure": {"kind": "pit", "off_s": 3}}),
+            json!({"procedure": {"kind": "swap"}}),
+            json!({"min_changes": {"changes": 0, "then": {"kind": "warn"}}}),
+            json!({"min_changes": {"changes": 2}}),
+            json!({"max_stint": {"stint_s": 0, "then": {"kind": "warn"}}}),
+            json!({"max_stint": {"stint_s": 60, "then": {"kind": "penalty"}}}),
+            json!({"min_share": {"percent": 0, "then": {"kind": "warn"}}}),
+            json!({"min_share": {"percent": 101, "then": {"kind": "warn"}}}),
+            json!({"min_share": {"percent": 20, "then": {"kind": "warn", "penalty": {"kind": "disqualified"}}}}),
+        ] {
+            let mut value = race_json();
+            value["driver_changes"] = changes.clone();
+            assert!(race(value).is_err(), "{changes}");
+        }
     }
 
     #[test]

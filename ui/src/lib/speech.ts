@@ -113,6 +113,18 @@ export function spokenText(
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) });
   }
+  if (event.kind === 'driver_change_due') {
+    return t('announce.driver_change_due', {
+      team: event.team.spoken_name ?? event.team.name,
+      name: event.driver.spoken_name ?? event.driver.name,
+    });
+  }
+  if (event.kind === 'driver_change_rule') {
+    return t(`announce.change_rule.${event.rule}`, {
+      name: name(event.lane),
+      driver: event.driver ? (event.driver.spoken_name ?? event.driver.name) : '',
+    });
+  }
   if (event.kind === 'driver_change_soon') {
     return t('announce.driver_change_soon', {
       team: event.team.spoken_name ?? event.team.name,

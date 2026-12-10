@@ -110,6 +110,7 @@ export function changeBadge(
 ): string | null {
   const next = standing.next_change;
   if (!next) return null;
+  if (next.in_ms <= 0) return t('race.change_due', { name: next.driver.name });
   return t('race.next_change', { time: countdown(next.in_ms), name: next.driver.name });
 }
 
@@ -126,6 +127,12 @@ export function lapDriver(entry: ResultEntry, index: number): ResultDriver | nul
     [...(entry.drivers ?? []), ...(entry.driver ? [entry.driver] : [])].find((d) => d.id === id) ??
     null
   );
+}
+
+/** Every team driver of a result's entries, to name the driver an event
+ * is about. */
+export function teamDrivers(entries: readonly ResultEntry[]): ResultDriver[] {
+  return entries.flatMap((entry) => entry.drivers ?? []);
 }
 
 /** The drivers of a team entry with how many laps each completed, in the

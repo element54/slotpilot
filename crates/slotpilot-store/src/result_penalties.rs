@@ -53,6 +53,8 @@ pub enum PenaltySource {
     /// The race profile, for a pit stop beyond the most allowed or one
     /// missing of those required.
     PitStops,
+    /// The race profile, for breaking a rule of driver changes.
+    DriverChanges,
 }
 
 /// A penalty in a result.
@@ -224,6 +226,7 @@ impl RaceResult {
             correction,
             sector: None,
             speed_m_s: None,
+            driver: None,
         });
     }
 

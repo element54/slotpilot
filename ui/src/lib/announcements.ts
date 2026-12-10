@@ -66,6 +66,13 @@ export function announcementText(
       });
     case 'driver_change':
       return t('announce.driver_change', { name: event.driver.name });
+    case 'driver_change_due':
+      return t('announce.driver_change_due', { team: event.team.name, name: event.driver.name });
+    case 'driver_change_rule':
+      return t(`announce.change_rule.${event.rule}`, {
+        name: name(event.lane),
+        driver: event.driver?.name ?? '',
+      });
     case 'driver_change_soon':
       return t('announce.driver_change_soon', {
         team: event.team.name,
