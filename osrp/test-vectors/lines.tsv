@@ -1,0 +1,55 @@
+# OSRP line test vectors. Columns are separated by one TAB.
+#
+#   ok    <line>  <kind>  <number or ->  <fields after the kind, joined by |>
+#   err   <line>  <error>
+#
+# <line> is the line without its line end. Quoted strings are given
+# unquoted and unescaped in the fields column. Errors: bad_crc, empty,
+# bad_kind (unknown kind letter), bad_number (missing, zero or out of range,
+# or given where none belongs), no_word (C, R or E without a word),
+# bad_field (empty field, '*' outside quotes, fields after A or N),
+# bad_quote, too_long (over 255 bytes). Lines with a checksum are signed as
+# a sender must; "unsigned" lines have none and must be accepted.
+ok	C1 HELLO 1 *8B10	C	1	HELLO|1
+ok	R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D21A7F0 cfg=9A3E last=0 *F073	R	1	OK|proto=1.0|fw=0.1.0|board=esp32-s3|uid=7C1F0A93D2E4|name=Basement|boot=5D21A7F0|cfg=9A3E|last=0
+ok	R2 CAP io *B571	R	2	CAP|io
+ok	R3 PIN 4 GPIO4 in,out,pullup,pulldown *A029	R	3	PIN|4|GPIO4|in,out,pullup,pulldown
+ok	C5 CFG IN 4 pull=up debounce=500 *B784	C	5	CFG|IN|4|pull=up|debounce=500
+ok	C7 CFG OUT 6 init=H safe=L *3B3A	C	7	CFG|OUT|6|init=H|safe=L
+ok	R10 OK cfg=51C7 *6215	R	10	OK|cfg=51C7
+ok	C11 START from=1 *26BD	C	11	START|from=1
+ok	R11 LEVEL 4 H *E76E	R	11	LEVEL|4|H
+ok	E1 IN 4 L 1734550 *5197	E	1	IN|4|L|1734550
+ok	E4294967295 IN 64 H 18446744073709551615 *7438	E	4294967295	IN|64|H|18446744073709551615
+ok	E9 LOST 3 2000000 *FF5F	E	9	LOST|3|2000000
+ok	A2 *35E3	A	2	
+ok	N7 *7578	N	7	
+ok	T 1520003 *DC37	T	-	1520003
+ok	L warn "Buffer 80 % full" *B8FA	L	-	warn|Buffer 80 % full
+ok	L info "say \"hi\" \\ bye" *0F7F	L	-	info|say "hi" \ bye
+ok	C12 OUT 5=H 6=L *90DC	C	12	OUT|5=H|6=L
+ok	R13 ERR no_such_pin "no pin 70" *C912	R	13	ERR|no_such_pin|no pin 70
+ok	C65535 PING *BE79	C	65535	PING
+ok	R1 OK name="Bahn Kéller" *AB8D	R	1	OK|name=Bahn Kéller
+ok	C1 HELLO 1	C	1	HELLO|1
+ok	C1 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX	C	1	XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+err	E1 IN 4 L 1734550 *0000	bad_crc
+err		empty
+err	X1 HELLO	bad_kind
+err	C HELLO 1	bad_number
+err	C0 HELLO 1	bad_number
+err	C65536 HELLO 1	bad_number
+err	E0 IN 4 L 1	bad_number
+err	E4294967296 IN 4 L 1	bad_number
+err	A	bad_number
+err	T5 1520003	bad_number
+err	C1	no_word
+err	C1  HELLO	bad_field
+err	C1 HELLO 	bad_field
+err	L warn "open	bad_quote
+err	L warn "a"b	bad_quote
+err	L warn "a\x"	bad_quote
+err	R1 OK na"me"	bad_quote
+err	C1 HEL*LO	bad_field
+err	A2 HELLO	bad_field
+err	C1 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX	too_long
