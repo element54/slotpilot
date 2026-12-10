@@ -1,0 +1,1536 @@
+//! A connection to an OSRP device: setting it up, then reading it on a
+//! thread of its own.
+//!
+//! [`start`] greets the device, checks its capabilities and pins against
+//! the wiring, configures it if its configuration differs, and starts its
+//! events. The thread then turns input changes into passes and button
+//! presses with the shared tracker of the legacy connectors, acknowledges
+//! events and asks for missing ones again, switches the outputs and keeps
+//! the connection alive.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, ErrorKind, Read, Write};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
+use slotpilot_cc_legacy::clock::ControllerClock;
+use slotpilot_cc_legacy::tracker::{Sample, Tracker};
+use slotpilot_cc_legacy::{Ended, Input, LegacyConfig, LegacyEvent, Level, track_event};
+use slotpilot_core::Timestamp;
+
+use crate::line::{Kind, Line, LineError, MAX_LINE, crc16};
+use crate::message::{Command, Event, FromDevice, Hello, MAJOR, Pin, Pull, Reply, level_line};
+
+/// The connector's name in the log.
+const NAME: &str = "OSRP";
+/// UART speed; USB serial ignores it.
+pub const BAUD_RATE: u32 = 115_200;
+/// How long the device waits without a line before its safe state.
+pub const WATCHDOG_MS: u32 = 2_000;
+/// Debounce of sensors, in µs.
+pub const SENSOR_DEBOUNCE_US: u32 = 500;
+/// Debounce of chaos buttons and switches, in µs.
+pub const BUTTON_DEBOUNCE_US: u32 = 20_000;
+
+/// Timeouts and intervals of the connection. The host clock is used only
+/// for these, never for race timing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Timing {
+    /// How long to wait for a response before sending the command again.
+    pub response_timeout: Duration,
+    /// How often a command is sent before the device counts as gone.
+    pub tries: u32,
+    /// How long to keep greeting a device that does not answer yet, e.g.
+    /// while it starts.
+    pub startup_timeout: Duration,
+    /// How long without any line before the connection counts as broken.
+    pub silence: Duration,
+    /// How long without sending before a `PING`.
+    pub keepalive: Duration,
+    /// Least time between two requests to send events again.
+    pub nack_every: Duration,
+    /// How long an output held by a link stays held while the race still
+    /// wants it on, e.g. after chaos in setup, which pauses nothing.
+    pub release_after: Duration,
+}
+
+impl Default for Timing {
+    fn default() -> Timing {
+        Timing {
+            response_timeout: Duration::from_secs(1),
+            tries: 3,
+            startup_timeout: Duration::from_secs(5),
+            silence: Duration::from_millis(1_500),
+            keepalive: Duration::from_millis(500),
+            nack_every: Duration::from_millis(300),
+            release_after: Duration::from_secs(1),
+        }
+    }
+}
+
+/// Why a pin of the wiring does not fit the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinProblem {
+    /// The device has no such pin.
+    NoSuchPin,
+    /// The pin cannot be an input.
+    NotInput,
+    /// The pin cannot be an output.
+    NotOutput,
+    /// The wiring uses the pin as an input and an output.
+    Twice,
+}
+
+/// Why the device could not be set up.
+#[derive(Debug)]
+pub enum OpenError {
+    /// The serial port could not be opened.
+    Port(serialport::Error),
+    /// Reading or writing failed.
+    Io(io::Error),
+    /// The device did not answer in time.
+    NoAnswer,
+    /// The device speaks another major version of the protocol.
+    Incompatible(String),
+    /// The device lacks a capability the wiring needs.
+    Missing(&'static str),
+    /// A pin of the wiring does not fit the device.
+    Pin(u8, PinProblem),
+    /// The device refused a command: its error code and text.
+    Refused(String, Option<String>),
+    /// An answer made no sense.
+    Malformed(String),
+}
+
+impl std::fmt::Display for OpenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OpenError::Port(e) => write!(f, "cannot open the serial port: {e}"),
+            OpenError::Io(e) => write!(f, "I/O failed: {e}"),
+            OpenError::NoAnswer => write!(f, "the device does not answer"),
+            OpenError::Incompatible(proto) => {
+                write!(f, "the device speaks OSRP {proto}, not {MAJOR}.x")
+            }
+            OpenError::Missing(cap) => write!(f, "the device lacks the capability {cap}"),
+            OpenError::Pin(pin, problem) => {
+                let why = match problem {
+                    PinProblem::NoSuchPin => "does not exist",
+                    PinProblem::NotInput => "cannot be an input",
+                    PinProblem::NotOutput => "cannot be an output",
+                    PinProblem::Twice => "is wired as an input and an output",
+                };
+                write!(f, "pin {pin} {why}")
+            }
+            OpenError::Refused(code, text) => match text {
+                Some(text) => write!(f, "the device refused: {code} ({text})"),
+                None => write!(f, "the device refused: {code}"),
+            },
+            OpenError::Malformed(what) => write!(f, "the device answered nonsense: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for OpenError {}
+
+impl From<io::Error> for OpenError {
+    fn from(e: io::Error) -> OpenError {
+        OpenError::Io(e)
+    }
+}
+
+/// An open connection to an OSRP device.
+pub struct Osrp {
+    /// Passes and other track events on the device clock, as every
+    /// connector delivers them.
+    pub connection: Connection,
+    /// The same controller as in `connection`, with its extra controls.
+    pub controller: Arc<OsrpController>,
+    /// Everything else the device reports (input changes, chaos buttons,
+    /// lost events), as the legacy connectors do. May be dropped.
+    pub inputs: Receiver<LegacyEvent>,
+}
+
+/// Opens the device on the serial port `path` (e.g. `/dev/ttyACM0` or
+/// `COM3`) and sets it up for `config`.
+pub fn open(path: &str, config: LegacyConfig) -> Result<Osrp, OpenError> {
+    start(open_port(path)?, config, Timing::default())
+}
+
+/// Opens the serial port `path`, e.g. to wrap it in a
+/// [`Tap`](slotpilot_cc_legacy::Tap) before handing it to [`start`]. DTR
+/// and RTS stay low, since many boards restart when they change.
+pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
+    let mut port = serialport::new(path, BAUD_RATE)
+        .data_bits(serialport::DataBits::Eight)
+        .parity(serialport::Parity::None)
+        .stop_bits(serialport::StopBits::One)
+        .flow_control(serialport::FlowControl::None)
+        .dtr_on_open(false)
+        .timeout(Duration::from_millis(20))
+        .open()
+        .map_err(OpenError::Port)?;
+    // Not every port has the line; a board without it does not care.
+    let _ = port.write_request_to_send(false);
+    Ok(port)
+}
+
+/// Sets up the device on an already open byte stream and starts reading
+/// it on a thread of its own.
+pub fn start<P>(port: P, config: LegacyConfig, timing: Timing) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    let mut wire = Wire::new(port, timing);
+    let hello = wire.hello()?;
+    let caps = wire.request(&Command::Caps)?.data;
+    let has = |cap: &str| {
+        caps.iter().any(|words| {
+            words.first().is_some_and(|w| w == "CAP") && words.get(1).is_some_and(|c| c == cap)
+        })
+    };
+    if !has("io") {
+        return Err(OpenError::Missing("io"));
+    }
+    let persist = has("persist");
+    let pins: Vec<Pin> = wire
+        .request(&Command::Pins)?
+        .data
+        .iter()
+        .filter_map(|words| Pin::from_words(words))
+        .collect();
+    let plan = Plan::new(&config, &pins)?;
+    let link_levels: BTreeMap<u8, Level> = plan
+        .links
+        .iter()
+        .filter_map(|link| match link {
+            Command::CfgLink { output, set, .. } => Some((*output, *set)),
+            _ => None,
+        })
+        .collect();
+    if plan.checksum() != hello.cfg {
+        for command in plan.commands(persist) {
+            wire.request(&command)?;
+        }
+    } else {
+        tracing::debug!("{NAME}: the device keeps its configuration");
+    }
+    let now = wire.time()?;
+    let started = wire.request(&Command::Start {
+        from: hello.last.wrapping_add(1).max(1),
+    })?;
+    let mut mask = 0u64;
+    for (pin, level) in started.data.iter().filter_map(|words| level_line(words)) {
+        set_bit(&mut mask, pin, level);
+    }
+    tracing::info!(
+        "{NAME}: {} {:?} (uid {}), firmware {}, protocol {}.{}",
+        hello.board,
+        hello.name,
+        hello.uid,
+        hello.firmware,
+        hello.proto.0,
+        hello.proto.1
+    );
+
+    let mut tracker = Tracker::new(&config, ControllerClock::new(Duration::from_micros(1)));
+    let first = tracker.sample(&Sample {
+        polled_at: now as u32,
+        happened_at: now as u32,
+        inputs: mask,
+        event: false,
+        lost: 0,
+    });
+    let shared = Arc::new(Shared {
+        state: Mutex::new(State {
+            power: vec![true; config.lanes.len()],
+            lights: Lights::default(),
+            direct: None,
+            outputs: BTreeMap::new(),
+            inputs: mask,
+            now: tracker.now().unwrap_or(Timestamp::from_millis(0)),
+            ended: None,
+        }),
+    });
+    let max_pin = |pick: fn(&Pin) -> bool| {
+        pins.iter()
+            .filter(|pin| pick(pin))
+            .map(|pin| pin.id)
+            .max()
+            .unwrap_or(0)
+    };
+    let controller = Arc::new(OsrpController {
+        shared: shared.clone(),
+        info: ControllerInfo {
+            firmware: Some(format!("{} ({})", hello.firmware, hello.board)),
+            inputs: Some(usize::from(max_pin(|pin| pin.input))),
+            outputs: Some(usize::from(max_pin(|pin| pin.output))),
+            features: config.features(),
+        },
+        input_pins: max_pin(|pin| pin.input),
+        output_pins: max_pin(|pin| pin.output),
+        hello,
+        pins,
+        config: config.clone(),
+    });
+    let (passes, passes_rx) = mpsc::channel();
+    let (inputs, inputs_rx) = mpsc::channel();
+    let worker = Worker {
+        expected: started_from(&controller.hello),
+        acked: started_from(&controller.hello) - 1,
+        wire,
+        tracker,
+        config,
+        shared,
+        latest: now,
+        mask,
+        pending: None,
+        sent: None,
+        last_nack: None,
+        want_nack: false,
+        link_levels,
+        held: BTreeMap::new(),
+    };
+    forward(first, &worker.config, &passes, &inputs);
+    thread::Builder::new()
+        .name("osrp-device".into())
+        .spawn(move || worker.run(&passes, &inputs))
+        .map_err(OpenError::Io)?;
+    Ok(Osrp {
+        connection: Connection {
+            controller: controller.clone(),
+            events: passes_rx,
+        },
+        controller,
+        inputs: inputs_rx,
+    })
+}
+
+fn started_from(hello: &Hello) -> u32 {
+    hello.last.wrapping_add(1).max(1)
+}
+
+fn set_bit(mask: &mut u64, pin: u8, level: Level) {
+    if !(1..=64).contains(&pin) {
+        return;
+    }
+    let bit = 1u64 << (pin - 1);
+    match level {
+        Level::High => *mask |= bit,
+        Level::Low => *mask &= !bit,
+    }
+}
+
+/// The configuration the wiring asks of the device.
+struct Plan {
+    /// Inputs by pin, with pull and debounce.
+    inputs: BTreeMap<u8, (Pull, u32)>,
+    /// Outputs by pin, with the level after configuring and the safe one.
+    outputs: BTreeMap<u8, (Level, Level)>,
+    /// Links that cut the track power right in the device: each chaos
+    /// input to each lane's relay.
+    links: Vec<Command>,
+}
+
+impl Plan {
+    fn new(config: &LegacyConfig, pins: &[Pin]) -> Result<Plan, OpenError> {
+        let pin = |id: u8| {
+            pins.iter()
+                .find(|pin| pin.id == id)
+                .ok_or(OpenError::Pin(id, PinProblem::NoSuchPin))
+        };
+        let mut inputs = BTreeMap::new();
+        let sensors = config.lanes.iter().flat_map(|lane| lane.inputs());
+        let buttons = config.chaos_buttons.iter().map(|button| button.input);
+        let debounced = sensors
+            .map(|input| (input, SENSOR_DEBOUNCE_US))
+            .chain(buttons.map(|input| (input, BUTTON_DEBOUNCE_US)));
+        for (Input { number, active }, debounce) in debounced {
+            let found = pin(number)?;
+            if !found.input {
+                return Err(OpenError::Pin(number, PinProblem::NotInput));
+            }
+            // An open input then reads as inactive.
+            let pull = match active {
+                Level::Low if found.pull_up => Pull::Up,
+                Level::High if found.pull_down => Pull::Down,
+                _ => Pull::None,
+            };
+            inputs.insert(number, (pull, debounce));
+        }
+        let levels = |power: &[bool]| {
+            config
+                .switched_outputs(power, Lights::default())
+                .into_iter()
+                .map(|(output, on)| (output.number, output_level(output.on, on)))
+                .collect::<BTreeMap<u8, Level>>()
+        };
+        let init = levels(&vec![true; config.lanes.len()]);
+        let safe = levels(&[]);
+        let mut outputs = BTreeMap::new();
+        for (&number, &level) in &init {
+            let found = pin(number)?;
+            if !found.output {
+                return Err(OpenError::Pin(number, PinProblem::NotOutput));
+            }
+            if inputs.contains_key(&number) {
+                return Err(OpenError::Pin(number, PinProblem::Twice));
+            }
+            outputs.insert(number, (level, safe[&number]));
+        }
+        // Every chaos input holds every relay off: a button until the race
+        // releases it, a switch while it is on.
+        let relays: Vec<_> = config.lanes.iter().filter_map(|lane| lane.power).collect();
+        let links = config
+            .chaos_buttons
+            .iter()
+            .flat_map(|button| {
+                relays.iter().map(move |relay| Command::CfgLink {
+                    input: button.input.number,
+                    output: relay.number,
+                    when: button.input.active,
+                    set: output_level(relay.on, false),
+                    latch: !button.switch,
+                })
+            })
+            .collect();
+        Ok(Plan {
+            inputs,
+            outputs,
+            links,
+        })
+    }
+
+    /// The configuration lines between `CFG BEGIN` and `CFG END`.
+    fn lines(&self) -> Vec<Command> {
+        let inputs = self
+            .inputs
+            .iter()
+            .map(|(&pin, &(pull, debounce_us))| Command::CfgIn {
+                pin,
+                pull,
+                debounce_us,
+            });
+        let outputs = self
+            .outputs
+            .iter()
+            .map(|(&pin, &(init, safe))| Command::CfgOut { pin, init, safe });
+        inputs
+            .chain(outputs)
+            .chain(self.links.iter().cloned())
+            .chain([Command::CfgWatchdog { ms: WATCHDOG_MS }])
+            .collect()
+    }
+
+    /// The checksum the device reports for this configuration.
+    fn checksum(&self) -> u16 {
+        let text: String = self
+            .lines()
+            .iter()
+            .map(|command| format!("{}\n", command.words()[1..].join(" ")))
+            .collect();
+        crc16(text.as_bytes())
+    }
+
+    fn commands(&self, save: bool) -> Vec<Command> {
+        std::iter::once(Command::CfgBegin)
+            .chain(self.lines())
+            .chain([Command::CfgEnd { save }])
+            .collect()
+    }
+}
+
+/// The level that switches an output's load on (`on`) or off.
+fn output_level(load_on: Level, on: bool) -> Level {
+    match (load_on, on) {
+        (level, true) => level,
+        (Level::High, false) => Level::Low,
+        (Level::Low, false) => Level::High,
+    }
+}
+
+/// A response: its data lines and the fields of its final `OK`.
+struct Response {
+    data: Vec<Vec<String>>,
+    fields: Vec<String>,
+}
+
+/// The byte stream to the device, read line by line.
+struct Wire<P> {
+    port: P,
+    timing: Timing,
+    buffer: Vec<u8>,
+    /// Bytes of a line too long to keep are being dropped.
+    dropping: bool,
+    /// Lines read while waiting for a response, for the worker.
+    backlog: VecDeque<Result<Line, LineError>>,
+    next_id: u16,
+}
+
+impl<P: Read + Write> Wire<P> {
+    fn new(port: P, timing: Timing) -> Wire<P> {
+        Wire {
+            port,
+            timing,
+            buffer: Vec::new(),
+            dropping: false,
+            backlog: VecDeque::new(),
+            next_id: 1,
+        }
+    }
+
+    fn take_id(&mut self) -> u16 {
+        let id = self.next_id;
+        self.next_id = self.next_id.checked_add(1).unwrap_or(1);
+        id
+    }
+
+    fn send(&mut self, line: &Line) -> io::Result<()> {
+        let mut bytes = line.encode().into_bytes();
+        bytes.push(b'\n');
+        self.port.write_all(&bytes)?;
+        self.port.flush()
+    }
+
+    /// Reads once and returns the lines completed; none after a timeout.
+    fn read(&mut self) -> io::Result<Vec<Result<Line, LineError>>> {
+        let mut chunk = [0u8; 512];
+        let n = match self.port.read(&mut chunk) {
+            Ok(0) => return Err(io::Error::new(ErrorKind::UnexpectedEof, "port closed")),
+            Ok(n) => n,
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Ok(Vec::new());
+            }
+            Err(e) if e.kind() == ErrorKind::Interrupted => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let mut lines = Vec::new();
+        for &byte in &chunk[..n] {
+            if byte == b'\n' {
+                let raw = std::mem::take(&mut self.buffer);
+                if std::mem::take(&mut self.dropping) {
+                    lines.push(Err(LineError::TooLong));
+                    continue;
+                }
+                let raw = raw.strip_suffix(b"\r").unwrap_or(&raw);
+                lines.push(match std::str::from_utf8(raw) {
+                    Ok(text) => Line::parse(text),
+                    Err(_) => Err(LineError::BadField),
+                });
+            } else if self.buffer.len() > MAX_LINE + 1 {
+                self.dropping = true;
+                self.buffer.clear();
+            } else if !self.dropping {
+                self.buffer.push(byte);
+            }
+        }
+        Ok(lines)
+    }
+
+    /// Sends `command` and waits for its final response, sending it again
+    /// after each timeout up to `tries` times, or until `until` if given.
+    fn request_until(
+        &mut self,
+        command: &Command,
+        until: Option<Instant>,
+    ) -> Result<Response, OpenError> {
+        let id = self.take_id();
+        let line = command.line(id);
+        let mut tries = 0;
+        loop {
+            self.send(&line)?;
+            tries += 1;
+            let deadline = Instant::now() + self.timing.response_timeout;
+            let mut data = Vec::new();
+            while Instant::now() < deadline {
+                for read in self.read()? {
+                    let ours = matches!(&read, Ok(line)
+                        if line.kind == Kind::Response && line.number == Some(u32::from(id)));
+                    if !ours {
+                        self.backlog.push_back(read);
+                        continue;
+                    }
+                    let Ok(Ok(FromDevice::Reply { reply, .. })) = read.map(FromDevice::from_line)
+                    else {
+                        continue;
+                    };
+                    match reply {
+                        Reply::Data(words) => data.push(words),
+                        Reply::Ok(fields) => return Ok(Response { data, fields }),
+                        Reply::Err { code, text } => return Err(OpenError::Refused(code, text)),
+                    }
+                }
+            }
+            let again = match until {
+                Some(until) => Instant::now() < until,
+                None => tries < self.timing.tries,
+            };
+            if !again {
+                return Err(OpenError::NoAnswer);
+            }
+        }
+    }
+
+    fn request(&mut self, command: &Command) -> Result<Response, OpenError> {
+        self.request_until(command, None)
+    }
+
+    /// Greets the device until it answers or the startup time is over.
+    fn hello(&mut self) -> Result<Hello, OpenError> {
+        let until = Instant::now() + self.timing.startup_timeout;
+        let response = self.request_until(&Command::Hello { major: MAJOR }, Some(until));
+        let fields = match response {
+            Ok(response) => response.fields,
+            Err(OpenError::Refused(code, _)) if code == "unsupported" => {
+                return Err(OpenError::Incompatible("of another major version".into()));
+            }
+            Err(e) => return Err(e),
+        };
+        let hello = Hello::from_fields(&fields).map_err(|e| OpenError::Malformed(e.0))?;
+        if hello.proto.0 != MAJOR {
+            return Err(OpenError::Incompatible(format!(
+                "{}.{}",
+                hello.proto.0, hello.proto.1
+            )));
+        }
+        // Nothing read before the greeting belongs to this session.
+        self.backlog.clear();
+        Ok(hello)
+    }
+
+    /// The device clock now.
+    fn time(&mut self) -> Result<u64, OpenError> {
+        let fields = self.request(&Command::Time)?.fields;
+        fields
+            .first()
+            .and_then(|time| time.parse().ok())
+            .ok_or_else(|| OpenError::Malformed(format!("TIME answered {fields:?}")))
+    }
+}
+
+/// What the controller handle and the reader thread share.
+struct Shared {
+    state: Mutex<State>,
+}
+
+struct State {
+    /// Requested power per lane.
+    power: Vec<bool>,
+    lights: Lights,
+    /// Output levels set directly, which win over power and lights.
+    direct: Option<BTreeMap<u8, Level>>,
+    /// The output levels last confirmed by the device.
+    outputs: BTreeMap<u8, Level>,
+    /// The latest input levels: pin `n` is bit `n - 1`, set for high.
+    inputs: u64,
+    now: Timestamp,
+    ended: Option<Ended>,
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+/// A connected OSRP device: its clock, outputs and what it said about
+/// itself.
+pub struct OsrpController {
+    shared: Arc<Shared>,
+    info: ControllerInfo,
+    input_pins: u8,
+    output_pins: u8,
+    hello: Hello,
+    pins: Vec<Pin>,
+    config: LegacyConfig,
+}
+
+impl Controller for OsrpController {
+    /// The device time of the latest tick or event; it never goes back.
+    fn now(&self) -> Timestamp {
+        self.shared.lock().now
+    }
+
+    fn set_power(&self, power: &[bool]) {
+        let mut state = self.shared.lock();
+        for (requested, on) in state.power.iter_mut().zip(power) {
+            *requested = *on;
+        }
+    }
+
+    fn set_lights(&self, lights: Lights) {
+        self.shared.lock().lights = lights;
+    }
+
+    fn io(&self) -> Option<Io> {
+        let state = self.shared.lock();
+        let inputs = (0..self.input_pins)
+            .map(|bit| state.inputs >> bit & 1 == 1)
+            .collect();
+        let outputs = (1..=self.output_pins)
+            .map(|pin| state.outputs.get(&pin) == Some(&Level::High))
+            .collect();
+        Some(Io { inputs, outputs })
+    }
+
+    fn info(&self) -> ControllerInfo {
+        self.info.clone()
+    }
+}
+
+impl OsrpController {
+    /// Why the connection ended, once it has; `None` while it runs.
+    pub fn ended(&self) -> Option<Ended> {
+        self.shared.lock().ended.clone()
+    }
+
+    /// What the device said about itself.
+    pub fn hello(&self) -> &Hello {
+        &self.hello
+    }
+
+    /// The pins the device offers.
+    pub fn pins(&self) -> &[Pin] {
+        &self.pins
+    }
+
+    /// Sets outputs directly (`pin`, high), e.g. to find out where a relay
+    /// is wired, until `None` hands them back to the lane power and the
+    /// start lights. Only configured outputs can be set.
+    pub fn set_outputs(&self, levels: Option<Vec<(u8, bool)>>) {
+        self.shared.lock().direct = levels.map(|levels| {
+            levels
+                .into_iter()
+                .map(|(pin, high)| (pin, if high { Level::High } else { Level::Low }))
+                .collect()
+        });
+    }
+
+    /// The output levels the device confirmed last.
+    pub fn outputs(&self) -> BTreeMap<u8, Level> {
+        self.shared.lock().outputs.clone()
+    }
+
+    /// The latest input levels: pin `n` is bit `n - 1`, set for high.
+    pub fn inputs(&self) -> u64 {
+        self.shared.lock().inputs
+    }
+
+    /// The wiring the device was set up for.
+    pub fn config(&self) -> &LegacyConfig {
+        &self.config
+    }
+}
+
+/// A command sent and not yet answered.
+struct Pending {
+    id: u16,
+    line: Line,
+    sent_at: Instant,
+    tries: u32,
+    /// The outputs it sets, if it is an `OUT`.
+    outputs: Option<BTreeMap<u8, Level>>,
+    /// The outputs it releases, if it is a `RELEASE`.
+    releases: Vec<u8>,
+}
+
+/// The reader thread's state.
+struct Worker<P> {
+    wire: Wire<P>,
+    tracker: Tracker,
+    config: LegacyConfig,
+    shared: Arc<Shared>,
+    /// The next event number expected.
+    expected: u32,
+    /// The last event number acknowledged.
+    acked: u32,
+    /// The latest device time seen, in µs.
+    latest: u64,
+    mask: u64,
+    pending: Option<Pending>,
+    /// The outputs sent last.
+    sent: Option<BTreeMap<u8, Level>>,
+    last_nack: Option<Instant>,
+    want_nack: bool,
+    /// The level each output linked to a chaos input is held at.
+    link_levels: BTreeMap<u8, Level>,
+    /// Outputs a link holds.
+    held: BTreeMap<u8, Hold>,
+}
+
+/// An output held by a link.
+struct Hold {
+    since: Instant,
+    /// Whether the race has wanted it off since, as it does when it
+    /// pauses; wanting it on again then releases it.
+    wanted_off: bool,
+}
+
+impl<P: Read + Write> Worker<P> {
+    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+        let ended = self.run_until_end(passes, inputs);
+        if ended == Ended::Closed {
+            // Best effort: the device goes to its safe state either way.
+            let id = self.wire.take_id();
+            let _ = self.wire.send(&Command::Bye.line(id));
+        }
+        match &ended {
+            Ended::Closed => tracing::debug!("{NAME}: connection closed"),
+            ended => tracing::warn!("{NAME}: connection ended: {ended}"),
+        }
+        self.shared.lock().ended = Some(ended);
+    }
+
+    fn run_until_end(
+        &mut self,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<LegacyEvent>,
+    ) -> Ended {
+        let mut heard = Instant::now();
+        let mut last_sent = Instant::now();
+        // The worker holds one reference; the controller handle the other.
+        while Arc::strong_count(&self.shared) > 1 {
+            let mut lines: Vec<_> = self.wire.backlog.drain(..).collect();
+            match self.wire.read() {
+                Ok(read) => lines.extend(read),
+                Err(e) => return e.into(),
+            }
+            for line in lines {
+                match line.map(FromDevice::from_line) {
+                    Ok(Ok(message)) => {
+                        heard = Instant::now();
+                        if !self.handle(message, passes, inputs) {
+                            return Ended::Closed;
+                        }
+                    }
+                    Ok(Err(malformed)) => tracing::debug!("{NAME}: dropped {}", malformed.0),
+                    Err(LineError::BadCrc) => self.want_nack = true,
+                    Err(e) => tracing::debug!("{NAME}: dropped a line: {e}"),
+                }
+            }
+            let result = self.talk(&mut last_sent);
+            if let Err(e) = result {
+                return e;
+            }
+            if heard.elapsed() > self.wire.timing.silence {
+                return Ended::Failed(format!(
+                    "no line from the device for {} ms",
+                    self.wire.timing.silence.as_millis()
+                ));
+            }
+        }
+        Ended::Closed
+    }
+
+    /// Takes in one message; `false` once nobody listens any more.
+    fn handle(
+        &mut self,
+        message: FromDevice,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<LegacyEvent>,
+    ) -> bool {
+        match message {
+            FromDevice::Tick { at } => self.observe(at),
+            FromDevice::Event { seq, event } => {
+                if seq == self.expected {
+                    self.expected = self.expected.wrapping_add(1).max(1);
+                    return self.apply(event, passes, inputs);
+                }
+                // Ahead: some went missing. Behind: sent again, known.
+                if seq.wrapping_sub(self.expected) < u32::MAX / 2 {
+                    self.want_nack = true;
+                }
+            }
+            FromDevice::Reply { id, reply } => {
+                let Some(pending) = self.pending.as_ref().filter(|p| p.id == id) else {
+                    return true;
+                };
+                match reply {
+                    Reply::Data(_) => {}
+                    Reply::Ok(_) => {
+                        if let Some(outputs) = &pending.outputs {
+                            let mut state = self.shared.lock();
+                            for (pin, level) in outputs {
+                                if !self.held.contains_key(pin) {
+                                    state.outputs.insert(*pin, *level);
+                                }
+                            }
+                        }
+                        for pin in pending.releases.clone() {
+                            self.released(pin);
+                        }
+                        self.pending = None;
+                    }
+                    Reply::Err { code, text } => {
+                        tracing::warn!(
+                            "{NAME}: the device refused {:?}: {code} {}",
+                            pending.line.fields,
+                            text.unwrap_or_default()
+                        );
+                        self.pending = None;
+                    }
+                }
+            }
+            FromDevice::Log { level, text } => match level.as_str() {
+                "error" => tracing::error!("{NAME} device: {text}"),
+                "warn" => tracing::warn!("{NAME} device: {text}"),
+                "info" => tracing::info!("{NAME} device: {text}"),
+                _ => tracing::debug!("{NAME} device: {text}"),
+            },
+        }
+        true
+    }
+
+    /// Notes the device time `at` (µs) as now, unless it is older.
+    fn observe(&mut self, at: u64) {
+        self.latest = self.latest.max(at);
+        self.tracker.sample(&Sample {
+            polled_at: self.latest as u32,
+            happened_at: self.latest as u32,
+            inputs: self.mask,
+            event: false,
+            lost: 0,
+        });
+        if let Some(now) = self.tracker.now() {
+            self.shared.lock().now = now;
+        }
+    }
+
+    fn apply(
+        &mut self,
+        event: Event,
+        passes: &Sender<TrackEvent>,
+        inputs: &Sender<LegacyEvent>,
+    ) -> bool {
+        match event {
+            Event::Input { pin, level, at } => {
+                set_bit(&mut self.mask, pin, level);
+                self.latest = self.latest.max(at);
+                let events = self.tracker.sample(&Sample {
+                    polled_at: self.latest as u32,
+                    happened_at: at as u32,
+                    inputs: self.mask,
+                    event: true,
+                    lost: 0,
+                });
+                let mut state = self.shared.lock();
+                state.inputs = self.mask;
+                if let Some(now) = self.tracker.now() {
+                    state.now = now;
+                }
+                drop(state);
+                forward(events, &self.config, passes, inputs)
+            }
+            Event::Link { output, held, .. } => {
+                if held {
+                    tracing::info!("{NAME}: a chaos input holds output {output}");
+                    self.held.insert(
+                        output,
+                        Hold {
+                            since: Instant::now(),
+                            wanted_off: false,
+                        },
+                    );
+                    if let Some(level) = self.link_levels.get(&output) {
+                        self.shared.lock().outputs.insert(output, *level);
+                    }
+                } else {
+                    self.released(output);
+                }
+                true
+            }
+            Event::Lost { count, .. } => {
+                tracing::warn!("{NAME}: the device lost {count} events");
+                let count = u8::try_from(count).unwrap_or(u8::MAX);
+                let _ = inputs.send(LegacyEvent::EventsLost { count });
+                true
+            }
+            Event::Unknown(words) => {
+                tracing::debug!("{NAME}: unknown event {words:?}");
+                true
+            }
+        }
+    }
+
+    /// Acknowledges, asks again, sends outputs or a ping, as due.
+    fn talk(&mut self, last_sent: &mut Instant) -> Result<(), Ended> {
+        let timing = self.wire.timing;
+        let have = self.expected.wrapping_sub(1);
+        if have != self.acked && have != 0 {
+            self.wire
+                .send(&Line::new(Kind::Ack, Some(have), Vec::new()))?;
+            self.acked = have;
+            *last_sent = Instant::now();
+        }
+        if self.want_nack
+            && self
+                .last_nack
+                .is_none_or(|at| at.elapsed() >= timing.nack_every)
+        {
+            self.wire
+                .send(&Line::new(Kind::Nack, Some(self.expected), Vec::new()))?;
+            self.want_nack = false;
+            self.last_nack = Some(Instant::now());
+            *last_sent = Instant::now();
+        }
+        if let Some(pending) = &mut self.pending {
+            if pending.sent_at.elapsed() < timing.response_timeout {
+                return Ok(());
+            }
+            if pending.tries >= timing.tries {
+                return Err(Ended::NoAnswer {
+                    missed: pending.tries,
+                });
+            }
+            pending.tries += 1;
+            pending.sent_at = Instant::now();
+            let line = pending.line.clone();
+            self.wire.send(&line)?;
+            *last_sent = Instant::now();
+            return Ok(());
+        }
+        let wanted = self.wanted_outputs();
+        let releases = self.due_releases(&wanted);
+        let changed = self.sent.as_ref() != Some(&wanted);
+        let command = if changed && !wanted.is_empty() {
+            Some((
+                Command::Out(wanted.iter().map(|(&pin, &level)| (pin, level)).collect()),
+                Some(wanted.clone()),
+            ))
+        } else if !releases.is_empty() {
+            Some((Command::Release(releases.clone()), None))
+        } else if last_sent.elapsed() >= timing.keepalive {
+            Some((Command::Ping, None))
+        } else {
+            None
+        };
+        if let Some((command, outputs)) = command {
+            let releases = match command {
+                Command::Release(_) => releases,
+                _ => Vec::new(),
+            };
+            let id = self.wire.take_id();
+            let line = command.line(id);
+            self.wire.send(&line)?;
+            *last_sent = Instant::now();
+            if outputs.is_some() {
+                self.sent = Some(wanted);
+            }
+            self.pending = Some(Pending {
+                id,
+                line,
+                sent_at: Instant::now(),
+                tries: 1,
+                outputs,
+                releases,
+            });
+        }
+        Ok(())
+    }
+
+    /// The held outputs to release now: those the race wants on again
+    /// after wanting them off, or still wants on a while after the hold.
+    fn due_releases(&mut self, wanted: &BTreeMap<u8, Level>) -> Vec<u8> {
+        let release_after = self.wire.timing.release_after;
+        let mut due = Vec::new();
+        for (pin, hold) in &mut self.held {
+            let off = self.link_levels.get(pin);
+            if wanted.get(pin) == off {
+                hold.wanted_off = true;
+            } else if hold.wanted_off || hold.since.elapsed() >= release_after {
+                due.push(*pin);
+            }
+        }
+        due
+    }
+
+    /// A link released `output`: it shows what was asked for meanwhile.
+    fn released(&mut self, output: u8) {
+        if self.held.remove(&output).is_some() {
+            tracing::info!("{NAME}: output {output} released");
+        }
+        if let Some(level) = self.sent.as_ref().and_then(|sent| sent.get(&output)) {
+            self.shared.lock().outputs.insert(output, *level);
+        }
+    }
+
+    /// The output levels to show now: set directly, else the lane power
+    /// and the start lights.
+    fn wanted_outputs(&self) -> BTreeMap<u8, Level> {
+        let state = self.shared.lock();
+        let mut levels: BTreeMap<u8, Level> = self
+            .config
+            .switched_outputs(&state.power, state.lights)
+            .into_iter()
+            .map(|(output, on)| (output.number, output_level(output.on, on)))
+            .collect();
+        if let Some(direct) = &state.direct {
+            for (pin, level) in direct {
+                if let Some(slot) = levels.get_mut(pin) {
+                    *slot = *level;
+                }
+            }
+        }
+        levels
+    }
+}
+
+/// Hands on what the tracker reported, as the legacy connectors do:
+/// track events on `passes`, everything but passes on `inputs`. Returns
+/// `false` once nobody listens for passes any more.
+fn forward(
+    events: Vec<LegacyEvent>,
+    config: &LegacyConfig,
+    passes: &Sender<TrackEvent>,
+    inputs: &Sender<LegacyEvent>,
+) -> bool {
+    for event in events {
+        if let Some(track_event) = track_event(event, config)
+            && passes.send(track_event).is_err()
+        {
+            return false;
+        }
+        if !matches!(event, LegacyEvent::Pass { .. }) {
+            // Nobody has to listen to the extra stream.
+            let _ = inputs.send(event);
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::MutexGuard;
+
+    use slotpilot_cc_legacy::{ChaosButton, LaneConfig, Output};
+
+    use super::*;
+    use crate::fake::{FakeDevice, FakeState};
+
+    const WAIT: Duration = Duration::from_secs(2);
+
+    fn timing() -> Timing {
+        Timing {
+            response_timeout: Duration::from_millis(50),
+            tries: 3,
+            startup_timeout: Duration::from_millis(300),
+            silence: Duration::from_millis(300),
+            keepalive: Duration::from_millis(30),
+            nack_every: Duration::from_millis(10),
+            release_after: Duration::from_millis(100),
+        }
+    }
+
+    fn low(number: u8) -> Input {
+        Input {
+            number,
+            active: Level::Low,
+        }
+    }
+
+    /// Two lanes with sensors on pins 1 and 2 and relays on pins 3 and 4
+    /// (high = power on), a chaos switch on pin 5 without a lane.
+    fn config() -> LegacyConfig {
+        let lane = |sensor, relay| {
+            LaneConfig::new(
+                low(sensor),
+                Some(Output {
+                    number: relay,
+                    on: Level::High,
+                }),
+            )
+        };
+        let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
+        config.chaos_buttons = vec![ChaosButton {
+            input: low(5),
+            lane: None,
+            switch: true,
+        }];
+        config
+    }
+
+    fn state(fake: &Arc<Mutex<FakeState>>) -> MutexGuard<'_, FakeState> {
+        fake.lock().unwrap()
+    }
+
+    fn connect() -> (Osrp, Arc<Mutex<FakeState>>) {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, config(), timing()).unwrap();
+        (osrp, fake)
+    }
+
+    fn next(osrp: &Osrp) -> TrackEvent {
+        osrp.connection.events.recv_timeout(WAIT).unwrap()
+    }
+
+    fn wait_until(what: &str, mut check: impl FnMut() -> bool) {
+        let deadline = Instant::now() + WAIT;
+        while !check() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn at_us(us: u64) -> Timestamp {
+        // The clock counts the device's microseconds modulo 2^32.
+        Timestamp::from_duration(Duration::from_micros(us % (1 << 32)))
+    }
+
+    #[test]
+    fn sets_up_the_device_for_the_wiring() {
+        let (osrp, fake) = connect();
+        let fake = state(&fake);
+        let configured: Vec<String> = fake
+            .received
+            .iter()
+            .filter_map(|line| line.split_once(' ').map(|(_, rest)| rest.to_owned()))
+            .take_while(|words| !words.starts_with("TIME"))
+            .collect();
+        assert_eq!(
+            configured,
+            [
+                "HELLO 1",
+                "CAPS",
+                "PINS",
+                "CFG BEGIN",
+                "CFG IN 1 pull=up debounce=500",
+                "CFG IN 2 pull=up debounce=500",
+                "CFG IN 5 pull=up debounce=20000",
+                "CFG OUT 3 init=H safe=L",
+                "CFG OUT 4 init=H safe=L",
+                "CFG LINK 5 3 when=L set=L mode=follow",
+                "CFG LINK 5 4 when=L set=L mode=follow",
+                "CFG WATCHDOG 2000",
+                "CFG END",
+            ]
+        );
+        assert!(!fake.saved);
+        assert_eq!(fake.received_starting("START"), ["C15 START from=1"]);
+        let info = osrp.controller.info();
+        assert_eq!(info.firmware.as_deref(), Some("0.1.0 (fake)"));
+        assert_eq!(info.inputs, Some(8));
+        assert!(info.features.lane_power && info.features.chaos);
+    }
+
+    fn fake_pins() -> Vec<Pin> {
+        (1..=8)
+            .map(|id| Pin {
+                id,
+                label: format!("P{id}"),
+                input: true,
+                output: true,
+                pull_up: true,
+                pull_down: true,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_device_that_keeps_the_configuration_is_not_configured_again() {
+        let (device, fake) = FakeDevice::new();
+        let checksum = Plan::new(&config(), &fake_pins()).unwrap().checksum();
+        state(&fake).cfg = Some((Vec::new(), checksum));
+        let _osrp = start(device, config(), timing()).unwrap();
+        assert!(state(&fake).received_starting("CFG").is_empty());
+        // A configuration that differs is sent.
+        let (device, fake) = FakeDevice::new();
+        state(&fake).cfg = Some((Vec::new(), checksum ^ 1));
+        let _osrp = start(device, config(), timing()).unwrap();
+        assert!(!state(&fake).received_starting("CFG").is_empty());
+    }
+
+    #[test]
+    fn a_device_that_can_store_it_saves_the_configuration() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).caps.push("persist".into());
+        let _osrp = start(device, config(), timing()).unwrap();
+        assert!(state(&fake).saved);
+    }
+
+    #[test]
+    fn a_sensor_going_active_is_a_pass_at_the_device_time() {
+        let (osrp, fake) = connect();
+        let at = {
+            let mut fake = state(&fake);
+            fake.set_input(2, Level::Low);
+            fake.now
+        };
+        assert_eq!(
+            next(&osrp),
+            TrackEvent::Pass {
+                lane: 1,
+                at: at_us(at)
+            }
+        );
+        state(&fake).set_input(2, Level::High);
+        assert!(matches!(next(&osrp), TrackEvent::Leave { lane: 1, .. }));
+        wait_until("the acknowledgement", || state(&fake).acked == 2);
+    }
+
+    #[test]
+    fn missing_events_are_asked_for_again_and_come_in_order() {
+        let (osrp, fake) = connect();
+        {
+            let mut fake = state(&fake);
+            fake.skip_events = 1;
+            fake.set_input(1, Level::Low);
+            fake.set_input(2, Level::Low);
+        }
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 0, .. }));
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 1, .. }));
+        assert!(state(&fake).received.iter().any(|line| line == "N1"));
+        // Each pass once.
+        state(&fake).set_input(1, Level::High);
+        assert!(matches!(next(&osrp), TrackEvent::Leave { lane: 0, .. }));
+    }
+
+    #[test]
+    fn a_corrupt_event_is_asked_for_again() {
+        let (osrp, fake) = connect();
+        {
+            let mut fake = state(&fake);
+            fake.corrupt_events = 1;
+            fake.set_input(1, Level::Low);
+        }
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 0, .. }));
+        assert!(state(&fake).received.iter().any(|line| line == "N1"));
+    }
+
+    #[test]
+    fn events_from_before_the_session_are_not_reported() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).set_input(1, Level::Low);
+        state(&fake).set_input(1, Level::High);
+        let osrp = start(device, config(), timing()).unwrap();
+        assert_eq!(
+            state(&fake).received_starting("START"),
+            ["C15 START from=3"]
+        );
+        state(&fake).set_input(2, Level::Low);
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 1, .. }));
+    }
+
+    #[test]
+    fn a_chaos_switch_on_at_connecting_is_reported() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).set_input(5, Level::Low);
+        let osrp = start(device, config(), timing()).unwrap();
+        assert!(matches!(
+            next(&osrp),
+            TrackEvent::ChaosSwitch {
+                lane: None,
+                on: true,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn power_and_lights_switch_the_outputs() {
+        let (osrp, fake) = connect();
+        wait_until("the first outputs", || {
+            state(&fake).outs.first() == Some(&vec![(3, Level::High), (4, Level::High)])
+        });
+        osrp.controller.set_power(&[true, false]);
+        wait_until("lane 2 off", || {
+            state(&fake).outs.last() == Some(&vec![(3, Level::High), (4, Level::Low)])
+        });
+        wait_until("confirmed", || {
+            osrp.controller.outputs().get(&4) == Some(&Level::Low)
+        });
+        let io = osrp.controller.io().unwrap();
+        assert_eq!(io.outputs[2..4], [true, false]);
+        osrp.controller.set_outputs(Some(vec![(4, true)]));
+        wait_until("set by hand", || {
+            state(&fake).outs.last() == Some(&vec![(3, Level::High), (4, Level::High)])
+        });
+    }
+
+    fn button_config() -> LegacyConfig {
+        let mut config = config();
+        config.chaos_buttons[0].switch = false;
+        config
+    }
+
+    fn outputs_now(fake: &Arc<Mutex<FakeState>>) -> Vec<(u8, Level)> {
+        state(fake).outputs.iter().map(|(&p, &l)| (p, l)).collect()
+    }
+
+    #[test]
+    fn a_chaos_button_cuts_the_power_in_the_device_until_the_race_resumes() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, button_config(), timing()).unwrap();
+        assert!(
+            state(&fake)
+                .received_starting("CFG LINK")
+                .iter()
+                .all(|line| line.ends_with("mode=latch"))
+        );
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        state(&fake).set_input(5, Level::Low);
+        assert_eq!(outputs_now(&fake), [(3, Level::Low), (4, Level::Low)]);
+        assert!(matches!(next(&osrp), TrackEvent::Chaos { lane: None, .. }));
+        // The race pauses: power off. A stale "on" cannot undo the hold.
+        osrp.controller.set_power(&[false, false]);
+        wait_until("power off asked", || state(&fake).outs.len() == 2);
+        state(&fake).set_input(5, Level::High);
+        thread::sleep(Duration::from_millis(150));
+        assert_eq!(state(&fake).held.len(), 2, "held until the race resumes");
+        // Resuming releases the hold and the power comes back.
+        osrp.controller.set_power(&[true, true]);
+        wait_until("released", || {
+            outputs_now(&fake) == [(3, Level::High), (4, Level::High)]
+        });
+        assert!(state(&fake).held.is_empty());
+        assert!(!state(&fake).received_starting("RELEASE").is_empty());
+    }
+
+    #[test]
+    fn a_hold_the_race_ignores_ends_after_a_while() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, button_config(), timing()).unwrap();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        state(&fake).set_input(5, Level::Low);
+        state(&fake).set_input(5, Level::High);
+        assert!(matches!(next(&osrp), TrackEvent::Chaos { .. }));
+        // Nobody switches the power off: released after `release_after`.
+        wait_until("released", || {
+            outputs_now(&fake) == [(3, Level::High), (4, Level::High)]
+        });
+        wait_until("confirmed", || {
+            osrp.controller.outputs().get(&3) == Some(&Level::High)
+        });
+    }
+
+    #[test]
+    fn a_chaos_switch_holds_the_power_while_it_is_on() {
+        let (osrp, fake) = connect();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        state(&fake).set_input(5, Level::Low);
+        assert!(matches!(
+            next(&osrp),
+            TrackEvent::ChaosSwitch { on: true, .. }
+        ));
+        assert_eq!(outputs_now(&fake), [(3, Level::Low), (4, Level::Low)]);
+        state(&fake).set_input(5, Level::High);
+        assert!(matches!(
+            next(&osrp),
+            TrackEvent::ChaosSwitch { on: false, .. }
+        ));
+        assert_eq!(outputs_now(&fake), [(3, Level::High), (4, Level::High)]);
+        assert!(state(&fake).received_starting("RELEASE").is_empty());
+    }
+
+    #[test]
+    fn the_clock_follows_the_ticks_and_never_goes_back() {
+        let (osrp, fake) = connect();
+        let before = osrp.controller.now();
+        wait_until("a later tick", || osrp.controller.now() > before);
+        let mut last = osrp.controller.now();
+        for _ in 0..20 {
+            let now = osrp.controller.now();
+            assert!(now >= last);
+            last = now;
+            thread::sleep(Duration::from_millis(2));
+        }
+        let device_now = state(&fake).now;
+        assert!(last <= at_us(device_now));
+    }
+
+    #[test]
+    fn keeps_the_connection_alive_and_ends_when_the_device_falls_silent() {
+        let (osrp, fake) = connect();
+        wait_until("a ping", || {
+            !state(&fake).received_starting("PING").is_empty()
+        });
+        state(&fake).silent = true;
+        assert!(
+            osrp.connection
+                .events
+                .recv_timeout(WAIT)
+                .is_err_and(|e| e == mpsc::RecvTimeoutError::Disconnected)
+        );
+        assert!(osrp.controller.ended().is_some());
+    }
+
+    #[test]
+    fn says_bye_when_closed() {
+        let (osrp, fake) = connect();
+        drop(osrp);
+        wait_until("bye", || !state(&fake).received_starting("BYE").is_empty());
+    }
+
+    #[test]
+    fn waits_for_a_device_that_is_starting() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).ignore_hellos = 2;
+        assert!(start(device, config(), timing()).is_ok());
+    }
+
+    #[test]
+    fn refuses_devices_that_do_not_fit() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).silent = true;
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::NoAnswer)
+        ));
+
+        let (device, fake) = FakeDevice::new();
+        state(&fake).proto = "2.0".into();
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Incompatible(_))
+        ));
+
+        let (device, fake) = FakeDevice::new();
+        state(&fake).caps.clear();
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Missing("io"))
+        ));
+
+        let (device, fake) = FakeDevice::new();
+        state(&fake).pins.retain(|(pin, ..)| *pin != 4);
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Pin(4, PinProblem::NoSuchPin))
+        ));
+
+        let (device, fake) = FakeDevice::new();
+        state(&fake).pins[2].2 = "in".into();
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Pin(3, PinProblem::NotOutput))
+        ));
+
+        let (device, fake) = FakeDevice::new();
+        state(&fake).pins[0].2 = "out".into();
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Pin(1, PinProblem::NotInput))
+        ));
+
+        let mut twice = config();
+        twice.lanes[0].power = Some(Output {
+            number: 2,
+            on: Level::High,
+        });
+        let (device, _) = FakeDevice::new();
+        assert!(matches!(
+            start(device, twice, timing()),
+            Err(OpenError::Pin(2, PinProblem::Twice))
+        ));
+    }
+
+    #[test]
+    fn the_checksum_covers_the_configuration_lines() {
+        let plan = Plan::new(&config(), &fake_pins()).unwrap();
+        let text = "IN 1 pull=up debounce=500\nIN 2 pull=up debounce=500\nIN 5 pull=up debounce=20000\nOUT 3 init=H safe=L\nOUT 4 init=H safe=L\nLINK 5 3 when=L set=L mode=follow\nLINK 5 4 when=L set=L mode=follow\nWATCHDOG 2000\n";
+        assert_eq!(plan.checksum(), crc16(text.as_bytes()));
+    }
+}

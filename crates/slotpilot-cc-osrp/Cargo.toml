@@ -1,0 +1,23 @@
+[package]
+name = "slotpilot-cc-osrp"
+description = "Circuit Connector for track controllers that speak OSRP, the Open Slot Racing Protocol."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slotpilot-core.workspace = true
+slotpilot-cc.workspace = true
+slotpilot-cc-legacy.workspace = true
+serialport.workspace = true
+tracing.workspace = true
+
+[features]
+# A fake OSRP device over an in-memory byte stream, for tests of crates
+# that use this connector.
+fake = []
