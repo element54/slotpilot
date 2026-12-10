@@ -99,4 +99,51 @@ mod tests {
         drop(listener);
         assert!(matches!(connect(&[address]), Err(OpenError::Connect(_))));
     }
+
+    /// Against the firmware's own core: run `osc_sim` (built from
+    /// `firmware-osc/esp32/host`) with cars passing pin 4, then
+    /// `OSRP_SIM=127.0.0.1:7350 cargo test -p slotpilot-cc-osrp -- --ignored`.
+    #[test]
+    #[ignore]
+    fn talks_to_the_firmware_simulator() {
+        let Ok(address) = std::env::var("OSRP_SIM") else {
+            panic!("set OSRP_SIM to the simulator's address");
+        };
+        let (host, port) = address.rsplit_once(':').unwrap();
+        let mut config = WiringConfig::new(
+            [4, 5]
+                .map(|number| {
+                    LaneConfig::new(
+                        Input {
+                            number,
+                            active: Level::Low,
+                        },
+                        Some(slotpilot_cc_wiring::Output {
+                            number: number + 2,
+                            on: Level::High,
+                        }),
+                    )
+                })
+                .to_vec(),
+        );
+        config.chaos_buttons = vec![slotpilot_cc_wiring::ChaosButton {
+            input: Input {
+                number: 10,
+                active: Level::Low,
+            },
+            lane: None,
+            switch: false,
+        }];
+        let osrp = open_tcp(host, port.parse().unwrap(), config).unwrap();
+        assert_eq!(osrp.controller.hello().board, "host-sim");
+        let event = osrp
+            .connection
+            .events
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap();
+        assert!(matches!(event, TrackEvent::Pass { lane: 0, .. }), "{event:?}");
+        // Still talking a while later: ticks, acknowledgements, keepalive.
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(osrp.controller.ended().is_none());
+    }
 }
