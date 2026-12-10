@@ -1834,6 +1834,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "slotpilot-cc-osrp"
+version = "0.1.0"
+dependencies = [
+ "serialport",
+ "slotpilot-cc",
+ "slotpilot-cc-legacy",
+ "slotpilot-core",
+ "tracing",
+]
+
+[[package]]
 name = "slotpilot-cc-sim"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,464 @@
+//! A fake OSRP device for tests: answers commands as a device does, over an
+//! in-memory byte stream, and sends events and ticks. Outside this crate it
+//! needs the `fake` feature.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::io::{self, ErrorKind, Read, Write};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use slotpilot_cc_legacy::Level;
+
+use crate::line::{Kind, Line, crc16};
+use crate::message::field;
+
+/// How far the fake clock moves on each read without news, in µs.
+const IDLE_STEP_US: u64 = 1_000;
+/// Idle reads between two ticks.
+const TICK_EVERY: u32 = 5;
+
+/// What the fake device is and does; tests change it at will.
+pub struct FakeState {
+    pub proto: String,
+    pub firmware: String,
+    pub board: String,
+    pub uid: String,
+    pub boot: String,
+    pub caps: Vec<String>,
+    /// Pin id, label and capabilities as sent in `PINS`.
+    pub pins: Vec<(u8, String, String)>,
+    /// `HELLO`s ignored before answering, like a device starting up.
+    pub ignore_hellos: usize,
+    /// No answers, ticks or events at all, like an unplugged device.
+    pub silent: bool,
+    /// Device clock in µs.
+    pub now: u64,
+    /// The configuration in force: its lines and checksum.
+    pub cfg: Option<(Vec<String>, u16)>,
+    /// Whether the last configuration was saved.
+    pub saved: bool,
+    /// Configured inputs and their levels now.
+    pub inputs: BTreeMap<u8, Level>,
+    /// Configured outputs and their levels now.
+    pub outputs: BTreeMap<u8, Level>,
+    /// Every `OUT` received, in order.
+    pub outs: Vec<Vec<(u8, Level)>>,
+    /// Links: input, output, when, set, latch.
+    pub links: Vec<(u8, u8, Level, Level, bool)>,
+    /// Outputs held by a link, with the level `OUT` asked for meanwhile.
+    pub held: BTreeMap<u8, Level>,
+    /// Every line the host sent, as text without checksum.
+    pub received: Vec<String>,
+    /// Every event: its number and words.
+    pub events: Vec<(u32, Vec<String>)>,
+    /// The highest event acknowledged.
+    pub acked: u32,
+    /// Event lines not to send (counted down), to make a gap.
+    pub skip_events: usize,
+    /// Event lines to send with a wrong checksum (counted down).
+    pub corrupt_events: usize,
+    /// Whether events are sent (after `START`).
+    started: bool,
+    /// The next event to send.
+    cursor: u32,
+    collecting: Option<Vec<String>>,
+    idle_reads: u32,
+    received_bytes: Vec<u8>,
+    sending: VecDeque<u8>,
+}
+
+impl FakeState {
+    /// The input `pin` changes to `level` now; queued as an event.
+    pub fn set_input(&mut self, pin: u8, level: Level) {
+        self.now += 100;
+        self.inputs.insert(pin, level);
+        let at = self.now;
+        self.push_event(vec![
+            "IN".into(),
+            pin.to_string(),
+            level_text(level).into(),
+            at.to_string(),
+        ]);
+        for (input, output, when, set, latch) in self.links.clone() {
+            if input != pin {
+                continue;
+            }
+            if level == when && !self.held.contains_key(&output) {
+                let before = self.outputs.insert(output, set).unwrap_or(Level::Low);
+                self.held.insert(output, before);
+                self.link_event(output, true);
+            } else if level != when && !latch {
+                self.release(output);
+            }
+        }
+    }
+
+    fn link_event(&mut self, output: u8, held: bool) {
+        let at = self.now;
+        self.push_event(vec![
+            "LINK".into(),
+            output.to_string(),
+            if held { "held" } else { "released" }.into(),
+            at.to_string(),
+        ]);
+    }
+
+    fn release(&mut self, output: u8) {
+        if let Some(level) = self.held.remove(&output) {
+            self.outputs.insert(output, level);
+            self.link_event(output, false);
+        }
+    }
+
+    /// Queues any event.
+    pub fn push_event(&mut self, words: Vec<String>) {
+        let seq = self.events.len() as u32 + 1;
+        self.events.push((seq, words));
+    }
+
+    /// The last event number given.
+    pub fn last(&self) -> u32 {
+        self.events.len() as u32
+    }
+
+    /// Lines received whose words start with `prefix`.
+    pub fn received_starting(&self, prefix: &str) -> Vec<String> {
+        self.received
+            .iter()
+            .filter(|line| words_of(line).starts_with(prefix))
+            .cloned()
+            .collect()
+    }
+
+    fn send(&mut self, line: Line) {
+        let text = line.encode();
+        self.sending.extend(text.as_bytes());
+        self.sending.push_back(b'\n');
+    }
+
+    fn reply(&mut self, id: u32, words: Vec<String>) {
+        self.send(Line::new(Kind::Response, Some(id), words));
+    }
+
+    fn ok(&mut self, id: u32, fields: &[String]) {
+        let mut words = vec!["OK".to_owned()];
+        words.extend_from_slice(fields);
+        self.reply(id, words);
+    }
+
+    fn err(&mut self, id: u32, code: &str) {
+        self.reply(id, vec!["ERR".into(), code.into()]);
+    }
+
+    fn handle(&mut self, text: &str) {
+        let Ok(line) = Line::parse(text) else {
+            return;
+        };
+        self.received.push(text_without_checksum(text));
+        if self.silent {
+            return;
+        }
+        let id = line.number.unwrap_or(0);
+        let words = line.fields;
+        match line.kind {
+            Kind::Ack => self.acked = self.acked.max(id),
+            Kind::Nack => self.cursor = id,
+            Kind::Command => self.command(id, &words),
+            _ => {}
+        }
+    }
+
+    fn command(&mut self, id: u32, words: &[String]) {
+        let word = |n: usize| words.get(n).map(String::as_str).unwrap_or("");
+        match word(0) {
+            "HELLO" if self.ignore_hellos > 0 => self.ignore_hellos -= 1,
+            "HELLO" => {
+                let cfg = self.cfg.as_ref().map_or(0, |(_, crc)| *crc);
+                let fields = vec![
+                    format!("proto={}", self.proto),
+                    format!("fw={}", self.firmware),
+                    format!("board={}", self.board),
+                    format!("uid={}", self.uid),
+                    "name=".to_owned(),
+                    format!("boot={}", self.boot),
+                    format!("cfg={cfg:04X}"),
+                    format!("last={}", self.last()),
+                ];
+                self.ok(id, &fields);
+            }
+            "CAPS" => {
+                for cap in self.caps.clone() {
+                    self.reply(id, vec!["CAP".into(), cap]);
+                }
+                self.ok(id, &[]);
+            }
+            "PINS" => {
+                for (pin, label, caps) in self.pins.clone() {
+                    self.reply(id, vec!["PIN".into(), pin.to_string(), label, caps]);
+                }
+                self.ok(id, &[]);
+            }
+            "CFG" => self.configure(id, &words[1..]),
+            "START" => {
+                let from: u32 = field(words, "from")
+                    .and_then(|f| f.parse().ok())
+                    .unwrap_or(1);
+                for (pin, level) in self.inputs.clone() {
+                    self.reply(
+                        id,
+                        vec!["LEVEL".into(), pin.to_string(), level_text(level).into()],
+                    );
+                }
+                self.ok(id, &[]);
+                self.started = true;
+                self.cursor = from;
+            }
+            "OUT" => {
+                let mut set = Vec::new();
+                for assignment in &words[1..] {
+                    let parsed = assignment
+                        .split_once('=')
+                        .and_then(|(pin, level)| Some((pin.parse().ok()?, parse_level(level)?)));
+                    match parsed {
+                        Some((pin, level)) if self.outputs.contains_key(&pin) => {
+                            set.push((pin, level))
+                        }
+                        _ => return self.err(id, "no_such_pin"),
+                    }
+                }
+                for (pin, level) in &set {
+                    match self.held.get_mut(pin) {
+                        Some(later) => *later = *level,
+                        None => {
+                            self.outputs.insert(*pin, *level);
+                        }
+                    }
+                }
+                self.outs.push(set);
+                self.ok(id, &[]);
+            }
+            "PING" | "TIME" => {
+                let now = self.now.to_string();
+                self.ok(id, &[now]);
+            }
+            "RELEASE" => {
+                for output in &words[1..] {
+                    self.release(output.parse().unwrap_or(0));
+                }
+                self.ok(id, &[]);
+            }
+            "BYE" => {
+                self.started = false;
+                self.ok(id, &[]);
+            }
+            _ => self.err(id, "unknown_command"),
+        }
+    }
+
+    fn configure(&mut self, id: u32, words: &[String]) {
+        match words.first().map(String::as_str) {
+            Some("BEGIN") => {
+                self.collecting = Some(Vec::new());
+                self.ok(id, &[]);
+            }
+            Some("END") => {
+                let Some(lines) = self.collecting.take() else {
+                    return self.err(id, "bad_args");
+                };
+                let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
+                let crc = crc16(text.as_bytes());
+                // Inputs keep the level they have; new ones read high.
+                let before = std::mem::take(&mut self.inputs);
+                self.outputs.clear();
+                self.links.clear();
+                self.held.clear();
+                for line in &lines {
+                    let parts: Vec<&str> = line.split(' ').collect();
+                    match parts.as_slice() {
+                        ["IN", pin, ..] => {
+                            let pin = pin.parse().unwrap_or(0);
+                            let level = before.get(&pin).copied().unwrap_or(Level::High);
+                            self.inputs.insert(pin, level);
+                        }
+                        ["OUT", pin, rest @ ..] => {
+                            let init = rest
+                                .iter()
+                                .find_map(|r| r.strip_prefix("init="))
+                                .and_then(parse_level)
+                                .unwrap_or(Level::Low);
+                            self.outputs.insert(pin.parse().unwrap_or(0), init);
+                        }
+                        ["LINK", input, output, rest @ ..] => {
+                            let value = |key: &str| {
+                                rest.iter().find_map(|r| r.strip_prefix(key)).unwrap_or("")
+                            };
+                            self.links.push((
+                                input.parse().unwrap_or(0),
+                                output.parse().unwrap_or(0),
+                                parse_level(value("when=")).unwrap_or(Level::Low),
+                                parse_level(value("set=")).unwrap_or(Level::Low),
+                                value("mode=") != "follow",
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+                self.saved = field(words, "save") == Some("1");
+                self.cfg = Some((lines, crc));
+                self.ok(id, &[format!("cfg={crc:04X}")]);
+            }
+            Some(_) => {
+                let pin_ok = |pin: &str| {
+                    let pin: u8 = pin.parse().unwrap_or(0);
+                    self.pins.iter().any(|(id, ..)| *id == pin)
+                };
+                if matches!(words[0].as_str(), "IN" | "OUT") && !pin_ok(&words[1]) {
+                    return self.err(id, "no_such_pin");
+                }
+                if let Some(lines) = &mut self.collecting {
+                    lines.push(words.join(" "));
+                }
+                self.ok(id, &[]);
+            }
+            None => self.err(id, "bad_args"),
+        }
+    }
+
+    /// Sends the next event due, else now and then a tick.
+    fn produce(&mut self) {
+        if self.silent {
+            return;
+        }
+        if self.started && self.cursor as usize <= self.events.len() {
+            let (seq, words) = self.events[self.cursor as usize - 1].clone();
+            self.cursor += 1;
+            if self.skip_events > 0 {
+                self.skip_events -= 1;
+                return;
+            }
+            let mut text = Line::new(Kind::Event, Some(seq), words).encode();
+            if self.corrupt_events > 0 {
+                self.corrupt_events -= 1;
+                // Flip the last digit of the checksum.
+                let last = text.pop().unwrap();
+                text.push(if last == '0' { '1' } else { '0' });
+            }
+            self.sending.extend(text.as_bytes());
+            self.sending.push_back(b'\n');
+            return;
+        }
+        self.idle_reads += 1;
+        self.now += IDLE_STEP_US;
+        if self.idle_reads.is_multiple_of(TICK_EVERY) {
+            let now = self.now.to_string();
+            self.send(Line::new(Kind::Tick, None, vec![now]));
+        }
+    }
+}
+
+fn level_text(level: Level) -> &'static str {
+    match level {
+        Level::High => "H",
+        Level::Low => "L",
+    }
+}
+
+fn parse_level(text: &str) -> Option<Level> {
+    match text {
+        "H" => Some(Level::High),
+        "L" => Some(Level::Low),
+        _ => None,
+    }
+}
+
+fn text_without_checksum(text: &str) -> String {
+    match text.rsplit_once(" *") {
+        Some((content, crc)) if crc.len() == 4 => content.to_owned(),
+        _ => text.to_owned(),
+    }
+}
+
+/// The words of a received line after its kind and number.
+fn words_of(line: &str) -> &str {
+    line.split_once(' ').map_or("", |(_, rest)| rest)
+}
+
+/// The byte stream end of a [`FakeState`].
+pub struct FakeDevice(pub Arc<Mutex<FakeState>>);
+
+impl FakeDevice {
+    /// A device with the capability `io` and pins 1–8, each an input or
+    /// output with pull-up and pull-down.
+    pub fn new() -> (FakeDevice, Arc<Mutex<FakeState>>) {
+        let state = Arc::new(Mutex::new(FakeState {
+            proto: "1.0".into(),
+            firmware: "0.1.0".into(),
+            board: "fake".into(),
+            uid: "F00D".into(),
+            boot: "B007".into(),
+            caps: vec!["io".into()],
+            pins: (1..=8)
+                .map(|pin| (pin, format!("P{pin}"), "in,out,pullup,pulldown".into()))
+                .collect(),
+            ignore_hellos: 0,
+            silent: false,
+            now: 1_000_000,
+            cfg: None,
+            saved: false,
+            inputs: BTreeMap::new(),
+            outputs: BTreeMap::new(),
+            outs: Vec::new(),
+            links: Vec::new(),
+            held: BTreeMap::new(),
+            received: Vec::new(),
+            events: Vec::new(),
+            acked: 0,
+            skip_events: 0,
+            corrupt_events: 0,
+            started: false,
+            cursor: 1,
+            collecting: None,
+            idle_reads: 0,
+            received_bytes: Vec::new(),
+            sending: VecDeque::new(),
+        }));
+        (FakeDevice(state.clone()), state)
+    }
+}
+
+impl Write for FakeDevice {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut state = self.0.lock().unwrap();
+        state.received_bytes.extend_from_slice(bytes);
+        while let Some(end) = state.received_bytes.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = state.received_bytes.drain(..=end).collect();
+            let text = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
+            state.handle(text.trim_end_matches('\r'));
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Read for FakeDevice {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let mut state = self.0.lock().unwrap();
+        if state.sending.is_empty() {
+            state.produce();
+        }
+        if state.sending.is_empty() {
+            drop(state);
+            thread::sleep(Duration::from_millis(1));
+            return Err(ErrorKind::TimedOut.into());
+        }
+        let n = buffer.len().min(state.sending.len());
+        for (slot, byte) in buffer.iter_mut().zip(state.sending.drain(..n)) {
+            *slot = byte;
+        }
+        Ok(n)
+    }
+}
