@@ -30,6 +30,8 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
       return 'wiring.kind.legacy_usb_box';
     case 'osrp_serial':
       return 'wiring.kind.osrp_serial';
+    case 'osrp_tcp':
+      return 'wiring.kind.osrp_tcp';
   }
 }
 
@@ -48,31 +50,38 @@ export function controllerNotice(
   t: Translate,
 ): ControllerNotice | null {
   if (controller === null || controller.state === 'connected') return null;
-  const port = controller.port ?? '';
+  const device = t(controllerKindKey(controller.kind));
+  const place = controller.port ?? controller.address ?? '';
   const box = controller.box_number;
-  const usbBox = controller.kind === 'legacy_usb_box';
+  const uid = controller.uid;
   if (controller.state === 'testing') {
     return { alert: false, text: t('controller.testing'), detail: null };
   }
   if (controller.state === 'connecting') {
     return {
       alert: false,
-      text: !usbBox
-        ? t('controller.connecting', { port })
-        : box === null
-          ? t('controller.connecting_box_any')
-          : t('controller.connecting_box', { box }),
+      text:
+        controller.kind === 'legacy_usb_box'
+          ? box === null
+            ? t('controller.connecting_box_any')
+            : t('controller.connecting_box', { box })
+          : uid !== null
+            ? t('controller.connecting_uid', { uid })
+            : t('controller.connecting', { device, place }),
       detail: null,
     };
   }
   const reason = t(`controller.error.${controller.error ?? 'io'}`);
   return {
     alert: true,
-    text: !usbBox
-      ? t('controller.failed', { port, reason })
-      : box === null
-        ? t('controller.failed_box_any', { reason })
-        : t('controller.failed_box', { box, reason }),
+    text:
+      controller.kind === 'legacy_usb_box'
+        ? box === null
+          ? t('controller.failed_box_any', { reason })
+          : t('controller.failed_box', { box, reason })
+        : uid !== null
+          ? t('controller.failed_uid', { uid, reason })
+          : t('controller.failed', { device, place, reason }),
     detail: controller.detail,
   };
 }

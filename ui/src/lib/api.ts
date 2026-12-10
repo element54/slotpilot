@@ -196,6 +196,19 @@ const errorCodes: readonly string[] = [
   'internal',
 ] satisfies ApiErrorCode[];
 
+/** An OSRP device found on the network; mirrors `OsrpDeviceDto` in
+ * crates/slotpilot-server/src/diag_api.rs. */
+export interface OsrpDevice {
+  uid: string;
+  name: string | null;
+  board: string | null;
+  firmware: string | null;
+  proto: string | null;
+  host: string;
+  port: number;
+  addresses: string[];
+}
+
 /** The connector to test; mirrors `StartBody` in
  * crates/slotpilot-server/src/diag_api.rs. */
 export type ConnectorTestSpec =
@@ -210,6 +223,15 @@ export type ConnectorTestSpec =
       active: 'low' | 'high';
       raw: boolean;
     }
+  | ({
+      kind: 'osrp_tcp';
+      /** Each lane's start/finish sensor, by pin. */
+      sensors: number[];
+      /** Chaos buttons, by pin. */
+      chaos: number[];
+      active: 'low' | 'high';
+      raw: boolean;
+    } & ({ host: string; port?: number } | { uid: string }))
   | {
       kind: 'legacy_usb_box';
       /** Missing: the only box plugged in. */
@@ -1208,6 +1230,12 @@ export class Api {
   /** The serial ports of the service machine. */
   serialPorts(): Promise<string[]> {
     return this.#request('GET', '/api/diagnostics/ports');
+  }
+
+  /** The OSRP devices found on the network so far; the first call starts
+   * looking, so ask again a moment later. */
+  osrpDevices(): Promise<OsrpDevice[]> {
+    return this.#request('GET', '/api/diagnostics/osrp');
   }
 
   /** How the connector test stands, with the log from `after` on. */

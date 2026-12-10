@@ -10,6 +10,8 @@ const legacy: ControllerStatus = {
   kind: 'legacy_arduino_due',
   port: '/dev/ttyACM0',
   box_number: null,
+  address: null,
+  uid: null,
   state: 'connected',
   error: null,
   detail: null,
@@ -55,7 +57,7 @@ describe('controllerNotice', () => {
   it('shows that it connects', () => {
     expect(controllerNotice({ ...legacy, state: 'connecting' }, t)).toEqual({
       alert: false,
-      text: 'Connecting to the Legacy Arduino Due on /dev/ttyACM0 …',
+      text: 'Connecting to Legacy Arduino Due at /dev/ttyACM0 …',
       detail: null,
     });
   });
@@ -72,11 +74,29 @@ describe('controllerNotice', () => {
     );
     expect(notice).toEqual({
       alert: true,
-      text: 'Legacy Arduino Due on /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
+      text: 'Legacy Arduino Due at /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
       detail: 'cannot open the serial port: No such file or directory',
     });
     expect(controllerNotice({ ...legacy, state: 'failed', error: 'lost' }, t)?.text).toBe(
-      'Legacy Arduino Due on /dev/ttyACM0: the connection broke. Trying again every few seconds.',
+      'Legacy Arduino Due at /dev/ttyACM0: the connection broke. Trying again every few seconds.',
+    );
+  });
+
+  it('names a device on the network by its address or uid', () => {
+    const network: ControllerStatus = { ...legacy, kind: 'osrp_tcp', port: null };
+    const at = { ...network, address: '192.168.1.20:7350' };
+    expect(controllerNotice({ ...at, state: 'connecting' }, t)?.text).toBe(
+      'Connecting to OSRP device (network) at 192.168.1.20:7350 …',
+    );
+    expect(controllerNotice({ ...at, state: 'failed', error: 'unreachable' }, t)?.text).toBe(
+      'OSRP device (network) at 192.168.1.20:7350: the device cannot be reached at this address. Trying again every few seconds.',
+    );
+    const byUid = { ...network, uid: '7C1F' };
+    expect(controllerNotice({ ...byUid, state: 'connecting' }, t)?.text).toBe(
+      'Looking for the OSRP device 7C1F on the network …',
+    );
+    expect(controllerNotice({ ...byUid, state: 'failed', error: 'not_announced' }, t)?.text).toBe(
+      'OSRP device 7C1F: no device with this uid announces itself on the network. Trying again every few seconds.',
     );
   });
 
@@ -112,5 +132,6 @@ describe('controllerKindKey', () => {
     expect(controllerKindKey('legacy_arduino_due')).toBe('wiring.kind.legacy_arduino_due');
     expect(controllerKindKey('legacy_usb_box')).toBe('wiring.kind.legacy_usb_box');
     expect(controllerKindKey('osrp_serial')).toBe('wiring.kind.osrp_serial');
+    expect(controllerKindKey('osrp_tcp')).toBe('wiring.kind.osrp_tcp');
   });
 });

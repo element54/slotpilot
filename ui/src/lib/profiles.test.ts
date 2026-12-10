@@ -252,6 +252,34 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toHaveLength(1);
   });
 
+  it('reads and writes an OSRP device on the network by uid or address', () => {
+    const byUid: TrackFile = { ...wiredFile, controller: { kind: 'osrp_tcp', uid: '7C1F' } };
+    const form = trackFormFrom(byUid);
+    expect([form.controller, form.tcpBy, form.uid]).toEqual(['osrp_tcp', 'uid', '7C1F']);
+    expect(trackFileFrom(form)).toEqual(byUid);
+    expect(trackProblems(form)).toEqual([]);
+    form.uid = 'nope';
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.uid' }]);
+
+    const at: TrackFile = {
+      ...wiredFile,
+      controller: { kind: 'osrp_tcp', host: 'osc.local', port: 9000 },
+    };
+    const atForm = trackFormFrom(at);
+    expect([atForm.tcpBy, atForm.host, atForm.tcpPort]).toEqual(['address', 'osc.local', 9000]);
+    expect(trackFileFrom(atForm)).toEqual(at);
+    atForm.tcpPort = null;
+    expect(trackFileFrom(atForm).controller).toEqual({ kind: 'osrp_tcp', host: 'osc.local' });
+    atForm.host = ' ';
+    atForm.tcpPort = 70000;
+    expect(trackProblems(atForm)).toEqual([
+      { key: 'profiles.problem.host' },
+      { key: 'profiles.problem.tcp_port' },
+    ]);
+    // Neither needs a serial port.
+    expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.port' });
+  });
+
   it('keeps whether a chaos input is a button or a switch', () => {
     const form = trackFormFrom(wiredFile);
     expect(form.lanes[0].chaos.switch).toBe(false);

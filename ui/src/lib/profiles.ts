@@ -4,6 +4,7 @@
 // lap times in seconds and durations in minutes.
 
 import type { MessageKey, Params } from './i18n';
+import { tcpTarget, validHost, validTcpPort, validUid } from './osrp';
 import { MAX_SCALE, validScale } from './scale';
 
 export const MAX_LANES = 8;
@@ -111,7 +112,11 @@ export type ControllerFile =
   /** `box` missing: the only USB box plugged in. */
   | { kind: 'legacy_usb_box'; box?: number }
   /** A device that speaks OSRP; inputs and outputs are its pin numbers. */
-  | { kind: 'osrp_serial'; port: string };
+  | { kind: 'osrp_serial'; port: string }
+  /** The same over TCP: at `host` (and `port`, default 7350), or found on
+   * the network by its `uid`. */
+  | { kind: 'osrp_tcp'; host: string; port?: number }
+  | { kind: 'osrp_tcp'; uid: string };
 
 export interface TrackFile {
   format: 'slotpilot.track';
@@ -326,6 +331,13 @@ export interface TrackForm {
   /** The USB box's box number; `null` for the only box plugged in. Kept
    * while another controller is chosen. */
   boxNumber: NumberField;
+  /** How an OSRP device on the network is found: at an address or by its
+   * uid. The fields below are kept while the other way is chosen. */
+  tcpBy: 'address' | 'uid';
+  host: string;
+  /** `null`: the usual port. */
+  tcpPort: NumberField;
+  uid: string;
   /** Whether the simulator stops all cars at once, as a digital system,
    * instead of switching a relay per lane. */
   simHalts: boolean;
@@ -523,6 +535,10 @@ export function newTrackForm(): TrackForm {
     controller: 'simulator',
     port: '',
     boxNumber: null,
+    tcpBy: 'uid',
+    host: '',
+    tcpPort: null,
+    uid: '',
     simHalts: false,
     simOwnLights: false,
     chaosButtons: [],
@@ -557,6 +573,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
         ? file.controller.port
         : '',
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
+    ...tcpForm(file.controller),
     simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
     simOwnLights:
       file.controller?.kind === 'simulator' && file.controller.own_start_lights === true,
@@ -644,6 +661,16 @@ function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'>
   };
 }
 
+/** The fields of an OSRP device on the network. */
+function tcpForm(
+  controller: ControllerFile | undefined,
+): Pick<TrackForm, 'tcpBy' | 'host' | 'tcpPort' | 'uid'> {
+  if (controller?.kind !== 'osrp_tcp') return { tcpBy: 'uid', host: '', tcpPort: null, uid: '' };
+  return 'uid' in controller
+    ? { tcpBy: 'uid', host: '', tcpPort: null, uid: controller.uid }
+    : { tcpBy: 'address', host: controller.host, tcpPort: controller.port ?? null, uid: '' };
+}
+
 /** The controller section: none for the simulator as an analog track,
  * the default. */
 function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
@@ -662,6 +689,8 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
       return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
     case 'osrp_serial':
       return { controller: { kind: 'osrp_serial', port: form.port.trim() } };
+    case 'osrp_tcp':
+      return { controller: { kind: 'osrp_tcp', ...tcpTarget(form) } };
     case 'legacy_usb_box':
       return {
         controller: {
@@ -840,6 +869,14 @@ function wiringProblems(form: TrackForm): Problem[] {
   const limits = pinLimits(form.controller);
   if (hasPort(form.controller) && !form.port.trim()) {
     problems.push({ key: 'profiles.problem.port' });
+  }
+  if (form.controller === 'osrp_tcp') {
+    if (form.tcpBy === 'uid') {
+      if (!validUid(form.uid)) problems.push({ key: 'profiles.problem.uid' });
+    } else {
+      if (!validHost(form.host)) problems.push({ key: 'profiles.problem.host' });
+      if (!validTcpPort(form.tcpPort)) problems.push({ key: 'profiles.problem.tcp_port' });
+    }
   }
   if (form.controller === 'legacy_usb_box') {
     const box = form.boxNumber;
