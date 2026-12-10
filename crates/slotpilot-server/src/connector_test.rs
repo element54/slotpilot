@@ -19,12 +19,14 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, LegacyConfig, LegacyEvent, Level, Traffic,
     due::{Legacy, LegacyController},
     usbbox::{UsbBox, UsbBoxController},
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::Simulator;
+use slotpilot_cc_wiring::{
+    ChaosButton, Input, InputEvent, LaneConfig, Level, Traffic, WiringConfig,
+};
 use slotpilot_core::Timestamp;
 
 use crate::app::IoDto;
@@ -95,7 +97,7 @@ impl TestSpec {
         }
     }
 
-    fn config(&self) -> Option<LegacyConfig> {
+    fn config(&self) -> Option<WiringConfig> {
         let TestSpec::Legacy {
             sensors,
             chaos,
@@ -113,7 +115,7 @@ impl TestSpec {
             .iter()
             .map(|sensor| LaneConfig::new(input(*sensor), None))
             .collect();
-        let mut config = LegacyConfig::new(lanes);
+        let mut config = WiringConfig::new(lanes);
         config.chaos_buttons = chaos
             .iter()
             .map(|number| ChaosButton {
@@ -363,7 +365,7 @@ pub struct Opened {
     pub connection: Connection,
     pub hardware: Hardware,
     /// Everything else the controller reports.
-    pub inputs: Receiver<LegacyEvent>,
+    pub inputs: Receiver<InputEvent>,
 }
 
 impl From<Legacy> for Opened {
@@ -388,14 +390,15 @@ impl From<UsbBox> for Opened {
 
 /// Opens a legacy controller, with a sink for every byte.
 pub type TestOpener = Arc<
-    dyn Fn(&Device, LegacyConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Opened, Failure>
+    dyn Fn(&Device, WiringConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Opened, Failure>
         + Send
         + Sync,
 >;
 
 /// The opener for real hardware.
 pub fn hardware_test_opener() -> TestOpener {
-    use slotpilot_cc_legacy::{Tap, due, usbbox};
+    use slotpilot_cc_legacy::{due, usbbox};
+    use slotpilot_cc_wiring::Tap;
     Arc::new(|device, config, sink| match device {
         Device::Serial(port) => due::open_port(port)
             .and_then(|port| due::start(Tap::new(port, sink), config, due::Timing::default()))
@@ -745,7 +748,7 @@ impl ConnectorTest {
         self.link.suspend(false);
     }
 
-    fn legacy_on(&self, device: &Device, config: LegacyConfig) {
+    fn legacy_on(&self, device: &Device, config: WiringConfig) {
         let deadline = Instant::now() + self.timing.port_retry;
         let legacy = loop {
             let test = self.clone();
@@ -898,18 +901,18 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
 
 /// The log entry for an event of the legacy controller's extra stream;
 /// `inputs` is the input state before, kept up to date.
-fn legacy_item(event: LegacyEvent, inputs: &mut u64, count: u8) -> Option<LogItem> {
+fn legacy_item(event: InputEvent, inputs: &mut u64, count: u8) -> Option<LogItem> {
     match event {
-        LegacyEvent::ChaosPressed { button, at } => Some(LogItem::Chaos {
+        InputEvent::ChaosPressed { button, at } => Some(LogItem::Chaos {
             button: Some(button),
             lane: None,
             at_ms: clock_ms(at),
         }),
-        LegacyEvent::ChaosReleased { button, at } => Some(LogItem::ChaosReleased {
+        InputEvent::ChaosReleased { button, at } => Some(LogItem::ChaosReleased {
             button,
             at_ms: clock_ms(at),
         }),
-        LegacyEvent::InputsChanged { inputs: now, at } => {
+        InputEvent::InputsChanged { inputs: now, at } => {
             let changed = (0..count)
                 .filter(|bit| (*inputs ^ now) >> bit & 1 == 1)
                 .map(|bit| PinLevel {
@@ -923,15 +926,15 @@ fn legacy_item(event: LegacyEvent, inputs: &mut u64, count: u8) -> Option<LogIte
                 at_ms: clock_ms(at),
             })
         }
-        LegacyEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
+        InputEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
         // Passes and freed sensors come on the connection; the test wires
         // no refuel points, timing points or speed traps.
-        LegacyEvent::Pass { .. }
-        | LegacyEvent::SensorFree { .. }
-        | LegacyEvent::TimingPoint { .. }
-        | LegacyEvent::SpeedTrap { .. }
-        | LegacyEvent::RefuelEnter { .. }
-        | LegacyEvent::RefuelExit { .. } => None,
+        InputEvent::Pass { .. }
+        | InputEvent::SensorFree { .. }
+        | InputEvent::TimingPoint { .. }
+        | InputEvent::SpeedTrap { .. }
+        | InputEvent::RefuelEnter { .. }
+        | InputEvent::RefuelExit { .. } => None,
     }
 }
 
@@ -953,10 +956,10 @@ fn clock_ms(at: Timestamp) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use slotpilot_cc_legacy::Tap;
     use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
     use slotpilot_cc_legacy::due::{OpenError, Timing, start};
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
+    use slotpilot_cc_wiring::Tap;
 
     use super::*;
     use crate::protocol::ControllerState;
@@ -1091,7 +1094,7 @@ mod tests {
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
         fake.lock()
             .unwrap()
-            .set_input(2, slotpilot_cc_legacy::Level::Low);
+            .set_input(2, slotpilot_cc_wiring::Level::Low);
         wait_for(&test, |s| {
             has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
         });

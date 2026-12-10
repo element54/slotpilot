@@ -5,7 +5,7 @@
 //! never sends on its own. A request starts with a command byte and every
 //! answer with an echo of it. Multi-byte values are little-endian.
 
-use crate::tracker::Sample;
+use slotpilot_cc_wiring::tracker::Sample;
 
 /// The box's USB vendor id.
 pub const VENDOR_ID: u16 = 0x04d8;

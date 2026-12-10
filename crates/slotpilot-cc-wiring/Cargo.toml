@@ -1,0 +1,16 @@
+[package]
+name = "slotpilot-cc-wiring"
+description = "What Circuit Connectors for wired track controllers share: which inputs and outputs belong to which lane, turning input changes into passes, the controller clock and a tap on the bytes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slotpilot-core.workspace = true
+slotpilot-cc.workspace = true
+tracing.workspace = true

@@ -6,7 +6,7 @@
 //! - [`protocol`] encodes requests and decodes answers, without I/O.
 //! - a [`Transport`] sends one request and returns its answer: [`usb`]
 //!   over USB, or a fake box in tests.
-//! - the shared [`tracker`](crate::tracker) turns the box's input changes
+//! - the shared [`tracker`](slotpilot_cc_wiring::tracker) turns the box's input changes
 //!   into passes and button presses on the box clock.
 //! - [`start`] and [`open`] run the connection on a thread of its own and
 //!   hand out a [`UsbBox`]: the common [`Connection`] plus the events and
@@ -30,11 +30,14 @@ use std::time::Duration;
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 
-use crate::clock::ControllerClock;
-use crate::shared::{Ended, Shared, forward, levels};
-use crate::tracker::Tracker;
-use crate::{ConfigError, LaneConfig, LegacyConfig, LegacyEvent, PowerError};
+use crate::PowerError;
+use crate::shared::{Shared, forward, levels};
 use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
+use slotpilot_cc_wiring::Ended;
+use slotpilot_cc_wiring::Tap;
+use slotpilot_cc_wiring::clock::ControllerClock;
+use slotpilot_cc_wiring::tracker::Tracker;
+use slotpilot_cc_wiring::{ConfigError, InputEvent, LaneConfig, WiringConfig};
 
 /// Most polls at start to empty the box's event buffer.
 const MAX_STALE_POLLS: usize = 64;
@@ -49,6 +52,12 @@ pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(200);
 pub trait Transport {
     /// Fails with [`ErrorKind::TimedOut`] if no answer arrives in time.
     fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>>;
+}
+
+impl<T: Transport> Transport for Tap<T> {
+    fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
+        self.exchange(request, |inner, request| inner.transfer(request))
+    }
 }
 
 impl<T: Transport + ?Sized> Transport for Box<T> {
@@ -87,7 +96,7 @@ pub struct UsbBox {
     /// Everything else the box reports, as for the Arduino Due controller:
     /// sensors freed, refuel points, chaos buttons, raw input changes and
     /// lost events. Nobody has to read this; it may be dropped.
-    pub inputs: Receiver<LegacyEvent>,
+    pub inputs: Receiver<InputEvent>,
 }
 
 /// Why a box could not be opened.
@@ -149,16 +158,16 @@ impl From<AnswerError> for OpenError {
 /// A box whose firmware does not know its number counts as number 1.
 /// Without a number, the only box plugged in is taken, whatever its
 /// number; with several plugged in, which one is meant needs a number.
-pub fn open(box_number: Option<u8>, config: LegacyConfig) -> Result<UsbBox, OpenError> {
+pub fn open(box_number: Option<u8>, config: WiringConfig) -> Result<UsbBox, OpenError> {
     open_with(box_number, config, |transport| transport)
 }
 
 /// Opens the USB box with box number `box_number` as [`open`] does, but
 /// reads it through what `wrap` makes of its transport, e.g. a
-/// [`Tap`](crate::Tap) that watches every request and answer.
+/// [`Tap`] that watches every request and answer.
 pub fn open_with<T>(
     box_number: Option<u8>,
-    config: LegacyConfig,
+    config: WiringConfig,
     wrap: impl FnOnce(usb::UsbTransport) -> T,
 ) -> Result<UsbBox, OpenError>
 where
@@ -245,7 +254,7 @@ pub fn identify<T: Transport>(transport: &mut T) -> Result<Identity, OpenError> 
 /// Asks what the box is, checks `config` against it, turns its inputs into
 /// plain analog inputs, drops events buffered from before and switches all
 /// lane power on.
-pub fn start<T>(mut transport: T, config: LegacyConfig, timing: Timing) -> Result<UsbBox, OpenError>
+pub fn start<T>(mut transport: T, config: WiringConfig, timing: Timing) -> Result<UsbBox, OpenError>
 where
     T: Transport + Send + 'static,
 {
@@ -405,7 +414,7 @@ struct Worker<T> {
     transport: T,
     tracker: Tracker,
     sequence: Sequence,
-    config: LegacyConfig,
+    config: WiringConfig,
     kind: Kind,
     timing: Timing,
     shared: Arc<Shared>,
@@ -445,7 +454,7 @@ impl<T: Transport> Worker<T> {
     }
 
     /// Feeds records to the tracker and returns what they report.
-    fn take(&mut self, records: &[Record]) -> Vec<LegacyEvent> {
+    fn take(&mut self, records: &[Record]) -> Vec<InputEvent> {
         let mut events = Vec::new();
         for record in records {
             let lost = if record.is_event() {
@@ -467,7 +476,7 @@ impl<T: Transport> Worker<T> {
     /// Polls the box until it stops answering, the transfer fails or
     /// nobody uses the connection any more, and notes why. Dropping the
     /// senders then ends the connection's event streams.
-    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
         let ended = self.poll_until_end(passes, inputs);
         self.shared.set_ended(NAME, ended);
     }
@@ -475,7 +484,7 @@ impl<T: Transport> Worker<T> {
     fn poll_until_end(
         &mut self,
         passes: &Sender<TrackEvent>,
-        inputs: &Sender<LegacyEvent>,
+        inputs: &Sender<InputEvent>,
     ) -> Ended {
         let mut missed = 0;
         // The worker holds one reference; the controller handle the other.
@@ -513,8 +522,8 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::{ChaosButton, Input, Level, Output, Tap, Traffic};
     use fake::{FakeBox, FakeBoxState, IDLE, TICKS_PER_POLL};
+    use slotpilot_cc_wiring::{ChaosButton, Input, Level, Output, Tap, Traffic};
 
     const WAIT: Duration = Duration::from_secs(2);
 
@@ -534,7 +543,7 @@ mod tests {
 
     /// Two lanes on inputs 1 and 2 with relays on outputs 3 and 4 (on =
     /// power on), chaos buttons on inputs 5 (lane 2) and 6 (no lane).
-    fn config() -> LegacyConfig {
+    fn config() -> WiringConfig {
         let lane = |sensor, relay| {
             LaneConfig::new(
                 low(sensor),
@@ -544,7 +553,7 @@ mod tests {
                 }),
             )
         };
-        let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
+        let mut config = WiringConfig::new(vec![lane(1, 3), lane(2, 4)]);
         config.chaos_buttons = vec![
             ChaosButton {
                 input: low(5),
@@ -716,7 +725,7 @@ mod tests {
     fn a_box_without_inputs_is_not_set_up_for_them() {
         let (fake, state) = FakeBox::new();
         lock(&state).kind = 10;
-        let config = LegacyConfig::new(vec![]);
+        let config = WiringConfig::new(vec![]);
         start(fake, config, timing()).unwrap();
         let commands = lock(&state).commands();
         assert!(!commands.contains(&b'?') && !commands.contains(&b'C'));
@@ -785,11 +794,11 @@ mod tests {
             Ok(TrackEvent::Leave { lane: 1, .. })
         ));
         // No stale pass, and no events counted as lost.
-        let extra: Vec<LegacyEvent> = usb_box.inputs.try_iter().collect();
+        let extra: Vec<InputEvent> = usb_box.inputs.try_iter().collect();
         assert!(
             !extra
                 .iter()
-                .any(|e| matches!(e, LegacyEvent::EventsLost { .. }))
+                .any(|e| matches!(e, InputEvent::EventsLost { .. }))
         );
     }
 
@@ -825,8 +834,8 @@ mod tests {
             state.event(IDLE);
         }
         let lost = std::iter::from_fn(|| usb_box.inputs.recv_timeout(WAIT).ok())
-            .find(|e| matches!(e, LegacyEvent::EventsLost { .. }));
-        assert_eq!(lost, Some(LegacyEvent::EventsLost { count: 2 }));
+            .find(|e| matches!(e, InputEvent::EventsLost { .. }));
+        assert_eq!(lost, Some(InputEvent::EventsLost { count: 2 }));
     }
 
     #[test]
@@ -989,7 +998,7 @@ mod tests {
         let script = Arc::new(Mutex::new(script));
         let usb_box = start(
             Recorded(script.clone()),
-            LegacyConfig::new(vec![]),
+            WiringConfig::new(vec![]),
             timing(),
         )
         .unwrap();
@@ -1046,7 +1055,7 @@ mod tests {
         ]);
         let usb_box = start(
             Recorded(Arc::new(Mutex::new(script))),
-            LegacyConfig::new(vec![]),
+            WiringConfig::new(vec![]),
             timing(),
         )
         .unwrap();

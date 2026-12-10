@@ -4,7 +4,7 @@
 //! [`start`] greets the device, checks its capabilities and pins against
 //! the wiring, configures it if its configuration differs, and starts its
 //! events. The thread then turns input changes into passes and button
-//! presses with the shared tracker of the legacy connectors, acknowledges
+//! presses with the tracker of `slotpilot-cc-wiring`, acknowledges
 //! events and asks for missing ones again, switches the outputs and keeps
 //! the connection alive.
 
@@ -16,9 +16,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
-use slotpilot_cc_legacy::clock::ControllerClock;
-use slotpilot_cc_legacy::tracker::{Sample, Tracker};
-use slotpilot_cc_legacy::{Ended, Input, LegacyConfig, LegacyEvent, Level, track_event};
+use slotpilot_cc_wiring::clock::ControllerClock;
+use slotpilot_cc_wiring::tracker::{Sample, Tracker};
+use slotpilot_cc_wiring::{Ended, Input, InputEvent, Level, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
 use crate::line::{Kind, Line, LineError, MAX_LINE, crc16};
@@ -150,17 +150,17 @@ pub struct Osrp {
     pub controller: Arc<OsrpController>,
     /// Everything else the device reports (input changes, chaos buttons,
     /// lost events), as the legacy connectors do. May be dropped.
-    pub inputs: Receiver<LegacyEvent>,
+    pub inputs: Receiver<InputEvent>,
 }
 
 /// Opens the device on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`) and sets it up for `config`.
-pub fn open(path: &str, config: LegacyConfig) -> Result<Osrp, OpenError> {
+pub fn open(path: &str, config: WiringConfig) -> Result<Osrp, OpenError> {
     start(open_port(path)?, config, Timing::default())
 }
 
 /// Opens the serial port `path`, e.g. to wrap it in a
-/// [`Tap`](slotpilot_cc_legacy::Tap) before handing it to [`start`]. DTR
+/// [`Tap`](slotpilot_cc_wiring::Tap) before handing it to [`start`]. DTR
 /// and RTS stay low, since many boards restart when they change.
 pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
     let mut port = serialport::new(path, BAUD_RATE)
@@ -179,7 +179,7 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
 
 /// Sets up the device on an already open byte stream and starts reading
 /// it on a thread of its own.
-pub fn start<P>(port: P, config: LegacyConfig, timing: Timing) -> Result<Osrp, OpenError>
+pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -335,7 +335,7 @@ struct Plan {
 }
 
 impl Plan {
-    fn new(config: &LegacyConfig, pins: &[Pin]) -> Result<Plan, OpenError> {
+    fn new(config: &WiringConfig, pins: &[Pin]) -> Result<Plan, OpenError> {
         let pin = |id: u8| {
             pins.iter()
                 .find(|pin| pin.id == id)
@@ -646,7 +646,7 @@ pub struct OsrpController {
     output_pins: u8,
     hello: Hello,
     pins: Vec<Pin>,
-    config: LegacyConfig,
+    config: WiringConfig,
 }
 
 impl Controller for OsrpController {
@@ -721,7 +721,7 @@ impl OsrpController {
     }
 
     /// The wiring the device was set up for.
-    pub fn config(&self) -> &LegacyConfig {
+    pub fn config(&self) -> &WiringConfig {
         &self.config
     }
 }
@@ -742,7 +742,7 @@ struct Pending {
 struct Worker<P> {
     wire: Wire<P>,
     tracker: Tracker,
-    config: LegacyConfig,
+    config: WiringConfig,
     shared: Arc<Shared>,
     /// The next event number expected.
     expected: u32,
@@ -771,7 +771,7 @@ struct Hold {
 }
 
 impl<P: Read + Write> Worker<P> {
-    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
         let ended = self.run_until_end(passes, inputs);
         if ended == Ended::Closed {
             // Best effort: the device goes to its safe state either way.
@@ -785,11 +785,7 @@ impl<P: Read + Write> Worker<P> {
         self.shared.lock().ended = Some(ended);
     }
 
-    fn run_until_end(
-        &mut self,
-        passes: &Sender<TrackEvent>,
-        inputs: &Sender<LegacyEvent>,
-    ) -> Ended {
+    fn run_until_end(&mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) -> Ended {
         let mut heard = Instant::now();
         let mut last_sent = Instant::now();
         // The worker holds one reference; the controller handle the other.
@@ -831,7 +827,7 @@ impl<P: Read + Write> Worker<P> {
         &mut self,
         message: FromDevice,
         passes: &Sender<TrackEvent>,
-        inputs: &Sender<LegacyEvent>,
+        inputs: &Sender<InputEvent>,
     ) -> bool {
         match message {
             FromDevice::Tick { at } => self.observe(at),
@@ -904,7 +900,7 @@ impl<P: Read + Write> Worker<P> {
         &mut self,
         event: Event,
         passes: &Sender<TrackEvent>,
-        inputs: &Sender<LegacyEvent>,
+        inputs: &Sender<InputEvent>,
     ) -> bool {
         match event {
             Event::Input { pin, level, at } => {
@@ -946,7 +942,7 @@ impl<P: Read + Write> Worker<P> {
             Event::Lost { count, .. } => {
                 tracing::warn!("{NAME}: the device lost {count} events");
                 let count = u8::try_from(count).unwrap_or(u8::MAX);
-                let _ = inputs.send(LegacyEvent::EventsLost { count });
+                let _ = inputs.send(InputEvent::EventsLost { count });
                 true
             }
             Event::Unknown(words) => {
@@ -1083,10 +1079,10 @@ impl<P: Read + Write> Worker<P> {
 /// track events on `passes`, everything but passes on `inputs`. Returns
 /// `false` once nobody listens for passes any more.
 fn forward(
-    events: Vec<LegacyEvent>,
-    config: &LegacyConfig,
+    events: Vec<InputEvent>,
+    config: &WiringConfig,
     passes: &Sender<TrackEvent>,
-    inputs: &Sender<LegacyEvent>,
+    inputs: &Sender<InputEvent>,
 ) -> bool {
     for event in events {
         if let Some(track_event) = track_event(event, config)
@@ -1094,7 +1090,7 @@ fn forward(
         {
             return false;
         }
-        if !matches!(event, LegacyEvent::Pass { .. }) {
+        if !matches!(event, InputEvent::Pass { .. }) {
             // Nobody has to listen to the extra stream.
             let _ = inputs.send(event);
         }
@@ -1106,7 +1102,7 @@ fn forward(
 mod tests {
     use std::sync::MutexGuard;
 
-    use slotpilot_cc_legacy::{ChaosButton, LaneConfig, Output};
+    use slotpilot_cc_wiring::{ChaosButton, LaneConfig, Output};
 
     use super::*;
     use crate::fake::{FakeDevice, FakeState};
@@ -1134,7 +1130,7 @@ mod tests {
 
     /// Two lanes with sensors on pins 1 and 2 and relays on pins 3 and 4
     /// (high = power on), a chaos switch on pin 5 without a lane.
-    fn config() -> LegacyConfig {
+    fn config() -> WiringConfig {
         let lane = |sensor, relay| {
             LaneConfig::new(
                 low(sensor),
@@ -1144,7 +1140,7 @@ mod tests {
                 }),
             )
         };
-        let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
+        let mut config = WiringConfig::new(vec![lane(1, 3), lane(2, 4)]);
         config.chaos_buttons = vec![ChaosButton {
             input: low(5),
             lane: None,
@@ -1350,7 +1346,7 @@ mod tests {
         });
     }
 
-    fn button_config() -> LegacyConfig {
+    fn button_config() -> WiringConfig {
         let mut config = config();
         config.chaos_buttons[0].switch = false;
         config

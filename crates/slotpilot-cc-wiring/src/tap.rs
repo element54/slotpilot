@@ -20,6 +20,19 @@ pub struct Tap<P> {
 }
 
 impl<P> Tap<P> {
+    /// Hands one transfer's request and answer to the sink, for transports
+    /// that are not byte streams.
+    pub fn exchange(
+        &mut self,
+        request: &[u8],
+        exchange: impl FnOnce(&mut P, &[u8]) -> io::Result<Vec<u8>>,
+    ) -> io::Result<Vec<u8>> {
+        (self.sink)(Traffic::Sent(request.to_vec()));
+        let answer = exchange(&mut self.inner, request)?;
+        (self.sink)(Traffic::Received(answer.clone()));
+        Ok(answer)
+    }
+
     pub fn new(inner: P, sink: impl FnMut(Traffic) + Send + 'static) -> Tap<P> {
         Tap {
             inner,
@@ -49,14 +62,5 @@ impl<P: Write> Write for Tap<P> {
 
     fn flush(&mut self) -> io::Result<()> {
         self.inner.flush()
-    }
-}
-
-impl<T: crate::usbbox::Transport> crate::usbbox::Transport for Tap<T> {
-    fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
-        (self.sink)(Traffic::Sent(request.to_vec()));
-        let answer = self.inner.transfer(request)?;
-        (self.sink)(Traffic::Received(answer.clone()));
-        Ok(answer)
     }
 }

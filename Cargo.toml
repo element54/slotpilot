@@ -21,6 +21,7 @@ slotpilot-cc = { path = "crates/slotpilot-cc" }
 slotpilot-cc-sim = { path = "crates/slotpilot-cc-sim" }
 slotpilot-cc-legacy = { path = "crates/slotpilot-cc-legacy" }
 slotpilot-cc-osrp = { path = "crates/slotpilot-cc-osrp" }
+slotpilot-cc-wiring = { path = "crates/slotpilot-cc-wiring" }
 slotpilot-store = { path = "crates/slotpilot-store" }
 axum = { version = "0.8", features = ["ws", "multipart"] }
 serde = { version = "1", features = ["derive"] }

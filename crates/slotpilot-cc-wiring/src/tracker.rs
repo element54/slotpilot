@@ -1,16 +1,61 @@
 //! Turns input samples into lane passes and button presses.
 //!
-//! The legacy controllers report changes of their input state, not passes.
+//! Wired controllers report changes of their input state, not passes.
 //! Each connector turns what its controller reports into [`Sample`]s; the
 //! tracker compares each sample's input state with the previous one and
 //! reports what changed on the configured inputs.
 
+use slotpilot_cc::TrackEvent;
 use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
+/// The track event that `event` is for the service, if any: passes, freed
+/// sensors, timing points, speed traps, refuel points and chaos buttons and
+/// switches as `config` wires them.
+pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEvent> {
+    match event {
+        InputEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
+        InputEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
+        InputEvent::TimingPoint { lane, point, at } => Some(TrackEvent::Sector {
+            lane,
+            sector: point,
+            at,
+        }),
+        InputEvent::SpeedTrap { lane, entered, at } => {
+            Some(TrackEvent::SpeedTrap { lane, entered, at })
+        }
+        InputEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
+        InputEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
+        InputEvent::ChaosPressed { button, at } => config.chaos_buttons.get(button).map(|button| {
+            if button.switch {
+                TrackEvent::ChaosSwitch {
+                    lane: button.lane,
+                    on: true,
+                    at,
+                }
+            } else {
+                TrackEvent::Chaos {
+                    lane: button.lane,
+                    at,
+                }
+            }
+        }),
+        InputEvent::ChaosReleased { button, at } => config
+            .chaos_buttons
+            .get(button)
+            .filter(|button| button.switch)
+            .map(|button| TrackEvent::ChaosSwitch {
+                lane: button.lane,
+                on: false,
+                at,
+            }),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 use crate::config::ChaosButton;
-use crate::config::{Input, LegacyConfig, RefuelInputs, SpeedTrapInputs};
+use crate::config::{Input, RefuelInputs, SpeedTrapInputs, WiringConfig};
 
 /// One report of a controller's inputs, on its own clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,13 +74,13 @@ pub struct Sample {
     pub lost: u8,
 }
 
-/// Something a legacy controller reported, on the controller clock.
+/// Something a wired controller reported, on the controller clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LegacyEvent {
+pub enum InputEvent {
     /// A car reached the start/finish sensor of `lane` (counting from 0).
     Pass { lane: usize, at: Timestamp },
     /// The start/finish sensor of `lane` is free again. Between
-    /// [`LegacyEvent::Pass`] and this, a car stands on the sensor, which is
+    /// [`InputEvent::Pass`] and this, a car stands on the sensor, which is
     /// also the refuel point.
     SensorFree { lane: usize, at: Timestamp },
     /// A car passed timing point `point` (counting from 1) of `lane`.
@@ -92,7 +137,7 @@ pub struct Tracker {
 impl Tracker {
     /// A tracker for the inputs in `config`, with a clock that counts as
     /// the controller's does.
-    pub fn new(config: &LegacyConfig, clock: ControllerClock) -> Tracker {
+    pub fn new(config: &WiringConfig, clock: ControllerClock) -> Tracker {
         Tracker {
             sensors: config.lanes.iter().map(|lane| lane.sensor).collect(),
             refuel: config.lanes.iter().map(|lane| lane.refuel).collect(),
@@ -135,11 +180,11 @@ impl Tracker {
     /// that are on, as pressed at the time it was polled. A sample without a new event
     /// updates the state silently: all events have been fetched by then,
     /// so it can only differ after lost events, whose time is unknown.
-    pub fn sample(&mut self, record: &Sample) -> Vec<LegacyEvent> {
+    pub fn sample(&mut self, record: &Sample) -> Vec<InputEvent> {
         self.clock.observe(record.polled_at);
         let mut events = Vec::new();
         if record.lost > 0 {
-            events.push(LegacyEvent::EventsLost { count: record.lost });
+            events.push(InputEvent::EventsLost { count: record.lost });
         }
         let previous = self.inputs.replace(record.inputs);
         if previous.is_none()
@@ -147,7 +192,7 @@ impl Tracker {
         {
             for (button, input) in self.chaos_buttons.iter().enumerate() {
                 if self.chaos_switches[button] && input.is_active(record.inputs) {
-                    events.push(LegacyEvent::ChaosPressed { button, at });
+                    events.push(InputEvent::ChaosPressed { button, at });
                 }
             }
         }
@@ -171,25 +216,25 @@ impl Tracker {
         };
         for (lane, active) in edges(&self.sensors) {
             events.push(if active {
-                LegacyEvent::Pass { lane, at }
+                InputEvent::Pass { lane, at }
             } else {
-                LegacyEvent::SensorFree { lane, at }
+                InputEvent::SensorFree { lane, at }
             });
         }
         for (lane, refuel) in self.refuel.iter().enumerate() {
             let event = match *refuel {
                 Some(RefuelInputs::Sensor(input)) => changed(input).map(|active| {
                     if active {
-                        LegacyEvent::RefuelEnter { lane, at }
+                        InputEvent::RefuelEnter { lane, at }
                     } else {
-                        LegacyEvent::RefuelExit { lane, at }
+                        InputEvent::RefuelExit { lane, at }
                     }
                 }),
                 Some(RefuelInputs::Zone { entry, exit }) => {
                     if changed(entry) == Some(true) {
-                        Some(LegacyEvent::RefuelEnter { lane, at })
+                        Some(InputEvent::RefuelEnter { lane, at })
                     } else if changed(exit) == Some(true) {
-                        Some(LegacyEvent::RefuelExit { lane, at })
+                        Some(InputEvent::RefuelExit { lane, at })
                     } else {
                         None
                     }
@@ -200,7 +245,7 @@ impl Tracker {
         }
         for (lane, points) in self.timing_points.iter().enumerate() {
             for (index, _) in edges(points).into_iter().filter(|(_, active)| *active) {
-                events.push(LegacyEvent::TimingPoint {
+                events.push(InputEvent::TimingPoint {
                     lane,
                     point: index + 1,
                     at,
@@ -215,17 +260,17 @@ impl Tracker {
             if changed(trap.exit) == Some(true)
                 && let Some(entered) = self.trap_entered[lane].take()
             {
-                events.push(LegacyEvent::SpeedTrap { lane, entered, at });
+                events.push(InputEvent::SpeedTrap { lane, entered, at });
             }
         }
         for (button, active) in edges(&self.chaos_buttons) {
             events.push(if active {
-                LegacyEvent::ChaosPressed { button, at }
+                InputEvent::ChaosPressed { button, at }
             } else {
-                LegacyEvent::ChaosReleased { button, at }
+                InputEvent::ChaosReleased { button, at }
             });
         }
-        events.push(LegacyEvent::InputsChanged {
+        events.push(InputEvent::InputsChanged {
             inputs: record.inputs,
             at,
         });
@@ -250,7 +295,7 @@ mod tests {
     /// Two lanes on inputs 1 and 2, chaos buttons on inputs 5 and 6, all
     /// active low.
     fn tracker() -> Tracker {
-        let mut config = LegacyConfig::new(vec![
+        let mut config = WiringConfig::new(vec![
             LaneConfig::new(low(1), None),
             LaneConfig::new(low(2), None),
         ]);
@@ -274,10 +319,10 @@ mod tests {
         }
     }
 
-    fn without_raw(events: Vec<LegacyEvent>) -> Vec<LegacyEvent> {
+    fn without_raw(events: Vec<InputEvent>) -> Vec<InputEvent> {
         events
             .into_iter()
-            .filter(|e| !matches!(e, LegacyEvent::InputsChanged { .. }))
+            .filter(|e| !matches!(e, InputEvent::InputsChanged { .. }))
             .collect()
     }
 
@@ -302,11 +347,11 @@ mod tests {
         assert_eq!(
             events,
             vec![
-                LegacyEvent::Pass {
+                InputEvent::Pass {
                     lane: 1,
                     at: ms(1_234)
                 },
-                LegacyEvent::InputsChanged {
+                InputEvent::InputsChanged {
                     inputs: IDLE & !0b10,
                     at: ms(1_234)
                 },
@@ -322,7 +367,7 @@ mod tests {
         tracker.sample(&record(1, 200, IDLE & !0b01));
         assert_eq!(
             without_raw(tracker.sample(&record(2, 900, IDLE))),
-            vec![LegacyEvent::SensorFree {
+            vec![InputEvent::SensorFree {
                 lane: 0,
                 at: ms(900)
             }]
@@ -336,15 +381,15 @@ mod tests {
         assert_eq!(
             without_raw(tracker.sample(&record(1, 500, IDLE & !0b0001_0011))),
             vec![
-                LegacyEvent::Pass {
+                InputEvent::Pass {
                     lane: 0,
                     at: ms(500)
                 },
-                LegacyEvent::Pass {
+                InputEvent::Pass {
                     lane: 1,
                     at: ms(500)
                 },
-                LegacyEvent::ChaosPressed {
+                InputEvent::ChaosPressed {
                     button: 0,
                     at: ms(500)
                 },
@@ -358,14 +403,14 @@ mod tests {
         tracker.sample(&record(0, 100, IDLE));
         assert_eq!(
             without_raw(tracker.sample(&record(1, 300, IDLE & !0b10_0000))),
-            vec![LegacyEvent::ChaosPressed {
+            vec![InputEvent::ChaosPressed {
                 button: 1,
                 at: ms(300)
             }]
         );
         assert_eq!(
             without_raw(tracker.sample(&record(2, 700, IDLE))),
-            vec![LegacyEvent::ChaosReleased {
+            vec![InputEvent::ChaosReleased {
                 button: 1,
                 at: ms(700)
             }]
@@ -374,7 +419,7 @@ mod tests {
 
     #[test]
     fn chaos_switches_on_at_the_first_sample_are_reported() {
-        let mut config = LegacyConfig::new(Vec::new());
+        let mut config = WiringConfig::new(Vec::new());
         config.chaos_buttons = [(5, true), (6, false), (7, true)]
             .map(|(input, switch)| ChaosButton {
                 input: low(input),
@@ -386,7 +431,7 @@ mod tests {
         // Inputs 5 and 6 active, 7 not: only the switch on input 5 is on.
         assert_eq!(
             tracker.sample(&record(0, 100, IDLE & !0b11_0000)),
-            vec![LegacyEvent::ChaosPressed {
+            vec![InputEvent::ChaosPressed {
                 button: 0,
                 at: ms(102)
             }]
@@ -400,7 +445,7 @@ mod tests {
         tracker.sample(&record(0, 100, IDLE));
         assert_eq!(
             tracker.sample(&record(1, 300, IDLE & !(1 << 20))),
-            vec![LegacyEvent::InputsChanged {
+            vec![InputEvent::InputsChanged {
                 inputs: IDLE & !(1 << 20),
                 at: ms(300)
             }]
@@ -425,7 +470,7 @@ mod tests {
         lost.lost = 4;
         assert_eq!(
             tracker.sample(&lost),
-            vec![LegacyEvent::EventsLost { count: 4 }]
+            vec![InputEvent::EventsLost { count: 4 }]
         );
     }
 
@@ -437,7 +482,7 @@ mod tests {
         late.polled_at = 1_250;
         assert_eq!(
             without_raw(tracker.sample(&late)),
-            vec![LegacyEvent::Pass {
+            vec![InputEvent::Pass {
                 lane: 0,
                 at: ms(1_000)
             }]
@@ -454,7 +499,7 @@ mod tests {
         let events = without_raw(tracker.sample(&record(3, 499, IDLE & !0b01)));
         assert_eq!(
             events,
-            vec![LegacyEvent::Pass {
+            vec![InputEvent::Pass {
                 lane: 0,
                 at: ms(u64::from(u32::MAX) + 500)
             }]
@@ -464,7 +509,7 @@ mod tests {
     /// Lane 1 on input 1 with a refuel sensor on input 3, lane 2 on input
     /// 2 with a refuel zone from input 4 to input 7, all active low.
     fn refuel_tracker() -> Tracker {
-        let config = LegacyConfig::new(vec![
+        let config = WiringConfig::new(vec![
             LaneConfig {
                 refuel: Some(RefuelInputs::Sensor(low(3))),
                 ..LaneConfig::new(low(1), None)
@@ -486,14 +531,14 @@ mod tests {
         tracker.sample(&record(0, 100, IDLE));
         assert_eq!(
             without_raw(tracker.sample(&record(1, 400, IDLE & !0b100))),
-            vec![LegacyEvent::RefuelEnter {
+            vec![InputEvent::RefuelEnter {
                 lane: 0,
                 at: ms(400)
             }]
         );
         assert_eq!(
             without_raw(tracker.sample(&record(2, 3_400, IDLE))),
-            vec![LegacyEvent::RefuelExit {
+            vec![InputEvent::RefuelExit {
                 lane: 0,
                 at: ms(3_400)
             }]
@@ -506,7 +551,7 @@ mod tests {
         tracker.sample(&record(0, 100, IDLE));
         assert_eq!(
             without_raw(tracker.sample(&record(1, 400, IDLE & !0b1000))),
-            vec![LegacyEvent::RefuelEnter {
+            vec![InputEvent::RefuelEnter {
                 lane: 1,
                 at: ms(400)
             }]
@@ -515,7 +560,7 @@ mod tests {
         assert_eq!(without_raw(tracker.sample(&record(2, 450, IDLE))), vec![]);
         assert_eq!(
             without_raw(tracker.sample(&record(3, 5_000, IDLE & !0b100_0000))),
-            vec![LegacyEvent::RefuelExit {
+            vec![InputEvent::RefuelExit {
                 lane: 1,
                 at: ms(5_000)
             }]
@@ -526,7 +571,7 @@ mod tests {
     /// Lane 1 on input 1 with timing points on inputs 3 and 4 and a speed
     /// trap on inputs 5 and 6.
     fn timing_tracker() -> Tracker {
-        let config = LegacyConfig::new(vec![LaneConfig {
+        let config = WiringConfig::new(vec![LaneConfig {
             timing_points: vec![low(3), low(4)],
             speed_trap: Some(SpeedTrapInputs {
                 entry: low(5),
@@ -543,7 +588,7 @@ mod tests {
         tracker.sample(&record(0, 100, IDLE));
         assert_eq!(
             without_raw(tracker.sample(&record(1, 400, IDLE & !0b1000))),
-            vec![LegacyEvent::TimingPoint {
+            vec![InputEvent::TimingPoint {
                 lane: 0,
                 point: 2,
                 at: ms(400)
@@ -566,7 +611,7 @@ mod tests {
         tracker.sample(&record(4, 410, IDLE));
         assert_eq!(
             without_raw(tracker.sample(&record(5, 445, IDLE & !0b10_0000))),
-            vec![LegacyEvent::SpeedTrap {
+            vec![InputEvent::SpeedTrap {
                 lane: 0,
                 entered: ms(400),
                 at: ms(445)

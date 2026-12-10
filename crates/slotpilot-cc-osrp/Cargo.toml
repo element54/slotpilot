@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
-slotpilot-cc-legacy.workspace = true
+slotpilot-cc-wiring.workspace = true
 serialport.workspace = true
 tracing.workspace = true
 

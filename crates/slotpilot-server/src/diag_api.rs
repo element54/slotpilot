@@ -204,10 +204,10 @@ enum StartBody {
 }
 
 impl LevelBody {
-    fn level(self) -> slotpilot_cc_legacy::Level {
+    fn level(self) -> slotpilot_cc_wiring::Level {
         match self {
-            LevelBody::Low => slotpilot_cc_legacy::Level::Low,
-            LevelBody::High => slotpilot_cc_legacy::Level::High,
+            LevelBody::Low => slotpilot_cc_wiring::Level::Low,
+            LevelBody::High => slotpilot_cc_wiring::Level::High,
         }
     }
 }

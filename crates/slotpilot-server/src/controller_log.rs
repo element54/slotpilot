@@ -19,7 +19,7 @@ use std::thread;
 use std::time::SystemTime;
 
 use slotpilot_cc::TrackEvent;
-use slotpilot_cc_legacy::{LegacyEvent, Traffic};
+use slotpilot_cc_wiring::{InputEvent, Traffic};
 use slotpilot_core::Timestamp;
 use slotpilot_store::utc_timestamp;
 
@@ -78,7 +78,7 @@ impl ControllerLog {
         self.entry(None, text);
     }
 
-    /// A sink for a [`Tap`](slotpilot_cc_legacy::Tap) that writes every
+    /// A sink for a [`Tap`](slotpilot_cc_wiring::Tap) that writes every
     /// byte.
     pub fn sink(&self) -> impl FnMut(Traffic) + Send + 'static {
         let log = self.clone();
@@ -89,7 +89,7 @@ impl ControllerLog {
     /// own, and once they end, why the connection ended as `ended` says.
     pub fn watch(
         &self,
-        events: Receiver<LegacyEvent>,
+        events: Receiver<InputEvent>,
         ended: impl Fn() -> Option<String> + Send + 'static,
     ) {
         let log = self.clone();
@@ -119,7 +119,7 @@ impl ControllerLog {
             .spawn(move || {
                 for event in events {
                     if let TrackEvent::Pass { lane, at } = event {
-                        let (clock, text) = event_text(&LegacyEvent::Pass { lane, at });
+                        let (clock, text) = event_text(&InputEvent::Pass { lane, at });
                         log.entry(clock, &text);
                     }
                     if sender.send(event).is_err() {
@@ -193,35 +193,35 @@ pub fn traffic_text(traffic: &Traffic) -> String {
 
 /// The controller clock in milliseconds, if the event has one, and what
 /// happened; lanes and buttons count from 1.
-pub fn event_text(event: &LegacyEvent) -> (Option<u64>, String) {
+pub fn event_text(event: &InputEvent) -> (Option<u64>, String) {
     let ms = |at: &Timestamp| {
         let since = at.since(Timestamp::from_millis(0)).unwrap_or_default();
         Some(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
     };
     match event {
-        LegacyEvent::Pass { lane, at } => (ms(at), format!("pass, lane {}", lane + 1)),
-        LegacyEvent::SensorFree { lane, at } => (ms(at), format!("sensor free, lane {}", lane + 1)),
-        LegacyEvent::TimingPoint { lane, point, at } => {
+        InputEvent::Pass { lane, at } => (ms(at), format!("pass, lane {}", lane + 1)),
+        InputEvent::SensorFree { lane, at } => (ms(at), format!("sensor free, lane {}", lane + 1)),
+        InputEvent::TimingPoint { lane, point, at } => {
             (ms(at), format!("timing point {point}, lane {}", lane + 1))
         }
-        LegacyEvent::SpeedTrap { lane, entered, at } => {
+        InputEvent::SpeedTrap { lane, entered, at } => {
             let took = at.since(*entered).unwrap_or_default().as_millis();
             (ms(at), format!("speed trap, lane {}, {took} ms", lane + 1))
         }
-        LegacyEvent::RefuelEnter { lane, at } => {
+        InputEvent::RefuelEnter { lane, at } => {
             (ms(at), format!("refuel point reached, lane {}", lane + 1))
         }
-        LegacyEvent::RefuelExit { lane, at } => {
+        InputEvent::RefuelExit { lane, at } => {
             (ms(at), format!("refuel point left, lane {}", lane + 1))
         }
-        LegacyEvent::ChaosPressed { button, at } => {
+        InputEvent::ChaosPressed { button, at } => {
             (ms(at), format!("chaos button {} pressed", button + 1))
         }
-        LegacyEvent::ChaosReleased { button, at } => {
+        InputEvent::ChaosReleased { button, at } => {
             (ms(at), format!("chaos button {} released", button + 1))
         }
-        LegacyEvent::InputsChanged { inputs, at } => (ms(at), format!("inputs {inputs:#x}")),
-        LegacyEvent::EventsLost { count } => (None, format!("the controller lost {count} events")),
+        InputEvent::InputsChanged { inputs, at } => (ms(at), format!("inputs {inputs:#x}")),
+        InputEvent::EventsLost { count } => (None, format!("the controller lost {count} events")),
     }
 }
 
@@ -231,7 +231,7 @@ mod tests {
 
     use slotpilot_cc_legacy::due::fake::{FakeBoard, IDLE};
     use slotpilot_cc_legacy::due::{Timing, start};
-    use slotpilot_cc_legacy::{Input, LaneConfig, LegacyConfig, Level, Tap};
+    use slotpilot_cc_wiring::{Input, LaneConfig, Level, Tap, WiringConfig};
 
     use super::*;
 
@@ -272,14 +272,14 @@ mod tests {
     fn events_are_written_with_lanes_from_1_and_the_controller_clock() {
         let line = |event| event_text(&event);
         assert_eq!(
-            line(LegacyEvent::Pass {
+            line(InputEvent::Pass {
                 lane: 0,
                 at: at(1500)
             }),
             (Some(1500), "pass, lane 1".to_owned())
         );
         assert_eq!(
-            line(LegacyEvent::SensorFree {
+            line(InputEvent::SensorFree {
                 lane: 1,
                 at: at(1600)
             })
@@ -287,7 +287,7 @@ mod tests {
             "sensor free, lane 2"
         );
         assert_eq!(
-            line(LegacyEvent::TimingPoint {
+            line(InputEvent::TimingPoint {
                 lane: 0,
                 point: 2,
                 at: at(1)
@@ -296,7 +296,7 @@ mod tests {
             "timing point 2, lane 1"
         );
         assert_eq!(
-            line(LegacyEvent::SpeedTrap {
+            line(InputEvent::SpeedTrap {
                 lane: 1,
                 entered: at(100),
                 at: at(145)
@@ -305,15 +305,15 @@ mod tests {
             "speed trap, lane 2, 45 ms"
         );
         assert_eq!(
-            line(LegacyEvent::RefuelEnter { lane: 0, at: at(1) }).1,
+            line(InputEvent::RefuelEnter { lane: 0, at: at(1) }).1,
             "refuel point reached, lane 1"
         );
         assert_eq!(
-            line(LegacyEvent::RefuelExit { lane: 0, at: at(1) }).1,
+            line(InputEvent::RefuelExit { lane: 0, at: at(1) }).1,
             "refuel point left, lane 1"
         );
         assert_eq!(
-            line(LegacyEvent::ChaosPressed {
+            line(InputEvent::ChaosPressed {
                 button: 0,
                 at: at(1)
             })
@@ -321,7 +321,7 @@ mod tests {
             "chaos button 1 pressed"
         );
         assert_eq!(
-            line(LegacyEvent::ChaosReleased {
+            line(InputEvent::ChaosReleased {
                 button: 2,
                 at: at(1)
             })
@@ -329,14 +329,14 @@ mod tests {
             "chaos button 3 released"
         );
         assert_eq!(
-            line(LegacyEvent::InputsChanged {
+            line(InputEvent::InputsChanged {
                 inputs: 0x3e,
                 at: at(7)
             }),
             (Some(7), "inputs 0x3e".to_owned())
         );
         assert_eq!(
-            line(LegacyEvent::EventsLost { count: 3 }),
+            line(InputEvent::EventsLost { count: 3 }),
             (None, "the controller lost 3 events".to_owned())
         );
     }
@@ -365,7 +365,7 @@ mod tests {
         };
         let legacy = start(
             Tap::new(board, log.sink()),
-            LegacyConfig::new(lanes),
+            WiringConfig::new(lanes),
             timing,
         )
         .unwrap();

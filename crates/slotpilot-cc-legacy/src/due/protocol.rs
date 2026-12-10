@@ -5,7 +5,7 @@
 //! parameter bytes, and every answer starts with an echo of that letter.
 //! Multi-byte values are little-endian.
 
-use crate::tracker::Sample;
+use slotpilot_cc_wiring::tracker::Sample;
 
 /// Line speed; the frame format is 8 data bits, no parity, 1 stop bit.
 pub const BAUD_RATE: u32 = 115_200;
