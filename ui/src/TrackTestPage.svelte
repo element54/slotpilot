@@ -13,6 +13,8 @@
     changedInputs,
     featureList,
     ioLabels,
+    pinCells,
+    pinText,
     laneStates,
     lightStates,
     refuelStates,
@@ -89,6 +91,10 @@
   void poll();
 
   const labels = $derived(track ? ioLabels(track) : null);
+  /** The pins the controller names; empty if it names none. */
+  const pins = $derived(diagnostics?.info?.pins ?? []);
+  const inputCells = $derived(pinCells(diagnostics?.io?.inputs ?? [], pins, 'input'));
+  const outputCells = $derived(pinCells(diagnostics?.io?.outputs ?? [], pins, 'output'));
   const states = $derived(track && diagnostics?.io ? laneStates(track, diagnostics.io) : null);
   /** The inputs of each lane's refuel point, with their state if known. */
   const refuelling = $derived(
@@ -171,8 +177,8 @@
         <dt>{t('wiring.board')}</dt>
         <dd>
           {t('wiring.board_io', {
-            inputs: diagnostics.io.inputs.length,
-            outputs: diagnostics.io.outputs.length,
+            inputs: inputCells.length,
+            outputs: outputCells.length,
           })}
         </dd>
       {/if}
@@ -210,7 +216,9 @@
             <dt>{t('wiring.sensor')}</dt>
             <dd>
               {#if lane.sensor}
-                <span class="pin">{t('wiring.input', { number: lane.sensor.input })}</span>
+                <span class="pin">
+                  {t('wiring.input', { number: pinText(pins, lane.sensor.input) })}
+                </span>
                 <span class="state" class:active={state?.sensor}>
                   {yesNo(state?.sensor ?? null, 'wiring.occupied', 'wiring.free')}
                 </span>
@@ -221,7 +229,9 @@
             <dt>{t('wiring.chaos')}</dt>
             <dd>
               {#if lane.chaos_button}
-                <span class="pin">{t('wiring.input', { number: lane.chaos_button.input })}</span>
+                <span class="pin">
+                  {t('wiring.input', { number: pinText(pins, lane.chaos_button.input) })}
+                </span>
                 <span class="state" class:active={state?.chaos}>
                   {yesNo(state?.chaos ?? null, 'wiring.pressed', 'wiring.released')}
                 </span>
@@ -234,7 +244,7 @@
             {#each refuelling?.[index] ?? [] as pin (pin.kind)}
               <dt>{t(`wiring.input.${pin.kind}`)}</dt>
               <dd>
-                <span class="pin">{t('wiring.input', { number: pin.input })}</span>
+                <span class="pin">{t('wiring.input', { number: pinText(pins, pin.input) })}</span>
                 <span class="state" class:active={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
                 </span>
@@ -243,7 +253,7 @@
             {#each timing?.[index] ?? [] as pin (`${pin.kind}${pin.point}`)}
               <dt>{t(`wiring.input.${pin.kind}`, { point: pin.point ?? 1 })}</dt>
               <dd>
-                <span class="pin">{t('wiring.input', { number: pin.input })}</span>
+                <span class="pin">{t('wiring.input', { number: pinText(pins, pin.input) })}</span>
                 <span class="state" class:active={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
                 </span>
@@ -252,7 +262,9 @@
             <dt>{t('wiring.power')}</dt>
             <dd>
               {#if lane.power}
-                <span class="pin">{t('wiring.output', { number: lane.power.output })}</span>
+                <span class="pin">
+                  {t('wiring.output', { number: pinText(pins, lane.power.output) })}
+                </span>
                 <span class="state" class:on={state?.power}>
                   {yesNo(state?.power ?? null, 'wiring.on', 'wiring.off')}
                 </span>
@@ -279,7 +291,7 @@
           {#each lights as lamp (lamp.output)}
             <dt>{lightName(lamp.kind, lamp.light)}</dt>
             <dd>
-              <span class="pin">{t('wiring.output', { number: lamp.output })}</span>
+              <span class="pin">{t('wiring.output', { number: pinText(pins, lamp.output) })}</span>
               {yesNo(lamp.on, 'wiring.on', 'wiring.off')}
             </dd>
           {/each}
@@ -292,43 +304,47 @@
     <section class="panel io">
       <h3>{t('wiring.inputs')}</h3>
       <div class="pins">
-        {#each diagnostics.io.inputs as high, index (index)}
-          {@const uses = labels.inputs.get(index + 1) ?? []}
+        {#each inputCells as cell (cell.number)}
+          {@const uses = labels.inputs.get(cell.number) ?? []}
           <div
             class="pin-cell"
-            class:high
+            class:high={cell.high}
             class:used={uses.length > 0}
-            class:stray={strays.includes(index + 1)}
+            class:stray={strays.includes(cell.number)}
             title={uses.map(useText).join(', ')}
           >
-            <span class="number">{index + 1}</span>
-            <span class="level">{high ? 'H' : 'L'}</span>
+            <span class="number">{cell.number}</span>
+            {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+            <span class="level">{cell.high ? 'H' : 'L'}</span>
           </div>
         {/each}
       </div>
       <p class="legend muted">{t('wiring.legend')}</p>
       {#if strays.length > 0}
         <p class="alert">
-          {t('wiring.strays', { inputs: strays.join(', ') })}
+          {t('wiring.strays', {
+            inputs: strays.map((number) => pinText(pins, number)).join(', '),
+          })}
           <button onclick={() => (strays = [])}><Eraser />{t('wiring.strays_clear')}</button>
         </p>
       {/if}
     </section>
 
-    {#if diagnostics.io.outputs.length > 0}
+    {#if outputCells.length > 0}
       <section class="panel io">
         <h3>{t('wiring.outputs')}</h3>
         <div class="pins">
-          {#each diagnostics.io.outputs as high, index (index)}
-            {@const uses = labels.outputs.get(index + 1) ?? []}
+          {#each outputCells as cell (cell.number)}
+            {@const uses = labels.outputs.get(cell.number) ?? []}
             <div
               class="pin-cell"
-              class:high
+              class:high={cell.high}
               class:used={uses.length > 0}
               title={uses.map(useText).join(', ')}
             >
-              <span class="number">{index + 1}</span>
-              <span class="level">{high ? 'H' : 'L'}</span>
+              <span class="number">{cell.number}</span>
+              {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+              <span class="level">{cell.high ? 'H' : 'L'}</span>
             </div>
           {/each}
         </div>
@@ -495,7 +511,7 @@
 
   .pins {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
     gap: 6px;
   }
 
@@ -525,6 +541,15 @@
   .number {
     font-size: 11px;
     color: var(--muted);
+  }
+
+  .label {
+    font-size: 10px;
+    color: var(--muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .level {

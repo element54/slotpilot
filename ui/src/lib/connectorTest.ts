@@ -2,6 +2,7 @@
 // and writing its log, on screen and as a text file to download.
 
 import type { ConnectorLogEntry } from './api';
+import { pinText, type PinName } from './wiring';
 import type { MessageKey, Params } from './i18n';
 
 type Translate = (key: MessageKey, params?: Params) => string;
@@ -59,7 +60,7 @@ function clockText(ms: number): string {
 }
 
 /** One log entry as a line. */
-export function logLine(entry: ConnectorLogEntry, t: Translate): LogLine {
+export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] = []): LogLine {
   const time = (entry.since_start_ms / 1_000).toFixed(3);
   const at = 'at_ms' in entry ? clockText(entry.at_ms) : null;
   const line = (text: string, tone: LogTone): LogLine => ({ time, clock: at, text, tone });
@@ -120,8 +121,10 @@ export function logLine(entry: ConnectorLogEntry, t: Translate): LogLine {
     case 'chaos_released':
       return line(t('connector_test.log.chaos_released', { number: entry.button + 1 }), 'event');
     case 'inputs': {
-      const pins = entry.changed.map((pin) => `${pin.input}→${pin.high ? 'H' : 'L'}`).join(' ');
-      return line(t('connector_test.log.inputs', { pins }), 'input');
+      const changed = entry.changed
+        .map((pin) => `${pinText(pins, pin.input)}→${pin.high ? 'H' : 'L'}`)
+        .join(' ');
+      return line(t('connector_test.log.inputs', { pins: changed }), 'input');
     }
     case 'events_lost':
       return line(t('connector_test.log.events_lost', { count: entry.count }), 'alert');
@@ -144,10 +147,10 @@ export function logLine(entry: ConnectorLogEntry, t: Translate): LogLine {
 }
 
 /** The whole log as text, one tab-separated line per entry. */
-export function logText(entries: ConnectorLogEntry[], t: Translate): string {
+export function logText(entries: ConnectorLogEntry[], t: Translate, pins: PinName[] = []): string {
   return entries
     .map((entry) => {
-      const line = logLine(entry, t);
+      const line = logLine(entry, t, pins);
       return `${line.time}\t${line.clock ?? ''}\t${line.text}\n`;
     })
     .join('');

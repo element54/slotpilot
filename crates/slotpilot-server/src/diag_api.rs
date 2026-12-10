@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
-use crate::app::{App, Diagnostics, PowerTestError};
+use crate::app::{App, Diagnostics, KnownPinsDto, PowerTestError};
 use crate::auth::Auth;
 use crate::connector::{Device, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
@@ -33,6 +33,7 @@ pub fn router(state: DiagState) -> Router {
         .route("/api/diagnostics/track/power", post(power))
         .route("/api/diagnostics/ports", get(ports))
         .route("/api/diagnostics/osrp", get(osrp_devices))
+        .route("/api/diagnostics/pins", get(known_pins))
         .route("/api/diagnostics/latency", delete(clear_latency))
         .route(
             "/api/diagnostics/connector",
@@ -69,6 +70,30 @@ async fn admin<T: Send + 'static>(
 /// outputs.
 async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Diagnostics>> {
     admin(&state, &headers, |state| Ok(Json(state.app.diagnostics()))).await
+}
+
+#[derive(Debug, Deserialize)]
+struct PinsQuery {
+    /// A track profile's id: the device it connected to last.
+    track: Option<String>,
+    /// A device's own id, e.g. an OSRP device's uid; before `track`.
+    device: Option<String>,
+}
+
+/// The pins a device named when it was last connected, for the track
+/// profile editor; `null` if none is known.
+async fn known_pins(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    Query(query): Query<PinsQuery>,
+) -> ApiResult<Json<Option<KnownPinsDto>>> {
+    admin(&state, &headers, move |state| {
+        Ok(Json(state.app.known_pins(
+            query.track.as_deref(),
+            query.device.as_deref(),
+        )))
+    })
+    .await
 }
 
 /// Forgets how long passes took to show, e.g. before a race.
@@ -572,6 +597,63 @@ mod tests {
             json!({"lane_power": true, "halts": false, "start_lights": true, "own_start_lights": false, "sectors": true, "speed_trap": true,
                    "refuel_points": true, "chaos": true})
         );
+    }
+
+    #[tokio::test]
+    async fn administrators_get_the_pins_a_device_named_when_last_seen() {
+        let f = fixture();
+        let (status, json) = f
+            .send(
+                Some(&f.admin),
+                Method::GET,
+                "/api/diagnostics/pins?track=standard",
+                None,
+            )
+            .await;
+        assert_eq!((status, json), (StatusCode::OK, Value::Null));
+        let info = slotpilot_cc::ControllerInfo {
+            device_id: Some("F00D".into()),
+            pins: vec![slotpilot_cc::PinName {
+                number: 49,
+                label: "RELAY1".into(),
+                input: false,
+                output: true,
+            }],
+            ..slotpilot_cc::ControllerInfo::default()
+        };
+        f.app.remember_pins(&info, Some("standard"));
+        for path in [
+            "/api/diagnostics/pins?track=standard",
+            "/api/diagnostics/pins?device=F00D",
+            "/api/diagnostics/pins?track=other&device=F00D",
+        ] {
+            let (status, json) = f.send(Some(&f.admin), Method::GET, path, None).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert_eq!(json["device_id"], "F00D", "{path}");
+            assert_eq!(
+                json["pins"],
+                json!([{"number": 49, "label": "RELAY1", "input": false, "output": true}])
+            );
+            assert!(json["seen_at_s"].is_i64());
+        }
+        let (_, json) = f
+            .send(
+                Some(&f.admin),
+                Method::GET,
+                "/api/diagnostics/pins?device=BEEF",
+                None,
+            )
+            .await;
+        assert_eq!(json, Value::Null);
+        let (status, _) = f
+            .send(
+                Some(&f.race_control),
+                Method::GET,
+                "/api/diagnostics/pins?track=standard",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

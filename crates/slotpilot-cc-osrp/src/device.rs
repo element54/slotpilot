@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEvent};
+use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::tracker::{Sample, Tracker};
 use slotpilot_cc_wiring::{Ended, Input, InputEvent, Level, WiringConfig, track_event};
@@ -287,12 +287,13 @@ where
         return Err(OpenError::Missing("io"));
     }
     let persist = has("persist");
-    let pins: Vec<Pin> = wire
+    let mut pins: Vec<Pin> = wire
         .request(&Command::Pins)?
         .data
         .iter()
         .filter_map(|words| Pin::from_words(words))
         .collect();
+    pins.sort_by_key(|pin| pin.id);
     let watchdog_ms = u32::try_from(timing.watchdog.as_millis()).unwrap_or(u32::MAX);
     let plan = Plan::new(&config, &pins, watchdog_ms)?;
     let link_levels: BTreeMap<u8, Level> = plan
@@ -361,6 +362,16 @@ where
             inputs: Some(usize::from(max_pin(|pin| pin.input))),
             outputs: Some(usize::from(max_pin(|pin| pin.output))),
             features: config.features(),
+            device_id: Some(hello.uid.clone()),
+            pins: pins
+                .iter()
+                .map(|pin| PinName {
+                    number: pin.id,
+                    label: pin.label.clone(),
+                    input: pin.input,
+                    output: pin.output,
+                })
+                .collect(),
         },
         input_pins: max_pin(|pin| pin.input),
         output_pins: max_pin(|pin| pin.output),
@@ -1485,6 +1496,17 @@ mod tests {
         assert_eq!(info.firmware.as_deref(), Some("0.1.0 (fake)"));
         assert_eq!(info.inputs, Some(8));
         assert!(info.features.lane_power && info.features.chaos);
+        assert_eq!(info.device_id.as_deref(), Some("F00D"));
+        assert_eq!(info.pins.len(), 8);
+        assert_eq!(
+            info.pins[2],
+            PinName {
+                number: 3,
+                label: "P3".into(),
+                input: true,
+                output: true,
+            }
+        );
     }
 
     fn fake_pins() -> Vec<Pin> {

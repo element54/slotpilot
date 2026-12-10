@@ -76,6 +76,12 @@ describe('logLine', () => {
     expect(line.tone).toBe('input');
   });
 
+  it('names the inputs the controller names', () => {
+    const pins = [{ number: 4, label: 'DI1', input: true, output: false }];
+    const changed = { kind: 'inputs' as const, changed: [{ input: 4, high: false }], at_ms: 0 };
+    expect(logLine(entry(2, changed), t, pins).text).toBe('Inputs: 4 (DI1)→L');
+  });
+
   it('writes raw bytes as hex, without a controller time', () => {
     expect(logLine(entry(3, { kind: 'sent', hex: '49' }), t)).toEqual({
       time: '0.030',

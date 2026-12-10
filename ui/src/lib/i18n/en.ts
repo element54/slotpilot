@@ -508,6 +508,11 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.pit_min': 'At least',
   'profiles.pit_min_penalty': 'Penalty per missing stop',
   'profiles.pin_none': 'none',
+  'profiles.pin_missing': 'not on the device',
+  'profiles.pins_known':
+    'The names of the pins come from device {device}, last connected on {date}.',
+  'profiles.pins_unknown':
+    'The names of the pins show here once the device has been connected (with this track profile or in the connector test).',
   'profiles.level.active': 'active when',
   'profiles.level.on': 'on when',
   'profiles.level.low': 'Low',

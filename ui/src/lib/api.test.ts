@@ -81,6 +81,17 @@ describe('Api', () => {
     expect(calls[0].url).toBe('/api/run');
   });
 
+  it('asks for the pins a device named when last seen', async () => {
+    const known = { device_id: 'F00D', pins: [], seen_at_s: 1 };
+    const { api, calls } = fakeApi(() => json(200, known));
+    expect(await api.knownPins({ track: 'club 1' })).toEqual(known);
+    await api.knownPins({ device: 'F00D' });
+    expect(calls.map((call) => call.url)).toEqual([
+      '/api/diagnostics/pins?track=club+1',
+      '/api/diagnostics/pins?device=F00D',
+    ]);
+  });
+
   it('knows unknown results', async () => {
     const { api } = fakeApi(() => json(404, { error: 'unknown_result' }));
     await expect(api.result(9)).rejects.toMatchObject({ code: 'unknown_result' });

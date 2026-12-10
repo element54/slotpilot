@@ -17,6 +17,7 @@
   import { tcpTarget, tcpTargetValid } from './lib/osrp';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
   import { formatRaceClock } from './lib/format';
+  import { pinCells, type PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
@@ -75,7 +76,14 @@
           sensorInputs !== null &&
           chaosInputs !== null,
   );
-  const lines = $derived(log.map((entry) => logLine(entry, t)));
+  /** The names of the pins, kept after the test ends for the log. */
+  let pins = $state<PinName[]>([]);
+  $effect(() => {
+    if (status && status.pins.length > 0) pins = status.pins;
+  });
+  const lines = $derived(log.map((entry) => logLine(entry, t, pins)));
+  const inputCells = $derived(pinCells(status?.io?.inputs ?? [], status?.pins ?? [], 'input'));
+  const outputCells = $derived(pinCells(status?.io?.outputs ?? [], status?.pins ?? [], 'output'));
 
   function failed(reason: unknown) {
     if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
@@ -165,7 +173,7 @@
   }
 
   function download() {
-    const blob = new Blob([logText(log, t)], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([logText(log, t, pins)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -317,8 +325,8 @@
         <dt>{t('wiring.board')}</dt>
         <dd>
           {t('wiring.board_io', {
-            inputs: status.io.inputs.length,
-            outputs: status.io.outputs.length,
+            inputs: inputCells.length,
+            outputs: outputCells.length,
           })}
         </dd>
       {/if}
@@ -350,25 +358,27 @@
       {@const used = new Set([...(sensorInputs ?? []), ...(chaosInputs ?? [])])}
       <h3>{t('wiring.inputs')}</h3>
       <div class="pins">
-        {#each status.io.inputs as high, index (index)}
-          <div class="pin-cell" class:high class:used={used.has(index + 1)}>
-            <span class="number">{index + 1}</span>
-            <span class="level">{high ? 'H' : 'L'}</span>
+        {#each inputCells as cell (cell.number)}
+          <div class="pin-cell" class:high={cell.high} class:used={used.has(cell.number)}>
+            <span class="number">{cell.number}</span>
+            {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+            <span class="level">{cell.high ? 'H' : 'L'}</span>
           </div>
         {/each}
       </div>
-      {#if status.io.outputs.length > 0}
+      {#if outputCells.length > 0}
         <h3>{t('wiring.outputs')}</h3>
         <div class="pins">
-          {#each status.io.outputs as high, index (index)}
+          {#each outputCells as cell (cell.number)}
             <button
               class="pin-cell"
-              class:high
+              class:high={cell.high}
               class:used={status.direct_outputs}
-              onclick={() => switchOutput(index)}
+              onclick={() => switchOutput(cell.number - 1)}
             >
-              <span class="number">{index + 1}</span>
-              <span class="level">{high ? 'H' : 'L'}</span>
+              <span class="number">{cell.number}</span>
+              {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+              <span class="level">{cell.high ? 'H' : 'L'}</span>
             </button>
           {/each}
         </div>
@@ -536,7 +546,7 @@
 
   .pins {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
     gap: 6px;
   }
 
@@ -562,6 +572,15 @@
   .number {
     font-size: 11px;
     color: var(--muted);
+  }
+
+  .label {
+    font-size: 10px;
+    color: var(--muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .level {
