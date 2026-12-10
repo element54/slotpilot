@@ -905,7 +905,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultKind, ResultLength,
         ResultProfile, ResultRound,
     };
-    RaceResult {
+    let mut result = RaceResult {
         format: RESULT_FORMAT.to_owned(),
         version: RESULT_VERSION,
         kind: ResultKind::Heat,
@@ -1080,7 +1080,15 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ],
         penalties: Vec::new(),
         corrections: Vec::new(),
-    }
+        standings_after: Vec::new(),
+    };
+    // As if it were a heat: the standings after it, without lanes.
+    let mut standing = result.entries[0].clone();
+    standing.lane = None;
+    standing.lap_times_s = Vec::new();
+    standing.heats = Some(1);
+    result.standings_after = vec![standing];
+    result
 }
 
 #[test]

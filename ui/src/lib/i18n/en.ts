@@ -1450,6 +1450,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.change_rule.warn': 'Only warn',
   'profiles.problem.change_rules':
     'The rules of driver changes need valid limits (share 1–100 %) and penalties.',
+  'results.standings_after': 'Standings after this heat',
 };
 
 export default en;

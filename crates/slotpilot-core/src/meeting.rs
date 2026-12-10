@@ -741,6 +741,12 @@ impl Meeting {
 
     /// The figures of participant `index` over all heats of `round`.
     fn totals(&self, round: Round, index: usize) -> MeetingStanding {
+        self.totals_until(round, index, self.heats.len())
+    }
+
+    /// The figures of participant `index` over the heats of `round` before
+    /// heat `until`.
+    fn totals_until(&self, round: Round, index: usize, until: usize) -> MeetingStanding {
         let participant = self.participants[index];
         let mut total = MeetingStanding {
             participant,
@@ -753,7 +759,12 @@ impl Meeting {
             best_lap: None,
             heats: 0,
         };
-        let heats = self.heats.iter().zip(&self.results).zip(&self.driven);
+        let heats = self
+            .heats
+            .iter()
+            .zip(&self.results)
+            .zip(&self.driven)
+            .take(until);
         for ((_, results), &driven) in heats.filter(|((heat, _), _)| heat.round == round) {
             let Some(result) = results.iter().find(|r| r.participant == participant) else {
                 continue;
@@ -774,9 +785,15 @@ impl Meeting {
     /// `among` (indices into the participants) ranked by their figures in
     /// `round`: more laps, then less time, then their order in `among`.
     fn rank(&self, round: Round, among: &[usize]) -> Vec<usize> {
+        self.rank_until(round, among, self.heats.len())
+    }
+
+    /// `among` ranked by their figures in the heats of `round` before heat
+    /// `until`.
+    fn rank_until(&self, round: Round, among: &[usize], until: usize) -> Vec<usize> {
         let mut order: Vec<(usize, usize)> = among.iter().copied().enumerate().collect();
         order.sort_by_cached_key(|&(position, index)| {
-            let total = self.totals(round, index);
+            let total = self.totals_until(round, index, until);
             (Reverse(total.laps), total.time, position)
         });
         order.into_iter().map(|(_, index)| index).collect()
@@ -792,6 +809,24 @@ impl Meeting {
         self.rank(round, &among)
             .into_iter()
             .map(|index| self.totals(round, index))
+            .collect()
+    }
+
+    /// The standings of the round of heat `heat` (counting from 0) right
+    /// after it: its heats up to and including it added up, best first;
+    /// everyone for the heats, the finalists for the final. Empty for a
+    /// heat that does not exist.
+    pub fn standings_after(&self, heat: usize) -> Vec<MeetingStanding> {
+        let Some(round) = self.heats.get(heat).map(|heat| heat.round) else {
+            return Vec::new();
+        };
+        let among = match round {
+            Round::Heats => (0..self.participants.len()).collect(),
+            Round::Final => self.finalists.clone().unwrap_or_default(),
+        };
+        self.rank_until(round, &among, heat + 1)
+            .into_iter()
+            .map(|index| self.totals_until(round, index, heat + 1))
             .collect()
     }
 
@@ -1184,6 +1219,38 @@ mod tests {
             }
         );
         assert_eq!(standings[2].time, ms(14_000));
+    }
+
+    #[test]
+    fn the_standings_after_a_heat_add_up_the_heats_until_it() {
+        let mut meeting =
+            Meeting::new(track(2), rules(9, ROTATION), vec![0, 1], vec![A, B, C]).unwrap();
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[4_000, 4_000, 4_000]), (1, &[3_000, 3_000])],
+        );
+        meeting.end_heat(t(13_000)).unwrap();
+        let after = meeting.standings_after(0);
+        assert_eq!(order(&after), [A, B, C]);
+        assert_eq!(
+            after.iter().map(|s| (s.laps, s.heats)).collect::<Vec<_>>(),
+            [(3, 1), (2, 1), (0, 0)]
+        );
+        drive(
+            &mut meeting,
+            0,
+            &[(0, &[2_000, 2_000, 2_000]), (1, &[3_000])],
+        );
+        meeting.end_heat(t(9_000)).unwrap();
+        // C on lane 0 drove 3 laps, A on lane 1 one more.
+        let after = meeting.standings_after(1);
+        assert_eq!(order(&after), [A, C, B]);
+        assert_eq!(after[0].laps, 4);
+        // The first heat's standings stay as they were.
+        assert_eq!(order(&meeting.standings_after(0)), [A, B, C]);
+        assert_eq!(meeting.standings_after(1), meeting.standings());
+        assert!(meeting.standings_after(9).is_empty());
     }
 
     #[test]

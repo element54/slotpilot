@@ -1,15 +1,18 @@
 <script lang="ts">
   // Race control chooses the drivers of a race in heats, each with a car,
   // and how the start order is decided.
-  import type { Car, Driver } from './lib/api';
+  import type { Car, Driver, Team } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import {
     addEntrant,
     availableDrivers,
+    availableTeams,
+    entrantName,
     entrantInputs,
     moveEntrant,
     removeEntrant,
     setCar,
+    teamEntrant,
   } from './lib/meeting';
   import type { ClientMessage, EntrantInput, Meeting, StartOrder } from './lib/protocol';
   import IconButton from './IconButton.svelte';
@@ -22,12 +25,14 @@
   let {
     meeting,
     drivers,
+    teams,
     cars,
     send,
     t,
   }: {
     meeting: Meeting;
     drivers: Driver[];
+    teams: Team[];
     cars: Car[];
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
@@ -38,6 +43,7 @@
   /** The chosen drivers in start order, as the service takes them. */
   const list = $derived(entrantInputs(meeting.entrants));
   const available = $derived(availableDrivers(drivers, list));
+  const availableTeamList = $derived(availableTeams(teams, list));
 
   let newDriver = $state('');
   let newCar = $state('');
@@ -50,9 +56,12 @@
   }
 
   function add() {
-    const driver = idOf(newDriver);
-    if (driver === null) return;
-    update(addEntrant(list, { driver, car: idOf(newCar) }));
+    const [kind, id] = newDriver.split(':');
+    const car = idOf(newCar);
+    const team = teams.find((team) => kind === 'team' && team.id === Number(id));
+    const entrant = team ? teamEntrant(team, car) : id ? { driver: Number(id), car } : null;
+    if (entrant === null) return;
+    update(addEntrant(list, entrant));
     newDriver = '';
     newCar = '';
   }
@@ -89,7 +98,12 @@
     {#each meeting.entrants as entrant, index (entrant.driver.id)}
       <li>
         <span class="position">{index + 1}</span>
-        <span class="name">{entrant.driver.name}</span>
+        <span class="name">
+          {entrantName(entrant)}
+          {#if entrant.team}
+            <span class="crew">{(entrant.drivers ?? []).map((d) => d.name).join(', ')}</span>
+          {/if}
+        </span>
         <label>
           <span class="visually-hidden">{t('setup.car')}</span>
           <select
@@ -129,15 +143,24 @@
     <p class="hint">{t('meeting.no_entrants')}</p>
   {/if}
 
-  {#if available.length > 0}
+  {#if available.length > 0 || availableTeamList.length > 0}
     <div class="add">
       <label>
         <span class="visually-hidden">{t('setup.driver')}</span>
         <select bind:value={newDriver}>
           <option value="">{t('setup.no_driver')}</option>
-          {#each available as driver (driver.id)}
-            <option value={String(driver.id)}>{driver.name}</option>
-          {/each}
+          {#if availableTeamList.length > 0}
+            <optgroup label={t('teams.title')}>
+              {#each availableTeamList as team (team.id)}
+                <option value="team:{team.id}">{team.name}</option>
+              {/each}
+            </optgroup>
+          {/if}
+          <optgroup label={t('roster.drivers')}>
+            {#each available as driver (driver.id)}
+              <option value="driver:{driver.id}">{driver.name}</option>
+            {/each}
+          </optgroup>
         </select>
       </label>
       <label>
@@ -157,6 +180,12 @@
 </section>
 
 <style>
+  .crew {
+    display: block;
+    font-size: 0.85em;
+    color: var(--muted);
+  }
+
   .meeting-setup {
     display: flex;
     flex-direction: column;

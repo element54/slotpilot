@@ -108,6 +108,7 @@ mod tests {
             events: Vec::new(),
             penalties: Vec::new(),
             corrections: Vec::new(),
+            standings_after: Vec::new(),
         }
     }
 

@@ -1465,6 +1465,7 @@ const de = {
   'profiles.change_rule.warn': 'Nur warnen',
   'profiles.problem.change_rules':
     'Die Regeln für Fahrerwechsel brauchen gültige Grenzen (Anteil 1–100 %) und Strafen.',
+  'results.standings_after': 'Zwischenstand nach diesem Lauf',
 } as const satisfies Record<string, Message>;
 
 export default de;
