@@ -54,6 +54,16 @@ export interface Standing {
   /** Pit stops the race profile still requires; `null` without such a
    * rule, outside races, and for a driver done. */
   pit_stops_open: number | null;
+  /** The driver change the race profile's plan has next for a team lane;
+   * `null` without a plan, outside races, and for a driver done. Missing
+   * from older services. */
+  next_change?: NextChange | null;
+}
+
+/** A planned driver change: who takes over, in how long on the race clock. */
+export interface NextChange {
+  driver: DriverRef;
+  in_ms: number;
 }
 
 /** A stop-and-go a driver still has to serve. */
@@ -484,8 +494,11 @@ export type Announcement =
   /** The car of `lane` made a pit stop, standing `stood_ms` at its refuel
    * point. */
   | { kind: 'pit_stop'; lane: number; stood_ms: number }
-  /** Race control handed the team car of `lane` to `driver`. */
+  /** The team car of `lane` went to `driver`, by race control or as
+   * planned. */
   | { kind: 'driver_change'; lane: number; driver: DriverRef }
+  /** The plan hands the team car of `lane` to `driver` in `in_s` seconds. */
+  | { kind: 'driver_change_soon'; lane: number; team: TeamRef; driver: DriverRef; in_s: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
   /** A chaos button paused the race: the one of `lane`, or one without a

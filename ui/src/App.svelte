@@ -29,7 +29,7 @@
   import UsersPage from './UsersPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
   import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
-  import type { Assignment } from './lib/teams';
+  import { changeBadge, type Assignment } from './lib/teams';
   import { announcementText } from './lib/announcements';
   import { chaosSwitchNotice, commandLabel, commandsFor, needsController } from './lib/commands';
   import { commandIcon } from './lib/icons';
@@ -757,6 +757,9 @@
                   {/each}
                   {#if pitBadge(standing, t)}
                     <div class="pits">{pitBadge(standing, t)}</div>
+                  {/if}
+                  {#if changeBadge(standing, t)}
+                    <div class="pits">{changeBadge(standing, t)}</div>
                   {/if}
                 </td>
                 {#if withFuel}

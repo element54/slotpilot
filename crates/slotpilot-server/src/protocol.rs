@@ -951,10 +951,19 @@ pub enum AnnouncementDto {
         lane: usize,
         stood_ms: u64,
     },
-    /// Race control handed the team car of `lane` to `driver`.
+    /// The team car of `lane` went to `driver`, by race control or as
+    /// planned.
     DriverChange {
         lane: usize,
         driver: DriverRef,
+    },
+    /// The plan hands the team car of `lane` to `driver` in `in_s`
+    /// seconds.
+    DriverChangeSoon {
+        lane: usize,
+        team: TeamRef,
+        driver: DriverRef,
+        in_s: u64,
     },
     LeadChange {
         lane: usize,
@@ -1025,6 +1034,17 @@ pub struct StandingDto {
     /// Pit stops the race profile still requires; `None` without such a
     /// rule, outside races, and for a driver done.
     pub pit_stops_open: Option<usize>,
+    /// The driver change the race profile's plan has next for a team lane;
+    /// `None` without a plan, outside races, and for a driver done.
+    pub next_change: Option<NextChangeDto>,
+}
+
+/// A planned driver change: who takes over, and in how long on the race
+/// clock.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NextChangeDto {
+    pub driver: DriverRef,
+    pub in_ms: u64,
 }
 
 /// How many of each lane's last laps the snapshot carries.
@@ -1236,6 +1256,7 @@ mod tests {
                     stop_and_go: None,
                     pit_stops: 0,
                     pit_stops_open: None,
+                    next_change: None,
                 },
                 StandingDto {
                     lane: 1,
@@ -1256,6 +1277,16 @@ mod tests {
                     }),
                     pit_stops: 2,
                     pit_stops_open: Some(1),
+                    next_change: Some(NextChangeDto {
+                        driver: DriverRef {
+                            id: 4,
+                            name: "Bea".into(),
+                            short_name: "BEA".into(),
+                            spoken_name: None,
+                            photo: None,
+                        },
+                        in_ms: 42_000,
+                    }),
                 },
             ],
             profiles: ProfileLists {
@@ -1401,13 +1432,17 @@ mod tests {
                               "laps_left": 7, "low_level": 20},
                      "penalty_ms": 0, "recent_laps_ms": [4000, 4100],
                      "previous_best_lap_ms": 4000, "laps_deducted": 0, "disqualified": false,
-                     "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null},
+                     "stop_and_go": null, "pit_stops": 0, "pit_stops_open": null,
+                     "next_change": null},
                     {"lane": 1, "laps": 1, "last_lap_ms": 4500, "best_lap_ms": 4500,
                      "finished": false, "gap": {"kind": "laps", "laps": 1},
                      "fuel": null, "penalty_ms": 2000, "recent_laps_ms": [4500],
                      "previous_best_lap_ms": null, "laps_deducted": 1, "disqualified": false,
                      "stop_and_go": {"laps_left": 2, "stand_ms": 1500},
-                     "pit_stops": 2, "pit_stops_open": 1},
+                     "pit_stops": 2, "pit_stops_open": 1,
+                     "next_change": {"driver": {"id": 4, "name": "Bea", "short_name": "BEA",
+                                                "spoken_name": null, "photo": null},
+                                     "in_ms": 42000}},
                 ],
                 "profiles": {
                     "tracks": [{"id": "home", "name": "Home"}],

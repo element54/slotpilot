@@ -22,6 +22,7 @@ function row(lane: number, fuel: Fuel | null): ViewRow {
     stop_and_go: null,
     pit_stops: 0,
     pit_stops_open: null,
+    next_change: null,
   };
 }
 

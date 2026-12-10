@@ -845,6 +845,33 @@ fn schema_and_parser_agree_on_pit_stops() {
     }
 }
 
+#[test]
+fn schema_and_parser_agree_on_driver_changes() {
+    let kind = race();
+    let base = race_sample();
+    let changes = |value: Value| set(&base, "driver_changes", value);
+    for valid in [
+        changes(Value::Null),
+        changes(json!({})),
+        changes(json!({"plan": null})),
+        changes(json!({"plan": {"every_s": 600}})),
+        changes(json!({"plan": {"every_s": 600, "warn_s": 0}})),
+        changes(json!({"plan": {"every_s": 90.5, "warn_s": 30}})),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        changes(json!(true)),
+        changes(json!({"every_s": 60})),
+        changes(json!({"plan": {}})),
+        changes(json!({"plan": {"every_s": 0}})),
+        changes(json!({"plan": {"every_s": 60, "warn_s": -1}})),
+        changes(json!({"plan": {"every_s": 60, "after": 3}})),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 
 fn result_sample() -> slotpilot_store::RaceResult {

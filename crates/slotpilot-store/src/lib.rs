@@ -52,12 +52,12 @@ pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
-    ChaosInput, ChaosKind, ControllerChoice, FalseStart, Grid, InputPin, LaneProfile, LaneRefuel,
-    Level, MAX_INPUT, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_TIMING_POINTS, MiniLength, MiniRace,
-    NamedPenalty, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OsrpTarget, OutputPin, PenaltySettings,
-    PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings, ProfileError,
-    QualifyingSettings, QualifyingStyle, RaceProfile, SimulatorOptions, SpeedTrap,
-    StartLightSettings, StartLightWiring, TimingPoint, TrackProfile,
+    ChangePlan, ChaosInput, ChaosKind, ControllerChoice, DriverChangeSettings, FalseStart, Grid,
+    InputPin, LaneProfile, LaneRefuel, Level, MAX_INPUT, MAX_OUTPUT, MAX_RED_LIGHTS,
+    MAX_TIMING_POINTS, MiniLength, MiniRace, NamedPenalty, OSRP_TCP_PORT, OSRP_WATCHDOG_MS,
+    OsrpTarget, OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings,
+    PracticeSettings, ProfileError, QualifyingSettings, QualifyingStyle, RaceProfile,
+    SimulatorOptions, SpeedTrap, StartLightSettings, StartLightWiring, TimingPoint, TrackProfile,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};
 pub use record::{Invalid, RecordError};

@@ -1426,6 +1426,21 @@ const de = {
   'view.say.driver_change': 'Fahrerwechsel',
   'analysis.event.driver_change': 'Fahrerwechsel {name}',
   'results.team_laps': '{name}: {laps} Runden',
+  'announce.driver_change_soon': 'Fahrerwechsel {team} in {time}: {name} übernimmt',
+  'announce.in_one_minute': 'einer Minute',
+  'announce.in_minutes': '{minutes} Minuten',
+  'announce.in_seconds': '{seconds} Sekunden',
+  'view.say.driver_change_soon': 'Vorwarnung Fahrerwechsel',
+  'race.next_change': 'Wechsel in {time}: {name}',
+  'profiles.driver_changes': 'Fahrerwechsel (Teams)',
+  'profiles.change_plan': 'Geplante Wechsel',
+  'profiles.change_plan_hint':
+    'Der Dienst übergibt jedes Teamauto in diesem Abstand an den nächsten Fahrer; ein Wechsel von Hand beginnt den Abstand neu. Nur in Rennen ohne Vorläufe.',
+  'profiles.change_every': 'Wechsel alle (min)',
+  'profiles.change_warn': 'Vorwarnung (s)',
+  'profiles.problem.change_plan':
+    'Geplante Fahrerwechsel brauchen einen Abstand über 0 und eine kürzere Vorwarnung.',
+  'cockpit.next_change': 'Fahrerwechsel',
 } as const satisfies Record<string, Message>;
 
 export default de;

@@ -18,7 +18,7 @@ use slotpilot_core::{
     Standing, StartLights, StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
-    ChaosKind, FalseStart, LaneRefuel, MiniRace, PassStatus, PenaltySource, PitExcess,
+    ChangePlan, ChaosKind, FalseStart, LaneRefuel, MiniRace, PassStatus, PenaltySource, PitExcess,
     QualifyingStyle, RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind,
     ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
     ResultPenaltyStatus, ResultProfile, TrackProfile,
@@ -27,11 +27,11 @@ use slotpilot_store::{
 use crate::protocol::{
     AnnouncementDto, CorrectionDto, CorrectionEntryDto, DriverRef, EntrantDto, EntrantInput,
     FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingFormatDto, MeetingStandingDto,
-    Mode, NamedPenaltyDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto,
-    PenaltyStatusDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
-    RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind, Snapshot,
-    StandingDto, StartLightsDto, StartOrder, StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto,
+    PenaltySourceDto, PenaltyStatusDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists,
+    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto,
+    RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind,
+    Snapshot, StandingDto, StartLightsDto, StartOrder, StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1251,6 +1251,100 @@ impl Session {
         self.announce(events, &seats, now);
         self.watch_penalties(now);
         self.check_pit_minimum(now);
+        self.follow_change_plan(now);
+    }
+
+    /// The race profile's plan of driver changes, in a race (not in heats)
+    /// under way: `every` on the race clock after its last change, each
+    /// team car not done goes to the next driver.
+    fn change_plan(&self) -> Option<ChangePlan> {
+        match &self.heat {
+            Some(Heat::Race { .. }) => self.profile().driver_changes.plan,
+            _ => None,
+        }
+    }
+
+    /// Warns of and makes the planned driver changes that are due; never
+    /// in a replay, which takes them from the journal.
+    fn follow_change_plan(&mut self, now: Timestamp) {
+        if self.replay.is_some() {
+            return;
+        }
+        let Some(plan) = self.change_plan() else {
+            return;
+        };
+        let clock = match &self.heat {
+            Some(Heat::Race { race, .. }) if race.state() == RaceState::Running => {
+                race.elapsed(now)
+            }
+            _ => return,
+        };
+        let lanes = self.run.as_ref().map_or(0, |run| run.lanes.len());
+        for lane in 0..lanes {
+            let Some(entry) = self.run.as_ref().and_then(|run| run.lanes.get(lane)) else {
+                continue;
+            };
+            let Some(next) = self.crews.planned(lane, entry, plan.every) else {
+                continue;
+            };
+            if self.lane_done(lane) {
+                continue;
+            }
+            if clock >= next.at {
+                let _ = self.change_driver_at(lane, next.driver, now);
+            } else if !plan.warn.is_zero()
+                && clock + plan.warn >= next.at
+                && self.crews.warn(lane, next.at)
+                && let Some(driver) = crews::team_driver(entry, next.driver).cloned()
+                && let Some(team) = entry.team.clone()
+            {
+                let left = next.at - clock;
+                self.say_now(AnnouncementDto::DriverChangeSoon {
+                    lane,
+                    team,
+                    driver,
+                    in_s: left.as_millis().div_ceil(1_000) as u64,
+                });
+            }
+        }
+    }
+
+    /// `standings` with the planned driver change of each team lane.
+    fn with_next_changes(
+        &self,
+        mut standings: Vec<StandingDto>,
+        state: RaceStatus,
+        elapsed_ms: u64,
+    ) -> Vec<StandingDto> {
+        let Some(plan) = self.change_plan() else {
+            return standings;
+        };
+        if !matches!(state, RaceStatus::Running | RaceStatus::Paused) {
+            return standings;
+        }
+        let clock = Duration::from_millis(elapsed_ms);
+        for standing in &mut standings {
+            if standing.finished || standing.disqualified {
+                continue;
+            }
+            let Some(entry) = self
+                .run
+                .as_ref()
+                .and_then(|run| run.lanes.get(standing.lane))
+            else {
+                continue;
+            };
+            standing.next_change = self
+                .crews
+                .planned(standing.lane, entry, plan.every)
+                .and_then(|next| {
+                    Some(NextChangeDto {
+                        driver: crews::team_driver(entry, next.driver)?.clone(),
+                        in_ms: millis(next.at.saturating_sub(clock)),
+                    })
+                });
+        }
+        standings
     }
 
     /// `standings` with each driver's pit stops, and in races those the
@@ -3390,6 +3484,7 @@ impl Session {
             ),
         };
         let standings = self.with_pit_stops(standings, state);
+        let standings = self.with_next_changes(standings, state, elapsed_ms);
         let profile = self.profile();
         let lane_entries = self.shown_lane_entries();
         Snapshot {
@@ -4183,6 +4278,7 @@ fn empty_standing(lane: usize) -> StandingDto {
         stop_and_go: None,
         pit_stops: 0,
         pit_stops_open: None,
+        next_change: None,
     }
 }
 
@@ -4282,6 +4378,7 @@ fn standing_dto(standing: &Standing) -> StandingDto {
         stop_and_go: standing.stop_and_go.map(stop_and_go_dto),
         pit_stops: 0,
         pit_stops_open: None,
+        next_change: None,
     }
 }
 
@@ -4428,6 +4525,7 @@ mod tests {
             start_lights: None,
             penalties: Default::default(),
             pit_stops: Default::default(),
+            driver_changes: Default::default(),
             scale: None,
         }
     }
@@ -6180,6 +6278,107 @@ mod tests {
         setup.command_at(1_000, Command::Pause).unwrap();
         assert_eq!(setup.session.change_driver(0, 11), Ok(()));
         assert_eq!(setup.session.change_driver(0, 1), Ok(()));
+    }
+
+    /// A time race whose plan changes drivers every 10 s, warned 3 s
+    /// before, with a team on lane 0 and a single driver on lane 1.
+    fn planned_changes() -> Setup {
+        let mut profile = race_profile("r", RaceMode::Time(Duration::from_secs(600)));
+        profile.driver_changes.plan = Some(ChangePlan {
+            every: Duration::from_secs(10),
+            warn: Duration::from_secs(3),
+        });
+        let mut setup = with_profile(profile);
+        setup.session.set_lane_entries(vec![team(0), driver(1)]);
+        setup
+    }
+
+    fn next_change(setup: &Setup, lane: usize) -> Option<(i64, u64)> {
+        let snapshot = setup.session.snapshot();
+        let standing = snapshot.standings.iter().find(|s| s.lane == lane)?;
+        standing
+            .next_change
+            .as_ref()
+            .map(|next| (next.driver.id, next.in_ms))
+    }
+
+    fn soon(setup: &mut Setup) -> Vec<(usize, i64, u64)> {
+        setup
+            .session
+            .take_announcements()
+            .into_iter()
+            .filter_map(|a| match a {
+                AnnouncementDto::DriverChangeSoon {
+                    lane, driver, in_s, ..
+                } => Some((lane, driver.id, in_s)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn at_controller(setup: &Setup, lane: usize) -> Option<i64> {
+        setup.session.snapshot().track.lanes[lane]
+            .driver
+            .as_ref()
+            .map(|d| d.id)
+    }
+
+    #[test]
+    fn the_plan_warns_of_a_change_and_hands_the_car_on_when_it_is_due() {
+        let mut setup = planned_changes();
+        assert_eq!(next_change(&setup, 0), None, "not in setup");
+        setup.command_at(0, Command::Start).unwrap();
+        setup.session.take_announcements();
+        assert_eq!(next_change(&setup, 0), Some((11, 10_000)));
+        assert_eq!(next_change(&setup, 1), None, "a single driver");
+        tick_at(&mut setup, 6_500);
+        assert_eq!(soon(&mut setup), []);
+        tick_at(&mut setup, 7_100);
+        assert_eq!(soon(&mut setup), [(0, 11, 3)]);
+        assert_eq!(next_change(&setup, 0), Some((11, 2_900)));
+        tick_at(&mut setup, 8_000);
+        assert_eq!(soon(&mut setup), [], "warned once");
+        tick_at(&mut setup, 10_000);
+        assert_eq!(at_controller(&setup, 0), Some(11));
+        assert!(setup.session.take_announcements().iter().any(
+            |a| matches!(a, AnnouncementDto::DriverChange { lane: 0, driver } if driver.id == 11)
+        ));
+        assert_eq!(next_change(&setup, 0), Some((1, 10_000)), "round again");
+        // A change by hand starts the interval again.
+        setup.at(13_000);
+        setup.session.change_driver(0, 1).unwrap();
+        assert_eq!(next_change(&setup, 0), Some((11, 10_000)));
+        tick_at(&mut setup, 20_000);
+        assert_eq!(at_controller(&setup, 0), Some(1));
+        tick_at(&mut setup, 23_000);
+        assert_eq!(at_controller(&setup, 0), Some(11));
+    }
+
+    #[test]
+    fn the_plan_waits_during_a_pause_and_is_not_followed_twice_after_a_crash() {
+        let mut before = planned_changes();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.command_at(5_000, Command::Pause).unwrap();
+        tick_at(&mut before, 30_000);
+        assert_eq!(at_controller(&before, 0), Some(1), "not during a pause");
+        assert_eq!(next_change(&before, 0), Some((11, 0)), "due");
+        before.command_at(30_000, Command::Resume).unwrap();
+        tick_at(&mut before, 30_100);
+        assert_eq!(at_controller(&before, 0), Some(11));
+        before.take_result_changes_and_announcements();
+        journal_of(&mut before, &mut journal);
+
+        let mut after = planned_changes();
+        after.session.offer_recovery(journal, Some(31_000));
+        after.session.recover().unwrap();
+        assert_eq!(at_controller(&after, 0), Some(11));
+        let (driver, in_ms) = next_change(&after, 0).unwrap();
+        assert_eq!(driver, 1);
+        assert!(
+            in_ms > 8_000,
+            "{in_ms}: the change from the journal, not a new one"
+        );
     }
 
     #[test]

@@ -4,6 +4,7 @@
 // be online ones), as administrators chose. Announcements play one after
 // the other, never on top of each other.
 
+import { changeIn } from './teams';
 import { announcementText } from './announcements';
 import type { Language, MessageKey, Params } from './i18n';
 import type { Announcement, SessionKind, SpeechOutput } from './protocol';
@@ -111,6 +112,13 @@ export function spokenText(
   const time = (ms: number) => spokenTime(ms, language);
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) });
+  }
+  if (event.kind === 'driver_change_soon') {
+    return t('announce.driver_change_soon', {
+      team: event.team.spoken_name ?? event.team.name,
+      time: changeIn(event.in_s, t),
+      name: event.driver.spoken_name ?? event.driver.name,
+    });
   }
   if (event.kind === 'driver_change') {
     return t('announce.driver_change', {

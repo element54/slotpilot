@@ -2,6 +2,7 @@ import { formatLapTime, formatStand } from './format';
 import type { MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
 import { isRace, type Announcement, type SessionKind } from './protocol';
+import { changeIn } from './teams';
 import { formatTopSpeed } from './timing';
 
 /** The text shown for a race event, or `null` for events not shown (every
@@ -65,6 +66,12 @@ export function announcementText(
       });
     case 'driver_change':
       return t('announce.driver_change', { name: event.driver.name });
+    case 'driver_change_soon':
+      return t('announce.driver_change_soon', {
+        team: event.team.name,
+        time: changeIn(event.in_s, t),
+        name: event.driver.name,
+      });
     case 'pit_stop':
       return t('announce.pit_stop', {
         name: name(event.lane),

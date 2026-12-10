@@ -1411,6 +1411,21 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.driver_change': 'Driver change',
   'analysis.event.driver_change': 'Driver change {name}',
   'results.team_laps': '{name}: {laps} laps',
+  'announce.driver_change_soon': 'Driver change {team} in {time}: {name} takes over',
+  'announce.in_one_minute': 'one minute',
+  'announce.in_minutes': '{minutes} minutes',
+  'announce.in_seconds': '{seconds} seconds',
+  'view.say.driver_change_soon': 'Driver change warning',
+  'race.next_change': 'Change in {time}: {name}',
+  'profiles.driver_changes': 'Driver changes (teams)',
+  'profiles.change_plan': 'Planned changes',
+  'profiles.change_plan_hint':
+    'The service hands each team car to the next driver at this interval; a change by hand starts the interval again. Only in races without heats.',
+  'profiles.change_every': 'Change every (min)',
+  'profiles.change_warn': 'Warning (s)',
+  'profiles.problem.change_plan':
+    'Planned driver changes need an interval above 0 and a shorter warning.',
+  'cockpit.next_change': 'Driver change',
 };
 
 export default en;

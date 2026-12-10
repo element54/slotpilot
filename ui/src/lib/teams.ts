@@ -4,7 +4,8 @@
 // each lap.
 
 import type { ResultDriver, ResultEntry, Team } from './api';
-import type { Lane } from './protocol';
+import type { MessageKey, Params } from './i18n';
+import type { Lane, Standing } from './protocol';
 
 /** Who drives on a lane, as `assign_lane` sends it. */
 export interface Assignment {
@@ -83,6 +84,33 @@ export function startWith(assignment: Assignment, driver: number): Assignment {
 /** Whether a team drives on the lane. */
 export function isTeam(assignment: Assignment): boolean {
   return assignment.team !== null || assignment.co_drivers.length > 0;
+}
+
+/** How long until a planned change, as said: whole minutes as minutes,
+ * else seconds. */
+export function changeIn(seconds: number, t: (key: MessageKey, params?: Params) => string): string {
+  if (seconds === 60) return t('announce.in_one_minute');
+  if (seconds > 60 && seconds % 60 === 0) {
+    return t('announce.in_minutes', { minutes: seconds / 60 });
+  }
+  return t('announce.in_seconds', { seconds });
+}
+
+/** A countdown to a planned change: minutes and seconds, rounded up. */
+export function countdown(ms: number): string {
+  const seconds = Math.ceil(Math.max(ms, 0) / 1_000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/** The planned driver change of a standing as a badge: when and who; `null`
+ * if none. */
+export function changeBadge(
+  standing: Pick<Standing, 'next_change'>,
+  t: (key: MessageKey, params?: Params) => string,
+): string | null {
+  const next = standing.next_change;
+  if (!next) return null;
+  return t('race.next_change', { time: countdown(next.in_ms), name: next.driver.name });
 }
 
 /** What a result calls an entry: its team, else its driver. */

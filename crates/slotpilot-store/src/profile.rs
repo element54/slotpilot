@@ -413,6 +413,26 @@ pub struct RaceProfile {
     /// Which stops count as pit stops, and how many a race (each heat of a
     /// race in heats) allows and asks for.
     pub pit_stops: PitStopSettings,
+    /// How the drivers of a team take turns in a race.
+    pub driver_changes: DriverChangeSettings,
+}
+
+/// How the drivers of a team take turns in a race; nothing planned by
+/// default, race control changes them by hand.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DriverChangeSettings {
+    /// When the service hands a team car to the next driver on its own.
+    pub plan: Option<ChangePlan>,
+}
+
+/// A planned driver change every `every` on the race clock after the last
+/// change (or the start), to the next of the lane's drivers in their order,
+/// announced `warn` before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChangePlan {
+    pub every: Duration,
+    /// Zero: no warning.
+    pub warn: Duration,
 }
 
 /// Pit stops: every stop at a lane's refuel point (start/finish for lanes
@@ -965,6 +985,7 @@ impl RaceProfile {
         let fuel = file.fuel.map(fuel_rules).transpose()?;
         let (stop_and_go, penalties) = penalty_settings(file.penalties)?;
         let pit_stops = pit_stop_settings(file.pit_stops)?;
+        let driver_changes = driver_change_settings(file.driver_changes)?;
         if file.scale.is_some_and(|scale| !valid_scale(scale)) {
             return Err(invalid(format!(
                 "scale must be from {} to {}",
@@ -975,6 +996,7 @@ impl RaceProfile {
         Ok(RaceProfile {
             penalties,
             pit_stops,
+            driver_changes,
             scale: file.scale,
             id: id.to_owned(),
             name,
@@ -1100,6 +1122,7 @@ impl RaceProfile {
             penalties: penalties_file(rules.stop_and_go, &self.penalties),
             scale: self.scale,
             pit_stops: pit_stops_file(self.pit_stops),
+            driver_changes: driver_changes_file(self.driver_changes),
         })
     }
 }
@@ -1442,6 +1465,66 @@ struct RaceFile {
     scale: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pit_stops: Option<PitStopsFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    driver_changes: Option<DriverChangesFile>,
+}
+
+/// Driver changes of teams; left out while nothing is set.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DriverChangesFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    plan: Option<ChangePlanFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangePlanFile {
+    every_s: f64,
+    #[serde(default = "default_change_warning_s")]
+    warn_s: f64,
+}
+
+fn default_change_warning_s() -> f64 {
+    60.0
+}
+
+fn driver_change_settings(
+    file: Option<DriverChangesFile>,
+) -> Result<DriverChangeSettings, ProfileError> {
+    let Some(file) = file else {
+        return Ok(DriverChangeSettings::default());
+    };
+    let plan = file
+        .plan
+        .map(|plan| {
+            let every = positive_seconds(plan.every_s)
+                .ok_or_else(|| invalid("driver_changes: plan: every_s must be above 0"))?;
+            let warn = if plan.warn_s == 0.0 {
+                Duration::ZERO
+            } else {
+                positive_seconds(plan.warn_s)
+                    .ok_or_else(|| invalid("driver_changes: plan: warn_s must not be below 0"))?
+            };
+            if warn >= every {
+                return Err(invalid(
+                    "driver_changes: plan: warn_s must be less than every_s",
+                ));
+            }
+            Ok(ChangePlan { every, warn })
+        })
+        .transpose()?;
+    Ok(DriverChangeSettings { plan })
+}
+
+/// `None` when nothing is set, so the section is left out.
+fn driver_changes_file(settings: DriverChangeSettings) -> Option<DriverChangesFile> {
+    (settings != DriverChangeSettings::default()).then(|| DriverChangesFile {
+        plan: settings.plan.map(|plan| ChangePlanFile {
+            every_s: plan.every.as_secs_f64(),
+            warn_s: plan.warn.as_secs_f64(),
+        }),
+    })
 }
 
 /// Pit stops: what counts, and the limits of a race; left out while all
@@ -3040,6 +3123,54 @@ mod tests {
             let mut value = race_json();
             value["pit_stops"] = pit_stops.clone();
             assert!(race(value).is_err(), "{pit_stops}");
+        }
+    }
+
+    #[test]
+    fn plans_no_driver_changes_by_default() {
+        let profile = race(race_json()).unwrap();
+        assert_eq!(profile.driver_changes, DriverChangeSettings::default());
+        assert!(!profile.to_json().contains("driver_changes"));
+    }
+
+    #[test]
+    fn reads_a_driver_change_plan() {
+        let mut value = race_json();
+        value["driver_changes"] = json!({"plan": {"every_s": 600, "warn_s": 30}});
+        let profile = race(value).unwrap();
+        assert_eq!(
+            profile.driver_changes.plan,
+            Some(ChangePlan {
+                every: Duration::from_secs(600),
+                warn: Duration::from_secs(30),
+            })
+        );
+        let written = profile.to_json();
+        assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        let mut value = race_json();
+        value["driver_changes"] = json!({"plan": {"every_s": 300}});
+        let plan = race(value).unwrap().driver_changes.plan.unwrap();
+        assert_eq!(plan.warn, Duration::from_secs(60));
+        let mut value = race_json();
+        value["driver_changes"] = json!({"plan": {"every_s": 300, "warn_s": 0}});
+        assert_eq!(
+            race(value).unwrap().driver_changes.plan.unwrap().warn,
+            Duration::ZERO
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_driver_change_plans() {
+        for changes in [
+            json!({"plan": {"every_s": 0}}),
+            json!({"plan": {"every_s": 60, "warn_s": -1}}),
+            json!({"plan": {"every_s": 60, "warn_s": 60}}),
+            json!({"plan": {}}),
+            json!({"every_s": 60}),
+        ] {
+            let mut value = race_json();
+            value["driver_changes"] = changes.clone();
+            assert!(race(value).is_err(), "{changes}");
         }
     }
 

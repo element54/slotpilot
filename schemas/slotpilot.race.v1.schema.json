@@ -300,6 +300,37 @@
         }
       ]
     },
+    "driver_changes": {
+      "description": "Optional: how the drivers of a team (several drivers on one lane) take turns in a race. Race control can always hand a team car to another driver by hand. Missing or null: nothing planned.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "plan": {
+              "description": "The service hands each team car to the next of the lane's drivers, in their order and round again, every_s on the race clock after the last change or the start; a change by hand starts the interval again. Missing or null: no plan. The parser also refuses a warn_s not below every_s.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["every_s"],
+                  "properties": {
+                    "every_s": { "type": "number", "exclusiveMinimum": 0 },
+                    "warn_s": {
+                      "description": "How long before a planned change it is announced and counted down; 0: not. Default: 60.",
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
     "meeting": {
       "description": "Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed.",
       "oneOf": [

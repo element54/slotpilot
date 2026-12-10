@@ -205,6 +205,15 @@ export interface RaceFile {
   scale?: number | null;
   /** Missing or `null`: stops count from 1 s on, without limits. */
   pit_stops?: PitStopsFile | null;
+  /** Missing or `null`: no driver changes planned. */
+  driver_changes?: DriverChangesFile | null;
+}
+
+/** How the drivers of a team take turns. */
+export interface DriverChangesFile {
+  /** A change every `every_s` on the race clock, warned `warn_s` before
+   * (missing: 60, 0: not); missing or `null`: none planned. */
+  plan?: { every_s: number; warn_s?: number } | null;
 }
 
 /** Pit stops: which count, and the limits of a race. */
@@ -448,6 +457,11 @@ export interface RaceForm {
   pitMin: NumberField;
   pitMinPenalty: PenaltyFile['kind'];
   pitMinAmount: NumberField;
+  /** Planned driver changes of teams: every so many minutes, warned so
+   * many seconds before. */
+  changePlanOn: boolean;
+  changeEveryMin: NumberField;
+  changeWarnS: NumberField;
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -1064,6 +1078,9 @@ export function newRaceForm(): RaceForm {
     pitMin: 1,
     pitMinPenalty: 'time',
     pitMinAmount: 10,
+    changePlanOn: false,
+    changeEveryMin: 15,
+    changeWarnS: 60,
   };
 }
 
@@ -1225,6 +1242,46 @@ function pitStopsFile(form: RaceForm): PitStopsFile | null {
         }
       : {}),
   };
+}
+
+function driverChangesForm(
+  file: DriverChangesFile | null | undefined,
+  form: RaceForm,
+): Partial<RaceForm> {
+  const plan = file?.plan ?? null;
+  if (plan === null) return { changePlanOn: false };
+  return {
+    changePlanOn: true,
+    changeEveryMin: minutes(plan.every_s),
+    changeWarnS: plan.warn_s ?? form.changeWarnS,
+  };
+}
+
+/** The driver changes section, or `null` while nothing is planned. */
+function driverChangesFile(form: RaceForm): DriverChangesFile | null {
+  if (!form.changePlanOn) return null;
+  return {
+    plan: {
+      every_s: seconds(form.changeEveryMin ?? 0),
+      warn_s: roundSeconds(form.changeWarnS ?? 0),
+    },
+  };
+}
+
+function driverChangeProblems(form: RaceForm): Problem[] {
+  if (!form.changePlanOn) return [];
+  const every = form.changeEveryMin;
+  const warn = form.changeWarnS;
+  if (
+    every === null ||
+    !positiveSeconds(every * 60) ||
+    warn === null ||
+    warn < 0 ||
+    warn >= every * 60
+  ) {
+    return [{ key: 'profiles.problem.change_plan' }];
+  }
+  return [];
 }
 
 function pitStopProblems(form: RaceForm): Problem[] {
@@ -1406,6 +1463,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     ...startLightsForm(file.start_lights),
     ...penaltiesForm(file.penalties, form),
     ...pitStopsForm(file.pit_stops, form),
+    ...driverChangesForm(file.driver_changes, form),
   };
 }
 
@@ -1424,6 +1482,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
   const start_lights = startLightsFile(form);
   const penalties = penaltiesFile(form);
   const pit_stops = pitStopsFile(form);
+  const driver_changes = driverChangesFile(form);
   return {
     format: 'slotpilot.race',
     version: 1,
@@ -1446,6 +1505,7 @@ export function raceFileFrom(form: RaceForm): RaceFile {
     ...(penalties ? { penalties } : {}),
     ...(form.scale === null ? {} : { scale: form.scale }),
     ...(pit_stops ? { pit_stops } : {}),
+    ...(driver_changes ? { driver_changes } : {}),
   };
 }
 
@@ -1485,5 +1545,11 @@ export function raceProblems(form: RaceForm): Problem[] {
   ) {
     problems.push({ key: 'profiles.problem.finalists', params: { max: MAX_LANES } });
   }
-  return [...problems, ...fuelProblems(form), ...penaltyProblems(form), ...pitStopProblems(form)];
+  return [
+    ...problems,
+    ...fuelProblems(form),
+    ...penaltyProblems(form),
+    ...pitStopProblems(form),
+    ...driverChangeProblems(form),
+  ];
 }

@@ -1391,6 +1391,39 @@
     </fieldset>
 
     <fieldset>
+      <legend>{t('profiles.driver_changes')}</legend>
+      <label class="check">
+        <input type="checkbox" bind:checked={race.changePlanOn} />
+        <span>{t('profiles.change_plan')}</span>
+      </label>
+      <p class="hint">{t('profiles.change_plan_hint')}</p>
+      {#if race.changePlanOn}
+        <div class="pair">
+          <label>
+            <span>{t('profiles.change_every')}</span>
+            <input
+              type="number"
+              min="0.1"
+              step="any"
+              value={race.changeEveryMin ?? ''}
+              oninput={(e) => (race.changeEveryMin = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.change_warn')}</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={race.changeWarnS ?? ''}
+              oninput={(e) => (race.changeWarnS = numberOf(e.currentTarget))}
+            />
+          </label>
+        </div>
+      {/if}
+    </fieldset>
+
+    <fieldset>
       <legend>{t('profiles.pit_stops')}</legend>
       <p class="hint">{t('profiles.pit_stops_hint')}</p>
       <label>
