@@ -1,6 +1,6 @@
 //! The connection to the track controller that the chosen track profile
-//! names: the simulator, the legacy controller on a serial port or the
-//! legacy USB box.
+//! names: the simulator, the legacy controller on a serial port, the
+//! legacy USB box or an OSRP device on a serial port.
 //!
 //! A thread of its own ([`run`]) opens the controller, hands its events to
 //! the service and opens it again when the profile asks for another one or
@@ -16,6 +16,7 @@ use slotpilot_cc_legacy::{
     ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
     StartLightOutputs, Tap, due, usbbox,
 };
+use slotpilot_cc_osrp as osrp;
 use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_store::{
     ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, SpeedTrap, TrackProfile,
@@ -29,7 +30,7 @@ pub const RETRY: Duration = Duration::from_secs(3);
 /// How often the reader looks whether another controller is wanted.
 const CHECK_EVERY: Duration = Duration::from_millis(50);
 
-/// A legacy controller and where to find it.
+/// A wired controller and where to find it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Device {
     /// The Arduino Due controller on this serial port.
@@ -37,6 +38,8 @@ pub enum Device {
     /// The USB box with this box number, or without one the only box
     /// plugged in.
     UsbBox(Option<u8>),
+    /// An OSRP device on this serial port.
+    Osrp(String),
 }
 
 impl Device {
@@ -44,6 +47,15 @@ impl Device {
         match self {
             Device::Serial(_) => ControllerKind::LegacyArduinoDue,
             Device::UsbBox(_) => ControllerKind::LegacyUsbBox,
+            Device::Osrp(_) => ControllerKind::OsrpSerial,
+        }
+    }
+
+    /// The serial port, for a device on one.
+    pub fn port(&self) -> Option<&str> {
+        match self {
+            Device::Serial(port) | Device::Osrp(port) => Some(port),
+            Device::UsbBox(_) => None,
         }
     }
 }
@@ -79,10 +91,7 @@ impl Wanted {
     }
 
     fn port(&self) -> Option<String> {
-        match self.device() {
-            Some(Device::Serial(port)) => Some(port.clone()),
-            _ => None,
-        }
+        self.device().and_then(Device::port).map(str::to_owned)
     }
 
     fn box_number(&self) -> Option<u8> {
@@ -104,6 +113,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         }
         ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
         ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
+        ControllerChoice::OsrpSerial { port } => Device::Osrp(port.clone()),
     };
     let unusable =
         |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
@@ -241,6 +251,27 @@ impl From<usbbox::OpenError> for Failure {
             OpenError::Io(_) | OpenError::Answer(_) => ControllerError::Io,
             OpenError::UnknownKind(_) => ControllerError::UnknownBoard,
             OpenError::Config(_) => ControllerError::Wiring,
+        };
+        Failure {
+            error: code,
+            detail: Some(error.to_string()),
+        }
+    }
+}
+
+impl From<osrp::OpenError> for Failure {
+    fn from(error: osrp::OpenError) -> Failure {
+        use osrp::OpenError;
+        use std::io::ErrorKind;
+        let code = match &error {
+            OpenError::Port(_) => ControllerError::Port,
+            OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => ControllerError::Access,
+            OpenError::Io(_) | OpenError::Refused(..) | OpenError::Malformed(_) => {
+                ControllerError::Io
+            }
+            OpenError::NoAnswer => ControllerError::NoAnswer,
+            OpenError::Incompatible(_) => ControllerError::UnknownBoard,
+            OpenError::Missing(_) | OpenError::Pin(..) => ControllerError::Wiring,
         };
         Failure {
             error: code,
@@ -460,7 +491,18 @@ impl From<usbbox::UsbBox> for Opened {
     }
 }
 
-/// Opens a legacy controller.
+impl From<osrp::Osrp> for Opened {
+    fn from(device: osrp::Osrp) -> Opened {
+        let controller = device.controller;
+        Opened {
+            connection: device.connection,
+            box_number: None,
+            ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+        }
+    }
+}
+
+/// Opens a wired controller.
 pub type Opener = Box<dyn FnMut(&Device, LegacyConfig) -> Result<Opened, Failure> + Send>;
 
 /// The opener for real hardware.
@@ -472,6 +514,9 @@ pub fn hardware_opener(log: Option<ControllerLog>) -> Opener {
                 .map(Opened::from)
                 .map_err(Failure::from),
             Device::UsbBox(number) => usbbox::open(*number, config)
+                .map(Opened::from)
+                .map_err(Failure::from),
+            Device::Osrp(port) => osrp::open(port, config)
                 .map(Opened::from)
                 .map_err(Failure::from),
         });
@@ -490,6 +535,12 @@ pub fn hardware_opener(log: Option<ControllerLog>) -> Opener {
                     .map(|usb_box| logged_usb_box(usb_box, &log))
                     .map_err(Failure::from)
             }
+            Device::Osrp(port) => osrp::open_port(port)
+                .and_then(|port| {
+                    osrp::start(Tap::new(port, log.sink()), config, osrp::Timing::default())
+                })
+                .map(|device| logged_osrp(device, &log))
+                .map_err(Failure::from),
         };
         if let Err(failure) = &opened {
             let detail = failure.detail.as_deref().unwrap_or("");
@@ -522,6 +573,28 @@ fn logged_due(legacy: due::Legacy, log: &ControllerLog) -> Opened {
     Opened::from(due::Legacy {
         connection,
         controller: legacy.controller,
+        inputs: std::sync::mpsc::channel().1,
+    })
+}
+
+/// An OSRP device whose events go to `log`.
+fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
+    let hello = device.controller.hello();
+    log.note(&format!(
+        "connected: {} {:?}, uid {}, firmware {}, OSRP {}.{}",
+        hello.board, hello.name, hello.uid, hello.firmware, hello.proto.0, hello.proto.1
+    ));
+    let controller = device.controller.clone();
+    log.watch(device.inputs, move || {
+        controller.ended().map(|ended| ended.to_string())
+    });
+    let connection = Connection {
+        events: log.relay(device.connection.events),
+        controller: device.connection.controller,
+    };
+    Opened::from(osrp::Osrp {
+        connection,
+        controller: device.controller,
         inputs: std::sync::mpsc::channel().1,
     })
 }
@@ -1005,6 +1078,64 @@ pub(crate) mod tests {
                 .map_err(Failure::from)
         });
         (opener, boxes)
+    }
+
+    /// Opens a fake OSRP device on any port but `"small"`, where the
+    /// device lacks pin 6.
+    fn fake_osrp_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>) {
+        let (sender, devices) = mpsc::channel();
+        let opener: Opener = Box::new(move |device, config| {
+            let Device::Osrp(port) = device else {
+                return Err(usbbox::OpenError::NotFound.into());
+            };
+            let (fake, state) = osrp::fake::FakeDevice::new();
+            if port == "small" {
+                state.lock().unwrap().pins.retain(|(pin, ..)| *pin != 6);
+            }
+            let _ = sender.send(state);
+            let timing = osrp::Timing {
+                response_timeout: Duration::from_millis(50),
+                startup_timeout: Duration::from_millis(200),
+                silence: Duration::from_millis(300),
+                keepalive: Duration::from_millis(30),
+                ..osrp::Timing::default()
+            };
+            osrp::start(fake, config, timing)
+                .map(Opened::from)
+                .map_err(Failure::from)
+        });
+        (opener, devices)
+    }
+
+    #[test]
+    fn connects_an_osrp_device_and_passes_its_events_on() {
+        let (opener, devices) = fake_osrp_opener();
+        let harness = Harness::with(opener, mpsc::channel().1);
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpSerial {
+            port: "/dev/ttyACM1".into(),
+        };
+        harness.link.want(wanted(&track));
+        let fake = devices.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+        let status = harness.link.status();
+        assert_eq!(status.kind, ControllerKind::OsrpSerial);
+        assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
+
+        fake.lock().unwrap().set_input(2, Level::Low);
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 1, .. })
+        ));
+
+        // A device without a pin the wiring names does not fit.
+        track.controller = ControllerChoice::OsrpSerial {
+            port: "small".into(),
+        };
+        harness.link.want(wanted(&track));
+        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        assert_eq!(harness.link.status().error, Some(ControllerError::Wiring));
     }
 
     /// Reads the log until it holds `wanted`.

@@ -23,6 +23,7 @@ use slotpilot_cc_legacy::{
     due::{Legacy, LegacyController},
     usbbox::{UsbBox, UsbBoxController},
 };
+use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::Simulator;
 use slotpilot_core::Timestamp;
 
@@ -72,14 +73,18 @@ impl TestSpec {
                 device: Device::UsbBox(_),
                 ..
             } => TestKind::LegacyUsbBox,
+            TestSpec::Legacy {
+                device: Device::Osrp(_),
+                ..
+            } => TestKind::OsrpSerial,
         }
     }
 
-    /// The serial port or the box number of a legacy controller.
+    /// The serial port or the box number of a wired controller.
     fn place(&self) -> (Option<String>, Option<u8>) {
         match self {
             TestSpec::Legacy {
-                device: Device::Serial(port),
+                device: Device::Serial(port) | Device::Osrp(port),
                 ..
             } => (Some(port.clone()), None),
             TestSpec::Legacy {
@@ -141,6 +146,7 @@ pub enum TestKind {
     Simulator,
     LegacyArduinoDue,
     LegacyUsbBox,
+    OsrpSerial,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -272,6 +278,7 @@ pub struct TestStatus {
 pub enum Hardware {
     Due(Arc<LegacyController>),
     UsbBox(Arc<UsbBoxController>),
+    Osrp(Arc<OsrpController>),
 }
 
 impl Hardware {
@@ -279,6 +286,7 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.board().inputs(),
             Hardware::UsbBox(usb_box) => usb_box.identity().kind.inputs(),
+            Hardware::Osrp(device) => pin_count(device.info().inputs),
         }
     }
 
@@ -286,6 +294,9 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.board().outputs(),
             Hardware::UsbBox(usb_box) => usb_box.identity().kind.outputs(),
+            // Its outputs are configured from a track's wiring, which a
+            // test has none of; setting them directly is not offered.
+            Hardware::Osrp(_) => 0,
         }
     }
 
@@ -293,6 +304,7 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.inputs(),
             Hardware::UsbBox(usb_box) => usb_box.inputs(),
+            Hardware::Osrp(device) => device.inputs(),
         }
     }
 
@@ -301,6 +313,7 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.ended(),
             Hardware::UsbBox(usb_box) => usb_box.ended(),
+            Hardware::Osrp(device) => device.ended(),
         }
         .map(|ended| ended.to_string())
     }
@@ -309,13 +322,14 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.set_outputs(mask),
             Hardware::UsbBox(usb_box) => usb_box.set_outputs(mask),
+            Hardware::Osrp(_) => {}
         }
     }
 
     /// The box number of a USB box; 1 if its firmware does not know it.
     fn box_number(&self) -> Option<u8> {
         match self {
-            Hardware::Due(_) => None,
+            Hardware::Due(_) | Hardware::Osrp(_) => None,
             Hardware::UsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
@@ -324,6 +338,22 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.clone(),
             Hardware::UsbBox(usb_box) => usb_box.clone(),
+            Hardware::Osrp(device) => device.clone(),
+        }
+    }
+}
+
+/// A pin count as the controller info gives it, at most 64.
+fn pin_count(count: Option<usize>) -> u8 {
+    count.map_or(0, |count| u8::try_from(count.min(64)).unwrap_or(64))
+}
+
+impl From<Osrp> for Opened {
+    fn from(device: Osrp) -> Opened {
+        Opened {
+            connection: device.connection,
+            hardware: Hardware::Osrp(device.controller),
+            inputs: device.inputs,
         }
     }
 }
@@ -376,6 +406,16 @@ pub fn hardware_test_opener() -> TestOpener {
                 .map(Opened::from)
                 .map_err(Failure::from)
         }
+        Device::Osrp(port) => slotpilot_cc_osrp::open_port(port)
+            .and_then(|port| {
+                slotpilot_cc_osrp::start(
+                    Tap::new(port, sink),
+                    config,
+                    slotpilot_cc_osrp::Timing::default(),
+                )
+            })
+            .map(Opened::from)
+            .map_err(Failure::from),
     })
 }
 
@@ -475,7 +515,7 @@ impl ConnectorTest {
                 device, sensors, ..
             } => {
                 let found = match device {
-                    Device::Serial(port) => !port.trim().is_empty(),
+                    Device::Serial(port) | Device::Osrp(port) => !port.trim().is_empty(),
                     Device::UsbBox(number) => *number != Some(0),
                 };
                 found && sensors.len() <= MAX_SIM_LANES
@@ -942,12 +982,13 @@ mod tests {
         Link,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
     ) {
-        let (test, link, boards, _boxes) = fixture_with_boxes(idle_stop);
+        let (test, link, boards, _boxes, _devices) = fixture_with_boxes(idle_stop);
         (test, link, boards)
     }
 
-    /// As [`fixture`], with a fake USB box with box number 1; each opened
-    /// box's state comes out of the last channel.
+    /// As [`fixture`], with a fake USB box with box number 1 and a fake
+    /// OSRP device on any port; each opened box's and device's state comes
+    /// out of the last two channels.
     #[allow(clippy::type_complexity)]
     fn fixture_with_boxes(
         idle_stop: Duration,
@@ -956,7 +997,10 @@ mod tests {
         Link,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeBoxState>>>,
+        std::sync::mpsc::Receiver<Arc<Mutex<slotpilot_cc_osrp::fake::FakeState>>>,
     ) {
+        let (osrp_sender, devices) = std::sync::mpsc::channel();
+        let osrp_sender = Mutex::new(osrp_sender);
         let (sender, boards) = std::sync::mpsc::channel();
         let sender = Mutex::new(sender);
         let (box_sender, boxes) = std::sync::mpsc::channel();
@@ -983,6 +1027,17 @@ mod tests {
                 Device::UsbBox(number) => {
                     let number = number.unwrap_or_default();
                     return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(number).into());
+                }
+                Device::Osrp(_) => {
+                    let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
+                    let _ = osrp_sender.lock().unwrap().send(state);
+                    return slotpilot_cc_osrp::start(
+                        Tap::new(fake, sink),
+                        config,
+                        slotpilot_cc_osrp::Timing::default(),
+                    )
+                    .map(Opened::from)
+                    .map_err(Failure::from);
                 }
             };
             if port == "missing" {
@@ -1014,7 +1069,39 @@ mod tests {
                 port_retry: Duration::from_secs(1),
             },
         );
-        (test, link, boards, boxes)
+        (test, link, boards, boxes, devices)
+    }
+
+    #[test]
+    fn an_osrp_device_is_tested_by_its_port() {
+        let (test, link, _boards, _boxes, devices) = fixture_with_boxes(WAIT);
+        let spec = TestSpec::Legacy {
+            device: Device::Osrp("/dev/ttyACM1".into()),
+            sensors: vec![1, 2],
+            chaos: vec![5],
+            active: Level::Low,
+        };
+        test.start(spec, true).unwrap();
+        let fake = devices.recv_timeout(WAIT).unwrap();
+        let status = wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(link.status().state, ControllerState::Testing);
+        assert_eq!(status.kind, Some(TestKind::OsrpSerial));
+        assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
+        let io = status.io.as_ref().unwrap();
+        assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
+        fake.lock()
+            .unwrap()
+            .set_input(2, slotpilot_cc_legacy::Level::Low);
+        wait_for(&test, |s| {
+            has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
+        });
+        // Outputs cannot be set by hand: a test configures none.
+        assert_eq!(
+            test.set_outputs(Some(vec![true])),
+            Err(TestError::Unsupported)
+        );
+        test.stop().unwrap();
+        wait_for(&test, |s| s.state == TestState::Stopped);
     }
 
     fn legacy(port: &str) -> TestSpec {
@@ -1143,7 +1230,7 @@ mod tests {
 
     #[test]
     fn a_usb_box_is_tested_as_the_arduino_due_is() {
-        let (test, link, _boards, boxes) = fixture_with_boxes(WAIT);
+        let (test, link, _boards, boxes, _devices) = fixture_with_boxes(WAIT);
         let spec = |number| TestSpec::Legacy {
             device: Device::UsbBox(number),
             sensors: vec![1, 2],
