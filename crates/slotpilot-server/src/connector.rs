@@ -14,6 +14,9 @@ use std::time::Duration;
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
+use slotpilot_store::OsrpTarget;
+
+pub use crate::osrp_net::OsrpNetwork;
 use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_cc_wiring::{
     ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
@@ -41,6 +44,8 @@ pub enum Device {
     UsbBox(Option<u8>),
     /// An OSRP device on this serial port.
     Osrp(String),
+    /// An OSRP device on the network.
+    OsrpTcp(OsrpTarget),
 }
 
 impl Device {
@@ -49,6 +54,7 @@ impl Device {
             Device::Serial(_) => ControllerKind::LegacyArduinoDue,
             Device::UsbBox(_) => ControllerKind::LegacyUsbBox,
             Device::Osrp(_) => ControllerKind::OsrpSerial,
+            Device::OsrpTcp(_) => ControllerKind::OsrpTcp,
         }
     }
 
@@ -56,7 +62,23 @@ impl Device {
     pub fn port(&self) -> Option<&str> {
         match self {
             Device::Serial(port) | Device::Osrp(port) => Some(port),
-            Device::UsbBox(_) => None,
+            Device::UsbBox(_) | Device::OsrpTcp(_) => None,
+        }
+    }
+
+    /// The network address asked for, `host:port`.
+    pub fn address(&self) -> Option<String> {
+        match self {
+            Device::OsrpTcp(OsrpTarget::Address { host, port }) => Some(format!("{host}:{port}")),
+            _ => None,
+        }
+    }
+
+    /// The uid of a device asked for by it.
+    pub fn uid(&self) -> Option<&str> {
+        match self {
+            Device::OsrpTcp(OsrpTarget::Uid(uid)) => Some(uid),
+            _ => None,
         }
     }
 }
@@ -101,6 +123,14 @@ impl Wanted {
             _ => None,
         }
     }
+
+    fn address(&self) -> Option<String> {
+        self.device().and_then(Device::address)
+    }
+
+    fn uid(&self) -> Option<String> {
+        self.device().and_then(Device::uid).map(str::to_owned)
+    }
 }
 
 /// The controller `track` asks for, with its wiring.
@@ -115,6 +145,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
         ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
         ControllerChoice::OsrpSerial { port } => Device::Osrp(port.clone()),
+        ControllerChoice::OsrpTcp(target) => Device::OsrpTcp(target.clone()),
     };
     let unusable =
         |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
@@ -266,6 +297,9 @@ impl From<osrp::OpenError> for Failure {
         use std::io::ErrorKind;
         let code = match &error {
             OpenError::Port(_) => ControllerError::Port,
+            OpenError::Connect(_) => ControllerError::Unreachable,
+            OpenError::NotFound(_) => ControllerError::NotAnnounced,
+            OpenError::WrongDevice { .. } => ControllerError::WrongDevice,
             OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => ControllerError::Access,
             OpenError::Io(_) | OpenError::Refused(..) | OpenError::Malformed(_) => {
                 ControllerError::Io
@@ -292,9 +326,8 @@ enum State {
 
 struct Inner {
     wanted: Wanted,
-    /// The box number of the USB box connected, which the profile may
-    /// leave out.
-    found_box: Option<u8>,
+    /// What was found on connecting that the profile may leave out.
+    found: Found,
     /// Counts the changes of `wanted`, so the reader notices them.
     generation: u64,
     state: State,
@@ -317,7 +350,7 @@ impl Default for Link {
             inner: Arc::new((
                 Mutex::new(Inner {
                     wanted: Wanted::Simulator(SimOptions::default()),
-                    found_box: None,
+                    found: Found::default(),
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
@@ -398,11 +431,17 @@ impl Link {
             State::Suspended => (ControllerState::Testing, None),
             State::Failed(failure) => (ControllerState::Failed, Some(failure.clone())),
         };
-        let found_box = inner.found_box.filter(|_| inner.state == State::Connected);
+        let found = if inner.state == State::Connected {
+            inner.found.clone()
+        } else {
+            Found::default()
+        };
         ControllerDto {
             kind: inner.wanted.kind(),
             port: inner.wanted.port(),
-            box_number: inner.wanted.box_number().or(found_box),
+            box_number: inner.wanted.box_number().or(found.box_number),
+            address: inner.wanted.address().or(found.address),
+            uid: inner.wanted.uid(),
             state,
             error: failure.as_ref().map(|failure| failure.error),
             detail: failure.and_then(|failure| failure.detail),
@@ -423,15 +462,15 @@ impl Link {
 
     /// Sets the state, unless something else is wanted meanwhile.
     fn set_state(&self, generation: u64, state: State) {
-        self.set_state_found(generation, state, None);
+        self.set_state_found(generation, state, Found::default());
     }
 
-    /// Sets the state with the box number of a USB box connected.
-    fn set_state_found(&self, generation: u64, state: State, found_box: Option<u8>) {
+    /// Sets the state with what was found on connecting.
+    fn set_state_found(&self, generation: u64, state: State, found: Found) {
         let mut inner = self.lock();
         if inner.generation == generation {
             inner.state = state;
-            inner.found_box = found_box;
+            inner.found = found;
         }
     }
 
@@ -460,11 +499,22 @@ pub trait Target: Send + 'static {
     fn changed(&self);
 }
 
-/// A legacy controller opened.
+/// What was found on connecting that the profile may leave out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Found {
+    /// The box number of a USB box.
+    box_number: Option<u8>,
+    /// The network address of a device found by its uid.
+    address: Option<String>,
+}
+
+/// A wired controller opened.
 pub struct Opened {
     pub connection: Connection,
     /// The box number of a USB box.
     pub box_number: Option<u8>,
+    /// The network address connected to.
+    pub address: Option<String>,
     /// Why the connection ended, in the connector's words, once it has.
     pub ended: Box<dyn Fn() -> Option<String> + Send>,
 }
@@ -475,6 +525,7 @@ impl From<due::Legacy> for Opened {
         Opened {
             connection: legacy.connection,
             box_number: None,
+            address: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
         }
     }
@@ -486,6 +537,7 @@ impl From<usbbox::UsbBox> for Opened {
         Opened {
             // A box whose firmware does not know its number is number 1.
             box_number: Some(controller.identity().box_number.unwrap_or(1)),
+            address: None,
             connection: usb_box.connection,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
         }
@@ -498,6 +550,7 @@ impl From<osrp::Osrp> for Opened {
         Opened {
             connection: device.connection,
             box_number: None,
+            address: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
         }
     }
@@ -506,11 +559,35 @@ impl From<osrp::Osrp> for Opened {
 /// Opens a wired controller.
 pub type Opener = Box<dyn FnMut(&Device, WiringConfig) -> Result<Opened, Failure> + Send>;
 
+/// Opens an OSRP device on the network, its bytes through `tap`.
+pub fn open_osrp_tcp<P: std::io::Read + std::io::Write + Send + 'static>(
+    network: &OsrpNetwork,
+    target: &OsrpTarget,
+    config: WiringConfig,
+    tap: impl FnOnce(std::net::TcpStream) -> P,
+) -> Result<(osrp::Osrp, Option<String>), Failure> {
+    let connected = network.connect(target)?;
+    let address = connected.address();
+    let uid = connected.uid.clone();
+    let device = osrp::start_expecting(
+        tap(connected.stream),
+        config,
+        osrp::Timing::default(),
+        uid.as_deref(),
+    )?;
+    Ok((device, address))
+}
+
 /// The opener for real hardware.
 /// With `log`, everything said with the controller is written to it.
-pub fn hardware_opener(log: Option<ControllerLog>) -> Opener {
+pub fn hardware_opener(log: Option<ControllerLog>, network: OsrpNetwork) -> Opener {
     let Some(log) = log else {
-        return Box::new(|device, config| match device {
+        return Box::new(move |device, config| match device {
+            Device::OsrpTcp(target) => open_osrp_tcp(&network, target, config, |stream| stream)
+                .map(|(device, address)| Opened {
+                    address,
+                    ..Opened::from(device)
+                }),
             Device::Serial(port) => due::open(port, config)
                 .map(Opened::from)
                 .map_err(Failure::from),
@@ -542,6 +619,18 @@ pub fn hardware_opener(log: Option<ControllerLog>) -> Opener {
                 })
                 .map(|device| logged_osrp(device, &log))
                 .map_err(Failure::from),
+            Device::OsrpTcp(target) => open_osrp_tcp(&network, target, config, |stream| {
+                Tap::new(stream, log.sink())
+            })
+            .map(|(device, address)| {
+                if let Some(address) = &address {
+                    log.note(&format!("at {address}"));
+                }
+                Opened {
+                    address,
+                    ..logged_osrp(device, &log)
+                }
+            }),
         };
         if let Err(failure) = &opened {
             let detail = failure.detail.as_deref().unwrap_or("");
@@ -677,17 +766,25 @@ pub fn run(
                 Ok(Opened {
                     connection,
                     box_number,
+                    address,
                     ended,
                 }) if link.is_current(generation) => {
-                    match box_number {
-                        Some(number) => {
+                    match (box_number, &address) {
+                        (Some(number), _) => {
                             tracing::info!("controller connected: {device:?}, box {number}")
                         }
-                        None => tracing::info!("controller connected: {device:?}"),
+                        (None, Some(address)) => {
+                            tracing::info!("controller connected: {device:?} at {address}")
+                        }
+                        (None, None) => tracing::info!("controller connected: {device:?}"),
                     }
                     last_failure = None;
                     target.attach(connection.controller.clone());
-                    link.set_state_found(generation, State::Connected, box_number);
+                    let found = Found {
+                        box_number,
+                        address,
+                    };
+                    link.set_state_found(generation, State::Connected, found);
                     target.changed();
                     if read(link, generation, &connection.events, target) == Read::Lost {
                         let detail = ended();
@@ -1106,6 +1203,59 @@ pub(crate) mod tests {
                 .map_err(Failure::from)
         });
         (opener, devices)
+    }
+
+    #[test]
+    fn connects_an_osrp_device_on_the_network() {
+        let (address, fake) = osrp::fake::listening();
+        let harness = Harness::with(
+            hardware_opener(None, OsrpNetwork::default()),
+            mpsc::channel().1,
+        );
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpTcp(OsrpTarget::Address {
+            host: "127.0.0.1".into(),
+            port: address.port(),
+        });
+        harness.link.want(wanted(&track));
+        harness.wait_for(Link::connected);
+        let status = harness.link.status();
+        assert_eq!(status.kind, ControllerKind::OsrpTcp);
+        assert_eq!(status.address, Some(address.to_string()));
+        assert_eq!((status.port, status.uid), (None, None));
+
+        fake.lock().unwrap().set_input(1, Level::Low);
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 0, .. })
+        ));
+
+        // Nobody listens there any more.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        track.controller = ControllerChoice::OsrpTcp(OsrpTarget::Address {
+            host: "127.0.0.1".into(),
+            port,
+        });
+        harness.link.want(wanted(&track));
+        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        let status = harness.link.status();
+        assert_eq!(status.error, Some(ControllerError::Unreachable));
+        assert_eq!(status.address, Some(format!("127.0.0.1:{port}")));
+    }
+
+    #[test]
+    fn a_device_asked_for_by_its_uid_shows_it() {
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpTcp(OsrpTarget::Uid("7C1F".into()));
+        let link = Link::default();
+        link.want(wanted(&track));
+        let status = link.status();
+        assert_eq!(status.kind, ControllerKind::OsrpTcp);
+        assert_eq!(status.uid.as_deref(), Some("7C1F"));
+        assert_eq!(status.address, None);
     }
 
     #[test]

@@ -498,6 +498,11 @@ pub struct ControllerDto {
     /// The box number of a USB box: the one the track profile names, or
     /// the one found once connected.
     pub box_number: Option<u8>,
+    /// The network address of a device on the network: the one the track
+    /// profile names, or the one found once connected.
+    pub address: Option<String>,
+    /// The uid of a device the track profile names by it.
+    pub uid: Option<String>,
     pub state: ControllerState,
     /// Why it is not connected, if it failed.
     pub error: Option<ControllerError>,
@@ -515,6 +520,8 @@ pub enum ControllerKind {
     LegacyUsbBox,
     /// A device that speaks OSRP on a serial port.
     OsrpSerial,
+    /// A device that speaks OSRP over TCP.
+    OsrpTcp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -551,6 +558,12 @@ pub enum ControllerError {
     Wiring,
     /// The connection broke.
     Lost,
+    /// No TCP connection to the device could be made.
+    Unreachable,
+    /// No device with the uid asked for announces itself on the network.
+    NotAnnounced,
+    /// Another device answered than the one asked for.
+    WrongDevice,
 }
 
 /// Which start lights are on.
@@ -1212,6 +1225,8 @@ mod tests {
                 kind: ControllerKind::LegacyArduinoDue,
                 port: Some("/dev/ttyACM0".into()),
                 box_number: None,
+                address: None,
+                uid: None,
                 state: ControllerState::Failed,
                 error: Some(ControllerError::NoAnswer),
                 detail: Some("the controller does not answer".into()),
@@ -1340,6 +1355,8 @@ mod tests {
                     "kind": "legacy_arduino_due",
                     "port": "/dev/ttyACM0",
                     "box_number": null,
+                    "address": null,
+                    "uid": null,
                     "state": "failed",
                     "error": "no_answer",
                     "detail": "the controller does not answer"

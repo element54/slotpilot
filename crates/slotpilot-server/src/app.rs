@@ -1325,6 +1325,8 @@ pub(crate) mod tests {
                 "kind": "legacy_arduino_due",
                 "port": "/dev/ttyACM0",
                 "box_number": null,
+                "address": null,
+                "uid": null,
                 "state": "connecting",
                 "error": null,
                 "detail": null
