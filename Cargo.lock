@@ -1874,6 +1874,7 @@ dependencies = [
  "sha2",
  "slotpilot-cc",
  "slotpilot-cc-legacy",
+ "slotpilot-cc-osrp",
  "slotpilot-cc-sim",
  "slotpilot-core",
  "slotpilot-store",

@@ -513,6 +513,8 @@ pub enum ControllerKind {
     LegacyArduinoDue,
     /// The legacy USB box.
     LegacyUsbBox,
+    /// A device that speaks OSRP on a serial port.
+    OsrpSerial,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

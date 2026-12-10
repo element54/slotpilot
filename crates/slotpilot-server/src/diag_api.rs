@@ -179,6 +179,16 @@ enum StartBody {
         #[serde(default)]
         raw: bool,
     },
+    OsrpSerial {
+        port: String,
+        #[serde(default)]
+        sensors: Vec<u8>,
+        #[serde(default)]
+        chaos: Vec<u8>,
+        active: LevelBody,
+        #[serde(default)]
+        raw: bool,
+    },
     LegacyUsbBox {
         /// Missing: the only box plugged in.
         #[serde(default)]
@@ -234,6 +244,21 @@ async fn test_start(
             } => (
                 TestSpec::Legacy {
                     device: Device::Serial(port),
+                    sensors,
+                    chaos,
+                    active: active.level(),
+                },
+                raw,
+            ),
+            StartBody::OsrpSerial {
+                port,
+                sensors,
+                chaos,
+                active,
+                raw,
+            } => (
+                TestSpec::Legacy {
+                    device: Device::Osrp(port),
                     sensors,
                     chaos,
                     active: active.level(),
