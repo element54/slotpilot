@@ -232,6 +232,21 @@ fn schema_and_parser_agree_on_track_profiles() {
             "lanes/0/power/output",
             json!(64),
         ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "192.168.1.20"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "osc.local", "port": 9000}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "uid": "7c1f0a93d2e4"}),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -290,6 +305,47 @@ fn schema_and_parser_agree_on_track_profiles() {
             &without(&wired, "lanes/0/sensor"),
             "controller",
             json!({"kind": "osrp_serial", "port": "COM3"}),
+        ),
+        set(&wired, "controller", json!({"kind": "osrp_tcp"})),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": " "}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "a b"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "a", "port": 0}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "a", "port": 65536}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "uid": "AB", "port": 7350}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_tcp", "uid": "not hex"}),
+        ),
+        set(
+            &without(&wired, "lanes/0/sensor"),
+            "controller",
+            json!({"kind": "osrp_tcp", "host": "a"}),
         ),
         set(
             &base,

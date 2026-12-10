@@ -198,6 +198,28 @@ pub enum ControllerChoice {
     LegacyUsbBox { number: Option<u8> },
     /// A device that speaks OSRP on the serial port `port`.
     OsrpSerial { port: String },
+    /// A device that speaks OSRP over TCP.
+    OsrpTcp(OsrpTarget),
+}
+
+/// The port an OSRP device listens on unless configured otherwise.
+pub const OSRP_TCP_PORT: u16 = 7350;
+
+/// Where to reach an OSRP device on the network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OsrpTarget {
+    /// At this host name or address and port.
+    Address { host: String, port: u16 },
+    /// The device with this uid (upper-case hex), found by mDNS wherever
+    /// it is.
+    Uid(String),
+}
+
+/// A device's uid as a track profile keeps it: hex digits, upper case.
+fn osrp_uid(uid: &str) -> Option<String> {
+    let uid = uid.trim();
+    (!uid.is_empty() && uid.len() <= 32 && uid.chars().all(|c| c.is_ascii_hexdigit()))
+        .then(|| uid.to_ascii_uppercase())
 }
 
 impl Default for ControllerChoice {
@@ -689,6 +711,38 @@ impl TrackProfile {
                     port: port.to_owned(),
                 }
             }
+            Some(ControllerFile::OsrpTcp { host, port, uid }) => {
+                let target = match (host, uid) {
+                    (Some(host), None) => {
+                        let host = host.trim();
+                        if host.is_empty() || host.contains(char::is_whitespace) {
+                            return Err(invalid("an OSRP device needs a host"));
+                        }
+                        let port = port.unwrap_or(OSRP_TCP_PORT);
+                        if port == 0 {
+                            return Err(invalid("the port must be 1 to 65535"));
+                        }
+                        OsrpTarget::Address {
+                            host: host.to_owned(),
+                            port,
+                        }
+                    }
+                    (None, Some(uid)) => {
+                        if port.is_some() {
+                            return Err(invalid("a device found by its uid needs no port"));
+                        }
+                        OsrpTarget::Uid(
+                            osrp_uid(&uid).ok_or_else(|| invalid("a uid is 1 to 32 hex digits"))?,
+                        )
+                    }
+                    _ => {
+                        return Err(invalid(
+                            "an OSRP device over TCP needs either a host or a uid",
+                        ));
+                    }
+                };
+                ControllerChoice::OsrpTcp(target)
+            }
         };
         let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
         if let Some(lights) = &start_lights {
@@ -764,6 +818,18 @@ impl TrackProfile {
                 ControllerChoice::OsrpSerial { port } => {
                     Some(ControllerFile::OsrpSerial { port: port.clone() })
                 }
+                ControllerChoice::OsrpTcp(OsrpTarget::Address { host, port }) => {
+                    Some(ControllerFile::OsrpTcp {
+                        host: Some(host.clone()),
+                        port: (*port != OSRP_TCP_PORT).then_some(*port),
+                        uid: None,
+                    })
+                }
+                ControllerChoice::OsrpTcp(OsrpTarget::Uid(uid)) => Some(ControllerFile::OsrpTcp {
+                    host: None,
+                    port: None,
+                    uid: Some(uid.clone()),
+                }),
             },
             chaos_buttons: self.chaos_buttons.clone(),
             start_lights: self.start_lights.as_ref().map(StartLightsWiringFile::of),
@@ -1064,6 +1130,14 @@ enum ControllerFile {
     },
     OsrpSerial {
         port: String,
+    },
+    OsrpTcp {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uid: Option<String>,
     },
 }
 
@@ -2067,6 +2141,62 @@ mod tests {
     }
 
     #[test]
+    fn finds_an_osrp_device_on_the_network_by_address_or_uid() {
+        let with = |controller: Value| {
+            let mut file = wired_track_json();
+            file["controller"] = controller;
+            track(file)
+        };
+        let osrp = |target| ControllerChoice::OsrpTcp(target);
+        let written = |profile: &TrackProfile| {
+            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["controller"].clone()
+        };
+
+        // An address, on the usual port unless another is given.
+        let at = with(json!({"kind": "osrp_tcp", "host": " 192.168.1.20 "})).unwrap();
+        assert_eq!(
+            at.controller,
+            osrp(OsrpTarget::Address {
+                host: "192.168.1.20".into(),
+                port: OSRP_TCP_PORT
+            })
+        );
+        assert_eq!(
+            written(&at),
+            json!({"kind": "osrp_tcp", "host": "192.168.1.20"})
+        );
+        let other = with(json!({"kind": "osrp_tcp", "host": "osc.local", "port": 9000})).unwrap();
+        assert_eq!(
+            written(&other),
+            json!({"kind": "osrp_tcp", "host": "osc.local", "port": 9000})
+        );
+
+        // A uid, kept in upper case.
+        let found = with(json!({"kind": "osrp_tcp", "uid": "7c1f0a93d2e4"})).unwrap();
+        assert_eq!(
+            found.controller,
+            osrp(OsrpTarget::Uid("7C1F0A93D2E4".into()))
+        );
+        assert_eq!(
+            written(&found),
+            json!({"kind": "osrp_tcp", "uid": "7C1F0A93D2E4"})
+        );
+
+        for wrong in [
+            json!({"kind": "osrp_tcp"}),
+            json!({"kind": "osrp_tcp", "host": " "}),
+            json!({"kind": "osrp_tcp", "host": "a b"}),
+            json!({"kind": "osrp_tcp", "host": "a", "port": 0}),
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
+            json!({"kind": "osrp_tcp", "uid": "AB", "port": 7350}),
+            json!({"kind": "osrp_tcp", "uid": "not hex"}),
+            json!({"kind": "osrp_tcp", "uid": ""}),
+        ] {
+            assert!(invalid(with(wrong.clone())), "{wrong}");
+        }
+    }
+
+    #[test]
     fn reads_how_the_track_is_wired() {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(
@@ -2248,6 +2378,11 @@ mod tests {
             written["controller"],
             json!({"kind": "osrp_serial", "port": "COM3"})
         );
+        output_17["lanes"][0]["power"]["output"] = json!(65);
+        assert!(invalid(track(output_17.clone())));
+        output_17["lanes"][0]["power"]["output"] = json!(64);
+        output_17["controller"] = json!({"kind": "osrp_tcp", "host": "osrp-a1.local"});
+        assert!(track(output_17.clone()).is_ok());
         output_17["lanes"][0]["power"]["output"] = json!(65);
         assert!(invalid(track(output_17)));
         let mut chaos_17 = wide;
