@@ -226,6 +226,20 @@ pub enum PenaltySourceDto {
     /// A pit stop beyond the most allowed, or one missing of those
     /// required.
     PitStops,
+    /// A rule of driver changes broken.
+    DriverChanges,
+}
+
+/// A rule of driver changes in the race profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeRuleDto {
+    /// Too few changes.
+    MinChanges,
+    /// A driver too long at a stretch.
+    MaxStint,
+    /// A driver drove too little of the team's time.
+    MinShare,
 }
 
 /// A penalty given in the run under way or just over.
@@ -393,6 +407,9 @@ pub struct Snapshot {
     /// start lights count down, during a pause, after the end and while an
     /// interrupted run is offered.
     pub track_power: bool,
+    /// Lanes without power for a while after a driver change, while the
+    /// rest of the track has it.
+    pub power_cut: Vec<usize>,
     /// The track controller and how the connection to it stands; filled
     /// in by the service.
     pub controller: Option<ControllerDto>,
@@ -957,6 +974,20 @@ pub enum AnnouncementDto {
         lane: usize,
         driver: DriverRef,
     },
+    /// The planned change of the team car of `lane` to `driver` is due;
+    /// it is made at the car's next pit stop.
+    DriverChangeDue {
+        lane: usize,
+        team: TeamRef,
+        driver: DriverRef,
+    },
+    /// The team on `lane` broke `rule` (of the driver `driver`, if about
+    /// one); race control decides.
+    DriverChangeRule {
+        lane: usize,
+        rule: ChangeRuleDto,
+        driver: Option<DriverRef>,
+    },
     /// The plan hands the team car of `lane` to `driver` in `in_s`
     /// seconds.
     DriverChangeSoon {
@@ -1318,6 +1349,7 @@ mod tests {
                 yellow: false,
             }),
             track_power: false,
+            power_cut: vec![1],
             controller: Some(ControllerDto {
                 kind: ControllerKind::LegacyArduinoDue,
                 port: Some("/dev/ttyACM0".into()),
@@ -1458,6 +1490,7 @@ mod tests {
                 "recovery": null,
                 "start_lights": {"red": 3, "green": false, "yellow": false},
                 "track_power": false,
+                "power_cut": [1],
                 "controller": {
                     "kind": "legacy_arduino_due",
                     "port": "/dev/ttyACM0",

@@ -761,6 +761,9 @@
                   {#if changeBadge(standing, t)}
                     <div class="pits">{changeBadge(standing, t)}</div>
                   {/if}
+                  {#if snapshot.power_cut?.includes(standing.lane)}
+                    <div class="penalty">{t('race.power_cut')}</div>
+                  {/if}
                 </td>
                 {#if withFuel}
                   <td class="fuel">

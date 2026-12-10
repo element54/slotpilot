@@ -326,6 +326,72 @@
                   }
                 }
               ]
+            },
+            "procedure": {
+              "description": "What happens on the track at a change. on_track (default): the car drives on and the drivers hand the controller over. pit: a planned change waits for the car's next pit stop (a stop at its refuel point long enough to count) and is made when it leaves. power_off: the team's lane gets no power for off_s after each change (on a track with lane relays). Missing or null: on_track.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind"],
+                  "properties": { "kind": { "enum": ["on_track", "pit"] } }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "off_s"],
+                  "properties": {
+                    "kind": { "const": "power_off" },
+                    "off_s": { "type": "number", "exclusiveMinimum": 0 }
+                  }
+                }
+              ]
+            },
+            "min_changes": {
+              "description": "The fewest driver changes a team must make; checked once its car is done (finished, or the race over). Missing or null: none.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["changes", "then"],
+                  "properties": {
+                    "changes": { "type": "integer", "minimum": 1 },
+                    "then": { "$ref": "#/$defs/change_breach" }
+                  }
+                }
+              ]
+            },
+            "max_stint": {
+              "description": "The longest a driver may drive at a stretch on the race clock; checked while the race runs, once per stint. Missing or null: no limit.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["stint_s", "then"],
+                  "properties": {
+                    "stint_s": { "type": "number", "exclusiveMinimum": 0 },
+                    "then": { "$ref": "#/$defs/change_breach" }
+                  }
+                }
+              ]
+            },
+            "min_share": {
+              "description": "The least share of the team's driving time, in percent, each of its drivers must drive; checked once its car is done, for each driver. Missing or null: none.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["percent", "then"],
+                  "properties": {
+                    "percent": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "then": { "$ref": "#/$defs/change_breach" }
+                  }
+                }
+              ]
             }
           }
         }
@@ -376,6 +442,26 @@
     }
   },
   "$defs": {
+    "change_breach": {
+      "description": "What breaking a rule of driver changes brings. warn: it is announced and shown, race control decides. penalty: the penalty is given at once.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "warn" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "penalty"],
+          "properties": {
+            "kind": { "const": "penalty" },
+            "penalty": { "$ref": "#/$defs/penalty" }
+          }
+        }
+      ]
+    },
     "penalty": {
       "description": "time: time_s added to the driver's total (in a time race it decides only between drivers with the same laps). laps: laps taken off (in qualifying, the driver's best laps are struck). stop_and_go: see penalties.stop_and_go. disqualified: classified last. Time penalties and stop-and-gos do not exist in qualifying.",
       "type": "object",

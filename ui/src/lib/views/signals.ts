@@ -34,6 +34,8 @@ export const toneOf = {
   pit_stop: null,
   driver_change: null,
   driver_change_soon: null,
+  driver_change_due: null,
+  driver_change_rule: null,
   lead_change: null,
   final_lap: 'bell',
   finished: 'finish',

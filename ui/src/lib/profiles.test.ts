@@ -766,6 +766,44 @@ describe('driver changes', () => {
     });
   });
 
+  it('keep the procedure and the rules', () => {
+    const driver_changes: RaceFile['driver_changes'] = {
+      procedure: { kind: 'power_off', off_s: 4 },
+      min_changes: { changes: 2, then: { kind: 'warn' } },
+      max_stint: {
+        stint_s: 1_200,
+        then: { kind: 'penalty', penalty: { kind: 'time', time_s: 30 } },
+      },
+      min_share: { percent: 25, then: { kind: 'penalty', penalty: { kind: 'disqualified' } } },
+    };
+    const form = raceFormFrom({ ...raceFile, driver_changes });
+    expect(form.changeMaxStint).toEqual({ on: true, limit: 20, then: 'time', amount: 30 });
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).driver_changes).toEqual(driver_changes);
+    const pit: RaceFile['driver_changes'] = {
+      plan: { every_s: 600, warn_s: 60 },
+      procedure: { kind: 'pit' },
+    };
+    expect(raceFileFrom(raceFormFrom({ ...raceFile, driver_changes: pit })).driver_changes).toEqual(
+      pit,
+    );
+  });
+
+  it('need valid limits for the rules', () => {
+    const form = raceFormFrom(raceFile);
+    form.changeMinShare = { on: true, limit: 101, then: 'warn', amount: null };
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.change_rules' }]);
+    form.changeMinShare.limit = 50;
+    form.changeProcedure = 'power_off';
+    form.changeOffS = 0;
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.change_rules' }]);
+    form.changeOffS = 3;
+    form.changeMinChanges = { on: true, limit: 2, then: 'laps', amount: 0 };
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.change_rules' }]);
+    form.changeMinChanges.amount = 1;
+    expect(raceProblems(form)).toEqual([]);
+  });
+
   it('need an interval longer than the warning', () => {
     const form = raceFormFrom(raceFile);
     form.changePlanOn = true;

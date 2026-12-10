@@ -330,9 +330,17 @@ pub enum ResultEventKind {
     /// A car made a pit stop: it stood `duration_s` at its lane's refuel
     /// point (`place`); `at_s` is when it arrived.
     PitStop,
-    /// Race control handed a team car to another driver; the entry's
-    /// `driver_changes` say to whom.
+    /// A team car went to another driver (`driver`), by race control or
+    /// as planned.
     DriverChange,
+    /// A driver of a team drove longer at a stretch than the race profile
+    /// allows.
+    StintTooLong,
+    /// A team made fewer driver changes than the race profile asks for.
+    TooFewChanges,
+    /// A driver (`driver`) of a team drove less of its time than the race
+    /// profile asks for.
+    DrivingShareShort,
     /// The run, the heat or the qualifying run started.
     Start,
     /// Race control resumed the run after a pause.
@@ -465,6 +473,10 @@ pub struct ResultEvent {
     /// top speed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speed_m_s: Option<f64>,
+    /// The driver (by id) of a team an event is about: who took over at a
+    /// driver change, who drove too little of the team's time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver: Option<i64>,
 }
 
 /// The result of one finished run, best first.
@@ -955,6 +967,7 @@ pub(crate) mod tests {
                     correction: None,
                     sector: None,
                     speed_m_s: None,
+                    driver: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -970,6 +983,7 @@ pub(crate) mod tests {
                     correction: None,
                     sector: None,
                     speed_m_s: None,
+                    driver: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -985,6 +999,7 @@ pub(crate) mod tests {
                     correction: None,
                     sector: None,
                     speed_m_s: None,
+                    driver: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -1000,6 +1015,7 @@ pub(crate) mod tests {
                     correction: None,
                     sector: None,
                     speed_m_s: None,
+                    driver: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -1015,6 +1031,7 @@ pub(crate) mod tests {
                     correction: None,
                     sector: None,
                     speed_m_s: None,
+                    driver: None,
                 },
             ],
             penalties: Vec::new(),
@@ -1139,6 +1156,7 @@ pub(crate) mod tests {
             correction: None,
             sector: Some(2),
             speed_m_s: None,
+            driver: None,
         });
         result.events.push(ResultEvent {
             kind: ResultEventKind::Speed,
@@ -1186,6 +1204,7 @@ pub(crate) mod tests {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -1201,6 +1220,7 @@ pub(crate) mod tests {
                 correction: None,
                 sector: None,
                 speed_m_s: None,
+                driver: None,
             },
         ];
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();

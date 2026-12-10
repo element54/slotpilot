@@ -60,6 +60,10 @@ export interface Standing {
   next_change?: NextChange | null;
 }
 
+/** A rule of driver changes: too few changes, a stint too long, too small
+ * a share of the team's driving time. */
+export type ChangeRule = 'min_changes' | 'max_stint' | 'min_share';
+
 /** A planned driver change: who takes over, in how long on the race clock. */
 export interface NextChange {
   driver: DriverRef;
@@ -87,7 +91,8 @@ export type PenaltyStatus = 'active' | 'pending' | 'served' | 'replaced' | 'revo
 
 /** Who gave a penalty: race control, or the race profile for a false
  * start or a lane's chaos button. */
-export type PenaltySource = 'race_control' | 'false_start' | 'chaos' | 'pit_stops';
+export type PenaltySource =
+  'race_control' | 'false_start' | 'chaos' | 'pit_stops' | 'driver_changes';
 
 /** A penalty given in the run under way or just over. */
 export interface PenaltyEntry {
@@ -288,6 +293,9 @@ export interface Snapshot {
    * lights count down, during a pause, after the end and while an
    * interrupted run is offered. */
   track_power: boolean;
+  /** Lanes without power for a while after a driver change. Missing from
+   * older services. */
+  power_cut?: number[];
   /** The track controller and how the connection to it stands. */
   controller: ControllerStatus | null;
   /** What the displays speak, as administrators set it. */
@@ -497,6 +505,17 @@ export type Announcement =
   /** The team car of `lane` went to `driver`, by race control or as
    * planned. */
   | { kind: 'driver_change'; lane: number; driver: DriverRef }
+  /** The planned change of the team car of `lane` to `driver` is due; it
+   * is made at the car's next pit stop. */
+  | { kind: 'driver_change_due'; lane: number; team: TeamRef; driver: DriverRef }
+  /** The team on `lane` broke a rule of driver changes (about `driver`, if
+   * one); race control decides. */
+  | {
+      kind: 'driver_change_rule';
+      lane: number;
+      rule: ChangeRule;
+      driver: DriverRef | null;
+    }
   /** The plan hands the team car of `lane` to `driver` in `in_s` seconds. */
   | { kind: 'driver_change_soon'; lane: number; team: TeamRef; driver: DriverRef; in_s: number }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }

@@ -3,7 +3,13 @@
 // result in the `slotpilot.result` format. The event log and the results
 // share its event texts.
 
-import type { ResultCorrection, ResultEntry, ResultEvent, ResultPenalty } from './api';
+import type {
+  ResultCorrection,
+  ResultDriver,
+  ResultEntry,
+  ResultEvent,
+  ResultPenalty,
+} from './api';
 import { formatLapTime } from './format';
 import { formatModelSpeed } from './timing';
 import type { MessageKey, Params } from './i18n';
@@ -196,6 +202,10 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'track_record',
   'top_speed',
   'pit_stop',
+  'driver_change',
+  'stint_too_long',
+  'too_few_changes',
+  'driving_share_short',
   'lead_change',
   'final_lap',
   'finished',
@@ -237,10 +247,11 @@ export function eventText(
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
   corrections: readonly ResultCorrection[] = [],
+  drivers: readonly ResultDriver[] = [],
 ): string {
   return t('analysis.event_lap', {
     lap: event.lap,
-    text: eventLabel(event, name, t, penalties, corrections),
+    text: eventLabel(event, name, t, penalties, corrections, drivers),
   });
 }
 
@@ -253,6 +264,7 @@ export function eventLabel(
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
   corrections: readonly ResultCorrection[] = [],
+  drivers: readonly ResultDriver[] = [],
 ): string {
   const lane = eventLane(event);
   const params: Params = {
@@ -262,6 +274,7 @@ export function eventLabel(
     duration: event.duration_s === null ? '' : formatDuration(event.duration_s),
     sector: event.sector ?? 0,
     speed: event.speed_m_s === undefined ? '' : formatModelSpeed(event.speed_m_s),
+    driver: drivers.find((d) => d.id === event.driver)?.name ?? '',
   };
   const penalty = penalties.find((p) => p.id === event.penalty);
   if (penalty !== undefined && (event.kind === 'penalty' || event.kind === 'penalty_revoked')) {

@@ -656,8 +656,11 @@ impl App {
         if !in_setup(snapshot, counting_down) || test.as_ref().is_some_and(|t| t.len() != lanes) {
             *test = None;
         }
-        test.clone()
-            .unwrap_or_else(|| vec![snapshot.track_power; lanes])
+        test.clone().unwrap_or_else(|| {
+            (0..lanes)
+                .map(|lane| snapshot.track_power && !snapshot.power_cut.contains(&lane))
+                .collect()
+        })
     }
 
     /// Switches the track power of every lane, if it changed.

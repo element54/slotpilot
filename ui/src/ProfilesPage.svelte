@@ -1421,6 +1421,157 @@
           </label>
         </div>
       {/if}
+      <div class="pair">
+        <label>
+          <span>{t('profiles.change_procedure')}</span>
+          <select bind:value={race.changeProcedure}>
+            {#each ['on_track', 'pit', 'power_off'] as const as kind (kind)}
+              <option value={kind}>{t(`profiles.change_procedure.${kind}`)}</option>
+            {/each}
+          </select>
+        </label>
+        {#if race.changeProcedure === 'power_off'}
+          <label>
+            <span>{t('profiles.change_power_off_s')}</span>
+            <input
+              type="number"
+              min="0.1"
+              step="any"
+              value={race.changeOffS ?? ''}
+              oninput={(e) => (race.changeOffS = numberOf(e.currentTarget))}
+            />
+          </label>
+        {/if}
+      </div>
+      <label class="check">
+        <input type="checkbox" bind:checked={race.changeMinChanges.on} />
+        <span>{t('profiles.change_rule.min_changes')}</span>
+      </label>
+      {#if race.changeMinChanges.on}
+        <div class="pair">
+          <label>
+            <span>{t('profiles.change_rule.min_changes')}</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={race.changeMinChanges.limit ?? ''}
+              oninput={(e) => (race.changeMinChanges.limit = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.change_rule.then')}</span>
+            <select bind:value={race.changeMinChanges.then}>
+              <option value="warn">{t('profiles.change_rule.warn')}</option>
+              {#each PENALTY_KINDS as kind (kind)}
+                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if race.changeMinChanges.then === 'time' || race.changeMinChanges.then === 'laps'}
+            <label>
+              <span>
+                {race.changeMinChanges.then === 'time'
+                  ? t('profiles.penalty_seconds')
+                  : t('profiles.penalty_laps')}
+              </span>
+              <input
+                type="number"
+                min="0"
+                step={race.changeMinChanges.then === 'time' ? 'any' : '1'}
+                value={race.changeMinChanges.amount ?? ''}
+                oninput={(e) => (race.changeMinChanges.amount = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+      {/if}
+      <label class="check">
+        <input type="checkbox" bind:checked={race.changeMaxStint.on} />
+        <span>{t('profiles.change_rule.max_stint')}</span>
+      </label>
+      {#if race.changeMaxStint.on}
+        <div class="pair">
+          <label>
+            <span>{t('profiles.change_rule.max_stint')}</span>
+            <input
+              type="number"
+              min="0.1"
+              step="any"
+              value={race.changeMaxStint.limit ?? ''}
+              oninput={(e) => (race.changeMaxStint.limit = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.change_rule.then')}</span>
+            <select bind:value={race.changeMaxStint.then}>
+              <option value="warn">{t('profiles.change_rule.warn')}</option>
+              {#each PENALTY_KINDS as kind (kind)}
+                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if race.changeMaxStint.then === 'time' || race.changeMaxStint.then === 'laps'}
+            <label>
+              <span>
+                {race.changeMaxStint.then === 'time'
+                  ? t('profiles.penalty_seconds')
+                  : t('profiles.penalty_laps')}
+              </span>
+              <input
+                type="number"
+                min="0"
+                step={race.changeMaxStint.then === 'time' ? 'any' : '1'}
+                value={race.changeMaxStint.amount ?? ''}
+                oninput={(e) => (race.changeMaxStint.amount = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+      {/if}
+      <label class="check">
+        <input type="checkbox" bind:checked={race.changeMinShare.on} />
+        <span>{t('profiles.change_rule.min_share')}</span>
+      </label>
+      {#if race.changeMinShare.on}
+        <div class="pair">
+          <label>
+            <span>{t('profiles.change_rule.min_share')}</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={race.changeMinShare.limit ?? ''}
+              oninput={(e) => (race.changeMinShare.limit = numberOf(e.currentTarget))}
+            />
+          </label>
+          <label>
+            <span>{t('profiles.change_rule.then')}</span>
+            <select bind:value={race.changeMinShare.then}>
+              <option value="warn">{t('profiles.change_rule.warn')}</option>
+              {#each PENALTY_KINDS as kind (kind)}
+                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if race.changeMinShare.then === 'time' || race.changeMinShare.then === 'laps'}
+            <label>
+              <span>
+                {race.changeMinShare.then === 'time'
+                  ? t('profiles.penalty_seconds')
+                  : t('profiles.penalty_laps')}
+              </span>
+              <input
+                type="number"
+                min="0"
+                step={race.changeMinShare.then === 'time' ? 'any' : '1'}
+                value={race.changeMinShare.amount ?? ''}
+                oninput={(e) => (race.changeMinShare.amount = numberOf(e.currentTarget))}
+              />
+            </label>
+          {/if}
+        </div>
+      {/if}
     </fieldset>
 
     <fieldset>

@@ -214,6 +214,23 @@ export interface DriverChangesFile {
   /** A change every `every_s` on the race clock, warned `warn_s` before
    * (missing: 60, 0: not); missing or `null`: none planned. */
   plan?: { every_s: number; warn_s?: number } | null;
+  /** What happens on the track at a change; missing: `on_track`. */
+  procedure?: { kind: 'on_track' | 'pit' } | { kind: 'power_off'; off_s: number } | null;
+  min_changes?: { changes: number; then: BreachFile } | null;
+  max_stint?: { stint_s: number; then: BreachFile } | null;
+  min_share?: { percent: number; then: BreachFile } | null;
+}
+
+/** What breaking a rule of driver changes brings. */
+export type BreachFile = { kind: 'warn' } | { kind: 'penalty'; penalty: PenaltyFile };
+
+/** A rule of driver changes in the form: on, its limit, and what breaking
+ * it brings (`warn` or a penalty with its amount). */
+export interface ChangeRuleForm {
+  on: boolean;
+  limit: NumberField;
+  then: 'warn' | PenaltyFile['kind'];
+  amount: NumberField;
 }
 
 /** Pit stops: which count, and the limits of a race. */
@@ -462,6 +479,12 @@ export interface RaceForm {
   changePlanOn: boolean;
   changeEveryMin: NumberField;
   changeWarnS: NumberField;
+  changeProcedure: 'on_track' | 'pit' | 'power_off';
+  changeOffS: NumberField;
+  /** Fewest changes; longest stint in minutes; least share in percent. */
+  changeMinChanges: ChangeRuleForm;
+  changeMaxStint: ChangeRuleForm;
+  changeMinShare: ChangeRuleForm;
 }
 
 /** What is wrong with a form, as a text in the UI language. */
@@ -1081,6 +1104,11 @@ export function newRaceForm(): RaceForm {
     changePlanOn: false,
     changeEveryMin: 15,
     changeWarnS: 60,
+    changeProcedure: 'on_track',
+    changeOffS: 5,
+    changeMinChanges: { on: false, limit: 1, then: 'warn', amount: 10 },
+    changeMaxStint: { on: false, limit: 20, then: 'warn', amount: 10 },
+    changeMinShare: { on: false, limit: 20, then: 'warn', amount: 10 },
   };
 }
 
@@ -1249,39 +1277,115 @@ function driverChangesForm(
   form: RaceForm,
 ): Partial<RaceForm> {
   const plan = file?.plan ?? null;
-  if (plan === null) return { changePlanOn: false };
-  return {
-    changePlanOn: true,
-    changeEveryMin: minutes(plan.every_s),
-    changeWarnS: plan.warn_s ?? form.changeWarnS,
+  const procedure = file?.procedure ?? null;
+  const rule = (
+    limit: number | undefined,
+    then: BreachFile | undefined,
+    fallback: ChangeRuleForm,
+  ): ChangeRuleForm => {
+    if (limit === undefined || then === undefined) return { ...fallback, on: false };
+    const penalty = then.kind === 'penalty' ? penaltyForm(then.penalty) : null;
+    return {
+      on: true,
+      limit,
+      then: penalty?.kind ?? 'warn',
+      amount: penalty?.amount ?? fallback.amount,
+    };
   };
+  return {
+    changePlanOn: plan !== null,
+    changeEveryMin: plan ? minutes(plan.every_s) : form.changeEveryMin,
+    changeWarnS: plan?.warn_s ?? form.changeWarnS,
+    changeProcedure: procedure?.kind ?? 'on_track',
+    changeOffS: procedure?.kind === 'power_off' ? procedure.off_s : form.changeOffS,
+    changeMinChanges: rule(
+      file?.min_changes?.changes,
+      file?.min_changes?.then,
+      form.changeMinChanges,
+    ),
+    changeMaxStint: rule(
+      file?.max_stint ? minutes(file.max_stint.stint_s) : undefined,
+      file?.max_stint?.then,
+      form.changeMaxStint,
+    ),
+    changeMinShare: rule(file?.min_share?.percent, file?.min_share?.then, form.changeMinShare),
+  };
+}
+
+function breachFile(rule: ChangeRuleForm): BreachFile {
+  return rule.then === 'warn'
+    ? { kind: 'warn' }
+    : { kind: 'penalty', penalty: penaltyFile({ kind: rule.then, amount: rule.amount }) };
 }
 
 /** The driver changes section, or `null` while nothing is planned. */
 function driverChangesFile(form: RaceForm): DriverChangesFile | null {
-  if (!form.changePlanOn) return null;
-  return {
-    plan: {
-      every_s: seconds(form.changeEveryMin ?? 0),
-      warn_s: roundSeconds(form.changeWarnS ?? 0),
-    },
+  const file: DriverChangesFile = {
+    ...(form.changePlanOn
+      ? {
+          plan: {
+            every_s: seconds(form.changeEveryMin ?? 0),
+            warn_s: roundSeconds(form.changeWarnS ?? 0),
+          },
+        }
+      : {}),
+    ...(form.changeProcedure === 'pit' ? { procedure: { kind: 'pit' as const } } : {}),
+    ...(form.changeProcedure === 'power_off'
+      ? { procedure: { kind: 'power_off' as const, off_s: roundSeconds(form.changeOffS ?? 0) } }
+      : {}),
+    ...(form.changeMinChanges.on
+      ? {
+          min_changes: {
+            changes: form.changeMinChanges.limit ?? 0,
+            then: breachFile(form.changeMinChanges),
+          },
+        }
+      : {}),
+    ...(form.changeMaxStint.on
+      ? {
+          max_stint: {
+            stint_s: seconds(form.changeMaxStint.limit ?? 0),
+            then: breachFile(form.changeMaxStint),
+          },
+        }
+      : {}),
+    ...(form.changeMinShare.on
+      ? {
+          min_share: {
+            percent: form.changeMinShare.limit ?? 0,
+            then: breachFile(form.changeMinShare),
+          },
+        }
+      : {}),
   };
+  return Object.keys(file).length > 0 ? file : null;
 }
 
 function driverChangeProblems(form: RaceForm): Problem[] {
-  if (!form.changePlanOn) return [];
+  const problems: Problem[] = [];
   const every = form.changeEveryMin;
   const warn = form.changeWarnS;
   if (
-    every === null ||
-    !positiveSeconds(every * 60) ||
-    warn === null ||
-    warn < 0 ||
-    warn >= every * 60
+    form.changePlanOn &&
+    (every === null ||
+      !positiveSeconds(every * 60) ||
+      warn === null ||
+      warn < 0 ||
+      warn >= every * 60)
   ) {
-    return [{ key: 'profiles.problem.change_plan' }];
+    problems.push({ key: 'profiles.problem.change_plan' });
   }
-  return [];
+  const { changeMinChanges: changes, changeMaxStint: stint, changeMinShare: share } = form;
+  const penaltyOk = (rule: ChangeRuleForm) =>
+    rule.then === 'warn' || penaltyAmountOk({ kind: rule.then, amount: rule.amount });
+  const broken =
+    (form.changeProcedure === 'power_off' && !positiveSeconds(form.changeOffS)) ||
+    (changes.on && (!wholeAtLeastOne(changes.limit) || !penaltyOk(changes))) ||
+    (stint.on &&
+      (stint.limit === null || !positiveSeconds(stint.limit * 60) || !penaltyOk(stint))) ||
+    (share.on && (!wholeAtLeastOne(share.limit) || share.limit > 100 || !penaltyOk(share)));
+  if (broken) problems.push({ key: 'profiles.problem.change_rules' });
+  return problems;
 }
 
 function pitStopProblems(form: RaceForm): Problem[] {
