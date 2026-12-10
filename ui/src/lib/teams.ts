@@ -1,0 +1,110 @@
+// Teams: drivers who share a car on a lane and take turns. Race control
+// puts a saved team or several drivers on a lane in setup and hands the car
+// to another driver during a run; results name the team and the driver of
+// each lap.
+
+import type { ResultDriver, ResultEntry, Team } from './api';
+import type { Lane } from './protocol';
+
+/** Who drives on a lane, as `assign_lane` sends it. */
+export interface Assignment {
+  /** The driver who starts. */
+  driver: number | null;
+  car: number | null;
+  /** The saved team, if any. */
+  team: number | null;
+  /** The other drivers, in the order offered for a change. */
+  co_drivers: number[];
+}
+
+/** The lane's assignment as the snapshot shows it in setup. */
+export function assignmentOf(lane: Lane): Assignment {
+  const driver = lane.driver?.id ?? null;
+  return {
+    driver,
+    car: lane.car?.id ?? null,
+    team: lane.team?.id ?? null,
+    co_drivers: lane.drivers.map((d) => d.id).filter((id) => id !== driver),
+  };
+}
+
+/** What the lane's first choice shows: a saved team, a driver (also one
+ * starting for drivers put together on the lane), or nobody. */
+export function choiceOf(assignment: Assignment): string {
+  if (assignment.team !== null) return `team:${assignment.team}`;
+  if (assignment.driver !== null) return `driver:${assignment.driver}`;
+  return '';
+}
+
+/** The assignment after choosing `value` in the lane's first choice; the
+ * car stays. A team brings its drivers in their order. */
+export function choose(assignment: Assignment, value: string, teams: Team[]): Assignment {
+  const car = assignment.car;
+  const [kind, id] = value.split(':');
+  if (kind === 'team') {
+    const team = teams.find((t) => t.id === Number(id));
+    const [first = null, ...rest] = team?.members ?? [];
+    return { driver: first, car, team: team?.id ?? null, co_drivers: rest };
+  }
+  if (kind === 'driver') {
+    return { driver: Number(id), car, team: null, co_drivers: [] };
+  }
+  return { driver: null, car, team: null, co_drivers: [] };
+}
+
+/** Every driver of the lane, the one who starts first. */
+export function crewOf(assignment: Assignment): number[] {
+  return assignment.driver === null
+    ? [...assignment.co_drivers]
+    : [assignment.driver, ...assignment.co_drivers];
+}
+
+/** The assignment with `driver` added as the last of the lane's drivers;
+ * the first one starts. */
+export function addDriver(assignment: Assignment, driver: number): Assignment {
+  if (crewOf(assignment).includes(driver)) return assignment;
+  if (assignment.driver === null) return { ...assignment, driver };
+  return { ...assignment, co_drivers: [...assignment.co_drivers, driver] };
+}
+
+/** The assignment without `driver`; if they started, the next one does. */
+export function removeDriver(assignment: Assignment, driver: number): Assignment {
+  const [first = null, ...rest] = crewOf(assignment).filter((id) => id !== driver);
+  return { ...assignment, driver: first, co_drivers: rest };
+}
+
+/** The assignment with `driver` starting; the others keep their order. */
+export function startWith(assignment: Assignment, driver: number): Assignment {
+  const crew = crewOf(assignment);
+  if (!crew.includes(driver)) return assignment;
+  return { ...assignment, driver, co_drivers: crew.filter((id) => id !== driver) };
+}
+
+/** Whether a team drives on the lane. */
+export function isTeam(assignment: Assignment): boolean {
+  return assignment.team !== null || assignment.co_drivers.length > 0;
+}
+
+/** What a result calls an entry: its team, else its driver. */
+export function entryName(entry: ResultEntry): string | null {
+  return entry.team?.name ?? entry.driver?.name ?? null;
+}
+
+/** The driver who completed lap `index` (from 0) of the entry's laps. */
+export function lapDriver(entry: ResultEntry, index: number): ResultDriver | null {
+  const id = entry.lap_drivers?.[index];
+  if (id === undefined) return entry.driver;
+  return (
+    [...(entry.drivers ?? []), ...(entry.driver ? [entry.driver] : [])].find((d) => d.id === id) ??
+    null
+  );
+}
+
+/** The drivers of a team entry with how many laps each completed, in the
+ * order offered; empty for a single driver. */
+export function lapsPerDriver(entry: ResultEntry): { driver: ResultDriver; laps: number }[] {
+  return (entry.drivers ?? []).map((driver) => ({
+    driver,
+    laps: (entry.lap_drivers ?? []).filter((id) => id === driver.id).length,
+  }));
+}

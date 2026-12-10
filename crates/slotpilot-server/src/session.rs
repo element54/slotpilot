@@ -35,6 +35,7 @@ use crate::protocol::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::crews::{self, Crews, DriverChange};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
@@ -123,6 +124,8 @@ pub enum SessionError {
     ChaosSwitchOn,
     /// The settings do not make a valid race.
     Invalid,
+    /// The driver is not one of the lane's.
+    UnknownDriver,
 }
 
 /// What runs.
@@ -216,6 +219,8 @@ pub struct Session {
     timing: LapTiming,
     /// Pit stops of the run under way.
     pits: PitStops,
+    /// Driver changes of the team lanes in the run under way.
+    crews: Crews,
     /// The run under way, for its results; `None` in setup.
     run: Option<RunRecord>,
     /// Results to save or delete, not yet taken.
@@ -419,6 +424,7 @@ impl Session {
             log: RunLog::default(),
             timing: LapTiming::default(),
             pits: PitStops::default(),
+            crews: Crews::default(),
             run: None,
             result_changes: Vec::new(),
             journal_changes: Vec::new(),
@@ -683,6 +689,15 @@ impl Session {
                     last = last.max(at);
                     let _ = self.revoke_correction_at(*heat, *id, at);
                 }
+                JournalEntry::DriverChange {
+                    lane,
+                    driver,
+                    at_ms,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.change_driver_at(*lane, *driver, at);
+                }
                 JournalEntry::Logged { kind, lane, at_ms } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
@@ -867,6 +882,7 @@ impl Session {
         let timing = results::Measurements {
             timing: &self.timing,
             pits: &self.pits,
+            crews: &self.crews,
         };
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
@@ -1101,6 +1117,7 @@ impl Session {
         self.log = std::mem::take(&mut self.log).next_run();
         self.timing = LapTiming::new(&self.track);
         self.pits = PitStops::default();
+        self.crews.reset();
         self.penalty_meta.clear();
         self.penalty_seen.clear();
         self.correction_at.clear();
@@ -1493,6 +1510,63 @@ impl Session {
             PenaltySourceDto::RaceControl,
             now,
         )
+    }
+
+    /// Hands the car of the team on `lane` (from 0) to `driver`, one of the
+    /// lane's drivers, during practice, a race or a mini race under way.
+    pub fn change_driver(&mut self, lane: usize, driver: i64) -> Result<(), SessionError> {
+        let now = self.now();
+        self.change_driver_at(lane, driver, now)
+    }
+
+    fn change_driver_at(
+        &mut self,
+        lane: usize,
+        driver: i64,
+        at: Timestamp,
+    ) -> Result<(), SessionError> {
+        let driven = match &self.heat {
+            Some(Heat::Race { race, .. }) if race.state() != RaceState::Over => {
+                race.raw_laps(lane).len()
+            }
+            Some(Heat::Practice { practice, .. }) if practice.state() != RaceState::Over => {
+                practice.laps(lane).len()
+            }
+            _ => return Err(SessionError::NotAllowed),
+        };
+        let entry = self
+            .run
+            .as_ref()
+            .and_then(|run| run.lanes.get(lane))
+            .ok_or(SessionError::UnknownLane)?;
+        let starting = entry.driver.as_ref().map(|d| d.id);
+        let Some(taking_over) = crews::team_driver(entry, driver).cloned() else {
+            return Err(SessionError::UnknownDriver);
+        };
+        if self.crews.current(lane, starting) == Some(driver) {
+            return Err(SessionError::NotAllowed);
+        }
+        let moment = self.moment(at);
+        self.crews.change(
+            lane,
+            DriverChange {
+                at: Duration::from_millis(moment.elapsed_ms),
+                lap: driven + 1,
+                driver,
+            },
+        );
+        self.journal(JournalEntry::DriverChange {
+            lane,
+            driver,
+            at_ms: millis_of(at),
+        });
+        self.log
+            .note(ResultEventKind::DriverChange, Some(lane), &moment);
+        self.say_now(AnnouncementDto::DriverChange {
+            lane,
+            driver: taking_over,
+        });
+        Ok(())
     }
 
     /// Gives `penalty` at `at`: journals, logs and announces it, and asks
@@ -3247,6 +3321,7 @@ impl Session {
         results::Measurements {
             timing: &self.timing,
             pits: &self.pits,
+            crews: &self.crews,
         }
     }
 
@@ -3338,6 +3413,8 @@ impl Session {
                             color: lane.color.clone(),
                             driver: entry.driver,
                             car: entry.car,
+                            team: entry.team,
+                            drivers: entry.drivers,
                             refuel: match self.refuel_place(index) {
                                 Some(RefuelPlace::StartFinish) => RefuelDto::StartFinish,
                                 Some(RefuelPlace::Sensor) => RefuelDto::Sensor,
@@ -3582,6 +3659,11 @@ impl Session {
                     .map(|meeting| heat_lane_entries(&meeting, &entrants))
                     .unwrap_or_default()
             }
+            _ if self.run.is_some() => self
+                .run
+                .as_ref()
+                .map(|run| self.crews.applied(&run.lanes))
+                .unwrap_or_default(),
             _ => self.lane_entries.clone(),
         }
     }
@@ -3952,6 +4034,8 @@ fn heat_lane_entries(meeting: &Meeting, entrants: &[EntrantDto]) -> Vec<LaneEntr
         lanes[seat.lane] = LaneEntry {
             driver: Some(entrant.driver.clone()),
             car: entrant.car.clone(),
+            team: None,
+            drivers: Vec::new(),
         };
     }
     lanes
@@ -4358,6 +4442,8 @@ mod tests {
                 photo: None,
             }),
             car: None,
+            team: None,
+            drivers: Vec::new(),
         }
     }
 
@@ -5465,6 +5551,8 @@ mod tests {
         entries[1] = LaneEntry {
             driver: Some(anna.clone()),
             car: Some(car.clone()),
+            team: None,
+            drivers: Vec::new(),
         };
         setup.session.set_lane_entries(entries);
         let lanes = setup.session.snapshot().track.lanes;
@@ -5525,6 +5613,8 @@ mod tests {
                         refuel: RefuelDto::StartFinish,
                         length_cm: Some(1_235),
                         scale: None,
+                        team: None,
+                        drivers: Vec::new(),
                     },
                     LaneDto {
                         name: None,
@@ -5534,6 +5624,8 @@ mod tests {
                         refuel: RefuelDto::StartFinish,
                         length_cm: None,
                         scale: None,
+                        team: None,
+                        drivers: Vec::new(),
                     },
                 ],
                 power_relays: true,
@@ -5968,6 +6060,159 @@ mod tests {
                 JournalChange::Clear => journal.clear(),
             }
         }
+    }
+
+    /// A team on `lane`: the driver of `driver(lane)` starts, the one
+    /// with id `lane + 11` takes over.
+    fn team(lane: usize) -> LaneEntry {
+        let starter = driver(lane).driver.unwrap();
+        let relief = DriverRef {
+            id: lane as i64 + 11,
+            name: format!("Relief {lane}"),
+            short_name: "REL".into(),
+            spoken_name: None,
+            photo: None,
+        };
+        LaneEntry {
+            driver: Some(starter.clone()),
+            car: None,
+            team: Some(crate::protocol::TeamRef {
+                id: Some(1),
+                name: format!("Team {lane}"),
+                short_name: "TEA".into(),
+                spoken_name: None,
+            }),
+            drivers: vec![starter, relief],
+        }
+    }
+
+    #[test]
+    fn a_team_hands_its_car_to_another_driver_who_gets_the_laps_after() {
+        let mut setup = Setup::new(RaceMode::Laps(3));
+        setup.session.set_lane_entries(vec![team(0), driver(1)]);
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 4_000);
+        setup.session.take_announcements();
+        setup.at(5_000);
+        setup.session.change_driver(0, 11).unwrap();
+        let shown = setup.session.snapshot().track.lanes[0].clone();
+        assert_eq!(shown.driver.map(|d| d.id), Some(11));
+        assert_eq!(shown.team.map(|t| t.name), Some("Team 0".into()));
+        assert_eq!(
+            shown.drivers.iter().map(|d| d.id).collect::<Vec<_>>(),
+            [1, 11]
+        );
+        assert!(matches!(
+            setup.session.take_announcements()[..],
+            [AnnouncementDto::DriverChange { lane: 0, ref driver }] if driver.id == 11
+        ));
+        setup.pass(0, 8_000);
+        setup.pass(0, 11_000);
+        setup.pass(1, 12_000);
+        setup.pass(1, 14_000);
+        setup.pass(1, 16_000);
+        let (saved, _) = results(&mut setup);
+        let entry = saved[0].entries.iter().find(|e| e.lane == Some(1)).unwrap();
+        assert_eq!(entry.driver.as_ref().map(|d| d.id), Some(1), "who started");
+        assert_eq!(entry.team.as_ref().map(|t| t.id), Some(Some(1)));
+        assert_eq!(
+            entry.drivers.iter().map(|d| d.id).collect::<Vec<_>>(),
+            [1, 11]
+        );
+        assert_eq!(
+            entry.driver_changes,
+            [slotpilot_store::ResultDriverChange {
+                at_s: 5.0,
+                lap: 2,
+                driver: 11,
+            }]
+        );
+        assert_eq!(entry.lap_drivers, [1, 11, 11]);
+        assert!(
+            saved[0]
+                .events
+                .iter()
+                .any(|e| e.kind == ResultEventKind::DriverChange && e.lane == Some(1))
+        );
+        // A single driver has none of it.
+        let single = saved[0].entries.iter().find(|e| e.lane == Some(2)).unwrap();
+        assert!(single.team.is_none() && single.lap_drivers.is_empty());
+        // Back in setup, the lane shows who starts again.
+        setup.command_at(17_000, Command::BackToSetup).unwrap();
+        assert_eq!(
+            setup.session.snapshot().track.lanes[0]
+                .driver
+                .as_ref()
+                .map(|d| d.id),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn only_a_team_driver_other_than_the_one_driving_takes_over_in_a_run() {
+        let mut setup = Setup::new(RaceMode::Laps(3));
+        setup.session.set_lane_entries(vec![team(0), driver(1)]);
+        assert_eq!(
+            setup.session.change_driver(0, 11),
+            Err(SessionError::NotAllowed),
+            "not in setup"
+        );
+        setup.command_at(0, Command::Start).unwrap();
+        assert_eq!(
+            setup.session.change_driver(0, 1),
+            Err(SessionError::NotAllowed),
+            "already driving"
+        );
+        assert_eq!(
+            setup.session.change_driver(1, 12),
+            Err(SessionError::UnknownDriver),
+            "a single driver"
+        );
+        assert_eq!(
+            setup.session.change_driver(0, 99),
+            Err(SessionError::UnknownDriver)
+        );
+        assert_eq!(
+            setup.session.change_driver(5, 11),
+            Err(SessionError::UnknownLane)
+        );
+        // During a pause it works.
+        setup.command_at(1_000, Command::Pause).unwrap();
+        assert_eq!(setup.session.change_driver(0, 11), Ok(()));
+        assert_eq!(setup.session.change_driver(0, 1), Ok(()));
+    }
+
+    #[test]
+    fn a_driver_change_survives_a_crash() {
+        let mut before = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        before.session.set_lane_entries(vec![team(0)]);
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.at(5_000);
+        before.session.change_driver(0, 11).unwrap();
+        before.pass(0, 8_000);
+        before.take_result_changes_and_announcements();
+        journal_of(&mut before, &mut journal);
+
+        let mut after = Setup::new(RaceMode::Laps(10));
+        after.session.offer_recovery(journal, Some(9_000));
+        after.session.recover().unwrap();
+        assert_eq!(
+            after.session.snapshot().track.lanes[0]
+                .driver
+                .as_ref()
+                .map(|d| d.id),
+            Some(11)
+        );
+        // The replay announces nothing of it again.
+        assert!(
+            !after
+                .session
+                .take_announcements()
+                .iter()
+                .any(|a| matches!(a, AnnouncementDto::DriverChange { .. }))
+        );
     }
 
     #[test]

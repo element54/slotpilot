@@ -41,6 +41,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 ### Data and safety
 
 - **Drivers and cars** with photos straight from the phone (also HEIC), assigned to lanes before the start.
+- **Teams.** Saved teams, or several drivers put together on a lane, share a car; race control hands it to the next driver during practice and races, and every lap counts for the driver who completed it, in results and records.
 - **Track and race profiles** are plain JSON files with JSON Schemas. Edit them in the browser or by hand, and share them with other clubs.
 - **Results** of every finished run with all lap times, viewable by everyone. They can be printed or exported as JSON or CSV.
 - **Records.** The track record and the best lap of each driver, car and lane on every track, worked out from the saved runs. A lap that beats the track record is announced during the run.

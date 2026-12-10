@@ -90,6 +90,30 @@ pub struct ResultDriver {
     pub short_name: String,
 }
 
+/// A team as it was named when the run was driven.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultTeam {
+    /// The saved team; missing for drivers put together for the run only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    pub name: String,
+    pub short_name: String,
+}
+
+/// Race control handed a team's car to another driver.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultDriverChange {
+    /// The race clock of the change.
+    pub at_s: f64,
+    /// The first lap the new driver completes, counting from 1, as driven
+    /// (before corrections).
+    pub lap: usize,
+    /// The driver who took over, one of the entry's `drivers`.
+    pub driver: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResultCar {
     pub id: i64,
@@ -153,6 +177,63 @@ pub struct ResultEntry {
     /// of a race in heats and in older results.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pit_stops: Vec<ResultPitStop>,
+    /// The team of the entry; `driver` is then the driver who started.
+    /// Missing for a single driver and in older results.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team: Option<ResultTeam>,
+    /// Every driver of the team, in the order offered; missing for a
+    /// single driver.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drivers: Vec<ResultDriver>,
+    /// The team's driver changes, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub driver_changes: Vec<ResultDriverChange>,
+    /// The driver of each of `lap_times_s` (the one at the controller when
+    /// the lap was completed), by id; missing for a single driver.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lap_drivers: Vec<i64>,
+}
+
+impl ResultEntry {
+    /// The driver who completed lap `index` (from 0) of `lap_times_s`.
+    pub fn lap_driver(&self, index: usize) -> Option<&ResultDriver> {
+        match self.lap_drivers.get(index) {
+            Some(id) => self.team_driver(*id),
+            None => self.driver.as_ref(),
+        }
+    }
+
+    /// The driver at the controller during lap `lap` (from 1) as driven,
+    /// before corrections, as sector times and top speeds count them.
+    pub fn driver_of_driven_lap(&self, lap: usize) -> Option<&ResultDriver> {
+        match self
+            .driver_changes
+            .iter()
+            .rev()
+            .find(|change| change.lap <= lap)
+        {
+            Some(change) => self.team_driver(change.driver),
+            None => self.driver.as_ref(),
+        }
+    }
+
+    /// The driver at the controller at race clock `end_s`: the last change
+    /// before it decides.
+    pub fn driver_at(&self, end_s: f64) -> Option<i64> {
+        self.driver_changes
+            .iter()
+            .rev()
+            .find(|change| change.at_s < end_s)
+            .map(|change| change.driver)
+            .or(self.driver.as_ref().map(|driver| driver.id))
+    }
+
+    fn team_driver(&self, id: i64) -> Option<&ResultDriver> {
+        self.drivers
+            .iter()
+            .chain(self.driver.as_ref())
+            .find(|driver| driver.id == id)
+    }
 }
 
 /// A pit stop: a stop at the lane's refuel point long enough to count.
@@ -249,6 +330,9 @@ pub enum ResultEventKind {
     /// A car made a pit stop: it stood `duration_s` at its lane's refuel
     /// point (`place`); `at_s` is when it arrived.
     PitStop,
+    /// Race control handed a team car to another driver; the entry's
+    /// `driver_changes` say to whom.
+    DriverChange,
     /// The run, the heat or the qualifying run started.
     Start,
     /// Race control resumed the run after a pause.
@@ -561,6 +645,8 @@ impl RaceResult {
             "laps_deducted",
             "disqualified",
             "pit_stops",
+            "team",
+            "drivers",
         ]
         .iter()
         .map(|name| (*name).to_owned())
@@ -592,6 +678,16 @@ impl RaceResult {
                 entry.laps_deducted.to_string(),
                 entry.disqualified.to_string(),
                 entry.pit_stops.len().to_string(),
+                entry
+                    .team
+                    .as_ref()
+                    .map_or_else(String::new, |t| t.name.clone()),
+                entry
+                    .drivers
+                    .iter()
+                    .map(|d| d.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" / "),
             ];
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
@@ -815,6 +911,10 @@ pub(crate) mod tests {
                     pit_stops: Vec::new(),
                     disqualified: false,
                     laps_deducted: 0,
+                    team: None,
+                    drivers: Vec::new(),
+                    driver_changes: Vec::new(),
+                    lap_drivers: Vec::new(),
                 },
                 ResultEntry {
                     position: 2,
@@ -834,6 +934,10 @@ pub(crate) mod tests {
                     pit_stops: Vec::new(),
                     disqualified: false,
                     laps_deducted: 0,
+                    team: None,
+                    drivers: Vec::new(),
+                    driver_changes: Vec::new(),
+                    lap_drivers: Vec::new(),
                 },
             ],
             events: vec![
@@ -1114,19 +1218,37 @@ pub(crate) mod tests {
 
     #[test]
     fn writes_csv_with_one_column_per_lap() {
-        let csv = sample().to_csv();
+        let mut result = sample();
+        result.entries[1].team = Some(ResultTeam {
+            id: None,
+            name: "Team".to_owned(),
+            short_name: "TEA".to_owned(),
+        });
+        result.entries[1].drivers = vec![
+            ResultDriver {
+                id: 1,
+                name: "Bea".to_owned(),
+                short_name: "BEA".to_owned(),
+            },
+            ResultDriver {
+                id: 2,
+                name: "Cleo".to_owned(),
+                short_name: "CLE".to_owned(),
+            },
+        ];
+        let csv = result.to_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,lap_1,lap_2"
+            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,team,drivers,lap_1,lap_2"
         );
         assert_eq!(
             lines[1],
-            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,4.100,4.000"
+            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,,,4.100,4.000"
         );
         assert_eq!(
             lines[2],
-            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,4.500,"
+            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,Team,Bea / Cleo,4.500,"
         );
         assert_eq!(lines[3], "");
     }

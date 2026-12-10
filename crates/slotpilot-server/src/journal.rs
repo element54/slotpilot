@@ -116,6 +116,12 @@ pub enum JournalEntry {
         id: usize,
         at_ms: u64,
     },
+    /// Race control handed the team car of `lane` to `driver`.
+    DriverChange {
+        lane: usize,
+        driver: i64,
+        at_ms: u64,
+    },
     /// `kind` was logged for the run's event log on `lane` (from 0) or the
     /// whole race: what replaying the other entries does not rebuild, such
     /// as the start lights.

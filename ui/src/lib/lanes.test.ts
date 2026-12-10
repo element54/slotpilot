@@ -11,6 +11,8 @@ const lanes: Lane[] = [
     refuel: 'start_finish',
     length_cm: null,
     scale: null,
+    team: null,
+    drivers: [],
   },
   {
     name: null,
@@ -20,6 +22,8 @@ const lanes: Lane[] = [
     refuel: 'start_finish',
     length_cm: null,
     scale: null,
+    team: null,
+    drivers: [],
   },
 ];
 const fallback = (number: number) => `Lane ${number}`;

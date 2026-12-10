@@ -172,6 +172,11 @@ impl Practice {
         self.race.laps(lane)
     }
 
+    /// The race clock at the end of each lap `lane` has completed.
+    pub fn lap_clocks(&self, lane: usize) -> Vec<Duration> {
+        self.race.lap_clocks(lane)
+    }
+
     /// Current standings, ordered by the ranking of the rules. Lane order
     /// breaks the remaining ties.
     pub fn standings(&self) -> Vec<PracticeStanding> {

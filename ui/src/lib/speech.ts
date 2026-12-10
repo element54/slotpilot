@@ -112,6 +112,11 @@ export function spokenText(
   if (event.kind === 'lap_completed') {
     return t('speech.lap_time', { name: name(event.lane), time: time(event.time_ms) });
   }
+  if (event.kind === 'driver_change') {
+    return t('announce.driver_change', {
+      name: event.driver.spoken_name ?? event.driver.name,
+    });
+  }
   if (event.kind === 'pit_stop') {
     const seconds = new Intl.NumberFormat(language, {
       minimumFractionDigits: 1,

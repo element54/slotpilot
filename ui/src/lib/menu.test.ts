@@ -69,7 +69,7 @@ describe('menuFor', () => {
           'view:vintage',
         ],
       ],
-      ['race_control', ['drivers', 'cars', 'race_profiles']],
+      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
     ]);
   });
 
@@ -90,7 +90,7 @@ describe('menuFor', () => {
           'view:vintage',
         ],
       ],
-      ['race_control', ['drivers', 'cars', 'race_profiles']],
+      ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
       [
         'admin',
         [
@@ -346,6 +346,7 @@ describe('isWidePage', () => {
     for (const page of [
       'log',
       'drivers',
+      'teams',
       'cars',
       'race_profiles',
       'track_profiles',

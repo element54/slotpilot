@@ -4,6 +4,7 @@
   // start lights, the track power and the connection to the controller.
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind and lane.
+  import { entryName } from './lib/teams';
   import DataTable from './DataTable.svelte';
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
   import {
@@ -105,9 +106,11 @@
   const trackLanes = $derived(
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
   );
-  const nameOf = (index: number) =>
-    result?.entries.find((entry) => entry.lane === index + 1)?.driver?.name ??
-    laneName(trackLanes, index, laneNumber);
+  const entryNameAt = (index: number) => {
+    const entry = result?.entries.find((entry) => entry.lane === index + 1);
+    return entry ? entryName(entry) : null;
+  };
+  const nameOf = (index: number) => entryNameAt(index) ?? laneName(trackLanes, index, laneNumber);
   const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)';
 
   type LogEvent = NonNullable<RaceResult['events']>[number];

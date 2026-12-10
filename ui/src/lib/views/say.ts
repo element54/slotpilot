@@ -29,6 +29,7 @@ export const sayKinds = [
   'track_record',
   'top_speed',
   'pit_stop',
+  'driver_change',
   'lead_change',
   'final_lap',
   'finished',

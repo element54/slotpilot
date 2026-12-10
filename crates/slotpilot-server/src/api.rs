@@ -207,6 +207,9 @@ pub(crate) enum ErrorCode {
     InvalidLifetime,
     UnknownDriver,
     UnknownCar,
+    UnknownTeam,
+    /// A driver is listed twice in a team.
+    DriverTwice,
     /// A name must not be empty.
     EmptyName,
     /// A short name has exactly 3 characters, without spaces.
@@ -312,6 +315,7 @@ impl ErrorCode {
             | ErrorCode::PasswordTooLong
             | ErrorCode::EmptyName
             | ErrorCode::InvalidShortName
+            | ErrorCode::DriverTwice
             | ErrorCode::InvalidScale
             | ErrorCode::InvalidProfile
             | ErrorCode::NameTooLong
@@ -329,6 +333,7 @@ impl ErrorCode {
             ErrorCode::UnknownUser
             | ErrorCode::UnknownDriver
             | ErrorCode::UnknownCar
+            | ErrorCode::UnknownTeam
             | ErrorCode::UnknownProfile
             | ErrorCode::UnknownPreset
             | ErrorCode::UnknownVoice

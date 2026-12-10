@@ -84,6 +84,8 @@ export type ApiErrorCode =
   | 'invalid_lifetime'
   | 'unknown_driver'
   | 'unknown_car'
+  | 'unknown_team'
+  | 'driver_twice'
   | 'empty_name'
   | 'invalid_short_name'
   | 'invalid_scale'
@@ -148,6 +150,8 @@ const errorCodes: readonly string[] = [
   'invalid_lifetime',
   'unknown_driver',
   'unknown_car',
+  'unknown_team',
+  'driver_twice',
   'empty_name',
   'invalid_short_name',
   'invalid_scale',
@@ -374,6 +378,21 @@ export interface Driver extends DriverInput {
   photo: string | null;
 }
 
+/** A team as its form edits it; `members` are driver ids in the order
+ * they usually drive. */
+export interface TeamInput {
+  name: string;
+  /** Exactly three characters. */
+  short_name: string;
+  /** How announcements should say the name; `null`: as written. */
+  spoken_name: string | null;
+  members: number[];
+}
+
+export interface Team extends TeamInput {
+  id: number;
+}
+
 export interface CarInput {
   name: string;
   maker: string | null;
@@ -518,6 +537,16 @@ export interface ResultEntry {
   scale?: number;
   /** The pit stops in order; missing when none. */
   pit_stops?: ResultPitStop[];
+  /** The team of the entry (`driver` started); missing for a single
+   * driver. `id` is missing for drivers put together for the run only. */
+  team?: { id?: number; name: string; short_name: string };
+  /** Every driver of the team, in the order offered. */
+  drivers?: ResultDriver[];
+  /** The team's driver changes, in order: the race clock, the first lap
+   * as driven of the driver who took over, and who. */
+  driver_changes?: { at_s: number; lap: number; driver: number }[];
+  /** The driver (by id) who completed each of `lap_times_s`. */
+  lap_drivers?: number[];
 }
 
 /** A pit stop: a stop at the lane's refuel point long enough to count. */
@@ -630,6 +659,7 @@ export type ResultEventKind =
   | 'speed'
   | 'top_speed'
   | 'pit_stop'
+  | 'driver_change'
   | 'start'
   | 'resume'
   | 'end'
@@ -935,6 +965,22 @@ export class Api {
 
   deletePhoto(id: number): Promise<void> {
     return this.#request('DELETE', `/api/drivers/${id}/photo`);
+  }
+
+  teams(): Promise<Team[]> {
+    return this.#request('GET', '/api/teams');
+  }
+
+  createTeam(team: TeamInput): Promise<Team> {
+    return this.#request('POST', '/api/teams', team);
+  }
+
+  updateTeam(id: number, team: TeamInput): Promise<Team> {
+    return this.#request('PUT', `/api/teams/${id}`, team);
+  }
+
+  deleteTeam(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/teams/${id}`);
   }
 
   cars(): Promise<Car[]> {

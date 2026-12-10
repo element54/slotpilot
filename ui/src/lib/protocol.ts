@@ -152,6 +152,17 @@ export interface DriverRef {
   photo: string | null;
 }
 
+/** A team as race views show it. */
+export interface TeamRef {
+  /** The saved team; `null` for drivers put together for the lane only. */
+  id: number | null;
+  name: string;
+  /** Three characters, for narrow views. */
+  short_name: string;
+  /** How announcements say the name; `null`: as written. */
+  spoken_name: string | null;
+}
+
 export interface CarRef {
   id: number;
   name: string;
@@ -164,9 +175,15 @@ export interface Lane {
   name: string | null;
   /** `#rrggbb` */
   color: string;
-  /** Who drives on this lane, if race control has assigned someone. */
+  /** Who drives on this lane, if race control has assigned someone; with
+   * a team, the driver at the controller. */
   driver: DriverRef | null;
   car: CarRef | null;
+  /** The team on this lane, if a team drives. */
+  team: TeamRef | null;
+  /** Every driver of the team, in the order offered; empty for a single
+   * driver. */
+  drivers: DriverRef[];
   /** Where the car refuels in a race with fuel. */
   refuel: Refuel;
   /** The length of one lap on this lane in centimetres, if the track
@@ -299,6 +316,8 @@ export interface PodiumEntry {
   /** Counting from 0; `null` in the overall result of a race in heats. */
   lane: number | null;
   driver: DriverRef | null;
+  /** The team's name, if a team drove; `driver` then started. */
+  team?: string | null;
   laps: number;
   /** When the last counted lap was completed, penalties included; the
    * heats added up in a race in heats. `null` before the first lap and in
@@ -465,6 +484,8 @@ export type Announcement =
   /** The car of `lane` made a pit stop, standing `stood_ms` at its refuel
    * point. */
   | { kind: 'pit_stop'; lane: number; stood_ms: number }
+  /** Race control handed the team car of `lane` to `driver`. */
+  | { kind: 'driver_change'; lane: number; driver: DriverRef }
   | { kind: 'lead_change' | 'final_lap' | 'fuel_low' | 'fuel_empty'; lane: number }
   | { kind: 'finished'; lane: number; position: number }
   /** A chaos button paused the race: the one of `lane`, or one without a
@@ -496,6 +517,9 @@ export type ErrorCode =
   | 'no_profiles'
   | 'unknown_driver'
   | 'unknown_car'
+  | 'unknown_team'
+  /** A driver is listed twice on a lane. */
+  | 'driver_twice'
   /** A race in heats needs at least one driver. */
   | 'no_entrants'
   /** The message needs a login with a suitable role. */
@@ -555,7 +579,18 @@ export type ClientMessage =
   | { type: 'recover_run' | 'discard_recovery' }
   | { type: 'select_kind'; kind: SessionKind }
   | { type: 'set_mini'; mini: MiniRace }
-  | { type: 'assign_lane'; lane: number; driver: number | null; car: number | null }
+  /** Puts a driver (`driver` starts) and a car on `lane`; a team drives
+   * with `team` (a saved one) or `co_drivers` (the others, in order). */
+  | {
+      type: 'assign_lane';
+      lane: number;
+      driver: number | null;
+      car: number | null;
+      team?: number | null;
+      co_drivers?: number[];
+    }
+  /** Hands the team car of `lane` to `driver`, one of its drivers. */
+  | { type: 'change_driver'; lane: number; driver: number }
   | { type: 'set_entrants'; entrants: EntrantInput[] }
   | { type: 'set_start_order'; order: StartOrder }
   | { type: 'draw_start_order' }

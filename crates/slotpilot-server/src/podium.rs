@@ -32,6 +32,7 @@ pub fn podium(
                         photo: None,
                     })
             }),
+            team: entry.team.as_ref().map(|team| team.name.clone()),
             laps: entry.laps,
             time_ms: entry.time_s.map(millis),
             best_lap_ms: entry.best_lap_s.map(millis),
@@ -78,6 +79,10 @@ mod tests {
             lap_timing: Vec::new(),
             scale: None,
             pit_stops: Vec::new(),
+            team: None,
+            drivers: Vec::new(),
+            driver_changes: Vec::new(),
+            lap_drivers: Vec::new(),
         }
     }
 

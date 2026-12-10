@@ -69,6 +69,7 @@
     log: 'log.title',
     analysis: 'analysis.title',
     drivers: 'roster.drivers',
+    teams: 'teams.title',
     cars: 'roster.cars',
     race_profiles: 'profiles.races',
     track_profiles: 'profiles.tracks',
