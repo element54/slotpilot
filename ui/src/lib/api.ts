@@ -201,7 +201,7 @@ const errorCodes: readonly string[] = [
 export type ConnectorTestSpec =
   | { kind: 'simulator'; lanes: number; raw: boolean }
   | {
-      kind: 'legacy_arduino_due';
+      kind: 'legacy_arduino_due' | 'osrp_serial';
       port: string;
       /** Each lane's start/finish sensor, by input number. */
       sensors: number[];
@@ -228,7 +228,7 @@ export type ConnectorTestSpec =
 export type ConnectorLogItem =
   | {
       kind: 'connecting';
-      controller: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box';
+      controller: ControllerStatus['kind'];
       port: string | null;
       /** The box number asked for, if any. */
       box_number: number | null;
@@ -260,7 +260,7 @@ export type ConnectorTestState =
 /** How the connector test stands; mirrors `TestStatus` in
  * crates/slotpilot-server/src/connector_test.rs. */
 export interface ConnectorTestStatus {
-  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | null;
+  kind: ControllerStatus['kind'] | null;
   port: string | null;
   box_number: number | null;
   state: ConnectorTestState;

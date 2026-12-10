@@ -319,9 +319,8 @@ export interface RecordBeaten {
 
 /** The track controller and how the connection to it stands. */
 export interface ControllerStatus {
-  /** `legacy`: the Arduino Due on a serial port; `usb_box`: the legacy
-   * USB box. */
-  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box';
+  /** `legacy_arduino_due` and `osrp_serial` are on a serial port. */
+  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial';
   /** The serial port of a controller that has one. */
   port: string | null;
   /** The box number of a USB box: the one the track profile names, or the

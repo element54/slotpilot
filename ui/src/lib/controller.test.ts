@@ -111,5 +111,6 @@ describe('controllerKindKey', () => {
     expect(controllerKindKey('simulator')).toBe('wiring.kind.simulator');
     expect(controllerKindKey('legacy_arduino_due')).toBe('wiring.kind.legacy_arduino_due');
     expect(controllerKindKey('legacy_usb_box')).toBe('wiring.kind.legacy_usb_box');
+    expect(controllerKindKey('osrp_serial')).toBe('wiring.kind.osrp_serial');
   });
 });

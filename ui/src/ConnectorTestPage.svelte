@@ -34,7 +34,9 @@
   const POLL_MS = 200;
 
   // The settings, as typed in.
-  let kind = $state<'legacy_arduino_due' | 'legacy_usb_box' | 'simulator'>('legacy_arduino_due');
+  let kind = $state<'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'simulator'>(
+    'legacy_arduino_due',
+  );
   let port = $state('');
   /** `null`: the only box plugged in. */
   let boxNumber = $state<number | null>(null);
@@ -186,6 +188,7 @@
         <select bind:value={kind}>
           <option value="legacy_arduino_due">{t(controllerKindKey('legacy_arduino_due'))}</option>
           <option value="legacy_usb_box">{t(controllerKindKey('legacy_usb_box'))}</option>
+          <option value="osrp_serial">{t(controllerKindKey('osrp_serial'))}</option>
           <option value="simulator">{t(controllerKindKey('simulator'))}</option>
         </select>
       </label>
@@ -255,7 +258,7 @@
     {#if kind !== 'simulator' && (sensorInputs === null || chaosInputs === null)}
       <p class="alert">{t('connector_test.invalid_inputs')}</p>
     {/if}
-    {#if kind === 'legacy_arduino_due' && !running}
+    {#if (kind === 'legacy_arduino_due' || kind === 'osrp_serial') && !running}
       <p class="muted small">
         {ports.length > 0
           ? `${t('connector_test.ports_found')}: ${ports.join(', ')}`

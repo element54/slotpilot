@@ -28,6 +28,8 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
       return 'wiring.kind.legacy_arduino_due';
     case 'legacy_usb_box':
       return 'wiring.kind.legacy_usb_box';
+    case 'osrp_serial':
+      return 'wiring.kind.osrp_serial';
   }
 }
 

@@ -236,6 +236,22 @@ describe('track wiring', () => {
     expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.port' });
   });
 
+  it('reads and writes an OSRP device with its port and outputs up to 64', () => {
+    const osrp: TrackFile = { ...wiredFile, controller: { kind: 'osrp_serial', port: 'COM4' } };
+    const form = trackFormFrom(osrp);
+    expect(form.controller).toBe('osrp_serial');
+    expect(form.port).toBe('COM4');
+    expect(trackFileFrom(form)).toEqual(osrp);
+    form.lanes[0].power.number = 40;
+    expect(trackProblems(form)).toEqual([]);
+    form.port = ' ';
+    expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.port' }]);
+    // The legacy Arduino Due has no output above 16.
+    form.port = 'COM4';
+    form.controller = 'legacy_arduino_due';
+    expect(trackProblems(form)).toHaveLength(1);
+  });
+
   it('keeps whether a chaos input is a button or a switch', () => {
     const form = trackFormFrom(wiredFile);
     expect(form.lanes[0].chaos.switch).toBe(false);
