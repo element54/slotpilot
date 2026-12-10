@@ -139,7 +139,7 @@ R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D
 | `boot` | A random id of this start of the device, hex. A changed `boot` means the device restarted: its clock and buffer are new. |
 | `cfg` | The checksum of the configuration in force (section 4.3), `0` for none. |
 | `last` | The last event sequence number given. |
-| `auth` | Reserved (section 7). |
+| `auth` | The authentication methods the device offers, e.g. `hmac` (section 7); missing for none. |
 
 ### 4.2 Capabilities and pins
 
@@ -312,37 +312,81 @@ acknowledgement and sending again, and ticks.
 | --- | --- | --- |
 | `io` | configurable inputs and outputs (analog tracks: sensors, relays, buttons, lamps), with links between them | `PINS`, `CFG IN/OUT/LINK/WATCHDOG/CLEAR`, `IN`, `LINK`, `OUT`, `RELEASE`, `IO` |
 | `persist` | stores its configuration and name | `CFG END save=1`, `NAME "…"` |
-| `update` | firmware update over the connection (section 8); `max=<bytes>` | `UPDATE …` |
-| `bootloader` | restarts into its maker's bootloader | `BOOTLOADER` |
+| `update` | firmware update over the connection (section 8), authenticated; `max=<bytes>` | `UPDATE …`, `AUTH`, `KEY` |
+| `bootloader` | restarts into its maker's bootloader, authenticated | `BOOTLOADER`, `AUTH`, `KEY` |
 | `cars` | recognises car ids at sensors; `max=<highest id>` | `CFG SENSOR`, `CAR` |
 | `halt` | stops and releases every car at once | `DRIVE` |
 | `lights` | runs start lights of its own | `LIGHTS`, `GO`, `FALSESTART` |
 
 Reserved for later versions: `car_settings` (speed, brake and fuel per car),
 `telemetry` (throttle values, not buffered), `sync_out`/`sync_in` (section
-9), `auth` (section 7), `adc`, `pwm`.
+9), `adc`, `pwm`.
 
-## 7. Security (reserved)
+## 7. Security
 
-Version 1.0 has no authentication: serial links are local, TCP is meant for
-the local network only, and Bluetooth LE relies on its own pairing. So that
-it can be added without a new major version:
+Racing itself needs no authentication in version 1.0: serial links are
+local, TCP is meant for the local network only, and Bluetooth LE relies on
+its own pairing. **Changing the device's firmware does**, since otherwise
+anyone who reaches the device could replace it.
 
-- `HELLO` is always answered. A device that wants authentication lists its
-  methods in `auth=` (e.g. `auth=hmac`) and answers every other command but
-  `BYE` with `ERR auth_required`, and sends no events, until it has it.
-- Planned method `hmac`: `AUTH hmac` answers `OK nonce=<random>`; then
-  `AUTH hmac proof=<HMAC-SHA256(key, nonce + uid)>` answers `OK` or
-  `ERR auth_failed`. The key is set over serial only (`KEY`).
+### 7.1 Authentication (`hmac`)
+
+A device with the capability `update` or `bootloader` MUST support the
+method `hmac` and list it in `HELLO` as `auth=hmac`. It answers `UPDATE`
+and `BOOTLOADER` with `ERR auth_required` until the session is
+authenticated; everything else works without.
+
+```
+C40 AUTH hmac
+R40 OK nonce=9F3C51A2E07B44D1C8A6F2B0915E3D7A
+C41 AUTH hmac proof=5be1…
+R41 OK
+```
+
+- The key is a random 32-byte secret shared by the device and the host,
+  which keeps it per device `uid`.
+- `AUTH hmac` answers a fresh random nonce of 16 bytes (hex). The host
+  answers with `proof` = HMAC-SHA256(key, nonce bytes followed by the ASCII
+  `uid`), as 64 hex digits. The device answers `OK`, or `ERR auth_failed`
+  and waits at least one second before it takes the next `AUTH`. Each nonce
+  is good for one proof only.
+- The session stays authenticated until the connection ends or `BYE`.
+- The key never crosses the link after it is set, so a listener on the
+  network cannot learn it.
+
+### 7.2 Setting the key
+
+- `KEY set <64 hex digits>` sets the key. A device without a key takes it
+  **only over a serial link** (USB or UART), which needs a cable at the
+  device. A device with a key takes a new one only in an authenticated
+  session.
+- `KEY clear` removes it, in an authenticated session only.
+- A forgotten key is cleared on the device itself, e.g. by holding a button
+  at power-up; the firmware documents how. Clearing the key never clears
+  the firmware.
+- A device without a key refuses `UPDATE` and `BOOTLOADER` with
+  `ERR auth_required` too: it must get a key first.
+
+### 7.3 Later
+
+So that more can be added without a new major version:
+
+- `HELLO` is always answered. A device MAY list further methods in `auth=`
+  and MAY ask for authentication for more commands (e.g. every command but
+  `BYE`, with no events until then), answering them `ERR auth_required`.
 - TLS for TCP would wrap the stream before the first line; the lines stay
   the same.
+- Signed firmware images (checked by the device against a public key it
+  keeps) may follow, so that even an authenticated host can only install
+  firmware from its maker.
 
 A host that does not know a method in `auth=` reports that the device wants
 authentication rather than failing silently.
 
 ## 8. Firmware update (capability `update`)
 
-Only while no race runs. The device writes the new image to a second slot
+Only in an authenticated session (section 7) and only while no race runs.
+The device writes the new image to a second slot
 and switches only after checking it; if the new firmware fails to start, it
 falls back to the old one.
 
