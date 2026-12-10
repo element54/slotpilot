@@ -35,6 +35,7 @@ mod journal;
 mod lap_timing;
 mod latency;
 mod logging;
+mod osrp_net;
 mod pit_stops;
 mod podium;
 mod preset_api;
@@ -275,9 +276,13 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         app.speech_settings().prepare,
     );
 
+    // OSRP devices on the network, looked for once one is wanted.
+    let osrp_network = connector::OsrpNetwork::default();
+
     // The controller the chosen track names is opened, and its blocking
     // event channel read, on a thread of its own.
     let link_app = app.clone();
+    let link_network = osrp_network.clone();
     std::thread::Builder::new()
         .name("controller".into())
         .spawn(move || {
@@ -286,7 +291,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 &link_app,
                 &sim,
                 &connection,
-                connector::hardware_opener(controller_log),
+                connector::hardware_opener(controller_log, link_network),
                 connector::RETRY,
             );
         })
@@ -327,9 +332,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             app: app.clone(),
             test: ConnectorTest::new(
                 app.link().clone(),
-                connector_test::hardware_test_opener(),
+                connector_test::hardware_test_opener(osrp_network.clone()),
                 TestTiming::default(),
             ),
+            osrp: osrp_network.clone(),
         }))
         .merge(profile_api::router(ProfileState {
             auth: auth.clone(),

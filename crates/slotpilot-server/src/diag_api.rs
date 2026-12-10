@@ -10,13 +10,13 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use serde::Deserialize;
-use slotpilot_store::Role;
+use serde::{Deserialize, Serialize};
+use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::{App, Diagnostics, PowerTestError};
 use crate::auth::Auth;
-use crate::connector::Device;
+use crate::connector::{Device, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
 
 #[derive(Clone)]
@@ -24,6 +24,7 @@ pub struct DiagState {
     pub auth: Auth,
     pub app: App,
     pub test: ConnectorTest,
+    pub osrp: OsrpNetwork,
 }
 
 pub fn router(state: DiagState) -> Router {
@@ -31,6 +32,7 @@ pub fn router(state: DiagState) -> Router {
         .route("/api/diagnostics/track", get(track))
         .route("/api/diagnostics/track/power", post(power))
         .route("/api/diagnostics/ports", get(ports))
+        .route("/api/diagnostics/osrp", get(osrp_devices))
         .route("/api/diagnostics/latency", delete(clear_latency))
         .route(
             "/api/diagnostics/connector",
@@ -121,6 +123,53 @@ async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<
     .await
 }
 
+/// An OSRP device found on the network.
+#[derive(Debug, Serialize)]
+struct OsrpDeviceDto {
+    uid: String,
+    name: Option<String>,
+    board: Option<String>,
+    firmware: Option<String>,
+    proto: Option<String>,
+    host: String,
+    port: u16,
+    addresses: Vec<String>,
+}
+
+/// The OSRP devices found on the network so far; the first call starts
+/// looking, so a page asks again a moment later.
+async fn osrp_devices(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<OsrpDeviceDto>>> {
+    admin(&state, &headers, |state| {
+        let devices = state.osrp.devices().map_err(|e| {
+            tracing::error!("cannot look for OSRP devices: {e}");
+            ApiError::Code(ErrorCode::Internal)
+        })?;
+        Ok(Json(
+            devices
+                .into_iter()
+                .map(|found| OsrpDeviceDto {
+                    addresses: found
+                        .socket_addrs()
+                        .iter()
+                        .map(|address| address.ip().to_string())
+                        .collect(),
+                    uid: found.uid,
+                    name: found.name,
+                    board: found.board,
+                    firmware: found.firmware,
+                    proto: found.proto,
+                    host: found.host.trim_end_matches('.').to_owned(),
+                    port: found.port,
+                })
+                .collect(),
+        ))
+    })
+    .await
+}
+
 /// Sorts ports as people look for them: USB ports first, where a board
 /// is plugged in, and numbers in their order (`ttyS2` before `ttyS10`).
 fn sort_ports(ports: &mut [String]) {
@@ -171,6 +220,22 @@ enum StartBody {
     },
     LegacyArduinoDue {
         port: String,
+        #[serde(default)]
+        sensors: Vec<u8>,
+        #[serde(default)]
+        chaos: Vec<u8>,
+        active: LevelBody,
+        #[serde(default)]
+        raw: bool,
+    },
+    /// At `host` (with `port`, default 7350) or found by its `uid`.
+    OsrpTcp {
+        #[serde(default)]
+        host: Option<String>,
+        #[serde(default)]
+        port: Option<u16>,
+        #[serde(default)]
+        uid: Option<String>,
         #[serde(default)]
         sensors: Vec<u8>,
         #[serde(default)]
@@ -250,6 +315,42 @@ async fn test_start(
                 },
                 raw,
             ),
+            StartBody::OsrpTcp {
+                host,
+                port,
+                uid,
+                sensors,
+                chaos,
+                active,
+                raw,
+            } => {
+                let target = match (
+                    host.as_deref().map(str::trim),
+                    uid.as_deref().map(str::trim),
+                ) {
+                    (Some(host), None) if !host.is_empty() && port != Some(0) => {
+                        OsrpTarget::Address {
+                            host: host.to_owned(),
+                            port: port.unwrap_or(OSRP_TCP_PORT),
+                        }
+                    }
+                    (None, Some(uid))
+                        if !uid.is_empty() && uid.chars().all(|c| c.is_ascii_hexdigit()) =>
+                    {
+                        OsrpTarget::Uid(uid.to_ascii_uppercase())
+                    }
+                    _ => return Err(ApiError::Code(ErrorCode::BadRequest)),
+                };
+                (
+                    TestSpec::Legacy {
+                        device: Device::OsrpTcp(target),
+                        sensors,
+                        chaos,
+                        active: active.level(),
+                    },
+                    raw,
+                )
+            }
             StartBody::OsrpSerial {
                 port,
                 sensors,
@@ -407,6 +508,7 @@ mod tests {
                 auth,
                 app: app.clone(),
                 test,
+                osrp: OsrpNetwork::default(),
             }),
             app,
             admin,
@@ -630,6 +732,41 @@ mod tests {
         let (_, json) = f.send(admin, Method::GET, path, None).await;
         assert_eq!(json["entries"][0]["controller"], "legacy_usb_box");
         assert_eq!(json["entries"][0]["box_number"], Value::Null);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_device_on_the_network_is_tested_by_its_address_or_uid() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/connector";
+        let at = json!({
+            "kind": "osrp_tcp", "host": " 192.168.1.20 ", "sensors": [1], "active": "low"
+        });
+        let (status, _) = f.send(admin, Method::POST, path, Some(at)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(json["kind"], "osrp_tcp");
+        assert_eq!(json["port"], "192.168.1.20:7350");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while f.send(admin, Method::GET, path, None).await.1["state"] != "failed" {
+            assert!(std::time::Instant::now() < deadline, "not failed");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        let by_uid = json!({"kind": "osrp_tcp", "uid": "7c1f", "active": "low"});
+        let (status, _) = f.send(admin, Method::POST, path, Some(by_uid)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(json["port"], "uid 7C1F");
+        for wrong in [
+            json!({"kind": "osrp_tcp", "active": "low"}),
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB", "active": "low"}),
+            json!({"kind": "osrp_tcp", "host": " ", "active": "low"}),
+            json!({"kind": "osrp_tcp", "host": "a", "port": 0, "active": "low"}),
+            json!({"kind": "osrp_tcp", "uid": "xyz", "active": "low"}),
+        ] {
+            let (status, _) = f.send(admin, Method::POST, path, Some(wrong.clone())).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
     }
 
     #[test]
