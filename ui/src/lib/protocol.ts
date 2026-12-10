@@ -319,13 +319,19 @@ export interface RecordBeaten {
 
 /** The track controller and how the connection to it stands. */
 export interface ControllerStatus {
-  /** `legacy_arduino_due` and `osrp_serial` are on a serial port. */
-  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial';
+  /** `legacy_arduino_due` and `osrp_serial` are on a serial port,
+   * `osrp_tcp` on the network. */
+  kind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp';
   /** The serial port of a controller that has one. */
   port: string | null;
   /** The box number of a USB box: the one the track profile names, or the
    * one found once connected. */
   box_number: number | null;
+  /** The network address of a device on the network: the one the track
+   * profile names, or the one found once connected. */
+  address: string | null;
+  /** The uid of a device the track profile names by it. */
+  uid: string | null;
   /** `failed` is tried again every few seconds. */
   /** `testing`: an administrator tests a connector, which may need the
    * port; the service connects again when the test is over. */
@@ -345,7 +351,10 @@ export type ControllerError =
   | 'no_answer'
   | 'unknown_board'
   | 'wiring'
-  | 'lost';
+  | 'lost'
+  | 'unreachable'
+  | 'not_announced'
+  | 'wrong_device';
 
 /** Which start lights are on. */
 export interface StartLights {

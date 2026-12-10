@@ -14,6 +14,8 @@
   } from './lib/api';
   import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
+  import { tcpTarget, tcpTargetValid } from './lib/osrp';
+  import OsrpTcpFields from './OsrpTcpFields.svelte';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import Download from '@lucide/svelte/icons/download';
@@ -34,9 +36,12 @@
   const POLL_MS = 200;
 
   // The settings, as typed in.
-  let kind = $state<'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'simulator'>(
-    'legacy_arduino_due',
-  );
+  let kind = $state<ConnectorTestSpec['kind']>('legacy_arduino_due');
+  // An OSRP device on the network.
+  let tcpBy = $state<'address' | 'uid'>('uid');
+  let host = $state('');
+  let tcpPort = $state<number | null>(null);
+  let uid = $state('');
   let port = $state('');
   /** `null`: the only box plugged in. */
   let boxNumber = $state<number | null>(null);
@@ -64,7 +69,9 @@
       : (kind === 'legacy_usb_box'
           ? boxNumber === null ||
             (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
-          : port.trim() !== '') &&
+          : kind === 'osrp_tcp'
+            ? tcpTargetValid({ tcpBy, host, tcpPort, uid })
+            : port.trim() !== '') &&
           sensorInputs !== null &&
           chaosInputs !== null,
   );
@@ -113,7 +120,7 @@
     // Settings of a test under way, so that they show what runs.
     if (status?.kind) {
       kind = status.kind;
-      if (status.port !== null) port = status.port;
+      if (status.port !== null && status.kind !== 'osrp_tcp') port = status.port;
       if (status.box_number !== null) boxNumber = status.box_number;
       if (status.kind === 'simulator') simLanes = status.lanes;
       raw = status.raw;
@@ -139,7 +146,9 @@
         ? { kind, lanes: simLanes, raw }
         : kind === 'legacy_usb_box'
           ? { kind, ...(boxNumber === null ? {} : { box_number: boxNumber }), ...inputs }
-          : { kind, port: port.trim(), ...inputs };
+          : kind === 'osrp_tcp'
+            ? { kind, ...tcpTarget({ tcpBy, host, tcpPort, uid }), ...inputs }
+            : { kind, port: port.trim(), ...inputs };
     log = [];
     void act(() => api.startConnectorTest(spec));
   }
@@ -189,6 +198,7 @@
           <option value="legacy_arduino_due">{t(controllerKindKey('legacy_arduino_due'))}</option>
           <option value="legacy_usb_box">{t(controllerKindKey('legacy_usb_box'))}</option>
           <option value="osrp_serial">{t(controllerKindKey('osrp_serial'))}</option>
+          <option value="osrp_tcp">{t(controllerKindKey('osrp_tcp'))}</option>
           <option value="simulator">{t(controllerKindKey('simulator'))}</option>
         </select>
       </label>
@@ -209,6 +219,8 @@
                   : e.currentTarget.valueAsNumber)}
             />
           </label>
+        {:else if kind === 'osrp_tcp'}
+          <OsrpTcpFields {api} {t} bind:tcpBy bind:host bind:tcpPort bind:uid disabled={running} />
         {:else}
           <label>
             {t('connector_test.port')}

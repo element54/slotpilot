@@ -3,6 +3,7 @@
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
   import { ApiError, apiErrorText, type Api } from './lib/api';
+  import OsrpTcpFields from './OsrpTcpFields.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
@@ -514,9 +515,19 @@
         <option value="legacy_arduino_due">{t('profiles.controller.legacy_arduino_due')}</option>
         <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
         <option value="osrp_serial">{t('profiles.controller.osrp_serial')}</option>
+        <option value="osrp_tcp">{t('profiles.controller.osrp_tcp')}</option>
       </select>
     </label>
-    {#if hasPort(track.controller)}
+    {#if track.controller === 'osrp_tcp'}
+      <OsrpTcpFields
+        {api}
+        {t}
+        bind:tcpBy={track.tcpBy}
+        bind:host={track.host}
+        bind:tcpPort={track.tcpPort}
+        bind:uid={track.uid}
+      />
+    {:else if hasPort(track.controller)}
       <label>
         <span>{t('profiles.port')}</span>
         <input bind:value={track.port} placeholder={t('profiles.port_hint')} autocomplete="off" />
