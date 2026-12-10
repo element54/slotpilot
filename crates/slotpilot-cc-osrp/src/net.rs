@@ -141,7 +141,10 @@ mod tests {
             .events
             .recv_timeout(Duration::from_secs(10))
             .unwrap();
-        assert!(matches!(event, TrackEvent::Pass { lane: 0, .. }), "{event:?}");
+        assert!(
+            matches!(event, TrackEvent::Pass { lane: 0, .. }),
+            "{event:?}"
+        );
         // Still talking a while later: ticks, acknowledgements, keepalive.
         std::thread::sleep(Duration::from_secs(3));
         assert!(osrp.controller.ended().is_none());
