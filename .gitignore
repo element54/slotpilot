@@ -7,3 +7,8 @@ docs/
 # UI
 node_modules/
 /ui/dist/
+
+# Firmware
+/build/
+/firmware-osc/esp32/build/
+/firmware-osc/esp32/sdkconfig.old
