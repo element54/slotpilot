@@ -12,8 +12,10 @@ export const MAX_LANES = 8;
 export type Grid = 'before_line' | 'past_line';
 
 /** The highest input and output numbers a track profile may name. */
-export const MAX_INPUT = 64;
-export const MAX_OUTPUT = 64;
+export const MAX_INPUT = 128;
+export const MAX_OUTPUT = 128;
+/** The Legacy Arduino Due has no input above 64. */
+export const LEGACY_MAX_INPUT = 64;
 /** The legacy controllers have no output above 16. */
 export const LEGACY_MAX_OUTPUT = 16;
 /** No USB box has more than 16 inputs or outputs. */
@@ -26,7 +28,7 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
     case 'legacy_usb_box':
       return { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN };
     case 'legacy_arduino_due':
-      return { input: MAX_INPUT, output: LEGACY_MAX_OUTPUT };
+      return { input: LEGACY_MAX_INPUT, output: LEGACY_MAX_OUTPUT };
     default:
       return { input: MAX_INPUT, output: MAX_OUTPUT };
   }

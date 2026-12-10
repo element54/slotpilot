@@ -6,6 +6,8 @@ use crate::line::{Kind, Line};
 
 /// The protocol major version this connector speaks.
 pub const MAJOR: u32 = 1;
+/// The highest pin number OSRP allows.
+pub const MAX_PIN: u8 = 128;
 
 /// A pull resistor on an input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,7 +349,7 @@ impl Pin {
         if word != "PIN" {
             return None;
         }
-        let id: u8 = id.parse().ok().filter(|id| (1..=64).contains(id))?;
+        let id: u8 = id.parse().ok().filter(|id| (1..=MAX_PIN).contains(id))?;
         let has = |cap: &str| caps.split(',').any(|c| c == cap);
         Some(Pin {
             id,
@@ -544,7 +546,11 @@ mod tests {
                 pull_down: false,
             })
         );
-        assert_eq!(Pin::from_words(&words("PIN 65 X in")), None);
+        assert_eq!(
+            Pin::from_words(&words("PIN 128 A73 in")).map(|pin| pin.id),
+            Some(128)
+        );
+        assert_eq!(Pin::from_words(&words("PIN 129 X in")), None);
         assert_eq!(Pin::from_words(&words("CAP io")), None);
         assert_eq!(level_line(&words("LEVEL 46 H")), Some((46, Level::High)));
     }

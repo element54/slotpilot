@@ -15,8 +15,8 @@ pub mod tap;
 pub mod tracker;
 
 pub use config::{
-    ChaosButton, ConfigError, Input, LaneConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
-    StartLightOutputs, WiringConfig,
+    ChaosButton, ConfigError, Input, Inputs, LaneConfig, Level, Output, RefuelInputs,
+    SpeedTrapInputs, StartLightOutputs, WiringConfig,
 };
 pub use ended::Ended;
 pub use tap::{Tap, Traffic};

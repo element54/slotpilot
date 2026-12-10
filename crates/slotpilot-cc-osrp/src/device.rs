@@ -24,11 +24,13 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::tracker::{Sample, Tracker};
-use slotpilot_cc_wiring::{Ended, Input, InputEvent, Level, WiringConfig, track_event};
+use slotpilot_cc_wiring::{Ended, Input, InputEvent, Inputs, Level, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
 use crate::line::{Kind, Line, LineError, MAX_LINE, crc16};
-use crate::message::{Command, Event, FromDevice, Hello, MAJOR, Pin, Pull, Reply, level_line};
+use crate::message::{
+    Command, Event, FromDevice, Hello, MAJOR, MAX_PIN, Pin, Pull, Reply, level_line,
+};
 
 /// The connector's name in the log.
 const NAME: &str = "OSRP";
@@ -315,7 +317,7 @@ where
     let started = wire.request(&Command::Start {
         from: hello.last.wrapping_add(1).max(1),
     })?;
-    let mut mask = 0u64;
+    let mut mask: Inputs = 0;
     for (pin, level) in started.data.iter().filter_map(|words| level_line(words)) {
         set_bit(&mut mask, pin, level);
     }
@@ -421,11 +423,11 @@ fn started_from(hello: &Hello) -> u32 {
     hello.last.wrapping_add(1).max(1)
 }
 
-fn set_bit(mask: &mut u64, pin: u8, level: Level) {
-    if !(1..=64).contains(&pin) {
+fn set_bit(mask: &mut Inputs, pin: u8, level: Level) {
+    if !(1..=MAX_PIN).contains(&pin) {
         return;
     }
-    let bit = 1u64 << (pin - 1);
+    let bit: Inputs = 1 << (pin - 1);
     match level {
         Level::High => *mask |= bit,
         Level::Low => *mask &= !bit,
@@ -766,7 +768,7 @@ struct State {
     /// The output levels last confirmed by the device.
     outputs: BTreeMap<u8, Level>,
     /// The latest input levels: pin `n` is bit `n - 1`, set for high.
-    inputs: u64,
+    inputs: Inputs,
     now: Timestamp,
     ended: Option<Ended>,
 }
@@ -858,7 +860,7 @@ impl OsrpController {
     }
 
     /// The latest input levels: pin `n` is bit `n - 1`, set for high.
-    pub fn inputs(&self) -> u64 {
+    pub fn inputs(&self) -> Inputs {
         self.shared.lock().inputs
     }
 
@@ -899,7 +901,7 @@ struct Worker<P> {
     acked: u32,
     /// The latest device time seen, in µs.
     latest: u64,
-    mask: u64,
+    mask: Inputs,
     pending: Option<Pending>,
     /// The outputs sent last.
     sent: Option<BTreeMap<u8, Level>>,

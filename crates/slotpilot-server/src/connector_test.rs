@@ -25,7 +25,7 @@ use slotpilot_cc_legacy::{
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::Simulator;
 use slotpilot_cc_wiring::{
-    ChaosButton, Input, InputEvent, LaneConfig, Level, Traffic, WiringConfig,
+    ChaosButton, Input, InputEvent, Inputs, LaneConfig, Level, Traffic, WiringConfig,
 };
 use slotpilot_core::Timestamp;
 
@@ -320,10 +320,10 @@ impl Hardware {
         }
     }
 
-    fn inputs(&self) -> u64 {
+    fn inputs(&self) -> Inputs {
         match self {
-            Hardware::Due(due) => due.inputs(),
-            Hardware::UsbBox(usb_box) => usb_box.inputs(),
+            Hardware::Due(due) => Inputs::from(due.inputs()),
+            Hardware::UsbBox(usb_box) => Inputs::from(usb_box.inputs()),
             Hardware::Osrp(device) => device.inputs(),
         }
     }
@@ -363,9 +363,9 @@ impl Hardware {
     }
 }
 
-/// A pin count as the controller info gives it, at most 64.
+/// A pin count as the controller info gives it, at most 128.
 fn pin_count(count: Option<usize>) -> u8 {
-    count.map_or(0, |count| u8::try_from(count.min(64)).unwrap_or(64))
+    count.map_or(0, |count| u8::try_from(count.min(128)).unwrap_or(128))
 }
 
 impl From<Osrp> for Opened {
@@ -960,7 +960,7 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
 
 /// The log entry for an event of the legacy controller's extra stream;
 /// `inputs` is the input state before, kept up to date.
-fn legacy_item(event: InputEvent, inputs: &mut u64, count: u8) -> Option<LogItem> {
+fn legacy_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogItem> {
     match event {
         InputEvent::ChaosPressed { button, at } => Some(LogItem::Chaos {
             button: Some(button),

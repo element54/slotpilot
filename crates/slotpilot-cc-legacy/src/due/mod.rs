@@ -28,7 +28,7 @@ pub use link::Timing;
 pub use protocol::{Board, Firmware};
 
 use crate::PowerError;
-use crate::shared::{Shared, forward, levels};
+use crate::shared::{Shared, forward, legacy_inputs, levels};
 use link::{Link, is_timeout};
 use protocol::Command;
 use slotpilot_cc_wiring::Ended;
@@ -185,7 +185,7 @@ where
     let shared = Arc::new(Shared::new(
         config.lanes.len(),
         tracker.now().unwrap_or(Timestamp::from_millis(0)),
-        tracker.inputs().unwrap_or(0),
+        legacy_inputs(tracker.inputs().unwrap_or(0)),
     ));
     let controller = Arc::new(LegacyController {
         shared: shared.clone(),

@@ -16,6 +16,10 @@ pub enum Level {
     High,
 }
 
+/// The levels of a controller's inputs, input `n` as bit `n - 1`, set for
+/// high: room for inputs 1 to 128.
+pub type Inputs = u128;
+
 /// A controller input and the level at which it counts as active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Input {
@@ -28,7 +32,7 @@ pub struct Input {
 
 impl Input {
     /// Whether this input is active in the input state `inputs`.
-    pub fn is_active(self, inputs: u64) -> bool {
+    pub fn is_active(self, inputs: Inputs) -> bool {
         let high = (inputs >> (self.number - 1)) & 1 == 1;
         high == (self.active == Level::High)
     }

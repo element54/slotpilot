@@ -55,7 +55,7 @@ pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEven
 
 #[cfg(test)]
 use crate::config::ChaosButton;
-use crate::config::{Input, RefuelInputs, SpeedTrapInputs, WiringConfig};
+use crate::config::{Input, Inputs, RefuelInputs, SpeedTrapInputs, WiringConfig};
 
 /// One report of a controller's inputs, on its own clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub struct Sample {
     /// sample without an event, when they were read.
     pub happened_at: u32,
     /// The state of all inputs: input `n` is bit `n - 1`.
-    pub inputs: u64,
+    pub inputs: Inputs,
     /// Whether the inputs changed to this state (an event), or this is
     /// only the current state with nothing new buffered.
     pub event: bool,
@@ -109,7 +109,7 @@ pub enum InputEvent {
     ChaosReleased { button: usize, at: Timestamp },
     /// The raw state of all inputs changed: input `n` is bit `n - 1`.
     /// Meant for showing inputs live while wiring a track.
-    InputsChanged { inputs: u64, at: Timestamp },
+    InputsChanged { inputs: Inputs, at: Timestamp },
     /// The controller dropped `count` events because its buffer was full.
     EventsLost { count: u8 },
 }
@@ -131,7 +131,7 @@ pub struct Tracker {
     /// By chaos button: whether it is a switch.
     chaos_switches: Vec<bool>,
     clock: ControllerClock,
-    inputs: Option<u64>,
+    inputs: Option<Inputs>,
 }
 
 impl Tracker {
@@ -175,7 +175,7 @@ impl Tracker {
     }
 
     /// The input state after the latest record, if any.
-    pub fn inputs(&self) -> Option<u64> {
+    pub fn inputs(&self) -> Option<Inputs> {
         self.inputs
     }
 
@@ -289,7 +289,7 @@ mod tests {
     use super::*;
     use crate::config::{LaneConfig, Level};
 
-    const IDLE: u64 = u64::MAX;
+    const IDLE: Inputs = Inputs::MAX;
 
     fn low(number: u8) -> Input {
         Input {
@@ -315,7 +315,7 @@ mod tests {
         Tracker::new(&config, ControllerClock::new(config.tick))
     }
 
-    fn record(sequence: u8, happened_at: u32, inputs: u64) -> Sample {
+    fn record(sequence: u8, happened_at: u32, inputs: Inputs) -> Sample {
         Sample {
             polled_at: happened_at + 2,
             happened_at,
