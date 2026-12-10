@@ -171,6 +171,8 @@ pub enum Event {
     Lost { count: u32, at: u64 },
     /// A link holds `output` (`held`) or released it.
     Link { output: u8, held: bool, at: u64 },
+    /// The watchdog switched the outputs to their safe state.
+    Safe { at: u64 },
     /// An event this connector does not know: its words.
     Unknown(Vec<String>),
 }
@@ -257,7 +259,10 @@ impl FromDevice {
                         },
                         at: fields[3].parse().map_err(|_| bad())?,
                     },
-                    "IN" | "LOST" | "LINK" => return Err(bad()),
+                    "SAFE" if fields.len() >= 2 => Event::Safe {
+                        at: fields[1].parse().map_err(|_| bad())?,
+                    },
+                    "IN" | "LOST" | "LINK" | "SAFE" => return Err(bad()),
                     _ => Event::Unknown(fields.clone()),
                 };
                 Ok(FromDevice::Event { seq, event })
@@ -449,6 +454,13 @@ mod tests {
                     count: 3,
                     at: 2_000_000
                 }
+            }
+        );
+        assert_eq!(
+            device("E10 SAFE 4000000"),
+            FromDevice::Event {
+                seq: 10,
+                event: Event::Safe { at: 4_000_000 }
             }
         );
         assert_eq!(

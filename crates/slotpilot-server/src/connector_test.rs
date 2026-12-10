@@ -243,6 +243,10 @@ pub enum LogItem {
     EventsLost {
         count: u8,
     },
+    /// The controller cut the power on its own, e.g. by its watchdog.
+    PowerCut {
+        at_ms: u64,
+    },
     Sent {
         hex: String,
     },
@@ -828,7 +832,11 @@ impl ConnectorTest {
             let mut lost = false;
             loop {
                 match events.try_recv() {
-                    Ok(event @ (TrackEvent::Pass { .. } | TrackEvent::Leave { .. })) => {
+                    Ok(
+                        event @ (TrackEvent::Pass { .. }
+                        | TrackEvent::Leave { .. }
+                        | TrackEvent::PowerCut { .. }),
+                    ) => {
                         if let Some(item) = track_item(event) {
                             self.log(item);
                         }
@@ -904,6 +912,9 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
         TrackEvent::Chaos { lane, at } => LogItem::Chaos {
             button: None,
             lane,
+            at_ms: clock_ms(at),
+        },
+        TrackEvent::PowerCut { at } => LogItem::PowerCut {
             at_ms: clock_ms(at),
         },
         TrackEvent::Sector { .. }

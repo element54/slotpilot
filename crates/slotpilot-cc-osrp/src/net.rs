@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use slotpilot_cc_wiring::WiringConfig;
 
-use crate::device::{OpenError, Osrp, Timing, start_expecting};
+use crate::device::{OpenError, Osrp, Timing, start_resuming};
 
 /// The port a device listens on unless configured otherwise.
 pub const TCP_PORT: u16 = 7350;
@@ -43,8 +43,16 @@ pub fn connect_host(host: &str, port: u16) -> Result<TcpStream, OpenError> {
 }
 
 /// Opens the device at `host` and `port` and sets it up for `config`.
+/// After a break it connects again and goes on.
 pub fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
-    start_expecting(connect_host(host, port)?, config, Timing::default(), None)
+    let again = host.to_owned();
+    start_resuming(
+        connect_host(host, port)?,
+        Box::new(move || connect_host(&again, port)),
+        config,
+        Timing::default(),
+        None,
+    )
 }
 
 #[cfg(test)]
@@ -85,7 +93,7 @@ mod tests {
     fn another_device_than_the_one_asked_for_is_left_alone() {
         let (address, _state) = listening();
         let stream = connect(&[address]).unwrap();
-        let result = start_expecting(stream, config(), Timing::default(), Some("FFFF"));
+        let result = crate::start_expecting(stream, config(), Timing::default(), Some("FFFF"));
         assert!(matches!(
             result,
             Err(OpenError::WrongDevice { ref expected, .. }) if expected == "FFFF"
@@ -147,6 +155,24 @@ mod tests {
         );
         // Still talking a while later: ticks, acknowledgements, keepalive.
         std::thread::sleep(Duration::from_secs(3));
+        assert!(osrp.controller.ended().is_none());
+        // Another connection takes the device over, which breaks this
+        // one: it connects again and goes on without losing a pass.
+        let other = connect_host(host, port.parse().unwrap()).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        drop(other);
+        let mut passes = 0;
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while std::time::Instant::now() < until {
+            if let Ok(TrackEvent::Pass { lane: 0, .. }) = osrp
+                .connection
+                .events
+                .recv_timeout(Duration::from_millis(100))
+            {
+                passes += 1;
+            }
+        }
+        assert!(passes >= 5, "{passes} passes after the break");
         assert!(osrp.controller.ended().is_none());
     }
 }

@@ -217,6 +217,9 @@ A2
   the oldest buffered one.
 - `IN <pin> <level> <time>`: a configured input changed to `level`.
 - `LOST <count> <time>`: the buffer overflowed; `count` events were dropped.
+- `SAFE <time>`: the watchdog switched the outputs to the safe state
+  (section 4.6), e.g. cut the track power. Buffered like every event, so a
+  host that continues the session after a break learns when it happened.
 
 The host acknowledges at least every 250 ms while events arrive. If no event
 is acknowledged for 1 s while some are unacknowledged, the device sends
@@ -264,9 +267,12 @@ Links count in the configuration checksum like every other line.
   the connection counts as broken.
 - The host sends a line at least every second (`C<n> PING` if nothing else;
   the response is `OK <time>`). After the watchdog time without a valid line
-  from the host, the device switches every output to its safe level and
-  keeps buffering events. After a new session the host sets the outputs
-  again.
+  from the host, the device switches every output to its safe level,
+  reports it with the event `SAFE` and keeps buffering events. The host
+  chooses the watchdog time (`CFG WATCHDOG`) and SHOULD treat a break
+  shorter than it as harmless: the outputs never changed. After a new
+  session, or a session continued after a break, the host sets the outputs
+  again; the first `OUT` ends the safe state.
 - `TIME` answers `OK <time>`.
 
 ### 4.7 Bye

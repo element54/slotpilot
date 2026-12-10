@@ -2103,14 +2103,20 @@ impl Session {
     /// The connection to the controller broke: pauses what runs or counts
     /// down, as race control would, since no passes arrive any more.
     pub fn connection_lost(&mut self) {
+        let now = self.now();
+        self.connection_lost_at(now);
+    }
+
+    /// Pauses what runs or counts down as of `at` on the race clock, for a
+    /// connection lost then, and announces it.
+    fn connection_lost_at(&mut self, at: Timestamp) {
         let running = self.counting_down()
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
-        let now = self.now();
-        if running && self.command(Command::Pause).is_ok() {
+        if running && self.command_from(Command::Pause, at).is_ok() {
             self.journal_or_hold(JournalEntry::ConnectionLost {
-                at_ms: millis_of(now),
+                at_ms: millis_of(at),
             });
-            self.say(AnnouncementDto::ConnectionLost, now);
+            self.say(AnnouncementDto::ConnectionLost, at);
         }
     }
 
@@ -2186,13 +2192,18 @@ impl Session {
     /// A start or resume may wait for the start lights; any other command
     /// calls their countdown off.
     pub fn command(&mut self, command: Command) -> Result<(), SessionError> {
+        let now = self.now();
+        self.command_from(command, now)
+    }
+
+    /// Applies `command` as given at `now` on the race clock.
+    fn command_from(&mut self, command: Command, now: Timestamp) -> Result<(), SessionError> {
         if matches!(command, Command::Start | Command::Resume) && !self.chaos_switches.is_empty() {
             return Err(SessionError::ChaosSwitchOn);
         }
         if command != Command::Pause {
             self.switch_paused = false;
         }
-        let now = self.now();
         self.check_power(now, false);
         self.advance(now);
         if self.countdown.is_some() {
@@ -2776,6 +2787,13 @@ impl Session {
             self.chaos_switch(lane, on);
             return;
         }
+        if let TrackEvent::PowerCut { at } = event {
+            // The cars stopped then: passes after it come during the pause.
+            let at = self.shifted(at);
+            self.advance(at);
+            self.connection_lost_at(at);
+            return;
+        }
         match event {
             TrackEvent::StartLights { red, at } => return self.controller_lights(red, at),
             TrackEvent::LightsOut { at } => return self.controller_lights_out(at),
@@ -2813,6 +2831,7 @@ impl Session {
             | TrackEvent::ChaosSwitch { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
+            | TrackEvent::PowerCut { .. }
             | TrackEvent::FalseStart { .. } => return,
         };
         let at = event.at();
@@ -2853,6 +2872,7 @@ impl Session {
                 | TrackEvent::ChaosSwitch { .. }
                 | TrackEvent::StartLights { .. }
                 | TrackEvent::LightsOut { .. }
+                | TrackEvent::PowerCut { .. }
                 | TrackEvent::FalseStart { .. } => return,
             });
         }
@@ -3217,6 +3237,7 @@ impl Session {
             | TrackEvent::ChaosSwitch { .. }
             | TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
+            | TrackEvent::PowerCut { .. }
             | TrackEvent::FalseStart { .. } => {}
         }
     }
@@ -6484,6 +6505,52 @@ mod tests {
             events.contains(&AnnouncementDto::ConnectionLost),
             "{events:?}"
         );
+    }
+
+    #[test]
+    fn a_power_cut_by_the_controller_pauses_the_run_when_it_happened() {
+        let mut setup = Setup::new(RaceMode::Laps(10));
+        let mut journal = Vec::new();
+        let at = Timestamp::from_millis;
+        setup
+            .session
+            .track_event(TrackEvent::PowerCut { at: at(500) });
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
+        setup.command_at(1_000, Command::Start).unwrap();
+        setup.session.take_announcements();
+        // After a break the controller hands on what happened meanwhile,
+        // its clock already further on.
+        setup.at(9_000);
+        let pass = |lane, millis| TrackEvent::Pass {
+            lane,
+            at: at(millis),
+        };
+        for (lane, millis) in [(0, 1_200), (1, 1_300), (0, 4_000)] {
+            setup.session.track_event(pass(lane, millis));
+        }
+        setup
+            .session
+            .track_event(TrackEvent::PowerCut { at: at(6_000) });
+        // A car rolling on after the cut.
+        setup.session.track_event(pass(1, 7_000));
+        assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+        assert_eq!(setup.laps(), [(0, 1), (1, 0)]);
+        assert!(
+            setup
+                .session
+                .take_announcements()
+                .contains(&AnnouncementDto::ConnectionLost)
+        );
+        journal_of(&mut setup, &mut journal);
+        assert!(journal.contains(&JournalEntry::ConnectionLost { at_ms: 6_000 }));
+        assert!(journal.iter().any(|entry| matches!(
+            entry,
+            JournalEntry::Command {
+                command: Command::Pause,
+                at_ms: 6_000,
+                ..
+            }
+        )));
     }
 
     #[test]

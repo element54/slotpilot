@@ -111,12 +111,20 @@ export type ControllerFile =
   | { kind: 'legacy_arduino_due'; port: string }
   /** `box` missing: the only USB box plugged in. */
   | { kind: 'legacy_usb_box'; box?: number }
-  /** A device that speaks OSRP; inputs and outputs are its pin numbers. */
-  | { kind: 'osrp_serial'; port: string }
+  /** A device that speaks OSRP; inputs and outputs are its pin numbers.
+   * `watchdog_s`: how long it waits without a word before it cuts the
+   * power, 0.5–60 s; missing: 2. */
+  | { kind: 'osrp_serial'; port: string; watchdog_s?: number }
   /** The same over TCP: at `host` (and `port`, default 7350), or found on
    * the network by its `uid`. */
-  | { kind: 'osrp_tcp'; host: string; port?: number }
-  | { kind: 'osrp_tcp'; uid: string };
+  | { kind: 'osrp_tcp'; host: string; port?: number; watchdog_s?: number }
+  | { kind: 'osrp_tcp'; uid: string; watchdog_s?: number };
+
+/** An OSRP device's watchdog time unless the track profile says
+ * otherwise, and the range it may have, in seconds. */
+export const OSRP_WATCHDOG_S = 2;
+export const OSRP_WATCHDOG_MIN_S = 0.5;
+export const OSRP_WATCHDOG_MAX_S = 60;
 
 export interface TrackFile {
   format: 'slotpilot.track';
@@ -338,6 +346,9 @@ export interface TrackForm {
   /** `null`: the usual port. */
   tcpPort: NumberField;
   uid: string;
+  /** An OSRP device's watchdog time in seconds; `null` for the usual.
+   * Kept while another controller is chosen. */
+  watchdogS: NumberField;
   /** Whether the simulator stops all cars at once, as a digital system,
    * instead of switching a relay per lane. */
   simHalts: boolean;
@@ -539,6 +550,7 @@ export function newTrackForm(): TrackForm {
     host: '',
     tcpPort: null,
     uid: '',
+    watchdogS: null,
     simHalts: false,
     simOwnLights: false,
     chaosButtons: [],
@@ -574,6 +586,10 @@ export function trackFormFrom(file: TrackFile): TrackForm {
         : '',
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
     ...tcpForm(file.controller),
+    watchdogS:
+      file.controller?.kind === 'osrp_serial' || file.controller?.kind === 'osrp_tcp'
+        ? (file.controller.watchdog_s ?? null)
+        : null,
     simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
     simOwnLights:
       file.controller?.kind === 'simulator' && file.controller.own_start_lights === true,
@@ -688,9 +704,11 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
     case 'legacy_arduino_due':
       return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
     case 'osrp_serial':
-      return { controller: { kind: 'osrp_serial', port: form.port.trim() } };
+      return {
+        controller: { kind: 'osrp_serial', port: form.port.trim(), ...watchdogFile(form) },
+      };
     case 'osrp_tcp':
-      return { controller: { kind: 'osrp_tcp', ...tcpTarget(form) } };
+      return { controller: { kind: 'osrp_tcp', ...tcpTarget(form), ...watchdogFile(form) } };
     case 'legacy_usb_box':
       return {
         controller: {
@@ -699,6 +717,22 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
         },
       };
   }
+}
+
+/** An OSRP device's watchdog time: left out if it is the usual. */
+function watchdogFile(form: TrackForm): { watchdog_s?: number } {
+  if (form.watchdogS === null) return {};
+  const watchdog = roundSeconds(form.watchdogS);
+  return watchdog === OSRP_WATCHDOG_S ? {} : { watchdog_s: watchdog };
+}
+
+/** Whether the form's watchdog time is one the service takes. */
+function validWatchdog(value: NumberField): boolean {
+  if (value === null) return true;
+  const watchdog = roundSeconds(value);
+  return (
+    Number.isFinite(watchdog) && watchdog >= OSRP_WATCHDOG_MIN_S && watchdog <= OSRP_WATCHDOG_MAX_S
+  );
 }
 
 /** A lane's refuel section: none for start/finish, the default. */
@@ -877,6 +911,12 @@ function wiringProblems(form: TrackForm): Problem[] {
       if (!validHost(form.host)) problems.push({ key: 'profiles.problem.host' });
       if (!validTcpPort(form.tcpPort)) problems.push({ key: 'profiles.problem.tcp_port' });
     }
+  }
+  if (
+    (form.controller === 'osrp_serial' || form.controller === 'osrp_tcp') &&
+    !validWatchdog(form.watchdogS)
+  ) {
+    problems.push({ key: 'profiles.problem.watchdog' });
   }
   if (form.controller === 'legacy_usb_box') {
     const box = form.boxNumber;

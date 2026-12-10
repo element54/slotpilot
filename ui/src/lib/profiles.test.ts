@@ -252,6 +252,37 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toHaveLength(1);
   });
 
+  it('reads and writes the watchdog time of an OSRP device', () => {
+    const osrp: TrackFile = {
+      ...wiredFile,
+      controller: { kind: 'osrp_tcp', uid: '7C1F', watchdog_s: 3.25 },
+    };
+    const form = trackFormFrom(osrp);
+    expect(form.watchdogS).toBe(3.25);
+    expect(trackFileFrom(form)).toEqual(osrp);
+    // Kept when the device moves to a serial port.
+    form.controller = 'osrp_serial';
+    form.port = 'COM4';
+    expect(trackFileFrom(form).controller).toEqual({
+      kind: 'osrp_serial',
+      port: 'COM4',
+      watchdog_s: 3.25,
+    });
+    // Empty or the default: left out.
+    for (const usual of [null, 2]) {
+      form.watchdogS = usual;
+      expect(trackFileFrom(form).controller).toEqual({ kind: 'osrp_serial', port: 'COM4' });
+    }
+    expect(trackFormFrom(wiredFile).watchdogS).toBeNull();
+    for (const wrong of [0.4, 61, Number.NaN]) {
+      form.watchdogS = wrong;
+      expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.watchdog' }]);
+    }
+    // Other controllers have none.
+    form.controller = 'legacy_arduino_due';
+    expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.watchdog' });
+  });
+
   it('reads and writes an OSRP device on the network by uid or address', () => {
     const byUid: TrackFile = { ...wiredFile, controller: { kind: 'osrp_tcp', uid: '7C1F' } };
     const form = trackFormFrom(byUid);
