@@ -30,6 +30,7 @@ export const sayKinds = [
   'top_speed',
   'pit_stop',
   'driver_change',
+  'driver_change_soon',
   'lead_change',
   'final_lap',
   'finished',

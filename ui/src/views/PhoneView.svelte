@@ -10,6 +10,7 @@
   import { laneLabel } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitBadge } from '../lib/pits';
+  import { changeBadge } from '../lib/teams';
   import type { ViewProps } from '../lib/views/props';
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
@@ -86,6 +87,7 @@
                 : null,
               ...penaltyBadges(entry, t),
               pitBadge(entry, t),
+              changeBadge(entry, t),
             ]
               .filter(Boolean)
               .join(' · ')}

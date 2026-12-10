@@ -16,16 +16,60 @@ pub struct DriverChange {
     pub driver: i64,
 }
 
+/// The next change a plan has for a lane: when on the race clock, and to
+/// whom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlannedChange {
+    pub at: Duration,
+    pub driver: i64,
+}
+
 /// The driver changes of a run, by lane (counting from 0).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Crews {
     changes: Vec<Vec<DriverChange>>,
+    /// The planned changes already warned of: lane and when.
+    warned: Vec<(usize, Duration)>,
 }
 
 impl Crews {
     /// Forgets every change, for a new run.
     pub fn reset(&mut self) {
         self.changes.clear();
+        self.warned.clear();
+    }
+
+    /// The change a plan of one every `every` has next for the team on
+    /// `lane`: `every` after the last change (or the start), to the next of
+    /// its drivers in their order, round again after the last. `None` for a
+    /// lane with fewer than two drivers.
+    pub fn planned(
+        &self,
+        lane: usize,
+        entry: &LaneEntry,
+        every: Duration,
+    ) -> Option<PlannedChange> {
+        if entry.drivers.len() < 2 {
+            return None;
+        }
+        let current = self.current(lane, entry.driver.as_ref().map(|d| d.id))?;
+        let index = entry.drivers.iter().position(|d| d.id == current)?;
+        let next = &entry.drivers[(index + 1) % entry.drivers.len()];
+        let last = self.of(lane).last().map_or(Duration::ZERO, |c| c.at);
+        Some(PlannedChange {
+            at: last + every,
+            driver: next.id,
+        })
+    }
+
+    /// Whether the planned change on `lane` at `at` is still to be warned
+    /// of; from now on it is not.
+    pub fn warn(&mut self, lane: usize, at: Duration) -> bool {
+        if self.warned.contains(&(lane, at)) {
+            return false;
+        }
+        self.warned.push((lane, at));
+        true
     }
 
     pub fn change(&mut self, lane: usize, change: DriverChange) {
@@ -125,6 +169,57 @@ mod tests {
         assert_eq!(crews.current(0, Some(3)), Some(3));
         crews.reset();
         assert_eq!(crews.current(1, Some(7)), Some(7));
+    }
+
+    fn team(drivers: &[i64]) -> LaneEntry {
+        LaneEntry {
+            driver: drivers.first().map(|&id| driver(id)),
+            car: None,
+            team: None,
+            drivers: drivers.iter().map(|&id| driver(id)).collect(),
+        }
+    }
+
+    #[test]
+    fn a_plan_hands_the_car_on_in_order_after_the_last_change() {
+        let mut crews = Crews::default();
+        let entry = team(&[7, 8, 9]);
+        let every = ms(600_000);
+        assert_eq!(
+            crews.planned(0, &entry, every),
+            Some(PlannedChange {
+                at: ms(600_000),
+                driver: 8,
+            })
+        );
+        crews.change(
+            0,
+            DriverChange {
+                at: ms(650_000),
+                lap: 40,
+                driver: 9,
+            },
+        );
+        assert_eq!(
+            crews.planned(0, &entry, every),
+            Some(PlannedChange {
+                at: ms(1_250_000),
+                driver: 7,
+            })
+        );
+        assert_eq!(crews.planned(1, &team(&[7]), every), None);
+        assert_eq!(crews.planned(1, &LaneEntry::default(), every), None);
+    }
+
+    #[test]
+    fn a_planned_change_is_warned_of_once() {
+        let mut crews = Crews::default();
+        assert!(crews.warn(0, ms(600_000)));
+        assert!(!crews.warn(0, ms(600_000)));
+        assert!(crews.warn(1, ms(600_000)));
+        assert!(crews.warn(0, ms(1_200_000)));
+        crews.reset();
+        assert!(crews.warn(0, ms(600_000)));
     }
 
     #[test]

@@ -748,6 +748,38 @@ describe('penalties', () => {
   });
 });
 
+describe('driver changes', () => {
+  it('are left out while nothing is planned', () => {
+    const form = raceFormFrom(raceFile);
+    expect(form.changePlanOn).toBe(false);
+    expect(raceFileFrom(form).driver_changes).toBeUndefined();
+  });
+
+  it('survive the form unchanged', () => {
+    const driver_changes: RaceFile['driver_changes'] = { plan: { every_s: 900, warn_s: 30 } };
+    const form = raceFormFrom({ ...raceFile, driver_changes });
+    expect(form.changeEveryMin).toBe(15);
+    expect(raceFileFrom(form).driver_changes).toEqual(driver_changes);
+    const warnDefault = raceFormFrom({ ...raceFile, driver_changes: { plan: { every_s: 600 } } });
+    expect(raceFileFrom(warnDefault).driver_changes).toEqual({
+      plan: { every_s: 600, warn_s: 60 },
+    });
+  });
+
+  it('need an interval longer than the warning', () => {
+    const form = raceFormFrom(raceFile);
+    form.changePlanOn = true;
+    expect(raceProblems(form)).toEqual([]);
+    form.changeEveryMin = 1;
+    form.changeWarnS = 60;
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.change_plan' }]);
+    form.changeWarnS = 0;
+    expect(raceProblems(form)).toEqual([]);
+    form.changeEveryMin = 0;
+    expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.change_plan' }]);
+  });
+});
+
 describe('pit stops', () => {
   it('are left out while everything is as by default', () => {
     const form = raceFormFrom(raceFile);

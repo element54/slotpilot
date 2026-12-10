@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultEntry, Team } from './api';
-import type { DriverRef, Lane } from './protocol';
+import type { DriverRef, Lane, Standing } from './protocol';
 import {
   addDriver,
+  changeBadge,
+  changeIn,
+  countdown,
   assignmentOf,
   choiceOf,
   choose,
@@ -140,5 +143,36 @@ describe('team results', () => {
       ['Bea', 2],
     ]);
     expect(lapsPerDriver(entry({}))).toEqual([]);
+  });
+});
+
+describe('planned changes', () => {
+  const t = (key: string, params?: Record<string, string | number>) =>
+    `${key}${params ? JSON.stringify(params) : ''}`;
+
+  it('says whole minutes as minutes, else seconds', () => {
+    expect(changeIn(60, t as never)).toBe('announce.in_one_minute');
+    expect(changeIn(120, t as never)).toBe('announce.in_minutes{"minutes":2}');
+    expect(changeIn(90, t as never)).toBe('announce.in_seconds{"seconds":90}');
+    expect(changeIn(30, t as never)).toBe('announce.in_seconds{"seconds":30}');
+  });
+
+  it('counts down in minutes and seconds, rounded up', () => {
+    expect(countdown(62_000)).toBe('1:02');
+    expect(countdown(2_100)).toBe('0:03');
+    expect(countdown(0)).toBe('0:00');
+    expect(countdown(-50)).toBe('0:00');
+  });
+
+  it('shows a planned change as a badge', () => {
+    const standing = {
+      next_change: {
+        driver: { id: 2, name: 'Bea', short_name: 'BEA', spoken_name: null, photo: null },
+        in_ms: 61_000,
+      },
+    } as Standing;
+    expect(changeBadge(standing, t as never)).toBe('race.next_change{"time":"1:01","name":"Bea"}');
+    expect(changeBadge({ next_change: null } as Standing, t as never)).toBeNull();
+    expect(changeBadge({} as Standing, t as never)).toBeNull();
   });
 });

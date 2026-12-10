@@ -450,6 +450,7 @@ fn default_races() -> Vec<RaceProfile> {
         start_lights: None,
         penalties: Default::default(),
         pit_stops: Default::default(),
+        driver_changes: Default::default(),
         scale: None,
     };
     vec![

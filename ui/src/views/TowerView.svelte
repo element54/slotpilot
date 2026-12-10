@@ -8,6 +8,7 @@
   import { laneLabel, laneName } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitBadge } from '../lib/pits';
+  import { changeBadge } from '../lib/teams';
   import type { LogViewProps } from '../lib/views/props';
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
@@ -116,6 +117,9 @@
               {/each}
               {#if pitBadge(entry, t)}
                 <span class="pits">{pitBadge(entry, t)}</span>
+              {/if}
+              {#if changeBadge(entry, t)}
+                <span class="pits">{changeBadge(entry, t)}</span>
               {/if}
             </span>
             <span class="mono muted">{gapLabel(entry.interval, t) || '–'}</span>

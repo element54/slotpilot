@@ -22,6 +22,7 @@
   } from '../lib/views/cockpit';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
+  import { countdown } from '../lib/teams';
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
@@ -117,6 +118,14 @@
                 {#each penaltyBadges(entry, t) as badge (badge)}
                   <div class="hint">{badge}</div>
                 {/each}
+              </div>
+            {/if}
+
+            {#if entry?.next_change}
+              <div class="card pits" class:urgent={entry.next_change.in_ms <= 60_000}>
+                <div class="label small">{t('cockpit.next_change')}</div>
+                <div class="big mono">{countdown(entry.next_change.in_ms)}</div>
+                <div class="hint small">{entry.next_change.driver.name}</div>
               </div>
             {/if}
 

@@ -5,6 +5,7 @@ import {
   isRace,
   type Fuel,
   type Gap,
+  type NextChange,
   type SessionKind,
   type Standing,
   type StopAndGo,
@@ -40,6 +41,8 @@ export interface ViewRow {
   pit_stops: number;
   /** Pit stops still required; races only, `null` without such a rule. */
   pit_stops_open: number | null;
+  /** The planned driver change of a team; `null` if none. */
+  next_change: NextChange | null;
 }
 
 /** The lanes a view shows: the chosen ones the track has, else all. */
@@ -100,6 +103,7 @@ export function viewRows(
       stop_and_go: race ? standing.stop_and_go : null,
       pit_stops: standing.pit_stops,
       pit_stops_open: race ? standing.pit_stops_open : null,
+      next_change: standing.next_change ?? null,
     });
     above = standing;
   });

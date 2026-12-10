@@ -42,7 +42,9 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'pit_stop':
       return false;
     case 'driver_change':
-      return older.kind === 'driver_change' && sameLane;
+      return (older.kind === 'driver_change' || older.kind === 'driver_change_soon') && sameLane;
+    case 'driver_change_soon':
+      return older.kind === 'driver_change_soon' && sameLane;
     case 'lead_change':
       return older.kind === 'lead_change';
     case 'fuel_empty':
