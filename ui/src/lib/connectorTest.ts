@@ -10,7 +10,7 @@ type Translate = (key: MessageKey, params?: Params) => string;
 /** The most log entries the page keeps, as the service does. */
 export const LOG_LIMIT = 5_000;
 /** The highest input number a board may have. */
-const MAX_INPUT = 64;
+const MAX_INPUT = 128;
 
 /** Input numbers typed as `1, 2 5`; `null` if one is no input number or
  * comes twice. */

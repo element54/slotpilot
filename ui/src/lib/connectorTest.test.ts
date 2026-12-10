@@ -18,7 +18,7 @@ describe('parseInputs', () => {
   it('refuses what is no input number', () => {
     expect(parseInputs('1, x')).toBeNull();
     expect(parseInputs('0')).toBeNull();
-    expect(parseInputs('65')).toBeNull();
+    expect(parseInputs('129')).toBeNull();
     expect(parseInputs('1.5')).toBeNull();
   });
 

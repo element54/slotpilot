@@ -177,7 +177,7 @@ impl Record {
         Sample {
             polled_at: self.time,
             happened_at: self.time,
-            inputs: u64::from(self.inputs),
+            inputs: u128::from(self.inputs),
             event: self.is_event(),
             lost,
         }

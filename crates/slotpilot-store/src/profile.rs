@@ -23,10 +23,12 @@ pub const MAX_LANES: usize = 8;
 
 /// The highest input number a track profile may name; whether the
 /// controller has it is checked when connecting.
-pub const MAX_INPUT: u8 = 64;
+pub const MAX_INPUT: u8 = 128;
 /// The highest output number a track profile may name; whether the
 /// controller has it is checked when connecting.
-pub const MAX_OUTPUT: u8 = 64;
+pub const MAX_OUTPUT: u8 = 128;
+/// The Legacy Arduino Due has no input above 64.
+const LEGACY_MAX_INPUT: u8 = 64;
 /// The legacy controllers have no output above 16.
 const LEGACY_MAX_OUTPUT: u8 = 16;
 /// No USB box has more than 16 inputs or 16 outputs; which of them a box
@@ -285,6 +287,7 @@ impl ControllerChoice {
     fn max_input(&self) -> u8 {
         match self {
             ControllerChoice::LegacyUsbBox { .. } => USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyArduinoDue { .. } => LEGACY_MAX_INPUT,
             _ => MAX_INPUT,
         }
     }
@@ -2460,10 +2463,10 @@ mod tests {
         let mut input_17 = wide.clone();
         input_17["lanes"][0]["sensor"]["input"] = json!(17);
         assert!(invalid(track(input_17.clone())));
-        // The Arduino Due has more.
+        // The Arduino Due has more, up to 64.
         input_17["controller"] = json!({"kind": "legacy_arduino_due", "port": "COM3"});
         assert!(track(input_17.clone()).is_ok());
-        // But no output above 16; an OSRP device may have up to 64.
+        // But no output above 16; an OSRP device may have up to 128.
         let mut output_17 = input_17;
         output_17["lanes"][0]["power"]["output"] = json!(17);
         assert!(invalid(track(output_17.clone())));
@@ -2481,12 +2484,16 @@ mod tests {
             written["controller"],
             json!({"kind": "osrp_serial", "port": "COM3"})
         );
-        output_17["lanes"][0]["power"]["output"] = json!(65);
+        output_17["lanes"][0]["power"]["output"] = json!(129);
         assert!(invalid(track(output_17.clone())));
-        output_17["lanes"][0]["power"]["output"] = json!(64);
+        output_17["lanes"][0]["power"]["output"] = json!(128);
+        output_17["lanes"][0]["sensor"]["input"] = json!(128);
         output_17["controller"] = json!({"kind": "osrp_tcp", "host": "osrp-a1.local"});
         assert!(track(output_17.clone()).is_ok());
-        output_17["lanes"][0]["power"]["output"] = json!(65);
+        output_17["lanes"][0]["sensor"]["input"] = json!(129);
+        assert!(invalid(track(output_17.clone())));
+        output_17["lanes"][0]["sensor"]["input"] = json!(17);
+        output_17["lanes"][0]["power"]["output"] = json!(129);
         assert!(invalid(track(output_17)));
         let mut chaos_17 = wide;
         chaos_17["chaos_buttons"] = json!([{"input": 17, "active": "low"}]);

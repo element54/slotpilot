@@ -303,7 +303,7 @@
           "description": "Input number, counting from 1; whether the controller has it is checked when connecting.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 64
+          "maximum": 128
         },
         "active": {
           "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it.",
@@ -320,7 +320,7 @@
           "description": "Input number, counting from 1; whether the controller has it is checked when connecting.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 64
+          "maximum": 128
         },
         "active": {
           "description": "The level at which the input counts as active: pressed, or switched on.",
@@ -341,7 +341,7 @@
           "description": "Output number, counting from 1; whether the controller has it is checked when connecting.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 64
+          "maximum": 128
         },
         "on": {
           "description": "The level that switches the load on.",

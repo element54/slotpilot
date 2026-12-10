@@ -31,7 +31,7 @@ use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, TrackEven
 use slotpilot_core::Timestamp;
 
 use crate::PowerError;
-use crate::shared::{Shared, forward, levels};
+use crate::shared::{Shared, forward, legacy_inputs, levels};
 use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
 use slotpilot_cc_wiring::Ended;
 use slotpilot_cc_wiring::Tap;
@@ -469,7 +469,7 @@ impl<T: Transport> Worker<T> {
             self.shared.set_now(now);
         }
         if let Some(inputs) = self.tracker.inputs() {
-            self.shared.set_inputs(inputs);
+            self.shared.set_inputs(legacy_inputs(inputs));
         }
         events
     }

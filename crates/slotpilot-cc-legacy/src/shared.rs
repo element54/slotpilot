@@ -7,7 +7,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use slotpilot_cc::{Lights, TrackEvent};
-use slotpilot_cc_wiring::{Ended, InputEvent, LaneConfig, WiringConfig, track_event};
+use slotpilot_cc_wiring::{Ended, InputEvent, Inputs, LaneConfig, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
 use crate::PowerError;
@@ -142,6 +142,12 @@ impl Shared {
             config.output_mask(&self.power.lock().unwrap(), lights)
         })
     }
+}
+
+/// The first 64 inputs of `inputs`: no legacy controller has more (the
+/// Arduino Due at most 47, a USB box 16).
+pub(crate) fn legacy_inputs(inputs: Inputs) -> u64 {
+    inputs as u64
 }
 
 /// The levels of the first `count` bits of `mask`, for showing them.

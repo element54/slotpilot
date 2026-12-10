@@ -142,7 +142,7 @@ impl EventRecord {
         Sample {
             polled_at: self.polled_at,
             happened_at: self.happened_at,
-            inputs: self.inputs,
+            inputs: u128::from(self.inputs),
             event: self.is_event(),
             lost: self.lost,
         }
