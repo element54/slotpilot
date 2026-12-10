@@ -128,3 +128,25 @@ jobs:
             | build/osc-host/osc_sim 47350 &
           OSRP_SIM=127.0.0.1:47350 cargo test -p slotpilot-cc-osrp --locked \
             talks_to_the_firmware_simulator -- --ignored
+
+  firmware-esp32:
+    name: Firmware (ESP32-C3)
+    runs-on: ubuntu-24.04
+    # Espressif's own image: ESP-IDF and its tools, nothing to install.
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the firmware
+        working-directory: firmware-osc/esp32
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32c3 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-esp32c3
+          path: |
+            firmware-osc/esp32/build/osc.bin
+            firmware-osc/esp32/build/bootloader/bootloader.bin
+            firmware-osc/esp32/build/partition_table/partition-table.bin
+            firmware-osc/esp32/build/flash_args
