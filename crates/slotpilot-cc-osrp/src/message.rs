@@ -1,6 +1,6 @@
 //! What OSRP lines mean: the host's commands and what the device sends.
 
-use slotpilot_cc_legacy::Level;
+use slotpilot_cc_wiring::Level;
 
 use crate::line::{Kind, Line};
 

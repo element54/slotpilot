@@ -146,7 +146,7 @@ impl StartLightOutputs {
 
 /// How the track is wired to the controller.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LegacyConfig {
+pub struct WiringConfig {
     /// One entry per lane, in lane order.
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
@@ -161,7 +161,7 @@ pub struct LegacyConfig {
 /// The nominal length of one controller clock tick.
 pub const DEFAULT_TICK: Duration = Duration::from_millis(1);
 
-impl LegacyConfig {
+impl WiringConfig {
     /// What the controller can do with this wiring: relays, start light
     /// lamps, refuel points, timing points, speed traps and chaos inputs as
     /// wired.
@@ -183,8 +183,8 @@ impl LegacyConfig {
 
     /// A configuration with the given lanes, no chaos buttons and the
     /// nominal tick length.
-    pub fn new(lanes: Vec<LaneConfig>) -> LegacyConfig {
-        LegacyConfig {
+    pub fn new(lanes: Vec<LaneConfig>) -> WiringConfig {
+        WiringConfig {
             lanes,
             chaos_buttons: Vec::new(),
             start_lights: StartLightOutputs::default(),
@@ -307,9 +307,9 @@ mod tests {
 
     #[test]
     fn the_wiring_gives_the_features() {
-        let bare = LegacyConfig::new(vec![lane(1, None), lane(2, None)]);
+        let bare = WiringConfig::new(vec![lane(1, None), lane(2, None)]);
         assert_eq!(bare.features(), Features::default());
-        let mut wired = LegacyConfig::new(vec![
+        let mut wired = WiringConfig::new(vec![
             lane(1, Some((3, Level::High))),
             LaneConfig {
                 refuel: Some(RefuelInputs::Sensor(low(5))),
@@ -338,7 +338,7 @@ mod tests {
                 chaos: true,
             }
         );
-        let timed = LegacyConfig::new(vec![LaneConfig {
+        let timed = WiringConfig::new(vec![LaneConfig {
             timing_points: vec![low(7)],
             speed_trap: Some(SpeedTrapInputs {
                 entry: low(8),
@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn rejects_timing_points_and_traps_the_board_does_not_have() {
-        let mut config = LegacyConfig::new(vec![lane(1, None)]);
+        let mut config = WiringConfig::new(vec![lane(1, None)]);
         config.lanes[0].timing_points = vec![low(2), low(17)];
         assert_eq!(config.validate(16, 0), Err(ConfigError::NoSuchInput(17)));
         config.lanes[0].timing_points = vec![low(2)];
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn output_mask_follows_power_and_polarity() {
-        let config = LegacyConfig::new(vec![
+        let config = WiringConfig::new(vec![
             lane(1, Some((3, Level::High))),
             lane(2, Some((4, Level::Low))),
         ]);
@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn output_mask_shows_the_start_lights() {
-        let mut config = LegacyConfig::new(vec![lane(1, Some((1, Level::High)))]);
+        let mut config = WiringConfig::new(vec![lane(1, Some((1, Level::High)))]);
         config.start_lights = StartLightOutputs {
             red: vec![high(2), high(3), high(4), high(5), high(6)],
             green: Some(high(7)),
@@ -441,7 +441,7 @@ mod tests {
 
     #[test]
     fn fewer_red_lights_come_on_in_turn_and_stay_until_the_start() {
-        let mut config = LegacyConfig::new(vec![]);
+        let mut config = WiringConfig::new(vec![]);
         config.start_lights.red = vec![high(1), high(2)];
         let mask = |red| config.output_mask(&[], lights(red, false, false));
         assert_eq!(mask(0), 0b00);
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn rejects_start_lights_the_board_does_not_have() {
-        let mut config = LegacyConfig::new(vec![]);
+        let mut config = WiringConfig::new(vec![]);
         config.start_lights.green = Some(high(9));
         assert_eq!(config.validate(16, 8), Err(ConfigError::NoSuchOutput(9)));
         assert_eq!(config.validate(16, 16), Ok(()));
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn switched_outputs_name_each_load_on_or_off() {
-        let mut config = LegacyConfig::new(vec![
+        let mut config = WiringConfig::new(vec![
             lane(1, Some((20, Level::High))),
             lane(2, None),
             lane(3, Some((21, Level::Low))),
@@ -481,13 +481,13 @@ mod tests {
 
     #[test]
     fn lanes_without_relay_leave_the_mask_alone() {
-        let config = LegacyConfig::new(vec![lane(1, None)]);
+        let config = WiringConfig::new(vec![lane(1, None)]);
         assert_eq!(config.output_mask(&[true], Lights::default()), 0);
     }
 
     #[test]
     fn accepts_a_config_that_fits_the_board() {
-        let mut config = LegacyConfig::new(vec![
+        let mut config = WiringConfig::new(vec![
             lane(1, Some((3, Level::High))),
             lane(32, Some((15, Level::High))),
         ]);
@@ -510,16 +510,16 @@ mod tests {
 
     #[test]
     fn rejects_inputs_the_board_does_not_have() {
-        let config = LegacyConfig::new(vec![lane(33, None)]);
+        let config = WiringConfig::new(vec![lane(33, None)]);
         assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchInput(33)));
         assert_eq!(config.validate(47, 0), Ok(()));
-        let config = LegacyConfig::new(vec![lane(0, None)]);
+        let config = WiringConfig::new(vec![lane(0, None)]);
         assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchInput(0)));
     }
 
     #[test]
     fn rejects_refuel_inputs_the_board_does_not_have() {
-        let mut config = LegacyConfig::new(vec![lane(1, None)]);
+        let mut config = WiringConfig::new(vec![lane(1, None)]);
         config.lanes[0].refuel = Some(RefuelInputs::Sensor(low(40)));
         assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchInput(40)));
         config.lanes[0].refuel = Some(RefuelInputs::Zone {
@@ -532,7 +532,7 @@ mod tests {
 
     #[test]
     fn rejects_chaos_buttons_the_board_does_not_have() {
-        let mut config = LegacyConfig::new(vec![]);
+        let mut config = WiringConfig::new(vec![]);
         config.chaos_buttons = vec![ChaosButton {
             input: low(48),
             lane: None,
@@ -543,21 +543,21 @@ mod tests {
 
     #[test]
     fn rejects_outputs_the_board_does_not_have() {
-        let config = LegacyConfig::new(vec![lane(1, Some((16, Level::High)))]);
+        let config = WiringConfig::new(vec![lane(1, Some((16, Level::High)))]);
         assert_eq!(config.validate(32, 15), Err(ConfigError::NoSuchOutput(16)));
-        let config = LegacyConfig::new(vec![lane(1, Some((1, Level::High)))]);
+        let config = WiringConfig::new(vec![lane(1, Some((1, Level::High)))]);
         assert_eq!(config.validate(47, 0), Err(ConfigError::NoSuchOutput(1)));
     }
 
     #[test]
     fn rejects_more_than_eight_lanes() {
-        let config = LegacyConfig::new((1..=9).map(|n| lane(n, None)).collect());
+        let config = WiringConfig::new((1..=9).map(|n| lane(n, None)).collect());
         assert_eq!(config.validate(32, 15), Err(ConfigError::TooManyLanes));
     }
 
     #[test]
     fn rejects_a_zero_tick() {
-        let mut config = LegacyConfig::new(vec![]);
+        let mut config = WiringConfig::new(vec![]);
         config.tick = Duration::ZERO;
         assert_eq!(config.validate(32, 15), Err(ConfigError::ZeroTick));
     }

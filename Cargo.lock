@@ -1829,6 +1829,7 @@ dependencies = [
  "nusb",
  "serialport",
  "slotpilot-cc",
+ "slotpilot-cc-wiring",
  "slotpilot-core",
  "tracing",
 ]
@@ -1839,7 +1840,7 @@ version = "0.1.0"
 dependencies = [
  "serialport",
  "slotpilot-cc",
- "slotpilot-cc-legacy",
+ "slotpilot-cc-wiring",
  "slotpilot-core",
  "tracing",
 ]
@@ -1850,6 +1851,15 @@ version = "0.1.0"
 dependencies = [
  "slotpilot-cc",
  "slotpilot-core",
+]
+
+[[package]]
+name = "slotpilot-cc-wiring"
+version = "0.1.0"
+dependencies = [
+ "slotpilot-cc",
+ "slotpilot-core",
+ "tracing",
 ]
 
 [[package]]
@@ -1876,6 +1886,7 @@ dependencies = [
  "slotpilot-cc-legacy",
  "slotpilot-cc-osrp",
  "slotpilot-cc-sim",
+ "slotpilot-cc-wiring",
  "slotpilot-core",
  "slotpilot-store",
  "tempfile",

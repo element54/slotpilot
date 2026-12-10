@@ -4,7 +4,7 @@
 //!
 //! The layers, from the wire up:
 //! - [`protocol`] encodes commands and decodes answers, without I/O.
-//! - the shared [`tracker`](crate::tracker) turns the controller's input
+//! - the shared [`tracker`](slotpilot_cc_wiring::tracker) turns the controller's input
 //!   changes into passes and button presses on the controller clock.
 //! - [`start`] and [`open`] run the connection on a thread of its own and
 //!   hand out a [`Legacy`]: the common [`Connection`] plus the events and
@@ -27,12 +27,14 @@ use slotpilot_core::Timestamp;
 pub use link::Timing;
 pub use protocol::{Board, Firmware};
 
-use crate::clock::ControllerClock;
-use crate::shared::{Ended, Shared, forward, levels};
-use crate::tracker::Tracker;
-use crate::{ConfigError, LaneConfig, LegacyConfig, LegacyEvent, PowerError};
+use crate::PowerError;
+use crate::shared::{Shared, forward, levels};
 use link::{Link, is_timeout};
 use protocol::Command;
+use slotpilot_cc_wiring::Ended;
+use slotpilot_cc_wiring::clock::ControllerClock;
+use slotpilot_cc_wiring::tracker::Tracker;
+use slotpilot_cc_wiring::{ConfigError, InputEvent, LaneConfig, WiringConfig};
 
 /// The controller's name in the log.
 const NAME: &str = "Legacy Arduino Due";
@@ -53,7 +55,7 @@ pub struct Legacy {
     /// input changes and lost events. Passes are only in `connection`;
     /// freed sensors, refuel points and pressed chaos buttons are in both.
     /// Nobody has to read this; it may be dropped.
-    pub inputs: Receiver<LegacyEvent>,
+    pub inputs: Receiver<InputEvent>,
 }
 
 /// Why the controller could not be opened.
@@ -119,12 +121,12 @@ fn usable_ports(names: Vec<String>) -> Vec<String> {
 
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`). Blocks for a few seconds while the board starts up.
-pub fn open(path: &str, config: LegacyConfig) -> Result<Legacy, OpenError> {
+pub fn open(path: &str, config: WiringConfig) -> Result<Legacy, OpenError> {
     start(open_port(path)?, config, Timing::default())
 }
 
 /// Opens the serial port `path` with the controller's settings, e.g. to
-/// wrap it in a [`Tap`](crate::Tap) before handing it to [`start`].
+/// wrap it in a [`Tap`](slotpilot_cc_wiring::Tap) before handing it to [`start`].
 pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
     serialport::new(path, protocol::BAUD_RATE)
         .data_bits(serialport::DataBits::Eight)
@@ -148,7 +150,7 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
 /// `config` against it, switches to analog mode, turns off the controller's
 /// own chaos handling (chaos is handled by the race logic), drops events
 /// buffered from before and switches all lane power on.
-pub fn start<P>(port: P, config: LegacyConfig, timing: Timing) -> Result<Legacy, OpenError>
+pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<Legacy, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -347,7 +349,7 @@ impl LegacyController {
 struct Worker<P> {
     link: Link<P>,
     tracker: Tracker,
-    config: LegacyConfig,
+    config: WiringConfig,
     board: Board,
     timing: Timing,
     shared: Arc<Shared>,
@@ -359,7 +361,7 @@ impl<P: Read + Write> Worker<P> {
     /// Polls the controller until it stops answering, the port fails or
     /// nobody uses the connection any more, and notes why. Dropping the
     /// senders then ends the connection's event streams.
-    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<LegacyEvent>) {
+    fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
         let ended = self.poll_until_end(passes, inputs);
         self.shared.set_ended(NAME, ended);
     }
@@ -367,7 +369,7 @@ impl<P: Read + Write> Worker<P> {
     fn poll_until_end(
         &mut self,
         passes: &Sender<TrackEvent>,
-        inputs: &Sender<LegacyEvent>,
+        inputs: &Sender<InputEvent>,
     ) -> Ended {
         let mut missed = 0;
         // The worker holds one reference; the controller handle the other.
@@ -396,7 +398,7 @@ impl<P: Read + Write> Worker<P> {
     fn poll(
         &mut self,
         passes: &Sender<TrackEvent>,
-        inputs: &Sender<LegacyEvent>,
+        inputs: &Sender<InputEvent>,
     ) -> io::Result<Poll> {
         self.send_outputs()?;
         let record = self.link.next_event()?;
@@ -449,8 +451,8 @@ mod tests {
     use std::sync::{Mutex, MutexGuard};
 
     use super::*;
-    use crate::{ChaosButton, Input, Level, Output, RefuelInputs, Tap, Traffic};
     use fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_wiring::{ChaosButton, Input, Level, Output, RefuelInputs, Tap, Traffic};
 
     const WAIT: Duration = Duration::from_secs(2);
 
@@ -491,7 +493,7 @@ mod tests {
 
     /// Two lanes on inputs 1 and 2 with relays on outputs 3 and 4 (high =
     /// power on), chaos buttons on inputs 5 (lane 2) and 6 (no lane).
-    fn config() -> LegacyConfig {
+    fn config() -> WiringConfig {
         let lane = |sensor, relay| {
             LaneConfig::new(
                 low(sensor),
@@ -501,7 +503,7 @@ mod tests {
                 }),
             )
         };
-        let mut config = LegacyConfig::new(vec![lane(1, 3), lane(2, 4)]);
+        let mut config = WiringConfig::new(vec![lane(1, 3), lane(2, 4)]);
         config.chaos_buttons = vec![
             ChaosButton {
                 input: low(5),
@@ -671,7 +673,7 @@ mod tests {
             legacy
                 .inputs
                 .recv_timeout(WAIT)
-                .map(|e| matches!(e, LegacyEvent::SensorFree { lane: 1, .. })),
+                .map(|e| matches!(e, InputEvent::SensorFree { lane: 1, .. })),
             Ok(true)
         );
         // No stale pass, only the sensor coming free.
@@ -692,19 +694,19 @@ mod tests {
             state.event(IDLE & !0b1_0001);
             state.event(IDLE);
         }
-        let events: Vec<LegacyEvent> = std::iter::from_fn(|| legacy.inputs.recv_timeout(WAIT).ok())
-            .filter(|e| !matches!(e, LegacyEvent::InputsChanged { .. }))
+        let events: Vec<InputEvent> = std::iter::from_fn(|| legacy.inputs.recv_timeout(WAIT).ok())
+            .filter(|e| !matches!(e, InputEvent::InputsChanged { .. }))
             .take(3)
             .collect();
         assert_eq!(events.len(), 3);
         assert!(matches!(
             events[0],
-            LegacyEvent::ChaosPressed { button: 0, .. }
+            InputEvent::ChaosPressed { button: 0, .. }
         ));
-        assert!(matches!(events[1], LegacyEvent::SensorFree { lane: 0, .. }));
+        assert!(matches!(events[1], InputEvent::SensorFree { lane: 0, .. }));
         assert!(matches!(
             events[2],
-            LegacyEvent::ChaosReleased { button: 0, .. }
+            InputEvent::ChaosReleased { button: 0, .. }
         ));
         // The common stream has the press too, before the pass.
         assert!(matches!(

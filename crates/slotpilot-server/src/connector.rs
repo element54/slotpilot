@@ -12,12 +12,13 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
-use slotpilot_cc_legacy::{
-    ChaosButton, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
-    StartLightOutputs, Tap, due, usbbox,
-};
+use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_cc_sim::{SimOptions, Simulator};
+use slotpilot_cc_wiring::{
+    ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, SpeedTrapInputs,
+    StartLightOutputs, Tap, WiringConfig,
+};
 use slotpilot_store::{
     ChaosKind, ControllerChoice, InputPin, LaneRefuel, OutputPin, SpeedTrap, TrackProfile,
 };
@@ -67,7 +68,7 @@ pub enum Wanted {
     Simulator(SimOptions),
     Legacy {
         device: Device,
-        config: LegacyConfig,
+        config: WiringConfig,
     },
     /// The profile cannot be used with its controller, e.g. a lane without
     /// a sensor; the parser lets no such profile through.
@@ -165,7 +166,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             speed_trap,
         });
     }
-    let mut config = LegacyConfig::new(lanes);
+    let mut config = WiringConfig::new(lanes);
     config.chaos_buttons = track
         .lanes
         .iter()
@@ -503,7 +504,7 @@ impl From<osrp::Osrp> for Opened {
 }
 
 /// Opens a wired controller.
-pub type Opener = Box<dyn FnMut(&Device, LegacyConfig) -> Result<Opened, Failure> + Send>;
+pub type Opener = Box<dyn FnMut(&Device, WiringConfig) -> Result<Opened, Failure> + Send>;
 
 /// The opener for real hardware.
 /// With `log`, everything said with the controller is written to it.
@@ -1165,7 +1166,7 @@ pub(crate) mod tests {
         );
         let legacy = start(
             Tap::new(board, log.sink()),
-            LegacyConfig::new(vec![lane]),
+            WiringConfig::new(vec![lane]),
             timing(),
         )
         .unwrap();
@@ -1197,7 +1198,7 @@ pub(crate) mod tests {
         };
         let usb_box = usbbox::start(
             Tap::new(fake, log.sink()),
-            LegacyConfig::new(vec![]),
+            WiringConfig::new(vec![]),
             timing,
         )
         .unwrap();

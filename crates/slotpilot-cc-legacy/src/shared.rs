@@ -1,56 +1,16 @@
 //! What every legacy connector keeps between its controller handle and its
 //! reader thread, and how it hands on what the tracker reports.
 
-use std::fmt;
-use std::io;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use slotpilot_cc::{Lights, TrackEvent};
+use slotpilot_cc_wiring::{Ended, InputEvent, LaneConfig, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
-use crate::{LaneConfig, LegacyConfig, LegacyEvent, PowerError};
-
-/// Why a reader thread stopped.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Ended {
-    /// Nobody uses the connection any more.
-    Closed,
-    /// The controller left this many requests in a row unanswered.
-    NoAnswer { missed: u32 },
-    /// Reading or writing failed, or an answer made no sense; the system's
-    /// own words.
-    Failed(String),
-}
-
-impl From<io::Error> for Ended {
-    fn from(error: io::Error) -> Ended {
-        Ended::Failed(error.to_string())
-    }
-}
-
-impl fmt::Display for Ended {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Ended::Closed => write!(f, "closed"),
-            Ended::NoAnswer { missed } => write!(f, "no answer to {missed} requests in a row"),
-            Ended::Failed(message) => write!(f, "{message}"),
-        }
-    }
-}
-
-impl Ended {
-    /// Logs why the connection to `controller` ended: a warning unless it
-    /// was closed on purpose.
-    pub(crate) fn log(&self, controller: &str) {
-        match self {
-            Ended::Closed => tracing::debug!("{controller}: connection closed"),
-            ended => tracing::warn!("{controller}: connection ended: {ended}"),
-        }
-    }
-}
+use crate::PowerError;
 
 /// State shared between a controller handle and its reader thread.
 pub(crate) struct Shared {
@@ -175,7 +135,7 @@ impl Shared {
 
     /// The output mask to send now: the one set directly, else the one
     /// that switches the lanes' power and the start lights as requested.
-    pub(crate) fn wanted_outputs(&self, config: &LegacyConfig) -> u16 {
+    pub(crate) fn wanted_outputs(&self, config: &WiringConfig) -> u16 {
         let direct = *self.direct_outputs.lock().unwrap();
         direct.unwrap_or_else(|| {
             let lights = *self.lights.lock().unwrap();
@@ -194,17 +154,17 @@ pub(crate) fn levels(mask: u64, count: u8) -> Vec<bool> {
 /// passes on the optional `inputs`. Returns `false` once nobody listens
 /// for passes any more.
 pub(crate) fn forward(
-    events: Vec<LegacyEvent>,
-    config: &LegacyConfig,
+    events: Vec<InputEvent>,
+    config: &WiringConfig,
     passes: &Sender<TrackEvent>,
-    inputs: &Sender<LegacyEvent>,
+    inputs: &Sender<InputEvent>,
 ) -> bool {
     for event in events {
         match event {
-            LegacyEvent::EventsLost { count } => {
+            InputEvent::EventsLost { count } => {
                 tracing::warn!("the controller lost {count} events");
             }
-            LegacyEvent::InputsChanged { inputs, at } => {
+            InputEvent::InputsChanged { inputs, at } => {
                 tracing::trace!("inputs {inputs:#x} at {at:?}");
             }
             _ => {}
@@ -214,7 +174,7 @@ pub(crate) fn forward(
         {
             return false;
         }
-        if !matches!(event, LegacyEvent::Pass { .. }) {
+        if !matches!(event, InputEvent::Pass { .. }) {
             // The extra stream is optional; nobody may be listening.
             let _ = inputs.send(event);
         }
@@ -222,62 +182,16 @@ pub(crate) fn forward(
     true
 }
 
-/// The track event that `event` is for the service, if any: passes, freed
-/// sensors, timing points, speed traps, refuel points and chaos buttons and
-/// switches as `config` wires them.
-pub fn track_event(event: LegacyEvent, config: &LegacyConfig) -> Option<TrackEvent> {
-    match event {
-        LegacyEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
-        LegacyEvent::SensorFree { lane, at } => Some(TrackEvent::Leave { lane, at }),
-        LegacyEvent::TimingPoint { lane, point, at } => Some(TrackEvent::Sector {
-            lane,
-            sector: point,
-            at,
-        }),
-        LegacyEvent::SpeedTrap { lane, entered, at } => {
-            Some(TrackEvent::SpeedTrap { lane, entered, at })
-        }
-        LegacyEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
-        LegacyEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
-        LegacyEvent::ChaosPressed { button, at } => {
-            config.chaos_buttons.get(button).map(|button| {
-                if button.switch {
-                    TrackEvent::ChaosSwitch {
-                        lane: button.lane,
-                        on: true,
-                        at,
-                    }
-                } else {
-                    TrackEvent::Chaos {
-                        lane: button.lane,
-                        at,
-                    }
-                }
-            })
-        }
-        LegacyEvent::ChaosReleased { button, at } => config
-            .chaos_buttons
-            .get(button)
-            .filter(|button| button.switch)
-            .map(|button| TrackEvent::ChaosSwitch {
-                lane: button.lane,
-                on: false,
-                at,
-            }),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::channel;
 
     use super::*;
-    use crate::{ChaosButton, Input, Level};
+    use slotpilot_cc_wiring::{ChaosButton, Input, Level};
 
     #[test]
     fn chaos_switches_are_handed_on_and_off_buttons_only_pressed() {
-        let mut config = LegacyConfig::new(Vec::new());
+        let mut config = WiringConfig::new(Vec::new());
         config.chaos_buttons = [(Some(1), false), (None, true)]
             .map(|(lane, switch)| ChaosButton {
                 input: Input {
@@ -292,10 +206,10 @@ mod tests {
         let (inputs, _raw) = channel();
         let at = Timestamp::from_millis(500);
         let reported = [
-            LegacyEvent::ChaosPressed { button: 0, at },
-            LegacyEvent::ChaosReleased { button: 0, at },
-            LegacyEvent::ChaosPressed { button: 1, at },
-            LegacyEvent::ChaosReleased { button: 1, at },
+            InputEvent::ChaosPressed { button: 0, at },
+            InputEvent::ChaosReleased { button: 0, at },
+            InputEvent::ChaosPressed { button: 1, at },
+            InputEvent::ChaosReleased { button: 1, at },
         ];
         assert!(forward(reported.to_vec(), &config, &passes, &inputs));
         drop(passes);

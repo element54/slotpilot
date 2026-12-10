@@ -6,28 +6,13 @@
 //!   outputs), connected over USB with two interrupt endpoints.
 //!
 //! Both report the state of all their inputs whenever it changes, stamped
-//! with their own clock, and switch outputs as told. What they share:
-//! - [`config`] says which inputs and outputs belong to which lane.
-//! - [`tracker`] turns input changes into passes and button presses on the
-//!   controller clock ([`clock`]).
-//! - [`tap`] watches the bytes on the wire (a byte stream or a USB box's
-//!   requests and answers), e.g. while testing a connection.
+//! with their own clock, and switch outputs as told. The wiring, the
+//! tracker that turns input changes into passes, the clock and the tap on
+//! the bytes come from `slotpilot-cc-wiring`.
 
-pub mod clock;
-pub mod config;
 pub mod due;
 mod shared;
-pub mod tap;
-pub mod tracker;
 pub mod usbbox;
-
-pub use config::{
-    ChaosButton, ConfigError, Input, LaneConfig, LegacyConfig, Level, Output, RefuelInputs,
-    SpeedTrapInputs, StartLightOutputs,
-};
-pub use shared::{Ended, track_event};
-pub use tap::{Tap, Traffic};
-pub use tracker::LegacyEvent;
 
 /// Why lane power could not be switched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use slotpilot_cc_legacy::Level;
+use slotpilot_cc_wiring::Level;
 
 use crate::line::{Kind, Line, crc16};
 use crate::message::field;
