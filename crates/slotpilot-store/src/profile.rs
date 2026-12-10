@@ -24,8 +24,11 @@ pub const MAX_LANES: usize = 8;
 /// The highest input number a track profile may name; whether the
 /// controller has it is checked when connecting.
 pub const MAX_INPUT: u8 = 64;
-/// The highest output number a track profile may name.
-pub const MAX_OUTPUT: u8 = 16;
+/// The highest output number a track profile may name; whether the
+/// controller has it is checked when connecting.
+pub const MAX_OUTPUT: u8 = 64;
+/// The legacy controllers have no output above 16.
+const LEGACY_MAX_OUTPUT: u8 = 16;
 /// No USB box has more than 16 inputs or 16 outputs; which of them a box
 /// has is checked when connecting.
 const USB_BOX_MAX_PINS: u8 = 16;
@@ -193,6 +196,8 @@ pub enum ControllerChoice {
     /// The legacy USB box with box number `number`; without one, the only
     /// box plugged in.
     LegacyUsbBox { number: Option<u8> },
+    /// A device that speaks OSRP on the serial port `port`.
+    OsrpSerial { port: String },
 }
 
 impl Default for ControllerChoice {
@@ -233,6 +238,7 @@ impl ControllerChoice {
     fn max_output(&self) -> u8 {
         match self {
             ControllerChoice::LegacyUsbBox { .. } => USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyArduinoDue { .. } => LEGACY_MAX_OUTPUT,
             _ => MAX_OUTPUT,
         }
     }
@@ -674,6 +680,15 @@ impl TrackProfile {
                 }
                 ControllerChoice::LegacyUsbBox { number }
             }
+            Some(ControllerFile::OsrpSerial { port }) => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err(invalid("an OSRP device needs a port"));
+                }
+                ControllerChoice::OsrpSerial {
+                    port: port.to_owned(),
+                }
+            }
         };
         let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
         if let Some(lights) = &start_lights {
@@ -745,6 +760,9 @@ impl TrackProfile {
                 }
                 ControllerChoice::LegacyUsbBox { number } => {
                     Some(ControllerFile::LegacyUsbBox { number: *number })
+                }
+                ControllerChoice::OsrpSerial { port } => {
+                    Some(ControllerFile::OsrpSerial { port: port.clone() })
                 }
             },
             chaos_buttons: self.chaos_buttons.clone(),
@@ -1043,6 +1061,9 @@ enum ControllerFile {
     LegacyUsbBox {
         #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
         number: Option<u8>,
+    },
+    OsrpSerial {
+        port: String,
     },
 }
 
@@ -2209,7 +2230,26 @@ mod tests {
         assert!(invalid(track(input_17.clone())));
         // The Arduino Due has more.
         input_17["controller"] = json!({"kind": "legacy_arduino_due", "port": "COM3"});
-        assert!(track(input_17).is_ok());
+        assert!(track(input_17.clone()).is_ok());
+        // But no output above 16; an OSRP device may have up to 64.
+        let mut output_17 = input_17;
+        output_17["lanes"][0]["power"]["output"] = json!(17);
+        assert!(invalid(track(output_17.clone())));
+        output_17["controller"] = json!({"kind": "osrp_serial", "port": " COM3 "});
+        let osrp = track(output_17.clone()).unwrap();
+        assert_eq!(
+            osrp.controller,
+            ControllerChoice::OsrpSerial {
+                port: "COM3".into()
+            }
+        );
+        let written: Value = serde_json::from_str(&osrp.to_json()).unwrap();
+        assert_eq!(
+            written["controller"],
+            json!({"kind": "osrp_serial", "port": "COM3"})
+        );
+        output_17["lanes"][0]["power"]["output"] = json!(65);
+        assert!(invalid(track(output_17)));
         let mut chaos_17 = wide;
         chaos_17["chaos_buttons"] = json!([{"input": 17, "active": "low"}]);
         assert!(invalid(track(chaos_17)));

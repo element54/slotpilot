@@ -218,6 +218,20 @@ fn schema_and_parser_agree_on_track_profiles() {
             "controller",
             json!({"kind": "legacy_usb_box", "box": 255}),
         ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_serial", "port": "/dev/ttyACM0"}),
+        ),
+        set(
+            &set(
+                &wired,
+                "controller",
+                json!({"kind": "osrp_serial", "port": "COM3"}),
+            ),
+            "lanes/0/power/output",
+            json!(64),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -266,6 +280,17 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!({"kind": "simulator", "port": "COM3"}),
         ),
         set(&base, "controller", json!({"kind": "digital"})),
+        set(&base, "controller", json!({"kind": "osrp_serial"})),
+        set(
+            &base,
+            "controller",
+            json!({"kind": "osrp_serial", "port": ""}),
+        ),
+        set(
+            &without(&wired, "lanes/0/sensor"),
+            "controller",
+            json!({"kind": "osrp_serial", "port": "COM3"}),
+        ),
         set(
             &base,
             "controller",
@@ -307,7 +332,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "lanes/0/sensor/active", json!("on")),
         without(&wired, "lanes/0/sensor/active"),
         set(&wired, "lanes/0/power/output", json!(0)),
-        set(&wired, "lanes/0/power/output", json!(17)),
+        set(&wired, "lanes/0/power/output", json!(65)),
         set(&wired, "lanes/0/power/on", json!("off")),
         set(&wired, "lanes/0/power/pin", json!(1)),
         set(&wired, "lanes/0/chaos_button/input", json!(1.5)),
@@ -1391,7 +1416,7 @@ fn schema_and_parser_agree_on_start_light_wiring() {
         set(&wired, "start_lights", json!({"yellow_blinks": true})),
         set(&wired, "start_lights", json!({"red": reds(6)})),
         set(&wired, "start_lights", json!({"green": out(0)})),
-        set(&wired, "start_lights", json!({"green": out(17)})),
+        set(&wired, "start_lights", json!({"green": out(65)})),
         set(
             &wired,
             "start_lights",
