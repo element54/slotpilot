@@ -66,7 +66,7 @@ pub struct App {
 }
 
 /// What the page for testing the track profile shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Diagnostics {
     pub track: ProfileRef,
     pub controller: ControllerDto,
@@ -90,7 +90,7 @@ pub struct Diagnostics {
 }
 
 /// What a controller is and can do, as it says.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct ControllerInfoDto {
     pub firmware: Option<String>,
     pub inputs: Option<usize>,
@@ -103,7 +103,7 @@ pub struct ControllerInfoDto {
 }
 
 /// A pin a controller offers; see `slotpilot_cc::PinName`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PinNameDto {
     pub number: u8,
     pub label: String,
@@ -134,7 +134,7 @@ impl From<DevicePin> for PinNameDto {
 }
 
 /// The pins of a device as last seen, for the track profile editor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct KnownPinsDto {
     pub device_id: String,
     pub pins: Vec<PinNameDto>,
@@ -143,7 +143,7 @@ pub struct KnownPinsDto {
 }
 
 /// What a controller can switch and report; see `slotpilot_cc::Features`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct FeaturesDto {
     pub lane_power: bool,
     pub halts: bool,
@@ -180,7 +180,7 @@ impl From<slotpilot_cc::ControllerInfo> for ControllerInfoDto {
 
 /// The levels of a controller's inputs and outputs: `true` is high; input
 /// or output `n` is entry `n - 1`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct IoDto {
     pub inputs: Vec<bool>,
     pub outputs: Vec<bool>,

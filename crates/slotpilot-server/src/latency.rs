@@ -29,7 +29,7 @@ pub const MAX_DISPLAY_NAME: usize = 40;
 const KEPT_PER_DISPLAY: usize = 500;
 
 /// One pass shown on one display; all times in ms.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Measurement {
     pub display: String,
     /// Counting from 0.
@@ -46,7 +46,7 @@ pub struct Measurement {
 }
 
 /// A display's measurements summed up; times in ms.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct DisplayLatency {
     pub display: String,
     pub count: usize,

@@ -151,7 +151,7 @@ pub enum TestError {
     Invalid,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TestKind {
     Simulator,
@@ -161,7 +161,7 @@ pub enum TestKind {
     OsrpTcp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TestState {
     /// No test has run yet.
@@ -182,14 +182,14 @@ impl TestState {
 }
 
 /// An input at a level: `high` or not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PinLevel {
     pub input: u8,
     pub high: bool,
 }
 
 /// What the log says; times `at_ms` are on the controller clock.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LogItem {
     /// `box_number` is the one asked for, if any.
@@ -259,7 +259,7 @@ pub enum LogItem {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct LogEntry {
     /// Counts all entries of all tests.
     pub seq: u64,
@@ -270,7 +270,7 @@ pub struct LogEntry {
 }
 
 /// How a test stands, with the log entries asked for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TestStatus {
     pub kind: Option<TestKind>,
     /// The serial port, or where a device on the network is.
@@ -918,7 +918,7 @@ impl ConnectorTest {
 }
 
 /// What can be pressed on the simulator under test.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SimAction {
     Pass,

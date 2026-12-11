@@ -532,7 +532,7 @@ impl From<slotpilot_store::SpeechOutput> for SpeechOutputDto {
 }
 
 /// The track controller and how the connection to it stands.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct ControllerDto {
     pub kind: ControllerKind,
     /// The serial port of a controller that has one.
@@ -552,7 +552,7 @@ pub struct ControllerDto {
     pub detail: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ControllerKind {
     Simulator,
@@ -566,7 +566,7 @@ pub enum ControllerKind {
     OsrpTcp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ControllerState {
     Connecting,
@@ -578,7 +578,7 @@ pub enum ControllerState {
     Testing,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ControllerError {
     /// The serial port cannot be opened, e.g. it does not exist or is busy.
@@ -842,7 +842,7 @@ pub struct TeamRef {
     pub spoken_name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct ProfileRef {
     pub id: String,
     pub name: String,

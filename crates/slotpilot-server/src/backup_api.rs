@@ -14,20 +14,23 @@ use std::io::{Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
+use axum::Json;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use futures_util::StreamExt;
 use serde::Serialize;
 use slotpilot_store::{BackupError, DbError, Limits, Role, utc_timestamp};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::{App, RestoreError};
 use crate::auth::Auth;
+use crate::openapi::NeedsLogin;
 
 /// The largest archive accepted for a restore: 2 GiB, room for many voices.
 pub const MAX_UPLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -56,12 +59,17 @@ impl BackupState {
     }
 }
 
-pub fn router(state: BackupState) -> Router {
-    Router::new()
-        .route("/api/backup", get(download))
-        .route("/api/backup/restore", post(restore))
+pub fn router(state: BackupState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<BackupState> {
+    OpenApiRouter::new()
+        .routes(routes!(download))
+        .routes(routes!(restore))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -89,7 +97,23 @@ fn lock(busy: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
     busy.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The backup as a ZIP download, named after when it was made.
+/// Download a backup
+///
+/// Everything in one ZIP file, named after when it was made: the
+/// database, track and race profiles, driver photos and voices.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/backup",
+    tag = "backup",
+    operation_id = "downloadBackup",
+    responses(
+        (status = OK, description = "The backup", content(("application/zip")),
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        NeedsLogin,
+    )
+)]
 async fn download(State(state): State<BackupState>, headers: HeaderMap) -> ApiResult<Response> {
     let (file, length, name) = admin(&state, &headers, |state| {
         let _busy = lock(&state.busy);
@@ -127,7 +151,8 @@ fn backup_name(now: SystemTime) -> String {
 }
 
 /// What a restore reports.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = BackupRestored)]
 struct Restored {
     /// Where the backup of what was there before is, in the data folder.
     safety_backup: String,
@@ -136,7 +161,33 @@ struct Restored {
     app_version: String,
 }
 
-/// Restores the backup in the request body.
+/// Restore a backup
+///
+/// The request body is a backup ZIP as `GET /api/backup` makes it, at most
+/// 2 GiB; only in setup. The archive is checked completely before
+/// anything changes, and what was there goes to a backup in the data
+/// folder first. The restored database brings its own users and logins,
+/// so the browser may have to log in again.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/backup/restore",
+    tag = "backup",
+    operation_id = "restoreBackup",
+    request_body(description = "The backup", content(("application/zip"))),
+    responses(
+        (status = OK, description = "Restored", body = Restored),
+        (status = BAD_REQUEST, description = "The upload broke off (`bad_request`), or the \
+                                              file is no SlotPilot backup or a broken one \
+                                              (`invalid_backup`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), or the backup was \
+                                           made by a newer SlotPilot (`backup_too_new`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than the service accepts \
+                                                    (`backup_too_large`)"),
+        NeedsLogin,
+    )
+)]
 async fn restore(
     State(state): State<BackupState>,
     headers: HeaderMap,
@@ -218,6 +269,7 @@ fn backup_error(error: BackupError) -> ApiError {
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use std::io::Cursor;
     use std::net::{IpAddr, Ipv4Addr};
 
@@ -260,7 +312,9 @@ mod tests {
             busy: Arc::default(),
             limits,
             max_upload_bytes,
-        });
+        })
+        .split_for_parts()
+        .0;
         Fixture {
             service,
             app,
@@ -382,6 +436,18 @@ mod tests {
                 .await;
             assert_eq!(reply.status, status);
         }
+    }
+
+    #[tokio::test]
+    async fn the_restore_report_matches_the_specification() {
+        let f = fixture();
+        let zip = f.backup().await;
+        let reply = f.restore(zip).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        crate::openapi::assert_matches(
+            serde_json::json!({"$ref": "#/components/schemas/BackupRestored"}),
+            &reply.json(),
+        );
     }
 
     #[tokio::test]
