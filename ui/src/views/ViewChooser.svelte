@@ -285,55 +285,57 @@
       {#if voiceHint !== null}
         <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
       {/if}
-      <table class="say">
-        <thead>
-          <tr>
-            <th scope="col">{t('view.say')}</th>
-            <th scope="col">{t('view.say.speech')}</th>
-            <th scope="col">{t('view.say.tone')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each sayKinds as kind (kind)}
-            {@const label = t(`view.say.${kind}`)}
+      <div class="table-frame compact fit">
+        <table class="say">
+          <thead>
             <tr>
-              <th scope="row">{label}</th>
-              {#if kind === 'start_lights'}
-                <!-- The start lights only beep; their choice stays in `say`
-                     so older links and presets keep working. -->
-                <td></td>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`${label}: ${t('view.say.tone')}`}
-                    checked={say.includes(kind)}
-                    onchange={() => (say = toggleSay(say, kind))}
-                  />
-                </td>
-              {:else}
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={`${label}: ${t('view.say.speech')}`}
-                    checked={say.includes(kind)}
-                    onchange={() => (say = toggleSay(say, kind))}
-                  />
-                </td>
-                <td>
-                  {#if isToneKind(kind)}
+              <th scope="col">{t('view.say')}</th>
+              <th scope="col">{t('view.say.speech')}</th>
+              <th scope="col">{t('view.say.tone')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each sayKinds as kind (kind)}
+              {@const label = t(`view.say.${kind}`)}
+              <tr>
+                <th scope="row">{label}</th>
+                {#if kind === 'start_lights'}
+                  <!-- The start lights only beep; their choice stays in `say`
+                       so older links and presets keep working. -->
+                  <td></td>
+                  <td>
                     <input
                       type="checkbox"
                       aria-label={`${label}: ${t('view.say.tone')}`}
-                      checked={tones.includes(kind)}
-                      onchange={() => (tones = toggleTone(tones, kind))}
+                      checked={say.includes(kind)}
+                      onchange={() => (say = toggleSay(say, kind))}
                     />
-                  {/if}
-                </td>
-              {/if}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+                  </td>
+                {:else}
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`${label}: ${t('view.say.speech')}`}
+                      checked={say.includes(kind)}
+                      onchange={() => (say = toggleSay(say, kind))}
+                    />
+                  </td>
+                  <td>
+                    {#if isToneKind(kind)}
+                      <input
+                        type="checkbox"
+                        aria-label={`${label}: ${t('view.say.tone')}`}
+                        checked={tones.includes(kind)}
+                        onchange={() => (tones = toggleTone(tones, kind))}
+                      />
+                    {/if}
+                  </td>
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </fieldset>
 
@@ -541,15 +543,8 @@
     flex-wrap: wrap;
   }
 
-  .say {
-    border-collapse: collapse;
-    align-self: flex-start;
-  }
-
-  .say th,
-  .say td {
-    padding: 4px 12px 4px 0;
-    text-align: left;
+  .say tbody th {
+    color: inherit;
     font-weight: normal;
   }
 
@@ -561,11 +556,6 @@
     cursor: pointer;
   }
 
-  .say tbody tr + tr {
-    border-top: 1px solid var(--border);
-  }
-
-  .say thead th,
   .save label {
     color: var(--muted);
     font-size: 15px;

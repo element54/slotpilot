@@ -296,6 +296,33 @@ a.button.primary {
   background: var(--row-hover);
 }
 
+.table-frame caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Denser rows, for long lists such as lap times and events. */
+.table-frame.compact th,
+.table-frame.compact td,
+.table-frame.compact caption {
+  padding: 4px 10px;
+}
+
+/* As wide as its columns need instead of the whole width. */
+.table-frame.fit {
+  align-self: flex-start;
+  width: max-content;
+  max-width: 100%;
+}
+
+@media print {
+  .table-frame {
+    overflow: visible;
+  }
+}
+
 /* Buttons in a row are smaller. */
 .table-frame td .row-actions {
   display: flex;
