@@ -6,6 +6,9 @@
 //! After a snapshot with a pass the service sends a `probe`; each browser
 //! answers with `probe_ack` once it has drawn the snapshot, naming its
 //! display. The answers are measured and kept per display.
+//!
+//! Measuring is off until an administrator switches it on, and off again
+//! after a restart: no probe is sent and no browser answers meanwhile.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -75,6 +78,7 @@ struct Display {
 /// The probes sent and the measurements per display.
 #[derive(Default)]
 pub struct Latency {
+    on: bool,
     next_id: u64,
     probes: VecDeque<Probe>,
     displays: BTreeMap<String, Display>,
@@ -85,6 +89,20 @@ fn millis(duration: Duration) -> u64 {
 }
 
 impl Latency {
+    /// Whether passes are measured.
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
+    /// Switches measuring on or off; switched off, answers to the probes
+    /// sent so far no longer count. The measurements stay.
+    pub fn set_on(&mut self, on: bool) {
+        self.on = on;
+        if !on {
+            self.probes.clear();
+        }
+    }
+
     /// Notes a snapshot with a pass of `lane`, which was `age` old when it
     /// arrived at `received`, sent to the browsers at `sent`; returns the
     /// probe's id.
@@ -194,6 +212,21 @@ mod tests {
             92
         );
         assert_eq!(latency.ack(id + 1, "tv", start + ms(60)), None);
+    }
+
+    #[test]
+    fn switching_off_forgets_the_probes_but_keeps_the_measurements() {
+        let start = Instant::now();
+        let mut latency = Latency::default();
+        assert!(!latency.is_on());
+        latency.set_on(true);
+        let first = latency.probe(0, ms(10), start, start);
+        latency.ack(first, "tv", start + ms(20)).unwrap();
+        let second = latency.probe(0, ms(10), start, start);
+        latency.set_on(false);
+        assert!(!latency.is_on());
+        assert_eq!(latency.ack(second, "tv", start + ms(20)), None);
+        assert_eq!(latency.report()[0].count, 1);
     }
 
     #[test]

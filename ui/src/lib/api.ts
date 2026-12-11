@@ -332,6 +332,9 @@ export interface TrackDiagnostics {
   can_switch: boolean;
   /** How long passes took to show, per display. */
   latency: DisplayLatency[];
+  /** Whether passes are measured: off until an administrator switches it
+   * on, and after a restart of the service. */
+  latency_on: boolean;
 }
 
 /** One pass shown on one display, all times in ms; mirrors `Measurement`
@@ -1283,13 +1286,19 @@ export class Api {
     return this.#request('GET', '/api/diagnostics/track');
   }
 
-  /** Switches a lane's relay (`lane` counting from 0) to test the wiring;
-   * in setup only. */
+  /** Switches measuring how long passes take to show on or off.
+   * Administrators only. */
+  switchLatency(on: boolean): Promise<void> {
+    return this.#request('PUT', '/api/diagnostics/latency', { on });
+  }
+
   /** Forgets how long passes took to show. Administrators only. */
   clearLatency(): Promise<void> {
     return this.#request('DELETE', '/api/diagnostics/latency');
   }
 
+  /** Switches a lane's relay (`lane` counting from 0) to test the wiring;
+   * in setup only. */
   testLanePower(lane: number, on: boolean): Promise<TrackDiagnostics> {
     return this.#request('POST', '/api/diagnostics/track/power', { lane, on });
   }

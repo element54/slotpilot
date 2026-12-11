@@ -1315,7 +1315,9 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.refuel': 'Refuelling',
   'wiring.latency': 'Time until a pass shows',
   'wiring.latency_hint':
-    'Measured for every pass on every open display (race control and race views), as an upper bound: how old the pass was when it arrived from the controller, plus the service, plus the round trip to the browser until it was drawn. At most 200 ms are allowed.',
+    'Measured for every pass on every open display (race control and race views), as an upper bound: how old the pass was when it arrived from the controller, plus the service, plus the round trip to the browser until it was drawn. At most 200 ms are allowed. Passes are measured only while measuring is switched on; after a restart of the service it is off.',
+  'wiring.latency_on': 'Measuring on',
+  'wiring.latency_off': 'Measuring is off.',
   'wiring.latency_none':
     'Nothing measured yet. Every pass is measured as soon as a browser shows it; with the simulator, press 1–8 in race control.',
   'wiring.latency_display': 'Display',
