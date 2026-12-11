@@ -305,6 +305,8 @@ const en: Record<keyof typeof de, Message> = {
     'the device refuses the connection, as it does when it is not paired with this computer. Open the pairing window at the device and pair it in the operating system’s Bluetooth settings (on a Raspberry Pi with bluetoothctl). If it was paired before, remove it there first: the device may have cleared its bond.',
   'controller.error.not_in_range':
     'no device with this uid answers over Bluetooth. Switch it on and bring it closer; a device never paired with this computer must be paired in the operating system first. During a run SlotPilot does not search, it only reconnects where the device was.',
+  'controller.error.held':
+    'another computer holds the controller; SlotPilot does not take it over on its own and keeps trying until it is free.',
   'state.loading': 'Loading …',
   'action.ok': 'OK',
   'action.delete': 'Delete',
@@ -526,8 +528,9 @@ const en: Record<keyof typeof de, Message> = {
   'ble.not_searched': 'SlotPilot searches only when asked, never during a run.',
   'ble.none': 'No OSRP device found nearby. Is it switched on and close enough?',
   'ble.search_hint':
-    'A search connects to each device found for a moment to learn its uid; another computer using one may lose it briefly.',
+    "The search reads the uid from the device's advertising; only where it is missing does it connect briefly and ask INFO. No device is taken over.",
   'ble.failed': 'The search failed: {reason}',
+  'ble.reached.advertised': 'uid from its advertising, not connected',
   'ble.reached.answered': 'answered',
   'ble.reached.in_use': 'connected to SlotPilot',
   'ble.reached.not_paired': 'not paired with this computer',

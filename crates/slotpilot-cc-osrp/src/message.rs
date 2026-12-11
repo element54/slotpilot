@@ -20,9 +20,13 @@ pub enum Pull {
 /// A command of the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    /// Greets the device; with `resume`, continues that session.
     Hello {
         major: u32,
+        resume: Option<String>,
     },
+    /// Asks what the device is, on any connection, changing nothing.
+    Info,
     Caps,
     Pins,
     CfgBegin,
@@ -63,6 +67,18 @@ pub enum Command {
     Ping,
     Time,
     Bye,
+    /// Lists every setting, or the one named.
+    Settings {
+        key: Option<String>,
+    },
+    SetBegin,
+    /// Collects the change of one setting, `value` as `SET` takes it.
+    Set {
+        key: String,
+        value: String,
+    },
+    SetEnd,
+    Restart,
 }
 
 fn level(level: Level) -> &'static str {
@@ -76,7 +92,14 @@ impl Command {
     /// The command's words.
     pub fn words(&self) -> Vec<String> {
         let words: Vec<String> = match self {
-            Command::Hello { major } => vec!["HELLO".into(), major.to_string()],
+            Command::Hello { major, resume } => {
+                let mut words = vec!["HELLO".to_owned(), major.to_string()];
+                if let Some(session) = resume {
+                    words.push(format!("resume={session}"));
+                }
+                words
+            }
+            Command::Info => vec!["INFO".into()],
             Command::Caps => vec!["CAPS".into()],
             Command::Pins => vec!["PINS".into()],
             Command::CfgBegin => vec!["CFG".into(), "BEGIN".into()],
@@ -143,6 +166,13 @@ impl Command {
             Command::Ping => vec!["PING".into()],
             Command::Time => vec!["TIME".into()],
             Command::Bye => vec!["BYE".into()],
+            Command::Settings { key } => std::iter::once("SETTINGS".to_owned())
+                .chain(key.iter().cloned())
+                .collect(),
+            Command::SetBegin => vec!["SET".into(), "BEGIN".into()],
+            Command::Set { key, value } => vec!["SET".into(), format!("{key}={value}")],
+            Command::SetEnd => vec!["SET".into(), "END".into()],
+            Command::Restart => vec!["RESTART".into()],
         };
         words
     }
@@ -173,8 +203,12 @@ pub enum Event {
     Lost { count: u32, at: u64 },
     /// A link holds `output` (`held`) or released it.
     Link { output: u8, held: bool, at: u64 },
-    /// The watchdog switched the outputs to their safe state.
-    Safe { at: u64 },
+    /// The device entered the safe state at `at`, for `reason`
+    /// (`watchdog`, `hello`, `bye`, `power`, or one this connector does
+    /// not know).
+    Safe { at: u64, reason: String },
+    /// The setting `key` changed at the device other than by `SET END`.
+    Setting { key: String, at: u64 },
     /// An event this connector does not know: its words.
     Unknown(Vec<String>),
 }
@@ -262,9 +296,14 @@ impl FromDevice {
                         at: fields[3].parse().map_err(|_| bad())?,
                     },
                     "SAFE" if fields.len() >= 2 => Event::Safe {
-                        at: fields[1].parse().map_err(|_| bad())?,
+                        at: number(&fields[1]).ok_or_else(bad)?,
+                        reason: fields.get(2).cloned().unwrap_or_default(),
                     },
-                    "IN" | "LOST" | "LINK" | "SAFE" => return Err(bad()),
+                    "SETTING" if fields.len() >= 3 => Event::Setting {
+                        key: fields[1].clone(),
+                        at: number(&fields[2]).ok_or_else(bad)?,
+                    },
+                    "IN" | "LOST" | "LINK" | "SAFE" | "SETTING" => return Err(bad()),
                     _ => Event::Unknown(fields.clone()),
                 };
                 Ok(FromDevice::Event { seq, event })
@@ -284,6 +323,30 @@ impl FromDevice {
     }
 }
 
+/// A decimal number as OSRP writes them: digits only, no leading zero.
+pub fn number<T: std::str::FromStr>(text: &str) -> Option<T> {
+    let plain = !text.is_empty()
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'));
+    plain.then(|| text.parse().ok()).flatten()
+}
+
+/// Whether `text` is upper-case hex digits, `len` of them if given.
+fn upper_hex(text: &str, len: Option<usize>) -> bool {
+    !text.is_empty()
+        && len.is_none_or(|len| text.len() == len)
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
+}
+
+/// `proto=<major>.<minor>`.
+fn proto(fields: &[String]) -> Option<(u32, u32)> {
+    field(fields, "proto")
+        .and_then(|proto| proto.split_once('.'))
+        .and_then(|(major, minor)| Some((number(major)?, number(minor)?)))
+}
+
 /// What the device said about itself in answer to `HELLO`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hello {
@@ -295,21 +358,36 @@ pub struct Hello {
     pub name: String,
     /// The id of this start of the device.
     pub boot: String,
-    /// The checksum of its configuration in force, 0 for none.
-    pub cfg: u16,
+    /// The id of its configuration in force (16 hex digits), `None` for
+    /// none.
+    pub cfg: Option<String>,
     /// The last event number given.
     pub last: u32,
+    /// How many valid `HELLO`s the device has had since it started.
+    pub conn: u32,
+    /// The id of the session this `HELLO` began, to resume it.
+    pub session: String,
+    /// Whether the device is in the safe state.
+    pub safe: bool,
+    /// The authentication methods it offers, e.g. `hmac`.
+    pub auth: Option<String>,
 }
 
 impl Hello {
     /// Reads the fields of the `OK` answering `HELLO`.
     pub fn from_fields(fields: &[String]) -> Result<Hello, Malformed> {
         let bad = |what: &str| Malformed(format!("HELLO answer without a valid {what}"));
-        let proto = field(fields, "proto")
-            .and_then(|proto| proto.split_once('.'))
-            .and_then(|(major, minor)| Some((major.parse().ok()?, minor.parse().ok()?)))
-            .ok_or_else(|| bad("proto"))?;
+        let proto = proto(fields).ok_or_else(|| bad("proto"))?;
         let text = |key| field(fields, key).unwrap_or_default().to_owned();
+        let cfg = match field(fields, "cfg") {
+            Some("none") => None,
+            Some(cfg) if upper_hex(cfg, Some(16)) => Some(cfg.to_owned()),
+            _ => return Err(bad("cfg")),
+        };
+        let session = field(fields, "session")
+            .filter(|session| upper_hex(session, Some(16)))
+            .ok_or_else(|| bad("session"))?
+            .to_owned();
         Ok(Hello {
             proto,
             firmware: text("fw"),
@@ -317,14 +395,57 @@ impl Hello {
             uid: text("uid"),
             name: text("name"),
             boot: text("boot"),
-            cfg: match field(fields, "cfg") {
-                None => 0,
-                Some(cfg) => u16::from_str_radix(cfg, 16).map_err(|_| bad("cfg"))?,
-            },
+            cfg,
             last: field(fields, "last")
-                .unwrap_or("0")
-                .parse()
-                .map_err(|_| bad("last"))?,
+                .and_then(number)
+                .ok_or_else(|| bad("last"))?,
+            conn: field(fields, "conn")
+                .and_then(number)
+                .ok_or_else(|| bad("conn"))?,
+            session,
+            safe: field(fields, "safe") == Some("1"),
+            auth: field(fields, "auth")
+                .filter(|auth| !auth.is_empty())
+                .map(str::to_owned),
+        })
+    }
+}
+
+/// What the device said about itself in answer to `INFO`, on any
+/// connection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Info {
+    pub proto: (u32, u32),
+    pub firmware: String,
+    pub board: String,
+    pub uid: String,
+    pub name: String,
+    pub boot: String,
+    /// The `conn` of the last valid `HELLO`, 0 before any.
+    pub conn: u32,
+    pub safe: bool,
+    /// Whether a host holds the device now.
+    pub held: bool,
+}
+
+impl Info {
+    /// Reads the fields of the `OK` answering `INFO`.
+    pub fn from_fields(fields: &[String]) -> Result<Info, Malformed> {
+        let bad = |what: &str| Malformed(format!("INFO answer without a valid {what}"));
+        let text = |key| field(fields, key).unwrap_or_default().to_owned();
+        Ok(Info {
+            proto: proto(fields).ok_or_else(|| bad("proto"))?,
+            firmware: text("fw"),
+            board: text("board"),
+            uid: field(fields, "uid")
+                .filter(|uid| !uid.is_empty())
+                .ok_or_else(|| bad("uid"))?
+                .to_owned(),
+            name: text("name"),
+            boot: text("boot"),
+            conn: field(fields, "conn").and_then(number).unwrap_or(0),
+            safe: field(fields, "safe") == Some("1"),
+            held: field(fields, "held") == Some("1"),
         })
     }
 }
@@ -386,7 +507,38 @@ mod tests {
     #[test]
     fn commands_are_written_as_the_specification_shows() {
         let cases = [
-            (Command::Hello { major: 1 }, "HELLO 1"),
+            (
+                Command::Hello {
+                    major: 1,
+                    resume: None,
+                },
+                "HELLO 1",
+            ),
+            (
+                Command::Hello {
+                    major: 1,
+                    resume: Some("5E55000000000001".into()),
+                },
+                "HELLO 1 resume=5E55000000000001",
+            ),
+            (Command::Info, "INFO"),
+            (Command::Settings { key: None }, "SETTINGS"),
+            (
+                Command::Settings {
+                    key: Some("radios".into()),
+                },
+                "SETTINGS radios",
+            ),
+            (Command::SetBegin, "SET BEGIN"),
+            (
+                Command::Set {
+                    key: "radios".into(),
+                    value: "wifi,ble".into(),
+                },
+                "SET radios=wifi,ble",
+            ),
+            (Command::SetEnd, "SET END"),
+            (Command::Restart, "RESTART"),
             (Command::CfgBegin, "CFG BEGIN"),
             (
                 Command::CfgIn {
@@ -459,10 +611,23 @@ mod tests {
             }
         );
         assert_eq!(
-            device("E10 SAFE 4000000"),
+            device("E10 SAFE 4000000 watchdog"),
             FromDevice::Event {
                 seq: 10,
-                event: Event::Safe { at: 4_000_000 }
+                event: Event::Safe {
+                    at: 4_000_000,
+                    reason: "watchdog".into()
+                }
+            }
+        );
+        assert_eq!(
+            device("E6 SETTING brightness 1500000"),
+            FromDevice::Event {
+                seq: 6,
+                event: Event::Setting {
+                    key: "brightness".into(),
+                    at: 1_500_000
+                }
             }
         );
         assert_eq!(
@@ -506,17 +671,22 @@ mod tests {
         assert!(FromDevice::from_line(Line::parse("C1 HELLO 1").unwrap()).is_err());
     }
 
-    #[test]
-    fn hello_answers_are_read() {
+    fn ok_fields(text: &str) -> Vec<String> {
         let FromDevice::Reply {
             reply: Reply::Ok(fields),
             ..
-        } = device(
-            r#"R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D21A7F0 cfg=9A3E last=12"#,
-        )
+        } = device(text)
         else {
-            panic!()
+            panic!("{text}")
         };
+        fields
+    }
+
+    #[test]
+    fn hello_answers_are_read() {
+        let fields = ok_fields(
+            r#"R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D21A7F0 cfg=024A23FEB0AF9C01 last=12 conn=3 session=3B9F0C21D4E87A65 safe=1 auth=hmac"#,
+        );
         assert_eq!(
             Hello::from_fields(&fields),
             Ok(Hello {
@@ -526,11 +696,55 @@ mod tests {
                 uid: "7C1F0A93D2E4".into(),
                 name: "Basement".into(),
                 boot: "5D21A7F0".into(),
-                cfg: 0x9A3E,
+                cfg: Some("024A23FEB0AF9C01".into()),
                 last: 12,
+                conn: 3,
+                session: "3B9F0C21D4E87A65".into(),
+                safe: true,
+                auth: Some("hmac".into()),
             })
         );
+        let none = Hello::from_fields(&words(
+            "proto=1.0 uid=AB boot=00000001 cfg=none last=0 conn=1 session=0000000000000001 safe=0",
+        ))
+        .unwrap();
+        assert_eq!((none.cfg, none.safe, none.auth), (None, false, None));
         assert!(Hello::from_fields(&words("fw=1")).is_err());
+        // The old four-digit checksum and leading zeros are no more.
+        assert!(
+            Hello::from_fields(&words(
+                "proto=1.0 cfg=9A3E last=0 conn=1 session=0000000000000001"
+            ))
+            .is_err()
+        );
+        assert!(
+            Hello::from_fields(&words(
+                "proto=1.0 cfg=none last=01 conn=1 session=0000000000000001"
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn info_answers_are_read() {
+        let fields = ok_fields(
+            r#"R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D21A7F0 conn=1 safe=0 held=1"#,
+        );
+        assert_eq!(
+            Info::from_fields(&fields),
+            Ok(Info {
+                proto: (1, 0),
+                firmware: "0.1.0".into(),
+                board: "esp32-s3".into(),
+                uid: "7C1F0A93D2E4".into(),
+                name: "Basement".into(),
+                boot: "5D21A7F0".into(),
+                conn: 1,
+                safe: false,
+                held: true,
+            })
+        );
+        assert!(Info::from_fields(&words("proto=1.0 held=0")).is_err());
     }
 
     #[test]

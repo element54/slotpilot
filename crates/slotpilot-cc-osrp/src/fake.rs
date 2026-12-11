@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use slotpilot_cc_wiring::Level;
 
-use crate::line::{Kind, Line, crc16};
+use crate::cfg::cfg_id;
+use crate::line::{Kind, Line};
 use crate::message::field;
 
 /// How far the fake clock moves on each read without news, in µs.
@@ -29,14 +30,25 @@ pub struct FakeState {
     pub caps: Vec<String>,
     /// Pin id, label and capabilities as sent in `PINS`.
     pub pins: Vec<(u8, String, String)>,
-    /// `HELLO`s ignored before answering, like a device starting up.
+    /// `INFO`s and `HELLO`s ignored before answering, like a device
+    /// starting up.
     pub ignore_hellos: usize,
+    /// Another host holds the device: `INFO` says `held=1`.
+    pub held_elsewhere: bool,
+    /// Valid `HELLO`s so far.
+    pub conn: u32,
+    /// The session now, if any.
+    pub session: Option<String>,
+    /// Sessions begun so far, for their ids.
+    pub sessions: u64,
+    /// Whether the device is in the safe state.
+    pub safe: bool,
     /// No answers, ticks or events at all, like an unplugged device.
     pub silent: bool,
     /// Device clock in µs.
     pub now: u64,
-    /// The configuration in force: its lines and checksum.
-    pub cfg: Option<(Vec<String>, u16)>,
+    /// The configuration in force: its lines and id.
+    pub cfg: Option<(Vec<String>, String)>,
     /// Whether the last configuration was saved.
     pub saved: bool,
     /// Configured inputs and their levels now.
@@ -59,6 +71,8 @@ pub struct FakeState {
     pub skip_events: usize,
     /// Event lines to send with a wrong checksum (counted down).
     pub corrupt_events: usize,
+    /// Event lines to send without a checksum (counted down).
+    pub unsigned_events: usize,
     /// Events up to this number are gone from the buffer, as after it
     /// overflowed: `START` from one of them answers `lost=`.
     pub forgotten: u32,
@@ -91,6 +105,14 @@ impl FakeState {
     /// the event `SAFE` is queued.
     pub fn go_safe(&mut self) {
         self.now += 100;
+        self.enter_safe("watchdog", true);
+    }
+
+    /// Enters the safe state; reports it if it was not in it, or always
+    /// with `report_anyway`.
+    fn enter_safe(&mut self, reason: &str, report_anyway: bool) {
+        let was = self.safe;
+        self.safe = true;
         let lines = self
             .cfg
             .as_ref()
@@ -107,8 +129,10 @@ impl FakeState {
                 self.outputs.insert(pin.parse().unwrap_or(0), safe);
             }
         }
-        let at = self.now;
-        self.push_event(vec!["SAFE".into(), at.to_string()]);
+        if (!was || report_anyway) && !self.outputs.is_empty() {
+            let at = self.now;
+            self.push_event(vec!["SAFE".into(), at.to_string(), reason.into()]);
+        }
     }
 
     /// The input `pin` changes to `level` now; queued as an event.
@@ -214,9 +238,8 @@ impl FakeState {
     fn command(&mut self, id: u32, words: &[String]) {
         let word = |n: usize| words.get(n).map(String::as_str).unwrap_or("");
         match word(0) {
-            "HELLO" if self.ignore_hellos > 0 => self.ignore_hellos -= 1,
-            "HELLO" => {
-                let cfg = self.cfg.as_ref().map_or(0, |(_, crc)| *crc);
+            "INFO" | "HELLO" if self.ignore_hellos > 0 => self.ignore_hellos -= 1,
+            "INFO" => {
                 let fields = vec![
                     format!("proto={}", self.proto),
                     format!("fw={}", self.firmware),
@@ -224,8 +247,42 @@ impl FakeState {
                     format!("uid={}", self.uid),
                     "name=".to_owned(),
                     format!("boot={}", self.boot),
-                    format!("cfg={cfg:04X}"),
+                    format!("conn={}", self.conn),
+                    format!("safe={}", u8::from(self.safe)),
+                    format!("held={}", u8::from(self.held_elsewhere)),
+                ];
+                self.ok(id, &fields);
+            }
+            "HELLO" => {
+                let resume = field(words, "resume");
+                if let Some(resume) = resume
+                    && self.session.as_deref() != Some(resume)
+                {
+                    return self.err(id, "no_session");
+                }
+                self.conn += 1;
+                self.sessions += 1;
+                self.session = Some(format!("{:016X}", 0x5E55_0000_0000_0000 + self.sessions));
+                self.started = false;
+                if resume.is_none() {
+                    self.enter_safe("hello", false);
+                }
+                let cfg = self
+                    .cfg
+                    .as_ref()
+                    .map_or("none".to_owned(), |(_, id)| id.clone());
+                let fields = vec![
+                    format!("proto={}", self.proto),
+                    format!("fw={}", self.firmware),
+                    format!("board={}", self.board),
+                    format!("uid={}", self.uid),
+                    "name=".to_owned(),
+                    format!("boot={}", self.boot),
+                    format!("cfg={cfg}"),
                     format!("last={}", self.last()),
+                    format!("conn={}", self.conn),
+                    format!("session={}", self.session.clone().unwrap_or_default()),
+                    format!("safe={}", u8::from(self.safe)),
                 ];
                 self.ok(id, &fields);
             }
@@ -277,6 +334,9 @@ impl FakeState {
                         _ => return self.err(id, "no_such_pin"),
                     }
                 }
+                // The first OUT ends the safe state; outputs it does not
+                // name stay at their safe level.
+                self.safe = false;
                 for (pin, level) in &set {
                     match self.held.get_mut(pin) {
                         Some(later) => *later = *level,
@@ -300,6 +360,8 @@ impl FakeState {
             }
             "BYE" => {
                 self.started = false;
+                self.enter_safe("bye", false);
+                self.session = None;
                 self.ok(id, &[]);
             }
             _ => self.err(id, "unknown_command"),
@@ -316,8 +378,11 @@ impl FakeState {
                 let Some(lines) = self.collecting.take() else {
                     return self.err(id, "bad_args");
                 };
-                let text: String = lines.iter().map(|line| format!("{line}\n")).collect();
-                let crc = crc16(text.as_bytes());
+                let split: Vec<Vec<&str>> =
+                    lines.iter().map(|line| line.split(' ').collect()).collect();
+                let Some(cfg) = cfg_id(&split) else {
+                    return self.err(id, "bad_args");
+                };
                 // Inputs keep the level they have; new ones read high.
                 let before = std::mem::take(&mut self.inputs);
                 self.outputs.clear();
@@ -332,12 +397,16 @@ impl FakeState {
                             self.inputs.insert(pin, level);
                         }
                         ["OUT", pin, rest @ ..] => {
-                            let init = rest
-                                .iter()
-                                .find_map(|r| r.strip_prefix("init="))
-                                .and_then(parse_level)
-                                .unwrap_or(Level::Low);
-                            self.outputs.insert(pin.parse().unwrap_or(0), init);
+                            let level = |key: &str| {
+                                rest.iter()
+                                    .find_map(|r| r.strip_prefix(key))
+                                    .and_then(parse_level)
+                            };
+                            let init = level("init=").unwrap_or(Level::Low);
+                            let safe = level("safe=").unwrap_or(init);
+                            // In the safe state at its safe level, else init.
+                            let now = if self.safe { safe } else { init };
+                            self.outputs.insert(pin.parse().unwrap_or(0), now);
                         }
                         ["LINK", input, output, rest @ ..] => {
                             let value = |key: &str| {
@@ -355,8 +424,8 @@ impl FakeState {
                     }
                 }
                 self.saved = field(words, "save") == Some("1");
-                self.cfg = Some((lines, crc));
-                self.ok(id, &[format!("cfg={crc:04X}")]);
+                self.ok(id, &[format!("cfg={cfg}")]);
+                self.cfg = Some((lines, cfg));
             }
             Some(_) => {
                 let pin_ok = |pin: &str| {
@@ -388,7 +457,10 @@ impl FakeState {
                 return;
             }
             let mut text = Line::new(Kind::Event, Some(seq), words).encode();
-            if self.corrupt_events > 0 {
+            if self.unsigned_events > 0 {
+                self.unsigned_events -= 1;
+                text.truncate(text.len() - 6);
+            } else if self.corrupt_events > 0 {
                 self.corrupt_events -= 1;
                 // Flip the last digit of the checksum.
                 let last = text.pop().unwrap();
@@ -452,6 +524,11 @@ impl FakeDevice {
                 .map(|pin| (pin, format!("P{pin}"), "in,out,pullup,pulldown".into()))
                 .collect(),
             ignore_hellos: 0,
+            held_elsewhere: false,
+            conn: 0,
+            session: None,
+            sessions: 0,
+            safe: false,
             silent: false,
             now: 1_000_000,
             cfg: None,
@@ -466,6 +543,7 @@ impl FakeDevice {
             acked: 0,
             skip_events: 0,
             corrupt_events: 0,
+            unsigned_events: 0,
             forgotten: 0,
             refuse_connections: 0,
             connection: 0,
@@ -611,6 +689,8 @@ pub struct FakeBle {
     pub lines_shared_a_piece: bool,
     /// Subscriptions so far.
     pub subscriptions: usize,
+    /// Its scan response carries its uid (section 3.2).
+    pub advertises_uid: bool,
 }
 
 /// Fake Bluetooth LE air with fake devices, standing in for the radio.
@@ -638,6 +718,7 @@ impl FakeAir {
             notified: Vec::new(),
             lines_shared_a_piece: false,
             subscriptions: 0,
+            advertises_uid: false,
         }));
         self.devices
             .lock()
@@ -669,9 +750,15 @@ impl crate::ble::Central for FakeAir {
                     ble.known
                 }
             })
-            .map(|(id, ble)| crate::ble::Advertised {
-                id: id.clone(),
-                name: ble.lock().unwrap().name.clone(),
+            .map(|(id, ble)| {
+                let ble = ble.lock().unwrap();
+                crate::ble::Advertised {
+                    id: id.clone(),
+                    name: ble.name.clone(),
+                    uid: ble
+                        .advertises_uid
+                        .then(|| ble.device.lock().unwrap().uid.clone()),
+                }
             })
             .collect())
     }

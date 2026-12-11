@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use slotpilot_cc_wiring::{Input, LaneConfig, Level, Output, WiringConfig};
 
+use crate::cfg::cfg_id;
 use crate::device::{Osrp, Reopen, Timing, begin};
-use crate::line::{Kind, Line, crc16};
+use crate::line::{Kind, Line};
 
 /// How long to wait for the host to do what a file says.
 const WAIT: Duration = Duration::from_secs(3);
@@ -215,7 +216,16 @@ struct Player {
     /// The checksum the device reported last.
     reported_cfg: String,
     /// A configuration the host sends unasked: its lines so far.
-    unasked_cfg: Option<String>,
+    unasked_cfg: Option<Vec<Vec<String>>>,
+    /// Whether the file's next host line is `INFO`, matched as written;
+    /// any other `INFO` is answered by the test.
+    expects_info: bool,
+    /// The word of the host's last command on this connection.
+    last_command: String,
+    /// The identity `@device` gives: `fw`, `board`, `uid`, `boot`.
+    device: Vec<String>,
+    /// The fields `INFO` is answered with, but `held`.
+    info: Vec<String>,
     /// Whether the file's configuration block is being matched.
     expects_cfg: bool,
     osrp: Option<Osrp>,
@@ -303,6 +313,24 @@ impl Player {
                 return;
             }
         }
+        // INFO right before a HELLO that is no resume (section 3).
+        let previous = std::mem::replace(&mut self.last_command, word(&line).to_owned());
+        if word(&line) == "HELLO"
+            && !line.fields.iter().any(|f| f.starts_with("resume="))
+            && previous != "INFO"
+        {
+            self.fail(
+                at,
+                format!("the host greeted without INFO first: {}", show(&line)),
+            );
+        }
+        if word(&line) == "INFO" && !self.expects_info {
+            let mut fields = vec!["OK".to_owned()];
+            fields.extend(self.info.iter().cloned());
+            fields.push("held=0".into());
+            self.answer(id, fields);
+            return;
+        }
         // A command sent again: answered again, as a device does.
         if word(&line) != "HELLO"
             && let Some(lines) = self.answers.get(&id)
@@ -326,20 +354,19 @@ impl Player {
                 self.send_line(&reply);
             }
         } else if is_cfg(&line, "BEGIN") && !self.expects_cfg {
-            self.unasked_cfg = Some(String::new());
+            self.unasked_cfg = Some(Vec::new());
             self.answer(id, vec!["OK".into()]);
         } else if word(&line) == "CFG" && self.unasked_cfg.is_some() {
             if is_cfg(&line, "END") {
-                let text = self.unasked_cfg.take().unwrap();
-                let sum = format!("{:04X}", crc16(text.as_bytes()));
+                let lines = self.unasked_cfg.take().unwrap();
+                let sum = cfg_id(&lines).unwrap_or_else(|| self.fail(at, "unreadable CFG lines"));
                 if sum != self.reported_cfg {
                     self.fail(at, "the host sent another configuration, unasked");
                 }
                 self.answer(id, vec!["OK".into(), format!("cfg={sum}")]);
             } else {
-                let text = self.unasked_cfg.as_mut().unwrap();
-                text.push_str(&line.fields[1..].join(" "));
-                text.push('\n');
+                let lines = self.unasked_cfg.as_mut().unwrap();
+                lines.push(line.fields[1..].to_vec());
                 self.answer(id, vec!["OK".into()]);
             }
         } else {
@@ -388,6 +415,7 @@ impl Player {
         self.numbers.clear();
         self.answers.clear();
         self.from_host.clear();
+        self.last_command.clear();
         if self.osrp.is_some() || self.starting.is_some() {
             return;
         }
@@ -434,8 +462,12 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
         answers: HashMap::new(),
         queries: HashMap::new(),
         checksums: HashMap::new(),
-        reported_cfg: "0".into(),
+        reported_cfg: "none".into(),
         unasked_cfg: None,
+        expects_info: false,
+        last_command: String::new(),
+        device: Vec::new(),
+        info: Vec::new(),
         expects_cfg: false,
         osrp: None,
         starting: None,
@@ -451,9 +483,36 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
         let at = *at;
         match step {
             Step::Directive(words) => match words[0].as_str() {
+                "device" => {
+                    player.device = words[1..]
+                        .iter()
+                        .filter(|w| {
+                            ["fw=", "board=", "uid=", "boot="]
+                                .iter()
+                                .any(|k| w.starts_with(k))
+                        })
+                        .cloned()
+                        .collect();
+                    player.info = info_before_hello(&player.device);
+                }
+                "power-on" => player.info = info_before_hello(&player.device),
                 "at" => player.clock = words[1].parse().unwrap(),
                 "edge" => player.clock = words[3].parse().unwrap(),
-                "restart" => player.clock = 0,
+                "restart" => {
+                    player.clock = 0;
+                    // A new start: its boot and firmware, nobody greeted.
+                    for word in &words[1..] {
+                        let key = word.split('=').next().unwrap_or("");
+                        for field in &mut player.device {
+                            if field.starts_with(&format!("{key}=")) {
+                                *field = word.clone();
+                            }
+                        }
+                    }
+                    player.info = info_before_hello(&player.device);
+                }
+                // The host gets a working connection, whatever the
+                // transport; one connection at a time.
                 "connect" => player.connect(&config, timing),
                 "disconnect" => {
                     let mut pipe = player.pipe.lock().unwrap();
@@ -495,6 +554,11 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
                         player.fail(at, format!("R{n} answers no command of the host"));
                     };
                     line.number = Some(id);
+                    if words_of.get(&n).is_some_and(|word| word == "HELLO")
+                        && line.fields.first().is_some_and(|w| w == "OK")
+                    {
+                        player.info = info_after_hello(&line.fields[1..]);
+                    }
                     if let Some(word) = words_of.get(&n)
                         && matches!(word.as_str(), "CAPS" | "PINS")
                     {
@@ -527,7 +591,9 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
                     continue;
                 }
                 Kind::Command => {
+                    player.expects_info = word(line) == "INFO";
                     let got = player.next_from_host(at, &format!("[{}]", show(line)));
+                    player.expects_info = false;
                     if got.kind != Kind::Command || got.fields != line.fields {
                         player.fail(
                             at,
@@ -561,6 +627,45 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
         let at = steps.last().map_or(0, |s| s.0);
         player.fail(at, format!("the host also sent [{}]", show(line)));
     }
+}
+
+/// What `INFO` says before any `HELLO` since the device started: the
+/// identity of `@device`, `proto=1.0`, an empty name, `conn=0`, `safe=0`.
+fn info_before_hello(device: &[String]) -> Vec<String> {
+    let get = |key: &str| {
+        device
+            .iter()
+            .find(|f| f.starts_with(&format!("{key}=")))
+            .cloned()
+            .unwrap_or_else(|| format!("{key}="))
+    };
+    vec![
+        "proto=1.0".into(),
+        get("fw"),
+        get("board"),
+        get("uid"),
+        "name=".into(),
+        get("boot"),
+        "conn=0".into(),
+        "safe=0".into(),
+    ]
+}
+
+/// What `INFO` says after a `HELLO` answered with `fields`: the same
+/// values, in the order of `INFO`.
+fn info_after_hello(fields: &[String]) -> Vec<String> {
+    [
+        "proto", "fw", "board", "uid", "name", "boot", "conn", "safe",
+    ]
+    .iter()
+    .map(|key| {
+        fields
+            .iter()
+            .find(|f| f.starts_with(&format!("{key}=")))
+            .cloned()
+            .unwrap_or_else(|| format!("{key}="))
+    })
+    .collect()
 }
 
 fn word_is_final(line: &Line) -> bool {
@@ -609,7 +714,7 @@ fn match_cfg(player: &mut Player, steps: &[(usize, Step)], start: usize) -> usiz
         );
     }
     player.answer(begin.number.unwrap(), vec!["OK".into()]);
-    let mut text = String::new();
+    let mut sent: Vec<Vec<String>> = Vec::new();
     loop {
         let line = player.next_from_host(at, "the configuration");
         let id = line.number.unwrap_or(0);
@@ -620,7 +725,7 @@ fn match_cfg(player: &mut Player, steps: &[(usize, Step)], start: usize) -> usiz
             if !wanted.is_empty() {
                 player.fail(at, format!("the host left out {wanted:?}"));
             }
-            let sum = format!("{:04X}", crc16(text.as_bytes()));
+            let sum = cfg_id(&sent).unwrap_or_else(|| player.fail(at, "unreadable CFG lines"));
             if let Some(file_sum) = file_sum {
                 player.checksums.insert(file_sum, sum.clone());
             }
@@ -635,8 +740,7 @@ fn match_cfg(player: &mut Player, steps: &[(usize, Step)], start: usize) -> usiz
             );
         };
         wanted.remove(index);
-        text.push_str(&line.fields[1..].join(" "));
-        text.push('\n');
+        sent.push(line.fields[1..].to_vec());
         player.answer(id, vec!["OK".into()]);
     }
     player.expects_cfg = false;

@@ -13,7 +13,7 @@ use std::thread;
 
 use serde::Serialize;
 use slotpilot_cc_osrp::ble::{BleTiming, Central, Nearby, Reached, ScanAllowed, btle};
-use slotpilot_cc_osrp::{BleError, BleStream, Bluetooth, Hello, OpenError, Search};
+use slotpilot_cc_osrp::{BleError, BleStream, Bluetooth, Info, OpenError, Search};
 
 /// The search for devices nearby and the connections to them, shared by
 /// the service's connection, the connector test and the search a page
@@ -158,7 +158,8 @@ pub struct BleDeviceDto {
     /// Its advertised name, e.g. `OSRP Basement`.
     #[schema(required = true)]
     pub name: Option<String>,
-    /// Its uid, if it answered (now or while connected to this service).
+    /// Its uid: from its scan response, or as it answered (now or while
+    /// connected to this service).
     #[schema(required = true)]
     pub uid: Option<String>,
     #[schema(required = true)]
@@ -175,6 +176,8 @@ pub struct BleDeviceDto {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum BleReached {
+    /// Its scan response named its uid, so it was not connected to.
+    Advertised,
     /// It answered.
     Answered,
     /// This service is connected to it, so it was left alone.
@@ -188,17 +191,21 @@ pub enum BleReached {
 
 impl BleDeviceDto {
     fn of(nearby: Nearby) -> BleDeviceDto {
-        let with = |hello: Option<Hello>, reached, detail| BleDeviceDto {
+        let with = |info: Option<Info>, reached, detail| BleDeviceDto {
             name: nearby.name.clone(),
-            uid: hello.as_ref().map(|hello| hello.uid.to_ascii_uppercase()),
-            board: hello.as_ref().map(|hello| hello.board.clone()),
-            firmware: hello.as_ref().map(|hello| hello.firmware.clone()),
+            uid: info.as_ref().map(|info| info.uid.to_ascii_uppercase()),
+            board: info.as_ref().map(|info| info.board.clone()),
+            firmware: info.as_ref().map(|info| info.firmware.clone()),
             reached,
             detail,
         };
         match nearby.reached {
-            Reached::Greeted(hello) => with(Some(hello), BleReached::Answered, None),
-            Reached::InUse(hello) => with(hello, BleReached::InUse, None),
+            Reached::Advertised(uid) => BleDeviceDto {
+                uid: Some(uid.to_ascii_uppercase()),
+                ..with(None, BleReached::Advertised, None)
+            },
+            Reached::Answered(info) => with(Some(info), BleReached::Answered, None),
+            Reached::InUse(info) => with(info, BleReached::InUse, None),
             Reached::Failed(e @ BleError::Subscribe(_)) => {
                 with(None, BleReached::NotPaired, Some(e.to_string()))
             }

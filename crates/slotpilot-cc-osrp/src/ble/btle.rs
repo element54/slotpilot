@@ -23,7 +23,9 @@ use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures_util::StreamExt;
 use tokio::runtime::Runtime;
 
-use super::{Advertised, BleError, Central, FROM_DEVICE, Link, SERVICE, TO_DEVICE};
+use super::{
+    Advertised, BleError, Central, FROM_DEVICE, Link, SERVICE, TO_DEVICE, uid_from_service_data,
+};
 
 /// How long connecting to a peripheral may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
@@ -128,7 +130,7 @@ fn unavailable(e: btleplug::Error) -> BleError {
 }
 
 /// The peripherals among `all` that offer the OSRP service, with their
-/// names; with `seen`, only those.
+/// names and the uid of their scan response; with `seen`, only those.
 async fn with_service(
     all: Vec<Peripheral>,
     seen: Option<&BTreeSet<String>>,
@@ -142,11 +144,13 @@ async fn with_service(
         let Ok(Some(properties)) = peripheral.properties().await else {
             continue;
         };
-        if !properties.services.contains(&SERVICE) {
+        let data = properties.service_data.get(&SERVICE);
+        if !properties.services.contains(&SERVICE) && data.is_none() {
             continue;
         }
+        let uid = data.and_then(|data| uid_from_service_data(data));
         let name = properties.local_name.or(properties.advertisement_name);
-        found.push((peripheral, Advertised { id, name }));
+        found.push((peripheral, Advertised { id, name, uid }));
     }
     found
 }

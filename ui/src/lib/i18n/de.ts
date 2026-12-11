@@ -312,6 +312,8 @@ const de = {
     'Das Gerät lehnt die Verbindung ab, wie es das tut, wenn es nicht mit diesem Rechner gekoppelt ist. Das Kopplungsfenster am Gerät öffnen und es in den Bluetooth-Einstellungen des Betriebssystems koppeln (auf einem Raspberry Pi mit bluetoothctl). War es schon gekoppelt, es dort zuerst entfernen: Das Gerät hat die Kopplung vielleicht gelöscht.',
   'controller.error.not_in_range':
     'Kein Gerät mit dieser uid antwortet über Bluetooth. Einschalten und näher heranbringen; ein Gerät, das nie mit diesem Rechner gekoppelt war, muss zuerst im Betriebssystem gekoppelt werden. Während eines Laufs sucht SlotPilot nicht, sondern verbindet sich nur dort neu, wo das Gerät war.',
+  'controller.error.held':
+    'Ein anderer Rechner hält die Zentrale. SlotPilot übernimmt sie nicht von selbst und versucht es weiter, bis sie frei ist.',
   'state.loading': 'Wird geladen …',
   'action.ok': 'OK',
   'action.delete': 'Löschen',
@@ -537,8 +539,9 @@ const de = {
   'ble.not_searched': 'SlotPilot sucht nur auf Wunsch, nie während eines Laufs.',
   'ble.none': 'Kein OSRP-Gerät in der Nähe gefunden. Ist es eingeschaltet und nah genug?',
   'ble.search_hint':
-    'Die Suche verbindet sich kurz mit jedem gefundenen Gerät, um seine uid zu erfahren; ein anderer Rechner, der eines nutzt, kann es dabei kurz verlieren.',
+    'Die Suche liest die uid aus der Werbung des Geräts; nur wo diese fehlt, verbindet sie sich kurz und fragt INFO. Kein Gerät wird dabei übernommen.',
   'ble.failed': 'Die Suche ist fehlgeschlagen: {reason}',
+  'ble.reached.advertised': 'uid aus der Werbung, nicht verbunden',
   'ble.reached.answered': 'hat geantwortet',
   'ble.reached.in_use': 'mit SlotPilot verbunden',
   'ble.reached.not_paired': 'nicht mit diesem Rechner gekoppelt',

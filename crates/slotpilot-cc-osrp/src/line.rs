@@ -90,6 +90,9 @@ pub enum LineError {
     BadQuote,
     /// More than [`MAX_LINE`] bytes.
     TooLong,
+    /// A line from the device without a checksum, which a host drops
+    /// (section 2); [`Line::parse`] itself takes such lines.
+    Unsigned,
 }
 
 impl LineError {
@@ -104,6 +107,7 @@ impl LineError {
             LineError::BadField => "bad_field",
             LineError::BadQuote => "bad_quote",
             LineError::TooLong => "too_long",
+            LineError::Unsigned => "unsigned",
         }
     }
 }
@@ -145,13 +149,19 @@ impl Line {
 
     /// Reads one line, given without its line end.
     pub fn parse(text: &str) -> Result<Line, LineError> {
+        Line::parse_signed(text).map(|(line, _)| line)
+    }
+
+    /// Reads one line, given without its line end, and says whether it
+    /// carried a checksum (a right one: a wrong one is an error).
+    pub fn parse_signed(text: &str) -> Result<(Line, bool), LineError> {
         if text.len() > MAX_LINE {
             return Err(LineError::TooLong);
         }
         if text.is_empty() {
             return Err(LineError::Empty);
         }
-        let content = strip_checksum(text)?;
+        let (content, signed) = strip_checksum(text)?;
         let mut fields = split(content)?.into_iter();
         let Some(Field::Token(first)) = fields.next() else {
             return Err(LineError::BadKind);
@@ -166,7 +176,10 @@ impl Line {
             None if digits.is_empty() => None,
             None => return Err(LineError::BadNumber),
             Some(max) => {
-                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                if digits.is_empty()
+                    || digits.starts_with('0')
+                    || !digits.bytes().all(|b| b.is_ascii_digit())
+                {
                     return Err(LineError::BadNumber);
                 }
                 let number = digits
@@ -183,11 +196,14 @@ impl Line {
                 Err(LineError::NoWord)
             }
             Kind::Ack | Kind::Nack if !fields.is_empty() => Err(LineError::BadField),
-            _ => Ok(Line {
-                kind,
-                number,
-                fields,
-            }),
+            _ => Ok((
+                Line {
+                    kind,
+                    number,
+                    fields,
+                },
+                signed,
+            )),
         }
     }
 
@@ -207,22 +223,45 @@ impl Line {
     }
 }
 
-/// The line without its checksum, which must match if there is one.
-fn strip_checksum(text: &str) -> Result<&str, LineError> {
-    let bytes = text.as_bytes();
-    let n = bytes.len();
-    let has_checksum =
-        n >= 6 && &bytes[n - 6..n - 4] == b" *" && bytes[n - 4..].iter().all(u8::is_ascii_hexdigit);
-    if !has_checksum {
-        return Ok(text);
+/// The line without its checksum, which must match if there is one, and
+/// whether there was one. A last field outside quotes that begins with `*`
+/// is a checksum: four upper-case hex digits, else it is wrong.
+fn strip_checksum(text: &str) -> Result<(&str, bool), LineError> {
+    let Some(space) = last_space_outside_quotes(text) else {
+        return Ok((text, false));
+    };
+    let last = &text[space + 1..];
+    let Some(digits) = last.strip_prefix('*') else {
+        return Ok((text, false));
+    };
+    let upper_hex = |b: &u8| b.is_ascii_digit() || (b'A'..=b'F').contains(b);
+    if digits.len() != 4 || !digits.as_bytes().iter().all(upper_hex) {
+        return Err(LineError::BadCrc);
     }
-    let content = &text[..n - 6];
-    let given = u16::from_str_radix(&text[n - 4..], 16).map_err(|_| LineError::BadCrc)?;
+    let content = &text[..space];
+    let given = u16::from_str_radix(digits, 16).map_err(|_| LineError::BadCrc)?;
     if crc16(content.as_bytes()) == given {
-        Ok(content)
+        Ok((content, true))
     } else {
         Err(LineError::BadCrc)
     }
+}
+
+/// Where the last space outside a quoted string is.
+fn last_space_outside_quotes(text: &str) -> Option<usize> {
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut last = None;
+    for (at, byte) in text.bytes().enumerate() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b' ' if !quoted => last = Some(at),
+            _ => {}
+        }
+    }
+    last
 }
 
 enum Field {
@@ -376,6 +415,8 @@ mod tests {
                         row[4].split('|').map(str::to_owned).collect()
                     };
                     assert_eq!(line, Line::new(kind(row[2]), number, fields), "{text:?}");
+                    let signed = text.len() >= 6 && &text[text.len() - 6..text.len() - 4] == " *";
+                    assert_eq!(Line::parse_signed(text).unwrap().1, signed, "{text:?}");
                 }
                 "err" => assert_eq!(
                     Line::parse(text).map_err(LineError::code),

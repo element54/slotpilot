@@ -1,18 +1,21 @@
 //! A connection to an OSRP device: setting it up, then reading it on a
 //! thread of its own.
 //!
-//! [`start`] greets the device, checks its capabilities and pins against
-//! the wiring, configures it if its configuration differs, and starts its
+//! [`start`] asks the device what it is (`INFO`), greets it unless
+//! another host holds it, checks its capabilities and pins against the
+//! wiring, configures it if its configuration differs, and starts its
 //! events. The thread then turns input changes into passes and button
 //! presses with the tracker of `slotpilot-cc-wiring`, acknowledges
 //! events and asks for missing ones again, switches the outputs and keeps
 //! the connection alive.
 //!
 //! Started with a way to open the byte stream again ([`start_resuming`]),
-//! the thread goes on after a short break: it greets the device anew and,
-//! if the device did not restart meanwhile, continues the events after the
-//! last one it has, so no pass is lost and the break is not seen outside.
-//! Only when that is not possible in time does the connection end.
+//! the thread goes on after a short break: it resumes its session
+//! (`HELLO 1 resume=`) and, if the device did not restart meanwhile and
+//! nobody else greeted it, takes in every event up to the device's last
+//! one before it sets the outputs again, so no pass is lost and the break
+//! is not seen outside. Only when that is not possible in time does the
+//! connection end.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Write};
@@ -27,9 +30,10 @@ use slotpilot_cc_wiring::tracker::{Sample, Tracker};
 use slotpilot_cc_wiring::{Ended, Input, InputEvent, Inputs, Level, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
-use crate::line::{Kind, Line, LineError, MAX_LINE, crc16};
+use crate::cfg::cfg_id;
+use crate::line::{Kind, Line, LineError, MAX_LINE};
 use crate::message::{
-    Command, Event, FromDevice, Hello, MAJOR, MAX_PIN, Pin, Pull, Reply, level_line,
+    Command, Event, FromDevice, Hello, Info, MAJOR, MAX_PIN, Pin, Pull, Reply, level_line,
 };
 
 /// The connector's name in the log.
@@ -40,6 +44,17 @@ pub const BAUD_RATE: u32 = 115_200;
 pub const SENSOR_DEBOUNCE_US: u32 = 500;
 /// Debounce of chaos buttons and switches, in µs.
 pub const BUTTON_DEBOUNCE_US: u32 = 20_000;
+/// The shortest watchdog time a device takes, in ms.
+pub const MIN_WATCHDOG_MS: u32 = 1_500;
+/// The longest watchdog time this connector asks for, in ms (a device
+/// takes up to 600 s).
+pub const MAX_WATCHDOG_MS: u32 = 60_000;
+/// How long the host waits after the device entered the safe state before
+/// it sets the outputs again, so the race can stop first.
+const SAFE_SETTLE: Duration = Duration::from_millis(500);
+/// How long a sign asking for an event again counts before the host asks
+/// once more (section 4.4).
+const NACK_AGAIN: Duration = Duration::from_secs(1);
 
 /// Timeouts and intervals of the connection. The host clock is used only
 /// for these, never for race timing.
@@ -56,8 +71,6 @@ pub struct Timing {
     pub silence: Duration,
     /// How long without sending before a `PING`.
     pub keepalive: Duration,
-    /// Least time between two requests to send events again.
-    pub nack_every: Duration,
     /// How long an output held by a link stays held while the race still
     /// wants it on, e.g. after chaos in setup, which pauses nothing.
     pub release_after: Duration,
@@ -77,7 +90,6 @@ impl Default for Timing {
             startup_timeout: Duration::from_secs(5),
             silence: Duration::from_millis(1_500),
             keepalive: Duration::from_millis(500),
-            nack_every: Duration::from_millis(300),
             release_after: Duration::from_secs(1),
             resume_within: Duration::from_secs(5),
             watchdog: Duration::from_secs(2),
@@ -121,6 +133,9 @@ pub enum OpenError {
     Missing(&'static str),
     /// A pin of the wiring does not fit the device.
     Pin(u8, PinProblem),
+    /// Another host holds the device (`INFO` says `held=1`): it is not
+    /// taken over without a person asking.
+    Held,
     /// The device refused a command: its error code and text.
     Refused(String, Option<String>),
     /// An answer made no sense.
@@ -152,6 +167,7 @@ impl std::fmt::Display for OpenError {
                 };
                 write!(f, "pin {pin} {why}")
             }
+            OpenError::Held => write!(f, "another host holds the device"),
             OpenError::Refused(code, text) => match text {
                 Some(text) => write!(f, "the device refused: {code} ({text})"),
                 None => write!(f, "the device refused: {code}"),
@@ -259,17 +275,17 @@ where
     begin(port, Some(reopen), config, timing, uid, None)
 }
 
-/// Greets the device on `port` and hands the stream back with its answer,
-/// e.g. to learn which device a Bluetooth LE link reached before setting
-/// it up. Waits up to `wait` for the answer.
-pub fn greet<P: Read + Write>(port: P, wait: Duration) -> Result<(Hello, P), OpenError> {
+/// Asks the device on `port` what it is (`INFO`, which disturbs no race)
+/// and hands the stream back with its answer, e.g. to learn which device a
+/// Bluetooth LE link reached before setting it up. Waits up to `wait`.
+pub fn identify<P: Read + Write>(port: P, wait: Duration) -> Result<(Info, P), OpenError> {
     let mut wire = Wire::new(port, Timing::default());
-    let hello = wire.hello_until(Instant::now() + wait)?;
+    let info = wire.info_until(Instant::now() + wait)?;
     let port = wire
         .port
         .take()
         .ok_or_else(|| OpenError::Io(io::Error::new(ErrorKind::NotConnected, "closed")))?;
-    Ok((hello, port))
+    Ok((info, port))
 }
 
 /// Sets up the device and starts the reader; `taken` (for tests) hears the
@@ -286,14 +302,24 @@ where
     P: Read + Write + Send + 'static,
 {
     let mut wire = Wire::new(port, timing);
-    let hello = wire.hello()?;
-    if let Some(expected) = uid
-        && !hello.uid.eq_ignore_ascii_case(expected)
-    {
-        return Err(OpenError::WrongDevice {
+    // INFO right before HELLO, which takes the device over (section 3).
+    let info = wire.info_until(Instant::now() + timing.startup_timeout)?;
+    let wrong = |found: &str| match uid {
+        Some(expected) if !found.eq_ignore_ascii_case(expected) => Some(OpenError::WrongDevice {
             expected: expected.to_owned(),
-            found: hello.uid.clone(),
-        });
+            found: found.to_owned(),
+        }),
+        _ => None,
+    };
+    if let Some(wrong) = wrong(&info.uid) {
+        return Err(wrong);
+    }
+    if info.held {
+        return Err(OpenError::Held);
+    }
+    let hello = wire.hello(None)?;
+    if let Some(wrong) = wrong(&hello.uid) {
+        return Err(wrong);
     }
     let caps = wire.request(&Command::Caps)?.data;
     let has = |cap: &str| {
@@ -312,7 +338,9 @@ where
         .filter_map(|words| Pin::from_words(words))
         .collect();
     pins.sort_by_key(|pin| pin.id);
-    let watchdog_ms = u32::try_from(timing.watchdog.as_millis()).unwrap_or(u32::MAX);
+    let watchdog_ms = u32::try_from(timing.watchdog.as_millis())
+        .unwrap_or(u32::MAX)
+        .clamp(MIN_WATCHDOG_MS, MAX_WATCHDOG_MS);
     let plan = Plan::new(&config, &pins, watchdog_ms)?;
     let link_levels: BTreeMap<u8, Level> = plan
         .links
@@ -322,9 +350,19 @@ where
             _ => None,
         })
         .collect();
-    if plan.checksum() != hello.cfg {
+    let mut cfg = hello.cfg.clone();
+    if cfg.as_deref() != Some(plan.id().as_str()) {
         for command in plan.commands(persist) {
-            wire.request(&command)?;
+            let response = wire.request(&command)?;
+            if matches!(command, Command::CfgEnd { .. }) {
+                cfg = crate::message::field(&response.fields, "cfg").map(str::to_owned);
+                if cfg.as_deref() != Some(plan.id().as_str()) {
+                    tracing::warn!(
+                        "{NAME}: the device reports the configuration {cfg:?}, not {}",
+                        plan.id()
+                    );
+                }
+            }
         }
     } else {
         tracing::debug!("{NAME}: the device keeps its configuration");
@@ -364,6 +402,10 @@ where
             inputs: mask,
             now: tracker.now().unwrap_or(Timestamp::from_millis(0)),
             ended: None,
+            hello: hello.clone(),
+            safe: hello.safe,
+            jobs: VecDeque::new(),
+            settings_changed: 0,
         }),
     });
     let max_pin = |pick: fn(&Pin) -> bool| {
@@ -393,20 +435,23 @@ where
         },
         input_pins: max_pin(|pin| pin.input),
         output_pins: max_pin(|pin| pin.output),
-        hello,
+        caps,
         pins,
         config: config.clone(),
     });
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
     let worker = Worker {
-        expected: started_from(&controller.hello),
-        acked: started_from(&controller.hello) - 1,
+        expected: started_from(&hello),
+        acked: started_from(&hello) - 1,
         wire,
         reopen,
-        uid: controller.hello.uid.clone(),
-        boot: controller.hello.boot.clone(),
-        cfg: plan.checksum(),
+        uid: hello.uid.clone(),
+        boot: hello.boot.clone(),
+        session: hello.session.clone(),
+        cfg,
+        catch_up_to: None,
+        safe_at: None,
         tracker,
         config,
         shared,
@@ -414,8 +459,9 @@ where
         mask,
         pending: None,
         sent: None,
-        last_nack: None,
+        nacked: None,
         want_nack: false,
+        gap: false,
         link_levels,
         held: BTreeMap::new(),
         taken,
@@ -509,21 +555,30 @@ impl Plan {
             outputs.insert(number, (level, safe[&number]));
         }
         // Every chaos input holds every relay off: a button until the race
-        // releases it, a switch while it is on.
-        let relays: Vec<_> = config.lanes.iter().filter_map(|lane| lane.power).collect();
-        let links = config
-            .chaos_buttons
+        // releases it, a switch while it is on. A link sets its output's
+        // safe level, which for a relay is off; each relay once, as a
+        // device refuses two links of one input to one output.
+        let relays: BTreeMap<u8, Level> = config
+            .lanes
             .iter()
-            .flat_map(|button| {
-                relays.iter().map(move |relay| Command::CfgLink {
-                    input: button.input.number,
-                    output: relay.number,
-                    when: button.input.active,
-                    set: output_level(relay.on, false),
-                    latch: !button.switch,
-                })
-            })
+            .filter_map(|lane| lane.power)
+            .map(|relay| (relay.number, outputs[&relay.number].1))
             .collect();
+        let mut links = Vec::new();
+        for button in &config.chaos_buttons {
+            for (&output, &safe) in &relays {
+                let link = Command::CfgLink {
+                    input: button.input.number,
+                    output,
+                    when: button.input.active,
+                    set: safe,
+                    latch: !button.switch,
+                };
+                if !links.contains(&link) {
+                    links.push(link);
+                }
+            }
+        }
         Ok(Plan {
             inputs,
             outputs,
@@ -555,14 +610,14 @@ impl Plan {
             .collect()
     }
 
-    /// The checksum the device reports for this configuration.
-    fn checksum(&self) -> u16 {
-        let text: String = self
+    /// The id the device reports for this configuration (section 4.3).
+    fn id(&self) -> String {
+        let lines: Vec<Vec<String>> = self
             .lines()
             .iter()
-            .map(|command| format!("{}\n", command.words()[1..].join(" ")))
+            .map(|command| command.words()[1..].to_vec())
             .collect();
-        crc16(text.as_bytes())
+        cfg_id(&lines).expect("the lines this connector writes are readable")
     }
 
     fn commands(&self, save: bool) -> Vec<Command> {
@@ -583,10 +638,39 @@ fn output_level(load_on: Level, on: bool) -> Level {
 }
 
 /// A response: its data lines and the fields of its final `OK`.
-struct Response {
-    data: Vec<Vec<String>>,
-    fields: Vec<String>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Response {
+    /// The words of each data line.
+    pub data: Vec<Vec<String>>,
+    /// The fields after `OK`.
+    pub fields: Vec<String>,
 }
+
+/// Why a command given through [`OsrpController::request`] got no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequestError {
+    /// The device answered `ERR`: its code and text.
+    Refused(String, Option<String>),
+    /// No answer in time.
+    NoAnswer,
+    /// The connection has ended, or broke while waiting.
+    Closed,
+}
+
+impl std::fmt::Display for RequestError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RequestError::Refused(code, Some(text)) => {
+                write!(f, "the device refused: {code} ({text})")
+            }
+            RequestError::Refused(code, None) => write!(f, "the device refused: {code}"),
+            RequestError::NoAnswer => write!(f, "the device did not answer in time"),
+            RequestError::Closed => write!(f, "the connection has ended"),
+        }
+    }
+}
+
+impl std::error::Error for RequestError {}
 
 /// The byte stream to the device, read line by line.
 struct Wire<P> {
@@ -663,8 +747,14 @@ impl<P: Read + Write> Wire<P> {
                     continue;
                 }
                 let raw = raw.strip_suffix(b"\r").unwrap_or(&raw);
+                // A host drops every line from the device without a
+                // checksum (section 2).
                 lines.push(match std::str::from_utf8(raw) {
-                    Ok(text) => Line::parse(text),
+                    Ok(text) => match Line::parse_signed(text) {
+                        Ok((line, true)) => Ok(line),
+                        Ok((_, false)) => Err(LineError::Unsigned),
+                        Err(e) => Err(e),
+                    },
                     Err(_) => Err(LineError::BadField),
                 });
             } else if self.buffer.len() > MAX_LINE + 1 {
@@ -733,15 +823,27 @@ impl<P: Read + Write> Wire<P> {
         self.request_until(command, None)
     }
 
-    /// Greets the device until it answers or the startup time is over.
-    fn hello(&mut self) -> Result<Hello, OpenError> {
-        self.hello_until(Instant::now() + self.timing.startup_timeout)
+    /// Asks `INFO` until the device answers or `until`, e.g. while it
+    /// starts.
+    fn info_until(&mut self, until: Instant) -> Result<Info, OpenError> {
+        let fields = self.request_until(&Command::Info, Some(until))?.fields;
+        let info = Info::from_fields(&fields).map_err(|e| OpenError::Malformed(e.0))?;
+        if info.proto.0 != MAJOR {
+            return Err(OpenError::Incompatible(format!(
+                "{}.{}",
+                info.proto.0, info.proto.1
+            )));
+        }
+        Ok(info)
     }
 
-    /// Greets the device until it answers or `until`.
-    fn hello_until(&mut self, until: Instant) -> Result<Hello, OpenError> {
-        let response = self.request_until(&Command::Hello { major: MAJOR }, Some(until));
-        let fields = match response {
+    /// Greets the device, resuming `resume` if given, right after `INFO`.
+    fn hello(&mut self, resume: Option<&str>) -> Result<Hello, OpenError> {
+        let command = Command::Hello {
+            major: MAJOR,
+            resume: resume.map(str::to_owned),
+        };
+        let fields = match self.request(&command) {
             Ok(response) => response.fields,
             Err(OpenError::Refused(code, _)) if code == "unsupported" => {
                 return Err(OpenError::Incompatible("of another major version".into()));
@@ -787,6 +889,21 @@ struct State {
     inputs: Inputs,
     now: Timestamp,
     ended: Option<Ended>,
+    /// The device's answer to the `HELLO` of the session now.
+    hello: Hello,
+    /// Whether the device is in the safe state, as far as this side knows:
+    /// from `HELLO` and `SAFE` until the first `OUT` answered `OK`.
+    safe: bool,
+    /// Commands given through the controller, waiting to be sent.
+    jobs: VecDeque<Job>,
+    /// Counts the `SETTING` events taken in.
+    settings_changed: u64,
+}
+
+/// A command given through the controller, with where its answer goes.
+struct Job {
+    command: Command,
+    reply: Sender<Result<Response, RequestError>>,
 }
 
 impl Shared {
@@ -804,7 +921,8 @@ pub struct OsrpController {
     info: ControllerInfo,
     input_pins: u8,
     output_pins: u8,
-    hello: Hello,
+    /// The words of each `CAP` line.
+    caps: Vec<Vec<String>>,
     pins: Vec<Pin>,
     config: WiringConfig,
 }
@@ -848,9 +966,51 @@ impl OsrpController {
         self.shared.lock().ended.clone()
     }
 
-    /// What the device said about itself.
-    pub fn hello(&self) -> &Hello {
-        &self.hello
+    /// What the device said about itself when the session began, or when
+    /// it was last resumed.
+    pub fn hello(&self) -> Hello {
+        self.shared.lock().hello.clone()
+    }
+
+    /// Whether the device is in the safe state, as far as this side knows.
+    pub fn safe(&self) -> bool {
+        self.shared.lock().safe
+    }
+
+    /// The words of each `CAP` line the device sent, e.g. `["CAP", "io"]`.
+    pub fn caps(&self) -> &[Vec<String>] {
+        &self.caps
+    }
+
+    /// Whether the device has the capability `name`.
+    pub fn has(&self, name: &str) -> bool {
+        self.caps.iter().any(|words| {
+            words.first().is_some_and(|w| w == "CAP") && words.get(1).is_some_and(|c| c == name)
+        })
+    }
+
+    /// How many `SETTING` events the device reported in this connection.
+    pub fn settings_changed(&self) -> u64 {
+        self.shared.lock().settings_changed
+    }
+
+    /// Sends `command` to the device in the running session and waits up
+    /// to `wait` for its answer. Commands go one at a time, after setting
+    /// the outputs.
+    pub fn request(&self, command: Command, wait: Duration) -> Result<Response, RequestError> {
+        let (reply, answer) = mpsc::channel();
+        {
+            let mut state = self.shared.lock();
+            if state.ended.is_some() {
+                return Err(RequestError::Closed);
+            }
+            state.jobs.push_back(Job { command, reply });
+        }
+        match answer.recv_timeout(wait) {
+            Ok(result) => result,
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(RequestError::NoAnswer),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err(RequestError::Closed),
+        }
     }
 
     /// The pins the device offers.
@@ -896,6 +1056,10 @@ struct Pending {
     outputs: Option<BTreeMap<u8, Level>>,
     /// The outputs it releases, if it is a `RELEASE`.
     releases: Vec<u8>,
+    /// Where the answer goes, for a command given through the controller.
+    reply: Option<Sender<Result<Response, RequestError>>>,
+    /// Its data lines so far.
+    data: Vec<Vec<String>>,
 }
 
 /// The reader thread's state.
@@ -903,11 +1067,18 @@ struct Worker<P> {
     wire: Wire<P>,
     /// Opens the stream again after a break, if the session may go on.
     reopen: Option<Reopen<P>>,
-    /// The device's uid, start and configuration checksum: a session goes
-    /// on only with the same.
+    /// The device's uid, start and configuration: a session goes on only
+    /// with the same.
     uid: String,
     boot: String,
-    cfg: u16,
+    cfg: Option<String>,
+    /// The session to resume after a break.
+    session: String,
+    /// After resuming, the device's last event: outputs are set only once
+    /// every event up to it is taken in (section 4.4).
+    catch_up_to: Option<u32>,
+    /// When the device last entered the safe state, as reported.
+    safe_at: Option<Instant>,
     tracker: Tracker,
     config: WiringConfig,
     shared: Arc<Shared>,
@@ -921,8 +1092,12 @@ struct Worker<P> {
     pending: Option<Pending>,
     /// The outputs sent last.
     sent: Option<BTreeMap<u8, Level>>,
-    last_nack: Option<Instant>,
+    /// The event last asked for with `N`, and when.
+    nacked: Option<(u32, Instant)>,
+    /// A gap or a dropped line was seen: ask for the next event again.
     want_nack: bool,
+    /// The expected event is known to be missing (a later one came).
+    gap: bool,
     /// The level each output linked to a chaos input is held at.
     link_levels: BTreeMap<u8, Level>,
     /// Outputs a link holds.
@@ -975,6 +1150,9 @@ impl<P: Read + Write> Worker<P> {
                 Stop::Broken(ended) if self.reopen.is_none() => break ended,
                 Stop::Broken(ended) => {
                     tracing::warn!("{NAME}: connection broken ({ended}); going on");
+                    // A command given through the controller is not sent
+                    // again on the new connection.
+                    self.pending = None;
                     match self.resume() {
                         Ok(()) => tracing::info!("{NAME}: connection back, nothing lost"),
                         Err(ended) => break ended,
@@ -991,7 +1169,10 @@ impl<P: Read + Write> Worker<P> {
             Ended::Closed => tracing::debug!("{NAME}: connection closed"),
             ended => tracing::warn!("{NAME}: connection ended: {ended}"),
         }
-        self.shared.lock().ended = Some(ended);
+        let mut state = self.shared.lock();
+        state.ended = Some(ended);
+        // Whoever waits for an answer hears that none comes.
+        state.jobs.clear();
     }
 
     fn run_until_end(&mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) -> Stop {
@@ -1013,7 +1194,8 @@ impl<P: Read + Write> Worker<P> {
                         }
                     }
                     Ok(Err(malformed)) => tracing::debug!("{NAME}: dropped {}", malformed.0),
-                    Err(LineError::BadCrc) => self.want_nack = true,
+                    // A line dropped may have been an event (section 4.4).
+                    Err(LineError::BadCrc | LineError::Unsigned) => self.want_nack = true,
                     Err(e) => tracing::debug!("{NAME}: dropped a line: {e}"),
                 }
             }
@@ -1067,23 +1249,52 @@ impl<P: Read + Write> Worker<P> {
         }
     }
 
-    /// Goes on with the session on `wire`, if the device is the same and
-    /// has kept every event this side still needs.
+    /// Goes on with the session on `wire`, if the device is the same,
+    /// still has the session and kept every event this side still needs.
     fn go_on(&mut self, mut wire: Wire<P>, until: Instant) -> Result<(), Refused> {
         let not_yet = |e: OpenError| Refused::NotYet(e.to_string());
-        let hello = wire.hello_until(until).map_err(not_yet)?;
-        if !hello.uid.eq_ignore_ascii_case(&self.uid) {
+        let info = wire.info_until(until).map_err(not_yet)?;
+        if !info.uid.eq_ignore_ascii_case(&self.uid) {
             return Err(Refused::Never(format!(
                 "device {} answered instead of {}",
-                hello.uid, self.uid
+                info.uid, self.uid
             )));
         }
+        if info.boot != self.boot {
+            // The session is gone with the restart. A new one begins with
+            // a plain HELLO, right after INFO, unless another host holds
+            // the device; it is safe either way, and the race stops.
+            if !info.held {
+                let _ = wire.hello(None);
+            }
+            return Err(Refused::Never("the device restarted".into()));
+        }
+        let hello = match wire.hello(Some(&self.session)) {
+            Ok(hello) => hello,
+            Err(OpenError::Refused(code, _)) if code == "no_session" => {
+                return Err(Refused::Never(
+                    "the device no longer has the session: another host greeted it, or it \
+                     ended the session"
+                        .into(),
+                ));
+            }
+            Err(e) => return Err(not_yet(e)),
+        };
         if hello.boot != self.boot {
             return Err(Refused::Never("the device restarted".into()));
         }
         if hello.cfg != self.cfg {
             return Err(Refused::Never("the device's configuration changed".into()));
         }
+        let have = self.expected.wrapping_sub(1);
+        if hello.last < have {
+            return Err(Refused::Never(format!(
+                "the device's last event is {}, before {have}",
+                hello.last
+            )));
+        }
+        // The resume replaced the session: a later break resumes this one.
+        self.session = hello.session.clone();
         let started = wire
             .request(&Command::Start {
                 from: self.expected,
@@ -1102,12 +1313,17 @@ impl<P: Read + Write> Worker<P> {
         }
         self.wire = wire;
         // Events from here on, acknowledged as they come; outputs set
-        // again, since the device may have gone to its safe state.
+        // again once every event up to `last` is in (section 4.4), since
+        // the device may have gone to its safe state meanwhile.
         self.acked = self.expected.wrapping_sub(1);
+        self.catch_up_to = (hello.last >= self.expected).then_some(hello.last);
         self.pending = None;
         self.sent = None;
-        self.last_nack = None;
+        self.nacked = None;
         self.want_nack = false;
+        self.gap = false;
+        let mut state = self.shared.lock();
+        state.hello = hello;
         Ok(())
     }
 
@@ -1123,6 +1339,10 @@ impl<P: Read + Write> Worker<P> {
             FromDevice::Event { seq, event } => {
                 if seq == self.expected {
                     self.expected = self.expected.wrapping_add(1).max(1);
+                    self.gap = false;
+                    if self.catch_up_to.is_some_and(|last| self.expected > last) {
+                        self.catch_up_to = None;
+                    }
                     if let Some(taken) = &self.taken {
                         let _ = taken.send(seq);
                     }
@@ -1131,16 +1351,20 @@ impl<P: Read + Write> Worker<P> {
                 // Ahead: some went missing. Behind: sent again, known.
                 if seq.wrapping_sub(self.expected) < u32::MAX / 2 {
                     self.want_nack = true;
+                    self.gap = true;
                 }
             }
             FromDevice::Reply { id, reply } => {
                 // A late answer to a command given up meanwhile.
-                let pending = self.pending.as_ref().filter(|p| p.id == id)?;
+                let pending = self.pending.as_mut().filter(|p| p.id == id)?;
                 match reply {
-                    Reply::Data(_) => {}
-                    Reply::Ok(_) => {
+                    Reply::Data(words) => pending.data.push(words),
+                    Reply::Ok(fields) => {
+                        let pending = self.pending.take()?;
                         if let Some(outputs) = &pending.outputs {
                             let mut state = self.shared.lock();
+                            // The first OUT answered OK ends the safe state.
+                            state.safe = false;
                             for (pin, level) in outputs {
                                 if !self.held.contains_key(pin) {
                                     state.outputs.insert(*pin, *level);
@@ -1150,15 +1374,25 @@ impl<P: Read + Write> Worker<P> {
                         for pin in pending.releases.clone() {
                             self.released(pin);
                         }
-                        self.pending = None;
+                        if let Some(reply) = pending.reply {
+                            let _ = reply.send(Ok(Response {
+                                data: pending.data,
+                                fields,
+                            }));
+                        }
                     }
                     Reply::Err { code, text } => {
-                        tracing::warn!(
-                            "{NAME}: the device refused {:?}: {code} {}",
-                            pending.line.fields,
-                            text.unwrap_or_default()
-                        );
-                        self.pending = None;
+                        let pending = self.pending.take()?;
+                        match pending.reply {
+                            Some(reply) => {
+                                let _ = reply.send(Err(RequestError::Refused(code, text)));
+                            }
+                            None => tracing::warn!(
+                                "{NAME}: the device refused {:?}: {code} {}",
+                                pending.line.fields,
+                                text.unwrap_or_default()
+                            ),
+                        }
                     }
                 }
             }
@@ -1241,11 +1475,21 @@ impl<P: Read + Write> Worker<P> {
                     "the device lost {count} events"
                 ))))
             }
-            Event::Safe { at } => {
-                tracing::warn!("{NAME}: the device's watchdog cut the outputs");
+            Event::Safe { at, reason } => {
+                tracing::warn!("{NAME}: the device entered the safe state ({reason})");
                 self.latest = self.latest.max(at);
+                // It forgot the levels asked for: they are set again once
+                // the race has heard of it.
+                self.sent = None;
+                self.safe_at = Some(Instant::now());
+                self.shared.lock().safe = true;
                 let at = self.tracker.timestamp(at as u32);
                 (passes.send(TrackEvent::PowerCut { at }).is_err()).then_some(Stop::Closed)
+            }
+            Event::Setting { key, .. } => {
+                tracing::info!("{NAME}: the setting {key} changed at the device");
+                self.shared.lock().settings_changed += 1;
+                None
             }
             Event::Unknown(words) => {
                 tracing::debug!("{NAME}: unknown event {words:?}");
@@ -1264,17 +1508,7 @@ impl<P: Read + Write> Worker<P> {
             self.acked = have;
             *last_sent = Instant::now();
         }
-        if self.want_nack
-            && self
-                .last_nack
-                .is_none_or(|at| at.elapsed() >= timing.nack_every)
-        {
-            self.wire
-                .send(&Line::new(Kind::Nack, Some(self.expected), Vec::new()))?;
-            self.want_nack = false;
-            self.last_nack = Some(Instant::now());
-            *last_sent = Instant::now();
-        }
+        self.ask_again(last_sent)?;
         if let Some(pending) = &mut self.pending {
             if pending.sent_at.elapsed() < timing.response_timeout {
                 return Ok(());
@@ -1284,6 +1518,7 @@ impl<P: Read + Write> Worker<P> {
                     missed: pending.tries,
                 });
             }
+            // Sent again with its number (section 2).
             pending.tries += 1;
             pending.sent_at = Instant::now();
             let line = pending.line.clone();
@@ -1291,42 +1526,82 @@ impl<P: Read + Write> Worker<P> {
             *last_sent = Instant::now();
             return Ok(());
         }
+        // Outputs only once every event up to the device's last is in
+        // after resuming, and a moment after the safe state, so the race
+        // has heard of it first.
+        let may_set =
+            self.catch_up_to.is_none() && self.safe_at.is_none_or(|at| at.elapsed() >= SAFE_SETTLE);
         let wanted = self.wanted_outputs();
-        let releases = self.due_releases(&wanted);
+        let releases = if may_set {
+            self.due_releases(&wanted)
+        } else {
+            Vec::new()
+        };
         let changed = self.sent.as_ref() != Some(&wanted);
-        let command = if changed && !wanted.is_empty() {
-            Some((
+        let job = if may_set && changed && !wanted.is_empty() {
+            None
+        } else {
+            self.shared.lock().jobs.pop_front()
+        };
+        let (command, outputs, reply) = if may_set && changed && !wanted.is_empty() {
+            (
                 Command::Out(wanted.iter().map(|(&pin, &level)| (pin, level)).collect()),
                 Some(wanted.clone()),
-            ))
+                None,
+            )
         } else if !releases.is_empty() {
-            Some((Command::Release(releases.clone()), None))
-        } else if last_sent.elapsed() >= timing.keepalive {
-            Some((Command::Ping, None))
-        } else {
-            None
-        };
-        if let Some((command, outputs)) = command {
-            let releases = match command {
-                Command::Release(_) => releases,
-                _ => Vec::new(),
-            };
-            let id = self.wire.take_id();
-            let line = command.line(id);
-            self.wire.send(&line)?;
-            *last_sent = Instant::now();
-            if outputs.is_some() {
-                self.sent = Some(wanted);
+            if let Some(job) = job {
+                self.shared.lock().jobs.push_front(job);
             }
-            self.pending = Some(Pending {
-                id,
-                line,
-                sent_at: Instant::now(),
-                tries: 1,
-                outputs,
-                releases,
-            });
+            (Command::Release(releases.clone()), None, None)
+        } else if let Some(Job { command, reply }) = job {
+            (command, None, Some(reply))
+        } else if last_sent.elapsed() >= timing.keepalive {
+            (Command::Ping, None, None)
+        } else {
+            return Ok(());
+        };
+        let releases = match command {
+            Command::Release(_) => releases,
+            _ => Vec::new(),
+        };
+        let id = self.wire.take_id();
+        let line = command.line(id);
+        self.wire.send(&line)?;
+        *last_sent = Instant::now();
+        if outputs.is_some() {
+            self.sent = Some(wanted);
         }
+        self.pending = Some(Pending {
+            id,
+            line,
+            sent_at: Instant::now(),
+            tries: 1,
+            outputs,
+            releases,
+            reply,
+            data: Vec::new(),
+        });
+        Ok(())
+    }
+
+    /// Asks for the first missing event with `N`: once for each gap or
+    /// dropped line, and again if it has not come a second later.
+    fn ask_again(&mut self, last_sent: &mut Instant) -> Result<(), Ended> {
+        let asked_lately = self
+            .nacked
+            .is_some_and(|(seq, at)| seq == self.expected && at.elapsed() < NACK_AGAIN);
+        let again = self.gap
+            && self
+                .nacked
+                .is_some_and(|(seq, at)| seq == self.expected && at.elapsed() >= NACK_AGAIN);
+        if (self.want_nack && !asked_lately) || again {
+            self.wire
+                .send(&Line::new(Kind::Nack, Some(self.expected), Vec::new()))?;
+            self.nacked = Some((self.expected, Instant::now()));
+            *last_sent = Instant::now();
+        }
+        self.want_nack = false;
         Ok(())
     }
 
@@ -1418,7 +1693,6 @@ mod tests {
             startup_timeout: Duration::from_millis(300),
             silence: Duration::from_millis(300),
             keepalive: Duration::from_millis(30),
-            nack_every: Duration::from_millis(10),
             release_after: Duration::from_millis(100),
             resume_within: Duration::from_millis(500),
             watchdog: Duration::from_secs(2),
@@ -1493,6 +1767,7 @@ mod tests {
         assert_eq!(
             configured,
             [
+                "INFO",
                 "HELLO 1",
                 "CAPS",
                 "PINS",
@@ -1509,7 +1784,7 @@ mod tests {
             ]
         );
         assert!(!fake.saved);
-        assert_eq!(fake.received_starting("START"), ["C15 START from=1"]);
+        assert_eq!(fake.received_starting("START"), ["C16 START from=1"]);
         let info = osrp.controller.info();
         assert_eq!(info.firmware.as_deref(), Some("0.1.0 (fake)"));
         assert_eq!(info.inputs, Some(8));
@@ -1543,15 +1818,13 @@ mod tests {
     #[test]
     fn a_device_that_keeps_the_configuration_is_not_configured_again() {
         let (device, fake) = FakeDevice::new();
-        let checksum = Plan::new(&config(), &fake_pins(), 2_000)
-            .unwrap()
-            .checksum();
-        state(&fake).cfg = Some((Vec::new(), checksum));
+        let checksum = Plan::new(&config(), &fake_pins(), 2_000).unwrap().id();
+        state(&fake).cfg = Some((Vec::new(), checksum.clone()));
         let _osrp = start(device, config(), timing()).unwrap();
         assert!(state(&fake).received_starting("CFG").is_empty());
         // A configuration that differs is sent.
         let (device, fake) = FakeDevice::new();
-        state(&fake).cfg = Some((Vec::new(), checksum ^ 1));
+        state(&fake).cfg = Some((Vec::new(), "0000000000000000".into()));
         let _osrp = start(device, config(), timing()).unwrap();
         assert!(!state(&fake).received_starting("CFG").is_empty());
     }
@@ -1621,7 +1894,7 @@ mod tests {
         let osrp = start(device, config(), timing()).unwrap();
         assert_eq!(
             state(&fake).received_starting("START"),
-            ["C15 START from=3"]
+            ["C16 START from=3"]
         );
         state(&fake).set_input(2, Level::Low);
         assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 1, .. }));
@@ -1850,7 +2123,7 @@ mod tests {
         let _osrp = start(device, config(), timing).unwrap();
         assert_eq!(
             state(&fake).received_starting("CFG WATCHDOG"),
-            ["C12 CFG WATCHDOG 4500"]
+            ["C13 CFG WATCHDOG 4500"]
         );
     }
 
@@ -1934,7 +2207,7 @@ mod tests {
         let fake_now = state(&fake);
         assert_eq!(
             fake_now.received_starting("START"),
-            ["C15 START from=1", "C2 START from=2"]
+            ["C16 START from=1", "C3 START from=2"]
         );
         assert!(
             fake_now.received_starting("CFG").len() == 10,
@@ -1946,6 +2219,112 @@ mod tests {
         assert!(osrp.controller.ended().is_none());
         state(&fake).set_input(1, Level::High);
         assert!(matches!(next(&osrp), TrackEvent::Leave { lane: 0, .. }));
+    }
+
+    #[test]
+    fn a_break_resumes_the_session_without_the_safe_state() {
+        let (osrp, fake) = connect_resuming();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        let session = osrp.controller.hello().session;
+        {
+            let mut fake = state(&fake);
+            fake.cut();
+            fake.set_input(2, Level::Low);
+        }
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 1, .. }));
+        let fake_now = state(&fake);
+        assert_eq!(
+            fake_now
+                .received_starting("HELLO")
+                .last()
+                .map(String::as_str),
+            Some(format!("C2 HELLO 1 resume={session}").as_str())
+        );
+        // INFO came first on the new connection, the device stayed as it
+        // was, and its new session id is kept for the next break.
+        assert_eq!(fake_now.received_starting("INFO").len(), 2);
+        assert!(!fake_now.safe);
+        drop(fake_now);
+        assert_ne!(osrp.controller.hello().session, session);
+        assert!(osrp.controller.ended().is_none());
+    }
+
+    #[test]
+    fn a_session_another_host_took_over_ends_the_connection() {
+        let (osrp, fake) = connect_resuming();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        {
+            let mut fake = state(&fake);
+            fake.cut();
+            // Another host greeted the device meanwhile.
+            fake.session = Some("0123456789ABCDEF".into());
+        }
+        assert!(ended(&osrp));
+        let why = osrp.controller.ended().unwrap().to_string();
+        assert!(why.contains("no longer has the session"), "{why}");
+        // Only the resume was tried: nobody was greeted anew.
+        assert_eq!(state(&fake).received_starting("HELLO").len(), 2);
+    }
+
+    #[test]
+    fn a_device_another_host_holds_is_not_greeted() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).held_elsewhere = true;
+        let result = start(device, config(), timing());
+        assert!(matches!(result, Err(OpenError::Held)), "{:?}", result.err());
+        let fake = state(&fake);
+        assert_eq!(fake.received_starting("INFO").len(), 1);
+        assert!(fake.received_starting("HELLO").is_empty());
+    }
+
+    #[test]
+    fn another_device_than_the_one_asked_for_is_not_greeted() {
+        let (device, fake) = FakeDevice::new();
+        let result = start_expecting(device, config(), timing(), Some("BEEF"));
+        assert!(matches!(result, Err(OpenError::WrongDevice { .. })));
+        assert!(state(&fake).received_starting("HELLO").is_empty());
+    }
+
+    #[test]
+    fn the_outputs_are_set_again_after_the_safe_state() {
+        let (osrp, fake) = connect();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        state(&fake).go_safe();
+        assert!(matches!(next(&osrp), TrackEvent::PowerCut { .. }));
+        assert!(osrp.controller.safe());
+        // The race goes on as it was (nothing runs): the outputs come back.
+        wait_until("power on again", || state(&fake).outs.len() == 2);
+        assert_eq!(outputs_now(&fake), [(3, Level::High), (4, Level::High)]);
+        wait_until("the safe state ended", || !osrp.controller.safe());
+    }
+
+    #[test]
+    fn an_event_without_a_checksum_is_dropped_and_asked_for() {
+        let (osrp, fake) = connect();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        {
+            let mut fake = state(&fake);
+            fake.unsigned_events = 1;
+            fake.set_input(1, Level::Low);
+        }
+        assert!(matches!(next(&osrp), TrackEvent::Pass { lane: 0, .. }));
+        assert!(state(&fake).received.iter().any(|line| line == "N1"));
+    }
+
+    #[test]
+    fn commands_go_to_the_device_through_the_controller() {
+        let (osrp, _fake) = connect();
+        let answer = osrp.controller.request(Command::Info, WAIT).unwrap();
+        assert!(answer.fields.iter().any(|f| f == "uid=F00D"));
+        let refused = osrp
+            .controller
+            .request(Command::Settings { key: None }, WAIT);
+        assert_eq!(
+            refused,
+            Err(RequestError::Refused("unknown_command".into(), None))
+        );
+        drop(osrp.connection);
+        drop(osrp.inputs);
     }
 
     #[test]
@@ -2021,9 +2400,38 @@ mod tests {
     }
 
     #[test]
-    fn the_checksum_covers_the_configuration_lines() {
+    fn the_id_is_that_of_the_canonical_form_of_the_configuration() {
         let plan = Plan::new(&config(), &fake_pins(), 2_000).unwrap();
-        let text = "IN 1 pull=up debounce=500\nIN 2 pull=up debounce=500\nIN 5 pull=up debounce=20000\nOUT 3 init=H safe=L\nOUT 4 init=H safe=L\nLINK 5 3 when=L set=L mode=follow\nLINK 5 4 when=L set=L mode=follow\nWATCHDOG 2000\n";
-        assert_eq!(plan.checksum(), crc16(text.as_bytes()));
+        let text = "IN 1 pull=up debounce=500\nIN 2 pull=up debounce=500\nIN 5 pull=up debounce=20000\nOUT 3 init=H safe=L\nOUT 4 init=H safe=L\nLINK 5 3 when=L set=L mode=follow\nLINK 5 4 when=L set=L mode=follow\n";
+        assert_eq!(plan.id(), crate::cfg::id_of(text));
+        let longer = Plan::new(&config(), &fake_pins(), 3_000).unwrap();
+        assert_eq!(
+            longer.id(),
+            crate::cfg::id_of(&format!("{text}WATCHDOG 3000\n"))
+        );
+    }
+
+    #[test]
+    fn links_set_their_outputs_safe_level_once_per_output() {
+        // Two lanes on one relay, active low: its safe level is high.
+        let mut config = config();
+        for lane in &mut config.lanes {
+            lane.power = Some(Output {
+                number: 3,
+                on: Level::Low,
+            });
+        }
+        let plan = Plan::new(&config, &fake_pins(), 2_000).unwrap();
+        assert_eq!(plan.outputs[&3], (Level::Low, Level::High));
+        assert_eq!(
+            plan.links,
+            [Command::CfgLink {
+                input: 5,
+                output: 3,
+                when: Level::Low,
+                set: Level::High,
+                latch: false,
+            }]
+        );
     }
 }

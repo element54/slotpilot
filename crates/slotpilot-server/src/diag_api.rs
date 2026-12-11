@@ -364,9 +364,10 @@ async fn ble_search(
 /// Search for OSRP devices over Bluetooth LE
 ///
 /// Scans for a few seconds for devices offering the OSRP service and
-/// connects to each to learn its uid, except one the service is connected
-/// to; `GET` tells how it goes. Devices greeted are taken over for a
-/// moment, as OSRP has it. Not while a run is under way.
+/// learns each one's uid from its scan response, or else by connecting and
+/// asking `INFO`, which disturbs no race; a device the service is connected
+/// to is left alone. `GET` tells how it goes. Not while a run is under
+/// way.
 ///
 /// Role: administrator.
 #[utoipa::path(

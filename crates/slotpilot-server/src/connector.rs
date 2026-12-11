@@ -334,6 +334,7 @@ impl From<osrp::OpenError> for Failure {
                 ControllerError::Io
             }
             OpenError::NoAnswer => ControllerError::NoAnswer,
+            OpenError::Held => ControllerError::Held,
             OpenError::Incompatible(_) => ControllerError::UnknownBoard,
             OpenError::Missing(_) | OpenError::Pin(..) => ControllerError::Wiring,
         };
