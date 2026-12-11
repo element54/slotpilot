@@ -305,6 +305,7 @@ fn find_driver(app: &App, id: DriverId) -> Result<Driver, ApiError> {
     path = "/api/drivers",
     tag = "drivers",
     operation_id = "listDrivers",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "Every driver", body = Vec<DriverDto>), NeedsLogin)
 )]
 async fn drivers(
@@ -330,6 +331,7 @@ async fn drivers(
     path = "/api/drivers",
     tag = "drivers",
     operation_id = "createDriver",
+    extensions(("x-stability" = json!("stable"))),
     request_body = DriverBody,
     responses(
         (status = CREATED, description = "The new driver", body = DriverDto),
@@ -364,6 +366,7 @@ async fn create_driver(
     path = "/api/drivers/{id}",
     tag = "drivers",
     operation_id = "updateDriver",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The driver's id")),
     request_body = DriverBody,
     responses(
@@ -403,6 +406,7 @@ async fn update_driver(
     path = "/api/drivers/{id}",
     tag = "drivers",
     operation_id = "deleteDriver",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The driver's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),
@@ -437,6 +441,7 @@ async fn delete_driver(
     path = "/api/drivers/{id}/photo",
     tag = "drivers",
     operation_id = "getDriverPhoto",
+    extensions(("x-stability" = json!("stable"))),
     params(
         ("id" = i64, Path, description = "The driver's id"),
         ("v" = Option<String>, Query, description = "The photo's version, as the driver's \
@@ -484,6 +489,7 @@ async fn photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Respons
     path = "/api/drivers/{id}/photo",
     tag = "drivers",
     operation_id = "uploadDriverPhoto",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The driver's id")),
     request_body(
         description = "The image",
@@ -539,6 +545,7 @@ async fn upload_photo(
     path = "/api/drivers/{id}/photo",
     tag = "drivers",
     operation_id = "deleteDriverPhoto",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The driver's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted, or there was none"),
@@ -570,6 +577,7 @@ async fn delete_photo(
     path = "/api/teams",
     tag = "teams",
     operation_id = "listTeams",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "Every team", body = Vec<TeamDto>), NeedsLogin)
 )]
 async fn teams(
@@ -595,6 +603,7 @@ async fn teams(
     path = "/api/teams",
     tag = "teams",
     operation_id = "createTeam",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = TeamBody,
     responses(
         (status = CREATED, description = "The new team", body = TeamDto),
@@ -631,6 +640,7 @@ async fn create_team(
     path = "/api/teams/{id}",
     tag = "teams",
     operation_id = "updateTeam",
+    extensions(("x-stability" = json!("experimental"))),
     params(("id" = i64, Path, description = "The team's id")),
     request_body = TeamBody,
     responses(
@@ -670,6 +680,7 @@ async fn update_team(
     path = "/api/teams/{id}",
     tag = "teams",
     operation_id = "deleteTeam",
+    extensions(("x-stability" = json!("experimental"))),
     params(("id" = i64, Path, description = "The team's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),
@@ -700,6 +711,7 @@ async fn delete_team(
     path = "/api/cars",
     tag = "cars",
     operation_id = "listCars",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "Every car", body = Vec<CarDto>), NeedsLogin)
 )]
 async fn cars(
@@ -725,6 +737,7 @@ async fn cars(
     path = "/api/cars",
     tag = "cars",
     operation_id = "createCar",
+    extensions(("x-stability" = json!("stable"))),
     request_body = CarBody,
     responses(
         (status = CREATED, description = "The new car", body = CarDto),
@@ -759,6 +772,7 @@ async fn create_car(
     path = "/api/cars/{id}",
     tag = "cars",
     operation_id = "updateCar",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The car's id")),
     request_body = CarBody,
     responses(
@@ -796,6 +810,7 @@ async fn update_car(
     path = "/api/cars/{id}",
     tag = "cars",
     operation_id = "deleteCar",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The car's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),
@@ -988,6 +1003,7 @@ async fn import(
     path = "/api/drivers/export.json",
     tag = "drivers",
     operation_id = "exportDriversJson",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "The file, to download", body = DriversFormat,
          content_type = "application/json",
@@ -1009,6 +1025,7 @@ async fn export_drivers_json(state: State<RosterState>, headers: HeaderMap) -> A
     path = "/api/drivers/export.csv",
     tag = "drivers",
     operation_id = "exportDriversCsv",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "The file, to download", body = String,
          content_type = "text/csv",
@@ -1031,6 +1048,7 @@ async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> Ap
     path = "/api/drivers/import",
     tag = "drivers",
     operation_id = "importDrivers",
+    extensions(("x-stability" = json!("stable"))),
     request_body = DriversImport,
     responses(
         (status = OK, description = "How many were created, replaced and skipped",
@@ -1059,6 +1077,7 @@ async fn import_drivers(
     path = "/api/cars/export.json",
     tag = "cars",
     operation_id = "exportCarsJson",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "The file, to download", body = CarsFormat,
          content_type = "application/json",
@@ -1078,6 +1097,7 @@ async fn export_cars_json(state: State<RosterState>, headers: HeaderMap) -> ApiR
     path = "/api/cars/export.csv",
     tag = "cars",
     operation_id = "exportCarsCsv",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "The file, to download", body = String,
          content_type = "text/csv",
@@ -1100,6 +1120,7 @@ async fn export_cars_csv(state: State<RosterState>, headers: HeaderMap) -> ApiRe
     path = "/api/cars/import",
     tag = "cars",
     operation_id = "importCars",
+    extensions(("x-stability" = json!("stable"))),
     request_body = CarsImport,
     responses(
         (status = OK, description = "How many were created, replaced and skipped",

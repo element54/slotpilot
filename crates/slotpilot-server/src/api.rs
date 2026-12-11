@@ -523,6 +523,7 @@ fn logged_in(login: Login) -> Response {
     path = "/api/me",
     tag = "auth",
     operation_id = "getMe",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "Where the browser stands", body = Me))
 )]
 async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>> {
@@ -545,6 +546,7 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>>
     path = "/api/setup",
     tag = "auth",
     operation_id = "setUp",
+    extensions(("x-stability" = json!("stable"))),
     request_body = Credentials,
     responses(
         (status = OK, description = "The first administrator, now logged in", body = Me,
@@ -576,6 +578,7 @@ async fn setup(
     path = "/api/login",
     tag = "auth",
     operation_id = "logIn",
+    extensions(("x-stability" = json!("stable"))),
     request_body = Credentials,
     responses(
         (status = OK, description = "Logged in", body = Me, headers(("Set-Cookie" = String, description = "The session cookie `slotpilot_session`"))),
@@ -614,6 +617,7 @@ async fn login(
     path = "/api/logout",
     tag = "auth",
     operation_id = "logOut",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = NO_CONTENT, description = "Logged out, the session cookie cleared",
          headers(("Set-Cookie" = String, description = "The session cookie `slotpilot_session`"))),
@@ -640,6 +644,7 @@ async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Respo
     path = "/api/me/password",
     tag = "auth",
     operation_id = "changeOwnPassword",
+    extensions(("x-stability" = json!("stable"))),
     request_body = PasswordChange,
     responses(
         (status = NO_CONTENT, description = "Changed; the user's other sessions ended"),
@@ -683,6 +688,7 @@ async fn change_password(
     path = "/api/users",
     tag = "users",
     operation_id = "listUsers",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "Every user", body = Vec<UserDto>),
         NeedsLogin,
@@ -702,6 +708,7 @@ async fn users(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<V
     path = "/api/users",
     tag = "users",
     operation_id = "createUser",
+    extensions(("x-stability" = json!("stable"))),
     request_body = NewUser,
     responses(
         (status = CREATED, description = "The new user", body = UserDto),
@@ -741,6 +748,7 @@ async fn create_user(
     path = "/api/users/{id}",
     tag = "users",
     operation_id = "deleteUser",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The user's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted, with the user's sessions"),
@@ -768,6 +776,7 @@ async fn delete_user(
     path = "/api/users/{id}/role",
     tag = "users",
     operation_id = "setUserRole",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The user's id")),
     request_body = RoleChange,
     responses(
@@ -799,6 +808,7 @@ async fn set_role(
     path = "/api/users/{id}/password",
     tag = "users",
     operation_id = "setUserPassword",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The user's id")),
     request_body = PasswordSet,
     responses(
@@ -832,6 +842,7 @@ const SECONDS_PER_HOUR: u64 = 60 * 60;
     path = "/api/settings",
     tag = "settings",
     operation_id = "getLoginSettings",
+    extensions(("x-stability" = json!("experimental"))),
     responses(
         (status = OK, description = "The login settings", body = SettingsDto),
         NeedsLogin,
@@ -855,6 +866,7 @@ async fn settings(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Jso
     path = "/api/settings",
     tag = "settings",
     operation_id = "setLoginSettings",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = SettingsDto,
     responses(
         (status = OK, description = "The login settings as saved", body = SettingsDto),

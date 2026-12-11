@@ -13,7 +13,9 @@
 //! description that ends with the role it needs (`Role: none.`, `Role: any
 //! login.`, `Role: race control.` or `Role: administrator.`); errors are
 //! listed by status code with their codes in the description, and `finish`
-//! gives each the error body (`Error`) narrowed to those codes. The file
+//! gives each the error body (`Error`) narrowed to those codes. Each
+//! operation also says how stable it is (`x-stability`: `stable` or
+//! `experimental`, as an extension in its `#[utoipa::path]`). The file
 //! formats of `schemas/` are put in as they are (`FILE_SCHEMAS`). Tests
 //! check all of that, and find every route the code adds by a path of its
 //! own (`.route("/api/…", …)`, which bypasses the specification): only the
@@ -45,7 +47,12 @@ pub const DOCS_PATH: &str = "/api/docs";
                        `bad_request` (400) for a path or query parameter that does not parse, \
                        and `too_large` (413) for a body over its limit; a path under `/api/` \
                        that is no endpoint answers `not_found` (404), a method an endpoint \
-                       does not take `method_not_allowed` (405)."
+                       does not take `method_not_allowed` (405).\n\n\
+                       Each operation says how stable it is in `x-stability`. `stable`: what \
+                       other programs may build on; from version 1.0 on it changes in ways that \
+                       break them only with a new major version, announced before (before 1.0, \
+                       with a new minor version). `experimental`: still taking shape; it may \
+                       change or go in any release."
     ),
     components(schemas(crate::api::ErrorBody)),
     tags(
@@ -105,7 +112,12 @@ pub fn serve(described: OpenApiRouter) -> Router {
         .merge(described)
         .split_for_parts();
     let json = finish(spec).to_string();
-    let docs = SwaggerUi::new(DOCS_PATH).config(Config::new([SPEC_PATH]).validator_url("none"));
+    // Extensions shown: each operation's `x-stability`.
+    let docs = SwaggerUi::new(DOCS_PATH).config(
+        Config::new([SPEC_PATH])
+            .validator_url("none")
+            .show_extensions(true),
+    );
     router.merge(docs).route(
         SPEC_PATH,
         get(move || {
@@ -491,6 +503,7 @@ mod tests {
         assert!(init.contains(&format!("\"{SPEC_PATH}\"")), "{init}");
         // No online validator: the page loads nothing from the internet.
         assert!(init.contains("\"validatorUrl\": \"none\""), "{init}");
+        assert!(init.contains("\"showExtensions\": true"), "{init}");
 
         let missing = fetch(service(ui.path()), "/api/docs/nothing.js", false).await;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
@@ -729,6 +742,28 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn every_operation_says_how_stable_it_is() {
+        let spec = specification();
+        let mut wrong = Vec::new();
+        let mut stable = 0;
+        for (method, path, operation) in operations(&spec) {
+            match operation["x-stability"].as_str() {
+                Some("stable") => stable += 1,
+                Some("experimental") => {}
+                other => wrong.push(format!("{method} {path}: {other:?}")),
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "give each operation `extensions((\"x-stability\" = json!(\"stable\")))` or \
+             `\"experimental\"`: {wrong:#?}"
+        );
+        assert!(stable > 0);
+        let info = spec["info"]["description"].as_str().unwrap();
+        assert!(info.contains("`x-stability`"), "{info}");
     }
 
     #[test]

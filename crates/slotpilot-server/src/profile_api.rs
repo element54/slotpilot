@@ -347,6 +347,7 @@ struct TrackProfileImport {
     path = "/api/tracks",
     tag = "profiles",
     operation_id = "listTrackProfiles",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "Every usable track profile", body = Vec<SavedTrackProfile>),
         NeedsLogin,
@@ -367,6 +368,7 @@ async fn list_tracks(
     path = "/api/tracks/{id}",
     tag = "profiles",
     operation_id = "getTrackProfile",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = String, Path, description = "The profile's id")),
     responses(
         (status = OK, description = "The track profile", body = SavedTrackProfile),
@@ -392,6 +394,7 @@ async fn track(
     path = "/api/tracks",
     tag = "profiles",
     operation_id = "createTrackProfile",
+    extensions(("x-stability" = json!("stable"))),
     request_body(content = TrackProfileFormat, description = "The profile's file content"),
     responses(
         (status = CREATED, description = "The new track profile", body = SavedTrackProfile),
@@ -419,6 +422,7 @@ async fn create_track(
     path = "/api/tracks/{id}",
     tag = "profiles",
     operation_id = "updateTrackProfile",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = String, Path, description = "The profile's id")),
     request_body(content = TrackProfileFormat, description = "The profile's file content"),
     responses(
@@ -449,6 +453,7 @@ async fn update_track(
     path = "/api/tracks/import",
     tag = "profiles",
     operation_id = "importTrackProfile",
+    extensions(("x-stability" = json!("stable"))),
     request_body = TrackProfileImport,
     responses(
         (status = OK, description = "Replaced", body = SavedTrackProfile),
@@ -481,6 +486,7 @@ async fn import_track(
     path = "/api/tracks/{id}",
     tag = "profiles",
     operation_id = "deleteTrackProfile",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = String, Path, description = "The profile's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),
@@ -532,6 +538,7 @@ struct RaceProfileImport {
     path = "/api/races",
     tag = "profiles",
     operation_id = "listRaceProfiles",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "Every usable race profile", body = Vec<SavedRaceProfile>),
         NeedsLogin,
@@ -552,6 +559,7 @@ async fn list_races(
     path = "/api/races/{id}",
     tag = "profiles",
     operation_id = "getRaceProfile",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = String, Path, description = "The profile's id")),
     responses(
         (status = OK, description = "The race profile", body = SavedRaceProfile),
@@ -577,6 +585,7 @@ async fn race(
     path = "/api/races",
     tag = "profiles",
     operation_id = "createRaceProfile",
+    extensions(("x-stability" = json!("stable"))),
     request_body(content = RaceProfileFormat, description = "The profile's file content"),
     responses(
         (status = CREATED, description = "The new race profile", body = SavedRaceProfile),
@@ -604,6 +613,7 @@ async fn create_race(
     path = "/api/races/{id}",
     tag = "profiles",
     operation_id = "updateRaceProfile",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = String, Path, description = "The profile's id")),
     request_body(content = RaceProfileFormat, description = "The profile's file content"),
     responses(
@@ -634,6 +644,7 @@ async fn update_race(
     path = "/api/races/import",
     tag = "profiles",
     operation_id = "importRaceProfile",
+    extensions(("x-stability" = json!("stable"))),
     request_body = RaceProfileImport,
     responses(
         (status = OK, description = "Replaced", body = SavedRaceProfile),
@@ -666,6 +677,7 @@ async fn import_race(
     path = "/api/races/{id}",
     tag = "profiles",
     operation_id = "deleteRaceProfile",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = String, Path, description = "The profile's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),

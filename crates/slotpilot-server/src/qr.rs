@@ -57,6 +57,7 @@ struct QrQuery {
     path = "/api/qr",
     tag = "presets",
     operation_id = "getQrCode",
+    extensions(("x-stability" = json!("stable"))),
     params(QrQuery),
     responses(
         (status = OK, description = "The QR code", content_type = "image/svg+xml", body = String),

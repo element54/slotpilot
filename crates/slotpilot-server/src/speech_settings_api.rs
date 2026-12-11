@@ -180,6 +180,7 @@ async fn as_role<T: Send + 'static>(
     path = "/api/settings/speech",
     tag = "settings",
     operation_id = "getSpeechSettings",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The settings", body = SettingsDto), NeedsLogin)
 )]
 async fn settings(
@@ -202,6 +203,7 @@ async fn settings(
     path = "/api/settings/speech",
     tag = "settings",
     operation_id = "setSpeechSettings",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = SettingsBody,
     responses(
         (status = OK, description = "The settings as saved", body = SettingsDto),
@@ -255,6 +257,7 @@ struct CacheDto {
     path = "/api/settings/speech/cache",
     tag = "settings",
     operation_id = "getSpeechCache",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The cache", body = CacheDto), NeedsLogin)
 )]
 async fn cache(
@@ -280,6 +283,7 @@ async fn cache(
     path = "/api/settings/speech/cache",
     tag = "settings",
     operation_id = "clearSpeechCache",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = NO_CONTENT, description = "Cleared"), NeedsLogin)
 )]
 async fn clear_cache(
@@ -316,6 +320,7 @@ struct PrepareBody {
     path = "/api/speech/prepare",
     tag = "speech",
     operation_id = "setSpeechToPrepare",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = PrepareBody,
     responses(
         (status = NO_CONTENT, description = "Kept"),

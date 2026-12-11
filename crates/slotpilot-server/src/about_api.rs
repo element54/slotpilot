@@ -92,6 +92,7 @@ pub fn about_info() -> About {
     path = "/api/about",
     tag = "about",
     operation_id = "getAbout",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "About the service", body = About))
 )]
 async fn about() -> Json<About> {
@@ -109,6 +110,7 @@ async fn about() -> Json<About> {
     path = "/api/about/licenses",
     tag = "about",
     operation_id = "getLicenses",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "Third-party licences", body = Licenses))
 )]
 async fn licenses() -> impl IntoResponse {
