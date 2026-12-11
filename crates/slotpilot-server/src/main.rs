@@ -30,6 +30,7 @@ mod command_api;
 mod compression;
 mod connector;
 mod connector_test;
+mod controller_api;
 mod controller_log;
 mod cors;
 mod crews;
@@ -388,6 +389,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             auth.clone(),
             app.clone(),
         )))
+        .merge(controller_api::router(controller_api::ControllerState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),
             app: app.clone(),

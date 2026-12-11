@@ -237,6 +237,79 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/controller': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The controller and its OSRP device
+     * @description The kind of controller the chosen track profile names and, while an
+     *     OSRP device is connected for it, what the device says about itself
+     *     (asked afresh with `INFO`), its capabilities and its settings (read
+     *     afresh). Reading disturbs no race.
+     *
+     *     Role: race control.
+     */
+    get: operations['getController'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/controller/restart': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restart the OSRP device
+     * @description The device enters the safe state and starts anew, e.g. so that changed
+     *     settings take effect; the service connects to it again. Only in setup.
+     *
+     *     Role: administrator.
+     */
+    post: operations['restartController'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/controller/settings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Change settings of the OSRP device
+     * @description Changes them together, as the device takes them: all or none. Each
+     *     value is checked against the settings read afresh first. Settings the
+     *     device protects with a key (`auth`) cannot be changed yet; secrets are
+     *     never sent over TCP. Only in setup.
+     *
+     *     Role: race control.
+     */
+    put: operations['changeControllerSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/ble': {
     parameters: {
       query?: never;
@@ -2524,6 +2597,57 @@ export interface components {
           raw?: boolean;
           sensors?: number[];
         };
+    /** @description A capability of the device. */
+    ControllerCapability: {
+      /** @description Its `key=value` fields, e.g. `max=1048576`. */
+      fields: string[];
+      name: string;
+    };
+    /** @description What an OSRP device says about itself. */
+    ControllerDevice: {
+      /** @description The network address, for a device on the network. */
+      address: string | null;
+      /** @description The authentication methods it offers, e.g. `hmac`. */
+      auth: string | null;
+      board: string;
+      /** @description The id of this start of the device. */
+      boot: string;
+      /** @description Its capabilities, as it reports them. */
+      capabilities: components['schemas']['ControllerCapability'][];
+      /** @description The id of its configuration in force; `null` for none. */
+      cfg: string | null;
+      /**
+       * Format: int32
+       * @description How many hosts greeted it since it started.
+       */
+      conn: number;
+      firmware: string;
+      /** @description Whether a host holds it now (this service, while connected). */
+      held: boolean;
+      /** @description The name people gave it; empty for none. */
+      name: string;
+      /** @description The serial port, for a device on one. */
+      port: string | null;
+      /** @description The OSRP version it speaks, `major.minor`. */
+      proto: string;
+      /** @description Whether it is in the safe state (outputs at their safe level). */
+      safe: boolean;
+      /**
+       * @description Its settings, in the order it shows them; empty without the
+       *     capability `settings`.
+       */
+      settings: components['schemas']['ControllerSetting'][];
+      /**
+       * Format: int64
+       * @description How many times a setting changed at the device since the service
+       *     connected.
+       */
+      settings_changed: number;
+      /** @description Why the settings could not be read, if so. */
+      settings_error: string | null;
+      transport: components['schemas']['TransportDto'] | null;
+      uid: string;
+    };
     /** @description The track controller and how the connection to it stands. */
     ControllerDto: {
       /**
@@ -2584,6 +2708,69 @@ export interface components {
       | 'osrp_serial'
       | 'osrp_tcp'
       | 'osrp_ble';
+    /**
+     * @description The controller the chosen track profile names, and its OSRP device if
+     *     one is connected.
+     */
+    ControllerPage: {
+      device: components['schemas']['ControllerDevice'] | null;
+      kind: components['schemas']['ControllerKind'];
+      /**
+       * @description Whether settings may change and the device may restart now: only in
+       *     setup, never while a run is under way or the start lights count
+       *     down.
+       */
+      may_change: boolean;
+    };
+    /** @description A setting as the device describes it. */
+    ControllerSetting: {
+      /**
+       * @description Changing it needs a proof with the device's key, which the service
+       *     cannot give yet: shown read-only.
+       */
+      auth: boolean;
+      /** @description For a secret: whether none is stored. */
+      empty: boolean | null;
+      /** @description A heading it is shown under, in English. */
+      group: string | null;
+      /** @description A sentence about it, in English. */
+      help: string | null;
+      key: string;
+      /** @description What it is called, in English. */
+      label: string;
+      /**
+       * Format: int64
+       * @description For `int`: the greatest value; for `text` and `secret`: the most
+       *     bytes.
+       */
+      max: number | null;
+      /**
+       * Format: int64
+       * @description For `int`: the least value.
+       */
+      min: number | null;
+      /** @description The value stored waits for a restart. */
+      pending: boolean;
+      /** @description A change takes effect only after a restart. */
+      restart: boolean;
+      /**
+       * Format: int64
+       * @description For `int`: values go from `min` in steps of this.
+       */
+      step: number | null;
+      type: components['schemas']['SettingType'];
+      /**
+       * @description The device's name of the type, also for one the service does not
+       *     know.
+       */
+      type_name: string;
+      /** @description For `int`: the unit, e.g. `ms`. */
+      unit: string | null;
+      /** @description The value stored; `null` for a secret, which is never shown. */
+      value: string | null;
+      /** @description For `enum` and `set`: the choices. */
+      values: string[];
+    };
     /** @enum {string} */
     ControllerState: 'connecting' | 'connected' | 'failed' | 'testing';
     /**
@@ -2882,7 +3069,12 @@ export interface components {
      *     - `no_relay` (409): The lane has no relay in the track profile.
      *     - `test_running` (409): A connector test runs already.
      *     - `test_not_running` (409): No connector test runs.
-     *     - `unsupported` (409): The connector under test cannot do this.
+     *     - `unsupported` (409): The controller, or the connector under test, cannot do this.
+     *     - `unknown_setting` (404): The OSRP device has no setting with that key.
+     *     - `invalid_setting_value` (400): A value the device's setting does not take.
+     *     - `setting_protected` (409): Changing this setting needs a proof with the device's key, which the service cannot give yet.
+     *     - `insecure_link` (409): A secret is never sent over this connection (TCP).
+     *     - `device_refused` (502): The device refused or did not answer.
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
      *     - `backup_too_new` (409): The backup was made by a newer SlotPilot.
      *     - `backup_too_large` (413): The backup is larger than the service accepts.
@@ -2964,6 +3156,11 @@ export interface components {
       | 'test_running'
       | 'test_not_running'
       | 'unsupported'
+      | 'unknown_setting'
+      | 'invalid_setting_value'
+      | 'setting_protected'
+      | 'insecure_link'
+      | 'device_refused'
       | 'invalid_backup'
       | 'backup_too_new'
       | 'backup_too_large'
@@ -4561,6 +4758,25 @@ export interface components {
      */
     SessionKind: 'practice' | 'qualifying' | 'race' | 'mini';
     /**
+     * @description Settings to change, by key: each value as typed (`0`/`1` for a
+     *     `bool`, choices joined by commas for a `set`).
+     */
+    SettingChanges: {
+      changes: {
+        [key: string]: string;
+      };
+    };
+    /**
+     * @description The type of a setting.
+     * @enum {string}
+     */
+    SettingType: 'bool' | 'int' | 'enum' | 'set' | 'text' | 'secret' | 'unknown';
+    /** @description What changing settings came to. */
+    SettingsChanged: {
+      /** @description Some settings wait for a restart of the device. */
+      restart: boolean;
+    };
+    /**
      * @description What can be pressed on the simulator under test.
      * @enum {string}
      */
@@ -5101,6 +5317,11 @@ export interface components {
       /** @description The track profile as the newest result names it. */
       track: components['schemas']['ResultProfile'];
     };
+    /**
+     * @description How the service is connected to the device.
+     * @enum {string}
+     */
+    TransportDto: 'serial' | 'tcp' | 'ble';
     /** @description A user account. */
     User: {
       /** Format: int64 */
@@ -5841,6 +6062,226 @@ export interface operations {
               | 'not_simulated'
               | 'no_entrants'
               | 'no_profiles';
+          };
+        };
+      };
+    };
+  };
+  getController: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The controller */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ControllerPage'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  restartController: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The device restarts */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup' | 'not_connected' | 'unsupported';
+          };
+        };
+      };
+      /** @description The device refused or did not answer (`device_refused`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'device_refused';
+          };
+        };
+      };
+    };
+  };
+  changeControllerSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SettingChanges'];
+      };
+    };
+    responses: {
+      /** @description Changed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SettingsChanged'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or a value the setting does not take (`invalid_setting_value`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_setting_value';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description The device has no such setting (`unknown_setting`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_setting';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key (`setting_protected`), or a secret over TCP (`insecure_link`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'not_in_setup'
+              | 'not_connected'
+              | 'unsupported'
+              | 'setting_protected'
+              | 'insecure_link';
+          };
+        };
+      };
+      /** @description The device refused or did not answer (`device_refused`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'device_refused';
           };
         };
       };

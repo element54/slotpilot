@@ -2201,6 +2201,152 @@
           }
         ]
       },
+      "ControllerCapability": {
+        "description": "A capability of the device.",
+        "properties": {
+          "fields": {
+            "description": "Its `key=value` fields, e.g. `max=1048576`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "ControllerDevice": {
+        "description": "What an OSRP device says about itself.",
+        "properties": {
+          "address": {
+            "description": "The network address, for a device on the network.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auth": {
+            "description": "The authentication methods it offers, e.g. `hmac`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "board": {
+            "type": "string"
+          },
+          "boot": {
+            "description": "The id of this start of the device.",
+            "type": "string"
+          },
+          "capabilities": {
+            "description": "Its capabilities, as it reports them.",
+            "items": {
+              "$ref": "#/components/schemas/ControllerCapability"
+            },
+            "type": "array"
+          },
+          "cfg": {
+            "description": "The id of its configuration in force; `null` for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conn": {
+            "description": "How many hosts greeted it since it started.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "firmware": {
+            "type": "string"
+          },
+          "held": {
+            "description": "Whether a host holds it now (this service, while connected).",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name people gave it; empty for none.",
+            "type": "string"
+          },
+          "port": {
+            "description": "The serial port, for a device on one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proto": {
+            "description": "The OSRP version it speaks, `major.minor`.",
+            "type": "string"
+          },
+          "safe": {
+            "description": "Whether it is in the safe state (outputs at their safe level).",
+            "type": "boolean"
+          },
+          "settings": {
+            "description": "Its settings, in the order it shows them; empty without the\ncapability `settings`.",
+            "items": {
+              "$ref": "#/components/schemas/ControllerSetting"
+            },
+            "type": "array"
+          },
+          "settings_changed": {
+            "description": "How many times a setting changed at the device since the service\nconnected.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "settings_error": {
+            "description": "Why the settings could not be read, if so.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransportDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uid",
+          "name",
+          "board",
+          "firmware",
+          "proto",
+          "boot",
+          "transport",
+          "port",
+          "address",
+          "conn",
+          "held",
+          "safe",
+          "cfg",
+          "auth",
+          "capabilities",
+          "settings",
+          "settings_error",
+          "settings_changed"
+        ],
+        "type": "object"
+      },
       "ControllerDto": {
         "description": "The track controller and how the connection to it stands.",
         "properties": {
@@ -2353,6 +2499,151 @@
           "osrp_ble"
         ],
         "type": "string"
+      },
+      "ControllerPage": {
+        "description": "The controller the chosen track profile names, and its OSRP device if\none is connected.",
+        "properties": {
+          "device": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControllerDevice",
+                "description": "The OSRP device connected for the chosen track profile; `null` for\nanother kind of controller or while none is connected."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ControllerKind"
+          },
+          "may_change": {
+            "description": "Whether settings may change and the device may restart now: only in\nsetup, never while a run is under way or the start lights count\ndown.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "device",
+          "may_change"
+        ],
+        "type": "object"
+      },
+      "ControllerSetting": {
+        "description": "A setting as the device describes it.",
+        "properties": {
+          "auth": {
+            "description": "Changing it needs a proof with the device's key, which the service\ncannot give yet: shown read-only.",
+            "type": "boolean"
+          },
+          "empty": {
+            "description": "For a secret: whether none is stored.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "group": {
+            "description": "A heading it is shown under, in English.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "help": {
+            "description": "A sentence about it, in English.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "description": "What it is called, in English.",
+            "type": "string"
+          },
+          "max": {
+            "description": "For `int`: the greatest value; for `text` and `secret`: the most\nbytes.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "min": {
+            "description": "For `int`: the least value.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pending": {
+            "description": "The value stored waits for a restart.",
+            "type": "boolean"
+          },
+          "restart": {
+            "description": "A change takes effect only after a restart.",
+            "type": "boolean"
+          },
+          "step": {
+            "description": "For `int`: values go from `min` in steps of this.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/SettingType"
+          },
+          "type_name": {
+            "description": "The device's name of the type, also for one the service does not\nknow.",
+            "type": "string"
+          },
+          "unit": {
+            "description": "For `int`: the unit, e.g. `ms`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "description": "The value stored; `null` for a secret, which is never shown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "values": {
+            "description": "For `enum` and `set`: the choices.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "type_name",
+          "min",
+          "max",
+          "step",
+          "unit",
+          "values",
+          "value",
+          "empty",
+          "auth",
+          "restart",
+          "pending",
+          "group",
+          "label",
+          "help"
+        ],
+        "type": "object"
       },
       "ControllerState": {
         "enum": [
@@ -3037,7 +3328,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG or WebP.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The connector under test cannot do this.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG or WebP.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The controller, or the connector under test, cannot do this.\n- `unknown_setting` (404): The OSRP device has no setting with that key.\n- `invalid_setting_value` (400): A value the device's setting does not take.\n- `setting_protected` (409): Changing this setting needs a proof with the device's key, which the service cannot give yet.\n- `insecure_link` (409): A secret is never sent over this connection (TCP).\n- `device_refused` (502): The device refused or did not answer.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -3092,6 +3383,11 @@
           "test_running",
           "test_not_running",
           "unsupported",
+          "unknown_setting",
+          "invalid_setting_value",
+          "setting_protected",
+          "insecure_link",
+          "device_refused",
           "invalid_backup",
           "backup_too_new",
           "backup_too_large",
@@ -7859,6 +8155,51 @@
         ],
         "type": "string"
       },
+      "SettingChanges": {
+        "additionalProperties": false,
+        "description": "Settings to change, by key: each value as typed (`0`/`1` for a\n`bool`, choices joined by commas for a `set`).",
+        "properties": {
+          "changes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "type": "object"
+      },
+      "SettingType": {
+        "description": "The type of a setting.",
+        "enum": [
+          "bool",
+          "int",
+          "enum",
+          "set",
+          "text",
+          "secret",
+          "unknown"
+        ],
+        "type": "string"
+      },
+      "SettingsChanged": {
+        "description": "What changing settings came to.",
+        "properties": {
+          "restart": {
+            "description": "Some settings wait for a restart of the device.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "restart"
+        ],
+        "type": "object"
+      },
       "SimAction": {
         "description": "What can be pressed on the simulator under test.",
         "enum": [
@@ -9475,6 +9816,15 @@
         ],
         "type": "object"
       },
+      "TransportDto": {
+        "description": "How the service is connected to the device.",
+        "enum": [
+          "serial",
+          "tcp",
+          "ble"
+        ],
+        "type": "string"
+      },
       "User": {
         "description": "A user account.",
         "properties": {
@@ -10839,6 +11189,409 @@
         "summary": "Run a command",
         "tags": [
           "race"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/controller": {
+      "get": {
+        "description": "The kind of controller the chosen track profile names and, while an\nOSRP device is connected for it, what the device says about itself\n(asked afresh with `INFO`), its capabilities and its settings (read\nafresh). Reading disturbs no race.\n\nRole: race control.",
+        "operationId": "getController",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControllerPage"
+                }
+              }
+            },
+            "description": "The controller"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "The controller and its OSRP device",
+        "tags": [
+          "controller"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/controller/restart": {
+      "post": {
+        "description": "The device enters the safe state and starts anew, e.g. so that changed\nsettings take effect; the service connects to it again. Only in setup.\n\nRole: administrator.",
+        "operationId": "restartController",
+        "responses": {
+          "204": {
+            "description": "The device restarts"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "not_in_setup",
+                            "not_connected",
+                            "unsupported"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A run is under way or the start lights count down (`not_in_setup`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`)"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "device_refused"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The device refused or did not answer (`device_refused`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Restart the OSRP device",
+        "tags": [
+          "controller"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/controller/settings": {
+      "put": {
+        "description": "Changes them together, as the device takes them: all or none. Each\nvalue is checked against the settings read afresh first. Settings the\ndevice protects with a key (`auth`) cannot be changed yet; secrets are\nnever sent over TCP. Only in setup.\n\nRole: race control.",
+        "operationId": "changeControllerSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsChanged"
+                }
+              }
+            },
+            "description": "Changed"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "invalid_setting_value"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), or a value the setting does not take (`invalid_setting_value`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_setting"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The device has no such setting (`unknown_setting`)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "not_in_setup",
+                            "not_connected",
+                            "unsupported",
+                            "setting_protected",
+                            "insecure_link"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A run is under way or the start lights count down (`not_in_setup`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key (`setting_protected`), or a secret over TCP (`insecure_link`)"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "device_refused"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The device refused or did not answer (`device_refused`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change settings of the OSRP device",
+        "tags": [
+          "controller"
         ],
         "x-stability": "experimental"
       }
@@ -21239,6 +21992,10 @@
     {
       "description": "Testing the wiring of the track and a connector by hand",
       "name": "diagnostics"
+    },
+    {
+      "description": "The OSRP device of the chosen track profile: what it is, its settings, restarting it",
+      "name": "controller"
     },
     {
       "description": "Backing up and restoring everything in one ZIP file",

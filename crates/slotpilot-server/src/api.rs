@@ -389,8 +389,19 @@ error_codes! {
     TestRunning = CONFLICT,
     /// No connector test runs.
     TestNotRunning = CONFLICT,
-    /// The connector under test cannot do this.
+    /// The controller, or the connector under test, cannot do this.
     Unsupported = CONFLICT,
+    /// The OSRP device has no setting with that key.
+    UnknownSetting = NOT_FOUND,
+    /// A value the device's setting does not take.
+    InvalidSettingValue = BAD_REQUEST,
+    /// Changing this setting needs a proof with the device's key, which the
+    /// service cannot give yet.
+    SettingProtected = CONFLICT,
+    /// A secret is never sent over this connection (TCP).
+    InsecureLink = CONFLICT,
+    /// The device refused or did not answer.
+    DeviceRefused = BAD_GATEWAY,
     /// The file is not a SlotPilot backup, or a broken one.
     InvalidBackup = BAD_REQUEST,
     /// The backup was made by a newer SlotPilot.
