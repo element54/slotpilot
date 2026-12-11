@@ -61,6 +61,15 @@ jobs:
       - name: Install UI dependencies
         working-directory: ui
         run: pnpm install --frozen-lockfile
+      # The UI's types of the HTTP API are made from schemas/openapi.json
+      # (which a Rust test keeps in step with the service); fail if they
+      # were not made anew after it changed.
+      - name: Check that the API types are up to date
+        working-directory: ui
+        shell: bash
+        run: |
+          pnpm gen:api
+          git diff --exit-code -- src/lib/api-types.ts
       - name: Check UI formatting
         working-directory: ui
         run: pnpm format:check
