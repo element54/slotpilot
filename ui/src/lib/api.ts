@@ -8,7 +8,7 @@ import { licenseEntries, type About, type LicenseEntry } from './about';
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
-import type { ControllerStatus, SpeechOutput } from './protocol';
+import type { ControllerStatus } from './protocol';
 import type { RosterKind } from './transfer';
 import type { ControllerInfo, IoLevels, PinName } from './wiring';
 
@@ -34,31 +34,18 @@ export const MAX_SESSION_LIFETIME_H = 30 * 24;
 export type Settings = Schemas['LoginSettings'];
 
 /** What the service opens in a browser on its machine after the start:
- * nothing, the start page, or a preset by its slug. */
-export interface BrowserSettings {
-  open: 'off' | 'home' | 'preset';
-  /** The preset's slug, with `open: 'preset'`. */
-  preset: string | null;
-}
+ * nothing, the start page, or a preset by its slug (`preset`, with `open:
+ * 'preset'`). The service always sends `preset` and takes it missing; the
+ * UI always sends it. */
+export type BrowserSettings = Required<Schemas['BrowserSettings']>;
 
-/** What the displays speak (see `SpeechSettings` of the protocol). */
-export interface SpeechChoice {
-  output: SpeechOutput;
-  /** Race event kinds that no display speaks. */
-  muted: string[];
-  /** Race event kinds spoken in their short form. */
-  short: string[];
-  /** Whether announcements without times are prepared ahead. */
-  prepare: boolean;
-  /** The voice of each language by its code; a language left out has the
-   * default voice. */
-  voices: Record<string, string>;
-}
+/** What the displays speak (see `SpeechSettings` of the protocol); `voices`:
+ * the voice of each language by its code, a language left out has the
+ * default voice. */
+export type SpeechChoice = Schemas['SpeechSettingsInput'];
 
 /** The speech settings as the service has them, with the engines it found. */
-export interface SpeechSettingsReply extends SpeechChoice {
-  engines: { piper: boolean; espeak: boolean };
-}
+export type SpeechSettingsReply = Schemas['SpeechSettings'];
 
 /** Where this browser stands; `setup`: no user exists yet, create the
  * first administrator. */
@@ -327,69 +314,31 @@ export type Car = Schemas['Car'];
  * writes them. */
 export type Preset = Schemas['Preset'];
 
-export type SpeechEngine = 'piper' | 'espeak-ng';
+export type SpeechEngine = Schemas['Engine'];
 
-/** A voice of the service's speech output. */
-export interface Voice {
-  id: string;
-  /** The language it speaks; `null`: every language. */
-  language: string | null;
-  engine: SpeechEngine;
-}
+/** A voice of the service's speech output; `language` `null`: every
+ * language. */
+export type Voice = Schemas['Voice'];
 
-/** An announcement for the service to prepare ahead. */
-export interface PrepareItem {
-  language: string;
-  /** `null`: the language's default voice. */
-  voice: string | null;
-  text: string;
-}
+/** An announcement for the service to prepare ahead; `voice` `null`: the
+ * language's default voice. */
+export type PrepareItem = Schemas['PrepareItem'];
 
 /** How much the speech cache holds, and how far the preparation got. */
-export interface SpeechCache {
-  files: number;
-  bytes: number;
-  prepared: { enabled: boolean; total: number; done: number };
-}
+export type SpeechCache = Schemas['SpeechCache'];
 
 /** A Piper voice of the catalogue on the internet. */
-export interface CatalogVoice {
-  id: string;
-  /** The language code, e.g. `de`. */
-  language: string;
-  /** Language and region, e.g. `de_DE`. */
-  locale: string;
-  name: string;
-  /** `x_low`, `low`, `medium` or `high`. */
-  quality: string;
-  speakers: number;
-  size_bytes: number;
-}
+export type CatalogVoice = Schemas['CatalogVoice'];
 
 /** A Piper voice in the service's voices folder. */
-export interface InstalledVoice {
-  id: string;
-  language: string;
-  size_bytes: number;
-}
+export type InstalledVoice = Schemas['InstalledVoice'];
 
-/** The voice download under way or the last one. */
-export interface VoiceDownload {
-  id: string;
-  language: string;
-  state: 'running' | 'done' | 'failed';
-  done_bytes: number;
-  total_bytes: number;
-  /** Why it failed: the server was not reached, the file is not what the
-   * catalogue says, or it could not be written. */
-  error: 'network' | 'checksum' | 'write' | null;
-  detail: string | null;
-}
+/** The voice download under way or the last one; `error`: the server was
+ * not reached, the file is not what the catalogue says, or it could not be
+ * written. */
+export type VoiceDownload = Schemas['DownloadStatus'];
 
-export interface InstalledVoices {
-  voices: InstalledVoice[];
-  download: VoiceDownload | null;
-}
+export type InstalledVoices = Schemas['InstalledVoices'];
 
 /** The voices that speak `language`, the default first. */
 export function voicesFor(voices: Voice[], language: string): Voice[] {
@@ -792,7 +741,7 @@ export class Api {
 
   /** The voices that can speak now; needs no login. */
   async voices(): Promise<Voice[]> {
-    const reply: { voices: Voice[] } = await this.#request('GET', '/api/speech/voices');
+    const reply: Schemas['Voices'] = await this.#request('GET', '/api/speech/voices');
     return reply.voices;
   }
 
@@ -831,12 +780,14 @@ export class Api {
 
   /** The announcements the service prepares ahead (race control). */
   prepareSpeech(items: PrepareItem[]): Promise<void> {
-    return this.#request('PUT', '/api/speech/prepare', { items });
+    return this.#request('PUT', '/api/speech/prepare', {
+      items,
+    } satisfies Schemas['SpeechToPrepare']);
   }
 
   /** The voices of the Piper catalogue on the internet (administrators). */
   async voiceCatalog(): Promise<CatalogVoice[]> {
-    const reply: { voices: CatalogVoice[] } = await this.#request(
+    const reply: Schemas['VoiceCatalog'] = await this.#request(
       'GET',
       '/api/settings/speech/catalog',
     );
