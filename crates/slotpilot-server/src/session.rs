@@ -26,14 +26,14 @@ use slotpilot_store::{
 };
 
 use crate::protocol::{
-    AnnouncementDto, ChangeRuleDto, CorrectionDto, CorrectionEntryDto, DriverRef, EntrantDto,
-    EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingFormatDto,
-    MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
-    PenaltyRulesDto, PenaltySourceDto, PenaltyStatusDto, PodiumDto, PodiumRanking, PracticeDto,
-    ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
-    RecoveryDto, RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto,
-    SessionKind, Snapshot, StandingDto, StartLightsDto, StartOrder, StopAndGoDto,
-    StopAndGoRulesDto, TrackDto,
+    AnnouncementDto, ChangeRuleDto, ControllerDto, CorrectionDto, CorrectionEntryDto, DriverRef,
+    EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
+    MeetingFormatDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
+    PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto, PenaltyStatusDto, PodiumDto, PodiumRanking,
+    PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto,
+    RecordBeatenDto, RecoveryDto, RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto,
+    SeedingDto, SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
+    StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -2587,6 +2587,12 @@ impl Session {
         self.heat.is_none() && self.countdown.is_none()
     }
 
+    /// Whether the session waits in setup: no run under way, no start
+    /// lights counting down and no interrupted run offered.
+    pub fn waits_in_setup(&self) -> bool {
+        self.in_setup() && self.recovery.is_none()
+    }
+
     /// Whether the start lights count down to a start or resume.
     pub fn counting_down(&self) -> bool {
         self.countdown.is_some()
@@ -3769,23 +3775,10 @@ impl Session {
                 chaos_buttons: features.chaos,
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
-            mini: self.mini,
             mode: mode(profile.rules.mode),
             fuel: profile.rules.fuel.is_some(),
             elapsed_ms,
             standings,
-            profiles: ProfileLists {
-                tracks: self
-                    .tracks
-                    .iter()
-                    .map(|p| profile_ref(&p.id, &p.name))
-                    .collect(),
-                races: self
-                    .races
-                    .iter()
-                    .map(|p| profile_ref(&p.id, &p.name))
-                    .collect(),
-            },
             practice: PracticeDto {
                 ranking: match profile.practice.ranking {
                     PracticeRanking::BestLap => RankingDto::BestLap,
@@ -3817,7 +3810,6 @@ impl Session {
                 },
             },
             meeting: self.meeting_dto(),
-            recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             start_lights: self.start_lights_dto(state, now),
             power_cut: match self.team_race() {
                 Some((race, _)) if state == RaceStatus::Running => {
@@ -3835,8 +3827,6 @@ impl Session {
                     state,
                     RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
                 ),
-            controller: None,
-            speech: None,
             chaos_switches: {
                 let mut on = self.chaos_switches.clone();
                 on.sort();
@@ -3856,6 +3846,18 @@ impl Session {
                 })
                 .collect(),
             podium: self.podium(),
+        }
+    }
+
+    /// What changes rarely, with the controller's connection and the
+    /// speech settings the service keeps.
+    pub fn status(&self, controller: ControllerDto, speech: SpeechDto) -> Status {
+        let profile = self.profile();
+        Status {
+            speech,
+            controller,
+            recovery: self.recovery.as_ref().map(|r| r.info.clone()),
+            mini: self.mini,
             penalty_rules: PenaltyRulesDto {
                 catalog: profile
                     .penalties
@@ -3871,6 +3873,18 @@ impl Session {
                     within_laps: profile.rules.stop_and_go.within_laps,
                     replacement_ms: millis(profile.rules.stop_and_go.replacement),
                 },
+            },
+            profiles: ProfileLists {
+                tracks: self
+                    .tracks
+                    .iter()
+                    .map(|p| profile_ref(&p.id, &p.name))
+                    .collect(),
+                races: self
+                    .races
+                    .iter()
+                    .map(|p| profile_ref(&p.id, &p.name))
+                    .collect(),
             },
         }
     }
@@ -4746,6 +4760,31 @@ mod tests {
     };
     use slotpilot_store::ChangeRule;
     use slotpilot_store::ResultEventKind;
+
+    impl Session {
+        /// The status, with a connected simulator and the default speech
+        /// settings, which the service fills in.
+        fn status_now(&self) -> Status {
+            let controller = ControllerDto {
+                kind: crate::protocol::ControllerKind::Simulator,
+                port: None,
+                box_number: None,
+                address: None,
+                uid: None,
+                state: crate::protocol::ControllerState::Connected,
+                error: None,
+                detail: None,
+            };
+            let speech = SpeechDto {
+                output: slotpilot_store::SpeechOutput::Auto,
+                muted: Vec::new(),
+                short: Vec::new(),
+                prepare: false,
+                voices: Default::default(),
+            };
+            self.status(controller, speech)
+        }
+    }
 
     fn track_profile(id: &str, lanes: usize) -> TrackProfile {
         TrackProfile {
@@ -6005,14 +6044,10 @@ mod tests {
                 name: "Race r".into()
             }
         );
-        let tracks: Vec<_> = snapshot
-            .profiles
-            .tracks
-            .iter()
-            .map(|p| p.id.as_str())
-            .collect();
+        let profiles = setup.session.status_now().profiles;
+        let tracks: Vec<_> = profiles.tracks.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(tracks, ["a", "b"]);
-        assert_eq!(snapshot.profiles.races.len(), 1);
+        assert_eq!(profiles.races.len(), 1);
     }
 
     #[test]
@@ -7065,7 +7100,7 @@ mod tests {
         let mut after = Setup::new(RaceMode::Laps(10));
         after.at(300);
         after.session.offer_recovery(journal.clone(), Some(10_000));
-        let offer = after.session.snapshot().recovery.unwrap();
+        let offer = after.session.status_now().recovery.unwrap();
         assert_eq!(offer.kind, SessionKind::Race);
         assert_eq!(offer.elapsed_ms, 9_000);
         assert_eq!(after.session.snapshot().state, RaceStatus::Setup);
@@ -7073,7 +7108,7 @@ mod tests {
         after.session.recover().unwrap();
         let snapshot = after.session.snapshot();
         assert_eq!(snapshot.state, RaceStatus::Paused);
-        assert_eq!(snapshot.recovery, None);
+        assert_eq!(after.session.status_now().recovery, None);
         assert_eq!(snapshot.elapsed_ms, 9_000);
         assert_eq!(after.laps(), laps);
         assert_eq!(snapshot.track.lanes[0].driver, driver(0).driver);
@@ -7151,7 +7186,7 @@ mod tests {
         let mut after = Setup::new(RaceMode::Laps(5));
         after.session.offer_recovery(journal.clone(), None);
         after.session.discard_recovery().unwrap();
-        assert_eq!(after.session.snapshot().recovery, None);
+        assert_eq!(after.session.status_now().recovery, None);
         let (_, forgotten) = results(&mut after);
         assert_eq!(forgotten.len(), 1);
         assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
@@ -7161,7 +7196,7 @@ mod tests {
         let mut other = Setup::new(RaceMode::Laps(5));
         other.session.offer_recovery(journal, None);
         other.command_at(0, Command::Start).unwrap();
-        assert_eq!(other.session.snapshot().recovery, None);
+        assert_eq!(other.session.status_now().recovery, None);
         assert_eq!(results(&mut other).1.len(), 1);
     }
 
@@ -7177,7 +7212,7 @@ mod tests {
 
         let mut after = Setup::new(RaceMode::Laps(1));
         after.session.offer_recovery(journal, None);
-        assert_eq!(after.session.snapshot().recovery, None);
+        assert_eq!(after.session.status_now().recovery, None);
         assert_eq!(after.session.take_journal_changes(), [JournalChange::Clear]);
     }
 
@@ -7264,7 +7299,7 @@ mod tests {
         journal_of(&mut before, &mut journal);
         let mut after = Setup::new(RaceMode::Laps(5));
         after.session.offer_recovery(journal, Some(1_000));
-        assert!(after.session.snapshot().recovery.is_some());
+        assert!(after.session.status_now().recovery.is_some());
         assert!(!power(&after));
         after.session.discard_recovery().unwrap();
         assert!(power(&after));
@@ -8238,7 +8273,7 @@ mod tests {
         assert_eq!(snapshot.kind, SessionKind::Mini);
         assert_eq!(snapshot.mode, Mode::Laps { laps: 2 });
         assert!(snapshot.fuel);
-        assert_eq!(snapshot.mini, mini(2, Some(5.0), false));
+        assert_eq!(setup.session.status_now().mini, mini(2, Some(5.0), false));
         setup.command_at(0, Command::Start).unwrap();
         assert_eq!(setup.session.snapshot().kind, SessionKind::Mini);
         setup.pass(0, 4_000);
@@ -8293,7 +8328,7 @@ mod tests {
         let mut other = Setup::new(RaceMode::Laps(10));
         other.session.restore_choices(&choices, Vec::new()).unwrap();
         assert_eq!(other.session.snapshot().kind, SessionKind::Mini);
-        assert_eq!(other.session.snapshot().mini, mini(4, Some(3.0), true));
+        assert_eq!(other.session.status_now().mini, mini(4, Some(3.0), true));
         // Choices kept before mini races existed have none.
         let mut old = serde_json::to_value(&choices).unwrap();
         old.as_object_mut().unwrap().remove("mini");
@@ -8315,7 +8350,7 @@ mod tests {
         let mut after = Setup::new(RaceMode::Laps(10));
         after.session.offer_recovery(journal, Some(5_000));
         assert_eq!(
-            after.session.snapshot().recovery.map(|r| r.kind),
+            after.session.status_now().recovery.map(|r| r.kind),
             Some(SessionKind::Mini)
         );
         after.session.recover().unwrap();
@@ -9580,7 +9615,7 @@ mod tests {
             penalty: Penalty::Time(Duration::from_secs(5)),
         }];
         let setup = with_profile(profile);
-        let rules = setup.session.snapshot().penalty_rules;
+        let rules = setup.session.status_now().penalty_rules;
         assert_eq!(rules.catalog[0].name, "Pushing");
         assert_eq!(
             rules.catalog[0].penalty,

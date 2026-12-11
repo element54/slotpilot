@@ -35,7 +35,6 @@ const snapshot = {
   standings: [
     { lane: 0, laps: 2, last_lap_ms: 4100, best_lap_ms: 4000, finished: false, gap: null },
   ],
-  profiles: { tracks: [{ id: 'home', name: 'Home' }], races: [{ id: 'laps-10', name: '10 laps' }] },
 };
 
 describe('parseServerMessage', () => {
@@ -45,6 +44,15 @@ describe('parseServerMessage', () => {
       type: 'error',
       code: 'not_allowed',
     });
+  });
+
+  it('reads the status', () => {
+    const status = {
+      type: 'status',
+      profiles: { tracks: [{ id: 'home', name: 'Home' }], races: [] },
+      recovery: null,
+    };
+    expect(parseServerMessage(JSON.stringify(status))).toEqual(status);
   });
 
   it('reads announcements', () => {

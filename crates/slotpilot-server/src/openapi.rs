@@ -58,9 +58,13 @@ pub const DOCS_PATH: &str = "/api/docs";
                        Live data comes over the WebSocket `/ws`, which OpenAPI does not \
                        describe as an operation; its messages are components here. The service \
                        sends JSON text messages of the schema `ServerMessage`, told apart by \
-                       `type`: `snapshot` (the race as it stands, after every change and ten \
-                       times a second while a run is live or the start lights count down), \
-                       `announcements` (the race events, after the snapshot that shows them) \
+                       `type`: `status` (what changes rarely: speech settings, the controller \
+                       and its connection, a run interrupted by a crash, the mini race, penalty \
+                       rules, the profiles to choose from; on connecting, whenever it changes, \
+                       and again with a fresh snapshot to a client that missed messages), \
+                       `snapshot` (the race as it stands: on connecting after the status, after \
+                       every change and ten times a second while a run is live or the start \
+                       lights count down), `announcements` (the race events, after the snapshot that shows them) \
                        and, while administrators measure how long passes take to show, `probe` \
                        (answered with `probe_ack`). Every client gets the same messages; \
                        reading needs no login. A client sends commands, the schema `Command`, \

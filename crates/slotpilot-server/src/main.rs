@@ -76,7 +76,6 @@ use axum::routing::get;
 use slotpilot_cc_sim::Simulator;
 use slotpilot_store::profile::MAX_LANES;
 use slotpilot_store::{Database, Photos, ProfileDir, db};
-use tokio::sync::broadcast::error::RecvError;
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::{same_origin, session_token};
@@ -435,7 +434,8 @@ async fn websocket(
     upgrade.on_upgrade(move |socket| client(socket, service, token))
 }
 
-/// Serves one browser: sends every snapshot and handles its messages.
+/// Serves one browser: sends it the status, every snapshot and the other
+/// messages for all browsers, and handles its messages.
 /// `token` is the browser's session, checked again for every message.
 async fn client(mut socket: WebSocket, service: Service, token: Option<String>) {
     let Service { app, auth } = service;
@@ -445,25 +445,16 @@ async fn client(mut socket: WebSocket, service: Service, token: Option<String>) 
 }
 
 async fn serve_client(socket: &mut WebSocket, app: &App, auth: &Auth, token: Option<&str>) {
-    let mut updates = app.subscribe();
-    if socket
-        .send(Message::Text(app.snapshot_json().into()))
-        .await
-        .is_err()
-    {
-        return;
-    }
+    let mut feed = app.feed();
     loop {
         tokio::select! {
-            update = updates.recv() => match update {
-                Ok(json) => {
+            update = feed.next() => match update {
+                Some(json) => {
                     if socket.send(Message::Text(json.into())).await.is_err() {
                         break;
                     }
                 }
-                // Missed snapshots don't matter: the next one is complete.
-                Err(RecvError::Lagged(_)) => {}
-                Err(RecvError::Closed) => break,
+                None => break,
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {

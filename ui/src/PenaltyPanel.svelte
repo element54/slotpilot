@@ -7,15 +7,18 @@
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
   import { penaltiesOfHeat, penaltyKindsFor, penaltyText } from './lib/penalties';
-  import type { ClientMessage, Penalty, Snapshot } from './lib/protocol';
+  import type { ClientMessage, Penalty, PenaltyRules, Snapshot } from './lib/protocol';
 
   let {
     snapshot,
+    rules,
     name,
     send,
     t,
   }: {
     snapshot: Snapshot;
+    /** The race profile's penalty catalog and stop-and-go rules. */
+    rules: PenaltyRules;
     /** What the standings call row `row`: its driver, else the lane. */
     name: (row: number) => string;
     send: (message: ClientMessage) => void;
@@ -81,11 +84,11 @@
     <PenaltyForm
       {targets}
       {kinds}
-      catalog={snapshot.penalty_rules.catalog}
+      catalog={rules.catalog}
       stopAndGoHint={t('penalties.stop_and_go_rules', {
-        stand: snapshot.penalty_rules.stop_and_go.stand_ms / 1000,
-        laps: snapshot.penalty_rules.stop_and_go.within_laps,
-        replacement: snapshot.penalty_rules.stop_and_go.replacement_ms / 1000,
+        stand: rules.stop_and_go.stand_ms / 1000,
+        laps: rules.stop_and_go.within_laps,
+        replacement: rules.stop_and_go.replacement_ms / 1000,
       })}
       {t}
       ongive={give}

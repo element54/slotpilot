@@ -373,7 +373,7 @@ mod tests {
         super::router(state).split_for_parts().0
     }
     use crate::api::SESSION_COOKIE;
-    use crate::app::tests::{app, snapshot};
+    use crate::app::tests::{app, status as live_status};
     use crate::speech::tests::{add_voice, speech};
 
     struct Fixture {
@@ -494,7 +494,7 @@ mod tests {
             json!({"de": "de_DE-kerstin-low", "en": "espeak-ng"})
         );
         // Every browser follows them.
-        let speech = &snapshot(&f.app)["speech"];
+        let speech = &live_status(&f.app)["speech"];
         assert_eq!(speech["output"], "browser");
         assert_eq!(speech["short"], json!(["finished"]));
         assert_eq!(speech["voices"]["de"], "de_DE-kerstin-low");
@@ -545,7 +545,7 @@ mod tests {
         assert_eq!(status, StatusCode::FORBIDDEN);
         let (status, _) = f.call(Method::PUT, race_control, Some(body)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(snapshot(&f.app)["speech"]["output"], "auto");
+        assert_eq!(live_status(&f.app)["speech"]["output"], "auto");
     }
 
     #[tokio::test]
@@ -612,7 +612,7 @@ mod tests {
             .call_at("/api/settings/speech/cache", Method::GET, admin, None)
             .await;
         assert_eq!(body["prepared"]["enabled"], false);
-        assert_eq!(snapshot(&f.app)["speech"]["prepare"], false);
+        assert_eq!(live_status(&f.app)["speech"]["prepare"], false);
     }
 
     #[tokio::test]

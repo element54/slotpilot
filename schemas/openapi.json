@@ -7421,6 +7421,29 @@
             "description": "The race as it stands, to every client: after every change, and\nten times a second while a run is live or the start lights count\ndown."
           },
           {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Status",
+                "description": "What changes rarely, to every client: on connecting, whenever it\nchanges, and again after messages the client missed. Comes before\nthe snapshot it belongs to."
+              },
+              {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "status"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "What changes rarely, to every client: on connecting, whenever it\nchanges, and again after messages the client missed. Comes before\nthe snapshot it belongs to."
+          },
+          {
             "description": "What just happened in the race, for announcements; in order. Sent\nto every client after the snapshot that shows it.",
             "properties": {
               "events": {
@@ -7507,7 +7530,7 @@
         "description": "Everything a race view needs to show the race.",
         "properties": {
           "chaos_switches": {
-            "description": "The penalties of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.\nThe chaos switches that are on, by lane (`null`: one without a\nlane): nothing starts or resumes until they are off.",
+            "description": "The chaos switches that are on, by lane (`null`: one without a\nlane): nothing starts or resumes until they are off.",
             "items": {
               "minimum": 0,
               "type": [
@@ -7516,17 +7539,6 @@
               ]
             },
             "type": "array"
-          },
-          "controller": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ControllerDto",
-                "description": "The track controller and how the connection to it stands; filled\nin by the service."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "corrections": {
             "description": "The corrections of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.",
@@ -7560,21 +7572,15 @@
               }
             ]
           },
-          "mini": {
-            "$ref": "#/components/schemas/MiniRace",
-            "description": "How a mini race is set up, kept while other kinds are chosen."
-          },
           "mode": {
             "$ref": "#/components/schemas/Mode"
           },
           "penalties": {
+            "description": "The penalties of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.",
             "items": {
               "$ref": "#/components/schemas/PenaltyEntry"
             },
             "type": "array"
-          },
-          "penalty_rules": {
-            "$ref": "#/components/schemas/PenaltyRules"
           },
           "podium": {
             "oneOf": [
@@ -7598,38 +7604,12 @@
           "practice": {
             "$ref": "#/components/schemas/Practice"
           },
-          "profiles": {
-            "$ref": "#/components/schemas/ProfileLists",
-            "description": "The profiles to choose from before the start."
-          },
           "qualifying": {
             "$ref": "#/components/schemas/Qualifying"
           },
           "race_profile": {
             "$ref": "#/components/schemas/ProfileRef",
-            "description": "The race profile chosen for races. A mini race has none: `mode`,\n`fuel` and the rest then come from `mini`."
-          },
-          "recovery": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Recovery",
-                "description": "A run interrupted by a crash of the service, found on its start;\nrace control continues it (paused) or discards it."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "speech": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Speech",
-                "description": "What the displays speak, as administrators set it; filled in by\nthe service."
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "description": "The race profile chosen for races. A mini race has none: `mode`,\n`fuel` and the rest then come from the status's `mini`."
           },
           "standings": {
             "description": "Leader first. Before the start, every lane in lane order.",
@@ -7666,24 +7646,18 @@
           "state",
           "track",
           "race_profile",
-          "mini",
           "mode",
           "fuel",
           "elapsed_ms",
           "standings",
-          "profiles",
           "practice",
           "qualifying",
           "meeting",
-          "recovery",
           "start_lights",
           "track_power",
           "power_cut",
-          "controller",
-          "speech",
           "chaos_switches",
           "penalties",
-          "penalty_rules",
           "corrections",
           "podium"
         ],
@@ -8058,6 +8032,51 @@
           "qualifying"
         ],
         "type": "string"
+      },
+      "Status": {
+        "description": "What changes rarely, as the message `status`: sent to every client on\nconnecting, whenever something in it changes, and again to a client\nthat missed messages.",
+        "properties": {
+          "controller": {
+            "$ref": "#/components/schemas/ControllerDto",
+            "description": "The track controller and how the connection to it stands."
+          },
+          "mini": {
+            "$ref": "#/components/schemas/MiniRace",
+            "description": "How a mini race is set up, kept while other kinds are chosen."
+          },
+          "penalty_rules": {
+            "$ref": "#/components/schemas/PenaltyRules",
+            "description": "The penalty catalog and stop-and-go rules of what is chosen: the\nrace profile, or a mini race's defaults."
+          },
+          "profiles": {
+            "$ref": "#/components/schemas/ProfileLists",
+            "description": "The profiles to choose from in setup."
+          },
+          "recovery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Recovery",
+                "description": "A run interrupted by a crash of the service, found on its start;\nrace control continues it (paused) or discards it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "speech": {
+            "$ref": "#/components/schemas/Speech",
+            "description": "What the displays speak, as administrators set it."
+          }
+        },
+        "required": [
+          "speech",
+          "controller",
+          "recovery",
+          "mini",
+          "penalty_rules",
+          "profiles"
+        ],
+        "type": "object"
       },
       "StopAndGo": {
         "description": "A stop-and-go a driver still has to serve.",
@@ -9188,7 +9207,7 @@
     }
   },
   "info": {
-    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login (the `slotpilot_session` cookie); reading public data does not.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `snapshot` (the race as it stands, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Every client gets the same messages; reading needs no login. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs the login cookie sent with the upgrade request from a page of the service itself, with a role that may give it; `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`.",
+    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login (the `slotpilot_session` cookie); reading public data does not.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `status` (what changes rarely: speech settings, the controller and its connection, a run interrupted by a crash, the mini race, penalty rules, the profiles to choose from; on connecting, whenever it changes, and again with a fresh snapshot to a client that missed messages), `snapshot` (the race as it stands: on connecting after the status, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Every client gets the same messages; reading needs no login. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs the login cookie sent with the upgrade request from a page of the service itself, with a role that may give it; `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`.",
     "license": {
       "identifier": "GPL-3.0-or-later",
       "name": "GPL-3.0-or-later"

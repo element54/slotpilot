@@ -4219,6 +4219,10 @@ export interface components {
           /** @enum {string} */
           type: 'snapshot';
         })
+      | (components['schemas']['Status'] & {
+          /** @enum {string} */
+          type: 'status';
+        })
       | {
           events: components['schemas']['Announcement'][];
           /** @enum {string} */
@@ -4249,13 +4253,10 @@ export interface components {
     /** @description Everything a race view needs to show the race. */
     Snapshot: {
       /**
-       * @description The penalties of the run under way or just over (in a race in
-       *     heats, of every heat driven so far), in order.
-       *     The chaos switches that are on, by lane (`null`: one without a
+       * @description The chaos switches that are on, by lane (`null`: one without a
        *     lane): nothing starts or resumes until they are off.
        */
       chaos_switches: (number | null)[];
-      controller: components['schemas']['ControllerDto'] | null;
       /**
        * @description The corrections of the run under way or just over (in a race in
        *     heats, of every heat driven so far), in order.
@@ -4271,11 +4272,12 @@ export interface components {
       /** @description What runs, or is chosen for the next start. */
       kind: components['schemas']['SessionKind'];
       meeting: components['schemas']['Meeting'] | null;
-      /** @description How a mini race is set up, kept while other kinds are chosen. */
-      mini: components['schemas']['MiniRace'];
       mode: components['schemas']['Mode'];
+      /**
+       * @description The penalties of the run under way or just over (in a race in
+       *     heats, of every heat driven so far), in order.
+       */
       penalties: components['schemas']['PenaltyEntry'][];
-      penalty_rules: components['schemas']['PenaltyRules'];
       podium: components['schemas']['Podium'] | null;
       /**
        * @description Lanes without power for a while after a driver change, while the
@@ -4283,16 +4285,12 @@ export interface components {
        */
       power_cut: number[];
       practice: components['schemas']['Practice'];
-      /** @description The profiles to choose from before the start. */
-      profiles: components['schemas']['ProfileLists'];
       qualifying: components['schemas']['Qualifying'];
       /**
        * @description The race profile chosen for races. A mini race has none: `mode`,
-       *     `fuel` and the rest then come from `mini`.
+       *     `fuel` and the rest then come from the status's `mini`.
        */
       race_profile: components['schemas']['ProfileRef'];
-      recovery: components['schemas']['Recovery'] | null;
-      speech: components['schemas']['Speech'] | null;
       /** @description Leader first. Before the start, every lane in lane order. */
       standings: components['schemas']['Standing'][];
       start_lights: components['schemas']['StartLights'] | null;
@@ -4439,6 +4437,27 @@ export interface components {
      * @enum {string}
      */
     StartOrder: 'random' | 'manual' | 'qualifying';
+    /**
+     * @description What changes rarely, as the message `status`: sent to every client on
+     *     connecting, whenever something in it changes, and again to a client
+     *     that missed messages.
+     */
+    Status: {
+      /** @description The track controller and how the connection to it stands. */
+      controller: components['schemas']['ControllerDto'];
+      /** @description How a mini race is set up, kept while other kinds are chosen. */
+      mini: components['schemas']['MiniRace'];
+      /**
+       * @description The penalty catalog and stop-and-go rules of what is chosen: the
+       *     race profile, or a mini race's defaults.
+       */
+      penalty_rules: components['schemas']['PenaltyRules'];
+      /** @description The profiles to choose from in setup. */
+      profiles: components['schemas']['ProfileLists'];
+      recovery: components['schemas']['Recovery'] | null;
+      /** @description What the displays speak, as administrators set it. */
+      speech: components['schemas']['Speech'];
+    };
     /** @description A stop-and-go a driver still has to serve. */
     StopAndGo: {
       /**

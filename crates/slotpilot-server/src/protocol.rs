@@ -392,6 +392,10 @@ pub enum ServerMessage {
     /// ten times a second while a run is live or the start lights count
     /// down.
     Snapshot(Box<Snapshot>),
+    /// What changes rarely, to every client: on connecting, whenever it
+    /// changes, and again after messages the client missed. Comes before
+    /// the snapshot it belongs to.
+    Status(Box<Status>),
     /// What just happened in the race, for announcements; in order. Sent
     /// to every client after the snapshot that shows it.
     Announcements { events: Vec<AnnouncementDto> },
@@ -453,10 +457,8 @@ pub struct Snapshot {
     /// The track profile of the race, or chosen for the next one.
     pub track: TrackDto,
     /// The race profile chosen for races. A mini race has none: `mode`,
-    /// `fuel` and the rest then come from `mini`.
+    /// `fuel` and the rest then come from the status's `mini`.
     pub race_profile: ProfileRef,
-    /// How a mini race is set up, kept while other kinds are chosen.
-    pub mini: MiniRace,
     pub mode: Mode,
     /// Whether races under the race profile use fuel.
     pub fuel: bool,
@@ -464,8 +466,6 @@ pub struct Snapshot {
     pub elapsed_ms: u64,
     /// Leader first. Before the start, every lane in lane order.
     pub standings: Vec<StandingDto>,
-    /// The profiles to choose from before the start.
-    pub profiles: ProfileLists,
     pub practice: PracticeDto,
     pub qualifying: QualifyingDto,
     /// The race in heats, if the race profile drives one; `None` for one
@@ -473,10 +473,6 @@ pub struct Snapshot {
     /// show that heat; between heats, the last heat driven.
     #[schema(required = true)]
     pub meeting: Option<MeetingDto>,
-    /// A run interrupted by a crash of the service, found on its start;
-    /// race control continues it (paused) or discards it.
-    #[schema(required = true)]
-    pub recovery: Option<RecoveryDto>,
     /// The start lights, if the race profile has them and they show
     /// anything: red while they count down to a start or resume, green
     /// for a few seconds after the start, yellow during a pause.
@@ -490,21 +486,12 @@ pub struct Snapshot {
     /// Lanes without power for a while after a driver change, while the
     /// rest of the track has it.
     pub power_cut: Vec<usize>,
-    /// The track controller and how the connection to it stands; filled
-    /// in by the service.
-    #[schema(required = true)]
-    pub controller: Option<ControllerDto>,
-    /// What the displays speak, as administrators set it; filled in by
-    /// the service.
-    #[schema(required = true)]
-    pub speech: Option<SpeechDto>,
-    /// The penalties of the run under way or just over (in a race in
-    /// heats, of every heat driven so far), in order.
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,
+    /// The penalties of the run under way or just over (in a race in
+    /// heats, of every heat driven so far), in order.
     pub penalties: Vec<PenaltyEntryDto>,
-    pub penalty_rules: PenaltyRulesDto,
     /// The corrections of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
     pub corrections: Vec<CorrectionEntryDto>,
@@ -513,6 +500,28 @@ pub struct Snapshot {
     /// result) is over; `None` otherwise, and after practice.
     #[schema(required = true)]
     pub podium: Option<PodiumDto>,
+}
+
+/// What changes rarely, as the message `status`: sent to every client on
+/// connecting, whenever something in it changes, and again to a client
+/// that missed messages.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct Status {
+    /// What the displays speak, as administrators set it.
+    pub speech: SpeechDto,
+    /// The track controller and how the connection to it stands.
+    pub controller: ControllerDto,
+    /// A run interrupted by a crash of the service, found on its start;
+    /// race control continues it (paused) or discards it.
+    #[schema(required = true)]
+    pub recovery: Option<RecoveryDto>,
+    /// How a mini race is set up, kept while other kinds are chosen.
+    pub mini: MiniRace,
+    /// The penalty catalog and stop-and-go rules of what is chosen: the
+    /// race profile, or a mini race's defaults.
+    pub penalty_rules: PenaltyRulesDto,
+    /// The profiles to choose from in setup.
+    pub profiles: ProfileLists,
 }
 
 /// The final classification of a run that is over, as the winner screen
@@ -1276,6 +1285,7 @@ mod tests {
             "ProfileLists",
             "ControllerDto",
             "MiniRace",
+            "Status",
         ] {
             assert!(schemas[name].is_object(), "{name} is no component");
         }
@@ -1290,7 +1300,10 @@ mod tests {
                 tagged["properties"]["type"]["enum"][0].as_str().unwrap()
             })
             .collect();
-        assert_eq!(kinds, ["snapshot", "announcements", "probe", "error"]);
+        assert_eq!(
+            kinds,
+            ["snapshot", "status", "announcements", "probe", "error"]
+        );
     }
 
     #[test]
@@ -1441,7 +1454,6 @@ mod tests {
                 id: "laps-10".into(),
                 name: "10 laps".into(),
             },
-            mini: MiniRace::default(),
             mode: Mode::Laps { laps: 10 },
             fuel: true,
             elapsed_ms: 8_100,
@@ -1502,16 +1514,6 @@ mod tests {
                     }),
                 },
             ],
-            profiles: ProfileLists {
-                tracks: vec![ProfileRef {
-                    id: "home".into(),
-                    name: "Home".into(),
-                }],
-                races: vec![ProfileRef {
-                    id: "laps-10".into(),
-                    name: "10 laps".into(),
-                }],
-            },
             practice: PracticeDto {
                 ranking: RankingDto::BestLap,
                 time_limit_ms: None,
@@ -1524,7 +1526,6 @@ mod tests {
                 run: vec![1],
             },
             meeting: None,
-            recovery: None,
             start_lights: Some(StartLightsDto {
                 red: 3,
                 green: false,
@@ -1532,23 +1533,6 @@ mod tests {
             }),
             track_power: false,
             power_cut: vec![1],
-            controller: Some(ControllerDto {
-                kind: ControllerKind::LegacyArduinoDue,
-                port: Some("/dev/ttyACM0".into()),
-                box_number: None,
-                address: None,
-                uid: None,
-                state: ControllerState::Failed,
-                error: Some(ControllerError::NoAnswer),
-                detail: Some("the controller does not answer".into()),
-            }),
-            speech: Some(SpeechDto {
-                output: SpeechOutput::Auto,
-                muted: vec!["lap_completed".into()],
-                short: vec!["fastest_lap".into()],
-                prepare: true,
-                voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
-            }),
             penalties: vec![
                 PenaltyEntryDto {
                     id: 0,
@@ -1571,17 +1555,6 @@ mod tests {
                     source: PenaltySourceDto::Chaos,
                 },
             ],
-            penalty_rules: PenaltyRulesDto {
-                catalog: vec![NamedPenaltyDto {
-                    name: "Pushing".into(),
-                    penalty: PenaltyDto::Time { time_ms: 5_000 },
-                }],
-                stop_and_go: StopAndGoRulesDto {
-                    stand_ms: 5_000,
-                    within_laps: 3,
-                    replacement_ms: 20_000,
-                },
-            },
             chaos_switches: vec![Some(1), None],
             corrections: vec![CorrectionEntryDto {
                 id: 0,
@@ -1636,7 +1609,6 @@ mod tests {
                      "team": null, "drivers": []},
                 ], "power_relays": true, "chaos_buttons": false},
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
-                "mini": {"length": {"kind": "laps", "laps": 10}, "fuel_per_lap": null, "start_lights": true},
                 "mode": {"kind": "laps", "laps": 10},
                 "fuel": true,
                 "elapsed_ms": 8100,
@@ -1659,10 +1631,6 @@ mod tests {
                                                 "spoken_name": null, "photo": null},
                                      "in_ms": 42000}},
                 ],
-                "profiles": {
-                    "tracks": [{"id": "home", "name": "Home"}],
-                    "races": [{"id": "laps-10", "name": "10 laps"}],
-                },
                 "practice": {"ranking": "best_lap", "time_limit_ms": null},
                 "qualifying": {
                     "length": {"kind": "time", "duration_ms": 120000},
@@ -1670,10 +1638,89 @@ mod tests {
                     "run": [1],
                 },
                 "meeting": null,
-                "recovery": null,
                 "start_lights": {"red": 3, "green": false, "yellow": false},
                 "track_power": false,
                 "power_cut": [1],
+                "penalties": [
+                    {"id": 0, "heat": null, "lane": 1, "penalty": {"kind": "laps", "laps": 1},
+                     "status": "active", "lap": 1, "name": "Cutting", "source": "race_control"},
+                    {"id": 1, "heat": null, "lane": 1, "penalty": {"kind": "stop_and_go"},
+                     "status": "pending", "lap": 1, "name": null, "source": "chaos"},
+                ],
+                "chaos_switches": [1, null],
+                "corrections": [
+                    {"id": 0, "heat": null, "lane": 1,
+                     "correction": {"kind": "set_lap_time", "lap": 2, "time_ms": 4250},
+                     "revoked": false},
+                ],
+                "podium": {
+                    "ranking": "race",
+                    "entries": [{"position": 1, "lane": 1, "driver": null, "team": "Racers",
+                                 "laps": 40,
+                                 "time_ms": 245312, "best_lap_ms": 5874, "disqualified": false}],
+                    "track_record": {"lane": 1, "driver": null, "time_ms": 5874,
+                                     "previous_ms": 5902},
+                },
+            })
+        );
+    }
+
+    #[test]
+    fn writes_the_status() {
+        let status = Status {
+            controller: ControllerDto {
+                kind: ControllerKind::LegacyArduinoDue,
+                port: Some("/dev/ttyACM0".into()),
+                box_number: None,
+                address: None,
+                uid: None,
+                state: ControllerState::Failed,
+                error: Some(ControllerError::NoAnswer),
+                detail: Some("the controller does not answer".into()),
+            },
+            speech: SpeechDto {
+                output: SpeechOutput::Auto,
+                muted: vec!["lap_completed".into()],
+                short: vec!["fastest_lap".into()],
+                prepare: true,
+                voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
+            },
+            recovery: Some(RecoveryDto {
+                kind: SessionKind::Race,
+                track: "Home".into(),
+                race_profile: "10 laps".into(),
+                started_at: "2026-12-11T10:00:00Z".into(),
+                elapsed_ms: 61_000,
+            }),
+            mini: MiniRace::default(),
+            penalty_rules: PenaltyRulesDto {
+                catalog: vec![NamedPenaltyDto {
+                    name: "Pushing".into(),
+                    penalty: PenaltyDto::Time { time_ms: 5_000 },
+                }],
+                stop_and_go: StopAndGoRulesDto {
+                    stand_ms: 5_000,
+                    within_laps: 3,
+                    replacement_ms: 20_000,
+                },
+            },
+            profiles: ProfileLists {
+                tracks: vec![ProfileRef {
+                    id: "home".into(),
+                    name: "Home".into(),
+                }],
+                races: vec![ProfileRef {
+                    id: "laps-10".into(),
+                    name: "10 laps".into(),
+                }],
+            },
+        };
+        let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
+        assert_message(&value);
+        assert_eq!(
+            value,
+            json!({
+                "type": "status",
                 "controller": {
                     "kind": "legacy_arduino_due",
                     "port": "/dev/ttyACM0",
@@ -1691,29 +1738,16 @@ mod tests {
                     "prepare": true,
                     "voices": {"de": "de_DE-thorsten-medium"}
                 },
-                "penalties": [
-                    {"id": 0, "heat": null, "lane": 1, "penalty": {"kind": "laps", "laps": 1},
-                     "status": "active", "lap": 1, "name": "Cutting", "source": "race_control"},
-                    {"id": 1, "heat": null, "lane": 1, "penalty": {"kind": "stop_and_go"},
-                     "status": "pending", "lap": 1, "name": null, "source": "chaos"},
-                ],
+                "recovery": {"kind": "race", "track": "Home", "race_profile": "10 laps",
+                             "started_at": "2026-12-11T10:00:00Z", "elapsed_ms": 61000},
+                "mini": {"length": {"kind": "laps", "laps": 10}, "fuel_per_lap": null, "start_lights": true},
                 "penalty_rules": {
                     "catalog": [{"name": "Pushing", "penalty": {"kind": "time", "time_ms": 5000}}],
                     "stop_and_go": {"stand_ms": 5000, "within_laps": 3, "replacement_ms": 20000},
                 },
-                "chaos_switches": [1, null],
-                "corrections": [
-                    {"id": 0, "heat": null, "lane": 1,
-                     "correction": {"kind": "set_lap_time", "lap": 2, "time_ms": 4250},
-                     "revoked": false},
-                ],
-                "podium": {
-                    "ranking": "race",
-                    "entries": [{"position": 1, "lane": 1, "driver": null, "team": "Racers",
-                                 "laps": 40,
-                                 "time_ms": 245312, "best_lap_ms": 5874, "disqualified": false}],
-                    "track_record": {"lane": 1, "driver": null, "time_ms": 5874,
-                                     "previous_ms": 5902},
+                "profiles": {
+                    "tracks": [{"id": "home", "name": "Home"}],
+                    "races": [{"id": "laps-10", "name": "10 laps"}],
                 },
             })
         );

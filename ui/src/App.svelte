@@ -245,6 +245,9 @@
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
   const snapshot = $derived(connection.snapshot);
+  /** What changes rarely: speech settings, the controller, a run to
+   * recover, the mini race, penalty rules and the profile lists. */
+  const status = $derived(connection.status);
 
   // Race control tells the service which announcements to prepare ahead:
   // those without times for the drivers on the track.
@@ -255,7 +258,7 @@
       ? null
       : JSON.stringify([
           snapshot.kind,
-          snapshot.speech,
+          status?.speech,
           snapshot.track.lanes.map((lane) => [
             lane.name,
             lane.driver?.name,
@@ -266,7 +269,7 @@
   $effect(() => {
     if (prepareKey === null || !can(role, 'prepare_speech')) return;
     untrack(() => {
-      const speech = snapshot?.speech ?? null;
+      const speech = status?.speech ?? null;
       if (snapshot === null || speech === null) return;
       prepareSender.update(prepareItems(snapshot.track.lanes, snapshot.kind, speech));
     });
@@ -278,8 +281,8 @@
    * notice above says why. */
   const blocked = (command: Command) =>
     needsController(command) &&
-    (!connected(snapshot?.controller ?? null) || (snapshot?.chaos_switches.length ?? 0) > 0);
-  const canSimulate = $derived(can(role, 'simulate') && simulated(snapshot?.controller ?? null));
+    (!connected(status?.controller ?? null) || (snapshot?.chaos_switches.length ?? 0) > 0);
+  const canSimulate = $derived(can(role, 'simulate') && simulated(status?.controller ?? null));
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null);
   /** The start lights count down: setup is closed, a pause calls it off. */
@@ -472,7 +475,7 @@
           {snapshot.track.name} · {sessionTitle(snapshot, t)}
         </div>
         <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
-        {#if can(role, 'control_race') && snapshot.track.power_relays && connected(snapshot.controller)}
+        {#if can(role, 'control_race') && snapshot.track.power_relays && connected(status?.controller ?? null)}
           <div class="power" class:power-on={snapshot.track_power}>
             <span class="power-dot" aria-hidden="true"></span>
             {t(snapshot.track_power ? 'power.on' : 'power.off')}
@@ -493,7 +496,7 @@
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
       {/if}
-      {@const notice = controllerNotice(snapshot.controller, t)}
+      {@const notice = controllerNotice(status?.controller ?? null, t)}
       {#if notice}
         <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>
           {notice.text}
@@ -501,8 +504,8 @@
         </p>
       {/if}
     {/if}
-    {#if snapshot?.recovery && can(role, 'control_race')}
-      {@const recovery = snapshot.recovery}
+    {#if status?.recovery && can(role, 'control_race')}
+      {@const recovery = status.recovery}
       <section class="recovery" role="alert">
         <strong>{t('recovery.title')}</strong>
         <p>
@@ -583,7 +586,7 @@
         {api}
         {t}
         {language}
-        inSetup={snapshot?.state === 'setup' && !countingDown && snapshot.recovery === null}
+        inSetup={snapshot?.state === 'setup' && !countingDown && !status?.recovery}
         onloginchange={recheckLogin}
       />
     {:else if page === 'about'}
@@ -652,13 +655,15 @@
               onchange={(event) =>
                 connection.send({ type: 'select_track', id: event.currentTarget.value })}
             >
-              {#each snapshot.profiles.tracks as profile (profile.id)}
+              {#each status?.profiles.tracks ?? [] as profile (profile.id)}
                 <option value={profile.id}>{profile.name}</option>
               {/each}
             </select>
           </label>
           {#if snapshot.kind === 'mini'}
-            <MiniSetup mini={snapshot.mini} send={(message) => connection.send(message)} {t} />
+            {#if status}
+              <MiniSetup mini={status.mini} send={(message) => connection.send(message)} {t} />
+            {/if}
           {:else}
             <label>
               <span>{t('setup.race')}</span>
@@ -667,7 +672,7 @@
                 onchange={(event) =>
                   connection.send({ type: 'select_race', id: event.currentTarget.value })}
               >
-                {#each snapshot.profiles.races as profile (profile.id)}
+                {#each status?.profiles.races ?? [] as profile (profile.id)}
                   <option value={profile.id}>{profile.name}</option>
                 {/each}
               </select>
@@ -860,8 +865,14 @@
           </dialog>
         {/if}
 
-        {#if can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
-          <PenaltyPanel {snapshot} name={lane} send={(message) => connection.send(message)} {t} />
+        {#if status && can(role, 'give_penalties') && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
+          <PenaltyPanel
+            {snapshot}
+            rules={status.penalty_rules}
+            name={lane}
+            send={(message) => connection.send(message)}
+            {t}
+          />
         {/if}
         {#if can(role, 'correct_laps') && snapshot.kind !== 'practice' && snapshot.state !== 'setup' && !countingDown && snapshot.standings.length > 0}
           <CorrectionPanel
