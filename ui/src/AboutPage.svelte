@@ -60,7 +60,7 @@
       {#if error !== null}
         <p class="error" role="alert">{error}</p>
       {:else if about === null}
-        <p class="muted">{t('about.loading')}</p>
+        <p class="muted" role="status">{t('state.loading')}</p>
       {:else}
         <dl>
           <dt>{t('about.version')}</dt>
@@ -82,7 +82,7 @@
       {#each parts as part (part.id)}
         <h3>{part.title}</h3>
         {#if part.entries === null}
-          <p class="muted">{t('about.loading')}</p>
+          <p class="muted" role="status">{t('state.loading')}</p>
         {:else if part.entries.length === 0}
           <p class="muted">{t('about.licenses_none')}</p>
         {:else}

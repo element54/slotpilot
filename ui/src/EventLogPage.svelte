@@ -267,6 +267,8 @@
     </DataTable>
   {:else if loaded}
     <p class="muted">{problem}</p>
+  {:else}
+    <p class="muted" role="status">{t('state.loading')}</p>
   {/if}
 </section>
 

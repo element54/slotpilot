@@ -222,7 +222,7 @@
   >
     <div class="tab-body">
       {#if choice === null}
-        <p class="muted">…</p>
+        <p class="muted" role="status">{t('state.loading')}</p>
       {:else if tab === 'general'}
         <fieldset class="outputs">
           <legend>{t('speech_settings.output')}</legend>

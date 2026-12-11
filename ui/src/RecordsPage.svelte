@@ -136,7 +136,9 @@
 
   {#if error !== null}
     <p class="error" role="alert">{error}</p>
-  {:else if loaded && track === null}
+  {:else if !loaded}
+    <p class="muted" role="status">{t('state.loading')}</p>
+  {:else if track === null}
     <p class="muted">{t('records.empty')}</p>
   {:else if track !== null}
     {@const fastest = track.fastest}
