@@ -7,7 +7,8 @@ export default defineConfig({
   plugins: [
     svelte(),
     // `licenses.json` for the about page: the packages in the bundle and
-    // the fonts in `public/fonts/`.
+    // the fonts in `public/fonts/` (those of the race views, then those of
+    // the certificates).
     licenses([
       {
         name: 'Inter',
@@ -20,6 +21,42 @@ export default defineConfig({
         license: 'OFL-1.1',
         repository: 'https://github.com/JetBrains/JetBrainsMono',
         files: ['public/fonts/OFL-JetBrainsMono.txt'],
+      },
+      {
+        name: 'Noto Serif Display',
+        license: 'OFL-1.1',
+        repository: 'https://github.com/notofonts/latin-greek-cyrillic',
+        files: ['public/fonts/OFL-NotoSerifDisplay.txt'],
+      },
+      {
+        name: 'Tangerine',
+        license: 'OFL-1.1',
+        repository: 'https://github.com/google/fonts/tree/main/ofl/tangerine',
+        files: ['public/fonts/OFL-Tangerine.txt'],
+      },
+      {
+        name: 'Roboto',
+        license: 'OFL-1.1',
+        repository: 'https://github.com/googlefonts/roboto-classic',
+        files: ['public/fonts/OFL-Roboto.txt'],
+      },
+      {
+        name: 'Roboto Condensed',
+        license: 'OFL-1.1',
+        repository: 'https://github.com/googlefonts/roboto-classic',
+        files: ['public/fonts/OFL-Roboto.txt'],
+      },
+      {
+        name: 'Fraunces',
+        license: 'OFL-1.1',
+        repository: 'https://github.com/undercasetype/Fraunces',
+        files: ['public/fonts/OFL-Fraunces.txt'],
+      },
+      {
+        name: 'Jost',
+        license: 'OFL-1.1',
+        repository: 'https://github.com/indestructible-type/Jost',
+        files: ['public/fonts/OFL-Jost.txt'],
       },
     ]),
   ],

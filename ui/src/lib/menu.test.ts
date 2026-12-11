@@ -331,6 +331,11 @@ describe('editor paths', () => {
       page: 'results',
       editor: { kind: 'view', id: '42' },
     });
+    expect(pageUrl('results', { kind: 'certificates', id: '42' })).toBe('/results/42/certificates');
+    expect(placeFromPath('/results/42/certificates')).toEqual({
+      page: 'results',
+      editor: { kind: 'certificates', id: '42' },
+    });
     expect(pageUrl('results', { kind: 'new' })).toBe('/results');
     expect(placeFromPath('/results/new')).toEqual({ page: 'results', editor: null });
   });

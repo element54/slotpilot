@@ -232,7 +232,7 @@ export function isWidePage(page: Page): boolean {
 /** What a list page shows instead of its table: a form for a new entry,
  * or an action on an existing one, named by its id. */
 export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
-export type EditorAction = 'edit' | 'copy' | 'password' | 'view';
+export type EditorAction = 'edit' | 'copy' | 'password' | 'view' | 'certificates';
 
 /** Where the app is: a page, and on a list page the form it shows, if any. */
 export interface Place {
@@ -251,7 +251,7 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   track_profiles: ['edit', 'copy'],
   users: ['password'],
   api_tokens: [],
-  results: ['view'],
+  results: ['view', 'certificates'],
 };
 
 /** List pages without a form for a new entry. */
