@@ -4,7 +4,6 @@ import { clockText, raceClock } from './clock';
 
 function snapshot(change: Partial<Snapshot>): Snapshot {
   return {
-    type: 'snapshot',
     kind: 'race',
     state: 'running',
     track: { id: 't', name: 'Track', lanes: [], power_relays: true, chaos_buttons: true },
@@ -18,6 +17,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     meeting: null,
     start_lights: null,
     track_power: true,
+    power_cut: [],
     penalties: [],
     chaos_switches: [],
     corrections: [],
@@ -42,6 +42,7 @@ const standing = (lane: number, laps: number) => ({
   stop_and_go: null,
   pit_stops: 0,
   pit_stops_open: null,
+  next_change: null,
 });
 
 describe('raceClock', () => {

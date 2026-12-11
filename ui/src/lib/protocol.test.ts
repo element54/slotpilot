@@ -1,16 +1,38 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { components } from './api-types';
-import { isRace, parseServerMessage, type ClientMessage } from './protocol';
+import {
+  isRace,
+  parseServerMessage,
+  type ClientMessage,
+  type RaceCommand,
+  type ServerMessage,
+} from './protocol';
 
-describe('ClientMessage', () => {
-  type Command = components['schemas']['Command'];
+describe('the generated message types', () => {
+  type Schemas = components['schemas'];
 
-  it('is a command the specification describes', () => {
-    expectTypeOf<ClientMessage>().toExtend<Command>();
+  it('send commands as the specification describes them', () => {
+    expectTypeOf<ClientMessage>().toEqualTypeOf<Schemas['Command']>();
   });
 
-  it('has every kind of command the specification describes', () => {
-    expectTypeOf<ClientMessage['type']>().toEqualTypeOf<Command['type']>();
+  it('know every message of the service', () => {
+    expectTypeOf<ServerMessage['type']>().toEqualTypeOf<
+      'snapshot' | 'status' | 'announcements' | 'error' | 'probe'
+    >();
+  });
+
+  it('keep the commands race control gives by button or key', () => {
+    expectTypeOf<RaceCommand>().toEqualTypeOf<
+      | 'start'
+      | 'pause'
+      | 'resume'
+      | 'end'
+      | 'end_run'
+      | 'discard_heat'
+      | 'back_to_setup'
+      | 'discard'
+      | 'restart'
+    >();
   });
 });
 
@@ -65,6 +87,7 @@ describe('parseServerMessage', () => {
     expect(parseServerMessage('42')).toBeNull();
     expect(parseServerMessage('null')).toBeNull();
     expect(parseServerMessage('{"type":"weather"}')).toBeNull();
+    expect(parseServerMessage('{"type":"toString"}')).toBeNull();
   });
 });
 

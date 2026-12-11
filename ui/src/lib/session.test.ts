@@ -7,7 +7,6 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
   translate('en', key, params);
 
 const base: Snapshot = {
-  type: 'snapshot',
   kind: 'race',
   state: 'setup',
   track: { id: 't', name: 'Track', lanes: [], power_relays: true, chaos_buttons: true },
@@ -21,6 +20,7 @@ const base: Snapshot = {
   meeting: null,
   start_lights: null,
   track_power: true,
+  power_cut: [],
   penalties: [],
   chaos_switches: [],
   corrections: [],

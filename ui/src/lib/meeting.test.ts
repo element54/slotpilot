@@ -20,6 +20,8 @@ import type { Entrant, Heat, Meeting } from './protocol';
 const entrant = (id: number, car: number | null = null): Entrant => ({
   driver: { id, name: `Driver ${id}`, short_name: 'DRV', spoken_name: null, photo: null },
   car: car === null ? null : { id: car, name: `Car ${car}`, scale: null },
+  team: null,
+  drivers: [],
 });
 
 const heat = (round: Heat['round'], driven = false): Heat => ({ round, seats: [], driven });
@@ -138,7 +140,9 @@ describe('teams in a race in heats', () => {
       drivers: [ref(2, 'Bea'), ref(1, 'Anna')],
     };
     expect(entrantName(entrant)).toBe('Racers');
-    expect(entrantName({ driver: ref(1, 'Anna'), car: null })).toBe('Anna');
+    expect(entrantName({ driver: ref(1, 'Anna'), car: null, team: null, drivers: [] })).toBe(
+      'Anna',
+    );
     expect(entrantInputs([entrant])).toEqual([{ driver: 2, car: null, team: 4, co_drivers: [1] }]);
   });
 

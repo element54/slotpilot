@@ -19,6 +19,7 @@ function standing(lane: number, laps: number, rest: Partial<Standing> = {}): Sta
     stop_and_go: null,
     pit_stops: 0,
     pit_stops_open: null,
+    next_change: null,
     ...rest,
   };
 }
@@ -167,6 +168,7 @@ describe('viewRows', () => {
       stop_and_go: null,
       pit_stops: 1,
       pit_stops_open: null,
+      next_change: null,
       laps_deducted: 1,
     });
   });
