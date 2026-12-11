@@ -779,7 +779,7 @@
       display: none;
     }
 
-    .table-frame.fit {
+    .sheet table {
       break-inside: avoid;
     }
   }
