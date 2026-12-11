@@ -364,6 +364,8 @@ struct Inner {
     stopped: bool,
     /// A connector test runs: no controller is opened meanwhile.
     suspended: bool,
+    /// The OSRP device connected now, for its information and settings.
+    osrp: Option<Arc<osrp::OsrpController>>,
 }
 
 /// What controller is wanted and how the connection to it stands; shared
@@ -381,6 +383,7 @@ impl Default for Link {
                 Mutex::new(Inner {
                     wanted: Wanted::Simulator(SimOptions::default()),
                     found: Found::default(),
+                    osrp: None,
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
@@ -499,9 +502,42 @@ impl Link {
     fn set_state_found(&self, generation: u64, state: State, found: Found) {
         let mut inner = self.lock();
         if inner.generation == generation {
+            if state != State::Connected {
+                inner.osrp = None;
+            }
             inner.state = state;
             inner.found = found;
         }
+    }
+
+    /// Keeps the OSRP device connected for `generation`.
+    fn set_osrp(&self, generation: u64, osrp: Option<Arc<osrp::OsrpController>>) {
+        let mut inner = self.lock();
+        if inner.generation == generation {
+            inner.osrp = osrp;
+        }
+    }
+
+    /// The OSRP device the chosen track profile names, while it is
+    /// connected.
+    pub fn osrp(&self) -> Option<Arc<osrp::OsrpController>> {
+        let inner = self.lock();
+        let connected = inner.state == State::Connected && !inner.suspended;
+        connected.then(|| inner.osrp.clone()).flatten()
+    }
+
+    /// Stands in for a connected OSRP device, in tests of the pages that
+    /// show it.
+    #[cfg(test)]
+    pub(crate) fn connect_osrp(&self, device: Device, osrp: Arc<osrp::OsrpController>) {
+        let mut inner = self.lock();
+        inner.wanted = Wanted::Legacy {
+            device,
+            config: osrp.config().clone(),
+            watchdog: None,
+        };
+        inner.state = State::Connected;
+        inner.osrp = Some(osrp);
     }
 
     /// Waits until something else is wanted, or at most `timeout`.
@@ -547,6 +583,8 @@ pub struct Opened {
     pub address: Option<String>,
     /// Why the connection ended, in the connector's words, once it has.
     pub ended: Box<dyn Fn() -> Option<String> + Send>,
+    /// An OSRP device, for its information and settings.
+    pub osrp: Option<Arc<osrp::OsrpController>>,
 }
 
 impl From<due::Legacy> for Opened {
@@ -557,6 +595,7 @@ impl From<due::Legacy> for Opened {
             box_number: None,
             address: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            osrp: None,
         }
     }
 }
@@ -570,6 +609,7 @@ impl From<usbbox::UsbBox> for Opened {
             address: None,
             connection: usb_box.connection,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            osrp: None,
         }
     }
 }
@@ -581,6 +621,7 @@ impl From<osrp::Osrp> for Opened {
             connection: device.connection,
             box_number: None,
             address: None,
+            osrp: Some(controller.clone()),
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
         }
     }
@@ -922,6 +963,7 @@ pub fn run(
                     box_number,
                     address,
                     ended,
+                    osrp,
                 }) if link.is_current(generation) => {
                     match (box_number, &address) {
                         (Some(number), _) => {
@@ -939,6 +981,7 @@ pub fn run(
                         address,
                     };
                     link.set_state_found(generation, State::Connected, found);
+                    link.set_osrp(generation, osrp);
                     target.changed();
                     if read(link, generation, &connection.events, target) == Read::Lost {
                         let detail = ended();

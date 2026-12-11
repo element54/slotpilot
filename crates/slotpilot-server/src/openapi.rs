@@ -117,6 +117,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "speech", description = "Announcements spoken by the service for the displays"),
         (name = "diagnostics", description = "Testing the wiring of the track and a connector \
                                               by hand"),
+        (name = "controller", description = "The OSRP device of the chosen track profile: what \
+                                             it is, its settings, restarting it"),
         (name = "backup", description = "Backing up and restoring everything in one ZIP file"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output, the design \
@@ -437,6 +439,7 @@ pub fn specification() -> serde_json::Value {
         crate::browser::routes().into_openapi(),
         crate::cors::routes().into_openapi(),
         crate::diag_api::routes().into_openapi(),
+        crate::controller_api::routes().into_openapi(),
         crate::backup_api::routes().into_openapi(),
     ] {
         spec.merge(module);
