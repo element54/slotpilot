@@ -8,6 +8,8 @@
   import { type Api, type KnownPins, failureText } from './lib/api';
   import { pinHint, pinsQuery } from './lib/wiring';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
+  import OsrpBleFields from './OsrpBleFields.svelte';
+  import { isOsrp } from './lib/osrp';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
@@ -966,6 +968,7 @@
               <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
               <option value="osrp_serial">{t('profiles.controller.osrp_serial')}</option>
               <option value="osrp_tcp">{t('profiles.controller.osrp_tcp')}</option>
+              <option value="osrp_ble">{t('profiles.controller.osrp_ble')}</option>
             </select>
           </label>
           {#if track.controller === 'osrp_tcp'}
@@ -977,6 +980,8 @@
               bind:tcpPort={track.tcpPort}
               bind:uid={track.uid}
             />
+          {:else if track.controller === 'osrp_ble'}
+            <OsrpBleFields {api} {t} bind:uid={track.uid} {onloginchange} />
           {:else if hasPort(track.controller)}
             <label>
               <span>{t('profiles.port')}</span>
@@ -1012,7 +1017,7 @@
             </label>
             <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
           {/if}
-          {#if track.controller === 'osrp_serial' || track.controller === 'osrp_tcp'}
+          {#if isOsrp(track.controller)}
             <label class="narrow">
               <span>{t('profiles.watchdog')}</span>
               <input
@@ -1119,7 +1124,7 @@
         {/if}
       </div>
     </Tabs>
-    {#if (track.controller === 'osrp_serial' || track.controller === 'osrp_tcp') && knownPins}
+    {#if isOsrp(track.controller) && knownPins}
       {#each ['input', 'output'] as const as use (use)}
         <datalist id={`device-pins-${use}`}>
           {#each devicePins.filter((pin) => pin[use]) as pin (pin.number)}
