@@ -343,6 +343,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .merge(profile_api::router(ProfileState {
             auth: auth.clone(),
             app: app.clone(),
+        }))
+        .merge(preset_api::router(PresetState {
+            auth: auth.clone(),
+            db: db.clone(),
         }));
     let http = Router::new()
         .merge(backup_api::router(BackupState::new(
@@ -364,10 +368,6 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 })
             }),
             osrp: osrp_network.clone(),
-        }))
-        .merge(preset_api::router(PresetState {
-            auth: auth.clone(),
-            db: db.clone(),
         }))
         .merge(speech_settings_api::router(SpeechSettingsState {
             auth: auth.clone(),
