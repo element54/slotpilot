@@ -47,6 +47,8 @@
   let error = $state<string | null>(null);
   let message = $state<{ text: string; ok: boolean } | null>(null);
   let saving = $state(false);
+  /** Stored secrets to clear on saving. */
+  let cleared = $state<string[]>([]);
 
   const device = $derived(page?.device ?? null);
   const settings = $derived(device?.settings ?? []);
@@ -59,7 +61,7 @@
     mayChange: page?.may_change ?? false,
     transport: device?.transport ?? null,
   });
-  const changes = $derived(changesOf(settings, form));
+  const changes = $derived(changesOf(settings, form, cleared));
   const problems = $derived(
     settings.filter(
       (setting) =>
@@ -97,6 +99,7 @@
       // Read afresh; what was saved is no longer an edit.
       const next = await api.controllerPage();
       form = refreshForm(next.device?.settings ?? [], {}, []);
+      cleared = [];
       page = next;
     } catch (problem) {
       message = { text: failed(problem), ok: false };
@@ -274,6 +277,7 @@
                     <input
                       type="password"
                       autocomplete="new-password"
+                      disabled={cleared.includes(setting.key)}
                       placeholder={t(
                         setting.empty
                           ? 'controller_page.secret_empty'
@@ -284,6 +288,19 @@
                   {:else}
                     <input type="text" bind:value={form[setting.key]} />
                   {/if}
+                </label>
+              {/if}
+              {#if locked === null && setting.type === 'secret' && setting.empty === false}
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={cleared.includes(setting.key)}
+                    onchange={(e) =>
+                      (cleared = e.currentTarget.checked
+                        ? [...cleared, setting.key]
+                        : cleared.filter((key) => key !== setting.key))}
+                  />
+                  {t('controller_page.secret_clear')}
                 </label>
               {/if}
               {#if problem}

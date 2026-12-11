@@ -1673,6 +1673,7 @@ const de = {
   'controller_page.needs_restart': 'Gilt erst nach einem Neustart.',
   'controller_page.secret_empty': 'nicht gesetzt',
   'controller_page.secret_set': 'gesetzt (wird nie angezeigt)',
+  'controller_page.secret_clear': 'Gespeichertes löschen',
   'controller_page.secret_keep': 'gesetzt – leer lassen, um es zu behalten',
   'controller_page.locked.protected':
     'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel. SlotPilot kann sie noch nicht ändern; das kommt mit der Schlüsselverwaltung.',

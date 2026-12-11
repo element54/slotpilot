@@ -102,13 +102,19 @@ export function valueProblem(setting: ControllerSetting, value: string): ValuePr
 }
 
 /** The changes the form holds against the settings: each changed value
- * by key; a secret only once something is typed. */
+ * by key; a secret only once something is typed, or empty if it is to be
+ * cleared (`cleared`, keys of stored secrets). */
 export function changesOf(
   settings: ControllerSetting[],
   form: Record<string, string>,
+  cleared: readonly string[] = [],
 ): Record<string, string> {
   const changes: Record<string, string> = {};
   for (const setting of settings) {
+    if (setting.type === 'secret' && setting.empty === false && cleared.includes(setting.key)) {
+      changes[setting.key] = '';
+      continue;
+    }
     const value = form[setting.key];
     if (value === undefined) continue;
     if (setting.type === 'secret' ? value !== '' : value !== formValue(setting)) {
