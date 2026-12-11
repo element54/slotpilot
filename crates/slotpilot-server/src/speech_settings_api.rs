@@ -207,8 +207,9 @@ async fn settings(
         (status = OK, description = "The settings as saved", body = SettingsDto),
         (status = BAD_REQUEST, description = "Not the expected JSON, too many or malformed \
                                               event kinds, or no language code \
-                                              (`bad_request`); a voice that does not speak its \
-                                              language (`unknown_voice`)"),
+                                              (`bad_request`)"),
+        (status = NOT_FOUND, description = "A voice that does not speak its language \
+                                            (`unknown_voice`)"),
         NeedsLogin,
     )
 )]

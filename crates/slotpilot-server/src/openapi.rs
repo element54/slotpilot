@@ -12,7 +12,8 @@
 //! generated clients, a summary (the first line of its doc comment) and a
 //! description that ends with the role it needs (`Role: none.`, `Role: any
 //! login.`, `Role: race control.` or `Role: administrator.`); errors are
-//! listed by status code with their codes in the description. The file
+//! listed by status code with their codes in the description, and `finish`
+//! gives each the error body (`Error`) narrowed to those codes. The file
 //! formats of `schemas/` are put in as they are (`FILE_SCHEMAS`). Tests
 //! check all of that, and find every route the code adds by a path of its
 //! own (`.route("/api/…", …)`, which bypasses the specification): only the
@@ -37,8 +38,12 @@ pub const DOCS_PATH: &str = "/api/docs";
         title = "SlotPilot",
         description = "The HTTP API of a SlotPilot service: what its own browser UI uses, \
                        open to other programs too. Endpoints that change something need a \
-                       login (the `slotpilot_session` cookie); reading public data does not."
+                       login (the `slotpilot_session` cookie); reading public data does not.\n\n\
+                       Every error answer carries a JSON body `{\"error\": code}` (schema \
+                       `Error`); each code has one HTTP status, and each answer lists the codes \
+                       it may carry. Any operation may also answer `internal` (500)."
     ),
+    components(schemas(crate::api::ErrorBody)),
     tags(
         (name = "about", description = "The service, its version and its licences"),
         (name = "auth", description = "Setting up the first administrator, logging in and out, \
@@ -223,10 +228,66 @@ fn point_refs(value: &mut serde_json::Value, to: &dyn Fn(&str) -> Option<String>
     }
 }
 
+/// The codes of `ErrorCode` that `description` names in backticks, in the
+/// order named.
+fn codes_named(description: &str) -> Vec<String> {
+    let mut codes: Vec<String> = Vec::new();
+    for (index, part) in description.split('`').enumerate() {
+        let known = crate::api::ErrorCode::ALL
+            .iter()
+            .any(|code| code.name() == part);
+        if index % 2 == 1 && known && !codes.iter().any(|code| code == part) {
+            codes.push(part.to_owned());
+        }
+    }
+    codes
+}
+
+/// Gives every error answer (status 400 and up) of every operation the
+/// error body as `application/json`: the `Error` component, its `error`
+/// narrowed to the codes the answer's description names. Done here rather
+/// than in each `#[utoipa::path]`, because utoipa can only refer to a type,
+/// and a type per set of codes would part the list from the description.
+fn error_bodies(json: &mut serde_json::Value) {
+    let operations = json
+        .get_mut("paths")
+        .and_then(serde_json::Value::as_object_mut)
+        .into_iter()
+        .flat_map(|paths| paths.values_mut())
+        .filter_map(serde_json::Value::as_object_mut)
+        .flat_map(|item| item.values_mut());
+    for operation in operations {
+        let Some(responses) = operation
+            .get_mut("responses")
+            .and_then(serde_json::Value::as_object_mut)
+        else {
+            continue;
+        };
+        for (status, response) in responses.iter_mut() {
+            if status.parse::<u16>().is_ok_and(|status| status < 400) {
+                continue;
+            }
+            let codes = codes_named(response["description"].as_str().unwrap_or_default());
+            let error = serde_json::json!({"$ref": "#/components/schemas/Error"});
+            let schema = if codes.is_empty() {
+                error
+            } else {
+                serde_json::json!({"allOf": [
+                    error,
+                    {"type": "object", "properties": {"error": {"type": "string", "enum": codes}}},
+                ]})
+            };
+            response["content"] = serde_json::json!({"application/json": {"schema": schema}});
+        }
+    }
+}
+
 /// The specification as JSON, as it is served: with the file formats of
-/// `FILE_SCHEMAS` it uses.
+/// `FILE_SCHEMAS` it uses, and the error body on every error answer
+/// (`error_bodies`).
 fn finish(spec: utoipa::openapi::OpenApi) -> serde_json::Value {
     let mut json = serde_json::to_value(&spec).expect("the specification turns into JSON");
+    error_bodies(&mut json);
     if let Some(schemas) = json
         .pointer_mut("/components/schemas")
         .and_then(serde_json::Value::as_object_mut)
@@ -595,6 +656,87 @@ mod tests {
                 "{method} {path} does not say which role it needs: {description:?}"
             );
         }
+    }
+
+    /// Every error answer of every operation: `(method, path, status,
+    /// response)`.
+    fn error_answers(spec: &Value) -> Vec<(String, String, u16, &Value)> {
+        let mut found = Vec::new();
+        for (method, path, operation) in operations(spec) {
+            for (status, response) in operation["responses"].as_object().unwrap() {
+                let status: u16 = status
+                    .parse()
+                    .unwrap_or_else(|_| panic!("{method} {path}: status {status}"));
+                if status >= 400 {
+                    found.push((method.clone(), path.clone(), status, response));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_error_answer_has_the_error_body() {
+        let spec = specification();
+        let error = &spec["components"]["schemas"]["Error"];
+        assert_eq!(error["required"], serde_json::json!(["error"]));
+        assert_eq!(
+            error["properties"]["error"]["$ref"],
+            "#/components/schemas/ErrorCode"
+        );
+        let codes = spec["components"]["schemas"]["ErrorCode"]["enum"]
+            .as_array()
+            .unwrap();
+        assert_eq!(codes.len(), crate::api::ErrorCode::ALL.len());
+        let validator = component_validator(&spec, "Error");
+        assert!(validator.is_valid(&serde_json::json!({"error": "bad_request"})));
+        assert!(
+            validator
+                .is_valid(&serde_json::json!({"error": "too_many_attempts", "retry_after_s": 3}))
+        );
+        assert!(!validator.is_valid(&serde_json::json!({"error": "no_such_code"})));
+
+        let answers = error_answers(&spec);
+        assert!(answers.len() > 100, "{}", answers.len());
+        let mut wrong = Vec::new();
+        for (method, path, status, response) in answers {
+            let schema = &response["content"]["application/json"]["schema"];
+            let (base, listed) = match schema.get("allOf") {
+                Some(parts) => (&parts[0], parts[1]["properties"]["error"]["enum"].clone()),
+                None => (schema, Value::Null),
+            };
+            assert_eq!(
+                base["$ref"], "#/components/schemas/Error",
+                "{method} {path} {status}: {response}"
+            );
+            // The codes it names, each one of this status.
+            let Some(listed) = listed.as_array() else {
+                wrong.push(format!(
+                    "{method} {path} {status} names no code: {}",
+                    response["description"]
+                ));
+                continue;
+            };
+            for code in listed {
+                let code: crate::api::ErrorCode = serde_json::from_value(code.clone()).unwrap();
+                if code.status().as_u16() != status {
+                    wrong.push(format!("{method} {path}: `{}` is no {status}", code.name()));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn error_codes_are_described() {
+        for code in crate::api::ErrorCode::ALL {
+            assert!(code.meaning().ends_with('.'), "{}", code.name());
+        }
+        let spec = specification();
+        let described = spec["components"]["schemas"]["ErrorCode"]["description"]
+            .as_str()
+            .unwrap();
+        assert!(described.contains("- `too_many_attempts` (429): Too many failed logins"));
     }
 
     #[test]

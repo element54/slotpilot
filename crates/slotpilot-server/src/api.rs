@@ -198,206 +198,217 @@ struct PasswordSet {
     password: String,
 }
 
-/// Why a request was refused, as `{"error": code}`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum ErrorCode {
-    /// The body is not the expected JSON.
-    BadRequest,
+/// Defines `ErrorCode` with the HTTP status of each code and what it
+/// means (its doc comment, also put into the API specification).
+macro_rules! error_codes {
+    ($($(#[doc = $doc:literal])+ $code:ident = $status:ident,)+) => {
+        /// Why a request was refused, as `{"error": code}`.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub(crate) enum ErrorCode {
+            $($(#[doc = $doc])+ $code,)+
+        }
+
+        impl ErrorCode {
+            /// Every code, in the order defined.
+            pub(crate) const ALL: &[ErrorCode] = &[$(ErrorCode::$code),+];
+
+            pub(crate) fn status(self) -> StatusCode {
+                match self {
+                    $(ErrorCode::$code => StatusCode::$status,)+
+                }
+            }
+
+            /// What the code means: its doc comment.
+            pub(crate) fn meaning(self) -> String {
+                let lines: &[&str] = match self {
+                    $(ErrorCode::$code => &[$($doc),+],)+
+                };
+                lines.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ")
+            }
+        }
+    };
+}
+
+error_codes! {
+    /// The request is not as expected: its body (e.g. not the expected
+    /// JSON), a path or a query parameter.
+    BadRequest = BAD_REQUEST,
     /// No valid login.
-    Unauthorized,
+    Unauthorized = UNAUTHORIZED,
     /// The role may not do this, or the request comes from another site.
-    Forbidden,
+    Forbidden = FORBIDDEN,
     /// The first administrator exists already.
-    SetupDone,
-    WrongCredentials,
+    SetupDone = CONFLICT,
+    /// Wrong user name or password.
+    WrongCredentials = UNAUTHORIZED,
     /// Too many failed logins; `retry_after_s` says when to try again.
-    TooManyAttempts,
-    InvalidName,
-    PasswordTooShort,
-    PasswordTooLong,
-    NameTaken,
-    UnknownUser,
+    TooManyAttempts = TOO_MANY_REQUESTS,
+    /// A user name must not be empty, too long or hold control characters.
+    InvalidName = BAD_REQUEST,
+    /// The password is shorter than allowed.
+    PasswordTooShort = BAD_REQUEST,
+    /// The password is longer than allowed.
+    PasswordTooLong = BAD_REQUEST,
+    /// A user of this name exists already.
+    NameTaken = CONFLICT,
+    /// No user with that id.
+    UnknownUser = NOT_FOUND,
     /// The last administrator cannot be deleted or demoted.
-    LastAdmin,
+    LastAdmin = CONFLICT,
     /// Administrators cannot delete their own account.
-    OwnAccount,
+    OwnAccount = CONFLICT,
     /// A login must last from 1 hour to 30 days, in whole hours.
-    InvalidLifetime,
-    UnknownDriver,
-    UnknownCar,
-    UnknownTeam,
+    InvalidLifetime = BAD_REQUEST,
+    /// No driver with that id.
+    UnknownDriver = NOT_FOUND,
+    /// No car with that id.
+    UnknownCar = NOT_FOUND,
+    /// No team with that id.
+    UnknownTeam = NOT_FOUND,
     /// A driver is listed twice in a team.
-    DriverTwice,
+    DriverTwice = BAD_REQUEST,
     /// A name must not be empty.
-    EmptyName,
+    EmptyName = BAD_REQUEST,
     /// A short name has exactly 3 characters, without spaces.
-    InvalidShortName,
+    InvalidShortName = BAD_REQUEST,
     /// A car's scale is 1:1 to 1:1000.
-    InvalidScale,
+    InvalidScale = BAD_REQUEST,
     /// Photos must be JPEG, PNG or WebP.
-    UnsupportedPhoto,
+    UnsupportedPhoto = UNSUPPORTED_MEDIA_TYPE,
     /// The photo is larger than the service accepts.
-    PhotoTooLarge,
+    PhotoTooLarge = PAYLOAD_TOO_LARGE,
     /// No track or race profile with that id.
-    UnknownProfile,
+    UnknownProfile = NOT_FOUND,
     /// The profile breaks a rule of its file format.
-    InvalidProfile,
+    InvalidProfile = BAD_REQUEST,
     /// The chosen profile cannot be deleted.
-    ProfileInUse,
+    ProfileInUse = CONFLICT,
     /// The last track or race profile cannot be deleted.
-    LastProfile,
+    LastProfile = CONFLICT,
     /// A name is longer than allowed.
-    NameTooLong,
+    NameTooLong = BAD_REQUEST,
     /// No view preset with that slug.
-    UnknownPreset,
+    UnknownPreset = NOT_FOUND,
     /// A voice that cannot speak the language it was chosen for.
-    UnknownVoice,
+    UnknownVoice = NOT_FOUND,
     /// No saved result with that id.
-    UnknownResult,
+    UnknownResult = NOT_FOUND,
     /// Nothing runs: no live result.
-    NoRun,
+    NoRun = NOT_FOUND,
     /// The text to speak is longer than the service accepts.
-    TextTooLong,
+    TextTooLong = BAD_REQUEST,
     /// No speech engine is installed.
-    SpeechUnavailable,
+    SpeechUnavailable = SERVICE_UNAVAILABLE,
     /// Too many announcements wait to be spoken; try again later.
-    SpeechBusy,
+    SpeechBusy = SERVICE_UNAVAILABLE,
     /// Only in setup, not while a run is under way or offered for recovery.
-    NotInSetup,
+    NotInSetup = CONFLICT,
     /// The track controller is not connected.
-    NotConnected,
+    NotConnected = CONFLICT,
     /// The track has no such lane.
-    UnknownLane,
+    UnknownLane = NOT_FOUND,
     /// The lane has no relay in the track profile.
-    NoRelay,
+    NoRelay = CONFLICT,
     /// A connector test runs already.
-    TestRunning,
+    TestRunning = CONFLICT,
     /// No connector test runs.
-    TestNotRunning,
+    TestNotRunning = CONFLICT,
     /// The connector under test cannot do this.
-    Unsupported,
+    Unsupported = CONFLICT,
     /// The file is not a SlotPilot backup, or a broken one.
-    InvalidBackup,
+    InvalidBackup = BAD_REQUEST,
     /// The backup was made by a newer SlotPilot.
-    BackupTooNew,
+    BackupTooNew = CONFLICT,
     /// The backup is larger than the service accepts.
-    BackupTooLarge,
+    BackupTooLarge = PAYLOAD_TOO_LARGE,
     /// The file is not a roster file of drivers and cars, or a broken one.
-    InvalidRoster,
+    InvalidRoster = BAD_REQUEST,
     /// A profile with this id exists already.
-    ProfileExists,
+    ProfileExists = CONFLICT,
     /// The result has no such entry to penalise.
-    UnknownEntry,
+    UnknownEntry = NOT_FOUND,
     /// The result has no such penalty.
-    UnknownPenalty,
+    UnknownPenalty = NOT_FOUND,
     /// The penalty was already taken back.
-    PenaltyRevoked,
+    PenaltyRevoked = CONFLICT,
     /// This kind of penalty does not exist in this kind of result.
-    PenaltyNotAllowed,
+    PenaltyNotAllowed = CONFLICT,
     /// The result has no such correction.
-    UnknownCorrection,
+    UnknownCorrection = NOT_FOUND,
     /// This kind of result takes no corrections: practice and the overall
     /// result of a race in heats.
-    CorrectionNotAllowed,
+    CorrectionNotAllowed = CONFLICT,
     /// The entry has no such lap to correct.
-    NoSuchLap,
+    NoSuchLap = CONFLICT,
     /// The lap time must be above 0 and end before the next lap does.
-    InvalidLapTime,
+    InvalidLapTime = CONFLICT,
     /// Laps to add or take off must not be 0 nor leave fewer than none.
-    InvalidLaps,
+    InvalidLaps = CONFLICT,
     /// Only the latest correction of an entry still in force can be taken
     /// back.
-    NotLatestCorrection,
+    NotLatestCorrection = CONFLICT,
     /// The result belongs to the run under way; race control changes it.
-    RunUnderWay,
+    RunUnderWay = CONFLICT,
     /// The Piper voice catalogue on the internet cannot be read.
-    CatalogUnavailable,
+    CatalogUnavailable = BAD_GATEWAY,
     /// A voice of this name is installed already.
-    VoiceExists,
+    VoiceExists = CONFLICT,
     /// A voice download runs already.
-    DownloadRunning,
+    DownloadRunning = CONFLICT,
     /// The uploaded files are no Piper voice (a `.onnx` model and its
     /// config).
-    InvalidVoice,
+    InvalidVoice = BAD_REQUEST,
     /// The voice is larger than the service accepts.
-    VoiceTooLarge,
-    Internal,
+    VoiceTooLarge = PAYLOAD_TOO_LARGE,
+    /// Something went wrong in the service; its log says what.
+    Internal = INTERNAL_SERVER_ERROR,
 }
 
 impl ErrorCode {
-    fn status(self) -> StatusCode {
-        match self {
-            ErrorCode::BadRequest
-            | ErrorCode::InvalidName
-            | ErrorCode::PasswordTooShort
-            | ErrorCode::PasswordTooLong
-            | ErrorCode::EmptyName
-            | ErrorCode::InvalidShortName
-            | ErrorCode::DriverTwice
-            | ErrorCode::InvalidScale
-            | ErrorCode::InvalidProfile
-            | ErrorCode::NameTooLong
-            | ErrorCode::InvalidLifetime
-            | ErrorCode::TextTooLong
-            | ErrorCode::InvalidBackup
-            | ErrorCode::InvalidRoster
-            | ErrorCode::InvalidVoice => StatusCode::BAD_REQUEST,
-            ErrorCode::UnsupportedPhoto => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            ErrorCode::PhotoTooLarge | ErrorCode::BackupTooLarge | ErrorCode::VoiceTooLarge => {
-                StatusCode::PAYLOAD_TOO_LARGE
-            }
-            ErrorCode::Unauthorized | ErrorCode::WrongCredentials => StatusCode::UNAUTHORIZED,
-            ErrorCode::Forbidden => StatusCode::FORBIDDEN,
-            ErrorCode::UnknownUser
-            | ErrorCode::UnknownDriver
-            | ErrorCode::UnknownCar
-            | ErrorCode::UnknownTeam
-            | ErrorCode::UnknownProfile
-            | ErrorCode::UnknownPreset
-            | ErrorCode::UnknownVoice
-            | ErrorCode::UnknownResult
-            | ErrorCode::NoRun
-            | ErrorCode::UnknownLane
-            | ErrorCode::UnknownEntry
-            | ErrorCode::UnknownPenalty
-            | ErrorCode::UnknownCorrection => StatusCode::NOT_FOUND,
-            ErrorCode::SetupDone
-            | ErrorCode::NameTaken
-            | ErrorCode::LastAdmin
-            | ErrorCode::OwnAccount
-            | ErrorCode::ProfileInUse
-            | ErrorCode::LastProfile
-            | ErrorCode::NotInSetup
-            | ErrorCode::NotConnected
-            | ErrorCode::NoRelay
-            | ErrorCode::TestRunning
-            | ErrorCode::TestNotRunning
-            | ErrorCode::Unsupported
-            | ErrorCode::BackupTooNew
-            | ErrorCode::ProfileExists
-            | ErrorCode::PenaltyRevoked
-            | ErrorCode::PenaltyNotAllowed
-            | ErrorCode::CorrectionNotAllowed
-            | ErrorCode::NoSuchLap
-            | ErrorCode::InvalidLapTime
-            | ErrorCode::InvalidLaps
-            | ErrorCode::NotLatestCorrection
-            | ErrorCode::RunUnderWay
-            | ErrorCode::VoiceExists
-            | ErrorCode::DownloadRunning => StatusCode::CONFLICT,
-            ErrorCode::CatalogUnavailable => StatusCode::BAD_GATEWAY,
-            ErrorCode::TooManyAttempts => StatusCode::TOO_MANY_REQUESTS,
-            ErrorCode::SpeechUnavailable | ErrorCode::SpeechBusy => StatusCode::SERVICE_UNAVAILABLE,
-            ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+    /// The code as it is sent, e.g. `bad_request`.
+    pub(crate) fn name(self) -> String {
+        match serde_json::to_value(self) {
+            Ok(serde_json::Value::String(name)) => name,
+            _ => unreachable!("an error code is a string"),
         }
     }
 }
 
-#[derive(Debug, Serialize)]
-struct ErrorBody {
+/// The codes as a string enum, described with each code's status and
+/// meaning (utoipa drops the doc comments of unit variants).
+impl utoipa::PartialSchema for ErrorCode {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        let mut description =
+            String::from("Why a request was refused. Each code comes with one HTTP status:\n");
+        for code in ErrorCode::ALL {
+            description.push_str(&format!(
+                "\n- `{}` ({}): {}",
+                code.name(),
+                code.status().as_u16(),
+                code.meaning()
+            ));
+        }
+        utoipa::openapi::schema::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::String)
+            .enum_values(Some(ErrorCode::ALL.iter().map(|code| code.name())))
+            .description(Some(description))
+            .into()
+    }
+}
+
+impl ToSchema for ErrorCode {}
+
+/// The body of every error answer of the API.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Error)]
+pub(crate) struct ErrorBody {
+    /// Why the request was refused.
     error: ErrorCode,
+    /// With `too_many_attempts`: after how many seconds to try again, as
+    /// the `Retry-After` header says too.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
     retry_after_s: Option<u64>,
 }
 
