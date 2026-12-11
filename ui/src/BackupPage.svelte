@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { formatWhen } from './lib/format';
   // Backup and restore of everything in one ZIP: database, profiles,
   // driver photos and voices. Administrators only; a restore only in setup.
+  import { formatWhen } from './lib/format';
   import { confirmDialog } from './lib/confirm';
   import { BACKUP_URL, type Api, type Restored, failureText } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';

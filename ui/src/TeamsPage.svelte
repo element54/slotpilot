@@ -274,7 +274,7 @@
     </fieldset>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
 {/if}

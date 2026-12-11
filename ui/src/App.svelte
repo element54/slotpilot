@@ -38,6 +38,7 @@
   import Play from '@lucide/svelte/icons/play';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
+  import X from '@lucide/svelte/icons/x';
   import { isCountingDown } from './lib/startLights';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
@@ -854,7 +855,7 @@
             </dl>
             <p class="hint">{t('shortcuts.none_for')}</p>
             <form method="dialog">
-              <button class="primary">{t('action.close')}</button>
+              <button class="primary"><X />{t('action.close')}</button>
             </form>
           </dialog>
         {/if}

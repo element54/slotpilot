@@ -20,6 +20,7 @@
   import KeyRound from '@lucide/svelte/icons/key-round';
   import Trash from '@lucide/svelte/icons/trash';
   import UserPlus from '@lucide/svelte/icons/user-plus';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -247,7 +248,7 @@
         {#if form.kind === 'new'}<UserPlus />{:else}<Check />{/if}
         {form.kind === 'new' ? t('users.create') : t('action.save')}
       </button>
-      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
 {/if}
