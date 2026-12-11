@@ -7,35 +7,43 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{Role, User};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::auth::{Auth, AuthError, Login, Status};
+use crate::openapi::{NeedsLogin, OtherSite};
 
 /// The cookie that carries the session token.
 pub const SESSION_COOKIE: &str = "slotpilot_session";
 
-pub fn router(auth: Auth) -> Router {
-    Router::new()
-        .route("/api/me", get(me))
-        .route("/api/me/password", put(change_password))
-        .route("/api/setup", post(setup))
-        .route("/api/login", post(login))
-        .route("/api/logout", post(logout))
-        .route("/api/users", get(users).post(create_user))
-        .route("/api/users/{id}", delete(delete_user))
-        .route("/api/users/{id}/role", put(set_role))
-        .route("/api/users/{id}/password", put(set_password))
-        .route("/api/settings", get(settings).put(set_settings))
+pub fn router(auth: Auth) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(auth)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<Auth> {
+    OpenApiRouter::new()
+        .routes(routes!(me))
+        .routes(routes!(change_password))
+        .routes(routes!(setup))
+        .routes(routes!(login))
+        .routes(routes!(logout))
+        .routes(routes!(users, create_user))
+        .routes(routes!(delete_user))
+        .routes(routes!(set_role))
+        .routes(routes!(set_password))
+        .routes(routes!(settings, set_settings))
 }
 
 /// The session token from the request's cookies, if any.
@@ -81,8 +89,10 @@ fn session_cookie(token: &str, max_age_s: u64) -> HeaderValue {
     .expect("token and numbers are valid header text")
 }
 
-/// The role of a user, as the browsers see it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The role of a user: an administrator may do everything, race control
+/// runs races (and may do what needs race control).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = Role)]
 #[serde(rename_all = "snake_case")]
 pub enum RoleDto {
     Admin,
@@ -107,7 +117,9 @@ impl From<RoleDto> for Role {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A user account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = User)]
 pub struct UserDto {
     pub id: i64,
     pub name: String,
@@ -126,25 +138,27 @@ impl From<User> for UserDto {
 
 /// Where the browser stands: `GET /api/me`, and the answer to setup and
 /// login.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Me {
     /// No user exists yet: create the first administrator.
     Setup,
+    /// Nobody is logged in.
     LoggedOut,
-    LoggedIn {
-        user: UserDto,
-    },
+    /// A user is logged in.
+    LoggedIn { user: UserDto },
 }
 
-#[derive(Debug, Deserialize)]
+/// A user's name and password.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct Credentials {
     name: String,
     password: String,
 }
 
-#[derive(Debug, Deserialize)]
+/// A user to create.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct NewUser {
     name: String,
@@ -152,13 +166,15 @@ struct NewUser {
     role: RoleDto,
 }
 
-#[derive(Debug, Deserialize)]
+/// The new role of a user.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct RoleChange {
     role: RoleDto,
 }
 
-#[derive(Debug, Deserialize)]
+/// One's own password, changed.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct PasswordChange {
     current_password: String,
@@ -166,14 +182,17 @@ struct PasswordChange {
 }
 
 /// Service settings for administrators: `GET` and `PUT /api/settings`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = LoginSettings)]
 struct SettingsDto {
-    /// How long a new login lasts, in hours.
+    /// How long a new login lasts, in hours: 1 to 720 (30 days).
+    #[schema(minimum = 1, maximum = 720)]
     session_lifetime_h: u64,
 }
 
-#[derive(Debug, Deserialize)]
+/// A new password for a user.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct PasswordSet {
     password: String,
@@ -471,6 +490,19 @@ fn logged_in(login: Login) -> Response {
     ([(header::SET_COOKIE, cookie)], Json(body)).into_response()
 }
 
+/// Who is logged in
+///
+/// Whether the first administrator must still be created, nobody is logged
+/// in, or who is.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/me",
+    tag = "auth",
+    operation_id = "getMe",
+    responses((status = OK, description = "Where the browser stands", body = Me))
+)]
 async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>> {
     let token = session_token(&headers);
     let status = blocking(move || auth.status(token.as_deref())).await?;
@@ -481,6 +513,28 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>>
     }))
 }
 
+/// Create the first administrator
+///
+/// Only while no user exists; logs the new administrator in.
+///
+/// Role: none.
+#[utoipa::path(
+    post,
+    path = "/api/setup",
+    tag = "auth",
+    operation_id = "setUp",
+    request_body = Credentials,
+    responses(
+        (status = OK, description = "The first administrator, now logged in", body = Me,
+         headers(("Set-Cookie" = String, description = "The session cookie `slotpilot_session`"))),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or the \
+                                              name (`invalid_name`) or password \
+                                              (`password_too_short`, `password_too_long`) \
+                                              is not allowed"),
+        (status = CONFLICT, description = "The first administrator exists already (`setup_done`)"),
+        OtherSite,
+    )
+)]
 async fn setup(
     State(auth): State<Auth>,
     body: Result<Json<Credentials>, JsonRejection>,
@@ -490,6 +544,28 @@ async fn setup(
     Ok(logged_in(login))
 }
 
+/// Log in
+///
+/// Sets the session cookie, which lasts as the login settings say.
+///
+/// Role: none.
+#[utoipa::path(
+    post,
+    path = "/api/login",
+    tag = "auth",
+    operation_id = "logIn",
+    request_body = Credentials,
+    responses(
+        (status = OK, description = "Logged in", body = Me, headers(("Set-Cookie" = String, description = "The session cookie `slotpilot_session`"))),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = UNAUTHORIZED, description = "Wrong name or password (`wrong_credentials`)"),
+        (status = TOO_MANY_REQUESTS, description = "Too many failed logins from this address \
+                                                    (`too_many_attempts`); `retry_after_s` and \
+                                                    `Retry-After` say when to try again",
+         headers(("Retry-After" = u64, description = "Seconds to wait"))),
+        OtherSite,
+    )
+)]
 async fn login(
     State(auth): State<Auth>,
     ConnectInfo(client): ConnectInfo<SocketAddr>,
@@ -506,6 +582,22 @@ async fn login(
     Ok(logged_in(login))
 }
 
+/// Log out
+///
+/// Ends the session of the cookie sent, if any.
+///
+/// Role: none.
+#[utoipa::path(
+    post,
+    path = "/api/logout",
+    tag = "auth",
+    operation_id = "logOut",
+    responses(
+        (status = NO_CONTENT, description = "Logged out, the session cookie cleared",
+         headers(("Set-Cookie" = String, description = "The session cookie `slotpilot_session`"))),
+        OtherSite,
+    )
+)]
 async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Response> {
     let token = session_token(&headers);
     blocking(move || auth.logout(token.as_deref())).await?;
@@ -516,6 +608,31 @@ async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Respo
         .into_response())
 }
 
+/// Change one's own password
+///
+/// Needs the current password.
+///
+/// Role: any login.
+#[utoipa::path(
+    put,
+    path = "/api/me/password",
+    tag = "auth",
+    operation_id = "changeOwnPassword",
+    request_body = PasswordChange,
+    responses(
+        (status = NO_CONTENT, description = "Changed; the user's other sessions ended"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or the new \
+                                              password is not allowed (`password_too_short`, \
+                                              `password_too_long`)"),
+        (status = UNAUTHORIZED, description = "No valid login (`unauthorized`), or the current \
+                                               password is wrong (`wrong_credentials`)"),
+        (status = FORBIDDEN, description = "The request came from a page of another site \
+                                            (`forbidden`)"),
+        (status = TOO_MANY_REQUESTS, description = "Too many failed attempts from this address \
+                                                    (`too_many_attempts`)",
+         headers(("Retry-After" = u64, description = "Seconds to wait"))),
+    )
+)]
 async fn change_password(
     State(auth): State<Auth>,
     ConnectInfo(client): ConnectInfo<SocketAddr>,
@@ -536,12 +653,45 @@ async fn change_password(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// List users
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/users",
+    tag = "users",
+    operation_id = "listUsers",
+    responses(
+        (status = OK, description = "Every user", body = Vec<UserDto>),
+        NeedsLogin,
+    )
+)]
 async fn users(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Vec<UserDto>>> {
     let token = session_token(&headers);
     let users = blocking(move || auth.users(token.as_deref())).await?;
     Ok(Json(users.into_iter().map(UserDto::from).collect()))
 }
 
+/// Create a user
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/users",
+    tag = "users",
+    operation_id = "createUser",
+    request_body = NewUser,
+    responses(
+        (status = CREATED, description = "The new user", body = UserDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or the \
+                                              name (`invalid_name`) or password \
+                                              (`password_too_short`, `password_too_long`) \
+                                              is not allowed"),
+        (status = CONFLICT, description = "A user of that name exists, ignoring case \
+                                           (`name_taken`)"),
+        NeedsLogin,
+    )
+)]
 async fn create_user(
     State(auth): State<Auth>,
     headers: HeaderMap,
@@ -561,6 +711,23 @@ async fn create_user(
     Ok((StatusCode::CREATED, Json(user.into())))
 }
 
+/// Delete a user
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/users/{id}",
+    tag = "users",
+    operation_id = "deleteUser",
+    params(("id" = i64, Path, description = "The user's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted, with the user's sessions"),
+        (status = NOT_FOUND, description = "No such user (`unknown_user`)"),
+        (status = CONFLICT, description = "The last administrator (`last_admin`) or one's own \
+                                           account (`own_account`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete_user(
     State(auth): State<Auth>,
     headers: HeaderMap,
@@ -571,6 +738,25 @@ async fn delete_user(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Change a user's role
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/users/{id}/role",
+    tag = "users",
+    operation_id = "setUserRole",
+    params(("id" = i64, Path, description = "The user's id")),
+    request_body = RoleChange,
+    responses(
+        (status = OK, description = "The user with the new role", body = UserDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such user (`unknown_user`)"),
+        (status = CONFLICT, description = "The last administrator would be demoted \
+                                           (`last_admin`)"),
+        NeedsLogin,
+    )
+)]
 async fn set_role(
     State(auth): State<Auth>,
     headers: HeaderMap,
@@ -583,6 +769,25 @@ async fn set_role(
     Ok(Json(user.into()))
 }
 
+/// Set a user's password
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/users/{id}/password",
+    tag = "users",
+    operation_id = "setUserPassword",
+    params(("id" = i64, Path, description = "The user's id")),
+    request_body = PasswordSet,
+    responses(
+        (status = NO_CONTENT, description = "Set; the user's sessions ended"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or the \
+                                              password is not allowed (`password_too_short`, \
+                                              `password_too_long`)"),
+        (status = NOT_FOUND, description = "No such user (`unknown_user`)"),
+        NeedsLogin,
+    )
+)]
 async fn set_password(
     State(auth): State<Auth>,
     headers: HeaderMap,
@@ -597,6 +802,19 @@ async fn set_password(
 
 const SECONDS_PER_HOUR: u64 = 60 * 60;
 
+/// Read the login settings
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings",
+    tag = "settings",
+    operation_id = "getLoginSettings",
+    responses(
+        (status = OK, description = "The login settings", body = SettingsDto),
+        NeedsLogin,
+    )
+)]
 async fn settings(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<SettingsDto>> {
     let token = session_token(&headers);
     let lifetime = blocking(move || auth.session_lifetime(token.as_deref())).await?;
@@ -605,6 +823,24 @@ async fn settings(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Jso
     }))
 }
 
+/// Change the login settings
+///
+/// Applies to logins made from now on.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/settings",
+    tag = "settings",
+    operation_id = "setLoginSettings",
+    request_body = SettingsDto,
+    responses(
+        (status = OK, description = "The login settings as saved", body = SettingsDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a \
+                                              lifetime out of range (`invalid_lifetime`)"),
+        NeedsLogin,
+    )
+)]
 async fn set_settings(
     State(auth): State<Auth>,
     headers: HeaderMap,
@@ -625,6 +861,7 @@ async fn set_settings(
 mod tests {
     use std::net::{Ipv4Addr, SocketAddr};
 
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::connect_info::MockConnectInfo;
     use serde_json::{Value, json};
@@ -634,8 +871,8 @@ mod tests {
     use super::*;
 
     fn service() -> Router {
-        router(Auth::new(Database::open_in_memory().unwrap()))
-            .layer(MockConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 1))))
+        let (router, _) = router(Auth::new(Database::open_in_memory().unwrap())).split_for_parts();
+        router.layer(MockConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 1))))
     }
 
     struct Reply {

@@ -16,7 +16,7 @@
 use axum::Router;
 use axum::http::{HeaderValue, header};
 use axum::routing::get;
-use utoipa::OpenApi;
+use utoipa::{IntoResponses, OpenApi};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
@@ -34,9 +34,39 @@ pub const DOCS_PATH: &str = "/api/docs";
                        open to other programs too. Endpoints that change something need a \
                        login (the `slotpilot_session` cookie); reading public data does not."
     ),
-    tags((name = "about", description = "The service, its version and its licences"))
+    tags(
+        (name = "about", description = "The service, its version and its licences"),
+        (name = "auth", description = "Setting up the first administrator, logging in and out, \
+                                       one's own password"),
+        (name = "users", description = "User accounts and their roles"),
+        (name = "settings", description = "Settings of the service: logins, the browser \
+                                           opened at the start, speech output"),
+    )
 )]
 struct ApiDoc;
+
+/// What an endpoint that needs a login may answer besides its own answers.
+#[derive(IntoResponses)]
+#[allow(dead_code)]
+pub(crate) enum NeedsLogin {
+    /// No valid login (`unauthorized`).
+    #[response(status = 401)]
+    Unauthorized,
+    /// The login's role may not do this, or the request came from a page of
+    /// another site (`forbidden`).
+    #[response(status = 403)]
+    Forbidden,
+}
+
+/// What an endpoint that changes something without a login may answer
+/// besides its own answers.
+#[derive(IntoResponses)]
+#[allow(dead_code)]
+pub(crate) enum OtherSite {
+    /// The request came from a page of another site (`forbidden`).
+    #[response(status = 403)]
+    Forbidden,
+}
 
 /// The routes of `described`, with the specification made from them at
 /// `SPEC_PATH` and Swagger UI for it at `DOCS_PATH`.
@@ -44,7 +74,7 @@ pub fn serve(described: OpenApiRouter) -> Router {
     let (router, spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(described)
         .split_for_parts();
-    let json = spec.to_json().expect("the specification turns into JSON");
+    let json = finish(spec).to_string();
     let docs = SwaggerUi::new(DOCS_PATH).config(Config::new([SPEC_PATH]).validator_url("none"));
     router.merge(docs).route(
         SPEC_PATH,
@@ -61,6 +91,25 @@ pub fn serve(described: OpenApiRouter) -> Router {
             }
         }),
     )
+}
+
+/// The specification as JSON, as it is served.
+fn finish(spec: utoipa::openapi::OpenApi) -> serde_json::Value {
+    serde_json::to_value(&spec).expect("the specification turns into JSON")
+}
+
+/// The specification of every described module, made without the states
+/// the routes need; `main` serves the same routes.
+#[cfg(test)]
+pub fn specification() -> serde_json::Value {
+    let mut spec = ApiDoc::openapi();
+    for module in [
+        crate::about_api::router().into_openapi(),
+        crate::api::routes().into_openapi(),
+    ] {
+        spec.merge(module);
+    }
+    finish(spec)
 }
 
 #[cfg(test)]
@@ -80,13 +129,6 @@ mod tests {
     /// modules that serve them. A module leaves this list once its routes
     /// are described; in the end it is empty.
     const NOT_DESCRIBED_YET: &[&str] = &[
-        // api.rs: login, users, login settings
-        "/api/me",
-        "/api/setup",
-        "/api/login",
-        "/api/logout",
-        "/api/users",
-        "/api/settings",
         // result_api.rs, run_api.rs
         "/api/results",
         "/api/records",
@@ -102,8 +144,9 @@ mod tests {
         "/api/presets",
         "/api/qr",
         // speech_api.rs, speech_settings_api.rs, voice_api.rs, browser.rs
-        // (and their parts of "/api/settings" above)
         "/api/speech",
+        "/api/settings/speech",
+        "/api/settings/browser",
         // diag_api.rs, backup_api.rs
         "/api/diagnostics",
         "/api/backup",
@@ -168,7 +211,9 @@ mod tests {
     }
 
     async fn spec() -> Value {
-        let response = serve(crate::about_api::router())
+        let auth = crate::auth::Auth::new(slotpilot_store::Database::open_in_memory().unwrap());
+        let described = crate::about_api::router().merge(crate::api::router(auth));
+        let response = serve(described)
             .oneshot(Request::get(SPEC_PATH).body(Body::empty()).unwrap())
             .await
             .unwrap();
@@ -270,6 +315,106 @@ mod tests {
         assert!(spec["paths"]["/api/about/licenses"]["get"].is_object());
         assert!(spec["components"]["schemas"]["About"].is_object());
         assert!(spec["components"]["schemas"]["Licenses"].is_object());
+    }
+
+    /// Every `$ref` in `value`, with where it is.
+    fn refs<'a>(value: &'a Value, at: String, found: &mut Vec<(String, &'a str)>) {
+        match value {
+            Value::Object(map) => {
+                for (key, inner) in map {
+                    if key == "$ref"
+                        && let Some(target) = inner.as_str()
+                    {
+                        found.push((at.clone(), target));
+                    } else {
+                        refs(inner, format!("{at}/{key}"), found);
+                    }
+                }
+            }
+            Value::Array(items) => {
+                for (index, inner) in items.iter().enumerate() {
+                    refs(inner, format!("{at}/{index}"), found);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Every operation of the specification: `(method, path, operation)`.
+    fn operations(spec: &Value) -> Vec<(String, String, &Value)> {
+        let mut found = Vec::new();
+        for (path, item) in spec["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                found.push((method.clone(), path.clone(), operation));
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn the_specification_is_valid() {
+        let spec = specification();
+        // It reads back as an OpenAPI document.
+        let parsed: utoipa::openapi::OpenApi = serde_json::from_value(spec.clone()).unwrap();
+        assert!(!parsed.paths.paths.is_empty());
+
+        // Every reference points into the document, to something there.
+        let mut found = Vec::new();
+        refs(&spec, String::new(), &mut found);
+        assert!(!found.is_empty());
+        for (at, target) in found {
+            let pointer = target
+                .strip_prefix('#')
+                .unwrap_or_else(|| panic!("{at}: {target} points outside the document"));
+            assert!(
+                spec.pointer(pointer).is_some(),
+                "{at}: {target} points to nothing"
+            );
+        }
+
+        // Every operation has an id of its own, one tag that is described,
+        // and says which role it needs.
+        let tags: Vec<&str> = spec["tags"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tag| tag["name"].as_str().unwrap())
+            .collect();
+        let mut ids = std::collections::BTreeSet::new();
+        for (method, path, operation) in operations(&spec) {
+            let id = operation["operationId"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{method} {path} has no operationId"));
+            assert!(ids.insert(id), "{method} {path}: operationId {id} twice");
+            let first = id.chars().next().unwrap();
+            assert!(
+                first.is_ascii_lowercase() && id.chars().all(|c| c.is_ascii_alphanumeric()),
+                "{method} {path}: operationId {id} is not camelCase"
+            );
+            let operation_tags = operation["tags"].as_array().unwrap();
+            assert_eq!(operation_tags.len(), 1, "{method} {path}");
+            assert!(
+                tags.contains(&operation_tags[0].as_str().unwrap()),
+                "{method} {path}: tag {} not described",
+                operation_tags[0]
+            );
+            assert!(
+                operation["summary"].is_string(),
+                "{method} {path} has no summary"
+            );
+            let description = operation["description"].as_str().unwrap_or_default();
+            assert!(
+                [
+                    "Role: none.",
+                    "Role: any login.",
+                    "Role: race control.",
+                    "Role: administrator."
+                ]
+                .iter()
+                .any(|role| description.contains(role)),
+                "{method} {path} does not say which role it needs: {description:?}"
+            );
+        }
     }
 
     #[test]
