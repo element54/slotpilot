@@ -239,11 +239,6 @@
     min-width: 180px;
   }
 
-  .hint {
-    margin: 0;
-    color: var(--muted);
-  }
-
   .visually-hidden {
     position: absolute;
     width: 1px;

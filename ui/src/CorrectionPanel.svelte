@@ -171,12 +171,6 @@
     width: 6em;
   }
 
-  .hint {
-    margin: 0;
-    font-size: 13px;
-    color: var(--muted);
-  }
-
   .made {
     margin: 0;
     padding: 0;

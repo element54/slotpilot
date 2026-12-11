@@ -39,10 +39,10 @@
         <tr>
           <th>{t('column.position')}</th>
           <th>{t('setup.driver')}</th>
-          <th class="number">{t('column.laps')}</th>
-          <th class="number">{t('meeting.time')}</th>
-          <th class="number">{t('column.best')}</th>
-          <th class="number">{t('meeting.heats_driven')}</th>
+          <th class="num">{t('column.laps')}</th>
+          <th class="num">{t('meeting.time')}</th>
+          <th class="num">{t('column.best')}</th>
+          <th class="num">{t('meeting.heats_driven')}</th>
         </tr>
       </thead>
       <tbody>
@@ -53,10 +53,10 @@
               {name(standing.driver)}
               {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}
             </td>
-            <td class="number">{standing.laps}</td>
-            <td class="number">{formatLapTime(standing.time_ms)}</td>
-            <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-            <td class="number">{standing.heats}</td>
+            <td class="num">{standing.laps}</td>
+            <td class="num">{formatLapTime(standing.time_ms)}</td>
+            <td class="num">{formatLapTime(standing.best_lap_ms)}</td>
+            <td class="num">{standing.heats}</td>
           </tr>
         {/each}
       </tbody>
@@ -180,17 +180,7 @@
     color: var(--muted);
   }
 
-  .number {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
   .position {
     font-weight: 800;
-  }
-
-  .hint {
-    margin: 0;
-    color: var(--muted);
   }
 </style>

@@ -97,14 +97,4 @@
     align-items: center;
     gap: 6px;
   }
-
-  .buttons {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .muted {
-    color: var(--muted);
-  }
 </style>

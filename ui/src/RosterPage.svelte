@@ -556,12 +556,6 @@
 {/if}
 
 <style>
-  .buttons {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
   .avatar {
     width: 40px;
     height: 40px;
@@ -573,20 +567,5 @@
     font-weight: 700;
     background: var(--bg);
     border: 1px solid var(--border);
-  }
-
-  .form label {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .form input {
-    box-sizing: border-box;
-    width: 100%;
-  }
-
-  .pair {
-    display: flex;
-    gap: 12px;
   }
 </style>

@@ -251,13 +251,6 @@
 
 <style>
   .muted {
-    color: var(--muted);
     margin-left: 6px;
-  }
-
-  .buttons {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
   }
 </style>

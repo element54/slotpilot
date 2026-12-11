@@ -283,29 +283,6 @@
 {/if}
 
 <style>
-  .buttons {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .form label {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .form input {
-    box-sizing: border-box;
-    width: 100%;
-  }
-
-  fieldset {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    display: grid;
-    gap: 8px;
-  }
-
   .members {
     margin: 0;
     padding-left: 1.5em;

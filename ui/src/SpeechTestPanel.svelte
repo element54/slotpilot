@@ -145,11 +145,11 @@
   </label>
   <fieldset class="who">
     <legend>{t('speech_test.who')}</legend>
-    <label class="choice">
+    <label class="check">
       <input type="radio" name="test-who" value="server" bind:group={who} />
       {t('speech_settings.output.server')}
     </label>
-    <label class="choice">
+    <label class="check">
       <input
         type="radio"
         name="test-who"
@@ -239,11 +239,11 @@
   }
 
   .who {
-    display: flex;
+    flex-direction: row;
     gap: 12px;
   }
 
-  .who .choice {
+  .who .check {
     flex-direction: row;
     align-items: center;
     gap: 6px;
@@ -277,7 +277,6 @@
 
   .muted {
     margin: 0;
-    color: var(--muted);
   }
 
   .warning {

@@ -237,9 +237,6 @@
 
   .hint {
     flex-basis: 100%;
-    margin: 0;
-    font-size: 13px;
-    color: var(--muted);
   }
 
   .given {

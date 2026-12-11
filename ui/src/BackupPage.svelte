@@ -127,25 +127,4 @@
   p {
     margin-top: 0;
   }
-
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .form label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .form .check {
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .muted {
-    color: var(--muted);
-  }
 </style>
