@@ -83,7 +83,7 @@
   {:else if shown.length === 0}
     <p class="muted">{t('table.no_match')}</p>
   {:else}
-    <div class="scroll">
+    <div class="table-frame">
       <table aria-label={label}>
         <thead>
           <tr>
@@ -180,42 +180,6 @@
     margin: 0;
   }
 
-  .scroll {
-    overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  th {
-    text-align: left;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  th,
-  td {
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-  }
-
-  tbody tr:last-child td {
-    border-bottom: none;
-  }
-
-  /* The row under the mouse stands out. */
-  tbody tr:hover td {
-    background: var(--row-hover);
-  }
-
   .num {
     text-align: right;
     font-family: var(--font-mono);
@@ -262,24 +226,5 @@
 
   tr:global(.italic) td {
     font-style: italic;
-  }
-
-  /* Buttons in a row are smaller. */
-  td :global(.row-actions) {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    justify-content: end;
-  }
-
-  td :global(.row-actions button),
-  td :global(.row-actions .button) {
-    font-size: 14px;
-    padding: 6px 10px;
-  }
-
-  td :global(.row-actions .icon-only) {
-    font-size: 16px;
-    padding: 6px 8px;
   }
 </style>

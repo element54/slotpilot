@@ -857,44 +857,51 @@
         <legend>{t('profiles.chaos_buttons')}</legend>
         <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
         {#if track.chaosButtons.length > 0}
-          <table class="pin-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('profiles.chaos_button_heading')}</th>
-                <th scope="col">{t('profiles.pin_number')}</th>
-                <th scope="col">{t('profiles.level.active')}</th>
-                <th scope="col">{t('profiles.chaos_kind')}</th>
-                <th scope="col">
-                  <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each track.chaosButtons as button, index (index)}
-                {@const label = t('profiles.chaos_button', { number: index + 1 })}
+          <div class="table-frame">
+            <table class="pin-table">
+              <thead>
                 <tr>
-                  <th scope="row">{label}</th>
-                  {@render pinCells(button, label, 'profiles.level.active', limits.input)}
-                  <td>
-                    <select
-                      value={button.switch ? 'switch' : 'button'}
-                      onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
-                      aria-label={`${label}: ${t('profiles.chaos_kind')}`}
-                      title={t('profiles.chaos_kind_hint')}
-                    >
-                      <option value="button">{t('profiles.chaos_kind.button')}</option>
-                      <option value="switch">{t('profiles.chaos_kind.switch')}</option>
-                    </select>
-                  </td>
-                  <td>
-                    <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
-                      {t('profiles.remove_chaos_button')}
-                    </button>
-                  </td>
+                  <th scope="col">{t('profiles.chaos_button_heading')}</th>
+                  <th scope="col">{t('profiles.pin_number')}</th>
+                  <th scope="col">{t('profiles.level.active')}</th>
+                  <th scope="col">{t('profiles.chaos_kind')}</th>
+                  <th scope="col">
+                    <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
+                  </th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {#each track.chaosButtons as button, index (index)}
+                  {@const label = t('profiles.chaos_button', { number: index + 1 })}
+                  <tr>
+                    <th scope="row">{label}</th>
+                    {@render pinCells(button, label, 'profiles.level.active', limits.input)}
+                    <td>
+                      <select
+                        value={button.switch ? 'switch' : 'button'}
+                        onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
+                        aria-label={`${label}: ${t('profiles.chaos_kind')}`}
+                        title={t('profiles.chaos_kind_hint')}
+                      >
+                        <option value="button">{t('profiles.chaos_kind.button')}</option>
+                        <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+                      </select>
+                    </td>
+                    <td>
+                      <div class="row-actions">
+                        <button
+                          type="button"
+                          onclick={() => (track = removeChaosButton(track, index))}
+                        >
+                          {t('profiles.remove_chaos_button')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
         <div>
           <button type="button" onclick={() => (track = addChaosButton(track))}>
@@ -905,22 +912,24 @@
       <fieldset>
         <legend>{t('profiles.track_lights')}</legend>
         <p class="hint">{t('profiles.track_lights_hint')}</p>
-        <table class="pin-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('profiles.lamp')}</th>
-              <th scope="col">{t('profiles.pin_number')}</th>
-              <th scope="col">{t('profiles.level.on')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each track.startLights.red as red, index (index)}
-              {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
-            {/each}
-            {@render lampRow(track.startLights.green, t('profiles.light_green'))}
-            {@render lampRow(track.startLights.yellow, t('profiles.light_yellow'))}
-          </tbody>
-        </table>
+        <div class="table-frame">
+          <table class="pin-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('profiles.lamp')}</th>
+                <th scope="col">{t('profiles.pin_number')}</th>
+                <th scope="col">{t('profiles.level.on')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each track.startLights.red as red, index (index)}
+                {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
+              {/each}
+              {@render lampRow(track.startLights.green, t('profiles.light_green'))}
+              {@render lampRow(track.startLights.yellow, t('profiles.light_yellow'))}
+            </tbody>
+          </table>
+        </div>
         <label class="check">
           <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
           <span>{t('profiles.light_yellow_blinks')}</span>
@@ -1929,28 +1938,8 @@
     max-width: none;
   }
 
-  .pin-table {
-    border-collapse: collapse;
-    width: max-content;
-    max-width: 100%;
-  }
-
-  .pin-table th,
-  .pin-table td {
-    padding: 4px 12px 4px 0;
-    text-align: left;
-    vertical-align: middle;
-  }
-
-  .pin-table thead th {
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
   .pin-table tbody th {
-    font-weight: 600;
-    white-space: nowrap;
+    color: inherit;
   }
 
   .pin-table td small {
