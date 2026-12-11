@@ -1581,6 +1581,8 @@
             },
             "required": [
               "controller",
+              "port",
+              "box_number",
               "kind"
             ],
             "type": "object"
@@ -1614,6 +1616,7 @@
             "required": [
               "inputs",
               "outputs",
+              "box_number",
               "kind"
             ],
             "type": "object"
@@ -1638,6 +1641,7 @@
             },
             "required": [
               "error",
+              "detail",
               "kind"
             ],
             "type": "object"
@@ -1659,6 +1663,7 @@
               }
             },
             "required": [
+              "detail",
               "kind"
             ],
             "type": "object"
@@ -1762,6 +1767,8 @@
               }
             },
             "required": [
+              "button",
+              "lane",
               "at_ms",
               "kind"
             ],
@@ -1917,6 +1924,7 @@
               }
             },
             "required": [
+              "outputs",
               "kind"
             ],
             "type": "object"
