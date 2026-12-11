@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
@@ -263,8 +264,9 @@
     if (saved) onclose();
   }
 
-  function deleteTrack(existing: Profile<TrackFile>) {
-    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return;
+  async function deleteTrack(existing: Profile<TrackFile>) {
+    const question = t('profiles.confirm_delete', { name: existing.profile.name });
+    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
     void change(() => api.deleteTrack(existing.id));
   }
 
@@ -292,8 +294,9 @@
     if (saved) onclose();
   }
 
-  function deleteRace(existing: Profile<RaceFile>) {
-    if (!window.confirm(t('profiles.confirm_delete', { name: existing.profile.name }))) return;
+  async function deleteRace(existing: Profile<RaceFile>) {
+    const question = t('profiles.confirm_delete', { name: existing.profile.name });
+    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
     void change(() => api.deleteRace(existing.id));
   }
 

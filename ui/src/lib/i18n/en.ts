@@ -298,6 +298,8 @@ const en: Record<keyof typeof de, Message> = {
   'controller.error.unreachable': 'the device cannot be reached at this address.',
   'controller.error.not_announced': 'no device with this uid announces itself on the network.',
   'controller.error.wrong_device': 'another device answered.',
+  'action.ok': 'OK',
+  'action.delete': 'Delete',
   'action.cancel': 'Cancel',
   'action.save': 'Save',
   'users.none': 'No users yet.',

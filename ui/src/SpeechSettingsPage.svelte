@@ -5,6 +5,7 @@
   // eSpeak NG), with one save for these three; installing Piper voices,
   // which acts at once; and a test of the speech in this browser, with the
   // choices as they stand, saved or not. Administrators only.
+  import { confirmDialog } from './lib/confirm';
   import Tabs from './Tabs.svelte';
   import DataTable from './DataTable.svelte';
   import SpeechTestPanel from './SpeechTestPanel.svelte';
@@ -101,7 +102,7 @@
   });
 
   async function clearCache() {
-    if (!window.confirm(t('speech_settings.cache_confirm'))) return;
+    if (!(await confirmDialog(t, t('speech_settings.cache_confirm'), { danger: true }))) return;
     try {
       await api.clearSpeechCache();
       message = { text: t('speech_settings.cache_cleared'), ok: true };

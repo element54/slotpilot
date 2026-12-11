@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmDialog } from './lib/confirm';
   import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
   import {
     ApiError,
@@ -146,7 +147,13 @@
     if (!open || !entry || penalty === null) return;
     if (
       penalty.kind === 'disqualified' &&
-      !confirm(t('penalties.confirm_disqualify', { name: entryName(entry) ?? '' }))
+      !(await confirmDialog(
+        t,
+        t('penalties.confirm_disqualify', { name: entryName(entry) ?? '' }),
+        {
+          danger: true,
+        },
+      ))
     )
       return;
     error = null;
@@ -165,7 +172,7 @@
   }
 
   async function revokePenalty(id: number) {
-    if (!open || !confirm(t('penalties.confirm_revoke'))) return;
+    if (!open || !(await confirmDialog(t, t('penalties.confirm_revoke')))) return;
     error = null;
     try {
       open = await api.revokePenalty(open.id, id);
@@ -200,7 +207,7 @@
   }
 
   async function revokeCorrection(id: number) {
-    if (!open || !confirm(t('corrections.confirm_revoke'))) return;
+    if (!open || !(await confirmDialog(t, t('corrections.confirm_revoke')))) return;
     error = null;
     try {
       open = await api.revokeCorrection(open.id, id);
@@ -244,7 +251,13 @@
   });
 
   async function remove(id: number) {
-    if (!confirm(t('results.confirm_delete'))) return;
+    if (
+      !(await confirmDialog(t, t('results.confirm_delete'), {
+        confirm: t('action.delete'),
+        danger: true,
+      }))
+    )
+      return;
     error = null;
     try {
       await api.deleteResult(id);

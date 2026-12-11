@@ -2,6 +2,7 @@
   // Race control's penalties for the run under way or just over: give one
   // to a driver from the race profile's catalog or entered freely, and take
   // one back. In a race in heats, a penalty goes to the heat on show.
+  import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
   import {
     penaltiesOfHeat,
@@ -56,12 +57,12 @@
 
   const free = $derived(penaltyFromInput(kind, value));
 
-  function give(penalty: Penalty, named: string | null) {
+  async function give(penalty: Penalty, named: string | null) {
     if (row === null) return;
     const who = name(row);
     if (
       penalty.kind === 'disqualified' &&
-      !window.confirm(t('penalties.confirm_disqualify', { name: who }))
+      !(await confirmDialog(t, t('penalties.confirm_disqualify', { name: who }), { danger: true }))
     )
       return;
     send({
@@ -81,8 +82,8 @@
     label = '';
   }
 
-  function revoke(id: number, of: number | null) {
-    if (!window.confirm(t('penalties.confirm_revoke'))) return;
+  async function revoke(id: number, of: number | null) {
+    if (!(await confirmDialog(t, t('penalties.confirm_revoke')))) return;
     send({ type: 'revoke_penalty', id, ...(of === null ? {} : { heat: of }) });
   }
 
