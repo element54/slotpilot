@@ -43,6 +43,13 @@ pub struct FakeState {
     pub sessions: u64,
     /// Whether the device is in the safe state.
     pub safe: bool,
+    /// Its settings: the words of each `SETTING` line as `SETTINGS` sends
+    /// them (add `settings` to `caps` too).
+    pub settings: Vec<Vec<String>>,
+    /// Changes collected between `SET BEGIN` and `SET END`.
+    collecting_set: Option<Vec<(String, String)>>,
+    /// `RESTART` was answered: the device restarts once that is sent.
+    restarting: bool,
     /// No answers, ticks or events at all, like an unplugged device.
     pub silent: bool,
     /// Device clock in µs.
@@ -358,6 +365,25 @@ impl FakeState {
                 }
                 self.ok(id, &[]);
             }
+            "SETTINGS" => {
+                let wanted = words.get(1);
+                if let Some(key) = wanted
+                    && !self.settings.iter().any(|s| s.get(1) == Some(key))
+                {
+                    return self.err(id, "no_such_setting");
+                }
+                for setting in self.settings.clone() {
+                    if wanted.is_none_or(|key| setting.get(1) == Some(key)) {
+                        self.reply(id, setting);
+                    }
+                }
+                self.ok(id, &[]);
+            }
+            "SET" => self.set(id, &words[1..]),
+            "RESTART" => {
+                self.ok(id, &[]);
+                self.restarting = true;
+            }
             "BYE" => {
                 self.started = false;
                 self.enter_safe("bye", false);
@@ -366,6 +392,84 @@ impl FakeState {
             }
             _ => self.err(id, "unknown_command"),
         }
+    }
+
+    fn set(&mut self, id: u32, words: &[String]) {
+        match words.first().map(String::as_str) {
+            Some("BEGIN") => {
+                self.collecting_set = Some(Vec::new());
+                self.ok(id, &[]);
+            }
+            Some("END") => {
+                let Some(changes) = self.collecting_set.take() else {
+                    return self.err(id, "not_configured");
+                };
+                let mut restart = false;
+                for (key, value) in changes {
+                    let Some(setting) = self.settings.iter_mut().find(|s| s[1] == key) else {
+                        continue;
+                    };
+                    let secret = setting[2] == "secret";
+                    let wants_restart = setting.iter().any(|w| w == "restart=1");
+                    for word in setting.iter_mut() {
+                        if secret && word.starts_with("empty=") {
+                            *word = format!("empty={}", u8::from(value.is_empty()));
+                        } else if !secret && word.starts_with("value=") {
+                            *word = format!("value={value}");
+                        }
+                    }
+                    if wants_restart && !setting.iter().any(|w| w == "pending=1") {
+                        let at = setting
+                            .iter()
+                            .position(|w| w.starts_with("group=") || w.starts_with("label="))
+                            .unwrap_or(setting.len());
+                        setting.insert(at, "pending=1".into());
+                    }
+                    restart |= wants_restart;
+                }
+                let fields = if restart {
+                    vec!["restart=1".to_owned()]
+                } else {
+                    Vec::new()
+                };
+                self.ok(id, &fields);
+            }
+            Some(change) => {
+                if self.collecting_set.is_none() {
+                    return self.err(id, "not_configured");
+                }
+                let (key, value) = change.split_once('=').unwrap_or((change, ""));
+                let Some(setting) = self.settings.iter().find(|s| s[1] == key) else {
+                    return self.err(id, "no_such_setting");
+                };
+                // The fake has no key: protected settings cannot change.
+                if setting.iter().any(|w| w == "auth=1") {
+                    return self.err(id, "auth_required");
+                }
+                let change = (key.to_owned(), value.to_owned());
+                self.collecting_set.as_mut().unwrap().push(change);
+                self.ok(id, &[]);
+            }
+            None => self.err(id, "bad_args"),
+        }
+    }
+
+    /// The device restarts as after power-up: a new boot, an empty buffer,
+    /// no session; settings waiting for it take effect.
+    fn restart(&mut self) {
+        self.restarting = false;
+        self.boot = format!("{}1", self.boot);
+        self.events.clear();
+        self.acked = 0;
+        self.cursor = 1;
+        self.forgotten = 0;
+        self.session = None;
+        self.conn = 0;
+        self.safe = self.cfg.is_some();
+        for setting in &mut self.settings {
+            setting.retain(|w| w != "pending=1");
+        }
+        self.cut();
     }
 
     fn configure(&mut self, id: u32, words: &[String]) {
@@ -529,6 +633,9 @@ impl FakeDevice {
             session: None,
             sessions: 0,
             safe: false,
+            settings: Vec::new(),
+            collecting_set: None,
+            restarting: false,
             silent: false,
             now: 1_000_000,
             cfg: None,
@@ -598,6 +705,10 @@ impl Read for FakeDevice {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
         if state.connection != self.1 {
+            return Err(broken());
+        }
+        if state.sending.is_empty() && state.restarting {
+            state.restart();
             return Err(broken());
         }
         if state.sending.is_empty() {

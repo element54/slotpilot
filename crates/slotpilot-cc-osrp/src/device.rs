@@ -33,8 +33,9 @@ use slotpilot_core::Timestamp;
 use crate::cfg::cfg_id;
 use crate::line::{Kind, Line, LineError, MAX_LINE};
 use crate::message::{
-    Command, Event, FromDevice, Hello, Info, MAJOR, MAX_PIN, Pin, Pull, Reply, level_line,
+    Command, Event, FromDevice, Hello, Info, MAJOR, MAX_PIN, Pin, Pull, Reply, field, level_line,
 };
+use crate::settings::{Setting, ValueError};
 
 /// The connector's name in the log.
 const NAME: &str = "OSRP";
@@ -205,13 +206,15 @@ pub type Reopen<P> = Box<dyn FnMut() -> Result<P, OpenError> + Send>;
 /// again and goes on.
 pub fn open(path: &str, config: WiringConfig) -> Result<Osrp, OpenError> {
     let again = path.to_owned();
-    start_resuming(
+    let osrp = start_resuming(
         open_port(path)?,
         Box::new(move || open_port(&again)),
         config,
         Timing::default(),
         None,
-    )
+    )?;
+    osrp.controller.set_transport(Transport::Serial);
+    Ok(osrp)
 }
 
 /// An open serial port.
@@ -406,6 +409,7 @@ where
             safe: hello.safe,
             jobs: VecDeque::new(),
             settings_changed: 0,
+            transport: None,
         }),
     });
     let max_pin = |pick: fn(&Pin) -> bool| {
@@ -645,6 +649,60 @@ pub struct Response {
     /// The fields after `OK`.
     pub fields: Vec<String>,
 }
+
+/// Which way the bytes go to the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    Serial,
+    Tcp,
+    Ble,
+}
+
+/// Why settings could not be read or changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsError {
+    /// The device has no settings (capability `settings`).
+    Unsupported,
+    /// The device has no setting with this key.
+    NoSuchSetting(String),
+    /// Changing this setting needs a proof, which this host cannot give
+    /// yet.
+    Protected(String),
+    /// A secret is never sent over this transport (TCP, or one not known).
+    InsecureLink(String),
+    /// The value is not one the setting takes.
+    Value(String, ValueError),
+    /// The device refused, or did not answer.
+    Request(RequestError),
+}
+
+impl std::fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SettingsError::Unsupported => write!(f, "the device has no settings"),
+            SettingsError::NoSuchSetting(key) => write!(f, "the device has no setting {key}"),
+            SettingsError::Protected(key) => {
+                write!(f, "changing {key} needs a proof this host cannot give yet")
+            }
+            SettingsError::InsecureLink(key) => {
+                write!(f, "the secret {key} is not sent over this connection")
+            }
+            SettingsError::Value(key, e) => write!(f, "{key}: {e}"),
+            SettingsError::Request(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+impl From<RequestError> for SettingsError {
+    fn from(e: RequestError) -> SettingsError {
+        SettingsError::Request(e)
+    }
+}
+
+/// How long a command about settings may take.
+const SETTINGS_WAIT: Duration = Duration::from_secs(5);
 
 /// Why a command given through [`OsrpController::request`] got no answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -898,6 +956,8 @@ struct State {
     jobs: VecDeque<Job>,
     /// Counts the `SETTING` events taken in.
     settings_changed: u64,
+    /// Which way the bytes go, once the opener said so.
+    transport: Option<Transport>,
 }
 
 /// A command given through the controller, with where its answer goes.
@@ -992,6 +1052,81 @@ impl OsrpController {
     /// How many `SETTING` events the device reported in this connection.
     pub fn settings_changed(&self) -> u64 {
         self.shared.lock().settings_changed
+    }
+
+    /// Notes which way the bytes go, which decides whether secrets may be
+    /// sent (never over TCP, section 7.3).
+    pub fn set_transport(&self, transport: Transport) {
+        self.shared.lock().transport = Some(transport);
+    }
+
+    /// Which way the bytes go, if the opener said so.
+    pub fn transport(&self) -> Option<Transport> {
+        self.shared.lock().transport
+    }
+
+    /// The device's settings, read afresh (section 4.8), in the order it
+    /// shows them.
+    pub fn settings(&self) -> Result<Vec<Setting>, SettingsError> {
+        if !self.has("settings") {
+            return Err(SettingsError::Unsupported);
+        }
+        let response = self.request(Command::Settings { key: None }, SETTINGS_WAIT)?;
+        Ok(response
+            .data
+            .iter()
+            .filter_map(|words| Setting::from_words(words))
+            .collect())
+    }
+
+    /// Changes settings together (`key`, value as typed); whether a
+    /// restart is needed for them to take effect. Each value is checked
+    /// against the settings read afresh first. Settings marked `auth=1`
+    /// need a proof, which this host does not give yet; secrets go only
+    /// over a serial link or Bluetooth LE.
+    pub fn change_settings(&self, changes: &[(String, String)]) -> Result<bool, SettingsError> {
+        let settings = self.settings()?;
+        let secure = matches!(self.transport(), Some(Transport::Serial | Transport::Ble));
+        let mut checked = Vec::new();
+        for (key, value) in changes {
+            let setting = settings
+                .iter()
+                .find(|setting| setting.key == *key)
+                .ok_or_else(|| SettingsError::NoSuchSetting(key.clone()))?;
+            if setting.auth {
+                return Err(SettingsError::Protected(key.clone()));
+            }
+            if setting.is_secret() && !secure {
+                return Err(SettingsError::InsecureLink(key.clone()));
+            }
+            let value = setting
+                .check(value)
+                .map_err(|e| SettingsError::Value(key.clone(), e))?;
+            checked.push((key.clone(), value));
+        }
+        if checked.is_empty() {
+            return Ok(settings.iter().any(|setting| setting.pending));
+        }
+        self.request(Command::SetBegin, SETTINGS_WAIT)?;
+        for (key, value) in checked {
+            if let Err(e) = self.request(Command::Set { key, value }, SETTINGS_WAIT) {
+                // Nothing changes; END closes the collection.
+                let _ = self.request(Command::SetEnd, SETTINGS_WAIT);
+                return Err(e.into());
+            }
+        }
+        let done = self.request(Command::SetEnd, SETTINGS_WAIT)?;
+        Ok(field(&done.fields, "restart") == Some("1"))
+    }
+
+    /// Restarts the device (`RESTART`): it enters the safe state, starts
+    /// anew and the connection ends; the service connects again.
+    pub fn restart(&self) -> Result<(), SettingsError> {
+        if !self.has("settings") {
+            return Err(SettingsError::Unsupported);
+        }
+        self.request(Command::Restart, SETTINGS_WAIT)?;
+        Ok(())
     }
 
     /// Sends `command` to the device in the running session and waits up
@@ -2316,15 +2451,128 @@ mod tests {
         let (osrp, _fake) = connect();
         let answer = osrp.controller.request(Command::Info, WAIT).unwrap();
         assert!(answer.fields.iter().any(|f| f == "uid=F00D"));
-        let refused = osrp
-            .controller
-            .request(Command::Settings { key: None }, WAIT);
+        let refused = osrp.controller.request(Command::SetEnd, WAIT);
         assert_eq!(
             refused,
-            Err(RequestError::Refused("unknown_command".into(), None))
+            Err(RequestError::Refused("not_configured".into(), None))
         );
         drop(osrp.connection);
         drop(osrp.inputs);
+    }
+
+    fn with_settings(fake: &Arc<Mutex<FakeState>>) {
+        let mut fake = state(fake);
+        fake.caps.push("settings".into());
+        fake.settings = [
+            r#"SETTING radios set values=wifi,ble value=wifi,ble auth=1 restart=1 group="Radio" label="Radios""#,
+            r#"SETTING wifi_password secret max=63 empty=1 restart=1 group="Radio" label="Wi-Fi password""#,
+            r#"SETTING brightness int min=0 max=100 step=10 unit=% value=60 label="LED brightness""#,
+        ]
+        .iter()
+        .map(|text| Line::parse(&format!("R1 {text}")).unwrap().fields)
+        .collect();
+    }
+
+    #[test]
+    fn settings_are_read_and_changed_together() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        let osrp = start(device, config(), timing()).unwrap();
+        let settings = osrp.controller.settings().unwrap();
+        assert_eq!(
+            settings.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(),
+            ["radios", "wifi_password", "brightness"]
+        );
+        assert_eq!(settings[2].value.as_deref(), Some("60"));
+        let restart = osrp
+            .controller
+            .change_settings(&[("brightness".into(), "80".into())])
+            .unwrap();
+        assert!(!restart);
+        assert_eq!(
+            osrp.controller.settings().unwrap()[2].value.as_deref(),
+            Some("80")
+        );
+        let sets: Vec<String> = state(&fake)
+            .received
+            .iter()
+            .filter_map(|line| line.split_once(' ').map(|(_, words)| words.to_owned()))
+            .filter(|words| words.starts_with("SET "))
+            .collect();
+        assert_eq!(sets, ["SET BEGIN", "SET brightness=80", "SET END"]);
+    }
+
+    #[test]
+    fn protected_settings_secrets_and_bad_values_are_not_sent() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        let osrp = start(device, config(), timing()).unwrap();
+        let change = |key: &str, value: &str| {
+            osrp.controller
+                .change_settings(&[(key.into(), value.into())])
+        };
+        assert_eq!(
+            change("radios", "ble"),
+            Err(SettingsError::Protected("radios".into()))
+        );
+        // The transport is not known to be serial or Bluetooth LE.
+        assert_eq!(
+            change("wifi_password", "secret"),
+            Err(SettingsError::InsecureLink("wifi_password".into()))
+        );
+        assert_eq!(
+            change("brightness", "85"),
+            Err(SettingsError::Value(
+                "brightness".into(),
+                ValueError::BadValue
+            ))
+        );
+        assert_eq!(
+            change("volume", "3"),
+            Err(SettingsError::NoSuchSetting("volume".into()))
+        );
+        assert!(state(&fake).received_starting("SET ").is_empty());
+        // Over a serial link a secret goes, and waits for a restart.
+        osrp.controller.set_transport(Transport::Serial);
+        assert_eq!(change("wifi_password", "secret"), Ok(true));
+        let settings = osrp.controller.settings().unwrap();
+        assert_eq!(settings[1].empty, Some(false));
+        assert!(settings[1].pending);
+    }
+
+    #[test]
+    fn a_device_without_settings_says_so() {
+        let (osrp, _fake) = connect();
+        assert_eq!(osrp.controller.settings(), Err(SettingsError::Unsupported));
+        assert_eq!(osrp.controller.restart(), Err(SettingsError::Unsupported));
+    }
+
+    #[test]
+    fn a_setting_changed_at_the_device_is_counted() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        let osrp = start(device, config(), timing()).unwrap();
+        state(&fake).push_event(vec!["SETTING".into(), "brightness".into(), "5".into()]);
+        wait_until("the event", || osrp.controller.settings_changed() == 1);
+        assert!(osrp.controller.ended().is_none());
+    }
+
+    #[test]
+    fn a_restart_ends_the_session() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        let again = fake.clone();
+        let reopen: Reopen<FakeDevice> =
+            Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
+        let osrp = start_resuming(device, reopen, config(), timing(), None).unwrap();
+        osrp.controller.restart().unwrap();
+        assert!(ended(&osrp));
+        let why = osrp.controller.ended().unwrap().to_string();
+        assert!(why.contains("restarted"), "{why}");
+        assert_eq!(
+            osrp.controller.restart(),
+            Err(SettingsError::Request(RequestError::Closed))
+        );
     }
 
     #[test]

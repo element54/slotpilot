@@ -46,13 +46,15 @@ pub fn connect_host(host: &str, port: u16) -> Result<TcpStream, OpenError> {
 /// After a break it connects again and goes on.
 pub fn open_tcp(host: &str, port: u16, config: WiringConfig) -> Result<Osrp, OpenError> {
     let again = host.to_owned();
-    start_resuming(
+    let osrp = start_resuming(
         connect_host(host, port)?,
         Box::new(move || connect_host(&again, port)),
         config,
         Timing::default(),
         None,
-    )
+    )?;
+    osrp.controller.set_transport(crate::Transport::Tcp);
+    Ok(osrp)
 }
 
 #[cfg(test)]

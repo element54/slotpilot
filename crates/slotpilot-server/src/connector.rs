@@ -621,6 +621,7 @@ pub fn open_osrp_tcp<P: std::io::Read + std::io::Write + Send + 'static>(
         osrp::Timing::default(),
         uid.as_deref(),
     )?;
+    device.controller.set_transport(osrp::Transport::Tcp);
     Ok((device, address))
 }
 
@@ -643,6 +644,7 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
         Ok(tap(connected.stream))
     });
     let device = osrp::start_resuming(port, reopen, config, timing, uid.as_deref())?;
+    device.controller.set_transport(osrp::Transport::Tcp);
     Ok((device, address))
 }
 
@@ -655,12 +657,9 @@ pub fn open_osrp_ble<P: std::io::Read + std::io::Write + Send + 'static>(
     wrap: impl FnOnce(osrp::BleStream) -> P,
 ) -> Result<osrp::Osrp, Failure> {
     let stream = bluetooth.connect(uid, osrp::Search::Everywhere)?;
-    Ok(osrp::start_expecting(
-        wrap(stream),
-        config,
-        osrp::Timing::default(),
-        Some(uid),
-    )?)
+    let device = osrp::start_expecting(wrap(stream), config, osrp::Timing::default(), Some(uid))?;
+    device.controller.set_transport(osrp::Transport::Ble);
+    Ok(device)
 }
 
 /// As [`open_osrp_ble`], but after a short break the device is reached
@@ -679,13 +678,9 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
             .connect(&again, osrp::Search::Remembered)
             .map(&mut wrap)
     });
-    Ok(osrp::start_resuming(
-        stream,
-        reopen,
-        config,
-        timing,
-        Some(uid),
-    )?)
+    let device = osrp::start_resuming(stream, reopen, config, timing, Some(uid))?;
+    device.controller.set_transport(osrp::Transport::Ble);
+    Ok(device)
 }
 
 /// Opens an OSRP device on the serial port `path`, its port through
@@ -699,7 +694,9 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
     let port = wrap(osrp::open_port(path)?);
     let path = path.to_owned();
     let reopen: osrp::Reopen<P> = Box::new(move || osrp::open_port(&path).map(&mut wrap));
-    osrp::start_resuming(port, reopen, config, timing, None)
+    let device = osrp::start_resuming(port, reopen, config, timing, None)?;
+    device.controller.set_transport(osrp::Transport::Serial);
+    Ok(device)
 }
 
 /// The opener for real hardware.
