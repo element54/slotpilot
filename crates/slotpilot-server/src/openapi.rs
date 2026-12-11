@@ -66,6 +66,10 @@ pub const DOCS_PATH: &str = "/api/docs";
                                           penalties and lap corrections after the run"),
         (name = "records", description = "Lap records worked out from the saved results"),
         (name = "run", description = "The run under way"),
+        (name = "race", description = "Race control's commands: starting, pausing and ending \
+                                       runs, setting up the next one, penalties, lap \
+                                       corrections, the simulator; and chaos, which anyone may \
+                                       call"),
         (name = "drivers", description = "Drivers with their photos, and moving them between \
                                           services"),
         (name = "cars", description = "Cars, and moving them between services"),
@@ -334,6 +338,7 @@ pub fn specification() -> serde_json::Value {
         crate::api::routes().into_openapi(),
         crate::result_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),
+        crate::command_api::routes().into_openapi(),
         crate::roster_api::routes().into_openapi(),
         crate::profile_api::routes().into_openapi(),
         crate::preset_api::routes().into_openapi(),

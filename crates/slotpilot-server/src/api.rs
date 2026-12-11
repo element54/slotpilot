@@ -266,7 +266,7 @@ error_codes! {
     UnknownCar = NOT_FOUND,
     /// No team with that id.
     UnknownTeam = NOT_FOUND,
-    /// A driver is listed twice in a team.
+    /// A driver is listed twice in a team or on a lane.
     DriverTwice = BAD_REQUEST,
     /// A name must not be empty.
     EmptyName = BAD_REQUEST,
@@ -306,6 +306,20 @@ error_codes! {
     NotInSetup = CONFLICT,
     /// The track controller is not connected.
     NotConnected = CONFLICT,
+    /// The command does not fit the state of the race now.
+    NotAllowed = CONFLICT,
+    /// The profile folder has no usable track or race profile.
+    NoProfiles = CONFLICT,
+    /// A race in heats needs at least one driver.
+    NoEntrants = CONFLICT,
+    /// The simulator is not the track's controller.
+    NotSimulated = CONFLICT,
+    /// A chaos switch is on: nothing starts or resumes until it is off.
+    ChaosSwitchOn = CONFLICT,
+    /// The settings do not make a valid race, e.g. a mini race of 0 laps.
+    Invalid = BAD_REQUEST,
+    /// The command is taken over the WebSocket only.
+    WebsocketOnly = BAD_REQUEST,
     /// The track has no such lane.
     UnknownLane = NOT_FOUND,
     /// The lane has no relay in the track profile.

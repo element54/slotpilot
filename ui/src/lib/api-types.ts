@@ -209,6 +209,34 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/commands': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Run a command
+     * @description Runs one command as the WebSocket takes it (`Command`): starting,
+     *     pausing and resuming, setting up the next run, penalties, lap
+     *     corrections, the simulator and the rest of race control. Each command
+     *     needs the role its description names: `chaos` none, every other race
+     *     control. `probe_ack` belongs to the WebSocket and is refused. The
+     *     race's new state reaches every browser over the WebSocket, as after a
+     *     command sent there.
+     *
+     *     Role: race control. Only `chaos` needs no login.
+     */
+    post: operations['runCommand'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/connector': {
     parameters: {
       query?: never;
@@ -2296,7 +2324,7 @@ export interface components {
      *     - `unknown_driver` (404): No driver with that id.
      *     - `unknown_car` (404): No car with that id.
      *     - `unknown_team` (404): No team with that id.
-     *     - `driver_twice` (400): A driver is listed twice in a team.
+     *     - `driver_twice` (400): A driver is listed twice in a team or on a lane.
      *     - `empty_name` (400): A name must not be empty.
      *     - `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.
      *     - `invalid_scale` (400): A car's scale is 1:1 to 1:1000.
@@ -2316,6 +2344,13 @@ export interface components {
      *     - `speech_busy` (503): Too many announcements wait to be spoken; try again later.
      *     - `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.
      *     - `not_connected` (409): The track controller is not connected.
+     *     - `not_allowed` (409): The command does not fit the state of the race now.
+     *     - `no_profiles` (409): The profile folder has no usable track or race profile.
+     *     - `no_entrants` (409): A race in heats needs at least one driver.
+     *     - `not_simulated` (409): The simulator is not the track's controller.
+     *     - `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.
+     *     - `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.
+     *     - `websocket_only` (400): The command is taken over the WebSocket only.
      *     - `unknown_lane` (404): The track has no such lane.
      *     - `no_relay` (409): The lane has no relay in the track profile.
      *     - `test_running` (409): A connector test runs already.
@@ -2386,6 +2421,13 @@ export interface components {
       | 'speech_busy'
       | 'not_in_setup'
       | 'not_connected'
+      | 'not_allowed'
+      | 'no_profiles'
+      | 'no_entrants'
+      | 'not_simulated'
+      | 'chaos_switch_on'
+      | 'invalid'
+      | 'websocket_only'
       | 'unknown_lane'
       | 'no_relay'
       | 'test_running'
@@ -4571,6 +4613,99 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'unknown_car';
+          };
+        };
+      };
+    };
+  };
+  runCommand: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Command'];
+      };
+    };
+    responses: {
+      /** @description Done */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No command the service can read: not JSON, an unknown `type` or a field missing (`bad_request`); `probe_ack`, which only the WebSocket takes (`websocket_only`); a driver twice on a lane (`driver_twice`); settings that make no valid race, e.g. a mini race of 0 laps (`invalid`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'websocket_only' | 'driver_twice' | 'invalid';
+          };
+        };
+      };
+      /** @description The command needs race control and no valid login came with it (`unauthorized`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /** @description The login's role may not give the command, or the request came from a page of another site (`forbidden`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such lane or standings row (`unknown_lane`), profile (`unknown_profile`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'unknown_lane'
+              | 'unknown_profile'
+              | 'unknown_driver'
+              | 'unknown_car'
+              | 'unknown_team';
+          };
+        };
+      };
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'not_allowed'
+              | 'not_connected'
+              | 'chaos_switch_on'
+              | 'not_simulated'
+              | 'no_entrants'
+              | 'no_profiles';
           };
         };
       };
