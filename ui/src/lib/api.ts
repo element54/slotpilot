@@ -23,6 +23,12 @@ export const MIN_PASSWORD_CHARS = 8;
 
 export type User = Schemas['User'];
 
+/** An API token for programs, without its secret. */
+export type ApiToken = Schemas['ApiToken'];
+
+/** A new API token with its secret, shown only once. */
+export type NewApiToken = Schemas['NewApiToken'];
+
 /** How long a login may be set to last, in hours: 1 hour to 30 days. */
 export const MIN_SESSION_LIFETIME_H = 1;
 export const MAX_SESSION_LIFETIME_H = 30 * 24;
@@ -377,6 +383,23 @@ export class Api {
 
   deleteUser(id: number): Promise<void> {
     return this.#request('DELETE', `/api/users/${id}`);
+  }
+
+  tokens(): Promise<ApiToken[]> {
+    return this.#request('GET', '/api/tokens');
+  }
+
+  /** Makes an API token; `expiresInDays` `null`: it never expires. */
+  createToken(name: string, role: Role, expiresInDays: number | null): Promise<NewApiToken> {
+    return this.#request('POST', '/api/tokens', {
+      name,
+      role,
+      expires_in_days: expiresInDays,
+    } satisfies Schemas['NewTokenInput']);
+  }
+
+  revokeToken(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/tokens/${id}`);
   }
 
   setRole(id: number, role: Role): Promise<User> {

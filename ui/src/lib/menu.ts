@@ -18,6 +18,7 @@ export const pages = [
   'race_profiles',
   'track_profiles',
   'users',
+  'api_tokens',
   'track_test',
   'connector_test',
   'backup',
@@ -62,6 +63,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
   users: 'manage_users',
+  api_tokens: 'manage_tokens',
   track_test: 'test_wiring',
   connector_test: 'test_wiring',
   backup: 'manage_backups',
@@ -86,6 +88,7 @@ const layout: MenuSection[] = [
     items: [
       { page: 'track_profiles' },
       { page: 'users' },
+      { page: 'api_tokens' },
       {
         group: 'settings',
         entries: [
@@ -192,6 +195,7 @@ const paths: Record<Page, string> = {
   race_profiles: '/race-profiles',
   track_profiles: '/track-profiles',
   users: '/users',
+  api_tokens: '/api-tokens',
   track_test: '/track-test',
   connector_test: '/connector-test',
   backup: '/backup',
@@ -216,6 +220,7 @@ const widePages: readonly Page[] = [
   'race_profiles',
   'track_profiles',
   'users',
+  'api_tokens',
   'speech_settings',
 ];
 
@@ -245,6 +250,7 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   race_profiles: ['edit', 'copy'],
   track_profiles: ['edit', 'copy'],
   users: ['password'],
+  api_tokens: [],
   results: ['view'],
 };
 

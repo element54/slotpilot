@@ -13,6 +13,8 @@ export type Action =
   /** Trigger simulated passes. */
   | 'simulate'
   | 'manage_users'
+  /** Make and revoke API tokens for programs. */
+  | 'manage_tokens'
   /** Manage drivers and cars and assign them to lanes before the start. */
   | 'manage_roster'
   /** See all profiles, and create, change and delete race profiles. */
@@ -44,6 +46,7 @@ const needs: Record<Action, Role | null> = {
   choose_profiles: 'race_control',
   simulate: 'race_control',
   manage_users: 'admin',
+  manage_tokens: 'admin',
   manage_roster: 'race_control',
   edit_race_profiles: 'race_control',
   edit_track_profiles: 'admin',
