@@ -3,13 +3,12 @@
   // own to create a user or set another user's password.
   import DataTable from './DataTable.svelte';
   import {
-    ApiError,
-    apiErrorText,
     MIN_PASSWORD_CHARS,
     roles,
     type Api,
     type Role,
     type User,
+    failureText,
   } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
@@ -64,10 +63,7 @@
     { id: 'actions', label: '' },
   ]);
 
-  function failed(reason: unknown): string {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
-    return apiErrorText(reason, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   /** Runs a change, then shows the list as the service has it. */
   async function manage(change: () => Promise<unknown>): Promise<boolean> {

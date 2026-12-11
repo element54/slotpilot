@@ -1,7 +1,7 @@
 <script lang="ts">
   // Backup and restore of everything in one ZIP: database, profiles,
   // driver photos and voices. Administrators only; a restore only in setup.
-  import { ApiError, apiErrorText, BACKUP_URL, type Api, type Restored } from './lib/api';
+  import { BACKUP_URL, type Api, type Restored, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { backupState } from './lib/transfer';
   import { pageUrl } from './lib/menu';
@@ -50,8 +50,7 @@
       // Still logged in: reconnect, so this browser sees the restored data.
       if (!loggedOut) onloginchange();
     } catch (reason) {
-      if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
-      error = apiErrorText(reason, t);
+      error = failureText(reason, t, onloginchange);
     } finally {
       busy = false;
     }

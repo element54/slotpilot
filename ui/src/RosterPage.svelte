@@ -4,8 +4,6 @@
   import ScaleInput from './ScaleInput.svelte';
   import { formatScale } from './lib/scale';
   import {
-    ApiError,
-    apiErrorText,
     MAX_PHOTO_BYTES,
     rosterExportUrl,
     type Api,
@@ -14,6 +12,7 @@
     type Driver,
     type DriverInput,
     type ImportCounts,
+    failureText,
   } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { suggestShortName } from './lib/lanes';
@@ -141,10 +140,7 @@
     { id: 'actions', label: '' },
   ]);
 
-  function failed(reason: unknown): string {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
-    return apiErrorText(reason, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   /** Runs a change, then shows the lists as the service has them. */
   async function change(work: () => Promise<unknown>): Promise<boolean> {

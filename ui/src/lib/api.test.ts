@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { Api, ApiError, apiErrorText, qrUrl, resultExportUrl, voicesFor, type Voice } from './api';
+import {
+  Api,
+  ApiError,
+  apiErrorText,
+  failureText,
+  qrUrl,
+  resultExportUrl,
+  voicesFor,
+  type Voice,
+} from './api';
 import { translate } from './i18n';
 
 interface Call {
@@ -407,5 +416,24 @@ describe('qrUrl', () => {
     expect(qrUrl('http://track.local:8080/preset/tv')).toBe(
       '/api/qr?text=http%3A%2F%2Ftrack.local%3A8080%2Fpreset%2Ftv',
     );
+  });
+});
+
+describe('failureText', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('en', key, params);
+
+  it('explains the failure', () => {
+    let asked = 0;
+    expect(failureText(new ApiError('unknown_result'), t, () => asked++)).toBe(
+      apiErrorText(new ApiError('unknown_result'), t),
+    );
+    expect(asked).toBe(0);
+  });
+
+  it('asks to check the login when it is no longer valid', () => {
+    let asked = 0;
+    failureText(new ApiError('unauthorized'), t, () => asked++);
+    expect(asked).toBe(1);
   });
 });

@@ -5,12 +5,11 @@
   // press the simulator's buttons. Administrators only, in setup only.
   import { onDestroy, tick } from 'svelte';
   import {
-    ApiError,
-    apiErrorText,
     type Api,
     type ConnectorLogEntry,
     type ConnectorTestSpec,
     type ConnectorTestStatus,
+    failureText,
   } from './lib/api';
   import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
@@ -85,9 +84,8 @@
   const inputCells = $derived(pinCells(status?.io?.inputs ?? [], status?.pins ?? [], 'input'));
   const outputCells = $derived(pinCells(status?.io?.outputs ?? [], status?.pins ?? [], 'output'));
 
-  function failed(reason: unknown) {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
-    error = apiErrorText(reason, t);
+  function failed(problem: unknown) {
+    error = failureText(problem, t, onloginchange);
   }
 
   async function poll() {

@@ -5,7 +5,7 @@
   // or by the browser. Says how long the service took, since a slow
   // machine is a reason to let the browsers speak.
   import { untrack } from 'svelte';
-  import { ApiError, apiErrorText, voicesFor, type Api, type Voice } from './lib/api';
+  import { voicesFor, type Api, type Voice, failureText } from './lib/api';
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import type { SpeechOutput } from './lib/protocol';
   import { browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech';
@@ -117,8 +117,7 @@
       busy = false;
       await clip.play();
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
-      message = { text: apiErrorText(error, t), ok: false };
+      message = { text: failureText(error, t, onloginchange), ok: false };
     } finally {
       busy = false;
     }
