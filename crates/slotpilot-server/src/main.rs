@@ -365,8 +365,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),
-        }));
-    let http = Router::new()
+        }))
         .merge(backup_api::router(BackupState::new(
             auth.clone(),
             app.clone(),
@@ -386,7 +385,8 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 })
             }),
             osrp: osrp_network.clone(),
-        }))
+        }));
+    let http = Router::new()
         .merge(openapi::serve(described))
         .merge(ui.router::<ui::BuiltUi>());
     // The WebSocket upgrade stays out of the compression (and of CORS, which

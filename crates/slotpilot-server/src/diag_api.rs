@@ -4,20 +4,23 @@
 //! setup; and the connector test ([`ConnectorTest`]). `ui/src/lib/api.ts`
 //! mirrors it.
 
+use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{get, post, put};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::{App, Diagnostics, KnownPinsDto, PowerTestError};
 use crate::auth::Auth;
 use crate::connector::{Device, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
+use crate::openapi::NeedsLogin;
 
 #[derive(Clone)]
 pub struct DiagState {
@@ -27,26 +30,25 @@ pub struct DiagState {
     pub osrp: OsrpNetwork,
 }
 
-pub fn router(state: DiagState) -> Router {
-    Router::new()
-        .route("/api/diagnostics/track", get(track))
-        .route("/api/diagnostics/track/power", post(power))
-        .route("/api/diagnostics/ports", get(ports))
-        .route("/api/diagnostics/osrp", get(osrp_devices))
-        .route("/api/diagnostics/pins", get(known_pins))
-        .route(
-            "/api/diagnostics/latency",
-            put(switch_latency).delete(clear_latency),
-        )
-        .route(
-            "/api/diagnostics/connector",
-            get(test_status).post(test_start).delete(test_stop),
-        )
-        .route("/api/diagnostics/connector/raw", put(test_raw))
-        .route("/api/diagnostics/connector/outputs", put(test_outputs))
-        .route("/api/diagnostics/connector/sim", post(test_sim))
+pub fn router(state: DiagState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<DiagState> {
+    OpenApiRouter::new()
+        .routes(routes!(track))
+        .routes(routes!(power))
+        .routes(routes!(ports))
+        .routes(routes!(osrp_devices))
+        .routes(routes!(known_pins))
+        .routes(routes!(switch_latency, clear_latency))
+        .routes(routes!(test_status, test_start, test_stop))
+        .routes(routes!(test_raw))
+        .routes(routes!(test_outputs))
+        .routes(routes!(test_sim))
 }
 
 /// Runs `work` where it may block, after checking that an administrator
@@ -69,13 +71,26 @@ async fn admin<T: Send + 'static>(
     })
 }
 
-/// The chosen track, its controller and the levels of its inputs and
-/// outputs.
+/// The track test
+///
+/// The chosen track profile, its controller and the levels of its inputs
+/// and outputs, the track power per lane, and how long passes took to
+/// show.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/track",
+    tag = "diagnostics",
+    operation_id = "getTrackDiagnostics",
+    responses((status = OK, description = "The track test", body = Diagnostics), NeedsLogin)
+)]
 async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Diagnostics>> {
     admin(&state, &headers, |state| Ok(Json(state.app.diagnostics()))).await
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct PinsQuery {
     /// A track profile's id: the device it connected to last.
     track: Option<String>,
@@ -83,8 +98,23 @@ struct PinsQuery {
     device: Option<String>,
 }
 
+/// The pins a device named
+///
 /// The pins a device named when it was last connected, for the track
 /// profile editor; `null` if none is known.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/pins",
+    tag = "diagnostics",
+    operation_id = "getKnownPins",
+    params(PinsQuery),
+    responses(
+        (status = OK, description = "The pins, or `null`", body = Option<KnownPinsDto>),
+        NeedsLogin,
+    )
+)]
 async fn known_pins(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -99,14 +129,34 @@ async fn known_pins(
     .await
 }
 
-#[derive(Debug, Deserialize)]
+/// Whether passes are measured.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = LatencySwitch)]
 struct LatencyBody {
     on: bool,
 }
 
-/// Switches measuring how long passes take to show on or off; it is off
-/// after every start of the service.
+/// Switch measuring how long passes take to show
+///
+/// It is off after every start of the service; switching it off forgets
+/// the probes sent, not the measurements.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/diagnostics/latency",
+    tag = "diagnostics",
+    operation_id = "switchLatency",
+    request_body = LatencyBody,
+    responses(
+        (status = NO_CONTENT, description = "Switched"),
+        (status = BAD_REQUEST, description = "Malformed JSON (plain text)"),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JSON content type (plain text)"),
+        (status = UNPROCESSABLE_ENTITY, description = "Not the expected JSON (plain text)"),
+        NeedsLogin,
+    )
+)]
 async fn switch_latency(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -119,7 +169,18 @@ async fn switch_latency(
     .await
 }
 
-/// Forgets how long passes took to show, e.g. before a race.
+/// Forget how long passes took to show
+///
+/// E.g. before a race.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/diagnostics/latency",
+    tag = "diagnostics",
+    operation_id = "clearLatency",
+    responses((status = NO_CONTENT, description = "Forgotten"), NeedsLogin)
+)]
 async fn clear_latency(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -131,15 +192,38 @@ async fn clear_latency(
     .await
 }
 
-#[derive(Debug, Deserialize)]
+/// A lane's relay to switch.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = LanePower)]
 struct PowerBody {
     /// Counting from 0.
     lane: usize,
     on: bool,
 }
 
-/// Switches the relay of a lane, in setup only.
+/// Switch a lane's relay
+///
+/// By hand, in setup only; the race takes the power back when it leaves
+/// setup.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/track/power",
+    tag = "diagnostics",
+    operation_id = "switchLanePower",
+    request_body = PowerBody,
+    responses(
+        (status = OK, description = "The track test after switching", body = Diagnostics),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such lane (`unknown_lane`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), the controller is not \
+                                           connected (`not_connected`), or the lane has no \
+                                           relay (`no_relay`)"),
+        NeedsLogin,
+    )
+)]
 async fn power(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -161,7 +245,19 @@ async fn power(
     .await
 }
 
-/// The serial ports of this machine, to choose one for a test.
+/// Serial ports
+///
+/// The serial ports of the service machine, to choose one for a test; USB
+/// ports first.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/ports",
+    tag = "diagnostics",
+    operation_id = "listSerialPorts",
+    responses((status = OK, description = "The ports", body = Vec<String>), NeedsLogin)
+)]
 async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Vec<String>>> {
     admin(&state, &headers, |_| {
         let mut ports = slotpilot_cc_legacy::due::available_ports();
@@ -172,7 +268,8 @@ async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<
 }
 
 /// An OSRP device found on the network.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = OsrpDevice)]
 struct OsrpDeviceDto {
     uid: String,
     name: Option<String>,
@@ -184,8 +281,19 @@ struct OsrpDeviceDto {
     addresses: Vec<String>,
 }
 
-/// The OSRP devices found on the network so far; the first call starts
-/// looking, so a page asks again a moment later.
+/// OSRP devices on the network
+///
+/// The OSRP devices found on the network so far (by mDNS); the first call
+/// starts looking, so a page asks again a moment later.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/osrp",
+    tag = "diagnostics",
+    operation_id = "listOsrpDevices",
+    responses((status = OK, description = "The devices", body = Vec<OsrpDeviceDto>), NeedsLogin)
+)]
 async fn osrp_devices(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -232,13 +340,32 @@ fn sort_ports(ports: &mut [String]) {
     ports.sort_by_cached_key(|port| key(port));
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct After {
+    /// The log entries from this `seq` on; 0 if left out.
     #[serde(default)]
     after: u64,
 }
 
-/// How the connector test stands, with the log from `after` on.
+/// The connector test
+///
+/// How the connector test stands, with the log from `after` on. A test no
+/// page asks about for 30 s ends.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/connector",
+    tag = "diagnostics",
+    operation_id = "getConnectorTest",
+    params(After),
+    responses(
+        (status = OK, description = "The test", body = TestStatus),
+        (status = BAD_REQUEST, description = "`after` is no number (plain text)"),
+        NeedsLogin,
+    )
+)]
 async fn test_status(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -250,15 +377,20 @@ async fn test_status(
     .await
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+/// The level at which inputs are active.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ActiveLevel)]
 enum LevelBody {
     Low,
     High,
 }
 
-/// The connector to test, as a page sends it.
-#[derive(Debug, Deserialize)]
+/// The connector to test, as a page sends it: its settings, the inputs of
+/// the lanes' sensors and of chaos buttons, and whether raw bytes are
+/// logged.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = ConnectorTestStart)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum StartBody {
     Simulator {
@@ -334,8 +466,27 @@ fn test_error(error: TestError) -> ApiError {
     })
 }
 
-/// Starts a connector test; only in setup, since a test of the legacy
-/// controller takes the service's connection.
+/// Start a connector test
+///
+/// Only in setup, since a test of a controller takes the service's
+/// connection until it ends.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/connector",
+    tag = "diagnostics",
+    operation_id = "startConnectorTest",
+    request_body = StartBody,
+    responses(
+        (status = NO_CONTENT, description = "Started; `GET` tells how it goes"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or settings that make no \
+                                              sense (`bad_request`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), or a test runs \
+                                           (`test_running`)"),
+        NeedsLogin,
+    )
+)]
 async fn test_start(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -436,6 +587,20 @@ async fn test_start(
     .await
 }
 
+/// Stop the connector test
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/diagnostics/connector",
+    tag = "diagnostics",
+    operation_id = "stopConnectorTest",
+    responses(
+        (status = NO_CONTENT, description = "Stopped"),
+        (status = CONFLICT, description = "No test runs (`test_not_running`)"),
+        NeedsLogin,
+    )
+)]
 async fn test_stop(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<StatusCode> {
     admin(&state, &headers, |state| {
         state.test.stop().map_err(test_error)?;
@@ -444,13 +609,29 @@ async fn test_stop(State(state): State<DiagState>, headers: HeaderMap) -> ApiRes
     .await
 }
 
-#[derive(Debug, Deserialize)]
+/// Whether raw bytes are logged.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = RawLogging)]
 struct RawBody {
     on: bool,
 }
 
-/// Whether raw bytes are logged.
+/// Log raw bytes in the connector test, or not
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/diagnostics/connector/raw",
+    tag = "diagnostics",
+    operation_id = "setConnectorTestRaw",
+    request_body = RawBody,
+    responses(
+        (status = NO_CONTENT, description = "Switched"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        NeedsLogin,
+    )
+)]
 async fn test_raw(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -464,14 +645,35 @@ async fn test_raw(
     .await
 }
 
-#[derive(Debug, Deserialize)]
+/// The outputs of the controller under test.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = TestOutputs)]
 struct OutputsBody {
     /// Every output's level, `true` high; `null` hands them back.
     outputs: Option<Vec<bool>>,
 }
 
-/// Sets the outputs of the controller under test directly.
+/// Set the outputs of the controller under test
+///
+/// Directly, or hands them back.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/diagnostics/connector/outputs",
+    tag = "diagnostics",
+    operation_id = "setConnectorTestOutputs",
+    request_body = OutputsBody,
+    responses(
+        (status = NO_CONTENT, description = "Set"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = CONFLICT, description = "No test runs (`test_not_running`), or the controller \
+                                           cannot do this or has another number of outputs \
+                                           (`unsupported`)"),
+        NeedsLogin,
+    )
+)]
 async fn test_outputs(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -485,15 +687,34 @@ async fn test_outputs(
     .await
 }
 
-#[derive(Debug, Deserialize)]
+/// What to press on the simulator under test, on which lane.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = TestSimAction)]
 struct SimBody {
     action: SimAction,
     /// Counting from 0.
     lane: usize,
 }
 
-/// Presses something on the simulator under test.
+/// Press something on the simulator under test
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/connector/sim",
+    tag = "diagnostics",
+    operation_id = "simulateInConnectorTest",
+    request_body = SimBody,
+    responses(
+        (status = NO_CONTENT, description = "Pressed"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or no such lane \
+                                              (`bad_request`)"),
+        (status = CONFLICT, description = "No test runs (`test_not_running`), or it is no \
+                                           simulator (`unsupported`)"),
+        NeedsLogin,
+    )
+)]
 async fn test_sim(
     State(state): State<DiagState>,
     headers: HeaderMap,
@@ -512,6 +733,7 @@ async fn test_sim(
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use std::net::{IpAddr, Ipv4Addr};
 
     use axum::body::Body;
@@ -557,7 +779,9 @@ mod tests {
                 app: app.clone(),
                 test,
                 osrp: OsrpNetwork::default(),
-            }),
+            })
+            .split_for_parts()
+            .0,
             app,
             admin,
             race_control,
@@ -769,6 +993,44 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn answers_match_the_specification() {
+        use crate::openapi::assert_matches;
+        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (_, track) = f
+            .send(admin, Method::GET, "/api/diagnostics/track", None)
+            .await;
+        assert_matches(schema("Diagnostics"), &track);
+        let start = json!({"kind": "simulator", "lanes": 2});
+        assert_matches(schema("ConnectorTestStart"), &start);
+        let usb_box = json!({"kind": "legacy_usb_box", "sensors": [1], "active": "low"});
+        assert_matches(schema("ConnectorTestStart"), &usb_box);
+        let path = "/api/diagnostics/connector";
+        f.send(admin, Method::POST, path, Some(start)).await;
+        let press = json!({"action": "pass", "lane": 1});
+        assert_matches(schema("TestSimAction"), &press);
+        let sim = "/api/diagnostics/connector/sim";
+        f.send(admin, Method::POST, sim, Some(press)).await;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            let (_, status) = f.send(admin, Method::GET, path, None).await;
+            assert_matches(schema("TestStatus"), &status);
+            let passed = status["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["kind"] == "pass");
+            if passed {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "no pass: {status}");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+        f.send(admin, Method::DELETE, path, None).await;
+    }
+
+    #[tokio::test]
     async fn administrators_test_the_simulator_as_a_connector() {
         let f = fixture();
         let admin = Some(f.admin.as_str());

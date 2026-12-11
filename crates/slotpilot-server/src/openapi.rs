@@ -8,10 +8,15 @@
 //! with `vendored`, so building needs no download), and the online
 //! validator is off, so the page loads nothing from the internet.
 //!
-//! Modules whose routes are not described yet still hand out a plain axum
-//! `Router`. A test finds every route the code adds by a path of its own
-//! (`.route("/api/…", …)`, which bypasses the specification) and fails
-//! unless its path is in the test's list of those not described yet.
+//! Every operation has one tag per area, an `operationId` in camelCase for
+//! generated clients, a summary (the first line of its doc comment) and a
+//! description that ends with the role it needs (`Role: none.`, `Role: any
+//! login.`, `Role: race control.` or `Role: administrator.`); errors are
+//! listed by status code with their codes in the description. The file
+//! formats of `schemas/` are put in as they are (`FILE_SCHEMAS`). Tests
+//! check all of that, and find every route the code adds by a path of its
+//! own (`.route("/api/…", …)`, which bypasses the specification): only the
+//! WebSocket may.
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -52,6 +57,9 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "presets", description = "Saved presets of race views, opened by link or QR \
                                           code"),
         (name = "speech", description = "Announcements spoken by the service for the displays"),
+        (name = "diagnostics", description = "Testing the wiring of the track and a connector \
+                                              by hand"),
+        (name = "backup", description = "Backing up and restoring everything in one ZIP file"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output"),
     )
@@ -253,6 +261,8 @@ pub fn specification() -> serde_json::Value {
         crate::speech_settings_api::routes().into_openapi(),
         crate::voice_api::routes().into_openapi(),
         crate::browser::routes().into_openapi(),
+        crate::diag_api::routes().into_openapi(),
+        crate::backup_api::routes().into_openapi(),
     ] {
         spec.merge(module);
     }
@@ -287,17 +297,8 @@ mod tests {
 
     use super::*;
 
-    /// Routes not described in the specification yet, by path prefix (a
-    /// path is covered if it equals one or lies below it), grouped by the
-    /// modules that serve them. A module leaves this list once its routes
-    /// are described; in the end it is empty.
-    const NOT_DESCRIBED_YET: &[&str] = &[
-        // diag_api.rs, backup_api.rs
-        "/api/diagnostics",
-        "/api/backup",
-    ];
-
-    /// Routes that are no part of the HTTP API: the WebSocket, whose
+    /// Routes that are no part of the HTTP API, by path prefix (a path is
+    /// covered if it equals one or lies below it): the WebSocket, whose
     /// messages are no REST endpoints.
     const NOT_IN_THE_API: &[&str] = &["/ws"];
 
@@ -644,11 +645,11 @@ mod tests {
     }
 
     #[test]
-    fn every_route_is_described_or_listed_as_not_yet() {
+    fn every_route_is_described() {
         let routes = plain_routes();
         let mut bypassing = Vec::new();
         for (file, path) in &routes {
-            if !covered(path, NOT_DESCRIBED_YET) && !covered(path, NOT_IN_THE_API) {
+            if !covered(path, NOT_IN_THE_API) {
                 bypassing.push(format!("{file}: {path}"));
             }
         }
@@ -658,10 +659,10 @@ mod tests {
              #[utoipa::path] and add them with routes!: {bypassing:?}"
         );
 
-        for prefix in NOT_DESCRIBED_YET {
+        for prefix in NOT_IN_THE_API {
             assert!(
                 routes.iter().any(|(_, path)| covered(path, &[prefix])),
-                "no route left below {prefix}: take it off NOT_DESCRIBED_YET"
+                "no route left below {prefix}: take it off NOT_IN_THE_API"
             );
         }
     }
