@@ -1719,6 +1719,191 @@ export interface components {
      * @enum {string}
      */
     ActiveLevel: 'low' | 'high';
+    /**
+     * @description An event in a race worth announcing. `lane` counts from 0; times are
+     *     milliseconds.
+     */
+    Announcement:
+      | {
+          aborted: boolean;
+          /** @enum {string} */
+          kind: 'false_start';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'race_started';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'race_restarted';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'chaos_called';
+          lane: number | null;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'connection_lost';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'race_paused';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'race_resumed';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'race_discarded';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'time_up';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'race_over';
+          winner: number | null;
+        }
+      | {
+          heat: number;
+          /** @enum {string} */
+          kind: 'heat_over';
+        }
+      | {
+          heat: number;
+          /** @enum {string} */
+          kind: 'heat_discarded';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'meeting_over';
+          winner: components['schemas']['DriverRef'] | null;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'lap_completed';
+          lane: number;
+          lap: number;
+          /** Format: int64 */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'personal_best';
+          lane: number;
+          /** Format: int64 */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'fastest_lap';
+          lane: number;
+          /** Format: int64 */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'track_record';
+          lane: number;
+          /** Format: int64 */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'top_speed';
+          lane: number;
+          /**
+           * Format: int32
+           * @description The scale of the car (the race profile's, else the car's), to
+           *     scale the speed up; `None` if unknown.
+           */
+          scale: number | null;
+          /** Format: int32 */
+          speed_mm_s: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'pit_stop';
+          lane: number;
+          /** Format: int64 */
+          stood_ms: number;
+        }
+      | {
+          driver: components['schemas']['DriverRef'];
+          /** @enum {string} */
+          kind: 'driver_change';
+          lane: number;
+        }
+      | {
+          driver: components['schemas']['DriverRef'];
+          /** @enum {string} */
+          kind: 'driver_change_due';
+          lane: number;
+          team: components['schemas']['TeamRef'];
+        }
+      | {
+          driver: components['schemas']['DriverRef'] | null;
+          /** @enum {string} */
+          kind: 'driver_change_rule';
+          lane: number;
+          rule: components['schemas']['ChangeRule'];
+        }
+      | {
+          driver: components['schemas']['DriverRef'];
+          /** Format: int64 */
+          in_s: number;
+          /** @enum {string} */
+          kind: 'driver_change_soon';
+          lane: number;
+          team: components['schemas']['TeamRef'];
+        }
+      | {
+          /** @enum {string} */
+          kind: 'lead_change';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'final_lap';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'finished';
+          lane: number;
+          position: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'fuel_low';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'fuel_empty';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'penalty';
+          lane: number;
+          penalty: components['schemas']['Penalty'];
+        }
+      | {
+          /** @enum {string} */
+          kind: 'stop_and_go_served';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'qualifying_run_over';
+          lane: number;
+          position: number;
+        };
     /** @description What a restore reports. */
     BackupRestored: {
       app_version: string;
@@ -1775,6 +1960,17 @@ export interface components {
        */
       scale?: number | null;
     };
+    /** @description A car as race views show it. */
+    CarRef: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      /**
+       * Format: int32
+       * @description The car's own scale as the denominator of 1:n, if it has one.
+       */
+      scale: number | null;
+    };
     /**
      * SlotPilot cars, format version 1
      * @description Cars, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.
@@ -1830,6 +2026,11 @@ export interface components {
       /** Format: int64 */
       speakers: number;
     };
+    /**
+     * @description A rule of driver changes in the race profile.
+     * @enum {string}
+     */
+    ChangeRule: 'min_changes' | 'max_stint' | 'min_share';
     /**
      * @description A command to the service, as a browser sends it over the WebSocket and
      *     `POST /api/commands` takes it; each says which role it needs.
@@ -2140,6 +2341,20 @@ export interface components {
           /** Format: int64 */
           laps: number;
         };
+    /** @description A correction made in the run under way or just over. */
+    CorrectionEntry: {
+      correction: components['schemas']['Correction'];
+      /** @description The heat, counting from 0, in a race in heats. */
+      heat: number | null;
+      id: number;
+      /**
+       * @description The standings row it is for: the lane, in qualifying the
+       *     participant.
+       */
+      lane: number;
+      /** @description Taken back; it has no effect. */
+      revoked: boolean;
+    };
     /** @description A user's name and password. */
     Credentials: {
       name: string;
@@ -2233,6 +2448,21 @@ export interface components {
       /** @description How announcements say the name, if not as written. */
       spoken_name?: string | null;
     };
+    /** @description A driver as race views show them. */
+    DriverRef: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      /**
+       * @description Where the photo is served, with a version so browsers reload a new
+       *     one; `None` without a photo.
+       */
+      photo: string | null;
+      /** @description Three characters, for narrow views. */
+      short_name: string;
+      /** @description How announcements say the name; `None`: as written. */
+      spoken_name: string | null;
+    };
     /**
      * SlotPilot drivers, format version 1
      * @description Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.
@@ -2276,6 +2506,18 @@ export interface components {
     };
     /** @enum {string} */
     Engine: 'piper' | 'espeak-ng';
+    /** @description A driver with their car. */
+    Entrant: {
+      car: components['schemas']['CarRef'] | null;
+      /**
+       * @description The driver, or the one of a team who starts each heat; entrants go
+       *     by this driver's id.
+       */
+      driver: components['schemas']['DriverRef'];
+      /** @description Every driver of a team, the starter first; empty for one driver. */
+      drivers: components['schemas']['DriverRef'][];
+      team: components['schemas']['TeamRef'] | null;
+    };
     /** @description A driver and their car, by id. */
     EntrantInput: {
       /** Format: int64 */
@@ -2469,6 +2711,42 @@ export interface components {
       speed_trap: boolean;
       start_lights: boolean;
     };
+    /** @description A tank as the race views show it. */
+    Fuel: {
+      empty: boolean;
+      /**
+       * Format: int32
+       * @description How many more laps count with this fuel, the lap that empties the
+       *     tank included.
+       */
+      laps_left: number;
+      /** @description At or below the race profile's low level, but not empty. */
+      low: boolean;
+      /**
+       * Format: int32
+       * @description The race profile's low level, in whole percent.
+       */
+      low_level: number;
+      /**
+       * Format: int32
+       * @description Percent of a full tank, rounded up: 0 only when empty.
+       */
+      percent: number;
+      /** @description Fuel is flowing in right now. */
+      refuelling: boolean;
+    };
+    Gap:
+      | {
+          /** @enum {string} */
+          kind: 'laps';
+          laps: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'time';
+          /** Format: int64 */
+          ms: number;
+        };
     /** @description A penalty to give in a saved result. */
     GivePenalty: {
       /** Format: int64 */
@@ -2485,6 +2763,13 @@ export interface components {
        *     replacement time of 0 or more, or disqualification.
        */
       penalty: components['schemas']['ResultPenaltyKind'];
+    };
+    Heat: {
+      /** @description Whether the heat has been driven. */
+      driven: boolean;
+      round: components['schemas']['Round'];
+      /** @description Who drives on which lane; lanes left empty have no seat. */
+      seats: components['schemas']['Seat'][];
     };
     /** @description How an import went. */
     ImportCounts: {
@@ -2527,6 +2812,34 @@ export interface components {
        * @description When the device was connected last, in seconds since the Unix epoch.
        */
       seen_at_s: number;
+    };
+    Lane: {
+      car: components['schemas']['CarRef'] | null;
+      /** @description `#rrggbb`. */
+      color: string;
+      driver: components['schemas']['DriverRef'] | null;
+      /**
+       * @description Every driver of the team, in the order offered; empty for a single
+       *     driver.
+       */
+      drivers: components['schemas']['DriverRef'][];
+      /**
+       * Format: int32
+       * @description The length of one lap on this lane in centimetres, if the track
+       *     profile gives it.
+       */
+      length_cm: number | null;
+      /** @description `None`: the UI shows the lane number in its language. */
+      name: string | null;
+      /** @description Where the car refuels in a race with fuel. */
+      refuel: components['schemas']['Refuel'];
+      /**
+       * Format: int32
+       * @description The scale of the car on this lane as the denominator of 1:n, for
+       *     speeds scaled up: the race profile's, else the car's own, if any.
+       */
+      scale: number | null;
+      team: components['schemas']['TeamRef'] | null;
     };
     /** @description A lane's relay to switch. */
     LanePower: {
@@ -2740,6 +3053,71 @@ export interface components {
        */
       total_ms: number;
     };
+    /** @description A race with more drivers than lanes, driven in heats. */
+    Meeting: {
+      /**
+       * @description The heat under way, or the next to start; `None` in setup and once
+       *     the race is over.
+       */
+      current_heat: number | null;
+      /**
+       * @description Who drives: in setup in start order, during the race in the order
+       *     it was started with.
+       */
+      entrants: components['schemas']['Entrant'][];
+      format: components['schemas']['MeetingFormat'];
+      /**
+       * @description The heats planned so far, in driving order; in setup, the plan for
+       *     the current start order. The final is added once the heats are
+       *     over.
+       */
+      heats: components['schemas']['Heat'][];
+      order: components['schemas']['StartOrder'];
+      /** @description Whether a qualifying result exists to take the start order from. */
+      qualifying_result: boolean;
+      /**
+       * @description The figures of each round alone, best first: the heats, and the
+       *     final once it is planned.
+       */
+      rounds: components['schemas']['RoundStandings'][];
+      /** @description The result so far, best first. Finalists come first, by the final. */
+      standings: components['schemas']['MeetingStanding'][];
+    };
+    /**
+     * @description How the drivers are put into heats, from the race profile; as in the
+     *     profile file.
+     */
+    MeetingFormat:
+      | {
+          /** @enum {string} */
+          format: 'rotation';
+          rotation: components['schemas']['Rotation'];
+        }
+      | {
+          final_rotation: components['schemas']['Rotation'] | null;
+          finalists: number | null;
+          /** @enum {string} */
+          format: 'heats_and_final';
+          heat_rotation: components['schemas']['Rotation'] | null;
+          seeding: components['schemas']['Seeding'];
+        };
+    MeetingStanding: {
+      /** Format: int64 */
+      best_lap_ms: number | null;
+      /** Format: int64 */
+      driver: number;
+      /** @description Whether the driver drives or drove the final. */
+      finalist: boolean;
+      /** @description How many heats the driver has driven. */
+      heats: number;
+      /** @description Completed laps, added up over the heats. */
+      laps: number;
+      /**
+       * Format: int64
+       * @description When the last lap of each heat was completed, added up, in ms.
+       */
+      time_ms: number;
+    };
     /** @description How long a mini race lasts. */
     MiniLength:
       | {
@@ -2769,11 +3147,36 @@ export interface components {
       /** @description Start lights before the start and before resuming. */
       start_lights?: boolean;
     };
+    Mode:
+      | {
+          /** @enum {string} */
+          kind: 'laps';
+          laps: number;
+        }
+      | {
+          /** Format: int64 */
+          duration_ms: number;
+          /** @enum {string} */
+          kind: 'time';
+        };
+    NamedPenalty: {
+      name: string;
+      penalty: components['schemas']['Penalty'];
+    };
     /** @description A user to create. */
     NewUser: {
       name: string;
       password: string;
       role: components['schemas']['Role'];
+    };
+    /**
+     * @description A planned driver change: who takes over, and in how long on the race
+     *     clock.
+     */
+    NextChange: {
+      driver: components['schemas']['DriverRef'];
+      /** Format: int64 */
+      in_ms: number;
     };
     /** @description An OSRP device found on the network. */
     OsrpDevice: {
@@ -2817,6 +3220,38 @@ export interface components {
           /** @enum {string} */
           kind: 'disqualified';
         };
+    /** @description A penalty given in the run under way or just over. */
+    PenaltyEntry: {
+      /** @description The heat, counting from 0, in a race in heats. */
+      heat: number | null;
+      id: number;
+      /**
+       * @description The standings row it is for: the lane, in qualifying the
+       *     participant.
+       */
+      lane: number;
+      /** @description The driver's laps when it was given. */
+      lap: number;
+      name: string | null;
+      penalty: components['schemas']['Penalty'];
+      source: components['schemas']['PenaltySource'];
+      status: components['schemas']['PenaltyStatus'];
+    };
+    /** @description The penalties of the chosen race profile. */
+    PenaltyRules: {
+      catalog: components['schemas']['NamedPenalty'][];
+      stop_and_go: components['schemas']['StopAndGoRules'];
+    };
+    /**
+     * @description Who gave a penalty.
+     * @enum {string}
+     */
+    PenaltySource: 'race_control' | 'false_start' | 'chaos' | 'pit_stops' | 'driver_changes';
+    /**
+     * @description Where a penalty stands.
+     * @enum {string}
+     */
+    PenaltyStatus: 'active' | 'pending' | 'served' | 'replaced' | 'revoked';
     /** @description An input at a level: `high` or not. */
     PinLevel: {
       high: boolean;
@@ -2831,6 +3266,51 @@ export interface components {
       number: number;
       output: boolean;
     };
+    /**
+     * @description The final classification of a run that is over, as the winner screen
+     *     shows it.
+     */
+    Podium: {
+      /** @description In classification order. */
+      entries: components['schemas']['PodiumEntry'][];
+      /** @description `qualifying`: ranked by best lap, the first on pole. */
+      ranking: components['schemas']['PodiumRanking'];
+      track_record: components['schemas']['RecordBeaten'] | null;
+    };
+    /** @description One driver of the final classification; times in ms. */
+    PodiumEntry: {
+      /** Format: int64 */
+      best_lap_ms: number | null;
+      disqualified: boolean;
+      driver: components['schemas']['DriverRef'] | null;
+      /** @description Counting from 0; `None` in the overall result of a race in heats. */
+      lane: number | null;
+      laps: number;
+      /** @description Counting from 1. */
+      position: number;
+      /** @description The team's name, if a team drove; `driver` then started. */
+      team: string | null;
+      /**
+       * Format: int64
+       * @description When the last counted lap was completed, penalties included; the
+       *     heats added up in a race in heats. `None` before the first lap and
+       *     in qualifying.
+       */
+      time_ms: number | null;
+    };
+    /** @enum {string} */
+    PodiumRanking: 'race' | 'qualifying';
+    /** @description How practice runs, from the race profile. */
+    Practice: {
+      ranking: components['schemas']['PracticeRanking'];
+      /**
+       * Format: int64
+       * @description `None`: open-ended, race control ends it.
+       */
+      time_limit_ms: number | null;
+    };
+    /** @enum {string} */
+    PracticeRanking: 'best_lap' | 'laps';
     /**
      * @description A text to prepare, in the voice a display would ask for (`None`: the
      *     language's default).
@@ -2870,9 +3350,28 @@ export interface components {
         [key: string]: unknown;
       };
     };
+    ProfileLists: {
+      races: components['schemas']['ProfileRef'][];
+      tracks: components['schemas']['ProfileRef'][];
+    };
     ProfileRef: {
       id: string;
       name: string;
+    };
+    /** @description How qualifying runs, from the race profile, and who drives. */
+    Qualifying: {
+      /**
+       * @description One at a time: the lane everybody drives on; `None` when everyone
+       *     drives at once.
+       */
+      lane: number | null;
+      /** @description How long each participant drives. */
+      length: components['schemas']['Mode'];
+      /**
+       * @description The participants of the current run, or of the next one between
+       *     runs, by the lane whose driver they are. Empty outside qualifying.
+       */
+      run: number[];
     };
     /**
      * SlotPilot race profile, format version 1
@@ -3462,9 +3961,27 @@ export interface components {
     RaceResultSeconds: number;
     /** @description UTC, from the clock of the machine running the service; for the record only. */
     RaceResultUtc: string;
+    /** @enum {string} */
+    RaceStatus: 'setup' | 'running' | 'paused' | 'between_runs' | 'over';
     /** @description Whether raw bytes are logged. */
     RawLogging: {
       on: boolean;
+    };
+    /**
+     * @description A track record beaten in a run: the fastest lap of the run and the
+     *     record it beat; times in ms.
+     */
+    RecordBeaten: {
+      driver: components['schemas']['DriverRef'] | null;
+      /** @description Counting from 0; `None` in a race in heats. */
+      lane: number | null;
+      /**
+       * Format: int64
+       * @description The record before the run.
+       */
+      previous_ms: number;
+      /** Format: int64 */
+      time_ms: number;
     };
     /** @description One lap of a saved run. */
     RecordLap: {
@@ -3497,6 +4014,24 @@ export interface components {
       /** Format: double */
       time_s: number;
     };
+    /** @description A run interrupted by a crash, as race control is asked about it. */
+    Recovery: {
+      /**
+       * Format: int64
+       * @description How far the run got, in milliseconds of race time.
+       */
+      elapsed_ms: number;
+      kind: components['schemas']['SessionKind'];
+      race_profile: string;
+      /** @description When the run began, in UTC. */
+      started_at: string;
+      track: string;
+    };
+    /**
+     * @description Where the car of a lane refuels, from the track profile.
+     * @enum {string}
+     */
+    Refuel: 'start_finish' | 'sensor' | 'zone' | 'none';
     ResultCar: {
       /** Format: int64 */
       id: number;
@@ -3631,6 +4166,14 @@ export interface components {
     RoleChange: {
       role: components['schemas']['Role'];
     };
+    /** @enum {string} */
+    Rotation: 'sequential' | 'alternating';
+    /** @enum {string} */
+    Round: 'heats' | 'final';
+    RoundStandings: {
+      round: components['schemas']['Round'];
+      standings: components['schemas']['MeetingStanding'][];
+    };
     /** @description A race profile with its id. */
     SavedRaceProfile: {
       /** @description The profile's id: its file name without `.json`. */
@@ -3657,6 +4200,41 @@ export interface components {
       /** @description The profile's file content. */
       profile: components['schemas']['TrackProfile'];
     };
+    Seat: {
+      /**
+       * Format: int64
+       * @description The driver's id, as in `entrants`.
+       */
+      driver: number;
+      lane: number;
+    };
+    /** @enum {string} */
+    Seeding: 'consecutive' | 'spread';
+    /**
+     * @description A message of the service over the WebSocket `/ws`, told apart by
+     *     `type`.
+     */
+    ServerMessage:
+      | (components['schemas']['Snapshot'] & {
+          /** @enum {string} */
+          type: 'snapshot';
+        })
+      | {
+          events: components['schemas']['Announcement'][];
+          /** @enum {string} */
+          type: 'announcements';
+        }
+      | {
+          /** Format: int64 */
+          id: number;
+          /** @enum {string} */
+          type: 'probe';
+        }
+      | {
+          code: components['schemas']['WsErrorCode'];
+          /** @enum {string} */
+          type: 'error';
+        };
     /**
      * @description What runs: practice, qualifying, a race, or a mini race (a race set
      *     up without a race profile).
@@ -3668,6 +4246,86 @@ export interface components {
      * @enum {string}
      */
     SimAction: 'pass' | 'leave' | 'chaos';
+    /** @description Everything a race view needs to show the race. */
+    Snapshot: {
+      /**
+       * @description The penalties of the run under way or just over (in a race in
+       *     heats, of every heat driven so far), in order.
+       *     The chaos switches that are on, by lane (`null`: one without a
+       *     lane): nothing starts or resumes until they are off.
+       */
+      chaos_switches: (number | null)[];
+      controller: components['schemas']['ControllerDto'] | null;
+      /**
+       * @description The corrections of the run under way or just over (in a race in
+       *     heats, of every heat driven so far), in order.
+       */
+      corrections: components['schemas']['CorrectionEntry'][];
+      /**
+       * Format: int64
+       * @description Race time in milliseconds.
+       */
+      elapsed_ms: number;
+      /** @description Whether races under the race profile use fuel. */
+      fuel: boolean;
+      /** @description What runs, or is chosen for the next start. */
+      kind: components['schemas']['SessionKind'];
+      meeting: components['schemas']['Meeting'] | null;
+      /** @description How a mini race is set up, kept while other kinds are chosen. */
+      mini: components['schemas']['MiniRace'];
+      mode: components['schemas']['Mode'];
+      penalties: components['schemas']['PenaltyEntry'][];
+      penalty_rules: components['schemas']['PenaltyRules'];
+      podium: components['schemas']['Podium'] | null;
+      /**
+       * @description Lanes without power for a while after a driver change, while the
+       *     rest of the track has it.
+       */
+      power_cut: number[];
+      practice: components['schemas']['Practice'];
+      /** @description The profiles to choose from before the start. */
+      profiles: components['schemas']['ProfileLists'];
+      qualifying: components['schemas']['Qualifying'];
+      /**
+       * @description The race profile chosen for races. A mini race has none: `mode`,
+       *     `fuel` and the rest then come from `mini`.
+       */
+      race_profile: components['schemas']['ProfileRef'];
+      recovery: components['schemas']['Recovery'] | null;
+      speech: components['schemas']['Speech'] | null;
+      /** @description Leader first. Before the start, every lane in lane order. */
+      standings: components['schemas']['Standing'][];
+      start_lights: components['schemas']['StartLights'] | null;
+      state: components['schemas']['RaceStatus'];
+      /** @description The track profile of the race, or chosen for the next one. */
+      track: components['schemas']['Track'];
+      /**
+       * @description Whether the track power should be on: in setup and between runs,
+       *     so cars can drive to the grid, and while a run runs; off while the
+       *     start lights count down, during a pause, after the end and while an
+       *     interrupted run is offered.
+       */
+      track_power: boolean;
+    };
+    /**
+     * @description The speech output of every display: who speaks, the race events none
+     *     speaks, and the voice of the service for each language (a language
+     *     left out has the default voice). Signal tones do not depend on it.
+     */
+    Speech: {
+      muted: string[];
+      output: components['schemas']['SpeechOutput'];
+      /** @description Whether race control sends the announcements to prepare ahead. */
+      prepare: boolean;
+      /**
+       * @description The race events spoken in their short form, without times,
+       *     positions or numbers.
+       */
+      short: string[];
+      voices: {
+        [key: string]: string;
+      };
+    };
     /**
      * @description How much the cache holds (apart from speech said once), and how far
      *     the preparation got.
@@ -3724,11 +4382,84 @@ export interface components {
     SpeechToPrepare: {
       items: components['schemas']['PrepareItem'][];
     };
+    Standing: {
+      /** Format: int64 */
+      best_lap_ms: number | null;
+      disqualified: boolean;
+      finished: boolean;
+      fuel: components['schemas']['Fuel'] | null;
+      gap: components['schemas']['Gap'] | null;
+      lane: number;
+      laps: number;
+      /**
+       * @description Laps taken off by penalties; `laps` is without them. In
+       *     qualifying, the best laps struck.
+       */
+      laps_deducted: number;
+      /** Format: int64 */
+      last_lap_ms: number | null;
+      next_change: components['schemas']['NextChange'] | null;
+      /**
+       * Format: int64
+       * @description Penalty time added to the driver's total, in ms.
+       */
+      penalty_ms: number;
+      /** @description Pit stops made in the run (the heat). */
+      pit_stops: number;
+      /**
+       * @description Pit stops the race profile still requires; `None` without such a
+       *     rule, outside races, and for a driver done.
+       */
+      pit_stops_open: number | null;
+      /**
+       * Format: int64
+       * @description The best lap before the last one, to show how the last lap compares;
+       *     `None` before the second lap.
+       */
+      previous_best_lap_ms: number | null;
+      /**
+       * @description The times of the last laps, oldest first, at most
+       *     `RECENT_LAPS`; the last is lap `laps`.
+       */
+      recent_laps_ms: number[];
+      stop_and_go: components['schemas']['StopAndGo'] | null;
+    };
+    /** @description Which start lights are on. */
+    StartLights: {
+      green: boolean;
+      /**
+       * Format: int32
+       * @description Red lights on, 0 to 5; above 0 only during a countdown.
+       */
+      red: number;
+      yellow: boolean;
+    };
     /**
      * @description How the start order of a race in heats is decided.
      * @enum {string}
      */
     StartOrder: 'random' | 'manual' | 'qualifying';
+    /** @description A stop-and-go a driver still has to serve. */
+    StopAndGo: {
+      /**
+       * @description Laps the driver may still complete before it is replaced; 0: it
+       *     must be served on the lap under way.
+       */
+      laps_left: number;
+      /**
+       * Format: int64
+       * @description How long the car has stood still for it so far; `None` while it
+       *     does not stand there.
+       */
+      stand_ms: number | null;
+    };
+    StopAndGoRules: {
+      /** Format: int64 */
+      replacement_ms: number;
+      /** Format: int64 */
+      stand_ms: number;
+      within_laps: number;
+    };
     /** @description A team. */
     Team: {
       /** Format: int64 */
@@ -3751,6 +4482,19 @@ export interface components {
       short_name: string;
       /** @description How announcements say the name, if not as written. */
       spoken_name?: string | null;
+    };
+    /** @description A team as race views show it. */
+    TeamRef: {
+      /**
+       * Format: int64
+       * @description The saved team; `None` for drivers put together for the lane only.
+       */
+      id: number | null;
+      name: string;
+      /** @description Three characters, for narrow views. */
+      short_name: string;
+      /** @description How announcements say the name; `None`: as written. */
+      spoken_name: string | null;
     };
     /** @enum {string} */
     TestKind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp';
@@ -3795,6 +4539,21 @@ export interface components {
       /** @description Whether raw bytes are logged. */
       raw: boolean;
       state: components['schemas']['TestState'];
+    };
+    Track: {
+      /**
+       * @description Whether the controller has chaos buttons, as it says; the simulator
+       *     has.
+       */
+      chaos_buttons: boolean;
+      id: string;
+      lanes: components['schemas']['Lane'][];
+      name: string;
+      /**
+       * @description Whether the controller can switch the track power, as it says
+       *     (`Features`), so it is worth showing; the simulator can.
+       */
+      power_relays: boolean;
     };
     /**
      * SlotPilot track profile, format version 1
@@ -4023,6 +4782,28 @@ export interface components {
     Voices: {
       voices: components['schemas']['Voice'][];
     };
+    /**
+     * @description Why a command over the WebSocket was refused, as the message `error`
+     *     says; `POST /api/commands` answers the HTTP error code of the same name
+     *     instead (`bad_message` there is `bad_request`).
+     * @enum {string}
+     */
+    WsErrorCode:
+      | 'bad_message'
+      | 'not_allowed'
+      | 'unknown_lane'
+      | 'unknown_profile'
+      | 'no_profiles'
+      | 'unauthorized'
+      | 'unknown_driver'
+      | 'unknown_car'
+      | 'unknown_team'
+      | 'driver_twice'
+      | 'no_entrants'
+      | 'not_connected'
+      | 'not_simulated'
+      | 'chaos_switch_on'
+      | 'invalid';
   };
   responses: never;
   parameters: never;
