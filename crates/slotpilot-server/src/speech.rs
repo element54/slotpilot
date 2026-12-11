@@ -101,6 +101,7 @@ pub struct CacheSize {
 pub struct Voice {
     pub id: String,
     /// The language it speaks; `None`: every language.
+    #[schema(required = true)]
     pub language: Option<String>,
     pub engine: Engine,
     /// The Piper model file.

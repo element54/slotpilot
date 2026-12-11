@@ -20,26 +20,33 @@ use crate::results::{ResultCar, ResultDriver, ResultHeat, ResultKind, ResultProf
 pub struct RecordLap {
     pub time_s: f64,
     /// The lane, counting from 1.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub lane: Option<usize>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub driver: Option<ResultDriver>,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub car: Option<ResultCar>,
     /// The lap of the run it was, counting from 1.
     pub lap: usize,
     /// The id of the saved result it is part of.
     pub result: i64,
     pub kind: ResultKind,
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub heat: Option<ResultHeat>,
     pub mini: bool,
     /// When the run began, in UTC.
     pub started_at: String,
     /// For the best time of a sector: which, counting from 1.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub sector: Option<usize>,
     /// For a top speed: the model's own speed in metres per second, and
     /// the scale of the car to scale it up, if known. `time_s` is 0.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub speed_m_s: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub scale: Option<u32>,
 }
 

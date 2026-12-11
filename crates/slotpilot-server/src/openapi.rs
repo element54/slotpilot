@@ -780,6 +780,68 @@ mod tests {
         assert!(described.contains("- `too_many_attempts` (429): Too many failed logins"));
     }
 
+    /// The components `value` refers to, and those they refer to in turn.
+    fn reachable(spec: &Value, value: &Value, found: &mut std::collections::BTreeSet<String>) {
+        let mut targets = Vec::new();
+        refs(value, String::new(), &mut targets);
+        for (_, target) in targets {
+            if let Some(name) = target.strip_prefix("#/components/schemas/")
+                && found.insert(name.to_owned())
+            {
+                reachable(spec, &spec["components"]["schemas"][name], found);
+            }
+        }
+    }
+
+    /// Whether `schema` allows `null`.
+    fn nullable(schema: &Value) -> bool {
+        let null = |schema: &Value| {
+            schema["type"] == "null"
+                || schema["type"]
+                    .as_array()
+                    .is_some_and(|types| types.contains(&Value::from("null")))
+        };
+        null(schema)
+            || ["oneOf", "anyOf"]
+                .iter()
+                .filter_map(|key| schema[key].as_array())
+                .any(|parts| parts.iter().any(null))
+    }
+
+    /// An answer's field is either always sent, `null` when empty, or left
+    /// out when empty, never both: `Option` fields serde always writes are
+    /// `required`, those it skips (`skip_serializing_if`) not nullable, so
+    /// that clients made from the specification need not handle both.
+    /// Request bodies may take a field missing or `null`.
+    #[test]
+    fn answer_fields_are_either_required_or_never_null() {
+        let spec = specification();
+        let mut answers = std::collections::BTreeSet::new();
+        let mut requests = std::collections::BTreeSet::new();
+        for (_, _, operation) in operations(&spec) {
+            reachable(&spec, &operation["responses"], &mut answers);
+            reachable(&spec, &operation["requestBody"], &mut requests);
+        }
+        let mut wrong = Vec::new();
+        for name in answers.difference(&requests) {
+            if FILE_SCHEMAS.iter().any(|(file, _)| name.starts_with(file)) {
+                continue;
+            }
+            let schema = &spec["components"]["schemas"][name];
+            let required = schema["required"].as_array().cloned().unwrap_or_default();
+            for (field, property) in schema["properties"].as_object().into_iter().flatten() {
+                if nullable(property) && !required.contains(&Value::from(field.as_str())) {
+                    wrong.push(format!("{name}.{field}"));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "optional and nullable: give a field serde always writes \
+             #[schema(required = true)], one it skips #[schema(nullable = false)]: {wrong:#?}"
+        );
+    }
+
     #[test]
     fn the_file_formats_are_components_of_their_own() {
         let mut spec = ApiDoc::openapi();

@@ -24,6 +24,7 @@
         },
         "required": [
           "version",
+          "commit",
           "repository"
         ],
         "type": "object"
@@ -147,7 +148,11 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "maker",
+          "model",
+          "scale",
+          "class"
         ],
         "type": "object"
       },
@@ -609,7 +614,13 @@
         },
         "required": [
           "kind",
-          "state"
+          "port",
+          "box_number",
+          "address",
+          "uid",
+          "state",
+          "error",
+          "detail"
         ],
         "type": "object"
       },
@@ -672,7 +683,11 @@
           }
         },
         "required": [
+          "firmware",
+          "inputs",
+          "outputs",
           "features",
+          "device_id",
           "pins"
         ],
         "type": "object"
@@ -779,6 +794,9 @@
         "required": [
           "track",
           "controller",
+          "clock_ms",
+          "io",
+          "info",
           "power",
           "can_switch",
           "latency",
@@ -889,7 +907,9 @@
           "language",
           "state",
           "done_bytes",
-          "total_bytes"
+          "total_bytes",
+          "error",
+          "detail"
         ],
         "type": "object"
       },
@@ -925,7 +945,9 @@
         "required": [
           "id",
           "name",
-          "short_name"
+          "short_name",
+          "spoken_name",
+          "photo"
         ],
         "type": "object"
       },
@@ -1314,7 +1336,8 @@
           }
         },
         "required": [
-          "voices"
+          "voices",
+          "download"
         ],
         "type": "object"
       },
@@ -1450,6 +1473,8 @@
         "required": [
           "name",
           "version",
+          "license",
+          "repository",
           "files"
         ],
         "type": "object"
@@ -2111,6 +2136,10 @@
         },
         "required": [
           "uid",
+          "name",
+          "board",
+          "firmware",
+          "proto",
           "host",
           "port",
           "addresses"
@@ -4158,26 +4187,17 @@
           "scale": {
             "format": "int32",
             "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "sector": {
             "description": "For the best time of a sector: which, counting from 1.",
             "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           },
           "speed_m_s": {
             "description": "For a top speed: the model's own speed in metres per second, and\nthe scale of the car to scale it up, if known. `time_s` is 0.",
             "format": "double",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": "number"
           },
           "started_at": {
             "description": "When the run began, in UTC.",
@@ -4190,9 +4210,13 @@
         },
         "required": [
           "time_s",
+          "lane",
+          "driver",
+          "car",
           "lap",
           "result",
           "kind",
+          "heat",
           "mini",
           "started_at"
         ],
@@ -4578,10 +4602,13 @@
           "id",
           "run",
           "kind",
+          "heat",
           "started_at",
           "ended_at",
           "track",
           "race_profile",
+          "length",
+          "winner",
           "entries"
         ],
         "type": "object"
@@ -4868,6 +4895,7 @@
           "id",
           "name",
           "short_name",
+          "spoken_name",
           "members"
         ],
         "type": "object"
@@ -5046,10 +5074,15 @@
           }
         },
         "required": [
+          "kind",
+          "port",
+          "box_number",
           "state",
           "lanes",
+          "io",
           "pins",
           "direct_outputs",
+          "clock_ms",
           "raw",
           "entries",
           "next"
@@ -5777,6 +5810,7 @@
         },
         "required": [
           "id",
+          "language",
           "engine"
         ],
         "type": "object"

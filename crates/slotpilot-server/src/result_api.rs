@@ -70,6 +70,7 @@ struct Summary {
     run: String,
     kind: ResultKind,
     /// Which heat it is, for a heat of a race in heats.
+    #[schema(required = true)]
     heat: Option<ResultHeat>,
     /// When the run began, in UTC (RFC 3339).
     started_at: String,
@@ -82,8 +83,10 @@ struct Summary {
     #[schema(default = false)]
     mini: bool,
     /// How long the run was meant to last.
+    #[schema(required = true)]
     length: Option<ResultLength>,
     /// The driver in first place, if any.
+    #[schema(required = true)]
     winner: Option<ResultDriver>,
     /// How many entries the result has.
     entries: usize,

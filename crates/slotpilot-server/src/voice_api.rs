@@ -145,6 +145,7 @@ async fn catalog(
 #[schema(as = InstalledVoices)]
 struct InstalledDto {
     voices: Vec<InstalledVoice>,
+    #[schema(required = true)]
     download: Option<DownloadStatus>,
 }
 

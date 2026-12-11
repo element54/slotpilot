@@ -536,19 +536,25 @@ impl From<slotpilot_store::SpeechOutput> for SpeechOutputDto {
 pub struct ControllerDto {
     pub kind: ControllerKind,
     /// The serial port of a controller that has one.
+    #[schema(required = true)]
     pub port: Option<String>,
     /// The box number of a USB box: the one the track profile names, or
     /// the one found once connected.
+    #[schema(required = true)]
     pub box_number: Option<u8>,
     /// The network address of a device on the network: the one the track
     /// profile names, or the one found once connected.
+    #[schema(required = true)]
     pub address: Option<String>,
     /// The uid of a device the track profile names by it.
+    #[schema(required = true)]
     pub uid: Option<String>,
     pub state: ControllerState,
     /// Why it is not connected, if it failed.
+    #[schema(required = true)]
     pub error: Option<ControllerError>,
     /// The system's own words about the failure, for finding the cause.
+    #[schema(required = true)]
     pub detail: Option<String>,
 }
 
