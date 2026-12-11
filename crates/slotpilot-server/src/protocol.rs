@@ -4,97 +4,138 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use slotpilot_store::MiniRace;
+use utoipa::ToSchema;
 
-/// A message from a browser.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+// Each variant's comment ends with the role it needs, as `required_role`
+// in `app.rs` says; a test there keeps them in step.
+/// A command to the service, as a browser sends it over the WebSocket and
+/// `POST /api/commands` takes it; each says which role it needs.
+#[derive(Debug, Clone, PartialEq, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[schema(as = Command)]
 pub enum ClientMessage {
-    /// Start the chosen kind; in qualifying between runs, the next run.
+    /// Start the chosen kind; in qualifying between runs, the next run; in
+    /// a race in heats between heats, the next heat.
+    ///
+    /// Role: race control.
     Start,
+    /// Pause what runs: every lane stops.
+    ///
+    /// Role: race control.
     Pause,
+    /// Resume what was paused, after the start lights if the race profile
+    /// has them.
+    ///
+    /// Role: race control.
     Resume,
-    /// Stop all lanes at once, e.g. after a crash on the track: pauses
-    /// what runs. Anyone may call it, also without a login; resuming is
-    /// for race control.
+    /// Stop all lanes at once, e.g. after a crash on the track: pauses what
+    /// runs. Anyone may call it, also without a login; resuming is for race
+    /// control.
+    ///
+    /// Role: none.
     Chaos,
     /// End the race, practice or qualifying with a result.
+    ///
+    /// Role: race control.
     End,
     /// End the current qualifying run or heat early; its laps count.
+    ///
+    /// Role: race control.
     EndRun,
     /// Drop the heat under way without a result; it is driven again next.
+    ///
+    /// Role: race control.
     DiscardHeat,
     /// Leave a race that is over and set up the next one.
+    ///
+    /// Role: race control.
     BackToSetup,
     /// Choose practice, qualifying, race or mini race for the next start.
-    SelectKind {
-        kind: SessionKind,
-    },
+    ///
+    /// Role: race control.
+    SelectKind { kind: SessionKind },
     /// Set up the mini race: a race without a race profile.
-    SetMini {
-        mini: MiniRace,
-    },
+    ///
+    /// Role: race control.
+    SetMini { mini: MiniRace },
     /// Throw the race away without a result and go back to setup.
+    ///
+    /// Role: race control.
     Discard,
     /// Begin the same race from scratch.
+    ///
+    /// Role: race control.
     Restart,
     /// Continue the run interrupted by a crash, paused where it stopped.
+    ///
+    /// Role: race control.
     RecoverRun,
     /// Throw the run interrupted by a crash away.
+    ///
+    /// Role: race control.
     DiscardRecovery,
     /// Simulate a car reaching start/finish on `lane` (counting from 0).
     /// Only with the simulator. The car stays on the sensor, e.g. to
     /// refuel, until `sim_leave`.
-    SimPass {
-        lane: usize,
-    },
-    /// Simulate the car on `lane` leaving the start/finish sensor.
-    SimLeave {
-        lane: usize,
-    },
+    ///
+    /// Role: race control.
+    SimPass { lane: usize },
+    /// Simulate the car on `lane` leaving the start/finish sensor. Only
+    /// with the simulator.
+    ///
+    /// Role: race control.
+    SimLeave { lane: usize },
     /// Simulate the car on `lane` reaching its refuel point apart from
     /// start/finish: it stands over its refuel sensor, or passed the entry
     /// of its refuel zone. Only with the simulator; ignored on lanes that
     /// refuel elsewhere.
-    SimRefuelEnter {
-        lane: usize,
-    },
-    /// Simulate the car on `lane` leaving its refuel point.
-    SimRefuelExit {
-        lane: usize,
-    },
+    ///
+    /// Role: race control.
+    SimRefuelEnter { lane: usize },
+    /// Simulate the car on `lane` leaving its refuel point. Only with the
+    /// simulator.
+    ///
+    /// Role: race control.
+    SimRefuelExit { lane: usize },
     /// Simulate the car on `lane` passing its next timing point, in turn
     /// from timing point 1 after each pass at start/finish, and going
     /// through its speed trap of sensors, if it has them. Only with the
     /// simulator.
-    SimSector {
-        lane: usize,
-    },
-    /// Simulate a chaos button: the one of `lane`, or, without `lane`,
-    /// one that belongs to no lane.
+    ///
+    /// Role: race control.
+    SimSector { lane: usize },
+    /// Simulate a chaos button: the one of `lane`, or, without `lane`, one
+    /// that belongs to no lane. Only with the simulator.
+    ///
+    /// Role: race control.
     SimChaos {
         #[serde(default)]
         lane: Option<usize>,
     },
     /// The browser drew the snapshot before the `probe` with `id`;
-    /// `display` names what it shows, e.g. `tv`. Needs no login.
-    ProbeAck {
-        id: u64,
-        display: String,
-    },
+    /// `display` names what it shows, e.g. `tv`. Only over the WebSocket:
+    /// `POST /api/commands` refuses it.
+    ///
+    /// Role: none.
+    ProbeAck { id: u64, display: String },
     /// Choose the track profile for the next race.
-    SelectTrack {
-        id: String,
-    },
+    ///
+    /// Role: race control.
+    SelectTrack { id: String },
     /// Choose the race profile for the next race.
-    SelectRace {
-        id: String,
-    },
+    ///
+    /// Role: race control.
+    SelectRace { id: String },
     /// Read the profile files again.
+    ///
+    /// Role: race control.
     ReloadProfiles,
     /// Put a driver and a car on `lane` (counting from 0) for the next
-    /// races; `None` leaves the lane without one. A team drives with
-    /// `team` (a saved one) or `co_drivers` (the other drivers, in the
-    /// order offered; also without a saved team); `driver` starts.
+    /// races; `null` leaves the lane without one. A team drives with `team`
+    /// (a saved one) or `co_drivers` (the other drivers, in the order
+    /// offered; also without a saved team); `driver` starts.
+    ///
+    /// Role: race control.
     AssignLane {
         lane: usize,
         driver: Option<i64>,
@@ -106,25 +147,28 @@ pub enum ClientMessage {
     },
     /// Hand the car of a team on `lane` (counting from 0) to `driver`, one
     /// of the lane's drivers, during a run.
-    ChangeDriver {
-        lane: usize,
-        driver: i64,
-    },
+    ///
+    /// Role: race control.
+    ChangeDriver { lane: usize, driver: i64 },
     /// Who drives in a race with more drivers than lanes, each with a car,
     /// in the order race control chose. Replaces the whole list.
-    SetEntrants {
-        entrants: Vec<EntrantInput>,
-    },
+    ///
+    /// Role: race control.
+    SetEntrants { entrants: Vec<EntrantInput> },
     /// How the start order of such a race is decided.
-    SetStartOrder {
-        order: StartOrder,
-    },
+    ///
+    /// Role: race control.
+    SetStartOrder { order: StartOrder },
     /// Draw a new random start order.
+    ///
+    /// Role: race control.
     DrawStartOrder,
-    /// Give a penalty to the driver of standings row `lane` (in
-    /// qualifying, the participant); in a race in heats in heat `heat`
-    /// (counting from 0), else the heat on show. `name` is the catalog
-    /// entry it came from, if any.
+    /// Give a penalty to the driver of standings row `lane` (in qualifying,
+    /// the participant); in a race in heats in heat `heat` (counting from
+    /// 0), else the heat on show. `name` is the catalog entry it came from,
+    /// if any.
+    ///
+    /// Role: race control.
     GivePenalty {
         lane: usize,
         #[serde(default)]
@@ -134,6 +178,8 @@ pub enum ClientMessage {
         name: Option<String>,
     },
     /// Take back penalty `id`, of heat `heat` in a race in heats.
+    ///
+    /// Role: race control.
     RevokePenalty {
         #[serde(default)]
         heat: Option<usize>,
@@ -142,6 +188,8 @@ pub enum ClientMessage {
     /// Correct the laps of standings row `lane` (in qualifying, the
     /// participant); in a race in heats in heat `heat`, else the heat on
     /// show.
+    ///
+    /// Role: race control.
     Correct {
         lane: usize,
         #[serde(default)]
@@ -150,6 +198,8 @@ pub enum ClientMessage {
     },
     /// Take back correction `id`, of heat `heat` in a race in heats; only
     /// the latest of its lane.
+    ///
+    /// Role: race control.
     RevokeCorrection {
         #[serde(default)]
         heat: Option<usize>,
@@ -159,8 +209,9 @@ pub enum ClientMessage {
 
 /// A correction of a lane's laps; laps count from 1 as the corrected laps
 /// stand, times in milliseconds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = Correction)]
 pub enum CorrectionDto {
     /// The lap held a pass the sensor missed: it becomes two laps.
     SplitLap { lap: usize },
@@ -187,8 +238,9 @@ pub struct CorrectionEntryDto {
 }
 
 /// A penalty; times in milliseconds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = Penalty)]
 pub enum PenaltyDto {
     /// Added to the driver's total time.
     Time {
@@ -291,7 +343,7 @@ pub struct StopAndGoDto {
 }
 
 /// A driver and their car, by id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct EntrantInput {
     /// The driver, or the one of a team who starts.
     pub driver: i64,
@@ -305,7 +357,7 @@ pub struct EntrantInput {
 }
 
 /// How the start order of a race in heats is decided.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StartOrder {
     /// Drawn at random; race control may draw again.
@@ -875,7 +927,7 @@ pub enum RaceStatus {
 
 /// What runs: practice, qualifying, a race, or a mini race (a race set
 /// up without a race profile).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionKind {
     Practice,

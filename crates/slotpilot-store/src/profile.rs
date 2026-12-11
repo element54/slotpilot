@@ -558,9 +558,10 @@ pub struct StartLightSettings {
 /// default: each driver finishes, the running lap continues through a
 /// pause, the clock of a time race runs on, no penalties.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MiniRace {
     pub length: MiniLength,
-    /// Percent of a full tank used per lap; `None`: no fuel.
+    /// Percent of a full tank used per lap; missing or `null`: no fuel.
     #[serde(default)]
     pub fuel_per_lap: Option<f64>,
     /// Start lights before the start and before resuming.
@@ -570,9 +571,12 @@ pub struct MiniRace {
 
 /// How long a mini race lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum MiniLength {
+    /// A lap race of `laps` laps.
     Laps { laps: usize },
+    /// A time race of `duration_s` seconds.
     Time { duration_s: f64 },
 }
 

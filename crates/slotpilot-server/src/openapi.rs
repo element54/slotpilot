@@ -56,7 +56,7 @@ pub const DOCS_PATH: &str = "/api/docs";
                        with a new minor version). `experimental`: still taking shape; it may \
                        change or go in any release."
     ),
-    components(schemas(crate::api::ErrorBody)),
+    components(schemas(crate::api::ErrorBody, crate::protocol::ClientMessage)),
     tags(
         (name = "about", description = "The service, its version and its licences"),
         (name = "auth", description = "Setting up the first administrator, logging in and out, \
