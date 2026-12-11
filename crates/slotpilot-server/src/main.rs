@@ -30,6 +30,7 @@ mod compression;
 mod connector;
 mod connector_test;
 mod controller_log;
+mod cors;
 mod crews;
 mod diag_api;
 mod journal;
@@ -386,14 +387,15 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }))
         .merge(api::router(auth.clone()))
         .merge(ui.router::<ui::BuiltUi>());
-    // The WebSocket upgrade stays out of the compression.
+    // The WebSocket upgrade stays out of the compression (and of CORS, which
+    // does not apply to it).
     let router = Router::new()
         .route("/ws", get(websocket))
         .with_state(Service {
             app: app.clone(),
             auth,
         })
-        .merge(compression::compressed(http));
+        .merge(compression::compressed(cors::public(http)));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));
