@@ -68,6 +68,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -1074,12 +1075,11 @@
                       </td>
                       <td>
                         <div class="row-actions">
-                          <button
-                            type="button"
+                          <IconButton
+                            icon={Trash}
+                            label={t('profiles.remove_chaos_button')}
                             onclick={() => (track = removeChaosButton(track, index))}
-                          >
-                            {t('profiles.remove_chaos_button')}
-                          </button>
+                          />
                         </div>
                       </td>
                     </tr>
@@ -1138,7 +1138,7 @@
     {/if}
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
 {:else}
@@ -1712,15 +1712,14 @@
                         )}
                         <td>
                           <div class="row-actions">
-                            <button
-                              type="button"
+                            <IconButton
+                              icon={Trash}
+                              label={t('profiles.penalty_remove')}
                               onclick={() =>
                                 (race.penaltyCatalog = race.penaltyCatalog.filter(
                                   (_, i) => i !== index,
                                 ))}
-                            >
-                              {t('profiles.penalty_remove')}
-                            </button>
+                            />
                           </div>
                         </td>
                       </tr>
@@ -1899,7 +1898,7 @@
     {/if}
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
 {/if}

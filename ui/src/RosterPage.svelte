@@ -40,6 +40,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     /** Whether the page shows the drivers or the cars. */
@@ -511,7 +512,7 @@
     </label>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
 {:else}
@@ -559,7 +560,7 @@
     </div>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
-      <button type="button" onclick={onclose}>{t('action.cancel')}</button>
+      <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>
 {/if}

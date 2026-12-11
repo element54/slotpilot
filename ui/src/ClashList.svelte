@@ -1,6 +1,10 @@
 <script lang="ts">
   // Asks what to do with imported items that exist already: skip or
   // replace, for each one or for all at once.
+  import X from '@lucide/svelte/icons/x';
+  import SkipForward from '@lucide/svelte/icons/skip-forward';
+  import Replace from '@lucide/svelte/icons/replace';
+  import Upload from '@lucide/svelte/icons/upload';
   import type { MessageKey, Params } from './lib/i18n';
   import type { ClashChoice } from './lib/transfer';
 
@@ -29,8 +33,12 @@
   <h3 id="clash-title">{t('clash.title')}</h3>
   <p class="muted">{t('clash.hint')}</p>
   <div class="buttons">
-    <button type="button" onclick={() => setAll('skip')}>{t('clash.skip_all')}</button>
-    <button type="button" onclick={() => setAll('replace')}>{t('clash.replace_all')}</button>
+    <button type="button" onclick={() => setAll('skip')}>
+      <SkipForward />{t('clash.skip_all')}
+    </button>
+    <button type="button" onclick={() => setAll('replace')}>
+      <Replace />{t('clash.replace_all')}
+    </button>
   </div>
   <ul>
     {#each items as item (item.key)}
@@ -53,8 +61,8 @@
     {/each}
   </ul>
   <div class="buttons">
-    <button class="primary" type="button" onclick={onconfirm}>{t('clash.import')}</button>
-    <button type="button" onclick={oncancel}>{t('action.cancel')}</button>
+    <button class="primary" type="button" onclick={onconfirm}><Upload />{t('clash.import')}</button>
+    <button type="button" onclick={oncancel}><X />{t('action.cancel')}</button>
   </div>
 </div>
 
