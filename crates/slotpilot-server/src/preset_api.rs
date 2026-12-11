@@ -41,6 +41,29 @@ pub(crate) fn routes() -> OpenApiRouter<PresetState> {
         .routes(routes!(preset, update, delete))
 }
 
+/// A JSON object with any members, as a preset's settings are, described
+/// as `description` (`schema_with` drops the field's doc comment).
+fn any_object(description: &str) -> utoipa::openapi::Object {
+    utoipa::openapi::ObjectBuilder::new()
+        .schema_type(utoipa::openapi::Type::Object)
+        .additional_properties(Some(
+            utoipa::openapi::schema::AdditionalProperties::FreeForm(true),
+        ))
+        .description(Some(description))
+        .build()
+}
+
+fn preset_settings() -> utoipa::openapi::Object {
+    any_object(
+        "What the view shows (lanes, design, theme, language, sound, …), as the browser UI \
+         keeps it; the service stores it as it is.",
+    )
+}
+
+fn preset_input_settings() -> utoipa::openapi::Object {
+    any_object("What the view shows, as the browser UI keeps it; at most 8 KiB as JSON.")
+}
+
 /// A preset of a race view, as the browsers see it.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Preset)]
@@ -51,7 +74,7 @@ struct PresetDto {
     name: String,
     /// What the view shows (lanes, design, theme, language, sound, …), as
     /// the browser UI keeps it; the service stores it as it is.
-    #[schema(value_type = Object)]
+    #[schema(schema_with = preset_settings)]
     settings: Map<String, Value>,
 }
 
@@ -74,7 +97,7 @@ struct PresetBody {
     name: String,
     /// What the view shows, as the browser UI keeps it; at most 8 KiB as
     /// JSON.
-    #[schema(value_type = Object)]
+    #[schema(schema_with = preset_input_settings)]
     settings: Map<String, Value>,
 }
 
