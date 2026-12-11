@@ -4,6 +4,7 @@
   // sector of each lane and the highest top speed of each driver, each
   // with the run it was driven in. The service works them out from the
   // saved results.
+  import Tabs from './Tabs.svelte';
   import DataTable from './DataTable.svelte';
   import { analysisUrl } from './lib/analysis';
   import { apiErrorText, type Api, type RecordLap, type TrackRecords } from './lib/api';
@@ -116,15 +117,6 @@
       text: (row) => `${resultTitle(row.lap, t)} ${formatWhen(row.lap.started_at, language)}`,
     },
   ]);
-
-  /** Moves between tabs with the arrow keys, as tab lists do. */
-  function tabKey(event: KeyboardEvent) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    list = lists[(lists.indexOf(list) + step + lists.length) % lists.length];
-    document.getElementById(`records-tab-${list}`)?.focus();
-  }
 </script>
 
 <section class="records">
@@ -164,29 +156,12 @@
       <a href={analysisUrl(fastest.result)}>{t('records.open_run')}</a>
     </p>
 
-    <div
-      class="tabs"
-      role="tablist"
-      aria-label={t('records.lists')}
-      tabindex="-1"
-      onkeydown={tabKey}
+    <Tabs
+      tabs={lists.map((id) => ({ id, label: t(`records.tab.${id}`) }))}
+      bind:selected={list}
+      label={t('records.lists')}
+      id="records"
     >
-      {#each lists as item (item)}
-        <button
-          type="button"
-          role="tab"
-          id={`records-tab-${item}`}
-          aria-selected={list === item}
-          aria-controls="records-tab-panel"
-          tabindex={list === item ? 0 : -1}
-          onclick={() => (list = item)}
-        >
-          {t(`records.tab.${item}`)}
-        </button>
-      {/each}
-    </div>
-
-    <div id="records-tab-panel" role="tabpanel" aria-labelledby={`records-tab-${list}`}>
       {#key list}
         <DataTable
           {rows}
@@ -224,7 +199,7 @@
           {/snippet}
         </DataTable>
       {/key}
-    </div>
+    </Tabs>
   {/if}
 </section>
 
@@ -281,28 +256,6 @@
 
   .best {
     color: var(--fastest);
-    font-weight: 600;
-  }
-
-  .tabs {
-    display: flex;
-    gap: 4px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .tabs button {
-    margin-bottom: -1px;
-    border: 1px solid transparent;
-    border-radius: 6px 6px 0 0;
-    background: none;
-    color: var(--muted);
-  }
-
-  .tabs button[aria-selected='true'] {
-    border-color: var(--border);
-    border-bottom-color: var(--bg);
-    background: var(--bg);
-    color: var(--fg);
     font-weight: 600;
   }
 </style>

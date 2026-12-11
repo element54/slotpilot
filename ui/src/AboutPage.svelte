@@ -2,6 +2,7 @@
   // About SlotPilot, for everyone: the logo, the version of the service,
   // where its source lives and its licence; and in a tab of its own the
   // licences of what SlotPilot ships, in the browser UI and in the service.
+  import Tabs from './Tabs.svelte';
   import { filterLicenses, versionLabel, type About, type LicenseEntry } from './lib/about';
   import { apiErrorText, type Api } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
@@ -41,36 +42,16 @@
     { id: 'ui', title: t('about.licenses_ui'), entries: uiLicenses },
     { id: 'service', title: t('about.licenses_service'), entries: serviceLicenses },
   ]);
-
-  /** Moves between tabs with the arrow keys, as tab lists do. */
-  function tabKey(event: KeyboardEvent) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    tab = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
-    document.getElementById(`about-tab-${tab}`)?.focus();
-  }
 </script>
 
 <section class="panel about">
   <h2>{t('about.title')}</h2>
-  <div class="tabs" role="tablist" aria-label={t('about.tabs')} tabindex="-1" onkeydown={tabKey}>
-    {#each tabs as item (item)}
-      <button
-        type="button"
-        role="tab"
-        id={`about-tab-${item}`}
-        aria-selected={tab === item}
-        aria-controls="about-tab-panel"
-        tabindex={tab === item ? 0 : -1}
-        onclick={() => (tab = item)}
-      >
-        {t(`about.tab.${item}`)}
-      </button>
-    {/each}
-  </div>
-
-  <div id="about-tab-panel" role="tabpanel" aria-labelledby={`about-tab-${tab}`}>
+  <Tabs
+    tabs={tabs.map((id) => ({ id, label: t(`about.tab.${id}`) }))}
+    bind:selected={tab}
+    label={t('about.tabs')}
+    id="about"
+  >
     {#if tab === 'about'}
       <div class="identity">
         <Logo height="96px" />
@@ -136,36 +117,13 @@
         {/if}
       {/each}
     {/if}
-  </div>
+  </Tabs>
 </section>
 
 <style>
   /* Wider than a form, for the licence texts. */
   .about {
     max-width: none;
-  }
-
-  .tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .tabs button {
-    margin-bottom: -1px;
-    border: 1px solid transparent;
-    border-radius: 6px 6px 0 0;
-    background: none;
-    color: var(--muted);
-  }
-
-  .tabs button[aria-selected='true'] {
-    border-color: var(--border);
-    border-bottom-color: var(--bg);
-    background: var(--bg);
-    color: var(--fg);
-    font-weight: 600;
   }
 
   .identity {
