@@ -23,6 +23,7 @@
   import LaneAssign from './LaneAssign.svelte';
   import SideMenu from './SideMenu.svelte';
   import TrackTestPage from './TrackTestPage.svelte';
+  import ControllerPage from './ControllerPage.svelte';
   import BackupPage from './BackupPage.svelte';
   import ConnectorTestPage from './ConnectorTestPage.svelte';
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
@@ -588,6 +589,8 @@
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
       <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
+    {:else if page === 'controller' && me?.state === 'logged_in'}
+      <ControllerPage {api} {t} role={me.user.role} onloginchange={recheckLogin} />
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}

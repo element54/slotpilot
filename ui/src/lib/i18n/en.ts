@@ -1623,6 +1623,55 @@ const en: Record<keyof typeof de, Message> = {
   'certificates.podium': 'Places 1–3',
   'certificates.count': { one: '{count} certificate', other: '{count} certificates' },
   'certificates.empty': 'No certificate chosen.',
+  'controller_page.title': 'Controller',
+  'controller_page.not_connected':
+    'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',
+  'controller_page.no_osrp':
+    'The chosen track profile uses {kind}, not an OSRP device. This page shows OSRP devices only.',
+  'controller_page.uid': 'uid',
+  'controller_page.name': 'Name',
+  'controller_page.board': 'Board',
+  'controller_page.firmware': 'Firmware',
+  'controller_page.proto': 'Protocol',
+  'controller_page.connection': 'Connection',
+  'controller_page.held': 'Held',
+  'controller_page.safe': 'Safe state',
+  'controller_page.cfg': 'Configuration',
+  'controller_page.cfg_none': 'none',
+  'controller_page.conn': 'Greetings since its start',
+  'controller_page.capabilities': 'Capabilities',
+  'controller_page.auth': 'Authentication',
+  'controller_page.yes': 'yes',
+  'controller_page.no': 'no',
+  'controller_page.during_run':
+    'Nothing can be changed during a run or the start lights countdown.',
+  'controller_page.settings': 'Settings',
+  'controller_page.settings_hint':
+    'The controller describes its settings itself; names and explanations come from it (in English). Everything is saved together.',
+  'controller_page.no_settings': 'The controller has no settings.',
+  'controller_page.pending': 'Some saved values take effect only after the controller restarts.',
+  'controller_page.needs_restart': 'Takes effect only after a restart.',
+  'controller_page.secret_empty': 'not set',
+  'controller_page.secret_set': 'set (never shown)',
+  'controller_page.secret_keep': 'set – leave empty to keep it',
+  'controller_page.locked.protected':
+    'The controller protects this setting with its key. SlotPilot cannot change it yet; that comes with managing keys.',
+  'controller_page.locked.unknown': 'A kind of setting SlotPilot does not know: shown only.',
+  'controller_page.locked.insecure':
+    'SlotPilot does not send secrets over the network; set it over USB or Bluetooth LE.',
+  'controller_page.problem.number': 'Enter a whole number.',
+  'controller_page.problem.range': 'The value is outside the allowed range.',
+  'controller_page.problem.step': 'The value does not fit the step.',
+  'controller_page.problem.too_long': 'The text is too long.',
+  'controller_page.problem.control': 'Control characters are not allowed.',
+  'controller_page.saved': 'Saved.',
+  'controller_page.saved_restart':
+    'Saved. Some changes take effect only after the controller restarts.',
+  'controller_page.restart': 'Restart the controller',
+  'controller_page.restart_hint':
+    'The controller puts its outputs in the safe state, starts anew, and SlotPilot connects to it again. Only outside a run.',
+  'controller_page.restart_confirm': 'Restart the controller now?',
+  'controller_page.restarting': 'The controller restarts; SlotPilot connects again in a moment.',
 };
 
 export default en;

@@ -6,6 +6,7 @@
 import type { LucideIcon } from '@lucide/svelte';
 import AppWindow from '@lucide/svelte/icons/app-window';
 import Cable from '@lucide/svelte/icons/cable';
+import CircuitBoard from '@lucide/svelte/icons/circuit-board';
 import Car from '@lucide/svelte/icons/car';
 import ChartLine from '@lucide/svelte/icons/chart-line';
 import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
@@ -61,6 +62,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   cars: Car,
   race_profiles: SlidersHorizontal,
   track_profiles: Route,
+  controller: CircuitBoard,
   users: Users,
   api_tokens: Key,
   track_test: Cable,

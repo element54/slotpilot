@@ -1,0 +1,136 @@
+// The controller page: the OSRP device of the chosen track profile, its
+// settings shown as the device describes them, grouped, and changed in a
+// form. The service checks the same on its side (controller_api.rs).
+
+import type { ControllerSetting, Role } from './api';
+import { can } from './permissions';
+
+/** Settings under one heading; `group` `null` for those without one. */
+export interface SettingGroup {
+  group: string | null;
+  settings: ControllerSetting[];
+}
+
+/** The settings grouped as the device asks: settings of one group
+ * together, the groups in the order they first come, those without a
+ * group under no heading, where the first of them comes. */
+export function groupSettings(settings: ControllerSetting[]): SettingGroup[] {
+  const groups: SettingGroup[] = [];
+  for (const setting of settings) {
+    const found = groups.find((group) => group.group === setting.group);
+    if (found) found.settings.push(setting);
+    else groups.push({ group: setting.group, settings: [setting] });
+  }
+  return groups;
+}
+
+/** Why a setting cannot be changed here, if it cannot. */
+export type Locked =
+  /** Changing it needs the device's key, which SlotPilot cannot use yet. */
+  | 'protected'
+  /** A type SlotPilot does not know: shown as text. */
+  | 'unknown'
+  /** A secret, and the device is reached over the network (TCP). */
+  | 'insecure'
+  /** A run is under way or the start lights count down. */
+  | 'run'
+  /** The role may not change settings. */
+  | 'role';
+
+/** Why `setting` cannot be changed now, or `null` if it can. */
+export function lockedBecause(
+  setting: ControllerSetting,
+  context: { role: Role | null; mayChange: boolean; transport: string | null },
+): Locked | null {
+  if (setting.auth) return 'protected';
+  if (setting.type === 'unknown') return 'unknown';
+  if (setting.type === 'secret' && context.transport !== 'serial' && context.transport !== 'ble')
+    return 'insecure';
+  if (!can(context.role, 'change_controller_settings')) return 'role';
+  if (!context.mayChange) return 'run';
+  return null;
+}
+
+/** What the form holds for a setting: the value as `SET` takes it (a
+ * secret: what was typed, empty for unchanged). */
+export function formValue(setting: ControllerSetting): string {
+  return setting.type === 'secret' ? '' : (setting.value ?? '');
+}
+
+/** The choices of a `set` value. */
+export function chosen(value: string): string[] {
+  return value === '' ? [] : value.split(',');
+}
+
+/** A `set` value with `choice` on or off, in the order of `values`. */
+export function toggled(
+  setting: ControllerSetting,
+  value: string,
+  choice: string,
+  on: boolean,
+): string {
+  const now = new Set(chosen(value));
+  if (on) now.add(choice);
+  else now.delete(choice);
+  return setting.values.filter((each) => now.has(each)).join(',');
+}
+
+/** Why a value typed is not one the setting takes, if so. */
+export type ValueProblem = 'range' | 'step' | 'number' | 'too_long' | 'control';
+
+/** What is wrong with `value` for `setting`, or `null`. */
+export function valueProblem(setting: ControllerSetting, value: string): ValueProblem | null {
+  switch (setting.type) {
+    case 'int': {
+      if (!/^-?\d+$/.test(value)) return 'number';
+      const number = Number(value);
+      const min = setting.min ?? Number.MIN_SAFE_INTEGER;
+      const max = setting.max ?? Number.MAX_SAFE_INTEGER;
+      if (number < min || number > max) return 'range';
+      if ((number - min) % (setting.step ?? 1) !== 0) return 'step';
+      return null;
+    }
+    case 'text':
+    case 'secret':
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u001f\u007f]/.test(value)) return 'control';
+      if (new TextEncoder().encode(value).length > (setting.max ?? 64)) return 'too_long';
+      return null;
+    default:
+      return null;
+  }
+}
+
+/** The changes the form holds against the settings: each changed value
+ * by key; a secret only once something is typed. */
+export function changesOf(
+  settings: ControllerSetting[],
+  form: Record<string, string>,
+): Record<string, string> {
+  const changes: Record<string, string> = {};
+  for (const setting of settings) {
+    const value = form[setting.key];
+    if (value === undefined) continue;
+    if (setting.type === 'secret' ? value !== '' : value !== formValue(setting)) {
+      changes[setting.key] = value;
+    }
+  }
+  return changes;
+}
+
+/** The form after the settings were read again: what was changed and
+ * still differs is kept, everything else follows the device. */
+export function refreshForm(
+  settings: ControllerSetting[],
+  form: Record<string, string>,
+  previous: ControllerSetting[],
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const setting of settings) {
+    const before = previous.find((each) => each.key === setting.key);
+    const typed = form[setting.key];
+    const edited = before !== undefined && typed !== undefined && typed !== formValue(before);
+    next[setting.key] = edited ? typed : formValue(setting);
+  }
+  return next;
+}
