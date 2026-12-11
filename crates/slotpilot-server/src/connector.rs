@@ -1,6 +1,7 @@
 //! The connection to the track controller that the chosen track profile
 //! names: the simulator, the legacy controller on a serial port, the
-//! legacy USB box or an OSRP device on a serial port.
+//! legacy USB box or an OSRP device on a serial port, on the network or
+//! over Bluetooth LE.
 //!
 //! A thread of its own ([`run`]) opens the controller, hands its events to
 //! the service and opens it again when the profile asks for another one or

@@ -54,6 +54,7 @@ SlotPilot is a single local service that runs on the machine wired to your track
 - **Simulator** built in: the whole system works without any track hardware, with keys 1–8 standing in for the sensors.
 - **Legacy Arduino Due** (32 inputs / 15 outputs) over USB, chosen in the track profile, with lap sensors, track power relays and chaos buttons. Tested against an emulator so far, not yet on a real track.
 - **Legacy USB-Box** (8 inputs / 8 outputs, 12 / 4, 16 inputs or 16 outputs), chosen in the track profile and found by itself (with several boxes, by its box number), with the same features as far as its inputs and outputs go. Tested on a real box on Linux (connector test and a short race with refuelling and chaos); a longer race and Windows and macOS are still to come.
+- **OSRP devices** (the Open Slot Racing Protocol, specified in `osrp/`, e.g. the OSC firmware on an ESP32 or a Raspberry Pi Pico) on a serial port, over the network (named by address, or by their uid and found by mDNS) or over Bluetooth LE (named by their uid and found by a scan; see below). Tested against the specification's test vectors and fake devices; Bluetooth LE not yet on a real board.
 - **Other controllers** can be added as connectors; the interface is documented in `crates/slotpilot-cc`.
 - 1 to 8 lanes.
 
@@ -100,6 +101,34 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", 
 ```
 
 Then run `sudo udevadm control --reload` and plug the box in again. `TAG+="uaccess"` lets the user logged in at the machine open it; a service that runs as another user, e.g. on a Raspberry Pi without a desktop, needs to be in the group the rule names (`plugdev` on Debian and Raspberry Pi OS; elsewhere pick a group that user belongs to). Without the rule, race control says that the service may not open the device. On Windows the box must use the WinUSB driver, as the box's original setup installs it; macOS needs no setup.
+
+### OSRP devices over Bluetooth LE
+
+SlotPilot never pairs a device itself: pair it once in the operating system, then choose "OSRP (Bluetooth LE)" in the track profile's controller tab, press **Search** and take the device by its uid (or type the uid). The search runs only when asked, for a few seconds, and never while a run is under way; it connects to each device found for a moment to learn its uid, which may briefly interrupt another computer using one. The service then finds the device by its uid alone (never by its name or address), reconnects after a short break without the race noticing, and otherwise tries again every few seconds. Race control says what is wrong: Bluetooth not available, no device with the uid in range, or the device refusing the encrypted connection, which means it is not paired with this computer or its bond was cleared at the device.
+
+Before pairing, open the device's pairing window as its firmware documents (e.g. a short press of a button); a device with no bond yet takes one anyway. The device advertises as `OSRP <name>`, or `OSRP <uid>` without a name.
+
+- **Raspberry Pi and Linux without a desktop**, with `bluetoothctl` (package `bluez`):
+
+  ```
+  bluetoothctl
+  power on
+  agent NoInputNoOutput
+  default-agent
+  scan le
+  # wait for "OSRP …" and note its address, e.g. 7C:1F:0A:93:D2:E4
+  scan off
+  pair 7C:1F:0A:93:D2:E4
+  trust 7C:1F:0A:93:D2:E4
+  quit
+  ```
+
+  The service talks to BlueZ over D-Bus; a service running as a user without a desktop session needs to be in the `bluetooth` group (Debian, Raspberry Pi OS). `bluetoothctl info <address>` shows `Paired: yes` and `Bonded: yes` once it worked.
+- **Linux with a desktop**: the Bluetooth settings, "add device", then the `OSRP …` entry.
+- **Windows**: Settings → Bluetooth & devices → Add device → Bluetooth, then the `OSRP …` entry.
+- **macOS**: the first connection asks for Bluetooth permission for the program (or the terminal it runs in); allow it under System Settings → Privacy & Security → Bluetooth. Bluetooth LE devices like this one often do not show in the Bluetooth settings; macOS then asks to pair when SlotPilot first connects, which needs the pairing window open at the device.
+
+When the device's bond was cleared at the device (e.g. by holding a button, as its firmware documents), remove the device in the operating system too (`bluetoothctl remove <address>`, "Remove device" on Windows, "Forget this device" on macOS) and pair it again.
 
 ## API for other programs
 
