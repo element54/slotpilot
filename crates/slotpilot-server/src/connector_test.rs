@@ -442,13 +442,13 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
     Arc::new(move |device, config, sink| match device {
         Device::OsrpBle(uid) => {
             crate::connector::open_osrp_ble(&bluetooth, uid, config, |stream| {
-                Tap::new(stream, sink)
+                Tap::new(stream, crate::controller_log::redact_osrp_sets(sink))
             })
             .map(Opened::from)
         }
         Device::OsrpTcp(target) => {
             crate::connector::open_osrp_tcp(&network, target, config, |stream| {
-                Tap::new(stream, sink)
+                Tap::new(stream, crate::controller_log::redact_osrp_sets(sink))
             })
             .map(|(device, _)| Opened::from(device))
         }
@@ -464,7 +464,7 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
         Device::Osrp(port) => slotpilot_cc_osrp::open_port(port)
             .and_then(|port| {
                 slotpilot_cc_osrp::start(
-                    Tap::new(port, sink),
+                    Tap::new(port, crate::controller_log::redact_osrp_sets(sink)),
                     config,
                     slotpilot_cc_osrp::Timing::default(),
                 )

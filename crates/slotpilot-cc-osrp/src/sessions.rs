@@ -222,6 +222,8 @@ struct Player {
     expects_info: bool,
     /// The word of the host's last command on this connection.
     last_command: String,
+    /// The host's last `HELLO` on this connection.
+    last_hello: Option<Line>,
     /// The identity `@device` gives: `fw`, `board`, `uid`, `boot`.
     device: Vec<String>,
     /// The fields `INFO` is answered with, but `held`.
@@ -314,10 +316,16 @@ impl Player {
             }
         }
         // INFO right before a HELLO that is no resume (section 3).
+        // A HELLO sent again with its number (section 2) needs none.
         let previous = std::mem::replace(&mut self.last_command, word(&line).to_owned());
+        let repeated = self.last_hello.as_ref() == Some(&line);
+        if word(&line) == "HELLO" {
+            self.last_hello = Some(line.clone());
+        }
         if word(&line) == "HELLO"
             && !line.fields.iter().any(|f| f.starts_with("resume="))
             && previous != "INFO"
+            && !repeated
         {
             self.fail(
                 at,
@@ -332,7 +340,7 @@ impl Player {
             return;
         }
         // A command sent again: answered again, as a device does.
-        if word(&line) != "HELLO"
+        if (word(&line) != "HELLO" || repeated)
             && let Some(lines) = self.answers.get(&id)
             && lines.last().is_some_and(word_is_final)
         {
@@ -416,6 +424,7 @@ impl Player {
         self.answers.clear();
         self.from_host.clear();
         self.last_command.clear();
+        self.last_hello = None;
         if self.osrp.is_some() || self.starting.is_some() {
             return;
         }
@@ -466,6 +475,7 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
         unasked_cfg: None,
         expects_info: false,
         last_command: String::new(),
+        last_hello: None,
         device: Vec::new(),
         info: Vec::new(),
         expects_cfg: false,

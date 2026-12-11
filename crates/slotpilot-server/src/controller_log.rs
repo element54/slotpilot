@@ -178,6 +178,40 @@ pub fn host_time(time: SystemTime) -> String {
     format!("{seconds}.{millis:03}Z")
 }
 
+/// `sink` for the bytes of an OSRP device, with the value of every `SET`
+/// the host sends left out, so that no secret (a Wi-Fi password) ends up
+/// in a log. What the host sends is handed on line by line.
+pub fn redact_osrp_sets(
+    mut sink: impl FnMut(Traffic) + Send + 'static,
+) -> impl FnMut(Traffic) + Send + 'static {
+    let mut pending: Vec<u8> = Vec::new();
+    move |traffic| match traffic {
+        Traffic::Sent(bytes) => {
+            pending.extend_from_slice(&bytes);
+            while let Some(end) = pending.iter().position(|&b| b == b'\n') {
+                let line: Vec<u8> = pending.drain(..=end).collect();
+                sink(Traffic::Sent(redact_set(&line)));
+            }
+        }
+        received => sink(received),
+    }
+}
+
+/// `line` (a host's line with its line end) with the value of a `SET
+/// <key>=<value>` replaced, and its checksum, which no longer fits, left
+/// out.
+fn redact_set(line: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(line);
+    let mut words = text.trim_end().splitn(3, ' ');
+    let (Some(number), Some("SET"), Some(rest)) = (words.next(), words.next(), words.next()) else {
+        return line.to_vec();
+    };
+    let Some((key, _)) = rest.split_once('=') else {
+        return line.to_vec();
+    };
+    format!("{number} SET {key}=<redacted>\n").into_bytes()
+}
+
 /// `→` or `←` and the bytes in hex.
 pub fn traffic_text(traffic: &Traffic) -> String {
     let (arrow, bytes) = match traffic {
@@ -227,6 +261,7 @@ pub fn event_text(event: &InputEvent) -> (Option<u64>, String) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
 
     use slotpilot_cc_legacy::due::fake::{FakeBoard, IDLE};
@@ -399,6 +434,27 @@ mod tests {
         assert!(
             text.contains("connection ended: no answer to 3 requests in a row"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn values_set_on_an_osrp_device_are_not_logged() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let into = seen.clone();
+        let mut sink = redact_osrp_sets(move |traffic| into.lock().unwrap().push(traffic));
+        sink(Traffic::Sent(b"C7 SET wifi_password=\"top ".to_vec()));
+        sink(Traffic::Sent(
+            b"secret\" *1234\nC8 SET END *ABCD\n".to_vec(),
+        ));
+        sink(Traffic::Received(b"R7 OK *0000\n".to_vec()));
+        let seen = seen.lock().unwrap();
+        assert_eq!(
+            *seen,
+            [
+                Traffic::Sent(b"C7 SET wifi_password=<redacted>\n".to_vec()),
+                Traffic::Sent(b"C8 SET END *ABCD\n".to_vec()),
+                Traffic::Received(b"R7 OK *0000\n".to_vec()),
+            ]
         );
     }
 }

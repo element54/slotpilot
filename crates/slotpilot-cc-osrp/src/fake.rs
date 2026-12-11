@@ -35,6 +35,15 @@ pub struct FakeState {
     pub ignore_hellos: usize,
     /// Another host holds the device: `INFO` says `held=1`.
     pub held_elsewhere: bool,
+    /// Whether the connection is the active one (a valid `HELLO` made it
+    /// so, and no `BYE`, break or takeover ended it).
+    active: bool,
+    /// When the host's last line came, for `held` (section 4.1).
+    last_line: Option<std::time::Instant>,
+    /// Commands (by their first word) taken but never answered.
+    pub mute: Vec<String>,
+    /// Each `SET <key>=<value>` is refused with this code.
+    pub refuse_sets: Option<String>,
     /// Valid `HELLO`s so far.
     pub conn: u32,
     /// The session now, if any.
@@ -103,6 +112,7 @@ impl FakeState {
     /// stream fails, the device ends the session and keeps its events.
     pub fn cut(&mut self) {
         self.connection += 1;
+        self.active = false;
         self.started = false;
         self.received_bytes.clear();
         self.sending.clear();
@@ -232,6 +242,7 @@ impl FakeState {
         if self.silent {
             return;
         }
+        self.last_line = Some(std::time::Instant::now());
         let id = line.number.unwrap_or(0);
         let words = line.fields;
         match line.kind {
@@ -242,8 +253,21 @@ impl FakeState {
         }
     }
 
+    /// Whether a host holds the device: another one, or the one on the
+    /// active connection, whose last line came less than 2 s ago.
+    fn held(&self) -> bool {
+        self.held_elsewhere
+            || (self.active
+                && self
+                    .last_line
+                    .is_some_and(|at| at.elapsed() < Duration::from_secs(2)))
+    }
+
     fn command(&mut self, id: u32, words: &[String]) {
         let word = |n: usize| words.get(n).map(String::as_str).unwrap_or("");
+        if self.mute.iter().any(|muted| muted == word(0)) {
+            return;
+        }
         match word(0) {
             "INFO" | "HELLO" if self.ignore_hellos > 0 => self.ignore_hellos -= 1,
             "INFO" => {
@@ -256,7 +280,7 @@ impl FakeState {
                     format!("boot={}", self.boot),
                     format!("conn={}", self.conn),
                     format!("safe={}", u8::from(self.safe)),
-                    format!("held={}", u8::from(self.held_elsewhere)),
+                    format!("held={}", u8::from(self.held())),
                 ];
                 self.ok(id, &fields);
             }
@@ -269,6 +293,7 @@ impl FakeState {
                 }
                 self.conn += 1;
                 self.sessions += 1;
+                self.active = true;
                 self.session = Some(format!("{:016X}", 0x5E55_0000_0000_0000 + self.sessions));
                 self.started = false;
                 if resume.is_none() {
@@ -386,6 +411,7 @@ impl FakeState {
             }
             "BYE" => {
                 self.started = false;
+                self.active = false;
                 self.enter_safe("bye", false);
                 self.session = None;
                 self.ok(id, &[]);
@@ -437,6 +463,9 @@ impl FakeState {
             Some(change) => {
                 if self.collecting_set.is_none() {
                     return self.err(id, "not_configured");
+                }
+                if let Some(code) = self.refuse_sets.clone() {
+                    return self.err(id, &code);
                 }
                 let (key, value) = change.split_once('=').unwrap_or((change, ""));
                 let Some(setting) = self.settings.iter().find(|s| s[1] == key) else {
@@ -629,6 +658,10 @@ impl FakeDevice {
                 .collect(),
             ignore_hellos: 0,
             held_elsewhere: false,
+            active: false,
+            last_line: None,
+            mute: Vec::new(),
+            refuse_sets: None,
             conn: 0,
             session: None,
             sessions: 0,

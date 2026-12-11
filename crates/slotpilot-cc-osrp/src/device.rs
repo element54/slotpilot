@@ -405,10 +405,16 @@ where
             inputs: mask,
             now: tracker.now().unwrap_or(Timestamp::from_millis(0)),
             ended: None,
-            hello: hello.clone(),
+            // With the configuration as it is now in force.
+            hello: Hello {
+                cfg: cfg.clone(),
+                ..hello.clone()
+            },
             safe: hello.safe,
             jobs: VecDeque::new(),
             settings_changed: 0,
+            next_job: 0,
+            settings: None,
             transport: None,
         }),
     });
@@ -713,6 +719,8 @@ pub enum RequestError {
     NoAnswer,
     /// The connection has ended, or broke while waiting.
     Closed,
+    /// The command's guard said no right before it was sent.
+    NotNow,
 }
 
 impl std::fmt::Display for RequestError {
@@ -724,11 +732,40 @@ impl std::fmt::Display for RequestError {
             RequestError::Refused(code, None) => write!(f, "the device refused: {code}"),
             RequestError::NoAnswer => write!(f, "the device did not answer in time"),
             RequestError::Closed => write!(f, "the connection has ended"),
+            RequestError::NotNow => write!(f, "not now"),
         }
     }
 }
 
 impl std::error::Error for RequestError {}
+
+/// The data lines of a response so far. A command sent again may be
+/// answered afresh from its first line on, or the first answer may go on
+/// (section 2): after sending again, the first line coming again starts the
+/// lines afresh, so none is lost and none counted twice.
+#[derive(Default)]
+struct DataLines {
+    lines: Vec<Vec<String>>,
+    resent: bool,
+}
+
+impl DataLines {
+    fn sent_again(&mut self) {
+        self.resent = true;
+    }
+
+    fn push(&mut self, words: Vec<String>) {
+        if self.resent && self.lines.first() == Some(&words) {
+            self.lines.clear();
+            self.resent = false;
+        }
+        self.lines.push(words);
+    }
+
+    fn take(&mut self) -> Vec<Vec<String>> {
+        std::mem::take(&mut self.lines)
+    }
+}
 
 /// The byte stream to the device, read line by line.
 struct Wire<P> {
@@ -835,11 +872,15 @@ impl<P: Read + Write> Wire<P> {
         let id = self.take_id();
         let line = command.line(id);
         let mut tries = 0;
+        let mut data = DataLines::default();
         loop {
             self.send(&line)?;
             tries += 1;
-            let deadline = Instant::now() + self.timing.response_timeout;
-            let mut data = Vec::new();
+            if tries > 1 {
+                data.sent_again();
+            }
+            // Counted from the last line for the command (section 2).
+            let mut deadline = Instant::now() + self.timing.response_timeout;
             while Instant::now() < deadline {
                 let mut lines = self.read()?.into_iter();
                 while let Some(read) = lines.next() {
@@ -849,6 +890,7 @@ impl<P: Read + Write> Wire<P> {
                         self.backlog.push_back(read);
                         continue;
                     }
+                    deadline = Instant::now() + self.timing.response_timeout;
                     let Ok(Ok(FromDevice::Reply { reply, .. })) = read.map(FromDevice::from_line)
                     else {
                         continue;
@@ -858,7 +900,10 @@ impl<P: Read + Write> Wire<P> {
                             data.push(words);
                             continue;
                         }
-                        Reply::Ok(fields) => Ok(Response { data, fields }),
+                        Reply::Ok(fields) => Ok(Response {
+                            data: data.take(),
+                            fields,
+                        }),
                         Reply::Err { code, text } => Err(OpenError::Refused(code, text)),
                     };
                     // What came after the response, e.g. the events after
@@ -956,15 +1001,27 @@ struct State {
     jobs: VecDeque<Job>,
     /// Counts the `SETTING` events taken in.
     settings_changed: u64,
+    /// Numbers the jobs.
+    next_job: u64,
+    /// The settings read last, for when they may not be read now.
+    settings: Option<Vec<Setting>>,
     /// Which way the bytes go, once the opener said so.
     transport: Option<Transport>,
 }
 
 /// A command given through the controller, with where its answer goes.
 struct Job {
+    /// To take it out of the queue when its asker gives up.
+    id: u64,
     command: Command,
     reply: Sender<Result<Response, RequestError>>,
+    /// Checked right before it is sent; if it says no, it is not.
+    guard: Option<Guard>,
 }
+
+/// Says whether a command may go to the device now, e.g. only while no run
+/// is under way.
+pub type Guard = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl Shared {
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -1072,19 +1129,33 @@ impl OsrpController {
             return Err(SettingsError::Unsupported);
         }
         let response = self.request(Command::Settings { key: None }, SETTINGS_WAIT)?;
-        Ok(response
+        let settings: Vec<Setting> = response
             .data
             .iter()
             .filter_map(|words| Setting::from_words(words))
-            .collect())
+            .collect();
+        self.shared.lock().settings = Some(settings.clone());
+        Ok(settings)
+    }
+
+    /// The settings as read last in this connection, without asking the
+    /// device, e.g. while a run is under way.
+    pub fn known_settings(&self) -> Option<Vec<Setting>> {
+        self.shared.lock().settings.clone()
     }
 
     /// Changes settings together (`key`, value as typed); whether a
     /// restart is needed for them to take effect. Each value is checked
     /// against the settings read afresh first. Settings marked `auth=1`
     /// need a proof, which this host does not give yet; secrets go only
-    /// over a serial link or Bluetooth LE.
-    pub fn change_settings(&self, changes: &[(String, String)]) -> Result<bool, SettingsError> {
+    /// over a serial link or Bluetooth LE. `guard`, if given, is asked
+    /// right before each command goes out, e.g. whether a run began
+    /// meanwhile.
+    pub fn change_settings(
+        &self,
+        changes: &[(String, String)],
+        guard: Option<Guard>,
+    ) -> Result<bool, SettingsError> {
         let settings = self.settings()?;
         let secure = matches!(self.transport(), Some(Transport::Serial | Transport::Ble));
         let mut checked = Vec::new();
@@ -1107,25 +1178,26 @@ impl OsrpController {
         if checked.is_empty() {
             return Ok(settings.iter().any(|setting| setting.pending));
         }
-        self.request(Command::SetBegin, SETTINGS_WAIT)?;
+        let send = |command| self.request_guarded(command, SETTINGS_WAIT, guard.clone());
+        send(Command::SetBegin)?;
         for (key, value) in checked {
-            if let Err(e) = self.request(Command::Set { key, value }, SETTINGS_WAIT) {
-                // Nothing changes; END closes the collection.
-                let _ = self.request(Command::SetEnd, SETTINGS_WAIT);
-                return Err(e.into());
-            }
+            // After a refused line nothing is committed: no SET END, and the
+            // next SET BEGIN (or HELLO, BYE, the end of the connection)
+            // drops what was collected (section 4.8).
+            send(Command::Set { key, value })?;
         }
-        let done = self.request(Command::SetEnd, SETTINGS_WAIT)?;
+        let done = send(Command::SetEnd)?;
         Ok(field(&done.fields, "restart") == Some("1"))
     }
 
     /// Restarts the device (`RESTART`): it enters the safe state, starts
     /// anew and the connection ends; the service connects again.
-    pub fn restart(&self) -> Result<(), SettingsError> {
+    /// `guard`, if given, is asked right before `RESTART` goes out.
+    pub fn restart(&self, guard: Option<Guard>) -> Result<(), SettingsError> {
         if !self.has("settings") {
             return Err(SettingsError::Unsupported);
         }
-        self.request(Command::Restart, SETTINGS_WAIT)?;
+        self.request_guarded(Command::Restart, SETTINGS_WAIT, guard)?;
         Ok(())
     }
 
@@ -1133,17 +1205,41 @@ impl OsrpController {
     /// to `wait` for its answer. Commands go one at a time, after setting
     /// the outputs.
     pub fn request(&self, command: Command, wait: Duration) -> Result<Response, RequestError> {
+        self.request_guarded(command, wait, None)
+    }
+
+    /// As [`request`](Self::request), but the command goes out only if
+    /// `guard` still says yes right before; else `RequestError::NotNow`. A
+    /// command not sent when the wait is over is never sent.
+    pub fn request_guarded(
+        &self,
+        command: Command,
+        wait: Duration,
+        guard: Option<Guard>,
+    ) -> Result<Response, RequestError> {
         let (reply, answer) = mpsc::channel();
-        {
+        let id = {
             let mut state = self.shared.lock();
             if state.ended.is_some() {
                 return Err(RequestError::Closed);
             }
-            state.jobs.push_back(Job { command, reply });
-        }
+            state.next_job += 1;
+            let id = state.next_job;
+            state.jobs.push_back(Job {
+                id,
+                command,
+                reply,
+                guard,
+            });
+            id
+        };
         match answer.recv_timeout(wait) {
             Ok(result) => result,
-            Err(mpsc::RecvTimeoutError::Timeout) => Err(RequestError::NoAnswer),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // Given up: not sent later, e.g. after a break.
+                self.shared.lock().jobs.retain(|job| job.id != id);
+                Err(RequestError::NoAnswer)
+            }
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(RequestError::Closed),
         }
     }
@@ -1194,7 +1290,7 @@ struct Pending {
     /// Where the answer goes, for a command given through the controller.
     reply: Option<Sender<Result<Response, RequestError>>>,
     /// Its data lines so far.
-    data: Vec<Vec<String>>,
+    data: DataLines,
 }
 
 /// The reader thread's state.
@@ -1268,6 +1364,12 @@ impl From<Ended> for Stop {
     }
 }
 
+/// Says `BYE` on `wire`, best effort: the device enters the safe state.
+fn bye<P: Read + Write>(wire: &mut Wire<P>) {
+    let id = wire.take_id();
+    let _ = wire.send(&Command::Bye.line(id));
+}
+
 /// Why going on after a break failed.
 enum Refused {
     /// Not now; it may work on the next try.
@@ -1278,16 +1380,26 @@ enum Refused {
 
 impl<P: Read + Write> Worker<P> {
     fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
+        // Whether the session is given up on a working connection, so the
+        // device hears BYE.
+        let mut closed_or_over = false;
         let ended = loop {
             match self.run_until_end(passes, inputs) {
-                Stop::Closed => break Ended::Closed,
-                Stop::Over(ended) => break ended,
+                Stop::Closed => {
+                    closed_or_over = true;
+                    break Ended::Closed;
+                }
+                Stop::Over(ended) => {
+                    closed_or_over = true;
+                    break ended;
+                }
                 Stop::Broken(ended) if self.reopen.is_none() => break ended,
                 Stop::Broken(ended) => {
                     tracing::warn!("{NAME}: connection broken ({ended}); going on");
-                    // A command given through the controller is not sent
-                    // again on the new connection.
+                    // Commands given through the controller are not sent
+                    // on the new connection: their askers hear it ended.
                     self.pending = None;
+                    self.shared.lock().jobs.clear();
                     match self.resume() {
                         Ok(()) => tracing::info!("{NAME}: connection back, nothing lost"),
                         Err(ended) => break ended,
@@ -1295,8 +1407,9 @@ impl<P: Read + Write> Worker<P> {
                 }
             }
         };
-        if ended == Ended::Closed {
-            // Best effort: the device goes to its safe state either way.
+        if closed_or_over {
+            // Best effort, so the device's outputs go to their safe level
+            // now rather than when its watchdog strikes.
             let id = self.wire.take_id();
             let _ = self.wire.send(&Command::Bye.line(id));
         }
@@ -1330,8 +1443,10 @@ impl<P: Read + Write> Worker<P> {
                     }
                     Ok(Err(malformed)) => tracing::debug!("{NAME}: dropped {}", malformed.0),
                     // A line dropped may have been an event (section 4.4).
-                    Err(LineError::BadCrc | LineError::Unsigned) => self.want_nack = true,
-                    Err(e) => tracing::debug!("{NAME}: dropped a line: {e}"),
+                    Err(e) => {
+                        tracing::debug!("{NAME}: dropped a line: {e}");
+                        self.want_nack = true;
+                    }
                 }
             }
             let result = self.talk(&mut last_sent);
@@ -1396,11 +1511,13 @@ impl<P: Read + Write> Worker<P> {
             )));
         }
         if info.boot != self.boot {
-            // The session is gone with the restart. A new one begins with
-            // a plain HELLO, right after INFO, unless another host holds
-            // the device; it is safe either way, and the race stops.
-            if !info.held {
-                let _ = wire.hello(None);
+            // The session is gone with the restart, and the race stops. The
+            // device is greeted as a new host would (INFO, then HELLO, as
+            // the session vectors have it) unless another host holds it,
+            // and left at once with BYE, so that the service's next
+            // connection finds it free and safe.
+            if !info.held && wire.hello(None).is_ok() {
+                bye(&mut wire);
             }
             return Err(Refused::Never("the device restarted".into()));
         }
@@ -1415,21 +1532,27 @@ impl<P: Read + Write> Worker<P> {
             }
             Err(e) => return Err(not_yet(e)),
         };
+        // The resume replaced the session: a later try resumes this one.
+        self.session = hello.session.clone();
+        // A session that cannot go on is left with BYE, so the device
+        // makes its outputs safe at once.
+        let give_up = |wire: &mut Wire<P>, why: String| {
+            bye(wire);
+            Err(Refused::Never(why))
+        };
         if hello.boot != self.boot {
-            return Err(Refused::Never("the device restarted".into()));
+            return give_up(&mut wire, "the device restarted".into());
         }
         if hello.cfg != self.cfg {
-            return Err(Refused::Never("the device's configuration changed".into()));
+            return give_up(&mut wire, "the device's configuration changed".into());
         }
         let have = self.expected.wrapping_sub(1);
         if hello.last < have {
-            return Err(Refused::Never(format!(
-                "the device's last event is {}, before {have}",
-                hello.last
-            )));
+            return give_up(
+                &mut wire,
+                format!("the device's last event is {}, before {have}", hello.last),
+            );
         }
-        // The resume replaced the session: a later break resumes this one.
-        self.session = hello.session.clone();
         let started = wire
             .request(&Command::Start {
                 from: self.expected,
@@ -1442,9 +1565,10 @@ impl<P: Read + Write> Worker<P> {
             .and_then(|count| count.parse::<u32>().ok())
             .unwrap_or(0);
         if lost > 0 {
-            return Err(Refused::Never(format!(
-                "the device lost {lost} events during the break"
-            )));
+            return give_up(
+                &mut wire,
+                format!("the device lost {lost} events during the break"),
+            );
         }
         self.wire = wire;
         // Events from here on, acknowledged as they come; outputs set
@@ -1493,7 +1617,11 @@ impl<P: Read + Write> Worker<P> {
                 // A late answer to a command given up meanwhile.
                 let pending = self.pending.as_mut().filter(|p| p.id == id)?;
                 match reply {
-                    Reply::Data(words) => pending.data.push(words),
+                    Reply::Data(words) => {
+                        // A long answer is no silence (section 2).
+                        pending.sent_at = Instant::now();
+                        pending.data.push(words);
+                    }
                     Reply::Ok(fields) => {
                         let pending = self.pending.take()?;
                         if let Some(outputs) = &pending.outputs {
@@ -1510,8 +1638,9 @@ impl<P: Read + Write> Worker<P> {
                             self.released(pin);
                         }
                         if let Some(reply) = pending.reply {
+                            let mut data = pending.data;
                             let _ = reply.send(Ok(Response {
-                                data: pending.data,
+                                data: data.take(),
                                 fields,
                             }));
                         }
@@ -1656,6 +1785,7 @@ impl<P: Read + Write> Worker<P> {
             // Sent again with its number (section 2).
             pending.tries += 1;
             pending.sent_at = Instant::now();
+            pending.data.sent_again();
             let line = pending.line.clone();
             self.wire.send(&line)?;
             *last_sent = Instant::now();
@@ -1676,7 +1806,7 @@ impl<P: Read + Write> Worker<P> {
         let job = if may_set && changed && !wanted.is_empty() {
             None
         } else {
-            self.shared.lock().jobs.pop_front()
+            self.next_job()
         };
         let (command, outputs, reply) = if may_set && changed && !wanted.is_empty() {
             (
@@ -1689,7 +1819,7 @@ impl<P: Read + Write> Worker<P> {
                 self.shared.lock().jobs.push_front(job);
             }
             (Command::Release(releases.clone()), None, None)
-        } else if let Some(Job { command, reply }) = job {
+        } else if let Some(Job { command, reply, .. }) = job {
             (command, None, Some(reply))
         } else if last_sent.elapsed() >= timing.keepalive {
             (Command::Ping, None, None)
@@ -1715,9 +1845,23 @@ impl<P: Read + Write> Worker<P> {
             outputs,
             releases,
             reply,
-            data: Vec::new(),
+            data: DataLines::default(),
         });
         Ok(())
+    }
+
+    /// The next command given through the controller whose guard lets it
+    /// go; those it stops are answered `NotNow`.
+    fn next_job(&mut self) -> Option<Job> {
+        loop {
+            let job = self.shared.lock().jobs.pop_front()?;
+            match &job.guard {
+                Some(guard) if !guard() => {
+                    let _ = job.reply.send(Err(RequestError::NotNow));
+                }
+                _ => return Some(job),
+            }
+        }
     }
 
     /// Asks for the first missing event with `N`: once for each gap or
@@ -2486,7 +2630,7 @@ mod tests {
         assert_eq!(settings[2].value.as_deref(), Some("60"));
         let restart = osrp
             .controller
-            .change_settings(&[("brightness".into(), "80".into())])
+            .change_settings(&[("brightness".into(), "80".into())], None)
             .unwrap();
         assert!(!restart);
         assert_eq!(
@@ -2509,7 +2653,7 @@ mod tests {
         let osrp = start(device, config(), timing()).unwrap();
         let change = |key: &str, value: &str| {
             osrp.controller
-                .change_settings(&[(key.into(), value.into())])
+                .change_settings(&[(key.into(), value.into())], None)
         };
         assert_eq!(
             change("radios", "ble"),
@@ -2544,7 +2688,10 @@ mod tests {
     fn a_device_without_settings_says_so() {
         let (osrp, _fake) = connect();
         assert_eq!(osrp.controller.settings(), Err(SettingsError::Unsupported));
-        assert_eq!(osrp.controller.restart(), Err(SettingsError::Unsupported));
+        assert_eq!(
+            osrp.controller.restart(None),
+            Err(SettingsError::Unsupported)
+        );
     }
 
     #[test]
@@ -2565,12 +2712,12 @@ mod tests {
         let reopen: Reopen<FakeDevice> =
             Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
         let osrp = start_resuming(device, reopen, config(), timing(), None).unwrap();
-        osrp.controller.restart().unwrap();
+        osrp.controller.restart(None).unwrap();
         assert!(ended(&osrp));
         let why = osrp.controller.ended().unwrap().to_string();
         assert!(why.contains("restarted"), "{why}");
         assert_eq!(
-            osrp.controller.restart(),
+            osrp.controller.restart(None),
             Err(SettingsError::Request(RequestError::Closed))
         );
     }
@@ -2597,6 +2744,11 @@ mod tests {
         assert!(ended(&osrp));
         let why = osrp.controller.ended().unwrap().to_string();
         assert!(why.contains("restarted"), "{why}");
+        // Greeted as a new host would, then left free with BYE.
+        let fake = state(&fake);
+        let words: Vec<&str> = fake.received.iter().map(|line| words_of(line)).collect();
+        let tail = &words[words.len() - 3..];
+        assert_eq!(tail, ["INFO", "HELLO 1", "BYE"]);
     }
 
     #[test]
@@ -2639,6 +2791,8 @@ mod tests {
         let (osrp, fake) = connect_resuming();
         state(&fake).push_event(vec!["LOST".into(), "3".into(), "1000".into()]);
         assert!(ended(&osrp));
+        // Left with BYE, so the outputs go safe at once.
+        assert_eq!(state(&fake).received_starting("BYE").len(), 1);
         let why = osrp.controller.ended().unwrap().to_string();
         assert!(why.contains("lost 3"), "{why}");
         assert!(
@@ -2681,5 +2835,154 @@ mod tests {
                 latch: false,
             }]
         );
+    }
+
+    /// The words of a received line after its kind and number.
+    fn words_of(line: &str) -> &str {
+        line.split_once(' ').map_or(line, |(_, words)| words)
+    }
+
+    #[test]
+    fn a_session_found_unusable_after_resuming_is_left_with_bye() {
+        let (osrp, fake) = connect_resuming();
+        {
+            let mut fake = state(&fake);
+            fake.cut();
+            fake.set_input(2, Level::Low);
+            fake.set_input(2, Level::High);
+            fake.forgotten = 1;
+        }
+        assert!(ended(&osrp));
+        let fake = state(&fake);
+        let words: Vec<&str> = fake.received.iter().map(|line| words_of(line)).collect();
+        assert_eq!(words.last(), Some(&"BYE"), "{words:?}");
+        assert!(fake.safe);
+    }
+
+    #[test]
+    fn after_resuming_the_outputs_wait_for_every_event_up_to_last() {
+        let (osrp, fake) = connect_resuming();
+        wait_until("power on", || state(&fake).outs.len() == 1);
+        {
+            let mut fake = state(&fake);
+            fake.cut();
+            for level in [Level::Low, Level::High, Level::Low] {
+                fake.set_input(2, level);
+            }
+            // The first is lost on the way: it comes only when asked for.
+            fake.skip_events = 1;
+        }
+        wait_until("power on again", || state(&fake).outs.len() == 2);
+        let fake = state(&fake);
+        let last = fake.last();
+        let words: Vec<&str> = fake.received.iter().map(|line| words_of(line)).collect();
+        let resumed = words.iter().rposition(|w| w.starts_with("START")).unwrap();
+        let out = resumed
+            + words[resumed..]
+                .iter()
+                .position(|w| w.starts_with("OUT"))
+                .unwrap();
+        let all_in = fake.received[resumed..out].iter().any(|line| {
+            line.strip_prefix('A')
+                .and_then(|n| n.parse::<u32>().ok())
+                .is_some_and(|n| n >= last)
+        });
+        assert!(
+            all_in,
+            "OUT before every event was in: {:?}",
+            &fake.received[resumed..]
+        );
+        drop(fake);
+        assert!(osrp.controller.ended().is_none());
+    }
+
+    #[test]
+    fn a_command_given_up_on_is_never_sent() {
+        let (device, fake) = FakeDevice::new();
+        let timing = Timing {
+            response_timeout: Duration::from_millis(400),
+            ..timing()
+        };
+        let osrp = start(device, config(), timing).unwrap();
+        state(&fake).mute.push("TIME".into());
+        let controller = osrp.controller.clone();
+        // A slow command holds the line…
+        let slow = thread::spawn(move || controller.request(Command::Time, Duration::from_secs(5)));
+        // (one TIME came while setting up)
+        wait_until("the slow command", || {
+            state(&fake).received_starting("TIME").len() == 2
+        });
+        // …while another one is given up on before it could go.
+        let given_up = osrp.controller.request(
+            Command::Settings {
+                key: Some("given_up".into()),
+            },
+            Duration::from_millis(50),
+        );
+        assert_eq!(given_up, Err(RequestError::NoAnswer));
+        state(&fake).mute.clear();
+        let _ = slow.join();
+        thread::sleep(Duration::from_millis(200));
+        assert!(state(&fake).received_starting("SETTINGS").is_empty());
+    }
+
+    #[test]
+    fn a_guard_that_says_no_keeps_a_command_back() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        let osrp = start(device, config(), timing()).unwrap();
+        let no: Guard = Arc::new(|| false);
+        assert_eq!(
+            osrp.controller.restart(Some(no.clone())),
+            Err(SettingsError::Request(RequestError::NotNow))
+        );
+        assert_eq!(
+            osrp.controller
+                .change_settings(&[("brightness".into(), "80".into())], Some(no)),
+            Err(SettingsError::Request(RequestError::NotNow))
+        );
+        let fake = state(&fake);
+        assert!(fake.received_starting("RESTART").is_empty());
+        assert!(fake.received_starting("SET ").is_empty());
+    }
+
+    #[test]
+    fn a_refused_setting_leaves_the_collection_uncommitted() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        let osrp = start(device, config(), timing()).unwrap();
+        state(&fake).refuse_sets = Some("bad_args".into());
+        let refused = osrp
+            .controller
+            .change_settings(&[("brightness".into(), "80".into())], None);
+        assert_eq!(
+            refused,
+            Err(SettingsError::Request(RequestError::Refused(
+                "bad_args".into(),
+                None
+            )))
+        );
+        let fake = state(&fake);
+        assert!(!fake.received_starting("SET BEGIN").is_empty());
+        assert!(fake.received_starting("SET END").is_empty());
+        assert!(fake.settings[2].contains(&"value=60".to_owned()));
+    }
+
+    #[test]
+    fn data_lines_of_an_answer_sent_again_count_once() {
+        let words = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        // The first answer goes on after the command was sent again.
+        let mut going_on = DataLines::default();
+        going_on.push(words("PIN 1"));
+        going_on.sent_again();
+        going_on.push(words("PIN 2"));
+        assert_eq!(going_on.take(), [words("PIN 1"), words("PIN 2")]);
+        // The command is answered afresh from its first line.
+        let mut afresh = DataLines::default();
+        afresh.push(words("PIN 1"));
+        afresh.sent_again();
+        afresh.push(words("PIN 1"));
+        afresh.push(words("PIN 2"));
+        assert_eq!(afresh.take(), [words("PIN 1"), words("PIN 2")]);
     }
 }
