@@ -843,7 +843,7 @@
             "$ref": "#/components/schemas/BleReached"
           },
           "uid": {
-            "description": "Its uid, if it answered (now or while connected to this service).",
+            "description": "Its uid: from its scan response, or as it answered (now or while\nconnected to this service).",
             "type": [
               "string",
               "null"
@@ -863,6 +863,7 @@
       "BleReached": {
         "description": "Whether connecting to a device nearby worked.",
         "enum": [
+          "advertised",
           "answered",
           "in_use",
           "not_paired",
@@ -2286,7 +2287,8 @@
           "wrong_device",
           "bluetooth_unavailable",
           "not_paired",
-          "not_in_range"
+          "not_in_range",
+          "held"
         ],
         "type": "string"
       },
@@ -10922,7 +10924,7 @@
         "x-stability": "experimental"
       },
       "post": {
-        "description": "Scans for a few seconds for devices offering the OSRP service and\nconnects to each to learn its uid, except one the service is connected\nto; `GET` tells how it goes. Devices greeted are taken over for a\nmoment, as OSRP has it. Not while a run is under way.\n\nRole: administrator.",
+        "description": "Scans for a few seconds for devices offering the OSRP service and\nlearns each one's uid from its scan response, or else by connecting and\nasking `INFO`, which disturbs no race; a device the service is connected\nto is left alone. `GET` tells how it goes. Not while a run is under\nway.\n\nRole: administrator.",
         "operationId": "searchBleDevices",
         "responses": {
           "204": {

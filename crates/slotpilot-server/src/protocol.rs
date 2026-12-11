@@ -695,6 +695,9 @@ pub enum ControllerError {
     /// range, switched off, or (while a run is under way, when the service
     /// does not scan) not where it was last.
     NotInRange,
+    /// Another host holds the OSRP device: the service does not take it
+    /// over on its own and tries again.
+    Held,
 }
 
 /// Which start lights are on.

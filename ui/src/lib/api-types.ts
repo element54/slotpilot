@@ -257,9 +257,10 @@ export interface paths {
     /**
      * Search for OSRP devices over Bluetooth LE
      * @description Scans for a few seconds for devices offering the OSRP service and
-     *     connects to each to learn its uid, except one the service is connected
-     *     to; `GET` tells how it goes. Devices greeted are taken over for a
-     *     moment, as OSRP has it. Not while a run is under way.
+     *     learns each one's uid from its scan response, or else by connecting and
+     *     asking `INFO`, which disturbs no race; a device the service is connected
+     *     to is left alone. `GET` tells how it goes. Not while a run is under
+     *     way.
      *
      *     Role: administrator.
      */
@@ -2125,14 +2126,17 @@ export interface components {
       /** @description Its advertised name, e.g. `OSRP Basement`. */
       name: string | null;
       reached: components['schemas']['BleReached'];
-      /** @description Its uid, if it answered (now or while connected to this service). */
+      /**
+       * @description Its uid: from its scan response, or as it answered (now or while
+       *     connected to this service).
+       */
       uid: string | null;
     };
     /**
      * @description Whether connecting to a device nearby worked.
      * @enum {string}
      */
-    BleReached: 'answered' | 'in_use' | 'not_paired' | 'failed';
+    BleReached: 'advertised' | 'answered' | 'in_use' | 'not_paired' | 'failed';
     /** @description The search for OSRP devices over Bluetooth LE. */
     BleSearch: {
       /** @description What the last search found, empty before the first. */
@@ -2559,7 +2563,8 @@ export interface components {
       | 'wrong_device'
       | 'bluetooth_unavailable'
       | 'not_paired'
-      | 'not_in_range';
+      | 'not_in_range'
+      | 'held';
     /** @description What a controller is and can do, as it says. */
     ControllerInfoDto: {
       /** @description The device's own id, e.g. an OSRP device's uid. */

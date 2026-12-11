@@ -14,6 +14,7 @@
 //! Bluetooth LE ([`ble`]), found by its uid among the devices nearby.
 
 pub mod ble;
+pub mod cfg;
 pub mod device;
 pub mod discovery;
 #[cfg(any(test, feature = "fake"))]
@@ -26,10 +27,10 @@ mod sessions;
 
 pub use ble::{BleError, BleStream, Bluetooth, Search};
 pub use device::{
-    OpenError, Osrp, OsrpController, PinProblem, Reopen, SerialPort, Timing, greet, open,
-    open_port, start, start_expecting, start_resuming,
+    OpenError, Osrp, OsrpController, PinProblem, Reopen, RequestError, Response, SerialPort,
+    Timing, identify, open, open_port, start, start_expecting, start_resuming,
 };
-pub use message::Hello;
+pub use message::{Hello, Info};
 
 // Only for its `vendored` feature, which builds libdbus for btleplug
 // from source, so no system package is needed on Linux.

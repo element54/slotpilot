@@ -2206,6 +2206,7 @@ dependencies = [
  "futures-util",
  "mdns-sd",
  "serialport",
+ "sha2",
  "slotpilot-cc",
  "slotpilot-cc-wiring",
  "slotpilot-core",
