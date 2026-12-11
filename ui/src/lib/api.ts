@@ -8,9 +8,7 @@ import { licenseEntries, type About, type LicenseEntry } from './about';
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
-import type { ControllerStatus } from './protocol';
 import type { RosterKind } from './transfer';
-import type { ControllerInfo, IoLevels, PinName } from './wiring';
 
 /** The components of the service's OpenAPI specification
  * (`schemas/openapi.json`), as `pnpm gen:api` made them into types. */
@@ -127,169 +125,38 @@ const knownCodes: Record<ApiErrorCode, true> = {
 
 const errorCodes: readonly string[] = Object.keys(knownCodes);
 
-/** An OSRP device found on the network; mirrors `OsrpDeviceDto` in
- * crates/slotpilot-server/src/diag_api.rs. */
-export interface OsrpDevice {
-  uid: string;
-  name: string | null;
-  board: string | null;
-  firmware: string | null;
-  proto: string | null;
-  host: string;
-  port: number;
-  addresses: string[];
-}
+/** An OSRP device found on the network. */
+export type OsrpDevice = Schemas['OsrpDevice'];
 
-/** The connector to test; mirrors `StartBody` in
- * crates/slotpilot-server/src/diag_api.rs. */
-export type ConnectorTestSpec =
-  | { kind: 'simulator'; lanes: number; raw: boolean }
-  | {
-      kind: 'legacy_arduino_due' | 'osrp_serial';
-      port: string;
-      /** Each lane's start/finish sensor, by input number. */
-      sensors: number[];
-      /** Chaos buttons, by input number. */
-      chaos: number[];
-      active: 'low' | 'high';
-      raw: boolean;
-    }
-  | ({
-      kind: 'osrp_tcp';
-      /** Each lane's start/finish sensor, by pin. */
-      sensors: number[];
-      /** Chaos buttons, by pin. */
-      chaos: number[];
-      active: 'low' | 'high';
-      raw: boolean;
-    } & ({ host: string; port?: number } | { uid: string }))
-  | {
-      kind: 'legacy_usb_box';
-      /** Missing: the only box plugged in. */
-      box_number?: number;
-      /** Each lane's start/finish sensor, by input number. */
-      sensors: number[];
-      /** Chaos buttons, by input number. */
-      chaos: number[];
-      active: 'low' | 'high';
-      raw: boolean;
-    };
+/** The connector to test; for OSRP over TCP either `host` (and `port`) or
+ * `uid`. */
+export type ConnectorTestSpec = Schemas['ConnectorTestStart'];
 
-/** What the connector test logs; mirrors `LogItem` in
- * crates/slotpilot-server/src/connector_test.rs. Lanes and chaos buttons
- * count from 0; `at_ms` is on the controller clock. */
-export type ConnectorLogItem =
-  | {
-      kind: 'connecting';
-      controller: ControllerStatus['kind'];
-      port: string | null;
-      /** The box number asked for, if any. */
-      box_number: number | null;
-    }
-  /** `box_number`: the USB box's own. */
-  | { kind: 'connected'; inputs: number; outputs: number; box_number: number | null }
-  | { kind: 'failed'; error: ControllerStatus['error']; detail: string | null }
-  | { kind: 'lost'; detail: string | null }
-  | { kind: 'stopped'; idle: boolean }
-  | { kind: 'pass'; lane: number; at_ms: number }
-  | { kind: 'leave'; lane: number; at_ms: number }
-  | { kind: 'chaos'; button: number | null; lane: number | null; at_ms: number }
-  | { kind: 'chaos_released'; button: number; at_ms: number }
-  | { kind: 'inputs'; changed: { input: number; high: boolean }[]; at_ms: number }
-  | { kind: 'events_lost'; count: number }
-  | { kind: 'power_cut'; at_ms: number }
-  | { kind: 'sent'; hex: string }
-  | { kind: 'received'; hex: string }
-  | { kind: 'outputs'; outputs: boolean[] | null };
+/** What the connector test logs. Lanes and chaos buttons count from 0;
+ * `at_ms` is on the controller clock. */
+export type ConnectorLogItem = Schemas['LogItem'];
 
-export type ConnectorLogEntry = ConnectorLogItem & {
-  seq: number;
-  /** Host time since the test started, for reading the log only. */
-  since_start_ms: number;
-};
+/** A log entry with its `seq` and the host time since the test started
+ * (`since_start_ms`, for reading the log only). */
+export type ConnectorLogEntry = Schemas['LogEntry'];
 
-export type ConnectorTestState =
-  'idle' | 'connecting' | 'connected' | 'failed' | 'lost' | 'stopped';
+export type ConnectorTestState = Schemas['TestState'];
 
-/** The pins of a device as last seen; mirrors `KnownPinsDto` in
- * crates/slotpilot-server/src/app.rs. */
-export interface KnownPins {
-  device_id: string;
-  pins: PinName[];
-  /** When it was connected last, in seconds since the Unix epoch. */
-  seen_at_s: number;
-}
+/** The pins of a device as last seen; `seen_at_s`: when it was connected
+ * last, in seconds since the Unix epoch. */
+export type KnownPins = Schemas['KnownPinsDto'];
 
-/** How the connector test stands; mirrors `TestStatus` in
- * crates/slotpilot-server/src/connector_test.rs. */
-export interface ConnectorTestStatus {
-  kind: ControllerStatus['kind'] | null;
-  port: string | null;
-  box_number: number | null;
-  state: ConnectorTestState;
-  lanes: number;
-  io: IoLevels | null;
-  /** The pins the controller names, once connected; empty if none. */
-  pins: PinName[];
-  /** Whether the outputs are set directly. */
-  direct_outputs: boolean;
-  clock_ms: number | null;
-  /** Whether raw bytes are logged. */
-  raw: boolean;
-  entries: ConnectorLogEntry[];
-  /** The `seq` to ask for next. */
-  next: number;
-}
+/** How the connector test stands; `next` is the `seq` to ask for next. */
+export type ConnectorTestStatus = Schemas['TestStatus'];
 
-/** What the page for testing the track profile shows; mirrors
- * `Diagnostics` in crates/slotpilot-server/src/app.rs. */
-export interface TrackDiagnostics {
-  track: { id: string; name: string };
-  controller: ControllerStatus;
-  /** The controller clock, in ms. */
-  clock_ms: number | null;
-  /** `null` for a controller without inputs and outputs, such as the
-   * simulator, or one not connected. */
-  io: IoLevels | null;
-  /** What the controller is and can do; `null` while not connected. */
-  info: ControllerInfo | null;
-  /** The track power per lane, as last switched. */
-  power: boolean[];
-  /** Whether relays may be switched now. */
-  can_switch: boolean;
-  /** How long passes took to show, per display. */
-  latency: DisplayLatency[];
-  /** Whether passes are measured: off until an administrator switches it
-   * on, and after a restart of the service. */
-  latency_on: boolean;
-}
+/** What the page for testing the track profile shows. */
+export type TrackDiagnostics = Schemas['Diagnostics'];
 
-/** One pass shown on one display, all times in ms; mirrors `Measurement`
- * in crates/slotpilot-server/src/latency.rs. */
-export interface LatencyMeasurement {
-  display: string;
-  /** Counting from 0. */
-  lane: number;
-  /** How old the pass was when it arrived from the controller. */
-  controller_ms: number;
-  /** From its arrival until the service sent the snapshot. */
-  service_ms: number;
-  /** From sending until the browser said it drew it. */
-  round_trip_ms: number;
-  /** The sum: at most this long until it showed. */
-  total_ms: number;
-}
+/** One pass shown on one display, all times in ms. */
+export type LatencyMeasurement = Schemas['Measurement'];
 
 /** A display's measurements summed up, in ms. */
-export interface DisplayLatency {
-  display: string;
-  count: number;
-  median_ms: number;
-  max_ms: number;
-  /** How many took longer than the 200 ms allowed. */
-  over_limit: number;
-  last: LatencyMeasurement;
-}
+export type DisplayLatency = Schemas['DisplayLatency'];
 
 /** The largest photo the service takes, in bytes. */
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
@@ -429,13 +296,7 @@ export function resultTimingUrl(id: number): string {
 export const BACKUP_URL = '/api/backup';
 
 /** What restoring a backup reports. */
-export interface Restored {
-  /** The backup of what was there before, in the service's data folder. */
-  safety_backup: string;
-  /** When the restored backup was made, and by which version. */
-  created_at: string;
-  app_version: string;
-}
+export type Restored = Schemas['BackupRestored'];
 
 /** Where drivers or cars are exported: JSON (drivers with photos), or
  * CSV. */
@@ -860,7 +721,9 @@ export class Api {
   /** Switches measuring how long passes take to show on or off.
    * Administrators only. */
   switchLatency(on: boolean): Promise<void> {
-    return this.#request('PUT', '/api/diagnostics/latency', { on });
+    return this.#request('PUT', '/api/diagnostics/latency', {
+      on,
+    } satisfies Schemas['LatencySwitch']);
   }
 
   /** Forgets how long passes took to show. Administrators only. */
@@ -871,7 +734,10 @@ export class Api {
   /** Switches a lane's relay (`lane` counting from 0) to test the wiring;
    * in setup only. */
   testLanePower(lane: number, on: boolean): Promise<TrackDiagnostics> {
-    return this.#request('POST', '/api/diagnostics/track/power', { lane, on });
+    return this.#request('POST', '/api/diagnostics/track/power', {
+      lane,
+      on,
+    } satisfies Schemas['LanePower']);
   }
 
   /** The serial ports of the service machine. */
@@ -907,18 +773,25 @@ export class Api {
 
   /** Whether the test logs raw bytes from now on. */
   connectorTestRaw(on: boolean): Promise<void> {
-    return this.#request('PUT', '/api/diagnostics/connector/raw', { on });
+    return this.#request('PUT', '/api/diagnostics/connector/raw', {
+      on,
+    } satisfies Schemas['RawLogging']);
   }
 
   /** Sets every output of the controller under test (`null`: hands them
    * back). */
   connectorTestOutputs(outputs: boolean[] | null): Promise<void> {
-    return this.#request('PUT', '/api/diagnostics/connector/outputs', { outputs });
+    return this.#request('PUT', '/api/diagnostics/connector/outputs', {
+      outputs,
+    } satisfies Schemas['TestOutputs']);
   }
 
   /** Presses something on the simulator under test (`lane` from 0). */
-  connectorTestSim(action: 'pass' | 'leave' | 'chaos', lane: number): Promise<void> {
-    return this.#request('POST', '/api/diagnostics/connector/sim', { action, lane });
+  connectorTestSim(action: Schemas['SimAction'], lane: number): Promise<void> {
+    return this.#request('POST', '/api/diagnostics/connector/sim', {
+      action,
+      lane,
+    } satisfies Schemas['TestSimAction']);
   }
 
   #request<T>(method: string, url: string, body?: unknown): Promise<T> {
