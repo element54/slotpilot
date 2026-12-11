@@ -3,11 +3,13 @@
 //! `GET /api/about/licenses` (every crate the service is linked with and its
 //! licence texts, collected by `build.rs` when the service was built).
 
+use axum::Json;
 use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
-use axum::routing::get;
-use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 /// The commit the service was built from; empty if unknown.
 const COMMIT: &str = include_str!(concat!(env!("OUT_DIR"), "/commit.txt"));
@@ -17,17 +19,61 @@ const COMMIT: &str = include_str!(concat!(env!("OUT_DIR"), "/commit.txt"));
 /// texts: [...]}`, where a file's `text` is its index in `texts`.
 const LICENSES: &str = include_str!(concat!(env!("OUT_DIR"), "/licenses.json"));
 
-pub fn router() -> Router {
-    Router::new()
-        .route("/api/about", get(about))
-        .route("/api/about/licenses", get(licenses))
+pub fn router() -> OpenApiRouter {
+    OpenApiRouter::new()
+        .routes(routes!(about))
+        .routes(routes!(licenses))
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+/// The service: its version, the commit it was built from and where its
+/// source lives.
+#[derive(Debug, Serialize, PartialEq, ToSchema)]
 pub struct About {
+    /// The version of the service (SemVer).
+    #[schema(example = "0.1.0")]
     pub version: &'static str,
+    /// The short id of the commit the service was built from, if known.
     pub commit: Option<&'static str>,
+    /// Where the source code lives.
+    #[schema(example = "https://github.com/element54/slotpilot")]
     pub repository: &'static str,
+}
+
+// The licences are sent as `build.rs` wrote them; these types only describe
+// them in the specification (and a test reads them with these).
+
+/// The third-party software the service is linked with, and the licences.
+#[derive(Deserialize, ToSchema)]
+#[allow(dead_code)]
+pub struct Licenses {
+    /// Every package, sorted by name and version.
+    pub packages: Vec<LicensedPackage>,
+    /// The licence texts, each once; files point into this list.
+    pub texts: Vec<String>,
+}
+
+/// A third-party package and its licence.
+#[derive(Deserialize, ToSchema)]
+#[allow(dead_code)]
+pub struct LicensedPackage {
+    pub name: String,
+    pub version: String,
+    /// Its licence as an SPDX expression, as the package states it.
+    pub license: Option<String>,
+    /// Where its source lives, if it says.
+    pub repository: Option<String>,
+    /// Its licence and notice files.
+    pub files: Vec<LicenseFile>,
+}
+
+/// A licence or notice file of a package.
+#[derive(Deserialize, ToSchema)]
+#[allow(dead_code)]
+pub struct LicenseFile {
+    /// The file's path within the package.
+    pub name: String,
+    /// Its text, as an index into `texts`.
+    pub text: usize,
 }
 
 pub fn about_info() -> About {
@@ -38,10 +84,25 @@ pub fn about_info() -> About {
     }
 }
 
+/// The service's version, commit and repository.
+#[utoipa::path(
+    get,
+    path = "/api/about",
+    tag = "about",
+    responses((status = OK, description = "About the service", body = About))
+)]
 async fn about() -> Json<About> {
     Json(about_info())
 }
 
+/// The crates the service is linked with and their licences, collected
+/// when it was built.
+#[utoipa::path(
+    get,
+    path = "/api/about/licenses",
+    tag = "about",
+    responses((status = OK, description = "Third-party licences", body = Licenses))
+)]
 async fn licenses() -> impl IntoResponse {
     (
         [(
@@ -63,7 +124,8 @@ mod tests {
     use super::*;
 
     async fn get_json(path: &str) -> Value {
-        let response = router()
+        let (router, _) = router().split_for_parts();
+        let response = router
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await
             .unwrap();
@@ -81,6 +143,17 @@ mod tests {
             "https://github.com/element54/slotpilot"
         );
         assert!(about["commit"].is_null() || about["commit"].is_string());
+    }
+
+    #[test]
+    fn the_licences_are_as_described() {
+        let licenses: Licenses = serde_json::from_str(LICENSES).unwrap();
+        assert!(!licenses.packages.is_empty());
+        for package in &licenses.packages {
+            for file in &package.files {
+                assert!(file.text < licenses.texts.len(), "{}", package.name);
+            }
+        }
     }
 
     #[tokio::test]
