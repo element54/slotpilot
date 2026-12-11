@@ -1,20 +1,35 @@
-//! Cross-origin reading of public data: pages served from elsewhere (say,
-//! an overlay for a video stream) may read with `GET` and `HEAD` what anyone
-//! in the network may read without a login, such as results, records and
-//! the run under way. Those answers carry `Access-Control-Allow-Origin: *`,
-//! never `Access-Control-Allow-Credentials`, so browsers send no cookies
-//! with them. Endpoints that need a login, and any other method, get no CORS
-//! headers, so browsers keep other pages from them.
+//! Cross-origin requests from pages served elsewhere.
+//!
+//! - Public data: pages from anywhere (say, an overlay for a video stream)
+//!   may read with `GET` and `HEAD` what anyone in the network may read
+//!   without a login, such as results, records and the run under way. Those
+//!   answers carry `Access-Control-Allow-Origin: *`.
+//! - Allowed web addresses: pages from an origin that administrators
+//!   allowed (`GET`/`PUT /api/settings/cors`, kept in the database) may
+//!   call every endpoint under `/api/` with any method. They need an API
+//!   token (`Authorization: Bearer`): the login cookie never counts from a
+//!   foreign page (`same_origin_only`), and no answer carries
+//!   `Access-Control-Allow-Credentials`, so browsers send no cookies.
+//!
+//! Anything else gets no CORS headers, so browsers keep other pages from it.
 
 use std::time::Duration;
 
-use axum::Router;
-use axum::extract::Request;
-use axum::http::{Method, header};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
 use tower::{Layer, ServiceExt};
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin, same_origin_only};
+use crate::auth::Auth;
 
 /// The endpoints anyone may read without a login, as route paths
 /// (`{…}` stands for one part of the path).
@@ -36,6 +51,9 @@ const PUBLIC_READS: &[&str] = &[
     "/api/qr",
     "/api/presets/{slug}",
 ];
+
+/// How many web addresses may be allowed.
+pub const MAX_ORIGINS: usize = 32;
 
 /// How long browsers may keep the answer to a preflight request.
 const PREFLIGHT_MAX_AGE: Duration = Duration::from_secs(60 * 60);
@@ -63,7 +81,69 @@ fn is_public_read(request: &Request) -> bool {
         .any(|pattern| matches(pattern, request.uri().path()))
 }
 
-fn cors() -> CorsLayer {
+/// `text` as browsers send it in `Origin`: `http` or `https`, `://`, the
+/// host in lower case and a port unless it is the scheme's default; `None`
+/// unless it is a web address with nothing more (no path, query, user).
+/// A single `/` at the end is dropped.
+pub fn normalize_origin(text: &str) -> Option<String> {
+    let text = text.trim();
+    let text = text.strip_suffix('/').unwrap_or(text);
+    let (scheme, rest) = text.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "http" => "80",
+        "https" => "443",
+        _ => return None,
+    };
+    let rest = rest.to_ascii_lowercase();
+    let (host, port) = if let Some(inner) = rest.strip_prefix('[') {
+        // An IPv6 address.
+        let (address, after) = inner.split_once(']')?;
+        if address.is_empty()
+            || !address
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.')
+        {
+            return None;
+        }
+        let port = match after {
+            "" => None,
+            _ => Some(after.strip_prefix(':')?),
+        };
+        (format!("[{address}]"), port)
+    } else {
+        let (host, port) = match rest.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (rest.as_str(), None),
+        };
+        let valid = !host.is_empty()
+            && !host.starts_with(['.', '-'])
+            && host
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        if !valid {
+            return None;
+        }
+        (host.to_owned(), port)
+    };
+    let port = match port {
+        None => None,
+        Some(port) => {
+            let number: u16 = port
+                .parse()
+                .ok()
+                .filter(|_| port.chars().all(|c| c.is_ascii_digit()))?;
+            (number != 0).then_some(())?;
+            (port != default_port).then(|| number.to_string())
+        }
+    };
+    Some(match port {
+        Some(port) => format!("{scheme}://{host}:{port}"),
+        None => format!("{scheme}://{host}"),
+    })
+}
+
+fn public_cors() -> CorsLayer {
     CorsLayer::new()
         .allow_origin(Any)
         .allow_methods([Method::GET, Method::HEAD])
@@ -73,34 +153,192 @@ fn cors() -> CorsLayer {
         .max_age(PREFLIGHT_MAX_AGE)
 }
 
-async fn public_reads(request: Request, next: Next) -> Response {
-    if is_public_read(&request) {
-        match cors().layer(next).oneshot(request).await {
-            Ok(response) => response,
-            Err(never) => match never {},
+fn allowed_cors(origin: HeaderValue) -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::exact(origin))
+        .allow_methods([
+            Method::GET,
+            Method::HEAD,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
+        .allow_headers(Any)
+        .expose_headers([
+            header::CONTENT_DISPOSITION,
+            header::RETRY_AFTER,
+            header::ALLOW,
+        ])
+        .max_age(PREFLIGHT_MAX_AGE)
+}
+
+async fn with(layer: CorsLayer, request: Request, next: Next) -> Response {
+    match layer.layer(next).oneshot(request).await {
+        Ok(response) => response,
+        Err(never) => match never {},
+    }
+}
+
+/// The `Origin` of a request from a page of another site, if any.
+fn foreign_origin(headers: &HeaderMap) -> Option<HeaderValue> {
+    let origin = headers.get(header::ORIGIN)?;
+    (!same_origin(headers)).then(|| origin.clone())
+}
+
+async fn cross_origin(State(auth): State<Auth>, request: Request, next: Next) -> Response {
+    if request.uri().path().starts_with("/api/")
+        && let Some(origin) = foreign_origin(request.headers())
+        && let Some(normalized) = origin.to_str().ok().and_then(normalize_origin)
+    {
+        let allowed = tokio::task::spawn_blocking(move || auth.allows_origin(&normalized))
+            .await
+            .unwrap_or(false);
+        if allowed {
+            return with(allowed_cors(origin), request, next).await;
         }
+    }
+    if is_public_read(&request) {
+        with(public_cors(), request, next).await
     } else {
         next.run(request).await
     }
 }
 
-/// `router` with cross-origin reading of its public endpoints.
-pub fn public<S: Clone + Send + Sync + 'static>(router: Router<S>) -> Router<S> {
-    router.layer(middleware::from_fn(public_reads))
+/// `router` with cross-origin requests as this module describes.
+pub fn cross_origins<S: Clone + Send + Sync + 'static>(router: Router<S>, auth: Auth) -> Router<S> {
+    router.layer(middleware::from_fn_with_state(auth, cross_origin))
+}
+
+pub fn router(auth: Auth) -> OpenApiRouter {
+    routes()
+        .layer(middleware::from_fn(same_origin_only))
+        .with_state(auth)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<Auth> {
+    OpenApiRouter::new().routes(routes!(origins, set_origins))
+}
+
+/// The web addresses whose pages may call every endpoint with an API token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct CorsSettings {
+    /// Origins such as `http://overlay.local:3000`: `http` or `https`, a
+    /// host and maybe a port; kept in the form browsers send in `Origin`.
+    origins: Vec<String>,
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::error!("{error}");
+            Err(ApiError::Code(ErrorCode::Internal))
+        })
+}
+
+/// Read the allowed web addresses
+///
+/// The origins whose pages may call every endpoint with an API token. Not
+/// with an API token (`login_only`).
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/cors",
+    tag = "settings",
+    operation_id = "getCorsSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = OK, description = "The allowed web addresses", body = CorsSettings),
+        (status = UNAUTHORIZED, description = "No valid login (`unauthorized`)"),
+        (status = FORBIDDEN, description = "Not an administrator (`forbidden`), or an API \
+                                            token (`login_only`)"),
+    )
+)]
+async fn origins(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<CorsSettings>> {
+    let token = credential(&headers);
+    let origins = blocking(move || Ok(auth.cors_origins(token.as_deref())?)).await?;
+    Ok(Json(CorsSettings { origins }))
+}
+
+/// Change the allowed web addresses
+///
+/// Replaces the list. Each address is kept as browsers send it in
+/// `Origin` (lower case, without a default port or a `/` at the end);
+/// the same one twice is kept once. Not with an API token (`login_only`).
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/settings/cors",
+    tag = "settings",
+    operation_id = "setCorsSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = CorsSettings,
+    responses(
+        (status = OK, description = "The web addresses as saved", body = CorsSettings),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or an \
+                                              address that is no web address or more than 32 \
+                                              (`invalid_origin`)"),
+        (status = UNAUTHORIZED, description = "No valid login (`unauthorized`)"),
+        (status = FORBIDDEN, description = "Not an administrator, or a page of another site \
+                                            without an API token (`forbidden`), or an API \
+                                            token (`login_only`)"),
+    )
+)]
+async fn set_origins(
+    State(auth): State<Auth>,
+    headers: HeaderMap,
+    body: Result<Json<CorsSettings>, JsonRejection>,
+) -> ApiResult<Json<CorsSettings>> {
+    let Json(body) = body?;
+    let mut origins: Vec<String> = Vec::new();
+    for text in &body.origins {
+        let origin = normalize_origin(text).ok_or(ApiError::Code(ErrorCode::InvalidOrigin))?;
+        if !origins.contains(&origin) {
+            origins.push(origin);
+        }
+    }
+    if origins.len() > MAX_ORIGINS {
+        return Err(ApiError::Code(ErrorCode::InvalidOrigin));
+    }
+    let token = credential(&headers);
+    let saved = origins.clone();
+    blocking(move || Ok(auth.set_cors_origins(token.as_deref(), &saved)?)).await?;
+    Ok(Json(CorsSettings { origins }))
 }
 
 #[cfg(test)]
 mod tests {
     use axum::body::Body;
     use axum::http::{HeaderMap, StatusCode};
+    use serde_json::{Value, json};
+
+    use crate::api::SESSION_COOKIE;
     use axum::routing::get;
 
     use super::*;
 
     const ORIGIN: &str = "http://overlay.example:3000";
 
+    /// An `Auth` with the administrator Anna, and her login.
+    fn auth() -> (Auth, String) {
+        let auth = Auth::new(slotpilot_store::Database::open_in_memory().unwrap());
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        (auth, admin)
+    }
+
     fn router() -> Router {
-        public(
+        router_with(auth().0)
+    }
+
+    fn router_with(auth: Auth) -> Router {
+        cross_origins(
             Router::new()
                 .route("/api/results", get(|| async { "[]" }))
                 .route("/api/users", get(|| async { "[]" }))
@@ -108,7 +346,9 @@ mod tests {
                     "/api/presets/{slug}",
                     get(|| async { "{}" }).delete(|| async { StatusCode::NO_CONTENT }),
                 )
-                .merge(crate::openapi::serve(crate::about_api::router())),
+                .merge(crate::openapi::serve(crate::about_api::router()))
+                .merge(super::router(auth.clone()).split_for_parts().0),
+            auth,
         )
     }
 
@@ -203,5 +443,255 @@ mod tests {
 
         let (_, headers) = preflight("/api/users", "GET").await;
         assert_eq!(allowed_origin(&headers), None);
+    }
+
+    #[test]
+    fn web_addresses_are_kept_as_browsers_send_them() {
+        for (text, origin) in [
+            ("http://overlay.local:3000", "http://overlay.local:3000"),
+            ("HTTP://Overlay.Local:3000/", "http://overlay.local:3000"),
+            ("https://example.org:443", "https://example.org"),
+            ("http://example.org:80", "http://example.org"),
+            ("http://192.168.1.20:8080", "http://192.168.1.20:8080"),
+            ("http://[::1]:3000", "http://[::1]:3000"),
+            ("  https://tablet  ", "https://tablet"),
+        ] {
+            assert_eq!(normalize_origin(text).as_deref(), Some(origin), "{text}");
+        }
+        for text in [
+            "",
+            "overlay.local:3000",
+            "ftp://overlay.local",
+            "http://",
+            "http://overlay.local/page",
+            "http://overlay.local:3000/x",
+            "http://overlay.local?x=1",
+            "http://user@overlay.local",
+            "http://overlay.local:0",
+            "http://overlay.local:70000",
+            "http://overlay.local:30a",
+            "http://-bad",
+            "http://[]:3000",
+            "http://*",
+            "null",
+        ] {
+            assert_eq!(normalize_origin(text), None, "{text}");
+        }
+    }
+
+    async fn call(
+        router: &Router,
+        method: Method,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<Value>,
+    ) -> (StatusCode, HeaderMap, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "track.local:8080");
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let body = match body {
+            Some(body) => {
+                request = request.header(header::CONTENT_TYPE, "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = router
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+        (status, headers, json)
+    }
+
+    #[tokio::test]
+    async fn administrators_allow_web_addresses_by_login_only() {
+        let (auth, admin) = auth();
+        let token = auth
+            .create_token(Some(&admin), "overlay", slotpilot_store::Role::Admin, None)
+            .unwrap()
+            .secret;
+        let router = router_with(auth);
+        let cookie = format!("{SESSION_COOKIE}={admin}");
+        let bearer = format!("Bearer {token}");
+
+        let (status, _, json) = call(
+            &router,
+            Method::GET,
+            "/api/settings/cors",
+            &[("cookie", &cookie)],
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json, json!({"origins": []}));
+
+        let wanted = json!({"origins": [
+            "HTTP://Overlay.Local:3000/",
+            "http://overlay.local:3000",
+            "https://tablet:443",
+        ]});
+        let (status, _, json) = call(
+            &router,
+            Method::PUT,
+            "/api/settings/cors",
+            &[("cookie", &cookie)],
+            Some(wanted),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            json,
+            json!({"origins": ["http://overlay.local:3000", "https://tablet"]})
+        );
+
+        let (status, _, json) = call(
+            &router,
+            Method::PUT,
+            "/api/settings/cors",
+            &[("cookie", &cookie)],
+            Some(json!({"origins": ["http://overlay.local/page"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(json["error"], "invalid_origin");
+        let many: Vec<String> = (0..=MAX_ORIGINS)
+            .map(|n| format!("http://host{n}.local"))
+            .collect();
+        let (status, _, json) = call(
+            &router,
+            Method::PUT,
+            "/api/settings/cors",
+            &[("cookie", &cookie)],
+            Some(json!({ "origins": many })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(json["error"], "invalid_origin");
+
+        // Not with a token, so that a token cannot widen where it is used.
+        for method in [Method::GET, Method::PUT] {
+            let body = (method == Method::PUT).then(|| json!({"origins": []}));
+            let (status, _, json) = call(
+                &router,
+                method,
+                "/api/settings/cors",
+                &[("authorization", &bearer)],
+                body,
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+            assert_eq!(json["error"], "login_only");
+        }
+        let (status, _, json) = call(
+            &router,
+            Method::GET,
+            "/api/settings/cors",
+            &[("cookie", &cookie)],
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(json["origins"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn pages_from_allowed_web_addresses_may_call_everything_without_cookies() {
+        let (auth, admin) = auth();
+        auth.set_cors_origins(Some(&admin), &[ORIGIN.to_owned()])
+            .unwrap();
+        let router = router_with(auth);
+
+        // Any endpoint, any method, the exact origin and never credentials.
+        let (_, headers, _) = call(
+            &router,
+            Method::GET,
+            "/api/users",
+            &[("origin", ORIGIN)],
+            None,
+        )
+        .await;
+        assert_eq!(allowed_origin(&headers), Some(ORIGIN));
+        assert!(!headers.contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS));
+        let preflight = [
+            ("origin", ORIGIN),
+            ("access-control-request-method", "DELETE"),
+            (
+                "access-control-request-headers",
+                "authorization,content-type",
+            ),
+        ];
+        let (status, headers, _) = call(
+            &router,
+            Method::OPTIONS,
+            "/api/presets/tv",
+            &preflight,
+            None,
+        )
+        .await;
+        assert!(status.is_success());
+        assert_eq!(allowed_origin(&headers), Some(ORIGIN));
+        let methods = headers[header::ACCESS_CONTROL_ALLOW_METHODS]
+            .to_str()
+            .unwrap();
+        assert!(
+            methods.contains("DELETE") && methods.contains("POST"),
+            "{methods}"
+        );
+        assert!(!headers.contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS));
+        // Public data too, for that page with its own origin.
+        let (_, headers, _) = call(
+            &router,
+            Method::GET,
+            "/api/results",
+            &[("origin", ORIGIN)],
+            None,
+        )
+        .await;
+        assert_eq!(allowed_origin(&headers), Some(ORIGIN));
+
+        // The login cookie still counts only from this service's pages.
+        let cookie = format!("{SESSION_COOKIE}={admin}");
+        let (status, _, json) = call(
+            &router,
+            Method::PUT,
+            "/api/settings/cors",
+            &[("origin", ORIGIN), ("cookie", &cookie)],
+            Some(json!({"origins": []})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(json["error"], "forbidden");
+
+        // Other web addresses stay where they were.
+        let other = "http://elsewhere.example";
+        let (_, headers, _) = call(
+            &router,
+            Method::GET,
+            "/api/users",
+            &[("origin", other)],
+            None,
+        )
+        .await;
+        assert_eq!(allowed_origin(&headers), None);
+        let (_, headers, _) = call(
+            &router,
+            Method::GET,
+            "/api/results",
+            &[("origin", other)],
+            None,
+        )
+        .await;
+        assert_eq!(allowed_origin(&headers), Some("*"));
     }
 }

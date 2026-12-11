@@ -370,6 +370,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
+        .merge(cors::router(auth.clone()))
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),
@@ -397,6 +398,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     let http = Router::new()
         .merge(openapi::serve(described))
         .merge(ui.router::<ui::BuiltUi>());
+    let cors_auth = auth.clone();
     // The WebSocket upgrade stays out of the compression (and of CORS, which
     // does not apply to it).
     let router = Router::new()
@@ -405,9 +407,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             app: app.clone(),
             auth,
         })
-        .merge(compression::compressed(cors::public(json_errors::json(
-            http,
-        ))));
+        .merge(compression::compressed(cors::cross_origins(
+            json_errors::json(http),
+            cors_auth,
+        )));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));

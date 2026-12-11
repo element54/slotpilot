@@ -434,6 +434,7 @@ pub fn specification() -> serde_json::Value {
         crate::speech_settings_api::routes().into_openapi(),
         crate::voice_api::routes().into_openapi(),
         crate::browser::routes().into_openapi(),
+        crate::cors::routes().into_openapi(),
         crate::diag_api::routes().into_openapi(),
         crate::backup_api::routes().into_openapi(),
     ] {

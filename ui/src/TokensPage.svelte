@@ -17,6 +17,7 @@
   import type { Editor } from './lib/menu';
   import type { Column } from './lib/table';
   import { authorizationHeader, curlExample, expiryChoices, tokenState } from './lib/tokens';
+  import CorsOrigins from './CorsOrigins.svelte';
   import IconButton from './IconButton.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
@@ -230,6 +231,7 @@
         {/if}
       {/snippet}
     </DataTable>
+    <CorsOrigins {api} {t} {onloginchange} />
   </section>
 {:else}
   <form class="panel editor" onsubmit={submit}>

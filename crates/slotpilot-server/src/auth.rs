@@ -584,6 +584,37 @@ impl Auth {
         Ok(self.db().set_role(id, role)?)
     }
 
+    /// The web addresses whose pages may call every endpoint with an API
+    /// token. Administrators logged in as a user only, so that a token
+    /// cannot widen where it may be used.
+    pub fn cors_origins(&self, token: Option<&str>) -> Result<Vec<String>, AuthError> {
+        self.require_admin_login(token)?;
+        Ok(self.db().cors_origins()?)
+    }
+
+    /// Replaces the web addresses of [`Auth::cors_origins`], as given
+    /// (the server checks and normalises them first).
+    pub fn set_cors_origins(
+        &self,
+        token: Option<&str>,
+        origins: &[String],
+    ) -> Result<(), AuthError> {
+        self.require_admin_login(token)?;
+        Ok(self.db().set_cors_origins(origins)?)
+    }
+
+    /// Whether pages from `origin` (normalised) may call every endpoint;
+    /// a database error counts as no.
+    pub fn allows_origin(&self, origin: &str) -> bool {
+        match self.db().cors_origins() {
+            Ok(origins) => origins.iter().any(|allowed| allowed == origin),
+            Err(error) => {
+                tracing::error!("cannot read the allowed web addresses: {error}");
+                false
+            }
+        }
+    }
+
     /// Every API token, without secrets. Administrators logged in as a
     /// user only.
     pub fn tokens(&self, token: Option<&str>) -> Result<Vec<ApiToken>, AuthError> {
