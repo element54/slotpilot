@@ -25,9 +25,9 @@ export function miniForm(mini: MiniRace): MiniForm {
     mode: length.kind,
     laps: length.kind === 'laps' ? length.laps : DEFAULT_LAPS,
     minutes: length.kind === 'time' ? length.duration_s / 60 : DEFAULT_MINUTES,
-    fuel: mini.fuel_per_lap !== null,
+    fuel: (mini.fuel_per_lap ?? null) !== null,
     fuelPerLap: mini.fuel_per_lap ?? DEFAULT_FUEL_PER_LAP,
-    startLights: mini.start_lights,
+    startLights: mini.start_lights ?? false,
   };
 }
 

@@ -15,6 +15,13 @@ describe('miniForm', () => {
     });
   });
 
+  it('reads fields left out as the service does: no fuel, no start lights', () => {
+    expect(miniForm({ length: { kind: 'laps', laps: 3 } })).toMatchObject({
+      fuel: false,
+      startLights: false,
+    });
+  });
+
   it('shows a time race in minutes and its fuel', () => {
     expect(
       miniForm({ length: { kind: 'time', duration_s: 180 }, fuel_per_lap: 4, start_lights: false }),

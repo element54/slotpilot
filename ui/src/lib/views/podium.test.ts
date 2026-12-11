@@ -26,6 +26,7 @@ const entry = (position: number, more: Partial<PodiumEntry> = {}): PodiumEntry =
   time_ms: 245_312 + (position - 1) * 3_418,
   best_lap_ms: 5_874 + position,
   disqualified: false,
+  team: null,
   ...more,
 });
 
