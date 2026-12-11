@@ -13,12 +13,11 @@
 //! "replace": false}`. Without `replace`, an existing id is refused with
 //! `profile_exists`, so the browser can ask whether to skip or replace it.
 
+use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{get, post};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slotpilot_store::{
@@ -26,9 +25,14 @@ use slotpilot_store::{
     is_safe_id,
 };
 
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::{App, Chosen};
 use crate::auth::Auth;
+use crate::openapi::{NeedsLogin, RaceProfileFormat, TrackProfileFormat};
 
 /// What the handlers need: the login check and the service state.
 #[derive(Clone)]
@@ -37,32 +41,21 @@ pub struct ProfileState {
     pub app: App,
 }
 
-pub fn router(state: ProfileState) -> Router {
-    Router::new()
-        .route(
-            "/api/tracks",
-            get(list::<TrackProfile>).post(create::<TrackProfile>),
-        )
-        .route("/api/tracks/import", post(import::<TrackProfile>))
-        .route(
-            "/api/tracks/{id}",
-            get(one::<TrackProfile>)
-                .put(update::<TrackProfile>)
-                .delete(delete::<TrackProfile>),
-        )
-        .route(
-            "/api/races",
-            get(list::<RaceProfile>).post(create::<RaceProfile>),
-        )
-        .route("/api/races/import", post(import::<RaceProfile>))
-        .route(
-            "/api/races/{id}",
-            get(one::<RaceProfile>)
-                .put(update::<RaceProfile>)
-                .delete(delete::<RaceProfile>),
-        )
+pub fn router(state: ProfileState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<ProfileState> {
+    OpenApiRouter::new()
+        .routes(routes!(list_tracks, create_track))
+        .routes(routes!(import_track))
+        .routes(routes!(track, update_track, delete_track))
+        .routes(routes!(list_races, create_race))
+        .routes(routes!(import_race))
+        .routes(routes!(race, update_race, delete_race))
 }
 
 /// What differs between track and race profiles.
@@ -320,10 +313,381 @@ async fn delete<K: Kind>(
     .await
 }
 
+/// A track profile with its id.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct SavedTrackProfile {
+    /// The profile's id: its file name without `.json`.
+    id: String,
+    /// The profile's file content.
+    profile: TrackProfileFormat,
+}
+
+/// A track profile file to import under the id it had.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct TrackProfileImport {
+    /// The id to keep, from the file name: letters, digits, `-` and `_`.
+    id: String,
+    /// The file content.
+    profile: TrackProfileFormat,
+    /// Replace the profile with this id; else an existing id is refused.
+    #[schema(default = false, required = false)]
+    replace: bool,
+}
+
+/// List track profiles
+///
+/// Every usable track profile, sorted by name; files that cannot be read are left
+/// out.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/tracks",
+    tag = "profiles",
+    operation_id = "listTrackProfiles",
+    responses(
+        (status = OK, description = "Every usable track profile", body = Vec<SavedTrackProfile>),
+        NeedsLogin,
+    )
+)]
+async fn list_tracks(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<ProfileDto>>> {
+    list::<TrackProfile>(state, headers).await
+}
+
+/// Read a track profile
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/tracks/{id}",
+    tag = "profiles",
+    operation_id = "getTrackProfile",
+    params(("id" = String, Path, description = "The profile's id")),
+    responses(
+        (status = OK, description = "The track profile", body = SavedTrackProfile),
+        (status = NOT_FOUND, description = "No usable track profile with that id (`unknown_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn track(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    id: Path<String>,
+) -> ApiResult<Json<ProfileDto>> {
+    one::<TrackProfile>(state, headers, id).await
+}
+
+/// Create a track profile
+///
+/// Its id is made from its name. Track profiles describe the hardware, so only administrators edit them.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/tracks",
+    tag = "profiles",
+    operation_id = "createTrackProfile",
+    request_body(content = TrackProfileFormat, description = "The profile's file content"),
+    responses(
+        (status = CREATED, description = "The new track profile", body = SavedTrackProfile),
+        (status = BAD_REQUEST, description = "Not JSON (`bad_request`), or not a valid track profile \
+                                              (`invalid_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn create_track(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
+    create::<TrackProfile>(state, headers, body).await
+}
+
+/// Change a track profile
+///
+/// The service uses it at once in setup, else at the next return to
+/// setup. Track profiles describe the hardware, so only administrators edit them.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/tracks/{id}",
+    tag = "profiles",
+    operation_id = "updateTrackProfile",
+    params(("id" = String, Path, description = "The profile's id")),
+    request_body(content = TrackProfileFormat, description = "The profile's file content"),
+    responses(
+        (status = OK, description = "The track profile as saved", body = SavedTrackProfile),
+        (status = BAD_REQUEST, description = "Not JSON (`bad_request`), or not a valid track profile \
+                                              (`invalid_profile`)"),
+        (status = NOT_FOUND, description = "No track profile with that id (`unknown_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn update_track(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    id: Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<Json<ProfileDto>> {
+    update::<TrackProfile>(state, headers, id, body).await
+}
+
+/// Import a track profile
+///
+/// A profile file under the id it had, as a new profile or, with
+/// `replace`, replacing the one with that id. Track profiles describe the hardware, so only administrators edit them.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/tracks/import",
+    tag = "profiles",
+    operation_id = "importTrackProfile",
+    request_body = TrackProfileImport,
+    responses(
+        (status = OK, description = "Replaced", body = SavedTrackProfile),
+        (status = CREATED, description = "Created", body = SavedTrackProfile),
+        (status = BAD_REQUEST, description = "Not the expected JSON or an id that cannot be a \
+                                              file name (`bad_request`), or not a valid \
+                                              track profile (`invalid_profile`)"),
+        (status = NOT_FOUND, description = "No track profile with that id to replace \
+                                            (`unknown_profile`)"),
+        (status = CONFLICT, description = "A track profile with that id exists, and `replace` is not \
+                                           set (`profile_exists`)"),
+        NeedsLogin,
+    )
+)]
+async fn import_track(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
+    import::<TrackProfile>(state, headers, body).await
+}
+
+/// Delete a track profile
+///
+/// Not the chosen one, nor the last usable one. Track profiles describe the hardware, so only administrators edit them.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/tracks/{id}",
+    tag = "profiles",
+    operation_id = "deleteTrackProfile",
+    params(("id" = String, Path, description = "The profile's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No track profile with that id (`unknown_profile`)"),
+        (status = CONFLICT, description = "The chosen profile (`profile_in_use`) or the last \
+                                           usable one (`last_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_track(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    id: Path<String>,
+) -> ApiResult<StatusCode> {
+    delete::<TrackProfile>(state, headers, id).await
+}
+
+/// A race profile with its id.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct SavedRaceProfile {
+    /// The profile's id: its file name without `.json`.
+    id: String,
+    /// The profile's file content.
+    profile: RaceProfileFormat,
+}
+
+/// A race profile file to import under the id it had.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct RaceProfileImport {
+    /// The id to keep, from the file name: letters, digits, `-` and `_`.
+    id: String,
+    /// The file content.
+    profile: RaceProfileFormat,
+    /// Replace the profile with this id; else an existing id is refused.
+    #[schema(default = false, required = false)]
+    replace: bool,
+}
+
+/// List race profiles
+///
+/// Every usable race profile, sorted by name; files that cannot be read are left
+/// out.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/races",
+    tag = "profiles",
+    operation_id = "listRaceProfiles",
+    responses(
+        (status = OK, description = "Every usable race profile", body = Vec<SavedRaceProfile>),
+        NeedsLogin,
+    )
+)]
+async fn list_races(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Vec<ProfileDto>>> {
+    list::<RaceProfile>(state, headers).await
+}
+
+/// Read a race profile
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/races/{id}",
+    tag = "profiles",
+    operation_id = "getRaceProfile",
+    params(("id" = String, Path, description = "The profile's id")),
+    responses(
+        (status = OK, description = "The race profile", body = SavedRaceProfile),
+        (status = NOT_FOUND, description = "No usable race profile with that id (`unknown_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn race(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    id: Path<String>,
+) -> ApiResult<Json<ProfileDto>> {
+    one::<RaceProfile>(state, headers, id).await
+}
+
+/// Create a race profile
+///
+/// Its id is made from its name.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/races",
+    tag = "profiles",
+    operation_id = "createRaceProfile",
+    request_body(content = RaceProfileFormat, description = "The profile's file content"),
+    responses(
+        (status = CREATED, description = "The new race profile", body = SavedRaceProfile),
+        (status = BAD_REQUEST, description = "Not JSON (`bad_request`), or not a valid race profile \
+                                              (`invalid_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn create_race(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
+    create::<RaceProfile>(state, headers, body).await
+}
+
+/// Change a race profile
+///
+/// The service uses it at once in setup, else at the next return to
+/// setup.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/races/{id}",
+    tag = "profiles",
+    operation_id = "updateRaceProfile",
+    params(("id" = String, Path, description = "The profile's id")),
+    request_body(content = RaceProfileFormat, description = "The profile's file content"),
+    responses(
+        (status = OK, description = "The race profile as saved", body = SavedRaceProfile),
+        (status = BAD_REQUEST, description = "Not JSON (`bad_request`), or not a valid race profile \
+                                              (`invalid_profile`)"),
+        (status = NOT_FOUND, description = "No race profile with that id (`unknown_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn update_race(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    id: Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> ApiResult<Json<ProfileDto>> {
+    update::<RaceProfile>(state, headers, id, body).await
+}
+
+/// Import a race profile
+///
+/// A profile file under the id it had, as a new profile or, with
+/// `replace`, replacing the one with that id.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/races/import",
+    tag = "profiles",
+    operation_id = "importRaceProfile",
+    request_body = RaceProfileImport,
+    responses(
+        (status = OK, description = "Replaced", body = SavedRaceProfile),
+        (status = CREATED, description = "Created", body = SavedRaceProfile),
+        (status = BAD_REQUEST, description = "Not the expected JSON or an id that cannot be a \
+                                              file name (`bad_request`), or not a valid \
+                                              race profile (`invalid_profile`)"),
+        (status = NOT_FOUND, description = "No race profile with that id to replace \
+                                            (`unknown_profile`)"),
+        (status = CONFLICT, description = "A race profile with that id exists, and `replace` is not \
+                                           set (`profile_exists`)"),
+        NeedsLogin,
+    )
+)]
+async fn import_race(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<ProfileDto>)> {
+    import::<RaceProfile>(state, headers, body).await
+}
+
+/// Delete a race profile
+///
+/// Not the chosen one, nor the last usable one.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/races/{id}",
+    tag = "profiles",
+    operation_id = "deleteRaceProfile",
+    params(("id" = String, Path, description = "The profile's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No race profile with that id (`unknown_profile`)"),
+        (status = CONFLICT, description = "The chosen profile (`profile_in_use`) or the last \
+                                           usable one (`last_profile`)"),
+        NeedsLogin,
+    )
+)]
+async fn delete_race(
+    state: State<ProfileState>,
+    headers: HeaderMap,
+    id: Path<String>,
+) -> ApiResult<StatusCode> {
+    delete::<RaceProfile>(state, headers, id).await
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{IpAddr, Ipv4Addr};
 
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{Method, header};
@@ -354,10 +718,11 @@ mod tests {
             .login("Bert", "bert-password", IpAddr::V4(Ipv4Addr::LOCALHOST))
             .unwrap()
             .token;
-        let service = router(ProfileState {
+        let (service, _) = router(ProfileState {
             auth,
             app: app.clone(),
-        });
+        })
+        .split_for_parts();
         Fixture {
             service,
             app,
@@ -423,6 +788,31 @@ mod tests {
             self.send(As::User(&self.race_control), method, path, body)
                 .await
         }
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        use crate::openapi::assert_matches;
+        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+        let list = |name: &str| json!({"type": "array", "items": schema(name)});
+        let f = fixture();
+        assert_matches(schema("TrackProfile"), &track("Home"));
+        let created = f
+            .admin(Method::POST, "/api/tracks", Some(track("Home")))
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED);
+        assert_matches(schema("SavedTrackProfile"), &created.json);
+        let tracks = f.staff(Method::GET, "/api/tracks", None).await.json;
+        assert_matches(list("SavedTrackProfile"), &tracks);
+        let races = f.staff(Method::GET, "/api/races", None).await.json;
+        assert_matches(list("SavedRaceProfile"), &races);
+        let import = json!({"id": "copy", "profile": races[0]["profile"]});
+        assert_matches(schema("RaceProfileImport"), &import);
+        let imported = f
+            .staff(Method::POST, "/api/races/import", Some(import))
+            .await;
+        assert_eq!(imported.status, StatusCode::CREATED);
+        assert_matches(schema("SavedRaceProfile"), &imported.json);
     }
 
     fn track(name: &str) -> Value {
