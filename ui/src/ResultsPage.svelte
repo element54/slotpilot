@@ -22,13 +22,13 @@
   import { formatSpeed } from './lib/views/speed';
   import {
     formatSeconds,
-    formatWhen,
     groupRuns,
     markedLapTimes,
     resultLength,
     resultTitle,
     raceProfileName,
   } from './lib/results';
+  import { formatWhen } from './lib/format';
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
   import { analysisUrl, eventLabel } from './lib/analysis';
   import {

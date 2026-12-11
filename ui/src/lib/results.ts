@@ -47,14 +47,6 @@ export function formatSeconds(seconds: number | null): string {
   return formatLapTime(seconds === null ? null : Math.round(seconds * 1_000));
 }
 
-/** A UTC time of a result in the browser's local time. */
-export function formatWhen(utc: string, language: string): string {
-  return new Date(utc).toLocaleString(language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
 /** Results grouped by run, in the order the newest of each run comes;
  * within a run newest first, so the overall result leads its heats. */
 export function groupRuns(results: ResultSummary[]): ResultSummary[][] {

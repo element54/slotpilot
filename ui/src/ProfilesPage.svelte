@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatWhen } from './lib/format';
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
@@ -6,7 +7,7 @@
   import { type Api, type KnownPins, failureText } from './lib/api';
   import { pinHint, pinsQuery } from './lib/wiring';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
-  import type { MessageKey, Params } from './lib/i18n';
+  import type { Language, MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
   import {
@@ -71,6 +72,7 @@
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** Which profiles the page edits: track profiles (admins only) or
      * race profiles. */
     kind: 'tracks' | 'races';
@@ -85,7 +87,7 @@
     onloginchange: () => void;
   }
 
-  let { api, t, kind, editor, onopen, onclose, onloginchange }: Props = $props();
+  let { api, t, language, kind, editor, onopen, onclose, onloginchange }: Props = $props();
 
   let tracks = $state<Profile<TrackFile>[]>([]);
   let races = $state<Profile<RaceFile>[]>([]);
@@ -1028,7 +1030,7 @@
               <p class="hint">
                 {t('profiles.pins_known', {
                   device: knownPins.device_id,
-                  date: new Date(knownPins.seen_at_s * 1000).toLocaleString(),
+                  date: formatWhen(knownPins.seen_at_s * 1000, language),
                 })}
               </p>
             {:else}
