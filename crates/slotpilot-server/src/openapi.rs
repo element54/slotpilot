@@ -195,22 +195,24 @@ file_schema!(CarsFormat, "CarsFile");
 
 /// A JSON Schema of `schemas/` as components: the schema under `name`, and
 /// each of its `$defs` as a component of its own (`name` and the def's name
-/// with a capital, e.g. `TrackProfileLane`), so that references within it
-/// point to the specification's components and every tool finds them.
+/// in camel case, e.g. `TrackProfileLane`, `RaceProfileChangeBreach`), so
+/// that references within it point to the specification's components and
+/// every tool finds them.
 fn file_components(name: &str, text: &str) -> Vec<(String, serde_json::Value)> {
     let mut schema: serde_json::Value = serde_json::from_str(text).expect("a JSON Schema");
     let object = schema.as_object_mut().expect("a schema object");
     // The dialect is the specification's own (JSON Schema 2020-12).
     object.remove("$schema");
     let defs = object.remove("$defs").unwrap_or_default();
+    // Each part of the def's name with a capital, without underscores.
     let component = |def: &str| {
-        let mut chars = def.chars();
-        let first = chars.next().map(|c| c.to_ascii_uppercase());
-        format!(
-            "{name}{}{}",
-            first.into_iter().collect::<String>(),
-            chars.as_str()
-        )
+        let mut joined = name.to_owned();
+        for part in def.split('_') {
+            let mut chars = part.chars();
+            joined.extend(chars.next().map(|c| c.to_ascii_uppercase()));
+            joined.push_str(chars.as_str());
+        }
+        joined
     };
     let mut components = vec![(name.to_owned(), schema)];
     for (def, value) in defs.as_object().into_iter().flatten() {
@@ -858,6 +860,16 @@ mod tests {
             "#/components/schemas/RaceResultEntry"
         );
         assert!(schemas["RaceResultEntry"].is_object());
+        // Names of parts in snake case become camel case.
+        let (_, race) = FILE_SCHEMAS[1];
+        let parts: Vec<String> = file_components("RaceProfile", race)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert!(
+            parts.contains(&"RaceProfileChangeBreach".to_owned()),
+            "{parts:?}"
+        );
         // Their parts take no name another component has.
         for (name, text) in FILE_SCHEMAS {
             for (component, _) in file_components(name, text).into_iter().skip(1) {

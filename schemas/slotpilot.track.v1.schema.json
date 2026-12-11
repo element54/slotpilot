@@ -86,10 +86,10 @@
           }
         },
         {
-          "description": "A device that speaks OSRP over TCP, at an address or found by mDNS by its uid. Inputs and outputs are its pin numbers.",
+          "description": "A device that speaks OSRP over TCP at an address. Inputs and outputs are its pin numbers.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["kind"],
+          "required": ["kind", "host"],
           "properties": {
             "kind": { "const": "osrp_tcp" },
             "host": {
@@ -98,22 +98,28 @@
               "pattern": "^\\s*\\S+\\s*$"
             },
             "port": {
-              "description": "Only with host. Default 7350.",
+              "description": "Default 7350.",
               "type": "integer",
               "minimum": 1,
               "maximum": 65535
             },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
+        },
+        {
+          "description": "A device that speaks OSRP over TCP, found by mDNS by its uid wherever it is. Inputs and outputs are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "uid"],
+          "properties": {
+            "kind": { "const": "osrp_tcp" },
             "uid": {
-              "description": "The device's uid (1 to 32 hex digits); it is found by mDNS wherever it is.",
+              "description": "The device's uid (1 to 32 hex digits).",
               "type": "string",
               "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$"
             },
             "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
-          },
-          "oneOf": [
-            { "required": ["host"], "not": { "required": ["uid"] } },
-            { "required": ["uid"], "not": { "anyOf": [{ "required": ["host"] }, { "required": ["port"] }] } }
-          ]
+          }
         }
       ]
     },
