@@ -15,7 +15,7 @@ use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only};
 use crate::app::App;
-use crate::openapi::ResultFile;
+use crate::openapi::ResultFormat;
 
 #[derive(Clone)]
 pub struct RunState {
@@ -39,7 +39,7 @@ struct LiveRun {
     /// The run's id; its results will carry it.
     run: String,
     /// The result so far, in the `slotpilot.result` format.
-    #[schema(value_type = ResultFile)]
+    #[schema(value_type = ResultFormat)]
     result: RaceResult,
 }
 

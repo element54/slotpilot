@@ -27,7 +27,7 @@ use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::auth::Auth;
-use crate::openapi::{NeedsLogin, ResultFile};
+use crate::openapi::{NeedsLogin, ResultFormat};
 
 #[derive(Clone)]
 pub struct ResultState {
@@ -121,7 +121,7 @@ struct Detail {
     /// Results of the same run share it, e.g. the heats of a race in heats.
     run: String,
     /// The result, in the `slotpilot.result` format.
-    #[schema(value_type = ResultFile)]
+    #[schema(value_type = ResultFormat)]
     result: RaceResult,
 }
 
@@ -267,7 +267,7 @@ fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> 
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = OK, description = "The file, to download", content_type = "application/json",
-         body = ResultFile,
+         body = ResultFormat,
          headers(("Content-Disposition" = String, description = "The file name"))),
         (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
     )

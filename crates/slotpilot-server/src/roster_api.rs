@@ -7,14 +7,13 @@
 //! login. `ui/src/lib/api.ts` mirrors it. After every change, the browsers
 //! get a new snapshot, so lanes show the new names at once.
 
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Car, CarDetails, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile,
@@ -22,9 +21,14 @@ use slotpilot_store::{
     RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
 };
 
+use utoipa::ToSchema;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
+
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::App;
 use crate::auth::Auth;
+use crate::openapi::{CarsFormat, DriversFormat, NeedsLogin};
 
 /// What the handlers need: the login check and the service state.
 #[derive(Clone)]
@@ -33,75 +37,63 @@ pub struct RosterState {
     pub app: App,
 }
 
-pub fn router(state: RosterState) -> Router {
-    Router::new()
-        .route("/api/drivers", get(drivers).post(create_driver))
-        .route(
-            "/api/drivers/{id}",
-            put(update_driver).delete(delete_driver),
-        )
-        .route(
-            "/api/drivers/{id}/photo",
-            get(photo)
-                .put(upload_photo)
-                .delete(delete_photo)
-                // Room for the largest photo; bigger ones are refused below.
-                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
-        )
-        .route("/api/teams", get(teams).post(create_team))
-        .route("/api/teams/{id}", put(update_team).delete(delete_team))
-        .route("/api/cars", get(cars).post(create_car))
-        .route("/api/cars/{id}", put(update_car).delete(delete_car))
-        .route(
-            "/api/drivers/export.json",
-            get(|state, headers| export_json(state, headers, Kind::Drivers)),
-        )
-        .route(
-            "/api/drivers/export.csv",
-            get(|state, headers| export_csv(state, headers, Kind::Drivers)),
-        )
-        .route(
-            "/api/drivers/import",
-            post(|state, headers, body| import(state, headers, body, Kind::Drivers))
-                // Room for many drivers with photos, Base64-encoded.
-                .layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)),
-        )
-        .route(
-            "/api/cars/export.json",
-            get(|state, headers| export_json(state, headers, Kind::Cars)),
-        )
-        .route(
-            "/api/cars/export.csv",
-            get(|state, headers| export_csv(state, headers, Kind::Cars)),
-        )
-        .route(
-            "/api/cars/import",
-            post(|state, headers, body| import(state, headers, body, Kind::Cars))
-                .layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)),
-        )
+pub fn router(state: RosterState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<RosterState> {
+    OpenApiRouter::new()
+        .routes(routes!(drivers, create_driver))
+        .routes(routes!(update_driver, delete_driver))
+        // Room for the largest photo; bigger ones are refused below.
+        .routes(
+            routes!(photo, upload_photo, delete_photo)
+                .layer(DefaultBodyLimit::max(MAX_PHOTO_BYTES + 1)),
+        )
+        .routes(routes!(teams, create_team))
+        .routes(routes!(update_team, delete_team))
+        .routes(routes!(cars, create_car))
+        .routes(routes!(update_car, delete_car))
+        .routes(routes!(export_drivers_json))
+        .routes(routes!(export_drivers_csv))
+        // Room for many drivers with photos, Base64-encoded.
+        .routes(routes!(import_drivers).layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)))
+        .routes(routes!(export_cars_json))
+        .routes(routes!(export_cars_csv))
+        .routes(routes!(import_cars).layer(DefaultBodyLimit::max(MAX_ROSTER_BYTES)))
 }
 
 /// The largest roster file accepted for an import.
 const MAX_ROSTER_BYTES: usize = 200 * 1024 * 1024;
 
 /// A driver as the management pages see them.
-#[derive(Debug, Serialize)]
+/// A driver.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Driver)]
 struct DriverDto {
     id: i64,
     name: String,
+    /// Three characters, e.g. for the timing tower.
     short_name: String,
+    /// How announcements say the name, if not as written.
     spoken_name: Option<String>,
     /// Where the photo is served, versioned; `None` without a photo.
     photo: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+/// A driver to create, or a driver's new fields.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = DriverInput)]
 struct DriverBody {
+    /// Not empty, at most 100 characters.
     name: String,
+    /// Exactly 3 characters, without spaces.
     short_name: String,
+    /// How announcements say the name, if not as written.
     #[serde(default)]
     spoken_name: Option<String>,
 }
@@ -116,24 +108,35 @@ impl From<DriverBody> for DriverInput {
     }
 }
 
-/// A team, in and out: the same fields both ways; `members` are driver
-/// ids in the order they usually drive.
-#[derive(Debug, Serialize, Deserialize)]
+/// A team to create, or a team's new fields.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = TeamInput)]
 struct TeamBody {
+    /// Not empty, at most 100 characters.
     name: String,
+    /// Exactly 3 characters, without spaces.
     short_name: String,
+    /// How announcements say the name, if not as written.
     #[serde(default)]
     spoken_name: Option<String>,
+    /// The drivers' ids, in the order they usually drive; each once.
     #[serde(default)]
     members: Vec<i64>,
 }
 
-#[derive(Debug, Serialize)]
+/// A team.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Team)]
 struct TeamDto {
     id: i64,
-    #[serde(flatten)]
-    team: TeamBody,
+    name: String,
+    /// Three characters, e.g. for the timing tower.
+    short_name: String,
+    /// How announcements say the name, if not as written.
+    spoken_name: Option<String>,
+    /// The drivers' ids, in the order they usually drive.
+    members: Vec<i64>,
 }
 
 impl From<TeamBody> for TeamInput {
@@ -151,37 +154,44 @@ impl From<Team> for TeamDto {
     fn from(team: Team) -> Self {
         TeamDto {
             id: team.id.0,
-            team: TeamBody {
-                name: team.name,
-                short_name: team.short_name,
-                spoken_name: team.spoken_name,
-                members: team.members.into_iter().map(|id| id.0).collect(),
-            },
+            name: team.name,
+            short_name: team.short_name,
+            spoken_name: team.spoken_name,
+            members: team.members.into_iter().map(|id| id.0).collect(),
         }
     }
 }
 
-/// A car, in and out: the same fields both ways.
-#[derive(Debug, Serialize, Deserialize)]
+/// A car to create, or a car's new fields.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = CarInput)]
 struct CarBody {
+    /// Not empty, at most 100 characters.
     name: String,
     #[serde(default)]
     maker: Option<String>,
     #[serde(default)]
     model: Option<String>,
-    /// The denominator of 1:n.
+    /// The denominator of 1:n, 1 to 1000.
     #[serde(default)]
+    #[schema(minimum = 1, maximum = 1000)]
     scale: Option<u32>,
     #[serde(default)]
     class: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+/// A car.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Car)]
 struct CarDto {
     id: i64,
-    #[serde(flatten)]
-    car: CarBody,
+    name: String,
+    maker: Option<String>,
+    model: Option<String>,
+    /// The denominator of 1:n.
+    scale: Option<u32>,
+    class: Option<String>,
 }
 
 impl From<CarBody> for CarInput {
@@ -203,13 +213,11 @@ impl From<Car> for CarDto {
         let details = car.details;
         CarDto {
             id: car.id.0,
-            car: CarBody {
-                name: car.name,
-                maker: details.maker,
-                model: details.model,
-                scale: details.scale,
-                class: details.class,
-            },
+            name: car.name,
+            maker: details.maker,
+            model: details.model,
+            scale: details.scale,
+            class: details.class,
         }
     }
 }
@@ -289,6 +297,16 @@ fn find_driver(app: &App, id: DriverId) -> Result<Driver, ApiError> {
         .ok_or(ApiError::Code(ErrorCode::UnknownDriver))
 }
 
+/// List drivers
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/drivers",
+    tag = "drivers",
+    operation_id = "listDrivers",
+    responses((status = OK, description = "Every driver", body = Vec<DriverDto>), NeedsLogin)
+)]
 async fn drivers(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -304,6 +322,24 @@ async fn drivers(
     .await
 }
 
+/// Create a driver
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/drivers",
+    tag = "drivers",
+    operation_id = "createDriver",
+    request_body = DriverBody,
+    responses(
+        (status = CREATED, description = "The new driver", body = DriverDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), a name too long \
+                                              (`name_too_long`) or a short name not of 3 \
+                                              characters (`invalid_short_name`)"),
+        NeedsLogin,
+    )
+)]
 async fn create_driver(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -321,6 +357,26 @@ async fn create_driver(
     .await
 }
 
+/// Change a driver
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/drivers/{id}",
+    tag = "drivers",
+    operation_id = "updateDriver",
+    params(("id" = i64, Path, description = "The driver's id")),
+    request_body = DriverBody,
+    responses(
+        (status = OK, description = "The driver as changed", body = DriverDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), a name too long \
+                                              (`name_too_long`) or a short name not of 3 \
+                                              characters (`invalid_short_name`)"),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
 async fn update_driver(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -339,6 +395,23 @@ async fn update_driver(
     .await
 }
 
+/// Delete a driver
+///
+/// With their photo; they leave their teams and lanes.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/drivers/{id}",
+    tag = "drivers",
+    operation_id = "deleteDriver",
+    params(("id" = i64, Path, description = "The driver's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete_driver(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -355,7 +428,27 @@ async fn delete_driver(
     .await
 }
 
-/// A driver's photo, for everyone: race views show it without a login.
+/// A driver's photo
+///
+/// For everyone: race views show it without a login. The address the
+/// driver's `photo` gives carries a version, so it may be cached.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/drivers/{id}/photo",
+    tag = "drivers",
+    operation_id = "getDriverPhoto",
+    params(
+        ("id" = i64, Path, description = "The driver's id"),
+        ("v" = Option<String>, Query, description = "The photo's version, as the driver's \
+                                                     `photo` gives it; ignored"),
+    ),
+    responses(
+        (status = OK, description = "The photo", content(("image/jpeg"), ("image/png"), ("image/webp"))),
+        (status = NOT_FOUND, description = "No such driver, or no photo (`unknown_driver`)"),
+    )
+)]
 async fn photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Response {
     let app = state.app.clone();
     let photo = tokio::task::spawn_blocking(move || app.roster().photos().read(DriverId(id))).await;
@@ -381,7 +474,33 @@ async fn photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Respons
     }
 }
 
-/// Replaces a driver's photo with the request body (JPEG, PNG or WebP).
+/// Replace a driver's photo
+///
+/// The request body is the image: JPEG, PNG or WebP, up to 25 MiB. The
+/// service stores it upright, without metadata, at most 1024 pixels wide
+/// and high.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/drivers/{id}/photo",
+    tag = "drivers",
+    operation_id = "uploadDriverPhoto",
+    params(("id" = i64, Path, description = "The driver's id")),
+    request_body(
+        description = "The image",
+        content(("image/jpeg"), ("image/png"), ("image/webp"))
+    ),
+    responses(
+        (status = OK, description = "The driver with the new photo", body = DriverDto),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than 25 MiB (`photo_too_large`)"),
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JPEG, PNG or WebP image the \
+                                                         service can read \
+                                                         (`unsupported_photo`)"),
+        NeedsLogin,
+    )
+)]
 async fn upload_photo(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -407,6 +526,21 @@ async fn upload_photo(
     .await
 }
 
+/// Delete a driver's photo
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/drivers/{id}/photo",
+    tag = "drivers",
+    operation_id = "deleteDriverPhoto",
+    params(("id" = i64, Path, description = "The driver's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted, or there was none"),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete_photo(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -423,6 +557,16 @@ async fn delete_photo(
     .await
 }
 
+/// List teams
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/teams",
+    tag = "teams",
+    operation_id = "listTeams",
+    responses((status = OK, description = "Every team", body = Vec<TeamDto>), NeedsLogin)
+)]
 async fn teams(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -438,6 +582,26 @@ async fn teams(
     .await
 }
 
+/// Create a team
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/teams",
+    tag = "teams",
+    operation_id = "createTeam",
+    request_body = TeamBody,
+    responses(
+        (status = CREATED, description = "The new team", body = TeamDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), a name too long \
+                                              (`name_too_long`), a short name not of 3 \
+                                              characters (`invalid_short_name`), or a driver \
+                                              listed twice (`driver_twice`)"),
+        (status = NOT_FOUND, description = "A member is no driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
 async fn create_team(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -455,6 +619,28 @@ async fn create_team(
     .await
 }
 
+/// Change a team
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/teams/{id}",
+    tag = "teams",
+    operation_id = "updateTeam",
+    params(("id" = i64, Path, description = "The team's id")),
+    request_body = TeamBody,
+    responses(
+        (status = OK, description = "The team as changed", body = TeamDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), a name too long \
+                                              (`name_too_long`), a short name not of 3 \
+                                              characters (`invalid_short_name`), or a driver \
+                                              listed twice (`driver_twice`)"),
+        (status = NOT_FOUND, description = "No such team (`unknown_team`), or a member is no \
+                                            driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
 async fn update_team(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -473,6 +659,21 @@ async fn update_team(
     .await
 }
 
+/// Delete a team
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/teams/{id}",
+    tag = "teams",
+    operation_id = "deleteTeam",
+    params(("id" = i64, Path, description = "The team's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such team (`unknown_team`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete_team(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -488,6 +689,16 @@ async fn delete_team(
     .await
 }
 
+/// List cars
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/cars",
+    tag = "cars",
+    operation_id = "listCars",
+    responses((status = OK, description = "Every car", body = Vec<CarDto>), NeedsLogin)
+)]
 async fn cars(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -503,6 +714,24 @@ async fn cars(
     .await
 }
 
+/// Create a car
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/cars",
+    tag = "cars",
+    operation_id = "createCar",
+    request_body = CarBody,
+    responses(
+        (status = CREATED, description = "The new car", body = CarDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), a text too long \
+                                              (`name_too_long`) or a scale out of range \
+                                              (`invalid_scale`)"),
+        NeedsLogin,
+    )
+)]
 async fn create_car(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -520,6 +749,26 @@ async fn create_car(
     .await
 }
 
+/// Change a car
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/cars/{id}",
+    tag = "cars",
+    operation_id = "updateCar",
+    params(("id" = i64, Path, description = "The car's id")),
+    request_body = CarBody,
+    responses(
+        (status = OK, description = "The car as changed", body = CarDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
+                                              name (`empty_name`), a text too long \
+                                              (`name_too_long`) or a scale out of range \
+                                              (`invalid_scale`)"),
+        (status = NOT_FOUND, description = "No such car (`unknown_car`)"),
+        NeedsLogin,
+    )
+)]
 async fn update_car(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -538,6 +787,21 @@ async fn update_car(
     .await
 }
 
+/// Delete a car
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/cars/{id}",
+    tag = "cars",
+    operation_id = "deleteCar",
+    params(("id" = i64, Path, description = "The car's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such car (`unknown_car`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete_car(
     State(state): State<RosterState>,
     headers: HeaderMap,
@@ -654,6 +918,30 @@ struct ImportBody {
     replace: Vec<String>,
 }
 
+// What the import takes, by kind, for the specification only.
+
+/// Drivers to import: the file and which clashing names to replace (each
+/// as in the file); other clashes are skipped. Names clash ignoring case
+/// and outer spaces.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct DriversImport {
+    file: DriversFormat,
+    #[schema(default = json!([]), required = false)]
+    replace: Vec<String>,
+}
+
+/// Cars to import: the file and which clashing names to replace (each as
+/// in the file); other clashes are skipped. Names clash ignoring case and
+/// outer spaces.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct CarsImport {
+    file: CarsFormat,
+    #[schema(default = json!([]), required = false)]
+    replace: Vec<String>,
+}
+
 /// Adds the drivers of a drivers file, or the cars of a cars file; a name
 /// that exists already is replaced if the body says so, else skipped.
 async fn import(
@@ -689,8 +977,149 @@ async fn import(
     .await
 }
 
+/// Export the drivers as JSON
+///
+/// Every driver with their photo, as a `slotpilot.drivers` file.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/drivers/export.json",
+    tag = "drivers",
+    operation_id = "exportDriversJson",
+    responses(
+        (status = OK, description = "The file, to download", body = DriversFormat,
+         content_type = "application/json",
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        NeedsLogin,
+    )
+)]
+async fn export_drivers_json(state: State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
+    export_json(state, headers, Kind::Drivers).await
+}
+
+/// Export the drivers as CSV
+///
+/// Every driver, without photos.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/drivers/export.csv",
+    tag = "drivers",
+    operation_id = "exportDriversCsv",
+    responses(
+        (status = OK, description = "The file, to download", body = String,
+         content_type = "text/csv",
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        NeedsLogin,
+    )
+)]
+async fn export_drivers_csv(state: State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
+    export_csv(state, headers, Kind::Drivers).await
+}
+
+/// Import drivers
+///
+/// Adds the drivers of a `slotpilot.drivers` file; a name that exists
+/// already is replaced if listed in `replace`, else skipped.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/drivers/import",
+    tag = "drivers",
+    operation_id = "importDrivers",
+    request_body = DriversImport,
+    responses(
+        (status = OK, description = "How many were created, replaced and skipped",
+         body = ImportCounts),
+        (status = BAD_REQUEST, description = "Not the expected JSON or larger than 200 MiB \
+                                              (`bad_request`), or the file is no valid drivers \
+                                              file (`invalid_roster`)"),
+        NeedsLogin,
+    )
+)]
+async fn import_drivers(
+    state: State<RosterState>,
+    headers: HeaderMap,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<Json<ImportCounts>> {
+    import(state, headers, body, Kind::Drivers).await
+}
+
+/// Export the cars as JSON
+///
+/// Every car, as a `slotpilot.cars` file.
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/cars/export.json",
+    tag = "cars",
+    operation_id = "exportCarsJson",
+    responses(
+        (status = OK, description = "The file, to download", body = CarsFormat,
+         content_type = "application/json",
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        NeedsLogin,
+    )
+)]
+async fn export_cars_json(state: State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
+    export_json(state, headers, Kind::Cars).await
+}
+
+/// Export the cars as CSV
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/cars/export.csv",
+    tag = "cars",
+    operation_id = "exportCarsCsv",
+    responses(
+        (status = OK, description = "The file, to download", body = String,
+         content_type = "text/csv",
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        NeedsLogin,
+    )
+)]
+async fn export_cars_csv(state: State<RosterState>, headers: HeaderMap) -> ApiResult<Response> {
+    export_csv(state, headers, Kind::Cars).await
+}
+
+/// Import cars
+///
+/// Adds the cars of a `slotpilot.cars` file; a name that exists already
+/// is replaced if listed in `replace`, else skipped.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/cars/import",
+    tag = "cars",
+    operation_id = "importCars",
+    request_body = CarsImport,
+    responses(
+        (status = OK, description = "How many were created, replaced and skipped",
+         body = ImportCounts),
+        (status = BAD_REQUEST, description = "Not the expected JSON or larger than 200 MiB \
+                                              (`bad_request`), or the file is no valid cars \
+                                              file (`invalid_roster`)"),
+        NeedsLogin,
+    )
+)]
+async fn import_cars(
+    state: State<RosterState>,
+    headers: HeaderMap,
+    body: Result<Json<ImportBody>, JsonRejection>,
+) -> ApiResult<Json<ImportCounts>> {
+    import(state, headers, body, Kind::Cars).await
+}
+
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{Method, StatusCode, header};
@@ -717,10 +1146,11 @@ mod tests {
         let (app, _events, folder) = app();
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
-        let service = router(RosterState {
+        let (service, _) = router(RosterState {
             auth,
             app: app.clone(),
-        });
+        })
+        .split_for_parts();
         Fixture {
             service,
             app,
@@ -790,6 +1220,57 @@ mod tests {
             self.send(method, path, true, "application/json", body)
                 .await
         }
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        use crate::openapi::assert_matches;
+        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+        let list = |name: &str| json!({"type": "array", "items": schema(name)});
+        let f = fixture();
+        let driver = json!({"name": "Anna Berg", "short_name": "BER"});
+        assert_matches(schema("DriverInput"), &driver);
+        let reply = f.call(Method::POST, "/api/drivers", Some(driver)).await;
+        assert_matches(schema("Driver"), &reply.json());
+        let car = json!({"name": "GT3", "maker": "Maker", "scale": 32});
+        assert_matches(schema("CarInput"), &car);
+        let reply = f.call(Method::POST, "/api/cars", Some(car)).await;
+        assert_matches(schema("Car"), &reply.json());
+        let team = json!({"name": "Team", "short_name": "TEA", "members": [1]});
+        assert_matches(schema("TeamInput"), &team);
+        let reply = f.call(Method::POST, "/api/teams", Some(team)).await;
+        assert_matches(schema("Team"), &reply.json());
+
+        assert_matches(
+            list("Driver"),
+            &f.call(Method::GET, "/api/drivers", None).await.json(),
+        );
+        assert_matches(
+            list("Car"),
+            &f.call(Method::GET, "/api/cars", None).await.json(),
+        );
+        assert_matches(
+            list("Team"),
+            &f.call(Method::GET, "/api/teams", None).await.json(),
+        );
+
+        let drivers = f
+            .call(Method::GET, "/api/drivers/export.json", None)
+            .await
+            .json();
+        assert_matches(schema("DriversFile"), &drivers);
+        let cars = f
+            .call(Method::GET, "/api/cars/export.json", None)
+            .await
+            .json();
+        assert_matches(schema("CarsFile"), &cars);
+        let import = json!({"file": drivers, "replace": ["Anna Berg"]});
+        assert_matches(schema("DriversImport"), &import);
+        let reply = f
+            .call(Method::POST, "/api/drivers/import", Some(import))
+            .await;
+        assert_matches(schema("ImportCounts"), &reply.json());
+        assert_matches(schema("CarsImport"), &json!({"file": cars}));
     }
 
     #[tokio::test]
