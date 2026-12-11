@@ -36,6 +36,7 @@ mod journal;
 mod lap_timing;
 mod latency;
 mod logging;
+mod openapi;
 mod osrp_net;
 mod pit_stops;
 mod podium;
@@ -73,6 +74,7 @@ use slotpilot_cc_sim::Simulator;
 use slotpilot_store::profile::MAX_LANES;
 use slotpilot_store::{Database, Photos, ProfileDir, db};
 use tokio::sync::broadcast::error::RecvError;
+use utoipa_axum::router::OpenApiRouter;
 
 use crate::api::{same_origin, session_token};
 use crate::app::{App, error_json, report_problems};
@@ -375,7 +377,9 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
-        .merge(about_api::router())
+        .merge(openapi::serve(
+            OpenApiRouter::new().merge(about_api::router()),
+        ))
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),

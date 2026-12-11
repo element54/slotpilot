@@ -57,6 +57,9 @@ tracing-appender = "0.2"
 # Downloads Piper voices: TLS through rustls with Mozilla's roots, no gzip.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 md-5 = "0.11"
+# The OpenAPI specification of the HTTP API, made from the handlers and types.
+utoipa = "6"
+utoipa-axum = "0.3"
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]
