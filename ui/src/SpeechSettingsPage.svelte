@@ -5,6 +5,7 @@
   // eSpeak NG), with one save for these three; installing Piper voices,
   // which acts at once; and a test of the speech in this browser, with the
   // choices as they stand, saved or not. Administrators only.
+  import Tabs from './Tabs.svelte';
   import DataTable from './DataTable.svelte';
   import SpeechTestPanel from './SpeechTestPanel.svelte';
   import VoiceInstallPanel from './VoiceInstallPanel.svelte';
@@ -213,224 +214,201 @@
     { id: 'spoken', label: t('speech_settings.spoken') },
     { id: 'short', label: t('speech_settings.short') },
   ]);
-
-  /** Moves between tabs with the arrow keys, as tab lists do. */
-  function tabKey(event: KeyboardEvent) {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const index = (speechTabs.indexOf(tab) + step + speechTabs.length) % speechTabs.length;
-    tab = speechTabs[index];
-    document.getElementById(`speech-tab-${tab}`)?.focus();
-  }
 </script>
 
 <form class="panel" onsubmit={save}>
   <h2>{t('speech_settings.title')}</h2>
-  <div
-    class="tabs"
-    role="tablist"
-    aria-label={t('speech_settings.tabs')}
-    tabindex="-1"
-    onkeydown={tabKey}
+  <Tabs
+    tabs={speechTabs.map((id) => ({ id, label: t(`speech_settings.tab.${id}`) }))}
+    bind:selected={tab}
+    label={t('speech_settings.tabs')}
+    id="speech"
   >
-    {#each speechTabs as item (item)}
-      <button
-        type="button"
-        role="tab"
-        id={`speech-tab-${item}`}
-        aria-selected={tab === item}
-        aria-controls="speech-tab-panel"
-        tabindex={tab === item ? 0 : -1}
-        onclick={() => (tab = item)}
-      >
-        {t(`speech_settings.tab.${item}`)}
-      </button>
-    {/each}
-  </div>
-
-  <div id="speech-tab-panel" role="tabpanel" aria-labelledby={`speech-tab-${tab}`}>
-    {#if choice === null}
-      <p class="muted">…</p>
-    {:else if tab === 'general'}
-      <fieldset class="outputs">
-        <legend>{t('speech_settings.output')}</legend>
-        {#each outputs as output (output)}
-          <label class="choice">
-            <input type="radio" name="output" value={output} bind:group={choice.output} />
-            <span>
-              {t(`speech_settings.output.${output}`)}
-              <small class="muted">{t(`speech_settings.output.${output}_hint`)}</small>
-            </span>
-          </label>
-        {/each}
-      </fieldset>
-      <p class="muted">{t('speech_settings.output_hint')}</p>
-      <h3>{t('speech_settings.cache')}</h3>
-      <label class="choice">
-        <input type="checkbox" bind:checked={choice.prepare} />
-        {t('speech_settings.prepare')}
-      </label>
-      <p class="muted">{t('speech_settings.prepare_hint')}</p>
-      {#if cache !== null}
-        <ul class="engines">
-          <li>
-            {t('speech_settings.cache_size', {
-              files: cache.files,
-              size: formatSize(cache.bytes, language),
-            })}
-          </li>
-          {#if cache.prepared.enabled}
+    <div class="tab-body">
+      {#if choice === null}
+        <p class="muted">…</p>
+      {:else if tab === 'general'}
+        <fieldset class="outputs">
+          <legend>{t('speech_settings.output')}</legend>
+          {#each outputs as output (output)}
+            <label class="choice">
+              <input type="radio" name="output" value={output} bind:group={choice.output} />
+              <span>
+                {t(`speech_settings.output.${output}`)}
+                <small class="muted">{t(`speech_settings.output.${output}_hint`)}</small>
+              </span>
+            </label>
+          {/each}
+        </fieldset>
+        <p class="muted">{t('speech_settings.output_hint')}</p>
+        <h3>{t('speech_settings.cache')}</h3>
+        <label class="choice">
+          <input type="checkbox" bind:checked={choice.prepare} />
+          {t('speech_settings.prepare')}
+        </label>
+        <p class="muted">{t('speech_settings.prepare_hint')}</p>
+        {#if cache !== null}
+          <ul class="engines">
             <li>
-              {t('speech_settings.prepared', {
-                done: cache.prepared.done,
-                total: cache.prepared.total,
+              {t('speech_settings.cache_size', {
+                files: cache.files,
+                size: formatSize(cache.bytes, language),
               })}
             </li>
-          {:else}
-            <li>{t('speech_settings.prepared_off')}</li>
-          {/if}
-        </ul>
-      {/if}
-      <div>
-        <button type="button" onclick={clearCache}>
-          <Eraser />{t('speech_settings.cache_clear')}
-        </button>
-      </div>
-      {#if engines !== null}
-        <h3>{t('speech_settings.engines')}</h3>
-        <ul class="engines">
-          <li>Piper: {t(engines.piper ? 'speech_settings.found' : 'speech_settings.not_found')}</li>
-          <li>
-            eSpeak NG: {t(engines.espeak ? 'speech_settings.found' : 'speech_settings.not_found')}
-          </li>
-        </ul>
-        {#if !engines.piper && !engines.espeak && choice.output === 'server'}
-          <p class="error">{t('view.voice.none')}</p>
+            {#if cache.prepared.enabled}
+              <li>
+                {t('speech_settings.prepared', {
+                  done: cache.prepared.done,
+                  total: cache.prepared.total,
+                })}
+              </li>
+            {:else}
+              <li>{t('speech_settings.prepared_off')}</li>
+            {/if}
+          </ul>
         {/if}
-      {/if}
-    {:else if tab === 'events'}
-      <p class="muted">{t('speech_settings.events_hint')}</p>
-      {#if choice.output === 'off'}
-        <p class="warning">{t('speech_settings.events_off')}</p>
-      {/if}
-      <div class="row">
-        <button type="button" onclick={() => setMuted([])}>
-          {t('speech_settings.all_on')}
-        </button>
-        <button type="button" onclick={() => setMuted([...serverKinds])}>
-          {t('speech_settings.all_off')}
-        </button>
-        <button type="button" onclick={() => setShort([...shortKinds])}>
-          {t('speech_settings.all_short')}
-        </button>
-        <button type="button" onclick={() => setShort([])}>
-          {t('speech_settings.all_long')}
-        </button>
-      </div>
-      <DataTable
-        rows={serverKinds}
-        columns={eventColumns}
-        key={(kind) => kind}
-        {t}
-        label={t('speech_settings.tab.events')}
-        empty=""
-      >
-        {#snippet cell(kind, column)}
-          {@const label = t(`view.say.${kind}`)}
-          {#if column.id === 'event'}
-            {label}
-          {:else if column.id === 'short'}
-            {#if hasShortForm(kind)}
+        <div>
+          <button type="button" onclick={clearCache}>
+            <Eraser />{t('speech_settings.cache_clear')}
+          </button>
+        </div>
+        {#if engines !== null}
+          <h3>{t('speech_settings.engines')}</h3>
+          <ul class="engines">
+            <li>
+              Piper: {t(engines.piper ? 'speech_settings.found' : 'speech_settings.not_found')}
+            </li>
+            <li>
+              eSpeak NG: {t(engines.espeak ? 'speech_settings.found' : 'speech_settings.not_found')}
+            </li>
+          </ul>
+          {#if !engines.piper && !engines.espeak && choice.output === 'server'}
+            <p class="error">{t('view.voice.none')}</p>
+          {/if}
+        {/if}
+      {:else if tab === 'events'}
+        <p class="muted">{t('speech_settings.events_hint')}</p>
+        {#if choice.output === 'off'}
+          <p class="warning">{t('speech_settings.events_off')}</p>
+        {/if}
+        <div class="row">
+          <button type="button" onclick={() => setMuted([])}>
+            {t('speech_settings.all_on')}
+          </button>
+          <button type="button" onclick={() => setMuted([...serverKinds])}>
+            {t('speech_settings.all_off')}
+          </button>
+          <button type="button" onclick={() => setShort([...shortKinds])}>
+            {t('speech_settings.all_short')}
+          </button>
+          <button type="button" onclick={() => setShort([])}>
+            {t('speech_settings.all_long')}
+          </button>
+        </div>
+        <DataTable
+          rows={serverKinds}
+          columns={eventColumns}
+          key={(kind) => kind}
+          {t}
+          label={t('speech_settings.tab.events')}
+          empty=""
+        >
+          {#snippet cell(kind, column)}
+            {@const label = t(`view.say.${kind}`)}
+            {#if column.id === 'event'}
+              {label}
+            {:else if column.id === 'short'}
+              {#if hasShortForm(kind)}
+                <input
+                  type="checkbox"
+                  aria-label={`${label}: ${t('speech_settings.short')}`}
+                  checked={choice?.short.includes(kind)}
+                  onchange={() => toggleShort(kind)}
+                />
+              {:else}
+                <span class="muted">–</span>
+              {/if}
+            {:else}
               <input
                 type="checkbox"
-                aria-label={`${label}: ${t('speech_settings.short')}`}
-                checked={choice?.short.includes(kind)}
-                onchange={() => toggleShort(kind)}
+                aria-label={label}
+                checked={!choice?.muted.includes(kind)}
+                onchange={() => toggleKind(kind)}
               />
-            {:else}
-              <span class="muted">–</span>
             {/if}
-          {:else}
-            <input
-              type="checkbox"
-              aria-label={label}
-              checked={!choice?.muted.includes(kind)}
-              onchange={() => toggleKind(kind)}
-            />
-          {/if}
-        {/snippet}
-      </DataTable>
-    {:else if tab === 'test'}
-      <SpeechTestPanel
-        {api}
-        {t}
-        {language}
-        {voices}
-        chosen={choice.voices}
-        short={choice.short}
-        output={choice.output}
-        {onloginchange}
-      />
-    {:else if tab === 'install'}
-      <VoiceInstallPanel {api} {t} {language} {onloginchange} onchange={reloadVoices} />
-    {:else}
-      <p class="muted">{t('speech_settings.voices_hint')}</p>
-      {#if choice.output !== 'server'}
-        <p class="muted">{t('speech_settings.voices_browser')}</p>
-      {/if}
-      {#if engines !== null && !engines.piper}
-        <p class="warning">{t('speech_settings.no_piper')}</p>
-      {/if}
-      {#each languages as language (language)}
-        {@const missing = missingVoice(choice.voices, voices, language)}
-        {#if missing !== null}
-          <div class="row missing">
-            <p class="warning">
-              {languageName(language)}: {t('speech_settings.missing', { voice: missing })}
-            </p>
-            <button type="button" onclick={() => setVoice(language, null)}>
-              {defaultLabel(language)}
-            </button>
-          </div>
+          {/snippet}
+        </DataTable>
+      {:else if tab === 'test'}
+        <SpeechTestPanel
+          {api}
+          {t}
+          {language}
+          {voices}
+          chosen={choice.voices}
+          short={choice.short}
+          output={choice.output}
+          {onloginchange}
+        />
+      {:else if tab === 'install'}
+        <VoiceInstallPanel {api} {t} {language} {onloginchange} onchange={reloadVoices} />
+      {:else}
+        <p class="muted">{t('speech_settings.voices_hint')}</p>
+        {#if choice.output !== 'server'}
+          <p class="muted">{t('speech_settings.voices_browser')}</p>
         {/if}
-      {/each}
-      <DataTable
-        rows={voiceRows}
-        columns={voiceColumns}
-        key={(row) => `${row.language}:${row.voice?.id ?? ''}`}
-        {t}
-        label={t('speech_settings.tab.voices')}
-        empty={t('speech_settings.no_voice')}
-      >
-        {#snippet cell(row, column)}
-          {#if column.id === 'chosen'}
-            <input
-              type="radio"
-              name={`voice-${row.language}`}
-              aria-label={row.voice === null ? defaultLabel(row.language) : voiceLabel(row.voice)}
-              checked={row.voice === null
-                ? choice?.voices[row.language] === undefined
-                : choice?.voices[row.language] === row.voice.id}
-              onchange={() => setVoice(row.language, row.voice?.id ?? null)}
-            />
-          {:else if column.id === 'language'}
-            {languageName(row.language)}
-          {:else if column.id === 'voice'}
-            {#if row.voice === null}
-              {defaultLabel(row.language)}
-            {:else}
-              <span class={row.voice.engine === 'piper' ? 'model' : ''}>
-                {voiceLabel(row.voice)}
-              </span>
-            {/if}
-          {:else}
-            {engineName(row.voice)}
+        {#if engines !== null && !engines.piper}
+          <p class="warning">{t('speech_settings.no_piper')}</p>
+        {/if}
+        {#each languages as language (language)}
+          {@const missing = missingVoice(choice.voices, voices, language)}
+          {#if missing !== null}
+            <div class="row missing">
+              <p class="warning">
+                {languageName(language)}: {t('speech_settings.missing', { voice: missing })}
+              </p>
+              <button type="button" onclick={() => setVoice(language, null)}>
+                {defaultLabel(language)}
+              </button>
+            </div>
           {/if}
-        {/snippet}
-      </DataTable>
-    {/if}
-  </div>
+        {/each}
+        <DataTable
+          rows={voiceRows}
+          columns={voiceColumns}
+          key={(row) => `${row.language}:${row.voice?.id ?? ''}`}
+          {t}
+          label={t('speech_settings.tab.voices')}
+          empty={t('speech_settings.no_voice')}
+        >
+          {#snippet cell(row, column)}
+            {#if column.id === 'chosen'}
+              <input
+                type="radio"
+                name={`voice-${row.language}`}
+                aria-label={row.voice === null ? defaultLabel(row.language) : voiceLabel(row.voice)}
+                checked={row.voice === null
+                  ? choice?.voices[row.language] === undefined
+                  : choice?.voices[row.language] === row.voice.id}
+                onchange={() => setVoice(row.language, row.voice?.id ?? null)}
+              />
+            {:else if column.id === 'language'}
+              {languageName(row.language)}
+            {:else if column.id === 'voice'}
+              {#if row.voice === null}
+                {defaultLabel(row.language)}
+              {:else}
+                <span class={row.voice.engine === 'piper' ? 'model' : ''}>
+                  {voiceLabel(row.voice)}
+                </span>
+              {/if}
+            {:else}
+              {engineName(row.voice)}
+            {/if}
+          {/snippet}
+        </DataTable>
+      {/if}
+    </div>
+  </Tabs>
 
   {#if tab !== 'install' && tab !== 'test'}
     {#if message}
@@ -452,29 +430,7 @@
     max-width: none;
   }
 
-  .tabs {
-    display: flex;
-    gap: 4px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .tabs button {
-    margin-bottom: -1px;
-    border: 1px solid transparent;
-    border-radius: 6px 6px 0 0;
-    background: none;
-    color: var(--muted);
-  }
-
-  .tabs button[aria-selected='true'] {
-    border-color: var(--border);
-    border-bottom-color: var(--bg);
-    background: var(--bg);
-    color: var(--fg);
-    font-weight: 600;
-  }
-
-  [role='tabpanel'] {
+  .tab-body {
     display: flex;
     flex-direction: column;
     gap: 10px;
