@@ -15,8 +15,16 @@ slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
 slotpilot-cc-wiring.workspace = true
 mdns-sd.workspace = true
+btleplug.workspace = true
+uuid.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
 serialport.workspace = true
 tracing.workspace = true
+
+# Only for its `vendored` feature: btleplug talks to BlueZ through libdbus.
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus.workspace = true
 
 [features]
 # A fake OSRP device over an in-memory byte stream, for tests of crates

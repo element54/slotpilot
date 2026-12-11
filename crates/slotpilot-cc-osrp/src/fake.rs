@@ -586,3 +586,206 @@ fn pump(mut socket: TcpStream, mut fake: FakeDevice) {
         }
     }
 }
+
+/// A fake OSRP device on Bluetooth LE: a [`FakeState`] behind the OSRP
+/// service, with what the radio adds. Tests change it at will.
+pub struct FakeBle {
+    pub device: Arc<Mutex<FakeState>>,
+    /// The advertised name.
+    pub name: Option<String>,
+    /// The ATT_MTU of every link.
+    pub mtu: usize,
+    /// Paired with this host; without, subscribing fails.
+    pub bonded: bool,
+    /// Advertising and reachable; out of range, links break.
+    pub in_range: bool,
+    /// Known to the system without a scan, as a paired device is.
+    pub known: bool,
+    /// Writes dropped because they came before the subscription.
+    pub dropped: usize,
+    /// The length of every write taken.
+    pub written: Vec<usize>,
+    /// The length of every notification sent.
+    pub notified: Vec<usize>,
+    /// Whether a notification held the end of one line and more.
+    pub lines_shared_a_piece: bool,
+    /// Subscriptions so far.
+    pub subscriptions: usize,
+}
+
+/// Fake Bluetooth LE air with fake devices, standing in for the radio.
+#[derive(Default)]
+pub struct FakeAir {
+    devices: Mutex<BTreeMap<String, Arc<Mutex<FakeBle>>>>,
+    /// Scans so far.
+    pub scans: std::sync::atomic::AtomicUsize,
+}
+
+impl FakeAir {
+    /// Adds a paired device in range with the uid `F00D`, as
+    /// [`FakeDevice::new`] makes it, under the peripheral id `id`.
+    pub fn add(&self, id: &str, name: Option<&str>, mtu: usize) -> Arc<Mutex<FakeBle>> {
+        let (_, device) = FakeDevice::new();
+        let ble = Arc::new(Mutex::new(FakeBle {
+            device,
+            name: name.map(str::to_owned),
+            mtu,
+            bonded: true,
+            in_range: true,
+            known: true,
+            dropped: 0,
+            written: Vec::new(),
+            notified: Vec::new(),
+            lines_shared_a_piece: false,
+            subscriptions: 0,
+        }));
+        self.devices
+            .lock()
+            .unwrap()
+            .insert(id.to_owned(), ble.clone());
+        ble
+    }
+}
+
+impl crate::ble::Central for FakeAir {
+    fn peripherals(
+        &self,
+        scan: Option<Duration>,
+    ) -> Result<Vec<crate::ble::Advertised>, crate::ble::BleError> {
+        if let Some(scan) = scan {
+            self.scans.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            thread::sleep(scan);
+        }
+        Ok(self
+            .devices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, ble)| {
+                let ble = ble.lock().unwrap();
+                if scan.is_some() {
+                    ble.in_range
+                } else {
+                    ble.known
+                }
+            })
+            .map(|(id, ble)| crate::ble::Advertised {
+                id: id.clone(),
+                name: ble.lock().unwrap().name.clone(),
+            })
+            .collect())
+    }
+
+    fn connect(&self, id: &str) -> Result<Box<dyn crate::ble::Link>, crate::ble::BleError> {
+        let ble = self
+            .devices
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| crate::ble::BleError::Connect("no such peripheral".into()))?;
+        if !ble.lock().unwrap().in_range {
+            return Err(crate::ble::BleError::Connect("out of range".into()));
+        }
+        Ok(Box::new(FakeBleLink {
+            ble,
+            stream: None,
+            pieces: 0,
+        }))
+    }
+}
+
+/// A link to a [`FakeBle`]: pieces no longer than its MTU allows, cut at
+/// changing places.
+struct FakeBleLink {
+    ble: Arc<Mutex<FakeBle>>,
+    /// The device's stream once subscribed.
+    stream: Option<FakeDevice>,
+    /// Notifications sent, to vary where the next one is cut.
+    pieces: usize,
+}
+
+impl FakeBleLink {
+    fn gone(&self) -> bool {
+        !self.ble.lock().unwrap().in_range
+    }
+}
+
+impl crate::ble::Link for FakeBleLink {
+    fn mtu(&self) -> usize {
+        self.ble.lock().unwrap().mtu
+    }
+
+    fn subscribe(&mut self) -> Result<(), crate::ble::BleError> {
+        let mut ble = self.ble.lock().unwrap();
+        if !ble.in_range {
+            return Err(crate::ble::BleError::Connect("out of range".into()));
+        }
+        if !ble.bonded {
+            return Err(crate::ble::BleError::Subscribe(
+                "insufficient encryption".into(),
+            ));
+        }
+        ble.subscriptions += 1;
+        // From now on this link is the device's connection; any other is
+        // taken over.
+        let stream = FakeDevice::connect(&ble.device)
+            .map_err(|e| crate::ble::BleError::Connect(e.to_string()))?;
+        self.stream = Some(stream);
+        Ok(())
+    }
+
+    fn write(&mut self, piece: &[u8]) -> io::Result<()> {
+        if self.gone() {
+            return Err(broken());
+        }
+        let mut ble = self.ble.lock().unwrap();
+        if piece.is_empty() || piece.len() > ble.mtu - 3 {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                format!("a write of {} bytes", piece.len()),
+            ));
+        }
+        let Some(stream) = self.stream.as_mut() else {
+            ble.dropped += 1;
+            return Ok(());
+        };
+        ble.written.push(piece.len());
+        drop(ble);
+        stream.write_all(piece)
+    }
+
+    fn receive(&mut self, wait: Duration) -> io::Result<Option<Vec<u8>>> {
+        if self.gone() {
+            return Err(broken());
+        }
+        let Some(stream) = self.stream.as_mut() else {
+            thread::sleep(wait);
+            return Ok(None);
+        };
+        let most = self.ble.lock().unwrap().mtu - 3;
+        // Cut at changing places: 1, 7, the most, 3, 13, …
+        let sizes = [1, 7, most, 3, 13, most, 2, 40];
+        let size = sizes[self.pieces % sizes.len()].min(most);
+        let mut piece = vec![0u8; size];
+        let mut filled = 0;
+        while filled < size {
+            match stream.read(&mut piece[filled..]) {
+                Ok(n) => filled += n,
+                Err(e) if e.kind() == ErrorKind::TimedOut => break,
+                Err(e) => return Err(e),
+            }
+        }
+        if filled == 0 {
+            return Ok(None);
+        }
+        piece.truncate(filled);
+        self.pieces += 1;
+        let mut ble = self.ble.lock().unwrap();
+        ble.notified.push(filled);
+        if piece[..filled - 1].contains(&b'\n') {
+            ble.lines_shared_a_piece = true;
+        }
+        Ok(Some(piece))
+    }
+}

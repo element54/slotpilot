@@ -9,10 +9,11 @@
 //!   thread of its own, turning input changes into track events with the
 //!   tracker from `slotpilot-cc-wiring`, which the legacy connectors use too.
 //!
-//! A device is reached on a serial port ([`open`]) or over TCP
-//! ([`net`]), found on the local network by mDNS if wanted
-//! ([`discovery`]).
+//! A device is reached on a serial port ([`open`]), over TCP ([`net`]),
+//! found on the local network by mDNS if wanted ([`discovery`]), or over
+//! Bluetooth LE ([`ble`]), found by its uid among the devices nearby.
 
+pub mod ble;
 pub mod device;
 pub mod discovery;
 #[cfg(any(test, feature = "fake"))]
@@ -23,9 +24,16 @@ pub mod net;
 #[cfg(test)]
 mod sessions;
 
+pub use ble::{BleError, BleStream, Bluetooth, Search};
 pub use device::{
-    OpenError, Osrp, OsrpController, PinProblem, Reopen, SerialPort, Timing, open, open_port,
-    start, start_expecting, start_resuming,
+    OpenError, Osrp, OsrpController, PinProblem, Reopen, SerialPort, Timing, greet, open,
+    open_port, start, start_expecting, start_resuming,
 };
+pub use message::Hello;
+
+// Only for its `vendored` feature, which builds libdbus for btleplug
+// from source, so no system package is needed on Linux.
+#[cfg(target_os = "linux")]
+use dbus as _;
 pub use discovery::{Discovery, Found};
 pub use net::{TCP_PORT, connect, connect_host, open_tcp};
