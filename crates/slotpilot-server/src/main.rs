@@ -26,6 +26,7 @@ mod auth;
 mod backup_api;
 mod browser;
 mod cli;
+mod command_api;
 mod compression;
 mod connector;
 mod connector_test;
@@ -84,6 +85,7 @@ use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
 use crate::browser::BrowserState;
 use crate::cli::Command;
+use crate::command_api::CommandState;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::controller_log::ControllerLog;
 use crate::diag_api::DiagState;
@@ -337,6 +339,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             },
         }))
         .merge(run_api::router(RunState { app: app.clone() }))
+        .merge(command_api::router(CommandState {
+            auth: auth.clone(),
+            app: app.clone(),
+        }))
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
             app: app.clone(),

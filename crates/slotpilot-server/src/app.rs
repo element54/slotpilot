@@ -945,6 +945,12 @@ impl App {
             tracing::debug!("unreadable message from a browser: {error}");
             ErrorCode::BadMessage
         })?;
+        self.command(message, role)
+    }
+
+    /// Runs `message`, read already, for a user with `role` (`None`: not
+    /// logged in): over the WebSocket and `POST /api/commands`.
+    pub fn command(&self, message: ClientMessage, role: Option<Role>) -> Result<(), ErrorCode> {
         let outcome = self.dispatch(message.clone(), role);
         log_message(&message, role, outcome);
         outcome
