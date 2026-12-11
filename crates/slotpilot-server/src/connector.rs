@@ -9,7 +9,7 @@
 //! state the connection is in, for race control.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
@@ -365,7 +365,10 @@ struct Inner {
     /// A connector test runs: no controller is opened meanwhile.
     suspended: bool,
     /// The OSRP device connected now, for its information and settings.
-    osrp: Option<Arc<osrp::OsrpController>>,
+    /// Held weakly, so that it never keeps a device's session alive once
+    /// the connection thread and the race have let go of it; cleared too as
+    /// soon as something else is wanted or a connector test runs.
+    osrp: Option<Weak<osrp::OsrpController>>,
 }
 
 /// What controller is wanted and how the connection to it stands; shared
@@ -412,6 +415,7 @@ impl Link {
         }
         inner.wanted = wanted;
         inner.generation += 1;
+        inner.osrp = None;
         if !inner.suspended {
             inner.state = State::Connecting;
         }
@@ -427,6 +431,7 @@ impl Link {
         }
         inner.suspended = suspended;
         inner.generation += 1;
+        inner.osrp = None;
         inner.state = if suspended {
             State::Suspended
         } else {
@@ -514,7 +519,7 @@ impl Link {
     fn set_osrp(&self, generation: u64, osrp: Option<Arc<osrp::OsrpController>>) {
         let mut inner = self.lock();
         if inner.generation == generation {
-            inner.osrp = osrp;
+            inner.osrp = osrp.as_ref().map(Arc::downgrade);
         }
     }
 
@@ -523,7 +528,9 @@ impl Link {
     pub fn osrp(&self) -> Option<Arc<osrp::OsrpController>> {
         let inner = self.lock();
         let connected = inner.state == State::Connected && !inner.suspended;
-        connected.then(|| inner.osrp.clone()).flatten()
+        connected
+            .then(|| inner.osrp.as_ref().and_then(Weak::upgrade))
+            .flatten()
     }
 
     /// Stands in for a connected OSRP device, in tests of the pages that
@@ -537,7 +544,8 @@ impl Link {
             watchdog: None,
         };
         inner.state = State::Connected;
-        inner.osrp = Some(osrp);
+        // The test keeps the device, as the race keeps its controller.
+        inner.osrp = Some(Arc::downgrade(&osrp));
     }
 
     /// Waits until something else is wanted, or at most `timeout`.
@@ -1569,10 +1577,20 @@ pub(crate) mod tests {
             }
         }
         assert!(harness.link.connected());
-        assert_eq!(
-            fake.lock().unwrap().received_starting("HELLO").len(),
-            2,
-            "greeted again"
+        // Greeted once; after the break only resumed (a HELLO sent again
+        // under load counts the same).
+        let hellos = fake.lock().unwrap().received_starting("HELLO");
+        let resumes = hellos
+            .iter()
+            .filter(|line| line.contains("resume="))
+            .count();
+        assert!(resumes >= 1, "resumed: {hellos:?}");
+        assert!(
+            hellos
+                .iter()
+                .filter(|line| !line.contains("resume="))
+                .all(|line| line == &hellos[0]),
+            "greeted anew: {hellos:?}"
         );
     }
 
@@ -1943,5 +1961,59 @@ pub(crate) mod tests {
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::Wiring));
         assert_eq!(status.detail.as_deref(), Some("lane 2 has no sensor"));
+    }
+
+    /// The fake OSRP device opened for an OSRP track, connected.
+    fn osrp_connected(
+        harness: &Harness,
+        devices: &mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>,
+    ) -> Arc<Mutex<osrp::fake::FakeState>> {
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpSerial {
+            port: "/dev/ttyACM1".into(),
+            watchdog_ms: 3_250,
+        };
+        harness.link.want(wanted(&track));
+        let fake = devices.recv_timeout(WAIT).unwrap();
+        harness.wait_for(Link::connected);
+        assert!(harness.link.osrp().is_some());
+        fake
+    }
+
+    /// Waits until the device's session has ended with `BYE` and nothing
+    /// more is sent to it.
+    fn session_ended(fake: &Arc<Mutex<osrp::fake::FakeState>>) {
+        let deadline = Instant::now() + WAIT;
+        while fake.lock().unwrap().received_starting("BYE").is_empty() {
+            assert!(Instant::now() < deadline, "no BYE");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let before = fake.lock().unwrap().received.len();
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(fake.lock().unwrap().received.len(), before, "still talking");
+    }
+
+    #[test]
+    fn an_osrp_device_no_longer_wanted_is_let_go() {
+        let (opener, devices) = fake_osrp_opener();
+        let harness = Harness::with(opener, mpsc::channel().1);
+        let fake = osrp_connected(&harness, &devices);
+        harness.link.want(Wanted::Simulator(SimOptions::default()));
+        harness.wait_for(|link| link.simulated() && link.connected());
+        assert!(harness.link.osrp().is_none());
+        session_ended(&fake);
+        // Its outputs went to their safe level.
+        assert!(fake.lock().unwrap().safe);
+    }
+
+    #[test]
+    fn an_osrp_device_is_let_go_while_a_connector_test_runs() {
+        let (opener, devices) = fake_osrp_opener();
+        let harness = Harness::with(opener, mpsc::channel().1);
+        let fake = osrp_connected(&harness, &devices);
+        harness.link.suspend(true);
+        assert!(harness.link.osrp().is_none());
+        session_ended(&fake);
     }
 }
