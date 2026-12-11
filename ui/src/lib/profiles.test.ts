@@ -285,7 +285,7 @@ describe('track wiring', () => {
       expect(trackFileFrom(form).controller).toEqual({ kind: 'osrp_serial', port: 'COM4' });
     }
     expect(trackFormFrom(wiredFile).watchdogS).toBeNull();
-    for (const wrong of [0.4, 61, Number.NaN]) {
+    for (const wrong of [0.5, 1.4, 61, Number.NaN]) {
       form.watchdogS = wrong;
       expect(trackProblems(form)).toEqual([{ key: 'profiles.problem.watchdog' }]);
     }

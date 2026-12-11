@@ -79,7 +79,7 @@ export type ControllerFile = NonNullable<TrackFile['controller']>;
 /** An OSRP device's watchdog time unless the track profile says
  * otherwise, and the range it may have, in seconds. */
 export const OSRP_WATCHDOG_S = 2;
-export const OSRP_WATCHDOG_MIN_S = 0.5;
+export const OSRP_WATCHDOG_MIN_S = 1.5;
 export const OSRP_WATCHDOG_MAX_S = 60;
 
 export type TrackFile = Schemas['TrackProfile'];

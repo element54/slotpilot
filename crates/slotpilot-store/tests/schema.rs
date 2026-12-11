@@ -250,7 +250,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "controller",
-            json!({"kind": "osrp_tcp", "uid": "7C1F", "watchdog_s": 0.5}),
+            json!({"kind": "osrp_tcp", "uid": "7C1F", "watchdog_s": 1.5}),
         ),
         set(
             &wired,
@@ -365,7 +365,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "controller",
-            json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 0.4}),
+            json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 0}),
         ),
         set(
             &wired,
@@ -401,7 +401,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "controller",
-            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0.4}),
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
