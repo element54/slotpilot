@@ -1921,6 +1921,7 @@ dependencies = [
  "dirs",
  "futures-util",
  "getrandom 0.4.3",
+ "jsonschema",
  "md-5",
  "qrcode",
  "rust-embed",
@@ -1963,6 +1964,7 @@ dependencies = [
  "slotpilot-core",
  "tempfile",
  "tracing",
+ "utoipa",
  "zip",
 ]
 

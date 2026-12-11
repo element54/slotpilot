@@ -12,6 +12,7 @@ use crate::results::{
 
 /// What a penalty takes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResultPenaltyKind {
     /// Added to the driver's total time.

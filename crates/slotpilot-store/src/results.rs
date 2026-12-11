@@ -39,6 +39,7 @@ pub struct ResultId(pub i64);
 
 /// What a result is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ResultKind {
     Practice,
@@ -53,6 +54,7 @@ pub enum ResultKind {
 
 /// The part of a race in heats a heat belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ResultRound {
     Heats,
@@ -61,6 +63,7 @@ pub enum ResultRound {
 
 /// Which heat of a race in heats a result is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ResultHeat {
     /// Counting from 1, in driving order over all rounds.
     pub number: usize,
@@ -69,6 +72,7 @@ pub struct ResultHeat {
 
 /// A profile by id and name, as it was when the run was driven.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ResultProfile {
     pub id: String,
     pub name: String,
@@ -76,6 +80,7 @@ pub struct ResultProfile {
 
 /// How long the run was meant to last.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ResultLength {
     Laps { laps: usize },
@@ -84,6 +89,7 @@ pub enum ResultLength {
 
 /// A driver as they were named when the run was driven.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ResultDriver {
     pub id: i64,
     pub name: String,
@@ -115,6 +121,7 @@ pub struct ResultDriverChange {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ResultCar {
     pub id: i64,
     pub name: String,

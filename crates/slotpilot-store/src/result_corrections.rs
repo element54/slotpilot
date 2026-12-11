@@ -17,6 +17,7 @@ use crate::results::{
 /// What a correction did. Laps count from 1, as the corrected laps stood
 /// when it was made.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResultCorrectionKind {
     /// The lap held a pass the sensor missed: it became two laps of half
