@@ -616,6 +616,35 @@ mod tests {
     }
 
     #[test]
+    fn api_tokens_are_those_of_the_backup_after_a_restore() {
+        let (source, mut db) = data_folder("Anna");
+        fn token<'a>(name: &'a str, hash: &'a str) -> crate::NewApiToken<'a> {
+            crate::NewApiToken {
+                name,
+                role: crate::Role::RaceControl,
+                secret_hash: hash,
+                created_at: 100,
+                created_by: "Anna",
+                expires_at: None,
+            }
+        }
+        db.create_api_token(&token("Board", "kept")).unwrap();
+        let zip = backup_of(source.path(), &db);
+        let (target, mut target_db) = data_folder("Bert");
+        target_db
+            .create_api_token(&token("Later", "made-after"))
+            .unwrap();
+        drop(target_db);
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        assert!(db.api_token_by_hash("kept", 100).unwrap().is_some());
+        assert_eq!(db.api_token_by_hash("made-after", 100).unwrap(), None);
+    }
+
+    #[test]
     fn what_the_backup_lacks_is_removed() {
         let (source, db) = data_folder("Anna");
         fs::remove_dir_all(source.path().join("voices")).unwrap();
