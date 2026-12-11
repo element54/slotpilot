@@ -22,6 +22,8 @@
     label: string;
     /** Shown instead of the table while there are no rows at all. */
     empty: string;
+    /** The rows are still being loaded: says so instead of `empty`. */
+    loading?: boolean;
     /** Buttons of the page, beside the search. */
     toolbar?: Snippet;
     /** Classes of a row, e.g. to grey it out. */
@@ -40,6 +42,7 @@
     t,
     label,
     empty,
+    loading = false,
     toolbar,
     rowClass,
     initialSort = null,
@@ -78,7 +81,9 @@
     </div>
   {/if}
 
-  {#if rows.length === 0}
+  {#if rows.length === 0 && loading}
+    <p class="muted" role="status">{t('state.loading')}</p>
+  {:else if rows.length === 0}
     <p class="muted">{empty}</p>
   {:else if shown.length === 0}
     <p class="muted">{t('table.no_match')}</p>

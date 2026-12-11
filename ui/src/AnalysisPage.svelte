@@ -122,7 +122,7 @@
 
 <div class="analysis">
   {#if result === null}
-    <p class="message">{loaded ? problem : t('analysis.loading')}</p>
+    <p class="message">{loaded ? problem : t('state.loading')}</p>
   {:else}
     <header>
       <div class="titles">

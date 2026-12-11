@@ -172,6 +172,7 @@
       {t}
       label={t('users.title')}
       empty={t('users.none')}
+      loading={!loaded && error === null}
       toolbar={tools}
       initialSort={{ column: 'name', direction: 'asc' }}
     >

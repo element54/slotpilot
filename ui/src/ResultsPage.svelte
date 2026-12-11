@@ -618,7 +618,8 @@
         key={(row) => row.id}
         {t}
         label={t('results.title')}
-        empty={loaded ? t('results.empty') : '…'}
+        empty={t('results.empty')}
+        loading={!loaded && error === null}
       >
         {#snippet cell(result, column)}
           {#if column.id === 'title'}

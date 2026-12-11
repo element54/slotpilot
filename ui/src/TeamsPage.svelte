@@ -172,6 +172,7 @@
       {t}
       label={t('teams.title')}
       empty={t('teams.none')}
+      loading={!loaded && error === null}
       toolbar={tools}
       initialSort={{ column: 'name', direction: 'asc' }}
     >

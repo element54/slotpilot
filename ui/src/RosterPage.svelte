@@ -379,6 +379,7 @@
         {t}
         label={t('roster.drivers')}
         empty={t('roster.no_drivers')}
+        loading={!loaded && error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >
@@ -445,6 +446,7 @@
         {t}
         label={t('roster.cars')}
         empty={t('roster.no_cars')}
+        loading={!loaded && error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >

@@ -305,6 +305,7 @@ const de = {
   'controller.error.unreachable': 'Das Gerät ist unter dieser Adresse nicht erreichbar.',
   'controller.error.not_announced': 'Kein Gerät mit dieser uid meldet sich im Netzwerk.',
   'controller.error.wrong_device': 'Es hat ein anderes Gerät geantwortet.',
+  'state.loading': 'Wird geladen …',
   'action.ok': 'OK',
   'action.delete': 'Löschen',
   'action.cancel': 'Abbrechen',
@@ -592,7 +593,6 @@ const de = {
   'about.repository': 'Quellcode',
   'about.license': 'Lizenz',
   'about.license_text': 'GNU General Public License, Version 3 oder neuer (GPL-3.0-or-later)',
-  'about.loading': 'Wird geladen …',
   'about.licenses_hint':
     'SlotPilot enthält die folgenden Komponenten anderer Autoren. Sie stehen unter ihren eigenen Lizenzen.',
   'about.licenses_ui': 'Browser-Oberfläche',
@@ -805,7 +805,6 @@ const de = {
   'analysis.no_events': 'Noch keine Ereignisse',
   'analysis.no_laps': 'Noch keine Rundenzeiten.',
   'analysis.title': 'Analyse',
-  'analysis.loading': 'Lädt …',
   'analysis.event_lap': 'Runde {lap}: {text}',
   'analysis.event.stood': '{text}, {duration} s Stillstand',
   'analysis.event.pause': 'Pause',

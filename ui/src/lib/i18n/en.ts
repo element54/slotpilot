@@ -298,6 +298,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller.error.unreachable': 'the device cannot be reached at this address.',
   'controller.error.not_announced': 'no device with this uid announces itself on the network.',
   'controller.error.wrong_device': 'another device answered.',
+  'state.loading': 'Loading …',
   'action.ok': 'OK',
   'action.delete': 'Delete',
   'action.cancel': 'Cancel',
@@ -585,7 +586,6 @@ const en: Record<keyof typeof de, Message> = {
   'about.repository': 'Source code',
   'about.license': 'Licence',
   'about.license_text': 'GNU General Public License, version 3 or later (GPL-3.0-or-later)',
-  'about.loading': 'Loading …',
   'about.licenses_hint':
     'SlotPilot includes the following components by other authors. They are under licences of their own.',
   'about.licenses_ui': 'Browser UI',
@@ -797,7 +797,6 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.no_events': 'No events yet',
   'analysis.no_laps': 'No lap times yet.',
   'analysis.title': 'Analysis',
-  'analysis.loading': 'Loading …',
   'analysis.event_lap': 'Lap {lap}: {text}',
   'analysis.event.stood': '{text}, stopped for {duration} s',
   'analysis.event.pause': 'pause',

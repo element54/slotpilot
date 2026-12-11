@@ -154,7 +154,7 @@
         {formatSize(download.done_bytes, language)} / {formatSize(download.total_bytes, language)}
       </span>
     {:else if download.state === 'done'}
-      <p class="success">{t('voice_install.downloaded', { voice: download.id })}</p>
+      <p class="success" role="status">{t('voice_install.downloaded', { voice: download.id })}</p>
     {:else}
       <p class="error" role="alert">
         {t(`voice_install.failed.${download.error ?? 'network'}`, { voice: download.id })}

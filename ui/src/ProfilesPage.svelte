@@ -879,6 +879,7 @@
         {t}
         label={t('profiles.tracks')}
         empty={t('profiles.none')}
+        loading={!loaded && error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >
@@ -910,6 +911,7 @@
         {t}
         label={t('profiles.races')}
         empty={t('profiles.none')}
+        loading={!loaded && error === null}
         toolbar={tools}
         initialSort={{ column: 'name', direction: 'asc' }}
       >
