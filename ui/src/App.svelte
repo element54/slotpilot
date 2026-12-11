@@ -1258,11 +1258,6 @@
     border-color: var(--accent);
   }
 
-  .hint {
-    margin: 0;
-    color: var(--muted);
-  }
-
   .visually-hidden {
     position: absolute;
     width: 1px;

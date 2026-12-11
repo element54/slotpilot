@@ -176,15 +176,7 @@
   }
 
   .muted {
-    color: var(--muted);
     margin: 0;
-  }
-
-  .num {
-    text-align: right;
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
 
   .sort {

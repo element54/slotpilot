@@ -82,7 +82,6 @@
   }
 
   .muted {
-    color: var(--muted);
     font-size: 15px;
   }
 </style>

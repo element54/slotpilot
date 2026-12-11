@@ -1903,18 +1903,6 @@
 {/if}
 
 <style>
-  .hint {
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.9em;
-  }
-
-  .buttons {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
   .swatches {
     display: flex;
     gap: 3px;
@@ -1926,58 +1914,6 @@
     border-radius: 4px;
     background: var(--lane-color);
     border: 1px solid var(--border);
-  }
-
-  .form {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 12px 12px;
-    margin: 0;
-  }
-
-  legend {
-    padding: 0 6px;
-    font-weight: 600;
-  }
-
-  .form label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .form label.check {
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .form input:not([type='checkbox']):not([type='color']),
-  .form select {
-    box-sizing: border-box;
-    width: 100%;
-  }
-
-  .form input[type='color'] {
-    box-sizing: border-box;
-    width: 100%;
-    height: 42px;
-    padding: 4px;
-  }
-
-  .pair {
-    display: flex;
-    gap: 12px;
   }
 
   .tab-body {
@@ -2103,9 +2039,5 @@
     margin: 0;
     padding-left: 20px;
     color: var(--paused-fg);
-  }
-
-  .muted {
-    color: var(--muted);
   }
 </style>

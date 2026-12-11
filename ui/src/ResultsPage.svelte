@@ -690,10 +690,6 @@
     color: var(--fuel-empty);
   }
 
-  .muted {
-    color: var(--muted);
-  }
-
   .run {
     list-style: none;
     margin: 0;
@@ -736,12 +732,6 @@
 
   dd {
     margin: 0;
-  }
-
-  .num {
-    text-align: right;
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
   }
 
   .laps {

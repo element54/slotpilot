@@ -242,6 +242,98 @@ a.button.primary {
   font-weight: 600;
 }
 
+/* Shared building blocks of pages and forms. */
+.muted {
+  color: var(--muted);
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+/* Numbers in tables and lists: right-aligned, digits of equal width. */
+.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form label {
+  flex: 1;
+  min-width: 0;
+}
+
+.form input:not([type='checkbox']):not([type='radio']):not([type='color']),
+.form select {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.form input[type='color'] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px;
+  padding: 4px;
+}
+
+/* Fields side by side. */
+.pair {
+  display: flex;
+  gap: 12px;
+}
+
+/* A label with its checkbox or radio button before the text. */
+label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+/* The row of a form's buttons (save, cancel). */
+.buttons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+/* A group without a frame, e.g. choices under a heading. */
+fieldset.plain {
+  padding: 0;
+  border: none;
+}
+
+fieldset.plain > legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+
 .error,
 .success {
   padding: 8px 12px;

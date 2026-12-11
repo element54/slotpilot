@@ -363,24 +363,24 @@
           <thead>
             <tr>
               <th>{t('wiring.latency_display')}</th>
-              <th class="value">{t('wiring.latency_count')}</th>
-              <th class="value">{t('wiring.latency_median')}</th>
-              <th class="value">{t('wiring.latency_max')}</th>
-              <th class="value">{t('wiring.latency_over')}</th>
-              <th class="value">{t('wiring.latency_last')}</th>
+              <th class="num">{t('wiring.latency_count')}</th>
+              <th class="num">{t('wiring.latency_median')}</th>
+              <th class="num">{t('wiring.latency_max')}</th>
+              <th class="num">{t('wiring.latency_over')}</th>
+              <th class="num">{t('wiring.latency_last')}</th>
             </tr>
           </thead>
           <tbody>
             {#each diagnostics.latency as display (display.display)}
               <tr>
                 <td>{display.display}</td>
-                <td class="value">{display.count}</td>
-                <td class="value">{t('wiring.latency_ms', { ms: display.median_ms })}</td>
-                <td class="value" class:alert={display.max_ms > 200}>
+                <td class="num">{display.count}</td>
+                <td class="num">{t('wiring.latency_ms', { ms: display.median_ms })}</td>
+                <td class="num" class:alert={display.max_ms > 200}>
                   {t('wiring.latency_ms', { ms: display.max_ms })}
                 </td>
-                <td class="value" class:alert={display.over_limit > 0}>{display.over_limit}</td>
-                <td class="value">
+                <td class="num" class:alert={display.over_limit > 0}>{display.over_limit}</td>
+                <td class="num">
                   {t('wiring.latency_parts', {
                     controller: display.last.controller_ms,
                     service: display.last.service_ms,
@@ -398,11 +398,6 @@
 {/if}
 
 <style>
-  .latency .value {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
   .latency .alert {
     font-weight: 600;
   }
@@ -445,10 +440,6 @@
   code {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-  }
-
-  .muted {
-    color: var(--muted);
   }
 
   .alert {

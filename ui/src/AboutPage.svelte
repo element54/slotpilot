@@ -158,10 +158,6 @@
     font-family: 'JetBrains Mono', ui-monospace, monospace;
   }
 
-  .muted {
-    color: var(--muted);
-  }
-
   .search {
     display: flex;
     flex-direction: column;

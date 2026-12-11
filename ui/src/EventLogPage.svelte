@@ -300,17 +300,11 @@
     text-decoration: none;
   }
 
-  .muted {
-    color: var(--muted);
-  }
-
   .filter {
-    display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     gap: 0.4rem 1rem;
     align-items: center;
-    border: 1px solid var(--border);
-    border-radius: 6px;
     background: var(--surface);
   }
 

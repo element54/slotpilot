@@ -207,7 +207,7 @@
 
   <fieldset>
     <legend>{t('view.lanes')}</legend>
-    <label class="choice">
+    <label class="check">
       <input
         type="checkbox"
         checked={lanes === null}
@@ -217,7 +217,7 @@
     </label>
     <div class="lanes">
       {#each Array.from({ length: laneCount }, (_, index) => index) as lane (lane)}
-        <label class="choice lane" style:--lane-color={trackLanes[lane]?.color ?? 'transparent'}>
+        <label class="check lane" style:--lane-color={trackLanes[lane]?.color ?? 'transparent'}>
           <input
             type="checkbox"
             checked={chosen(lane)}
@@ -234,7 +234,7 @@
     <legend>{t('view.design')}</legend>
     <div class="options">
       {#each designs as option (option)}
-        <label class="choice">
+        <label class="check">
           <input type="radio" name="design" value={option} bind:group={design} />
           {t(`view.design.${option}`)}
         </label>
@@ -270,14 +270,14 @@
     </label>
   </div>
 
-  <label class="choice">
+  <label class="check">
     <input type="checkbox" bind:checked={winner} />
     {t('view.winner_screen')}
   </label>
 
   <fieldset>
     <legend>{t('view.sound')}</legend>
-    <label class="choice">
+    <label class="check">
       <input type="checkbox" bind:checked={sound} />
       {t('view.sound_on_display')}
     </label>
@@ -456,11 +456,6 @@
     margin-left: auto;
   }
 
-  .hint {
-    margin: 0;
-    color: var(--muted);
-  }
-
   fieldset {
     margin: 0;
     padding: 16px 20px;
@@ -483,13 +478,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px 20px;
-  }
-
-  .choice {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
   }
 
   .swatch {

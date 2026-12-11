@@ -231,7 +231,7 @@
         <fieldset class="outputs">
           <legend>{t('speech_settings.output')}</legend>
           {#each outputs as output (output)}
-            <label class="choice">
+            <label class="check">
               <input type="radio" name="output" value={output} bind:group={choice.output} />
               <span>
                 {t(`speech_settings.output.${output}`)}
@@ -242,7 +242,7 @@
         </fieldset>
         <p class="muted">{t('speech_settings.output_hint')}</p>
         <h3>{t('speech_settings.cache')}</h3>
-        <label class="choice">
+        <label class="check">
           <input type="checkbox" bind:checked={choice.prepare} />
           {t('speech_settings.prepare')}
         </label>
@@ -446,20 +446,13 @@
     padding-left: 20px;
   }
 
-  .choice {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-  }
-
   .outputs {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  .outputs .choice {
+  .outputs .check {
     align-items: flex-start;
   }
 
@@ -483,7 +476,6 @@
 
   .muted {
     margin: 0;
-    color: var(--muted);
   }
 
   .warning {

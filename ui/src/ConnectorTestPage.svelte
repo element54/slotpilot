@@ -465,18 +465,6 @@
     margin-right: auto;
   }
 
-  label.check {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
-    color: var(--fg);
-    font-weight: 400;
-  }
-
-  .muted {
-    color: var(--muted);
-  }
-
   .small {
     font-size: 13px;
   }

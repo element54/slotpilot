@@ -58,17 +58,17 @@
 
 <form class="panel" onsubmit={save}>
   <h2>{t('browser_settings.title')}</h2>
-  <fieldset disabled={open === null}>
+  <fieldset class="plain" disabled={open === null}>
     <legend>{t('browser_settings.on_start')}</legend>
-    <label class="choice">
+    <label class="check">
       <input type="radio" value="off" bind:group={open} />
       {t('browser_settings.open_off')}
     </label>
-    <label class="choice">
+    <label class="check">
       <input type="radio" value="home" bind:group={open} />
       {t('browser_settings.open_home')}
     </label>
-    <label class="choice">
+    <label class="check">
       <input type="radio" value="preset" bind:group={open} disabled={presets.length === 0} />
       {t('browser_settings.open_preset')}
     </label>
@@ -105,34 +105,10 @@
     max-width: 640px;
   }
 
-  fieldset {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 0;
-    padding: 0;
-    border: none;
-  }
-
-  legend {
-    margin-bottom: 8px;
-    font-weight: 600;
-  }
-
-  .choice {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
   .preset {
     display: flex;
     flex-direction: column;
     gap: 6px;
     margin-left: 28px;
-  }
-
-  .muted {
-    color: var(--muted);
   }
 </style>
