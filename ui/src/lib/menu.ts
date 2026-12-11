@@ -206,6 +206,7 @@ const paths: Record<Page, string> = {
 /** The pages that are a table over the whole width (`DataTable.svelte`);
  * the others keep a readable width. */
 const widePages: readonly Page[] = [
+  'results',
   'records',
   'log',
   'analysis',
@@ -226,7 +227,7 @@ export function isWidePage(page: Page): boolean {
 /** What a list page shows instead of its table: a form for a new entry,
  * or an action on an existing one, named by its id. */
 export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
-export type EditorAction = 'edit' | 'copy' | 'password';
+export type EditorAction = 'edit' | 'copy' | 'password' | 'view';
 
 /** Where the app is: a page, and on a list page the form it shows, if any. */
 export interface Place {
@@ -244,12 +245,16 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   race_profiles: ['edit', 'copy'],
   track_profiles: ['edit', 'copy'],
   users: ['password'],
+  results: ['view'],
 };
+
+/** List pages without a form for a new entry. */
+const withoutNew: readonly Page[] = ['results'];
 
 /** The address of a page of race control, with the form it shows, if any. */
 export function pageUrl(page: Page, editor: Editor | null = null): string {
   if (editor === null || editorActions[page] === undefined) return paths[page];
-  if (editor.kind === 'new') return `${paths[page]}/new`;
+  if (editor.kind === 'new') return withoutNew.includes(page) ? paths[page] : `${paths[page]}/new`;
   return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`;
 }
 
@@ -267,7 +272,7 @@ export function placeFromPath(pathname: string): Place {
     const prefix = `${paths[listPage]}/`;
     if (!path.startsWith(prefix)) continue;
     const rest = path.slice(prefix.length).split('/');
-    if (rest.length === 1 && rest[0] === 'new') {
+    if (rest.length === 1 && rest[0] === 'new' && !withoutNew.includes(listPage)) {
       return { page: listPage, editor: { kind: 'new' } };
     }
     const action = rest[1] as EditorAction;

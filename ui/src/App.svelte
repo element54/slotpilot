@@ -579,7 +579,16 @@
     {:else if page === 'records'}
       <RecordsPage {api} {t} {language} chosenTrack={snapshot?.track.id ?? null} />
     {:else if page === 'results'}
-      <ResultsPage {api} {t} {language} {role} onloginchange={recheckLogin} />
+      <ResultsPage
+        {api}
+        {t}
+        {language}
+        {role}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'analysis' && shownResult !== null}
       {#key shownResult}
         <AnalysisPage {api} snapshot={snapshot ?? null} resultId={shownResult} {language} {t} />

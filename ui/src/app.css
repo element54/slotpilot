@@ -388,6 +388,11 @@ fieldset.plain > legend {
   background: var(--row-hover);
 }
 
+.table-frame th.num,
+.table-frame td.num {
+  text-align: right;
+}
+
 .table-frame caption {
   text-align: left;
   font-weight: 600;

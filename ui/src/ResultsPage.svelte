@@ -13,6 +13,10 @@
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
+  import { pageUrl, type Editor } from './lib/menu';
+  import type { Column } from './lib/table';
+  import DataTable from './DataTable.svelte';
+  import IconButton from './IconButton.svelte';
   import { hasTiming, speedOf, timingSummary } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';
   import {
@@ -60,16 +64,56 @@
     role: Role | null;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
+    /** The result shown instead of the list (`view`), if any. */
+    editor: Editor | null;
+    onopen: (editor: Editor) => void;
+    onclose: () => void;
   }
 
-  let { api, t, language, role, onloginchange }: Props = $props();
+  let { api, t, language, role, onloginchange, editor, onopen, onclose }: Props = $props();
 
   let list = $state<ResultSummary[]>([]);
   let open = $state<SavedResult | null>(null);
   let error = $state<string | null>(null);
   let loaded = $state(false);
 
-  const runs = $derived(groupRuns(list));
+  /** The columns of the list; unsorted, the results of a run stay
+   * together, newest first. */
+  const columns = $derived<Column<ResultSummary>[]>([
+    {
+      id: 'when',
+      label: t('results.when'),
+      sort: (row) => row.ended_at,
+      text: (row) => formatWhen(row.ended_at, language),
+    },
+    { id: 'title', label: t('results.column.run'), text: (row) => resultTitle(row, t) },
+    {
+      id: 'track',
+      label: t('results.track'),
+      sort: (row) => row.track.name,
+      text: (row) => row.track.name,
+    },
+    {
+      id: 'race_profile',
+      label: t('results.race_profile'),
+      sort: (row) => raceProfileName(row, t),
+      text: (row) => raceProfileName(row, t),
+    },
+    {
+      id: 'winner',
+      label: t('results.column.winner'),
+      sort: (row) => row.winner?.name ?? null,
+      text: (row) => row.winner?.name ?? '',
+    },
+    {
+      id: 'entries',
+      label: t('results.column.entries'),
+      sort: (row) => row.entries,
+      numeric: true,
+    },
+    { id: 'actions', label: '' },
+  ]);
+  const rows = $derived(groupRuns(list).flat());
   /** The event log as printed: without the passes. */
   const printed = $derived(printedEvents(open?.result.events ?? []));
 
@@ -180,21 +224,32 @@
     loaded = true;
   }
 
-  async function show(id: number) {
+  /** Shows the result the path names; back to the list for one that
+   * does not exist. */
+  async function show(id: string) {
     error = null;
+    open = null;
+    const number = Number(id);
     try {
-      open = await api.result(id);
+      if (!Number.isInteger(number)) throw new ApiError('unknown_result');
+      open = await api.result(number);
     } catch (problem) {
       failed(problem);
+      onclose();
     }
   }
+
+  $effect(() => {
+    if (editor?.kind === 'view') void show(editor.id);
+    else open = null;
+  });
 
   async function remove(id: number) {
     if (!confirm(t('results.confirm_delete'))) return;
     error = null;
     try {
       await api.deleteResult(id);
-      open = null;
+      onclose();
     } catch (problem) {
       failed(problem);
     }
@@ -228,7 +283,7 @@
     {@const overall = result.kind === 'meeting'}
     {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
     <div class="actions no-print">
-      <button onclick={() => (open = null)}><ArrowLeft />{t('results.back')}</button>
+      <button onclick={onclose}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
       <a class="button" href={resultExportUrl(open.id, 'json')} download>
         <FileBraces />{t('results.export_json')}
@@ -587,7 +642,7 @@
 
       {#if withPits}
         <h3>{t('pits.title')}</h3>
-        <div class="table-frame compact">
+        <div class="table-frame compact fit">
           <table>
             <tbody>
               {#each result.entries as entry (entry.position)}
@@ -612,7 +667,7 @@
 
       {#if printed.length > 0}
         <h3>{t('results.events')}</h3>
-        <div class="table-frame compact">
+        <div class="table-frame compact fit">
           <table>
             <tbody>
               {#each printed as event, index (index)}
@@ -636,31 +691,65 @@
         </div>
       {/if}
     </article>
-  {:else if loaded && list.length === 0}
-    <p class="muted">{t('results.empty')}</p>
-  {:else}
-    {#each runs as run (run[0].run)}
-      <ul class="run">
-        {#each run as result (result.id)}
-          <li>
-            <button class="link" onclick={() => show(result.id)}>{resultTitle(result, t)}</button>
-            <span class="muted">
-              {formatWhen(result.ended_at, language)} · {result.track.name} · {raceProfileName(
-                result,
-                t,
-              )}
-            </span>
-            {#if result.winner}
-              <span>{t('results.winner', { name: result.winner.name })}</span>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    {/each}
+  {:else if editor === null}
+    <section class="list-page">
+      <h2>{t('results.title')}</h2>
+      <DataTable
+        {rows}
+        {columns}
+        key={(row) => row.id}
+        {t}
+        label={t('results.title')}
+        empty={loaded ? t('results.empty') : '…'}
+      >
+        {#snippet cell(result, column)}
+          {#if column.id === 'title'}
+            <a
+              class="title"
+              href={pageUrl('results', { kind: 'view', id: String(result.id) })}
+              onclick={(event) => {
+                event.preventDefault();
+                onopen({ kind: 'view', id: String(result.id) });
+              }}
+            >
+              {resultTitle(result, t)}
+            </a>
+          {:else if column.id === 'when'}
+            <span class="muted">{formatWhen(result.ended_at, language)}</span>
+          {:else if column.id === 'track'}
+            {result.track.name}
+          {:else if column.id === 'race_profile'}
+            {raceProfileName(result, t)}
+          {:else if column.id === 'winner'}
+            {result.winner?.name ?? ''}
+          {:else if column.id === 'entries'}
+            {result.entries}
+          {:else if column.id === 'actions' && mayDelete}
+            <div class="row-actions">
+              <IconButton
+                icon={Trash}
+                label={t('results.delete')}
+                onclick={() => remove(result.id)}
+              />
+            </div>
+          {/if}
+        {/snippet}
+      </DataTable>
+    </section>
   {/if}
 </section>
 
 <style>
+  .title {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .title:hover {
+    text-decoration: underline;
+  }
+
   .results {
     display: flex;
     flex-direction: column;
@@ -673,51 +762,12 @@
     gap: 0.5rem;
   }
 
-  .button {
-    padding: 0.3rem 0.7rem;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    color: var(--fg);
-    background: var(--surface);
-    text-decoration: none;
-  }
-
   .danger {
     margin-left: auto;
   }
 
   .error {
     color: var(--fuel-empty);
-  }
-
-  .run {
-    list-style: none;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--surface);
-  }
-
-  .run li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    align-items: baseline;
-    padding: 0.2rem 0;
-  }
-
-  .run li + li {
-    padding-left: 1.25rem;
-  }
-
-  .link {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--accent);
-    font-weight: 600;
-    cursor: pointer;
   }
 
   dl {
