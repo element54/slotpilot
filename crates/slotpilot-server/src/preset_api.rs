@@ -132,6 +132,7 @@ async fn with_db<T: Send + 'static>(
     path = "/api/presets",
     tag = "presets",
     operation_id = "listPresets",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "Every preset", body = Vec<PresetDto>), NeedsLogin)
 )]
 async fn presets(
@@ -155,6 +156,7 @@ async fn presets(
     path = "/api/presets/{slug}",
     tag = "presets",
     operation_id = "getPreset",
+    extensions(("x-stability" = json!("stable"))),
     params(("slug" = String, Path, description = "The preset's slug")),
     responses(
         (status = OK, description = "The preset", body = PresetDto),
@@ -184,6 +186,7 @@ async fn preset(
     path = "/api/presets",
     tag = "presets",
     operation_id = "createPreset",
+    extensions(("x-stability" = json!("stable"))),
     request_body = PresetBody,
     responses(
         (status = CREATED, description = "The new preset", body = PresetDto),
@@ -216,6 +219,7 @@ async fn create(
     path = "/api/presets/{slug}",
     tag = "presets",
     operation_id = "updatePreset",
+    extensions(("x-stability" = json!("stable"))),
     params(("slug" = String, Path, description = "The preset's slug")),
     request_body = PresetBody,
     responses(
@@ -251,6 +255,7 @@ async fn update(
     path = "/api/presets/{slug}",
     tag = "presets",
     operation_id = "deletePreset",
+    extensions(("x-stability" = json!("stable"))),
     params(("slug" = String, Path, description = "The preset's slug")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),

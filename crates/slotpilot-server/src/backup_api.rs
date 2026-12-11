@@ -108,6 +108,7 @@ fn lock(busy: &Mutex<()>) -> std::sync::MutexGuard<'_, ()> {
     path = "/api/backup",
     tag = "backup",
     operation_id = "downloadBackup",
+    extensions(("x-stability" = json!("experimental"))),
     responses(
         (status = OK, description = "The backup", content(("application/zip")),
          headers(("Content-Disposition" = String, description = "The file name"))),
@@ -175,6 +176,7 @@ struct Restored {
     path = "/api/backup/restore",
     tag = "backup",
     operation_id = "restoreBackup",
+    extensions(("x-stability" = json!("experimental"))),
     request_body(description = "The backup", content(("application/zip"))),
     responses(
         (status = OK, description = "Restored", body = Restored),

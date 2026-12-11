@@ -169,6 +169,7 @@ fn find(db: &Database, id: i64) -> Result<SavedResult, ApiError> {
     path = "/api/results",
     tag = "results",
     operation_id = "listResults",
+    extensions(("x-stability" = json!("stable"))),
     responses((status = OK, description = "Every saved result", body = Vec<Summary>))
 )]
 async fn results(
@@ -194,6 +195,7 @@ async fn results(
     path = "/api/records",
     tag = "records",
     operation_id = "listRecords",
+    extensions(("x-stability" = json!("stable"))),
     responses((
         status = OK,
         description = "The records of every track profile",
@@ -219,6 +221,7 @@ async fn records(
     path = "/api/results/{id}",
     tag = "results",
     operation_id = "getResult",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = OK, description = "The result", body = Detail),
@@ -264,6 +267,7 @@ fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> 
     path = "/api/results/{id}/export.json",
     tag = "results",
     operation_id = "exportResultJson",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = OK, description = "The file, to download", content_type = "application/json",
@@ -294,6 +298,7 @@ async fn export_json(
     path = "/api/results/{id}/export.csv",
     tag = "results",
     operation_id = "exportResultCsv",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = OK, description = "The file, to download", content_type = "text/csv",
@@ -324,6 +329,7 @@ async fn export_csv(
     path = "/api/results/{id}/events.csv",
     tag = "results",
     operation_id = "exportResultEventsCsv",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = OK, description = "The file, to download", content_type = "text/csv",
@@ -354,6 +360,7 @@ async fn events_csv(
     path = "/api/results/{id}/timing.csv",
     tag = "results",
     operation_id = "exportResultTimingCsv",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = OK, description = "The file, to download", content_type = "text/csv",
@@ -442,6 +449,7 @@ async fn change_result(
     path = "/api/results/{id}/penalties",
     tag = "results",
     operation_id = "giveResultPenalty",
+    extensions(("x-stability" = json!("experimental"))),
     params(("id" = i64, Path, description = "The result's id")),
     request_body = GivePenalty,
     responses(
@@ -504,6 +512,7 @@ async fn give_penalty(
     path = "/api/results/{id}/penalties/{penalty}",
     tag = "results",
     operation_id = "revokeResultPenalty",
+    extensions(("x-stability" = json!("experimental"))),
     params(
         ("id" = i64, Path, description = "The result's id"),
         ("penalty" = usize, Path, description = "The penalty's id in the result"),
@@ -564,6 +573,7 @@ fn correction_error(error: ResultCorrectionError) -> ApiError {
     path = "/api/results/{id}/corrections",
     tag = "results",
     operation_id = "correctResult",
+    extensions(("x-stability" = json!("experimental"))),
     params(("id" = i64, Path, description = "The result's id")),
     request_body = MakeCorrection,
     responses(
@@ -617,6 +627,7 @@ async fn correct(
     path = "/api/results/{id}/corrections/{correction}",
     tag = "results",
     operation_id = "revokeResultCorrection",
+    extensions(("x-stability" = json!("experimental"))),
     params(
         ("id" = i64, Path, description = "The result's id"),
         ("correction" = usize, Path, description = "The correction's id in the result"),
@@ -655,6 +666,7 @@ async fn revoke_correction(
     path = "/api/results/{id}",
     tag = "results",
     operation_id = "deleteResult",
+    extensions(("x-stability" = json!("stable"))),
     params(("id" = i64, Path, description = "The result's id")),
     responses(
         (status = NO_CONTENT, description = "Deleted"),

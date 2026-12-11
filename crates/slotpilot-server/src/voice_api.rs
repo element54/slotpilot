@@ -118,6 +118,7 @@ struct CatalogDto {
     path = "/api/settings/speech/catalog",
     tag = "settings",
     operation_id = "getVoiceCatalog",
+    extensions(("x-stability" = json!("experimental"))),
     responses(
         (status = OK, description = "The catalogue", body = CatalogDto),
         (status = BAD_GATEWAY, description = "The catalogue cannot be read \
@@ -158,6 +159,7 @@ struct InstalledDto {
     path = "/api/settings/speech/installed",
     tag = "settings",
     operation_id = "listInstalledVoices",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The voices", body = InstalledDto), NeedsLogin)
 )]
 async fn installed(
@@ -184,6 +186,7 @@ async fn installed(
     path = "/api/settings/speech/voices/{id}/download",
     tag = "settings",
     operation_id = "downloadVoice",
+    extensions(("x-stability" = json!("experimental"))),
     params(("id" = String, Path, description = "The voice's id in the catalogue")),
     responses(
         (status = ACCEPTED, description = "The download started", body = DownloadStatus),
@@ -240,6 +243,7 @@ fn bad_form(error: MultipartError) -> ApiError {
     path = "/api/settings/speech/voices/upload",
     tag = "settings",
     operation_id = "uploadVoice",
+    extensions(("x-stability" = json!("experimental"))),
     request_body(content = VoiceUpload, content_type = "multipart/form-data"),
     responses(
         (status = CREATED, description = "The voice installed", body = InstalledVoice),
@@ -319,6 +323,7 @@ async fn upload(
     path = "/api/settings/speech/voices/{id}",
     tag = "settings",
     operation_id = "deleteVoice",
+    extensions(("x-stability" = json!("experimental"))),
     params(("id" = String, Path, description = "The voice's id")),
     responses(
         (status = NO_CONTENT, description = "Removed"),

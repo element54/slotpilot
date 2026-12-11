@@ -77,6 +77,7 @@ fn speech_error(error: SpeechError) -> ApiError {
     path = "/api/speech",
     tag = "speech",
     operation_id = "speak",
+    extensions(("x-stability" = json!("experimental"))),
     params(SpeakQuery),
     responses(
         (status = OK, description = "The speech", content(("audio/wav"))),
@@ -138,6 +139,7 @@ async fn speak(
     path = "/api/speech/voices",
     tag = "speech",
     operation_id = "listSpeechVoices",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The voices", body = VoicesDto))
 )]
 async fn voices(State(speech): State<Speech>) -> ApiResult<Json<VoicesDto>> {

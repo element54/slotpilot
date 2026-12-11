@@ -83,6 +83,7 @@ async fn admin<T: Send + 'static>(
     path = "/api/diagnostics/track",
     tag = "diagnostics",
     operation_id = "getTrackDiagnostics",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The track test", body = Diagnostics), NeedsLogin)
 )]
 async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Diagnostics>> {
@@ -109,6 +110,7 @@ struct PinsQuery {
     path = "/api/diagnostics/pins",
     tag = "diagnostics",
     operation_id = "getKnownPins",
+    extensions(("x-stability" = json!("experimental"))),
     params(PinsQuery),
     responses(
         (status = OK, description = "The pins, or `null`", body = Option<KnownPinsDto>),
@@ -148,6 +150,7 @@ struct LatencyBody {
     path = "/api/diagnostics/latency",
     tag = "diagnostics",
     operation_id = "switchLatency",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = LatencyBody,
     responses(
         (status = NO_CONTENT, description = "Switched"),
@@ -178,6 +181,7 @@ async fn switch_latency(
     path = "/api/diagnostics/latency",
     tag = "diagnostics",
     operation_id = "clearLatency",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = NO_CONTENT, description = "Forgotten"), NeedsLogin)
 )]
 async fn clear_latency(
@@ -212,6 +216,7 @@ struct PowerBody {
     path = "/api/diagnostics/track/power",
     tag = "diagnostics",
     operation_id = "switchLanePower",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = PowerBody,
     responses(
         (status = OK, description = "The track test after switching", body = Diagnostics),
@@ -255,6 +260,7 @@ async fn power(
     path = "/api/diagnostics/ports",
     tag = "diagnostics",
     operation_id = "listSerialPorts",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The ports", body = Vec<String>), NeedsLogin)
 )]
 async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Vec<String>>> {
@@ -291,6 +297,7 @@ struct OsrpDeviceDto {
     path = "/api/diagnostics/osrp",
     tag = "diagnostics",
     operation_id = "listOsrpDevices",
+    extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The devices", body = Vec<OsrpDeviceDto>), NeedsLogin)
 )]
 async fn osrp_devices(
@@ -358,6 +365,7 @@ struct After {
     path = "/api/diagnostics/connector",
     tag = "diagnostics",
     operation_id = "getConnectorTest",
+    extensions(("x-stability" = json!("experimental"))),
     params(After),
     responses(
         (status = OK, description = "The test", body = TestStatus),
@@ -479,6 +487,7 @@ fn test_error(error: TestError) -> ApiError {
     path = "/api/diagnostics/connector",
     tag = "diagnostics",
     operation_id = "startConnectorTest",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = StartBody,
     responses(
         (status = NO_CONTENT, description = "Started; `GET` tells how it goes"),
@@ -597,6 +606,7 @@ async fn test_start(
     path = "/api/diagnostics/connector",
     tag = "diagnostics",
     operation_id = "stopConnectorTest",
+    extensions(("x-stability" = json!("experimental"))),
     responses(
         (status = NO_CONTENT, description = "Stopped"),
         (status = CONFLICT, description = "No test runs (`test_not_running`)"),
@@ -627,6 +637,7 @@ struct RawBody {
     path = "/api/diagnostics/connector/raw",
     tag = "diagnostics",
     operation_id = "setConnectorTestRaw",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = RawBody,
     responses(
         (status = NO_CONTENT, description = "Switched"),
@@ -666,6 +677,7 @@ struct OutputsBody {
     path = "/api/diagnostics/connector/outputs",
     tag = "diagnostics",
     operation_id = "setConnectorTestOutputs",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = OutputsBody,
     responses(
         (status = NO_CONTENT, description = "Set"),
@@ -707,6 +719,7 @@ struct SimBody {
     path = "/api/diagnostics/connector/sim",
     tag = "diagnostics",
     operation_id = "simulateInConnectorTest",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = SimBody,
     responses(
         (status = NO_CONTENT, description = "Pressed"),

@@ -193,6 +193,7 @@ async fn as_admin<T: Send + 'static>(
     path = "/api/settings/browser",
     tag = "settings",
     operation_id = "getBrowserSettings",
+    extensions(("x-stability" = json!("experimental"))),
     responses(
         (status = OK, description = "The settings", body = BrowserSettingsDto),
         NeedsLogin,
@@ -219,6 +220,7 @@ async fn settings(
     path = "/api/settings/browser",
     tag = "settings",
     operation_id = "setBrowserSettings",
+    extensions(("x-stability" = json!("experimental"))),
     request_body = BrowserSettingsDto,
     responses(
         (status = OK, description = "The settings as saved", body = BrowserSettingsDto),

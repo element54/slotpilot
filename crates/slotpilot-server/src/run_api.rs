@@ -54,6 +54,7 @@ struct LiveRun {
     path = "/api/run",
     tag = "run",
     operation_id = "getRun",
+    extensions(("x-stability" = json!("stable"))),
     responses(
         (status = OK, description = "The run so far", body = LiveRun),
         (status = NOT_FOUND, description = "Nothing runs: setup (`no_run`)"),
