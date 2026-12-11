@@ -325,11 +325,7 @@ export type Car = Schemas['Car'];
 
 /** A saved race view: `settings` as `presetSettings` in views/route.ts
  * writes them. */
-export interface Preset {
-  slug: string;
-  name: string;
-  settings: Record<string, unknown>;
-}
+export type Preset = Schemas['Preset'];
 
 export type SpeechEngine = 'piper' | 'espeak-ng';
 
@@ -709,12 +705,18 @@ export class Api {
 
   /** Saves a new preset; its slug comes from the name. */
   createPreset(name: string, settings: Record<string, unknown>): Promise<Preset> {
-    return this.#request('POST', '/api/presets', { name, settings });
+    return this.#request('POST', '/api/presets', {
+      name,
+      settings,
+    } satisfies Schemas['PresetInput']);
   }
 
   /** Changes name and settings; the slug, and so the link, stays. */
   updatePreset(slug: string, name: string, settings: Record<string, unknown>): Promise<Preset> {
-    return this.#request('PUT', `/api/presets/${encodeURIComponent(slug)}`, { name, settings });
+    return this.#request('PUT', `/api/presets/${encodeURIComponent(slug)}`, {
+      name,
+      settings,
+    } satisfies Schemas['PresetInput']);
   }
 
   deletePreset(slug: string): Promise<void> {
