@@ -1,39 +1,37 @@
-// The JSON HTTP API of the SlotPilot service, mirroring
-// crates/slotpilot-server/src/api.rs (logins, users and settings), roster_api.rs
-// (drivers and cars), profile_api.rs (track and race profiles),
-// preset_api.rs (view presets), speech_api.rs (voices), qr.rs and
-// diag_api.rs (testing the wiring), backup_api.rs (backup and restore) and
-// about_api.rs (version and licences).
+// The JSON HTTP API of the SlotPilot service: a method per request the UI
+// makes. The types of what goes over the wire come from the service's
+// OpenAPI specification (`api-types.ts`, made by `pnpm gen:api` from
+// schemas/openapi.json); the names here are aliases of them, kept for the
+// rest of the UI.
 
 import { licenseEntries, type About, type LicenseEntry } from './about';
+import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
 import type { ControllerStatus, SpeechOutput } from './protocol';
 import type { RosterKind } from './transfer';
 import type { ControllerInfo, IoLevels, PinName } from './wiring';
 
-export type Role = 'admin' | 'race_control';
+/** The components of the service's OpenAPI specification
+ * (`schemas/openapi.json`), as `pnpm gen:api` made them into types. */
+type Schemas = components['schemas'];
+
+export type Role = Schemas['Role'];
 
 export const roles: readonly Role[] = ['admin', 'race_control'];
 
 /** The shortest password the service accepts. */
 export const MIN_PASSWORD_CHARS = 8;
 
-export interface User {
-  id: number;
-  name: string;
-  role: Role;
-}
+export type User = Schemas['User'];
 
 /** How long a login may be set to last, in hours: 1 hour to 30 days. */
 export const MIN_SESSION_LIFETIME_H = 1;
 export const MAX_SESSION_LIFETIME_H = 30 * 24;
 
-/** Service settings that administrators change. */
-export interface Settings {
-  /** How long a new login lasts, in hours. */
-  session_lifetime_h: number;
-}
+/** Service settings that administrators change: how long a new login
+ * lasts, in hours. */
+export type Settings = Schemas['LoginSettings'];
 
 /** What the service opens in a browser on its machine after the start:
  * nothing, the start page, or a preset by its slug. */
@@ -62,149 +60,85 @@ export interface SpeechSettingsReply extends SpeechChoice {
   engines: { piper: boolean; espeak: boolean };
 }
 
-/** Where this browser stands. */
-export type Me =
-  /** No user exists yet: create the first administrator. */
-  { state: 'setup' } | { state: 'logged_out' } | { state: 'logged_in'; user: User };
+/** Where this browser stands; `setup`: no user exists yet, create the
+ * first administrator. */
+export type Me = Schemas['Me'];
 
-export type ApiErrorCode =
-  | 'bad_request'
-  | 'unauthorized'
-  | 'forbidden'
-  | 'setup_done'
-  | 'wrong_credentials'
-  | 'too_many_attempts'
-  | 'invalid_name'
-  | 'password_too_short'
-  | 'password_too_long'
-  | 'name_taken'
-  | 'unknown_user'
-  | 'last_admin'
-  | 'own_account'
-  | 'invalid_lifetime'
-  | 'unknown_driver'
-  | 'unknown_car'
-  | 'unknown_team'
-  | 'driver_twice'
-  | 'empty_name'
-  | 'invalid_short_name'
-  | 'invalid_scale'
-  | 'unsupported_photo'
-  | 'photo_too_large'
-  | 'unknown_profile'
-  | 'invalid_profile'
-  | 'profile_in_use'
-  | 'last_profile'
-  | 'name_too_long'
-  | 'unknown_preset'
-  | 'unknown_voice'
-  | 'unknown_result'
-  | 'no_run'
-  | 'text_too_long'
-  | 'speech_unavailable'
-  | 'speech_busy'
-  | 'not_in_setup'
-  | 'not_connected'
-  | 'unknown_lane'
-  | 'no_relay'
-  | 'test_running'
-  | 'test_not_running'
-  | 'unsupported'
-  | 'invalid_backup'
-  | 'backup_too_new'
-  | 'backup_too_large'
-  | 'invalid_roster'
-  | 'profile_exists'
-  | 'unknown_entry'
-  | 'unknown_penalty'
-  | 'penalty_revoked'
-  | 'penalty_not_allowed'
-  | 'unknown_correction'
-  | 'correction_not_allowed'
-  | 'no_such_lap'
-  | 'invalid_lap_time'
-  | 'invalid_laps'
-  | 'not_latest_correction'
-  | 'run_under_way'
-  | 'catalog_unavailable'
-  | 'voice_exists'
-  | 'download_running'
-  | 'invalid_voice'
-  | 'voice_too_large'
-  | 'too_large'
-  | 'not_found'
-  | 'method_not_allowed'
-  | 'internal';
+export type ApiErrorCode = Schemas['ErrorCode'];
 
-const errorCodes: readonly string[] = [
-  'bad_request',
-  'unauthorized',
-  'forbidden',
-  'setup_done',
-  'wrong_credentials',
-  'too_many_attempts',
-  'invalid_name',
-  'password_too_short',
-  'password_too_long',
-  'name_taken',
-  'unknown_user',
-  'last_admin',
-  'own_account',
-  'invalid_lifetime',
-  'unknown_driver',
-  'unknown_car',
-  'unknown_team',
-  'driver_twice',
-  'empty_name',
-  'invalid_short_name',
-  'invalid_scale',
-  'unsupported_photo',
-  'photo_too_large',
-  'unknown_profile',
-  'invalid_profile',
-  'profile_in_use',
-  'last_profile',
-  'name_too_long',
-  'unknown_preset',
-  'unknown_voice',
-  'unknown_result',
-  'no_run',
-  'text_too_long',
-  'speech_unavailable',
-  'speech_busy',
-  'not_in_setup',
-  'not_connected',
-  'unknown_lane',
-  'no_relay',
-  'test_running',
-  'test_not_running',
-  'unsupported',
-  'invalid_backup',
-  'backup_too_new',
-  'backup_too_large',
-  'invalid_roster',
-  'profile_exists',
-  'unknown_entry',
-  'unknown_penalty',
-  'penalty_revoked',
-  'penalty_not_allowed',
-  'unknown_correction',
-  'correction_not_allowed',
-  'no_such_lap',
-  'invalid_lap_time',
-  'invalid_laps',
-  'not_latest_correction',
-  'run_under_way',
-  'catalog_unavailable',
-  'voice_exists',
-  'download_running',
-  'invalid_voice',
-  'voice_too_large',
-  'too_large',
-  'not_found',
-  'method_not_allowed',
-  'internal',
-] satisfies ApiErrorCode[];
+/** Every code the UI knows; one the service sends that is not among them
+ * reads as `internal`. A record, so the compiler finds a code missing. */
+const knownCodes: Record<ApiErrorCode, true> = {
+  bad_request: true,
+  unauthorized: true,
+  forbidden: true,
+  setup_done: true,
+  wrong_credentials: true,
+  too_many_attempts: true,
+  invalid_name: true,
+  password_too_short: true,
+  password_too_long: true,
+  name_taken: true,
+  unknown_user: true,
+  last_admin: true,
+  own_account: true,
+  invalid_lifetime: true,
+  unknown_driver: true,
+  unknown_car: true,
+  unknown_team: true,
+  driver_twice: true,
+  empty_name: true,
+  invalid_short_name: true,
+  invalid_scale: true,
+  unsupported_photo: true,
+  photo_too_large: true,
+  unknown_profile: true,
+  invalid_profile: true,
+  profile_in_use: true,
+  last_profile: true,
+  name_too_long: true,
+  unknown_preset: true,
+  unknown_voice: true,
+  unknown_result: true,
+  no_run: true,
+  text_too_long: true,
+  speech_unavailable: true,
+  speech_busy: true,
+  not_in_setup: true,
+  not_connected: true,
+  unknown_lane: true,
+  no_relay: true,
+  test_running: true,
+  test_not_running: true,
+  unsupported: true,
+  invalid_backup: true,
+  backup_too_new: true,
+  backup_too_large: true,
+  invalid_roster: true,
+  profile_exists: true,
+  unknown_entry: true,
+  unknown_penalty: true,
+  penalty_revoked: true,
+  penalty_not_allowed: true,
+  unknown_correction: true,
+  correction_not_allowed: true,
+  no_such_lap: true,
+  invalid_lap_time: true,
+  invalid_laps: true,
+  not_latest_correction: true,
+  run_under_way: true,
+  catalog_unavailable: true,
+  voice_exists: true,
+  download_running: true,
+  invalid_voice: true,
+  voice_too_large: true,
+  too_large: true,
+  not_found: true,
+  method_not_allowed: true,
+  internal: true,
+};
+
+const errorCodes: readonly string[] = Object.keys(knownCodes);
 
 /** An OSRP device found on the network; mirrors `OsrpDeviceDto` in
  * crates/slotpilot-server/src/diag_api.rs. */
@@ -923,11 +857,11 @@ export class Api {
 
   /** Creates the first administrator and logs them in. */
   setup(name: string, password: string): Promise<Me> {
-    return this.#request('POST', '/api/setup', { name, password });
+    return this.#request('POST', '/api/setup', { name, password } satisfies Schemas['Credentials']);
   }
 
   login(name: string, password: string): Promise<Me> {
-    return this.#request('POST', '/api/login', { name, password });
+    return this.#request('POST', '/api/login', { name, password } satisfies Schemas['Credentials']);
   }
 
   logout(): Promise<void> {
@@ -938,7 +872,7 @@ export class Api {
     return this.#request('PUT', '/api/me/password', {
       current_password: current,
       new_password: next,
-    });
+    } satisfies Schemas['PasswordChange']);
   }
 
   users(): Promise<User[]> {
@@ -946,7 +880,11 @@ export class Api {
   }
 
   createUser(name: string, password: string, role: Role): Promise<User> {
-    return this.#request('POST', '/api/users', { name, password, role });
+    return this.#request('POST', '/api/users', {
+      name,
+      password,
+      role,
+    } satisfies Schemas['NewUser']);
   }
 
   deleteUser(id: number): Promise<void> {
@@ -954,7 +892,7 @@ export class Api {
   }
 
   setRole(id: number, role: Role): Promise<User> {
-    return this.#request('PUT', `/api/users/${id}/role`, { role });
+    return this.#request('PUT', `/api/users/${id}/role`, { role } satisfies Schemas['RoleChange']);
   }
 
   drivers(): Promise<Driver[]> {
@@ -1285,7 +1223,9 @@ export class Api {
 
   /** Sets another user's password (administrators only); their sessions end. */
   setPassword(id: number, password: string): Promise<void> {
-    return this.#request('PUT', `/api/users/${id}/password`, { password });
+    return this.#request('PUT', `/api/users/${id}/password`, {
+      password,
+    } satisfies Schemas['PasswordSet']);
   }
 
   trackDiagnostics(): Promise<TrackDiagnostics> {
