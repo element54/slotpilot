@@ -1,5 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import { isRace, parseServerMessage } from './protocol';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { components } from './api-types';
+import { isRace, parseServerMessage, type ClientMessage } from './protocol';
+
+describe('ClientMessage', () => {
+  type Command = components['schemas']['Command'];
+
+  it('is a command the specification describes', () => {
+    expectTypeOf<ClientMessage>().toExtend<Command>();
+  });
+
+  it('has every kind of command the specification describes', () => {
+    expectTypeOf<ClientMessage['type']>().toEqualTypeOf<Command['type']>();
+  });
+});
 
 const snapshot = {
   type: 'snapshot',
