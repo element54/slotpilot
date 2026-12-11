@@ -1389,3 +1389,14 @@ export function apiErrorText(
     max_h: MAX_SESSION_LIFETIME_H,
   });
 }
+
+/** The text of a failed request for a page to show; a login no longer
+ * valid also calls `onloginchange`, so the app can ask to log in again. */
+export function failureText(
+  error: unknown,
+  t: (key: MessageKey, params?: Params) => string,
+  onloginchange: () => void,
+): string {
+  if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
+  return apiErrorText(error, t);
+}

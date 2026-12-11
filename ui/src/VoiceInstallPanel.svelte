@@ -5,12 +5,11 @@
   // model with its config for a service without internet.
   import DataTable from './DataTable.svelte';
   import {
-    ApiError,
-    apiErrorText,
     type Api,
     type CatalogVoice,
     type InstalledVoice,
     type VoiceDownload,
+    failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings';
@@ -41,10 +40,7 @@
   let uploading = $state(false);
   let message = $state<{ text: string; ok: boolean } | null>(null);
 
-  function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
-    return apiErrorText(error, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   const languageName = (code: string) =>
     code === 'de' || code === 'en' ? t(`language.${code}`) : code;

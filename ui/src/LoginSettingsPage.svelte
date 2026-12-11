@@ -1,12 +1,6 @@
 <script lang="ts">
   // Settings of logins: how long a new login lasts. Administrators only.
-  import {
-    ApiError,
-    apiErrorText,
-    MAX_SESSION_LIFETIME_H,
-    MIN_SESSION_LIFETIME_H,
-    type Api,
-  } from './lib/api';
+  import { MAX_SESSION_LIFETIME_H, MIN_SESSION_LIFETIME_H, type Api, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
 
@@ -23,10 +17,7 @@
   let lifetimeH = $state<number | null>(null);
   let message = $state<{ text: string; ok: boolean } | null>(null);
 
-  function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
-    return apiErrorText(error, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function load() {
     try {

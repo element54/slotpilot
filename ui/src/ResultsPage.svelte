@@ -2,7 +2,6 @@
   import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
   import {
     ApiError,
-    apiErrorText,
     resultExportUrl,
     resultTimingUrl,
     type Api,
@@ -10,6 +9,7 @@
     type ResultEntry,
     type Role,
     type SavedResult,
+    failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
@@ -210,8 +210,7 @@
   }
 
   function failed(problem: unknown) {
-    if (problem instanceof ApiError && problem.code === 'unauthorized') onloginchange();
-    error = apiErrorText(problem, t);
+    error = failureText(problem, t, onloginchange);
   }
 
   async function load() {

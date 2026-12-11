@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ApiError, apiErrorText, MIN_PASSWORD_CHARS, type Api, type User } from './lib/api';
+  import { MIN_PASSWORD_CHARS, type Api, type User, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
 
   interface Props {
@@ -18,10 +18,7 @@
   let repeat = $state('');
   let passwordMessage = $state<{ text: string; ok: boolean } | null>(null);
 
-  function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
-    return apiErrorText(error, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function changePassword(event: SubmitEvent) {
     event.preventDefault();

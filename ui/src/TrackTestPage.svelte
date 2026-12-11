@@ -4,7 +4,7 @@
   // change although the profile does not use them, and the lanes' relays
   // switched by hand in setup. Administrators only.
   import { onDestroy } from 'svelte';
-  import { ApiError, apiErrorText, type Api, type TrackDiagnostics } from './lib/api';
+  import { type Api, type TrackDiagnostics, failureText } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -46,9 +46,8 @@
   let strays = $state<number[]>([]);
   let lastInputs: boolean[] | null = null;
 
-  function failed(reason: unknown) {
-    if (reason instanceof ApiError && reason.code === 'unauthorized') onloginchange();
-    error = apiErrorText(reason, t);
+  function failed(problem: unknown) {
+    error = failureText(problem, t, onloginchange);
   }
 
   async function poll() {

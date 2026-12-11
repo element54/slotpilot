@@ -2,7 +2,7 @@
   // Settings of the browser on the service machine: what opens there once
   // the service has started (nothing, the start page or a saved preset).
   // Administrators only; `--no-browser` on the command line overrides it.
-  import { ApiError, apiErrorText, type Api, type BrowserSettings, type Preset } from './lib/api';
+  import { type Api, type BrowserSettings, type Preset, failureText } from './lib/api';
   import { browserSettingsToSave, chosenPreset } from './lib/browserSettings';
   import type { MessageKey, Params } from './lib/i18n';
   import Check from '@lucide/svelte/icons/check';
@@ -24,10 +24,7 @@
 
   const toSave = $derived(open === null ? null : browserSettingsToSave(open, preset));
 
-  function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
-    return apiErrorText(error, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function load() {
     try {

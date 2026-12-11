@@ -10,14 +10,13 @@
   import SpeechTestPanel from './SpeechTestPanel.svelte';
   import VoiceInstallPanel from './VoiceInstallPanel.svelte';
   import {
-    ApiError,
-    apiErrorText,
     voicesFor,
     type Api,
     type SpeechCache,
     type SpeechChoice,
     type SpeechSettingsReply,
     type Voice,
+    failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import type { SpeechOutput } from './lib/protocol';
@@ -58,10 +57,7 @@
 
   const outputs: readonly SpeechOutput[] = ['auto', 'server', 'browser', 'off'];
 
-  function failed(error: unknown): string {
-    if (error instanceof ApiError && error.code === 'unauthorized') onloginchange();
-    return apiErrorText(error, t);
-  }
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   function take(reply: SpeechSettingsReply) {
     choice = {
