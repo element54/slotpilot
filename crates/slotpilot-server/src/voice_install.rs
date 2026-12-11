@@ -89,7 +89,7 @@ struct CatalogFile {
 }
 
 /// A voice of the catalogue.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct CatalogVoice {
     /// The model's name without `.onnx`, e.g. `de_DE-thorsten-medium`.
     pub id: String,
@@ -111,7 +111,7 @@ pub struct CatalogVoice {
 }
 
 /// A Piper voice in the voices folder, whether or not Piper is installed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct InstalledVoice {
     pub id: String,
     pub language: String,
@@ -120,7 +120,7 @@ pub struct InstalledVoice {
 }
 
 /// How a download goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadState {
     Running,
@@ -129,7 +129,7 @@ pub enum DownloadState {
 }
 
 /// Why a download failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DownloadError {
     /// The server could not be reached or refused the file.
@@ -141,7 +141,7 @@ pub enum DownloadError {
 }
 
 /// The download under way or the last one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct DownloadStatus {
     pub id: String,
     pub language: String,

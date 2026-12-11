@@ -16,17 +16,20 @@
 
 use std::io::Write;
 
+use axum::Json;
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{delete, get, post};
-use axum::{Json, Router};
 use serde::Serialize;
 use slotpilot_store::Role;
+use utoipa::ToSchema;
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::App;
 use crate::auth::Auth;
+use crate::openapi::NeedsLogin;
 use crate::speech_prepare::Preparer;
 use crate::voice_install::{
     CatalogVoice, DownloadStatus, InstallError, InstalledVoice, MAX_CONFIG_BYTES, MAX_MODEL_BYTES,
@@ -42,22 +45,21 @@ pub struct VoiceState {
     pub preparer: Preparer,
 }
 
-pub fn router(state: VoiceState) -> Router {
-    let upload_limit = (MAX_MODEL_BYTES + MAX_CONFIG_BYTES + 64 * 1024) as usize;
-    Router::new()
-        .route("/api/settings/speech/catalog", get(catalog))
-        .route("/api/settings/speech/installed", get(installed))
-        .route(
-            "/api/settings/speech/voices/{id}/download",
-            post(start_download),
-        )
-        .route(
-            "/api/settings/speech/voices/upload",
-            post(upload).layer(DefaultBodyLimit::max(upload_limit)),
-        )
-        .route("/api/settings/speech/voices/{id}", delete(remove))
+pub fn router(state: VoiceState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
+}
+
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<VoiceState> {
+    let upload_limit = (MAX_MODEL_BYTES + MAX_CONFIG_BYTES + 64 * 1024) as usize;
+    OpenApiRouter::new()
+        .routes(routes!(catalog))
+        .routes(routes!(installed))
+        .routes(routes!(start_download))
+        .routes(routes!(upload).layer(DefaultBodyLimit::max(upload_limit)))
+        .routes(routes!(remove))
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -97,11 +99,31 @@ async fn as_admin<T: Send + 'static>(
     .unwrap_or_else(|error| Err(internal(error)))
 }
 
-#[derive(Debug, Serialize)]
+/// The voices of the Piper catalogue.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = VoiceCatalog)]
 struct CatalogDto {
     voices: Vec<CatalogVoice>,
 }
 
+/// The Piper voice catalogue
+///
+/// The voices of the official Piper voice collection on the internet,
+/// read by the service (kept an hour).
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/speech/catalog",
+    tag = "settings",
+    operation_id = "getVoiceCatalog",
+    responses(
+        (status = OK, description = "The catalogue", body = CatalogDto),
+        (status = BAD_GATEWAY, description = "The catalogue cannot be read \
+                                              (`catalog_unavailable`)"),
+        NeedsLogin,
+    )
+)]
 async fn catalog(
     State(state): State<VoiceState>,
     headers: HeaderMap,
@@ -115,12 +137,28 @@ async fn catalog(
     .await
 }
 
-#[derive(Debug, Serialize)]
+/// The Piper voices installed, and the download under way or the last
+/// one.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = InstalledVoices)]
 struct InstalledDto {
     voices: Vec<InstalledVoice>,
     download: Option<DownloadStatus>,
 }
 
+/// The Piper voices installed
+///
+/// The voices in the voices folder (whether or not Piper is installed),
+/// and the download under way or the last one.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/speech/installed",
+    tag = "settings",
+    operation_id = "listInstalledVoices",
+    responses((status = OK, description = "The voices", body = InstalledDto), NeedsLogin)
+)]
 async fn installed(
     State(state): State<VoiceState>,
     headers: HeaderMap,
@@ -134,6 +172,28 @@ async fn installed(
     .await
 }
 
+/// Download a voice of the catalogue
+///
+/// Starts the download; `installed` tells how it goes. The service checks
+/// size and digest before it installs the voice.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/settings/speech/voices/{id}/download",
+    tag = "settings",
+    operation_id = "downloadVoice",
+    params(("id" = String, Path, description = "The voice's id in the catalogue")),
+    responses(
+        (status = ACCEPTED, description = "The download started", body = DownloadStatus),
+        (status = NOT_FOUND, description = "No such voice in the catalogue (`unknown_voice`)"),
+        (status = CONFLICT, description = "Installed already (`voice_exists`), or a download \
+                                           runs (`download_running`)"),
+        (status = BAD_GATEWAY, description = "The catalogue cannot be read \
+                                              (`catalog_unavailable`)"),
+        NeedsLogin,
+    )
+)]
 async fn start_download(
     State(state): State<VoiceState>,
     headers: HeaderMap,
@@ -146,10 +206,47 @@ async fn start_download(
     .await
 }
 
+/// A Piper voice to upload, for the specification only.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+struct VoiceUpload {
+    /// The model, a `.onnx` file named as the voice is.
+    #[schema(value_type = String, format = Binary)]
+    model: Vec<u8>,
+    /// Its config, the `.onnx.json` file.
+    #[schema(value_type = String, format = Binary)]
+    config: Vec<u8>,
+}
+
 fn bad_request<E>(_: E) -> ApiError {
     ApiError::Code(ErrorCode::BadRequest)
 }
 
+/// Install an uploaded voice
+///
+/// A Piper voice as `multipart/form-data`: the model (`.onnx`, named as
+/// it is) and its config (`.onnx.json`); the language comes from the
+/// config.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/settings/speech/voices/upload",
+    tag = "settings",
+    operation_id = "uploadVoice",
+    request_body(content = VoiceUpload, content_type = "multipart/form-data"),
+    responses(
+        (status = CREATED, description = "The voice installed", body = InstalledVoice),
+        (status = BAD_REQUEST, description = "Not the expected form (`bad_request`), or no \
+                                              Piper voice (`invalid_voice`)"),
+        (status = CONFLICT, description = "A voice of this name is installed \
+                                           (`voice_exists`)"),
+        (status = PAYLOAD_TOO_LARGE, description = "Larger than the service accepts: 512 MiB \
+                                                    for the model, 1 MiB for the config \
+                                                    (`voice_too_large`)"),
+        NeedsLogin,
+    )
+)]
 async fn upload(
     State(state): State<VoiceState>,
     headers: HeaderMap,
@@ -206,6 +303,23 @@ async fn upload(
     .await
 }
 
+/// Remove a voice
+///
+/// Where it was chosen, its language gets the default voice again.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/settings/speech/voices/{id}",
+    tag = "settings",
+    operation_id = "deleteVoice",
+    params(("id" = String, Path, description = "The voice's id")),
+    responses(
+        (status = NO_CONTENT, description = "Removed"),
+        (status = NOT_FOUND, description = "No such voice installed (`unknown_voice`)"),
+        NeedsLogin,
+    )
+)]
 async fn remove(
     State(state): State<VoiceState>,
     headers: HeaderMap,
@@ -222,6 +336,7 @@ async fn remove(
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -234,6 +349,11 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+
+    /// The routes as the service serves them.
+    fn router(state: VoiceState) -> Router {
+        super::router(state).split_for_parts().0
+    }
     use crate::api::SESSION_COOKIE;
     use crate::app::tests::{app, snapshot};
     use crate::speech::tests::{add_voice, speech};
@@ -485,5 +605,32 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert!(f.voices_dir.path().join("voices/de/de_DE-a.onnx").exists());
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (_, catalog) = f
+            .call(Method::GET, "/api/settings/speech/catalog", admin)
+            .await;
+        assert_matches(
+            json!({"$ref": "#/components/schemas/VoiceCatalog"}),
+            &catalog,
+        );
+        let uri = "/api/settings/speech/voices/de_DE-thorsten-medium/download";
+        let (_, status) = f.call(Method::POST, uri, admin).await;
+        assert_matches(
+            json!({"$ref": "#/components/schemas/DownloadStatus"}),
+            &status,
+        );
+        let (_, installed) = f
+            .call(Method::GET, "/api/settings/speech/installed", admin)
+            .await;
+        assert_matches(
+            json!({"$ref": "#/components/schemas/InstalledVoices"}),
+            &installed,
+        );
     }
 }

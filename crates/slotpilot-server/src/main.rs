@@ -347,6 +347,24 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .merge(preset_api::router(PresetState {
             auth: auth.clone(),
             db: db.clone(),
+        }))
+        .merge(speech_settings_api::router(SpeechSettingsState {
+            auth: auth.clone(),
+            app: app.clone(),
+            speech: speech.clone(),
+            preparer: preparer.clone(),
+        }))
+        .merge(voice_api::router(VoiceState {
+            auth: auth.clone(),
+            app: app.clone(),
+            installer: VoiceInstaller::detect(speech.clone()),
+            preparer: preparer.clone(),
+        }))
+        .merge(speech_api::router(speech))
+        .merge(qr::router())
+        .merge(browser::router(BrowserState {
+            auth: auth.clone(),
+            db: db.clone(),
         }));
     let http = Router::new()
         .merge(backup_api::router(BackupState::new(
@@ -368,24 +386,6 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 })
             }),
             osrp: osrp_network.clone(),
-        }))
-        .merge(speech_settings_api::router(SpeechSettingsState {
-            auth: auth.clone(),
-            app: app.clone(),
-            speech: speech.clone(),
-            preparer: preparer.clone(),
-        }))
-        .merge(voice_api::router(VoiceState {
-            auth: auth.clone(),
-            app: app.clone(),
-            installer: VoiceInstaller::detect(speech.clone()),
-            preparer: preparer.clone(),
-        }))
-        .merge(speech_api::router(speech))
-        .merge(qr::router())
-        .merge(browser::router(BrowserState {
-            auth: auth.clone(),
-            db: db.clone(),
         }))
         .merge(openapi::serve(described))
         .merge(ui.router::<ui::BuiltUi>());

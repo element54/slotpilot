@@ -18,6 +18,7 @@ const SPEECH_KEY: &str = "speech";
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum SpeechOutput {
     /// The service (Piper or eSpeak NG) if it can speak the display's
