@@ -1,7 +1,11 @@
-// What a role may do in the UI. The service checks the same on its side:
-// see `required_role` in crates/slotpilot-server/src/app.rs, the user
-// endpoints in api.rs, `EDIT_ROLE` in profile_api.rs and result_api.rs, diag_api.rs
-// and backup_api.rs.
+// What a role may do in the UI. The service checks the same on its side
+// (crates/slotpilot-server/src/): `required_role` in app.rs for race control's
+// commands over the WebSocket and `POST /api/commands` (command_api.rs), the
+// user and login settings endpoints in api.rs, the API token endpoints in
+// token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
+// cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
+// diag_api.rs, backup_api.rs, browser.rs, speech_settings_api.rs and
+// voice_api.rs.
 
 import type { Me, Role } from './api';
 
