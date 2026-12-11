@@ -3,7 +3,10 @@
 //! the types they take and give with `ToSchema`, and hands out an
 //! `OpenApiRouter` built with `routes!`, so a route and its description
 //! cannot part. `serve` merges those routers into one specification, served
-//! public at `GET /api/openapi.json`.
+//! public at `GET /api/openapi.json`, and serves Swagger UI for it at
+//! `/api/docs`: its files are built into the binary (`utoipa-swagger-ui`
+//! with `vendored`, so building needs no download), and the online
+//! validator is off, so the page loads nothing from the internet.
 //!
 //! Modules whose routes are not described yet still hand out a plain axum
 //! `Router`. A test finds every route the code adds by a path of its own
@@ -15,9 +18,13 @@ use axum::http::{HeaderValue, header};
 use axum::routing::get;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
+use utoipa_swagger_ui::{Config, SwaggerUi};
 
 /// Where the specification is served.
 pub const SPEC_PATH: &str = "/api/openapi.json";
+
+/// Where Swagger UI is served.
+pub const DOCS_PATH: &str = "/api/docs";
 
 #[derive(OpenApi)]
 #[openapi(
@@ -32,13 +39,14 @@ pub const SPEC_PATH: &str = "/api/openapi.json";
 struct ApiDoc;
 
 /// The routes of `described`, with the specification made from them at
-/// `SPEC_PATH`.
+/// `SPEC_PATH` and Swagger UI for it at `DOCS_PATH`.
 pub fn serve(described: OpenApiRouter) -> Router {
     let (router, spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(described)
         .split_for_parts();
     let json = spec.to_json().expect("the specification turns into JSON");
-    router.route(
+    let docs = SwaggerUi::new(DOCS_PATH).config(Config::new([SPEC_PATH]).validator_url("none"));
+    router.merge(docs).route(
         SPEC_PATH,
         get(move || {
             let json = json.clone();
@@ -168,6 +176,82 @@ mod tests {
         assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         serde_json::from_slice(&body).unwrap()
+    }
+
+    /// The service's HTTP side as `main` builds it: the described routes,
+    /// the UI with its fallback for pages, all compressed.
+    fn service(ui: &Path) -> Router {
+        crate::compression::compressed(
+            serve(crate::about_api::router())
+                .merge(crate::ui::UiSource::Dir(ui.to_owned()).router::<crate::ui::BuiltUi>()),
+        )
+    }
+
+    async fn fetch(router: Router, path: &str, gzip: bool) -> axum::response::Response {
+        let mut request = Request::get(path);
+        if gzip {
+            request = request.header(header::ACCEPT_ENCODING, "gzip");
+        }
+        router
+            .oneshot(request.body(Body::empty()).unwrap())
+            .await
+            .unwrap()
+    }
+
+    async fn text(response: axum::response::Response) -> String {
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn swagger_ui_shows_the_specification_offline() {
+        let ui = tempfile::tempdir().unwrap();
+        std::fs::write(ui.path().join("index.html"), "<title>SlotPilot</title>").unwrap();
+
+        let redirect = fetch(service(ui.path()), DOCS_PATH, false).await;
+        assert!(redirect.status().is_redirection());
+        assert_eq!(redirect.headers()[header::LOCATION], "/api/docs/");
+
+        let page = fetch(service(ui.path()), "/api/docs/", false).await;
+        assert_eq!(page.status(), StatusCode::OK);
+        assert!(
+            page.headers()[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .starts_with("text/html")
+        );
+        let page = text(page).await;
+        assert!(page.contains("swagger-ui"), "{page}");
+        assert!(!page.contains("<title>SlotPilot</title>"));
+
+        let init = fetch(
+            service(ui.path()),
+            "/api/docs/swagger-initializer.js",
+            false,
+        )
+        .await;
+        assert_eq!(init.status(), StatusCode::OK);
+        let init = text(init).await;
+        assert!(init.contains(&format!("\"{SPEC_PATH}\"")), "{init}");
+        // No online validator: the page loads nothing from the internet.
+        assert!(init.contains("\"validatorUrl\": \"none\""), "{init}");
+
+        let missing = fetch(service(ui.path()), "/api/docs/nothing.js", false).await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn swagger_ui_and_the_specification_are_compressed() {
+        let ui = tempfile::tempdir().unwrap();
+        for path in ["/api/docs/swagger-ui-bundle.js", SPEC_PATH] {
+            let response = fetch(service(ui.path()), path, true).await;
+            assert_eq!(response.status(), StatusCode::OK, "{path}");
+            assert_eq!(
+                response.headers()[header::CONTENT_ENCODING],
+                "gzip",
+                "{path}"
+            );
+        }
     }
 
     #[test]
