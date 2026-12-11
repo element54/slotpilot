@@ -72,6 +72,33 @@ describe('Connection', () => {
   });
 });
 
+describe('Connection messages', () => {
+  /** The service sends `message` over `socket`. */
+  function receive(socket: FakeSocket, message: object) {
+    socket.onmessage?.({ data: JSON.stringify(message) });
+  }
+
+  it('keeps the status apart from the snapshots, also across a reconnect', () => {
+    const connection = new Connection('ws://host/ws', async () => true);
+    receive(FakeSocket.all[0], { type: 'status', speech: { output: 'off' } });
+    receive(FakeSocket.all[0], { type: 'snapshot', state: 'setup' });
+    expect(connection.status?.speech.output).toBe('off');
+    expect(connection.snapshot?.state).toBe('setup');
+
+    // Snapshots come often, the status only when it changes.
+    receive(FakeSocket.all[0], { type: 'snapshot', state: 'running' });
+    expect(connection.snapshot?.state).toBe('running');
+    expect(connection.status?.speech.output).toBe('off');
+
+    // A new socket, e.g. after logging in, gets both again.
+    connection.reconnect();
+    receive(FakeSocket.all[1], { type: 'status', speech: { output: 'browser' } });
+    receive(FakeSocket.all[1], { type: 'snapshot', state: 'paused' });
+    expect(connection.status?.speech.output).toBe('browser');
+    expect(connection.snapshot?.state).toBe('paused');
+  });
+});
+
 describe('probeUrl', () => {
   it('asks the API of the service the socket goes to', () => {
     expect(probeUrl('ws://host:8080/ws')).toBe('http://host:8080/api/me');

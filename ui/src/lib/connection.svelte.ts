@@ -4,6 +4,7 @@ import {
   type ClientMessage,
   type ErrorCode,
   type Snapshot,
+  type Status,
 } from './protocol';
 import { answerProbe } from './probe';
 
@@ -41,6 +42,9 @@ function answersAt(url: string): Reachable {
  * would leave a display without data long after the service is back. */
 export class Connection {
   snapshot = $state<Snapshot | null>(null);
+  /** What changes rarely; the service sends it before the first snapshot
+   * of each connection and whenever it changes. */
+  status = $state<Status | null>(null);
   connected = $state(false);
   error = $state<ErrorCode | null>(null);
   /** Called with the race events that came with the latest snapshot. */
@@ -86,6 +90,7 @@ export class Connection {
     socket.onopen = () => (this.connected = true);
     socket.onmessage = (event) => {
       const message = parseServerMessage(String(event.data));
+      if (message?.type === 'status') this.status = message;
       if (message?.type === 'snapshot') this.snapshot = message;
       if (message?.type === 'announcements') this.onannouncements?.(message.events);
       if (message?.type === 'error') this.#showError(message.code);

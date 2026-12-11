@@ -100,7 +100,7 @@
   /** What to say about the speech of the view, in the language it speaks. */
   const voiceHint = $derived(
     speechHint(
-      connection.snapshot?.speech?.output ?? 'auto',
+      connection.status?.speech.output ?? 'auto',
       voices === null ? null : voicesFor(voices, language ?? uiLanguage).length > 0,
       browserSynth() !== null,
     ),

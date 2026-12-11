@@ -2,6 +2,7 @@
 //! track controller and the channel that carries snapshots to every
 //! connected browser.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
@@ -16,7 +17,7 @@ use slotpilot_store::{
     ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, TeamId, db,
     utc_timestamp,
 };
-use tokio::sync::broadcast;
+use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::connector::{self, Link, Target};
 use crate::journal::{JournalChange, JournalEntry};
@@ -25,7 +26,7 @@ use serde::Serialize;
 
 use crate::protocol::{
     ClientMessage, ControllerDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
-    Snapshot, SpeechDto,
+    Snapshot, SpeechDto, Status,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -63,6 +64,9 @@ pub struct App {
     /// What the displays speak, as administrators set it; kept in the
     /// database.
     speech: Arc<Mutex<SpeechSettings>>,
+    /// The status last sent to every browser, as JSON; sent again only
+    /// when it changes.
+    status_sent: Arc<Mutex<Option<String>>>,
 }
 
 /// What the page for testing the track profile shows.
@@ -224,6 +228,40 @@ impl From<std::io::Error> for RestoreError {
     }
 }
 
+/// The messages for one browser, in order: first the status and the
+/// snapshot, then every message for all browsers. A browser too slow to
+/// take them all misses some; it then gets the current status and snapshot
+/// again and goes on with what is sent after them.
+pub struct Feed {
+    app: App,
+    updates: broadcast::Receiver<String>,
+    pending: VecDeque<String>,
+}
+
+impl Feed {
+    /// The next message, or `None` once nothing more is sent. Safe to
+    /// cancel, e.g. in `select!`: no message is lost while waiting.
+    pub async fn next(&mut self) -> Option<String> {
+        loop {
+            if let Some(message) = self.pending.pop_front() {
+                return Some(message);
+            }
+            match self.updates.recv().await {
+                Ok(message) => return Some(message),
+                Err(RecvError::Lagged(missed)) => {
+                    tracing::debug!("a browser missed {missed} messages");
+                    // What is still queued is older than what follows:
+                    // go on with messages sent from now on.
+                    self.updates = self.updates.resubscribe();
+                    self.pending
+                        .extend([self.app.status_json(), self.app.snapshot_json()]);
+                }
+                Err(RecvError::Closed) => return None,
+            }
+        }
+    }
+}
+
 /// How often the race clock of a run under way is written to the journal.
 const JOURNAL_CLOCK_EVERY: Duration = Duration::from_secs(1);
 
@@ -254,6 +292,7 @@ impl App {
             lights_switched: Arc::default(),
             power_test: Arc::default(),
             speech: Arc::default(),
+            status_sent: Arc::default(),
         };
         app.load_speech_settings();
         app.restore_choices();
@@ -468,7 +507,7 @@ impl App {
         let data_dir = self.data_dir().to_path_buf();
         let safety = {
             let mut session = self.session();
-            if !in_setup(&session.snapshot(), session.counting_down()) {
+            if !session.waits_in_setup() {
                 return Err(RestoreError::NotInSetup);
             }
             let mut db = self.roster.db();
@@ -591,9 +630,20 @@ impl App {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// Snapshots for every browser, as JSON.
+    /// The messages for every browser, as JSON.
     pub fn subscribe(&self) -> broadcast::Receiver<String> {
         self.updates.subscribe()
+    }
+
+    /// What one browser gets: the status and the snapshot, then every
+    /// message for all browsers.
+    pub fn feed(&self) -> Feed {
+        let updates = self.subscribe();
+        Feed {
+            pending: vec![self.status_json(), self.snapshot_json()].into(),
+            updates,
+            app: self.clone(),
+        }
     }
 
     /// The link to the track controller, for the thread that keeps it.
@@ -604,28 +654,48 @@ impl App {
     /// The current snapshot as JSON.
     pub fn snapshot_json(&self) -> String {
         let snapshot = self.session().snapshot();
-        to_json(&ServerMessage::Snapshot(Box::new(self.with_link(snapshot))))
+        to_json(&ServerMessage::Snapshot(Box::new(snapshot)))
     }
 
-    /// `snapshot` with the state of the controller connection and the
-    /// speech settings.
-    fn with_link(&self, mut snapshot: Snapshot) -> Snapshot {
-        snapshot.controller = Some(self.link.status());
-        let speech = lock(&self.speech);
-        snapshot.speech = Some(SpeechDto {
-            output: speech.output,
-            muted: speech.muted.iter().cloned().collect(),
-            short: speech.short.iter().cloned().collect(),
-            prepare: speech.prepare,
-            voices: speech.voices.clone(),
-        });
-        snapshot
+    /// What changes rarely, with the state of the controller connection
+    /// and the speech settings.
+    fn status(&self) -> Status {
+        let controller = self.link.status();
+        let speech = {
+            let speech = lock(&self.speech);
+            SpeechDto {
+                output: speech.output,
+                muted: speech.muted.iter().cloned().collect(),
+                short: speech.short.iter().cloned().collect(),
+                prepare: speech.prepare,
+                voices: speech.voices.clone(),
+            }
+        };
+        self.session().status(controller, speech)
     }
 
-    /// Sends the current snapshot to every browser, followed by the race
-    /// events since the last one, if any.
+    /// The current status as JSON.
+    pub fn status_json(&self) -> String {
+        to_json(&ServerMessage::Status(Box::new(self.status())))
+    }
+
+    /// Sends the status to every browser if it changed since it was last
+    /// sent.
+    fn publish_status(&self) {
+        let status = self.status_json();
+        // Held while sending, so the browsers get the changes in order.
+        let mut sent = lock(&self.status_sent);
+        if sent.as_ref() != Some(&status) {
+            let _ = self.updates.send(status.clone());
+            *sent = Some(status);
+        }
+    }
+
+    /// Sends the current snapshot to every browser, after the status if
+    /// that changed and followed by the race events since the last one, if
+    /// any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal, choices, controller, counting_down) = {
+        let (snapshot, events, results, journal, choices, controller, counting_down, waits) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
             self.link.want(connector::wanted(session.track()));
@@ -637,9 +707,10 @@ impl App {
                 session.setup_choices(),
                 session.controller().clone(),
                 session.counting_down(),
+                session.waits_in_setup(),
             )
         };
-        let power = self.wanted_power(&snapshot, counting_down);
+        let power = self.wanted_power(&snapshot, waits);
         self.switch_power(&*controller, power);
         self.switch_drive(&*controller, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
@@ -647,7 +718,7 @@ impl App {
         self.store_choices(choices);
         self.store_results(results);
         self.look_up_track_record();
-        let snapshot = self.with_link(snapshot);
+        self.publish_status();
         let _ = self
             .updates
             .send(to_json(&ServerMessage::Snapshot(Box::new(snapshot))));
@@ -660,10 +731,10 @@ impl App {
 
     /// The track power each lane should get: as the race wants it, or as
     /// switched for a test while in setup.
-    fn wanted_power(&self, snapshot: &Snapshot, counting_down: bool) -> Vec<bool> {
+    fn wanted_power(&self, snapshot: &Snapshot, waits_in_setup: bool) -> Vec<bool> {
         let lanes = snapshot.track.lanes.len();
         let mut test = lock(&self.power_test);
-        if !in_setup(snapshot, counting_down) || test.as_ref().is_some_and(|t| t.len() != lanes) {
+        if !waits_in_setup || test.as_ref().is_some_and(|t| t.len() != lanes) {
             *test = None;
         }
         test.clone().unwrap_or_else(|| {
@@ -711,13 +782,12 @@ impl App {
     /// Whether the session waits in setup, with no run under way, no
     /// start lights counting down and no interrupted run offered.
     pub fn waits_in_setup(&self) -> bool {
-        let session = self.session();
-        in_setup(&session.snapshot(), session.counting_down())
+        self.session().waits_in_setup()
     }
 
     /// What the page for testing the track profile shows.
     pub fn diagnostics(&self) -> Diagnostics {
-        let (snapshot, controller, counting_down, relays) = {
+        let (snapshot, controller, waits, relays) = {
             let session = self.session();
             let relays: Vec<bool> = session
                 .track()
@@ -728,7 +798,7 @@ impl App {
             (
                 session.snapshot(),
                 session.controller().clone(),
-                session.counting_down(),
+                session.waits_in_setup(),
                 relays,
             )
         };
@@ -757,9 +827,7 @@ impl App {
                 outputs: io.outputs,
             }),
             power,
-            can_switch: connected
-                && in_setup(&snapshot, counting_down)
-                && relays.iter().any(|relay| *relay),
+            can_switch: connected && waits && relays.iter().any(|relay| *relay),
             latency,
             latency_on,
         }
@@ -816,7 +884,7 @@ impl App {
                 .lanes
                 .get(lane)
                 .map(|lane| lane.power.is_some());
-            if !in_setup(&session.snapshot(), session.counting_down()) {
+            if !session.waits_in_setup() {
                 return Err(PowerTestError::NotInSetup);
             }
             if !self.link.connected() {
@@ -1266,12 +1334,6 @@ fn wanted_drive(snapshot: &Snapshot, counting_down: bool) -> Drive {
     }
 }
 
-/// Whether the session waits in setup: no run under way, no start lights
-/// counting down and no interrupted run offered.
-fn in_setup(snapshot: &Snapshot, counting_down: bool) -> bool {
-    snapshot.state == RaceStatus::Setup && !counting_down && snapshot.recovery.is_none()
-}
-
 /// A controller time in ms since its clock began.
 fn millis(at: slotpilot_core::Timestamp) -> u64 {
     let since = at
@@ -1524,10 +1586,10 @@ pub(crate) mod tests {
     #[test]
     fn a_track_on_the_legacy_controller_needs_it_connected() {
         let (app, _events, folder) = app();
-        assert_eq!(snapshot(&app)["controller"]["kind"], "simulator");
+        assert_eq!(status(&app)["controller"]["kind"], "simulator");
         choose_legacy_track(&app, &folder);
         assert_eq!(
-            snapshot(&app)["controller"],
+            status(&app)["controller"],
             json!({
                 "kind": "legacy_arduino_due",
                 "port": "/dev/ttyACM0",
@@ -1549,7 +1611,20 @@ pub(crate) mod tests {
         );
         app.handle(r#"{"type":"select_track","id":"standard"}"#, STAFF)
             .unwrap();
-        assert_eq!(snapshot(&app)["controller"]["kind"], "simulator");
+        assert_eq!(status(&app)["controller"]["kind"], "simulator");
+    }
+
+    /// Waits until the status meets `condition`.
+    fn wait_for_status(app: &App, condition: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let status = status(app);
+            if condition(&status) {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "not in time: {status}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// Waits until the snapshot meets `condition`.
@@ -1606,7 +1681,7 @@ pub(crate) mod tests {
 
         choose_legacy_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
-        wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_status(&app, |s| s["controller"]["state"] == "connected");
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         // Power on while the race runs.
         wait_for_board(&board, |b| b.outputs.last() == Some(&0b1100));
@@ -1616,9 +1691,10 @@ pub(crate) mod tests {
         // Unplugged: the race pauses and race control sees why.
         let mut updates = app.subscribe();
         board.lock().unwrap().unplugged = true;
-        let paused = wait_for_snapshot(&app, |s| s["state"] == "paused");
-        assert_eq!(paused["controller"]["state"], "failed");
-        assert_eq!(paused["controller"]["error"], "lost");
+        wait_for_snapshot(&app, |s| s["state"] == "paused");
+        let controller = &status(&app)["controller"];
+        assert_eq!(controller["state"], "failed");
+        assert_eq!(controller["error"], "lost");
         // The snapshot polled may be ahead of the messages sent out.
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -1638,7 +1714,7 @@ pub(crate) mod tests {
         // Plugged in again: a new board, whose clock began again. The power
         // stays off until race control resumes.
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
-        wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_status(&app, |s| s["controller"]["state"] == "connected");
         wait_for_board(&board, |b| b.outputs.last() == Some(&0));
         app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
         wait_for_board(&board, |b| b.outputs.last() == Some(&0b1100));
@@ -1820,6 +1896,7 @@ pub(crate) mod tests {
             .map(|text| serde_json::from_str(&text).unwrap())
             .collect();
         messages.push(snapshot(&app));
+        messages.push(status(&app));
         messages.push(serde_json::from_str(&error_json(ErrorCode::NotAllowed)).unwrap());
         let last = messages
             .iter()
@@ -1850,22 +1927,21 @@ pub(crate) mod tests {
         drop(app);
 
         let (app, _events) = app_on(&folder, db.clone());
-        let offer = &snapshot(&app)["recovery"];
+        let offer = &status(&app)["recovery"];
         assert_eq!(offer["kind"], "race");
         assert_eq!(
             app.handle(r#"{"type":"recover_run"}"#, None),
             Err(ErrorCode::Unauthorized)
         );
         app.handle(r#"{"type":"recover_run"}"#, STAFF).unwrap();
-        let state = snapshot(&app);
-        assert_eq!(state["state"], "paused");
-        assert_eq!(state["recovery"], Value::Null);
+        assert_eq!(snapshot(&app)["state"], "paused");
+        assert_eq!(status(&app)["recovery"], Value::Null);
         app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
         assert!(db.lock().unwrap().journal().unwrap().is_empty());
 
         // Nothing to continue: no question.
         let (app, _events) = app_on(&folder, db);
-        assert_eq!(snapshot(&app)["recovery"], Value::Null);
+        assert_eq!(status(&app)["recovery"], Value::Null);
     }
 
     /// An app whose database is a file in `folder`, as in the service.
@@ -2043,7 +2119,7 @@ pub(crate) mod tests {
             json!({"kind": "time", "duration_ms": 120_000})
         );
         assert_eq!(state["fuel"], true);
-        assert_eq!(state["mini"]["fuel_per_lap"], 4.0);
+        assert_eq!(status(&app)["mini"]["fuel_per_lap"], 4.0);
     }
 
     #[test]
@@ -2052,7 +2128,7 @@ pub(crate) mod tests {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let (app, _events) = app_on(&folder, db.clone());
         assert_eq!(
-            snapshot(&app)["speech"],
+            status(&app)["speech"],
             json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}})
         );
         let mut updates = app.subscribe();
@@ -2066,6 +2142,7 @@ pub(crate) mod tests {
         app.set_speech_settings(settings.clone()).unwrap();
         assert_eq!(app.speech_settings(), settings);
         let sent: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(sent["type"], "status");
         assert_eq!(
             sent["speech"],
             json!({"output": "server", "muted": ["fastest_lap"], "short": ["finished"], "prepare": false,
@@ -2074,7 +2151,7 @@ pub(crate) mod tests {
         drop(app);
         let (app, _events) = app_on(&folder, db);
         assert_eq!(app.speech_settings(), settings);
-        assert_eq!(snapshot(&app)["speech"]["output"], "server");
+        assert_eq!(status(&app)["speech"]["output"], "server");
     }
 
     #[test]
@@ -2280,7 +2357,7 @@ pub(crate) mod tests {
         });
         choose_legacy_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
-        wait_for_snapshot(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_status(&app, |s| s["controller"]["state"] == "connected");
         board.lock().unwrap().inputs = slotpilot_cc_legacy::due::fake::IDLE & !0b10;
         assert_eq!(app.set_lane_power(1, false), Ok(()));
         wait_for_board(&board, |b| b.outputs.last() == Some(&0b0100));
@@ -2504,10 +2581,134 @@ pub(crate) mod tests {
         );
     }
 
+    pub(crate) fn status(app: &App) -> Value {
+        let status: Value = serde_json::from_str(&app.status_json()).unwrap();
+        assert_eq!(status["type"], "status");
+        status
+    }
+
     pub(crate) fn snapshot(app: &App) -> Value {
         let snapshot: Value = serde_json::from_str(&app.snapshot_json()).unwrap();
         assert_eq!(snapshot["type"], "snapshot");
         snapshot
+    }
+
+    /// The kinds of the messages sent to every browser since the last
+    /// call.
+    fn sent(updates: &mut broadcast::Receiver<String>) -> Vec<String> {
+        std::iter::from_fn(|| updates.try_recv().ok())
+            .map(|text| {
+                let message: Value = serde_json::from_str(&text).unwrap();
+                message["type"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    }
+
+    async fn next(feed: &mut Feed) -> Value {
+        serde_json::from_str(&feed.next().await.unwrap()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_browser_gets_the_status_and_then_the_snapshot() {
+        let (app, _events, _folder) = app();
+        let mut feed = app.feed();
+        let status = next(&mut feed).await;
+        assert_eq!(status["type"], "status");
+        assert_eq!(status["controller"]["kind"], "simulator");
+        assert_eq!(status["speech"]["output"], "auto");
+        assert_eq!(status["recovery"], Value::Null);
+        assert_eq!(status["mini"]["length"]["kind"], "laps");
+        assert!(status["penalty_rules"]["catalog"].is_array());
+        assert_eq!(status["profiles"]["tracks"][0]["id"], "standard");
+        let snapshot = next(&mut feed).await;
+        assert_eq!(snapshot["type"], "snapshot");
+        // What the status carries is no part of the snapshot.
+        for field in [
+            "speech",
+            "controller",
+            "recovery",
+            "mini",
+            "penalty_rules",
+            "profiles",
+        ] {
+            assert!(snapshot.get(field).is_none(), "{field} in {snapshot}");
+        }
+        assert!(feed.updates.try_recv().is_err());
+    }
+
+    #[test]
+    fn the_status_is_sent_again_only_when_it_changes() {
+        let (app, _events, folder) = app();
+        let mut updates = app.subscribe();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(sent(&mut updates), ["snapshot", "announcements"]);
+        app.tick();
+        app.tick();
+        assert_eq!(sent(&mut updates), ["snapshot", "snapshot"]);
+
+        // The controller's connection.
+        app.link().suspend(true);
+        app.tick();
+        assert_eq!(sent(&mut updates), ["status", "snapshot"]);
+        assert_eq!(status(&app)["controller"]["state"], "testing");
+        app.link().suspend(false);
+        app.tick();
+        assert_eq!(sent(&mut updates), ["status", "snapshot"]);
+        app.tick();
+        assert_eq!(sent(&mut updates), ["snapshot"]);
+
+        // The speech settings.
+        let settings = SpeechSettings {
+            output: SpeechOutput::Browser,
+            ..app.speech_settings()
+        };
+        app.set_speech_settings(settings.clone()).unwrap();
+        assert_eq!(sent(&mut updates), ["status", "snapshot"]);
+        app.set_speech_settings(settings).unwrap();
+        assert_eq!(sent(&mut updates), ["snapshot"]);
+
+        // The profile lists, back in setup.
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        sent(&mut updates);
+        fs::copy(
+            folder.path().join("races/laps-10.json"),
+            folder.path().join("races/copy.json"),
+        )
+        .unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        assert_eq!(sent(&mut updates), ["status", "snapshot"]);
+        let races = &status(&app)["profiles"]["races"];
+        assert!(races.as_array().unwrap().iter().any(|r| r["id"] == "copy"));
+
+        // The mini race's settings.
+        let mini = json!({"type": "set_mini", "mini": {"length": {"kind": "laps", "laps": 3}}});
+        app.handle(&mini.to_string(), STAFF).unwrap();
+        assert_eq!(sent(&mut updates), ["status", "snapshot"]);
+        assert_eq!(status(&app)["mini"]["length"]["laps"], 3);
+    }
+
+    #[tokio::test]
+    async fn a_browser_that_missed_messages_gets_the_status_again() {
+        let (app, _events, _folder) = app();
+        let mut feed = app.feed();
+        assert_eq!(next(&mut feed).await["type"], "status");
+        assert_eq!(next(&mut feed).await["type"], "snapshot");
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        // More than the channel holds for a browser that does not read.
+        for _ in 0..100 {
+            app.tick();
+        }
+        let status = next(&mut feed).await;
+        assert_eq!(status["type"], "status");
+        let snapshot = next(&mut feed).await;
+        assert_eq!(snapshot["type"], "snapshot");
+        assert_eq!(snapshot["state"], "running");
+        // Then what is sent from now on, not the messages still queued.
+        assert!(feed.updates.try_recv().is_err());
+        app.tick();
+        assert_eq!(next(&mut feed).await["type"], "snapshot");
+        assert!(feed.updates.try_recv().is_err());
     }
 
     #[test]
@@ -2677,7 +2878,7 @@ pub(crate) mod tests {
         fs::write(folder.path().join("races/broken.json"), "{").unwrap();
 
         assert_eq!(app.handle(r#"{"type":"reload_profiles"}"#, STAFF), Ok(()));
-        let races = snapshot(&app)["profiles"]["races"].clone();
+        let races = status(&app)["profiles"]["races"].clone();
         assert!(
             races
                 .as_array()
@@ -2697,7 +2898,7 @@ pub(crate) mod tests {
     }
 
     fn race_names(app: &App) -> Vec<String> {
-        snapshot(app)["profiles"]["races"]
+        status(app)["profiles"]["races"]
             .as_array()
             .unwrap()
             .iter()

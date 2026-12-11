@@ -367,7 +367,7 @@ mod tests {
         super::router(state).split_for_parts().0
     }
     use crate::api::SESSION_COOKIE;
-    use crate::app::tests::{app, snapshot};
+    use crate::app::tests::{app, status as live_status};
     use crate::speech::tests::{add_voice, speech};
     use crate::voice_install::tests::{BASE, CONFIG, FakeFetch, MODEL, fake_fetch};
 
@@ -581,7 +581,7 @@ mod tests {
         let uri = "/api/settings/speech/voices/de_DE-a";
         let (status, _) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(snapshot(&f.app)["speech"]["voices"], json!({}));
+        assert_eq!(live_status(&f.app)["speech"]["voices"], json!({}));
         let (status, body) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, json!({"error": "unknown_voice"}));

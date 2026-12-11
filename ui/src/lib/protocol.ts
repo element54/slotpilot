@@ -253,17 +253,13 @@ export interface Snapshot {
     chaos_buttons: boolean;
   };
   /** The race profile chosen for races. A mini race has none: `mode`,
-   * `fuel` and the rest then come from `mini`. */
+   * `fuel` and the rest then come from the status's `mini`. */
   race_profile: ProfileRef;
-  /** How a mini race is set up, kept while other kinds are chosen. */
-  mini: MiniRace;
   mode: Mode;
   /** Whether races under the race profile use fuel. */
   fuel: boolean;
   elapsed_ms: number;
   standings: Standing[];
-  /** The profiles to choose from before the start. */
-  profiles: { tracks: ProfileRef[]; races: ProfileRef[] };
   practice: {
     ranking: 'best_lap' | 'laps';
     /** `null`: open-ended. */
@@ -281,9 +277,6 @@ export interface Snapshot {
    * driver per lane. While a heat runs, `track.lanes` and `standings` show
    * that heat; between heats, the last heat driven. */
   meeting: Meeting | null;
-  /** A run interrupted by a crash of the service, found on its start;
-   * race control continues it (paused) or discards it. */
-  recovery: Recovery | null;
   /** The start lights, if the race profile has them and they show
    * anything: red while they count down to a start or resume, green for a
    * few seconds after the start, yellow during a pause. */
@@ -296,18 +289,12 @@ export interface Snapshot {
   /** Lanes without power for a while after a driver change. Missing from
    * older services. */
   power_cut?: number[];
-  /** The track controller and how the connection to it stands. */
-  controller: ControllerStatus | null;
-  /** What the displays speak, as administrators set it. */
-  speech: SpeechSettings | null;
   /** The chaos switches that are on, by lane counted from 0 (`null`: one
    * without a lane); nothing starts or resumes until they are off. */
   chaos_switches: (number | null)[];
   /** The penalties of the run under way or just over, also those taken
    * back; in a race in heats those of every heat. */
   penalties: PenaltyEntry[];
-  /** The race profile's penalty catalog and stop-and-go rules. */
-  penalty_rules: PenaltyRules;
   /** The corrections of the run under way or just over, also those taken
    * back; in a race in heats those of every heat driven so far. */
   corrections: CorrectionEntry[];
@@ -315,6 +302,25 @@ export interface Snapshot {
    * race, a mini race, a qualifying or a race in heats (its overall
    * result) is over; `null` otherwise, and after practice. */
   podium: Podium | null;
+}
+
+/** What changes rarely: sent on connecting, whenever it changes, and
+ * again after messages the connection missed. */
+export interface Status {
+  type: 'status';
+  /** What the displays speak, as administrators set it. */
+  speech: SpeechSettings;
+  /** The track controller and how the connection to it stands. */
+  controller: ControllerStatus;
+  /** A run interrupted by a crash of the service, found on its start;
+   * race control continues it (paused) or discards it. */
+  recovery: Recovery | null;
+  /** How a mini race is set up, kept while other kinds are chosen. */
+  mini: MiniRace;
+  /** The penalty catalog and stop-and-go rules of what is chosen. */
+  penalty_rules: PenaltyRules;
+  /** The profiles to choose from in setup. */
+  profiles: { tracks: ProfileRef[]; races: ProfileRef[] };
 }
 
 /** The final classification of a run that is over. */
@@ -581,7 +587,7 @@ export interface ProbeMessage {
   id: number;
 }
 
-export type ServerMessage = Snapshot | AnnouncementsMessage | ErrorMessage | ProbeMessage;
+export type ServerMessage = Snapshot | Status | AnnouncementsMessage | ErrorMessage | ProbeMessage;
 
 export type RaceCommand =
   | 'start'
@@ -664,7 +670,11 @@ export function parseServerMessage(text: string): ServerMessage | null {
   }
   if (typeof value !== 'object' || value === null) return null;
   const type = (value as { type?: unknown }).type;
-  return type === 'snapshot' || type === 'announcements' || type === 'error' || type === 'probe'
+  return type === 'snapshot' ||
+    type === 'status' ||
+    type === 'announcements' ||
+    type === 'error' ||
+    type === 'probe'
     ? (value as ServerMessage)
     : null;
 }

@@ -710,7 +710,7 @@ mod tests {
 
     use super::*;
     use crate::api::SESSION_COOKIE;
-    use crate::app::tests::{app, snapshot};
+    use crate::app::tests::{app, snapshot, status as live_status};
 
     struct Fixture {
         service: Router,
@@ -1053,7 +1053,7 @@ mod tests {
         f.staff(Method::POST, "/api/races", Some(race("Sprint")))
             .await;
         assert!(updates.try_recv().is_ok());
-        let races = snapshot(&f.app)["profiles"]["races"].clone();
+        let races = live_status(&f.app)["profiles"]["races"].clone();
         assert!(
             races
                 .as_array()
@@ -1151,7 +1151,7 @@ mod tests {
     }
 
     fn race_names(app: &App) -> Vec<String> {
-        snapshot(app)["profiles"]["races"]
+        live_status(app)["profiles"]["races"]
             .as_array()
             .unwrap()
             .iter()

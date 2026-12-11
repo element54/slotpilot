@@ -239,7 +239,7 @@
   function sound(event: Announcement): QueuedClip<Queued> | null {
     if (soundOn !== true) return null;
     // The service decides what is spoken at all and in which voice.
-    const speechSettings = snapshot?.speech ?? null;
+    const speechSettings = connection.status?.speech ?? null;
     const say = spokenKinds(settings.say, speechSettings);
     const voice = speechSettings?.voices[language] ?? null;
     const who = speaker(speechSettings?.output ?? 'auto', serverSpeaks, synth !== null);
