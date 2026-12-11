@@ -312,7 +312,7 @@ impl From<osrp::OpenError> for Failure {
         use std::io::ErrorKind;
         let code = match &error {
             OpenError::Port(_) => ControllerError::Port,
-            OpenError::Connect(_) => ControllerError::Unreachable,
+            OpenError::Connect(_) | OpenError::Ble(_) => ControllerError::Unreachable,
             OpenError::NotFound(_) => ControllerError::NotAnnounced,
             OpenError::WrongDevice { .. } => ControllerError::WrongDevice,
             OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => ControllerError::Access,

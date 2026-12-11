@@ -107,6 +107,8 @@ pub enum OpenError {
     Connect(io::Error),
     /// No device with this uid was found on the network.
     NotFound(String),
+    /// The device could not be reached over Bluetooth LE.
+    Ble(crate::ble::BleError),
     /// Another device answered than the one asked for.
     WrongDevice { expected: String, found: String },
     /// Reading or writing failed.
@@ -131,6 +133,7 @@ impl std::fmt::Display for OpenError {
             OpenError::Port(e) => write!(f, "cannot open the serial port: {e}"),
             OpenError::Connect(e) => write!(f, "cannot connect: {e}"),
             OpenError::NotFound(uid) => write!(f, "no device with uid {uid} found on the network"),
+            OpenError::Ble(e) => e.fmt(f),
             OpenError::WrongDevice { expected, found } => {
                 write!(f, "device {found} answered instead of {expected}")
             }
@@ -254,6 +257,19 @@ where
     P: Read + Write + Send + 'static,
 {
     begin(port, Some(reopen), config, timing, uid, None)
+}
+
+/// Greets the device on `port` and hands the stream back with its answer,
+/// e.g. to learn which device a Bluetooth LE link reached before setting
+/// it up. Waits up to `wait` for the answer.
+pub fn greet<P: Read + Write>(port: P, wait: Duration) -> Result<(Hello, P), OpenError> {
+    let mut wire = Wire::new(port, Timing::default());
+    let hello = wire.hello_until(Instant::now() + wait)?;
+    let port = wire
+        .port
+        .take()
+        .ok_or_else(|| OpenError::Io(io::Error::new(ErrorKind::NotConnected, "closed")))?;
+    Ok((hello, port))
 }
 
 /// Sets up the device and starts the reader; `taken` (for tests) hears the
