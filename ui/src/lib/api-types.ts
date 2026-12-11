@@ -1762,16 +1762,16 @@ export interface components {
     };
     CarsFileCar: {
       /** @description Free text, e.g. GT3. */
-      class?: components['schemas']['CarsFileOptional_text'];
-      maker?: components['schemas']['CarsFileOptional_text'];
-      model?: components['schemas']['CarsFileOptional_text'];
+      class?: components['schemas']['CarsFileOptionalText'];
+      maker?: components['schemas']['CarsFileOptionalText'];
+      model?: components['schemas']['CarsFileOptionalText'];
       name: components['schemas']['CarsFileName'];
       /** @description The scale as the denominator of 1:n, e.g. 32 for 1:32. */
       scale?: number | null;
     };
     /** @description Not empty after trimming. */
     CarsFileName: string;
-    CarsFileOptional_text: string | null;
+    CarsFileOptionalText: string | null;
     /**
      * @description Cars to import: the file and which clashing names to replace (each as
      *     in the file); other clashes are skipped. Names clash ignoring case and
@@ -2022,11 +2022,11 @@ export interface components {
       /** @description 3 characters without spaces, for narrow displays; uppercased on import. */
       short_name: string;
       /** @description How speech output pronounces the name, if not like name. */
-      spoken_name?: components['schemas']['DriversFileOptional_text'];
+      spoken_name?: components['schemas']['DriversFileOptionalText'];
     };
     /** @description Not empty after trimming. */
     DriversFileName: string;
-    DriversFileOptional_text: string | null;
+    DriversFileOptionalText: string | null;
     /** @description A JPEG, PNG or WebP image of at most 25 MiB, of the type named. */
     DriversFilePhoto: {
       /** @description The image, Base64-encoded (standard alphabet, with padding). */
@@ -2573,17 +2573,17 @@ export interface components {
         /** @description The longest a driver may drive at a stretch on the race clock; checked while the race runs, once per stint. Missing or null: no limit. */
         max_stint?: null | {
           stint_s: number;
-          then: components['schemas']['RaceProfileChange_breach'];
+          then: components['schemas']['RaceProfileChangeBreach'];
         };
         /** @description The fewest driver changes a team must make; checked once its car is done (finished, or the race over). Missing or null: none. */
         min_changes?: null | {
           changes: number;
-          then: components['schemas']['RaceProfileChange_breach'];
+          then: components['schemas']['RaceProfileChangeBreach'];
         };
         /** @description The least share of the team's driving time, in percent, each of its drivers must drive; checked once its car is done, for each driver. Missing or null: none. */
         min_share?: null | {
           percent: number;
-          then: components['schemas']['RaceProfileChange_breach'];
+          then: components['schemas']['RaceProfileChangeBreach'];
         };
         /** @description The service hands each team car to the next of the lane's drivers, in their order and round again, every_s on the race clock after the last change or the start; a change by hand starts the interval again. Missing or null: no plan. The parser also refuses a warn_s not below every_s. */
         plan?: null | {
@@ -2773,7 +2773,7 @@ export interface components {
       version: 1;
     };
     /** @description What breaking a rule of driver changes brings. warn: it is announced and shown, race control decides. penalty: the penalty is given at once. */
-    RaceProfileChange_breach:
+    RaceProfileChangeBreach:
       | {
           /** @constant */
           kind: 'warn';
@@ -3510,17 +3510,22 @@ export interface components {
             port: string;
             watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
           }
-        | ({
+        | {
             /** @description Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local. */
-            host?: string;
+            host: string;
             /** @constant */
             kind: 'osrp_tcp';
-            /** @description Only with host. Default 7350. */
+            /** @description Default 7350. */
             port?: number;
-            /** @description The device's uid (1 to 32 hex digits); it is found by mDNS wherever it is. */
-            uid?: string;
             watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
-          } & (unknown | unknown));
+          }
+        | {
+            /** @constant */
+            kind: 'osrp_tcp';
+            /** @description The device's uid (1 to 32 hex digits). */
+            uid: string;
+            watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+          };
       /** @constant */
       format: 'slotpilot.track';
       /**

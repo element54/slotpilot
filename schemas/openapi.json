@@ -234,14 +234,14 @@
         "additionalProperties": false,
         "properties": {
           "class": {
-            "$ref": "#/components/schemas/CarsFileOptional_text",
+            "$ref": "#/components/schemas/CarsFileOptionalText",
             "description": "Free text, e.g. GT3."
           },
           "maker": {
-            "$ref": "#/components/schemas/CarsFileOptional_text"
+            "$ref": "#/components/schemas/CarsFileOptionalText"
           },
           "model": {
-            "$ref": "#/components/schemas/CarsFileOptional_text"
+            "$ref": "#/components/schemas/CarsFileOptionalText"
           },
           "name": {
             "$ref": "#/components/schemas/CarsFileName"
@@ -270,7 +270,7 @@
         "pattern": "\\S",
         "type": "string"
       },
-      "CarsFileOptional_text": {
+      "CarsFileOptionalText": {
         "type": [
           "string",
           "null"
@@ -1031,7 +1031,7 @@
             "type": "string"
           },
           "spoken_name": {
-            "$ref": "#/components/schemas/DriversFileOptional_text",
+            "$ref": "#/components/schemas/DriversFileOptionalText",
             "description": "How speech output pronounces the name, if not like name."
           }
         },
@@ -1046,7 +1046,7 @@
         "pattern": "\\S",
         "type": "string"
       },
-      "DriversFileOptional_text": {
+      "DriversFileOptionalText": {
         "type": [
           "string",
           "null"
@@ -2352,7 +2352,7 @@
                             "type": "number"
                           },
                           "then": {
-                            "$ref": "#/components/schemas/RaceProfileChange_breach"
+                            "$ref": "#/components/schemas/RaceProfileChangeBreach"
                           }
                         },
                         "required": [
@@ -2377,7 +2377,7 @@
                             "type": "integer"
                           },
                           "then": {
-                            "$ref": "#/components/schemas/RaceProfileChange_breach"
+                            "$ref": "#/components/schemas/RaceProfileChangeBreach"
                           }
                         },
                         "required": [
@@ -2403,7 +2403,7 @@
                             "type": "integer"
                           },
                           "then": {
-                            "$ref": "#/components/schemas/RaceProfileChange_breach"
+                            "$ref": "#/components/schemas/RaceProfileChangeBreach"
                           }
                         },
                         "required": [
@@ -3029,7 +3029,7 @@
         "title": "SlotPilot race profile, format version 1",
         "type": "object"
       },
-      "RaceProfileChange_breach": {
+      "RaceProfileChangeBreach": {
         "description": "What breaking a rule of driver changes brings. warn: it is announced and shown, race control decides. penalty: the penalty is given at once.",
         "oneOf": [
           {
@@ -5271,38 +5271,7 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A device that speaks OSRP over TCP, at an address or found by mDNS by its uid. Inputs and outputs are its pin numbers.",
-                "oneOf": [
-                  {
-                    "not": {
-                      "required": [
-                        "uid"
-                      ]
-                    },
-                    "required": [
-                      "host"
-                    ]
-                  },
-                  {
-                    "not": {
-                      "anyOf": [
-                        {
-                          "required": [
-                            "host"
-                          ]
-                        },
-                        {
-                          "required": [
-                            "port"
-                          ]
-                        }
-                      ]
-                    },
-                    "required": [
-                      "uid"
-                    ]
-                  }
-                ],
+                "description": "A device that speaks OSRP over TCP at an address. Inputs and outputs are its pin numbers.",
                 "properties": {
                   "host": {
                     "description": "Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local.",
@@ -5313,13 +5282,30 @@
                     "const": "osrp_tcp"
                   },
                   "port": {
-                    "description": "Only with host. Default 7350.",
+                    "description": "Default 7350.",
                     "maximum": 65535,
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "watchdog_s": {
+                    "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "host"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A device that speaks OSRP over TCP, found by mDNS by its uid wherever it is. Inputs and outputs are its pin numbers.",
+                "properties": {
+                  "kind": {
+                    "const": "osrp_tcp"
+                  },
                   "uid": {
-                    "description": "The device's uid (1 to 32 hex digits); it is found by mDNS wherever it is.",
+                    "description": "The device's uid (1 to 32 hex digits).",
                     "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$",
                     "type": "string"
                   },
@@ -5328,7 +5314,8 @@
                   }
                 },
                 "required": [
-                  "kind"
+                  "kind",
+                  "uid"
                 ],
                 "type": "object"
               }
