@@ -1,10 +1,10 @@
 <script lang="ts">
   // Naming an OSRP device on the network: by its uid (picked from the
   // devices found by mDNS, or typed in) or at a fixed address.
-  import { onDestroy } from 'svelte';
   import type { Api, OsrpDevice } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { OSRP_TCP_PORT, deviceAddress, deviceName, sortDevices } from './lib/osrp';
+  import { poll } from './lib/poll';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 
   interface Props {
@@ -42,9 +42,7 @@
     }
   }
 
-  void load();
-  const timer = setInterval(() => void load(), POLL_MS);
-  onDestroy(() => clearInterval(timer));
+  $effect(() => poll(load, POLL_MS));
 
   function use(device: OsrpDevice) {
     tcpBy = 'uid';

@@ -34,6 +34,7 @@
   } from './lib/speechSettings';
   import type { Column } from './lib/table';
   import { serverKinds } from './lib/views/say';
+  import { poll } from './lib/poll';
   import Check from '@lucide/svelte/icons/check';
   import Eraser from '@lucide/svelte/icons/eraser';
 
@@ -96,9 +97,7 @@
   // Shown on the general tab, read again while the preparation goes on.
   $effect(() => {
     if (tab !== 'general') return;
-    void loadCache();
-    const timer = setInterval(() => void loadCache(), 3_000);
-    return () => clearInterval(timer);
+    return poll(loadCache, 3_000);
   });
 
   async function clearCache() {

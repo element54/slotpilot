@@ -23,6 +23,7 @@
   import { formatWhen } from './lib/format';
   import { raceProfileName, resultTitle } from './lib/results';
   import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis';
+  import { poll } from './lib/poll';
 
   interface Props {
     api: Api;
@@ -93,9 +94,7 @@
   });
   $effect(() => {
     if (resultId !== null) return;
-    fetchRun();
-    const timer = setInterval(fetchRun, 2_000);
-    return () => clearInterval(timer);
+    return poll(fetchRun, 2_000);
   });
 
   const events = $derived(result?.events ?? []);

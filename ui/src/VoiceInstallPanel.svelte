@@ -15,6 +15,7 @@
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { downloadPercent, formatSize, uiCatalog, uploadPair } from './lib/speechSettings';
   import type { Column } from './lib/table';
+  import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
@@ -62,8 +63,7 @@
   // Asks how far a download got while one runs.
   $effect(() => {
     if (download?.state !== 'running') return;
-    const timer = setInterval(() => void refresh(), 1_000);
-    return () => clearInterval(timer);
+    return poll(refresh, 1_000, { immediately: false });
   });
 
   async function loadCatalog() {

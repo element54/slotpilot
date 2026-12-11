@@ -3,12 +3,12 @@
   // every input and output, what they mean for each lane, inputs that
   // change although the profile does not use them, and the lanes' relays
   // switched by hand in setup. Administrators only.
-  import { onDestroy } from 'svelte';
   import { type Api, type TrackDiagnostics, failureText } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import type { TrackFile } from './lib/profiles';
+  import { poll } from './lib/poll';
   import {
     changedInputs,
     featureList,
@@ -50,7 +50,7 @@
     error = failureText(problem, t, onloginchange);
   }
 
-  async function poll() {
+  async function ask() {
     try {
       const next = await api.trackDiagnostics();
       error = null;
@@ -80,14 +80,7 @@
     lastInputs = inputs;
   }
 
-  let busy = false;
-  const timer = setInterval(() => {
-    if (busy) return;
-    busy = true;
-    void poll().finally(() => (busy = false));
-  }, POLL_MS);
-  onDestroy(() => clearInterval(timer));
-  void poll();
+  $effect(() => poll(ask, POLL_MS));
 
   const labels = $derived(track ? ioLabels(track) : null);
   /** The pins the controller names; empty if it names none. */
@@ -137,7 +130,7 @@
     try {
       await api.clearLatency();
       error = null;
-      await poll();
+      await ask();
     } catch (reason) {
       failed(reason);
     }
