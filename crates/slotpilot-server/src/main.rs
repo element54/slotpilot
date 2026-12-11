@@ -379,13 +379,14 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .merge(speech_api::router(speech))
         .merge(qr::router())
         .merge(openapi::serve(
-            OpenApiRouter::new().merge(about_api::router()),
+            OpenApiRouter::new()
+                .merge(about_api::router())
+                .merge(api::router(auth.clone())),
         ))
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),
         }))
-        .merge(api::router(auth.clone()))
         .merge(ui.router::<ui::BuiltUi>());
     // The WebSocket upgrade stays out of the compression (and of CORS, which
     // does not apply to it).

@@ -84,23 +84,31 @@ pub fn about_info() -> About {
     }
 }
 
-/// The service's version, commit and repository.
+/// The service's version, commit and repository
+///
+/// Role: none.
 #[utoipa::path(
     get,
     path = "/api/about",
     tag = "about",
+    operation_id = "getAbout",
     responses((status = OK, description = "About the service", body = About))
 )]
 async fn about() -> Json<About> {
     Json(about_info())
 }
 
-/// The crates the service is linked with and their licences, collected
-/// when it was built.
+/// The third-party software in the service and its licences
+///
+/// The crates the service is linked with, collected when it was built, and
+/// Swagger UI.
+///
+/// Role: none.
 #[utoipa::path(
     get,
     path = "/api/about/licenses",
     tag = "about",
+    operation_id = "getLicenses",
     responses((status = OK, description = "Third-party licences", body = Licenses))
 )]
 async fn licenses() -> impl IntoResponse {
