@@ -1653,6 +1653,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.needs_restart': 'Takes effect only after a restart.',
   'controller_page.secret_empty': 'not set',
   'controller_page.secret_set': 'set (never shown)',
+  'controller_page.secret_clear': 'Clear the stored one',
   'controller_page.secret_keep': 'set – leave empty to keep it',
   'controller_page.locked.protected':
     'The controller protects this setting with its key. SlotPilot cannot change it yet; that comes with managing keys.',

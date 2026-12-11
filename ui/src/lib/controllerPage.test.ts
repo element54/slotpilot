@@ -137,6 +137,19 @@ describe('changesOf', () => {
   });
 });
 
+describe('clearing a secret', () => {
+  it('sends it empty, only while one is stored', () => {
+    const stored = setting({ ...password, empty: false });
+    expect(changesOf([stored], { wifi_password: '' }, ['wifi_password'])).toEqual({
+      wifi_password: '',
+    });
+    expect(changesOf([stored], { wifi_password: 'typed' }, ['wifi_password'])).toEqual({
+      wifi_password: '',
+    });
+    expect(changesOf([password], { wifi_password: '' }, ['wifi_password'])).toEqual({});
+  });
+});
+
 describe('refreshForm', () => {
   it('keeps what was edited and follows the device elsewhere', () => {
     const now = [setting({ ...brightness, value: '70' }), setting({ ...mode, value: 'b' })];
