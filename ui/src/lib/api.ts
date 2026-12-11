@@ -131,6 +131,9 @@ export type ApiErrorCode =
   | 'download_running'
   | 'invalid_voice'
   | 'voice_too_large'
+  | 'too_large'
+  | 'not_found'
+  | 'method_not_allowed'
   | 'internal';
 
 const errorCodes: readonly string[] = [
@@ -197,6 +200,9 @@ const errorCodes: readonly string[] = [
   'download_running',
   'invalid_voice',
   'voice_too_large',
+  'too_large',
+  'not_found',
+  'method_not_allowed',
   'internal',
 ] satisfies ApiErrorCode[];
 
