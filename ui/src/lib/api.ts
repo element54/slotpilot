@@ -307,48 +307,21 @@ export interface DisplayLatency {
 /** The largest photo the service takes, in bytes. */
 export const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
-export interface DriverInput {
-  name: string;
-  /** Exactly three characters. */
-  short_name: string;
-  /** How announcements should say the name; `null`: as written. */
-  spoken_name: string | null;
-}
+/** A driver as its form edits it. The service takes `spoken_name` (and
+ * the fields of cars and teams below) missing too; the UI always sends
+ * them all. */
+export type DriverInput = Required<Schemas['DriverInput']>;
 
-export interface Driver extends DriverInput {
-  id: number;
-  /** Where the photo is served; `null` without one. */
-  photo: string | null;
-}
+/** A driver; `photo` is where the photo is served, `null` without one. */
+export type Driver = Schemas['Driver'];
 
 /** A team as its form edits it; `members` are driver ids in the order
  * they usually drive. */
-export interface TeamInput {
-  name: string;
-  /** Exactly three characters. */
-  short_name: string;
-  /** How announcements should say the name; `null`: as written. */
-  spoken_name: string | null;
-  members: number[];
-}
+export type TeamInput = Required<Schemas['TeamInput']>;
+export type Team = Schemas['Team'];
 
-export interface Team extends TeamInput {
-  id: number;
-}
-
-export interface CarInput {
-  name: string;
-  maker: string | null;
-  model: string | null;
-  /** The denominator of 1:n, e.g. 32. */
-  scale: number | null;
-  /** E.g. "GT3". */
-  class: string | null;
-}
-
-export interface Car extends CarInput {
-  id: number;
-}
+export type CarInput = Required<Schemas['CarInput']>;
+export type Car = Schemas['Car'];
 
 /** A saved race view: `settings` as `presetSettings` in views/route.ts
  * writes them. */
@@ -526,11 +499,7 @@ export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): strin
 }
 
 /** How a roster import went. */
-export interface ImportCounts {
-  created: number;
-  replaced: number;
-  skipped: number;
-}
+export type ImportCounts = Schemas['ImportCounts'];
 
 /** A refused request; `network` if the service could not be reached. */
 export class ApiError extends Error {
