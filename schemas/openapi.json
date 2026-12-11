@@ -2245,7 +2245,8 @@
             "type": "string"
           },
           "settings": {
-            "description": "What the view shows (lanes, design, theme, language, sound, …), as\nthe browser UI keeps it; the service stores it as it is.",
+            "additionalProperties": true,
+            "description": "What the view shows (lanes, design, theme, language, sound, …), as the browser UI keeps it; the service stores it as it is.",
             "type": "object"
           },
           "slug": {
@@ -2269,7 +2270,8 @@
             "type": "string"
           },
           "settings": {
-            "description": "What the view shows, as the browser UI keeps it; at most 8 KiB as\nJSON.",
+            "additionalProperties": true,
+            "description": "What the view shows, as the browser UI keeps it; at most 8 KiB as JSON.",
             "type": "object"
           }
         },
@@ -5325,20 +5327,24 @@
           },
           "start_lights": {
             "additionalProperties": false,
-            "anyOf": [
+            "allOf": [
               {
-                "required": [
-                  "red"
-                ]
-              },
-              {
-                "required": [
-                  "green"
-                ]
-              },
-              {
-                "required": [
-                  "yellow"
+                "anyOf": [
+                  {
+                    "required": [
+                      "red"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "green"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "yellow"
+                    ]
+                  }
                 ]
               }
             ],

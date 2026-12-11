@@ -126,10 +126,14 @@
       "description": "Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only.",
       "type": "object",
       "additionalProperties": false,
-      "anyOf": [
-        { "required": ["red"] },
-        { "required": ["green"] },
-        { "required": ["yellow"] }
+      "allOf": [
+        {
+          "anyOf": [
+            { "required": ["red"] },
+            { "required": ["green"] },
+            { "required": ["yellow"] }
+          ]
+        }
       ],
       "properties": {
         "red": {
