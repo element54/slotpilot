@@ -39,6 +39,10 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "auth", description = "Setting up the first administrator, logging in and out, \
                                        one's own password"),
         (name = "users", description = "User accounts and their roles"),
+        (name = "results", description = "Saved results of finished runs, their exports, \
+                                          penalties and lap corrections after the run"),
+        (name = "records", description = "Lap records worked out from the saved results"),
+        (name = "run", description = "The run under way"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output"),
     )
@@ -93,9 +97,133 @@ pub fn serve(described: OpenApiRouter) -> Router {
     )
 }
 
-/// The specification as JSON, as it is served.
+/// The file formats of `schemas/` that the API takes or gives: the
+/// component's name and the hand-written JSON Schema (2020-12, as OpenAPI
+/// 3.1 uses), put into the specification as they are instead of being
+/// described again.
+const FILE_SCHEMAS: &[(&str, &str)] = &[
+    (
+        "TrackProfile",
+        include_str!("../../../schemas/slotpilot.track.v1.schema.json"),
+    ),
+    (
+        "RaceProfile",
+        include_str!("../../../schemas/slotpilot.race.v1.schema.json"),
+    ),
+    (
+        "RaceResult",
+        include_str!("../../../schemas/slotpilot.result.v1.schema.json"),
+    ),
+    (
+        "DriversFile",
+        include_str!("../../../schemas/slotpilot.drivers.v1.schema.json"),
+    ),
+    (
+        "CarsFile",
+        include_str!("../../../schemas/slotpilot.cars.v1.schema.json"),
+    ),
+];
+
+/// Stands for a file format of `FILE_SCHEMAS` in `#[utoipa::path]` and
+/// `value_type`: the specification refers to the component of its name,
+/// which `finish` fills with the hand-written schema.
+macro_rules! file_schema {
+    ($type:ident, $name:literal) => {
+        #[allow(dead_code)]
+        pub(crate) struct $type;
+
+        impl utoipa::PartialSchema for $type {
+            fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+                // A stand-in, replaced by `finish`.
+                utoipa::openapi::schema::Object::new().into()
+            }
+        }
+
+        impl utoipa::ToSchema for $type {
+            fn name() -> std::borrow::Cow<'static, str> {
+                std::borrow::Cow::Borrowed($name)
+            }
+        }
+    };
+}
+
+file_schema!(TrackProfileFile, "TrackProfile");
+file_schema!(RaceProfileFile, "RaceProfile");
+file_schema!(ResultFile, "RaceResult");
+file_schema!(DriversFile, "DriversFile");
+file_schema!(CarsFile, "CarsFile");
+
+/// A JSON Schema of `schemas/` as components: the schema under `name`, and
+/// each of its `$defs` as a component of its own (`name` and the def's name
+/// with a capital, e.g. `TrackProfileLane`), so that references within it
+/// point to the specification's components and every tool finds them.
+fn file_components(name: &str, text: &str) -> Vec<(String, serde_json::Value)> {
+    let mut schema: serde_json::Value = serde_json::from_str(text).expect("a JSON Schema");
+    let object = schema.as_object_mut().expect("a schema object");
+    // The dialect is the specification's own (JSON Schema 2020-12).
+    object.remove("$schema");
+    let defs = object.remove("$defs").unwrap_or_default();
+    let component = |def: &str| {
+        let mut chars = def.chars();
+        let first = chars.next().map(|c| c.to_ascii_uppercase());
+        format!(
+            "{name}{}{}",
+            first.into_iter().collect::<String>(),
+            chars.as_str()
+        )
+    };
+    let mut components = vec![(name.to_owned(), schema)];
+    for (def, value) in defs.as_object().into_iter().flatten() {
+        components.push((component(def), value.clone()));
+    }
+    for (_, value) in &mut components {
+        point_refs(value, &|target| {
+            target
+                .strip_prefix("#/$defs/")
+                .map(|def| format!("#/components/schemas/{}", component(def)))
+        });
+    }
+    components
+}
+
+/// Replaces every `$ref` in `value` for which `to` gives a new target.
+fn point_refs(value: &mut serde_json::Value, to: &dyn Fn(&str) -> Option<String>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, inner) in map.iter_mut() {
+                match (key.as_str(), inner.as_str().and_then(to)) {
+                    ("$ref", Some(target)) => *inner = serde_json::Value::String(target),
+                    _ => point_refs(inner, to),
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for inner in items {
+                point_refs(inner, to);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The specification as JSON, as it is served: with the file formats of
+/// `FILE_SCHEMAS` it uses.
 fn finish(spec: utoipa::openapi::OpenApi) -> serde_json::Value {
-    serde_json::to_value(&spec).expect("the specification turns into JSON")
+    let mut json = serde_json::to_value(&spec).expect("the specification turns into JSON");
+    if let Some(schemas) = json
+        .pointer_mut("/components/schemas")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for (name, text) in FILE_SCHEMAS {
+            if !schemas.contains_key(*name) {
+                continue;
+            }
+            for (component, value) in file_components(name, text) {
+                schemas.insert(component, value);
+            }
+        }
+    }
+    json
 }
 
 /// The specification of every described module, made without the states
@@ -106,10 +234,28 @@ pub fn specification() -> serde_json::Value {
     for module in [
         crate::about_api::router().into_openapi(),
         crate::api::routes().into_openapi(),
+        crate::result_api::routes().into_openapi(),
+        crate::run_api::routes().into_openapi(),
     ] {
         spec.merge(module);
     }
     finish(spec)
+}
+
+/// Fails unless `instance` matches `schema` (which may refer to the
+/// specification's components), e.g. an answer of the service the schema
+/// of its operation.
+#[cfg(test)]
+pub fn assert_matches(schema: serde_json::Value, instance: &serde_json::Value) {
+    let mut root = specification();
+    root["x-checked"] = schema;
+    root["$ref"] = serde_json::Value::String("#/x-checked".to_owned());
+    let validator = jsonschema::draft202012::new(&root).expect("a valid schema");
+    let errors: Vec<String> = validator
+        .iter_errors(instance)
+        .map(|error| format!("{} at {}", error, error.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}\nin {instance}");
 }
 
 #[cfg(test)]
@@ -129,10 +275,6 @@ mod tests {
     /// modules that serve them. A module leaves this list once its routes
     /// are described; in the end it is empty.
     const NOT_DESCRIBED_YET: &[&str] = &[
-        // result_api.rs, run_api.rs
-        "/api/results",
-        "/api/records",
-        "/api/run",
         // roster_api.rs
         "/api/drivers",
         "/api/cars",
@@ -351,12 +493,46 @@ mod tests {
         found
     }
 
+    /// A validator for instances of component `name` of `spec`.
+    fn component_validator(spec: &Value, name: &str) -> jsonschema::Validator {
+        let mut root = spec.clone();
+        root["$ref"] = Value::String(format!("#/components/schemas/{name}"));
+        jsonschema::draft202012::new(&root).unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
     #[test]
     fn the_specification_is_valid() {
         let spec = specification();
-        // It reads back as an OpenAPI document.
-        let parsed: utoipa::openapi::OpenApi = serde_json::from_value(spec.clone()).unwrap();
+
+        // What utoipa made reads back as an OpenAPI document; the
+        // hand-written file formats use JSON Schema beyond its model and
+        // are checked below.
+        let mut made = spec.clone();
+        let schemas = made["components"]["schemas"].as_object_mut().unwrap();
+        let file_formats: Vec<String> = schemas
+            .keys()
+            .filter(|name| FILE_SCHEMAS.iter().any(|(file, _)| name.starts_with(file)))
+            .cloned()
+            .collect();
+        for name in &file_formats {
+            schemas.insert(name.clone(), serde_json::json!({"type": "object"}));
+        }
+        for (name, schema) in made["components"]["schemas"].as_object().unwrap() {
+            let parsed: Result<utoipa::openapi::RefOr<utoipa::openapi::schema::Schema>, _> =
+                serde_json::from_value(schema.clone());
+            assert!(parsed.is_ok(), "{name}: {schema}");
+        }
+        let parsed: utoipa::openapi::OpenApi = serde_json::from_value(made).unwrap();
         assert!(!parsed.paths.paths.is_empty());
+
+        // Every schema is a valid JSON Schema 2020-12, and its references
+        // resolve within the document.
+        for (name, schema) in spec["components"]["schemas"].as_object().unwrap() {
+            if let Err(error) = jsonschema::draft202012::meta::validate(schema) {
+                panic!("{name} is no valid JSON Schema: {error}");
+            }
+            component_validator(&spec, name);
+        }
 
         // Every reference points into the document, to something there.
         let mut found = Vec::new();
@@ -414,6 +590,33 @@ mod tests {
                 .any(|role| description.contains(role)),
                 "{method} {path} does not say which role it needs: {description:?}"
             );
+        }
+    }
+
+    #[test]
+    fn the_file_formats_are_components_of_their_own() {
+        let mut spec = ApiDoc::openapi();
+        spec.merge(crate::result_api::routes().into_openapi());
+        let made = serde_json::to_value(&spec).unwrap();
+        let spec = finish(spec);
+        let schemas = spec["components"]["schemas"].as_object().unwrap();
+
+        let result = &schemas["RaceResult"];
+        assert_eq!(result["properties"]["format"]["const"], "slotpilot.result");
+        assert!(result.get("$schema").is_none() && result.get("$defs").is_none());
+        assert_eq!(
+            result["properties"]["entries"]["items"]["$ref"],
+            "#/components/schemas/RaceResultEntry"
+        );
+        assert!(schemas["RaceResultEntry"].is_object());
+        // Their parts take no name another component has.
+        for (name, text) in FILE_SCHEMAS {
+            for (component, _) in file_components(name, text).into_iter().skip(1) {
+                assert!(
+                    made["components"]["schemas"].get(&component).is_none(),
+                    "{component} twice"
+                );
+            }
         }
     }
 

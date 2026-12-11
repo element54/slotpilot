@@ -16,6 +16,7 @@ use crate::results::{ResultCar, ResultDriver, ResultHeat, ResultKind, ResultProf
 
 /// One lap of a saved run.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RecordLap {
     pub time_s: f64,
     /// The lane, counting from 1.
@@ -44,6 +45,7 @@ pub struct RecordLap {
 
 /// The records of one track profile; each list fastest first.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TrackRecords {
     /// The track profile as the newest result names it.
     pub track: ResultProfile,

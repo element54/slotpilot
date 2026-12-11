@@ -17,7 +17,7 @@ slotpilot-cc-wiring.workspace = true
 slotpilot-cc-sim.workspace = true
 slotpilot-cc-legacy.workspace = true
 slotpilot-cc-osrp.workspace = true
-slotpilot-store.workspace = true
+slotpilot-store = { workspace = true, features = ["openapi"] }
 argon2.workspace = true
 axum.workspace = true
 dirs.workspace = true
@@ -43,6 +43,7 @@ utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 
 [dev-dependencies]
+jsonschema.workspace = true
 slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 slotpilot-cc-osrp = { workspace = true, features = ["fake"] }
 serialport.workspace = true

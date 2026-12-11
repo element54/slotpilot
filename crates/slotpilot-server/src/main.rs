@@ -322,6 +322,20 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }
     });
 
+    // The routes described in the API specification, which is made from
+    // them.
+    let described = OpenApiRouter::new()
+        .merge(about_api::router())
+        .merge(api::router(auth.clone()))
+        .merge(result_api::router(ResultState {
+            auth: auth.clone(),
+            db: db.clone(),
+            run_under_way: {
+                let app = app.clone();
+                Arc::new(move || app.run_id())
+            },
+        }))
+        .merge(run_api::router(RunState { app: app.clone() }));
     let http = Router::new()
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
@@ -355,15 +369,6 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             auth: auth.clone(),
             db: db.clone(),
         }))
-        .merge(result_api::router(ResultState {
-            auth: auth.clone(),
-            db: db.clone(),
-            run_under_way: {
-                let app = app.clone();
-                Arc::new(move || app.run_id())
-            },
-        }))
-        .merge(run_api::router(RunState { app: app.clone() }))
         .merge(speech_settings_api::router(SpeechSettingsState {
             auth: auth.clone(),
             app: app.clone(),
@@ -378,15 +383,11 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         }))
         .merge(speech_api::router(speech))
         .merge(qr::router())
-        .merge(openapi::serve(
-            OpenApiRouter::new()
-                .merge(about_api::router())
-                .merge(api::router(auth.clone())),
-        ))
         .merge(browser::router(BrowserState {
             auth: auth.clone(),
             db: db.clone(),
         }))
+        .merge(openapi::serve(described))
         .merge(ui.router::<ui::BuiltUi>());
     // The WebSocket upgrade stays out of the compression (and of CORS, which
     // does not apply to it).

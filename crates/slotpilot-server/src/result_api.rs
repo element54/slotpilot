@@ -9,22 +9,25 @@
 
 use std::sync::{Arc, Mutex};
 
+use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete as delete_route, get, post};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Database, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind, ResultDriver,
     ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind,
     ResultProfile, SavedResult, TrackRecords, track_records,
 };
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::auth::Auth;
+use crate::openapi::{NeedsLogin, ResultFile};
 
 #[derive(Clone)]
 pub struct ResultState {
@@ -35,44 +38,50 @@ pub struct ResultState {
     pub run_under_way: Arc<dyn Fn() -> Option<String> + Send + Sync>,
 }
 
-pub fn router(state: ResultState) -> Router {
-    Router::new()
-        .route("/api/results", get(results))
-        .route("/api/records", get(records))
-        .route("/api/results/{id}", get(result).delete(delete))
-        .route("/api/results/{id}/export.json", get(export_json))
-        .route("/api/results/{id}/export.csv", get(export_csv))
-        .route("/api/results/{id}/events.csv", get(events_csv))
-        .route("/api/results/{id}/timing.csv", get(timing_csv))
-        .route("/api/results/{id}/penalties", post(give_penalty))
-        .route(
-            "/api/results/{id}/penalties/{penalty}",
-            delete_route(revoke_penalty),
-        )
-        .route("/api/results/{id}/corrections", post(correct))
-        .route(
-            "/api/results/{id}/corrections/{correction}",
-            delete_route(revoke_correction),
-        )
+pub fn router(state: ResultState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
 
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<ResultState> {
+    OpenApiRouter::new()
+        .routes(routes!(results))
+        .routes(routes!(records))
+        .routes(routes!(result, delete))
+        .routes(routes!(export_json))
+        .routes(routes!(export_csv))
+        .routes(routes!(events_csv))
+        .routes(routes!(timing_csv))
+        .routes(routes!(give_penalty))
+        .routes(routes!(revoke_penalty))
+        .routes(routes!(correct))
+        .routes(routes!(revoke_correction))
+}
+
 /// A result as the list shows it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = ResultSummary)]
 struct Summary {
+    /// The result's id.
     id: i64,
     /// Results of the same run share it, e.g. the heats of a race in heats.
     run: String,
     kind: ResultKind,
+    /// Which heat it is, for a heat of a race in heats.
     heat: Option<ResultHeat>,
+    /// When the run began, in UTC (RFC 3339).
     started_at: String,
+    /// When it ended, in UTC (RFC 3339).
     ended_at: String,
     track: ResultProfile,
     race_profile: ResultProfile,
     /// A mini race, set up without a race profile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(default = false)]
     mini: bool,
+    /// How long the run was meant to last.
     length: Option<ResultLength>,
     /// The driver in first place, if any.
     winner: Option<ResultDriver>,
@@ -104,10 +113,15 @@ impl From<SavedResult> for Summary {
 }
 
 /// One result with its id and run.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SavedResult)]
 struct Detail {
+    /// The result's id.
     id: i64,
+    /// Results of the same run share it, e.g. the heats of a race in heats.
     run: String,
+    /// The result, in the `slotpilot.result` format.
+    #[schema(value_type = ResultFile)]
     result: RaceResult,
 }
 
@@ -145,6 +159,18 @@ fn find(db: &Database, id: i64) -> Result<SavedResult, ApiError> {
         .ok_or(ApiError::Code(ErrorCode::UnknownResult))
 }
 
+/// List saved results
+///
+/// Newest first, each as the list shows it.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results",
+    tag = "results",
+    operation_id = "listResults",
+    responses((status = OK, description = "Every saved result", body = Vec<Summary>))
+)]
 async fn results(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -156,7 +182,24 @@ async fn results(
     .await
 }
 
-/// The lap records of every track profile, by its name.
+/// Lap records
+///
+/// The records of every track profile with laps in the saved results, by
+/// its name: the track record and the best lap of each driver, car and
+/// lane, the best time of each sector and the highest top speeds.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/records",
+    tag = "records",
+    operation_id = "listRecords",
+    responses((
+        status = OK,
+        description = "The records of every track profile",
+        body = Vec<TrackRecords>
+    ))
+)]
 async fn records(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -168,6 +211,20 @@ async fn records(
     .await
 }
 
+/// Read a saved result
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results/{id}",
+    tag = "results",
+    operation_id = "getResult",
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = OK, description = "The result", body = Detail),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+    )
+)]
 async fn result(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -197,6 +254,24 @@ fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> 
     response
 }
 
+/// Download a result as JSON
+///
+/// The result as a `slotpilot.result` file.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results/{id}/export.json",
+    tag = "results",
+    operation_id = "exportResultJson",
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "application/json",
+         body = ResultFile,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+    )
+)]
 async fn export_json(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -209,6 +284,24 @@ async fn export_json(
     .await
 }
 
+/// Download a result as CSV
+///
+/// One row per entry.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results/{id}/export.csv",
+    tag = "results",
+    operation_id = "exportResultCsv",
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "text/csv",
+         body = String,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+    )
+)]
 async fn export_csv(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -221,6 +314,24 @@ async fn export_csv(
     .await
 }
 
+/// Download the event log of a result as CSV
+///
+/// One row per event of the run.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results/{id}/events.csv",
+    tag = "results",
+    operation_id = "exportResultEventsCsv",
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "text/csv",
+         body = String,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+    )
+)]
 async fn events_csv(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -233,6 +344,24 @@ async fn events_csv(
     .await
 }
 
+/// Download the sector times and top speeds of a result as CSV
+///
+/// One row per lap.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/results/{id}/timing.csv",
+    tag = "results",
+    operation_id = "exportResultTimingCsv",
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = OK, description = "The file, to download", content_type = "text/csv",
+         body = String,
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+    )
+)]
 async fn timing_csv(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -246,7 +375,7 @@ async fn timing_csv(
 }
 
 /// A penalty to give in a saved result.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct GivePenalty {
     /// The entry: its lane (from 1; none in the overall result of a race
@@ -255,7 +384,10 @@ struct GivePenalty {
     lane: Option<usize>,
     #[serde(default)]
     driver: Option<i64>,
+    /// What it takes: a time above 0, laps above 0, a stop-and-go with a
+    /// replacement time of 0 or more, or disqualification.
     penalty: ResultPenaltyKind,
+    /// What it is for, e.g. the name of the catalog entry.
     #[serde(default)]
     name: Option<String>,
 }
@@ -299,6 +431,31 @@ async fn change_result(
     .await
 }
 
+/// Give a penalty in a saved result
+///
+/// Classifies the result again. Not for the run still under way: race
+/// control gives those over the WebSocket.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/results/{id}/penalties",
+    tag = "results",
+    operation_id = "giveResultPenalty",
+    params(("id" = i64, Path, description = "The result's id")),
+    request_body = GivePenalty,
+    responses(
+        (status = OK, description = "The result with the penalty", body = Detail),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or a penalty of nothing \
+                                              (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`) or entry \
+                                            (`unknown_entry`)"),
+        (status = CONFLICT, description = "The result takes no such penalty \
+                                           (`penalty_not_allowed`), or belongs to the run \
+                                           under way (`run_under_way`)"),
+        NeedsLogin,
+    )
+)]
 async fn give_penalty(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -336,6 +493,31 @@ async fn give_penalty(
     .await
 }
 
+/// Take back a penalty in a saved result
+///
+/// Classifies the result again; the penalty keeps its id, marked as taken
+/// back.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/results/{id}/penalties/{penalty}",
+    tag = "results",
+    operation_id = "revokeResultPenalty",
+    params(
+        ("id" = i64, Path, description = "The result's id"),
+        ("penalty" = usize, Path, description = "The penalty's id in the result"),
+    ),
+    responses(
+        (status = OK, description = "The result without the penalty", body = Detail),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`) or penalty \
+                                            (`unknown_penalty`)"),
+        (status = CONFLICT, description = "Taken back already (`penalty_revoked`), the result \
+                                           has no penalties (`penalty_not_allowed`), or it \
+                                           belongs to the run under way (`run_under_way`)"),
+        NeedsLogin,
+    )
+)]
 async fn revoke_penalty(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -348,7 +530,7 @@ async fn revoke_penalty(
 }
 
 /// A correction to make in a saved result.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct MakeCorrection {
     /// The entry: its lane (from 1) and driver.
@@ -371,6 +553,33 @@ fn correction_error(error: ResultCorrectionError) -> ApiError {
     })
 }
 
+/// Correct laps in a saved result
+///
+/// Applies the corrections in force again and classifies the result
+/// again. Not for the run still under way.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/results/{id}/corrections",
+    tag = "results",
+    operation_id = "correctResult",
+    params(("id" = i64, Path, description = "The result's id")),
+    request_body = MakeCorrection,
+    responses(
+        (status = OK, description = "The corrected result", body = Detail),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`) or entry \
+                                            (`unknown_entry`)"),
+        (status = CONFLICT, description = "The result takes no corrections \
+                                           (`correction_not_allowed`), no such lap \
+                                           (`no_such_lap`), a lap time out of range \
+                                           (`invalid_lap_time`), laps that cannot be added or \
+                                           taken off (`invalid_laps`), or the result belongs to \
+                                           the run under way (`run_under_way`)"),
+        NeedsLogin,
+    )
+)]
 async fn correct(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -398,6 +607,31 @@ async fn correct(
     .await
 }
 
+/// Take back a correction in a saved result
+///
+/// Only the latest correction of an entry still in force.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/results/{id}/corrections/{correction}",
+    tag = "results",
+    operation_id = "revokeResultCorrection",
+    params(
+        ("id" = i64, Path, description = "The result's id"),
+        ("correction" = usize, Path, description = "The correction's id in the result"),
+    ),
+    responses(
+        (status = OK, description = "The result without the correction", body = Detail),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`) or correction \
+                                            (`unknown_correction`)"),
+        (status = CONFLICT, description = "Not the entry's latest correction in force \
+                                           (`not_latest_correction`), the result takes no \
+                                           corrections (`correction_not_allowed`), or it \
+                                           belongs to the run under way (`run_under_way`)"),
+        NeedsLogin,
+    )
+)]
 async fn revoke_correction(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -411,6 +645,23 @@ async fn revoke_correction(
     .await
 }
 
+/// Delete a saved result
+///
+/// Its laps leave the records.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/results/{id}",
+    tag = "results",
+    operation_id = "deleteResult",
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete(
     State(state): State<ResultState>,
     headers: HeaderMap,
@@ -428,6 +679,7 @@ async fn delete(
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::Method;
@@ -455,7 +707,9 @@ mod tests {
                 auth,
                 db: db.clone(),
                 run_under_way: Arc::new(|| Some("live".to_owned())),
-            }),
+            })
+            .split_for_parts()
+            .0,
             token,
             db,
         }
@@ -602,6 +856,39 @@ mod tests {
             .await;
         let reply = f.call(Method::GET, "/api/records", false).await;
         assert_eq!(reply.json(), json!([]));
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        let f = fixture();
+        let id = f.save("run-a");
+        let list = f.call(Method::GET, "/api/results", false).await.json();
+        crate::openapi::assert_matches(
+            json!({"type": "array", "items": {"$ref": "#/components/schemas/ResultSummary"}}),
+            &list,
+        );
+        let path = format!("/api/results/{id}");
+        let detail = f.call(Method::GET, &path, false).await.json();
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/SavedResult"}),
+            &detail,
+        );
+        let records = f.call(Method::GET, "/api/records", false).await.json();
+        assert!(!records.as_array().unwrap().is_empty());
+        crate::openapi::assert_matches(
+            json!({"type": "array", "items": {"$ref": "#/components/schemas/TrackRecords"}}),
+            &records,
+        );
+        // A result that breaks its format does not.
+        let mut broken = detail.clone();
+        broken["result"]["entries"][0]["lap_times_s"] = json!("fast");
+        let checked = std::panic::catch_unwind(|| {
+            crate::openapi::assert_matches(
+                json!({"$ref": "#/components/schemas/SavedResult"}),
+                &broken,
+            )
+        });
+        assert!(checked.is_err());
     }
 
     #[tokio::test]
