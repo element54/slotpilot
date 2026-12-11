@@ -2,22 +2,23 @@
 //! opens a view by scanning the screen of race control. Drawn here as SVG,
 //! without any online service: `GET /api/qr?text=…`, public.
 
-use axum::Router;
 use axum::extract::Query;
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
 use qrcode::render::svg;
 use qrcode::{EcLevel, QrCode};
 use serde::Deserialize;
+use utoipa::IntoParams;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ErrorCode};
 
 /// The longest text encoded, in bytes; links of views are much shorter.
 const MAX_TEXT_BYTES: usize = 1_000;
 
-pub fn router() -> Router {
-    Router::new().route("/api/qr", get(qr))
+pub fn router() -> OpenApiRouter {
+    OpenApiRouter::new().routes(routes!(qr))
 }
 
 /// `text` as a QR code in SVG: black on white with a quiet zone, as
@@ -37,11 +38,31 @@ pub fn qr_svg(text: &str) -> Option<String> {
     )
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct QrQuery {
+    /// What to encode, e.g. the link of a race view: 1 to 1000 bytes.
     text: String,
 }
 
+/// A QR code
+///
+/// The text as a QR code in SVG, black on white with a quiet zone, so a
+/// phone opens a race view by scanning the screen; made by the service,
+/// without any online service.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/qr",
+    tag = "presets",
+    operation_id = "getQrCode",
+    params(QrQuery),
+    responses(
+        (status = OK, description = "The QR code", content_type = "image/svg+xml", body = String),
+        (status = BAD_REQUEST, description = "No text, or one too long (`bad_request`)"),
+    )
+)]
 async fn qr(query: Result<Query<QrQuery>, axum::extract::rejection::QueryRejection>) -> Response {
     let svg = query.ok().and_then(|Query(query)| qr_svg(&query.text));
     match svg {
@@ -71,6 +92,10 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+
+    fn router() -> axum::Router {
+        super::router().split_for_parts().0
+    }
 
     #[test]
     fn a_link_becomes_an_svg_qr_code() {

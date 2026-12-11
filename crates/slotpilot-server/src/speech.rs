@@ -60,7 +60,7 @@ pub const CACHE_FOLDER: &str = "speech-cache";
 /// The id of the eSpeak NG voice, which speaks every language.
 pub const ESPEAK_VOICE: &str = "espeak-ng";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub enum Engine {
     #[serde(rename = "piper")]
     Piper,
@@ -90,14 +90,14 @@ pub enum Keep {
 }
 
 /// How much the cache holds, apart from speech said once.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct CacheSize {
     pub files: u64,
     pub bytes: u64,
 }
 
 /// A voice that can speak.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Voice {
     pub id: String,
     /// The language it speaks; `None`: every language.

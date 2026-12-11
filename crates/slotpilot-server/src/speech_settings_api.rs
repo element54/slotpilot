@@ -11,18 +11,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{get, put};
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::app::App;
 use crate::auth::Auth;
+use crate::openapi::NeedsLogin;
 use crate::speech::{CacheSize, MAX_TEXT_CHARS, Speech, is_language};
 use crate::speech_prepare::{MAX_PREPARED, PrepareItem, PrepareStatus, Preparer};
 
@@ -39,51 +42,70 @@ pub struct SpeechSettingsState {
     pub preparer: Preparer,
 }
 
-pub fn router(state: SpeechSettingsState) -> Router {
-    Router::new()
-        .route("/api/settings/speech", get(settings).put(set_settings))
-        .route("/api/settings/speech/cache", get(cache).delete(clear_cache))
-        .route("/api/speech/prepare", put(prepare))
+pub fn router(state: SpeechSettingsState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
 
-/// The settings as sent: `muted` race event kinds such as `fastest_lap`,
-/// `voices` by language code.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<SpeechSettingsState> {
+    OpenApiRouter::new()
+        .routes(routes!(settings, set_settings))
+        .routes(routes!(cache, clear_cache))
+        .routes(routes!(prepare))
+}
+
+/// The speech output of every display, as sent: `muted` race event kinds
+/// such as `fastest_lap`, `voices` by language code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = SpeechSettingsInput)]
 struct SettingsBody {
     output: SpeechOutput,
+    /// The race event kinds no display speaks (at most 64).
     muted: BTreeSet<String>,
+    /// The race event kinds spoken in their short form (at most 64).
     short: BTreeSet<String>,
+    /// Whether the service prepares announcements ahead.
     prepare: bool,
+    /// The voice of each language, by language code: a Piper voice's id or
+    /// `espeak-ng`; a language not listed gets its default voice.
     voices: BTreeMap<String, String>,
 }
 
 /// Which engines were found on the service machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SpeechEngines)]
 struct Engines {
     piper: bool,
     espeak: bool,
 }
 
-#[derive(Debug, Serialize)]
+/// The speech output of every display, and the engines found.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SpeechSettings)]
 struct SettingsDto {
-    #[serde(flatten)]
-    settings: SettingsBody,
+    output: SpeechOutput,
+    /// The race event kinds no display speaks.
+    muted: BTreeSet<String>,
+    /// The race event kinds spoken in their short form.
+    short: BTreeSet<String>,
+    /// Whether the service prepares announcements ahead.
+    prepare: bool,
+    /// The voice of each language, by language code.
+    voices: BTreeMap<String, String>,
     engines: Engines,
 }
 
 fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
     let (piper, espeak) = speech.engines();
     SettingsDto {
-        settings: SettingsBody {
-            output: settings.output,
-            muted: settings.muted,
-            short: settings.short,
-            prepare: settings.prepare,
-            voices: settings.voices,
-        },
+        output: settings.output,
+        muted: settings.muted,
+        short: settings.short,
+        prepare: settings.prepare,
+        voices: settings.voices,
         engines: Engines { piper, espeak },
     }
 }
@@ -147,6 +169,19 @@ async fn as_role<T: Send + 'static>(
     })
 }
 
+/// Read the speech output settings
+///
+/// Who speaks, which race events none speaks or speaks short, the voice of
+/// each language, and which engines were found.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/speech",
+    tag = "settings",
+    operation_id = "getSpeechSettings",
+    responses((status = OK, description = "The settings", body = SettingsDto), NeedsLogin)
+)]
 async fn settings(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
@@ -157,6 +192,26 @@ async fn settings(
     .await
 }
 
+/// Change the speech output settings
+///
+/// Every display follows them at once.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/settings/speech",
+    tag = "settings",
+    operation_id = "setSpeechSettings",
+    request_body = SettingsBody,
+    responses(
+        (status = OK, description = "The settings as saved", body = SettingsDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON, too many or malformed \
+                                              event kinds, or no language code \
+                                              (`bad_request`); a voice that does not speak its \
+                                              language (`unknown_voice`)"),
+        NeedsLogin,
+    )
+)]
 async fn set_settings(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
@@ -178,14 +233,29 @@ async fn set_settings(
     .await
 }
 
-/// How much the cache holds, and how far the preparation got.
-#[derive(Debug, Serialize)]
+/// How much the cache holds (apart from speech said once), and how far
+/// the preparation got.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = SpeechCache)]
 struct CacheDto {
     #[serde(flatten)]
     size: CacheSize,
     prepared: PrepareStatus,
 }
 
+/// The speech cache
+///
+/// How many spoken texts it holds and how large they are, and how far the
+/// preparation of announcements got.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/speech/cache",
+    tag = "settings",
+    operation_id = "getSpeechCache",
+    responses((status = OK, description = "The cache", body = CacheDto), NeedsLogin)
+)]
 async fn cache(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
@@ -199,6 +269,18 @@ async fn cache(
     .await
 }
 
+/// Clear the speech cache
+///
+/// Prepared announcements come back as the preparation runs again.
+///
+/// Role: administrator.
+#[utoipa::path(
+    delete,
+    path = "/api/settings/speech/cache",
+    tag = "settings",
+    operation_id = "clearSpeechCache",
+    responses((status = NO_CONTENT, description = "Cleared"), NeedsLogin)
+)]
 async fn clear_cache(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
@@ -213,12 +295,35 @@ async fn clear_cache(
 }
 
 /// The announcements to prepare ahead, as race control sends them.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SpeechToPrepare)]
 #[serde(deny_unknown_fields)]
 struct PrepareBody {
     items: Vec<PrepareItem>,
 }
 
+/// Announcements to prepare ahead
+///
+/// The texts without times that the displays may ask for, in every UI
+/// language; the service speaks them into its cache while nothing else
+/// waits and forgets those no longer listed. At most 2000 items, each text
+/// at most 200 characters.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/speech/prepare",
+    tag = "speech",
+    operation_id = "setSpeechToPrepare",
+    request_body = PrepareBody,
+    responses(
+        (status = NO_CONTENT, description = "Kept"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, too many items, no \
+                                              language code or a text too long \
+                                              (`bad_request`)"),
+        NeedsLogin,
+    )
+)]
 async fn prepare(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
@@ -246,6 +351,7 @@ async fn prepare(
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{Method, header};
@@ -255,6 +361,11 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+
+    /// The routes as the service serves them.
+    fn router(state: SpeechSettingsState) -> Router {
+        super::router(state).split_for_parts().0
+    }
     use crate::api::SESSION_COOKIE;
     use crate::app::tests::{app, snapshot};
     use crate::speech::tests::{add_voice, speech};
@@ -496,5 +607,38 @@ mod tests {
             .await;
         assert_eq!(body["prepared"]["enabled"], false);
         assert_eq!(snapshot(&f.app)["speech"]["prepare"], false);
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (_, settings) = f.call(Method::GET, admin, None).await;
+        assert_matches(
+            json!({"$ref": "#/components/schemas/SpeechSettings"}),
+            &settings,
+        );
+        let mut input = settings.clone();
+        input.as_object_mut().unwrap().remove("engines");
+        assert_matches(
+            json!({"$ref": "#/components/schemas/SpeechSettingsInput"}),
+            &input,
+        );
+        let (status, saved) = f.call(Method::PUT, admin, Some(input)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_matches(
+            json!({"$ref": "#/components/schemas/SpeechSettings"}),
+            &saved,
+        );
+        let (_, cache) = f
+            .call_at("/api/settings/speech/cache", Method::GET, admin, None)
+            .await;
+        assert_matches(json!({"$ref": "#/components/schemas/SpeechCache"}), &cache);
+        let items = json!({"items": [{"language": "de", "text": "Start"}]});
+        assert_matches(
+            json!({"$ref": "#/components/schemas/SpeechToPrepare"}),
+            &items,
+        );
     }
 }

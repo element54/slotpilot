@@ -51,6 +51,7 @@ pub const DOCS_PATH: &str = "/api/docs";
                                            imported and deleted"),
         (name = "presets", description = "Saved presets of race views, opened by link or QR \
                                           code"),
+        (name = "speech", description = "Announcements spoken by the service for the displays"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output"),
     )
@@ -247,6 +248,11 @@ pub fn specification() -> serde_json::Value {
         crate::roster_api::routes().into_openapi(),
         crate::profile_api::routes().into_openapi(),
         crate::preset_api::routes().into_openapi(),
+        crate::qr::router().into_openapi(),
+        crate::speech_api::routes().into_openapi(),
+        crate::speech_settings_api::routes().into_openapi(),
+        crate::voice_api::routes().into_openapi(),
+        crate::browser::routes().into_openapi(),
     ] {
         spec.merge(module);
     }
@@ -286,12 +292,6 @@ mod tests {
     /// modules that serve them. A module leaves this list once its routes
     /// are described; in the end it is empty.
     const NOT_DESCRIBED_YET: &[&str] = &[
-        // qr.rs
-        "/api/qr",
-        // speech_api.rs, speech_settings_api.rs, voice_api.rs, browser.rs
-        "/api/speech",
-        "/api/settings/speech",
-        "/api/settings/browser",
         // diag_api.rs, backup_api.rs
         "/api/diagnostics",
         "/api/backup",

@@ -31,7 +31,7 @@ const YIELD: Duration = Duration::from_millis(50);
 
 /// A text to prepare, in the voice a display would ask for (`None`: the
 /// language's default).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PrepareItem {
     pub language: String,
@@ -41,7 +41,7 @@ pub struct PrepareItem {
 }
 
 /// How far the preparation got.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct PrepareStatus {
     pub enabled: bool,
     /// The texts on the list that an engine can speak.

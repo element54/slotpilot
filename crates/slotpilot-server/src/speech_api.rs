@@ -8,35 +8,47 @@
 //!
 //! `ui/src/lib/api.ts` mirrors it.
 
+use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode};
 use crate::speech::{Keep, Speech, SpeechError, Voice};
 
-pub fn router(speech: Speech) -> Router {
-    Router::new()
-        .route("/api/speech", get(speak))
-        .route("/api/speech/voices", get(voices))
-        .with_state(speech)
+pub fn router(speech: Speech) -> OpenApiRouter {
+    routes().with_state(speech)
 }
 
-#[derive(Debug, Deserialize)]
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<Speech> {
+    OpenApiRouter::new()
+        .routes(routes!(speak))
+        .routes(routes!(voices))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct SpeakQuery {
+    /// The language, a code such as `de`.
     lang: String,
+    /// The voice's id; the language's default if left out or empty.
     #[serde(default)]
     voice: Option<String>,
+    /// What to say, at most 200 characters.
     text: String,
-    /// `1`: said once, not worth caching.
+    /// `1`: said once (e.g. it holds a lap time), not worth caching.
     #[serde(default)]
     once: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+/// The voices that can speak now.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Voices)]
 struct VoicesDto {
     voices: Vec<Voice>,
 }
@@ -54,6 +66,28 @@ fn speech_error(error: SpeechError) -> ApiError {
     })
 }
 
+/// Speak a text
+///
+/// The text spoken by the service (Piper or eSpeak NG) as WAV, for the
+/// displays. The same address gives the same speech until voices change.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/speech",
+    tag = "speech",
+    operation_id = "speak",
+    params(SpeakQuery),
+    responses(
+        (status = OK, description = "The speech", content(("audio/wav"))),
+        (status = BAD_REQUEST, description = "A parameter missing, no language code, or no \
+                                              text (`bad_request`), or a text too long \
+                                              (`text_too_long`)"),
+        (status = SERVICE_UNAVAILABLE, description = "No engine speaks the language \
+                                                      (`speech_unavailable`), or too many \
+                                                      announcements wait (`speech_busy`)"),
+    )
+)]
 async fn speak(
     State(speech): State<Speech>,
     query: Result<Query<SpeakQuery>, axum::extract::rejection::QueryRejection>,
@@ -96,6 +130,16 @@ async fn speak(
         .into_response())
 }
 
+/// The voices that can speak now
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/speech/voices",
+    tag = "speech",
+    operation_id = "listSpeechVoices",
+    responses((status = OK, description = "The voices", body = VoicesDto))
+)]
 async fn voices(State(speech): State<Speech>) -> ApiResult<Json<VoicesDto>> {
     match tokio::task::spawn_blocking(move || speech.voices()).await {
         Ok(voices) => Ok(Json(VoicesDto { voices })),
@@ -107,6 +151,7 @@ async fn voices(State(speech): State<Speech>) -> ApiResult<Json<VoicesDto>> {
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::StatusCode;
@@ -132,6 +177,10 @@ mod tests {
             .unwrap()
             .to_vec();
         (status, content_type, bytes)
+    }
+
+    fn router(speech: Speech) -> Router {
+        super::router(speech).split_for_parts().0
     }
 
     fn json_of(bytes: &[u8]) -> Value {
@@ -209,6 +258,17 @@ mod tests {
                 {"id": "de_DE-thorsten-medium", "language": "de", "engine": "piper"},
                 {"id": "espeak-ng", "language": null, "engine": "espeak-ng"},
             ]})
+        );
+    }
+
+    #[tokio::test]
+    async fn the_voices_match_the_specification() {
+        let (speech, _, folder) = speech(true, true);
+        add_voice(folder.path(), "de", "de_DE-thorsten-medium");
+        let (_, _, body) = get(&router(speech), "/api/speech/voices").await;
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/Voices"}),
+            &json_of(&body),
         );
     }
 }

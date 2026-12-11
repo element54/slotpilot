@@ -13,17 +13,20 @@ use std::net::{IpAddr, SocketAddr};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
+use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::HeaderMap;
 use axum::middleware;
-use axum::routing::get;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{BrowserStart, Database, Role};
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::auth::Auth;
+use crate::openapi::NeedsLogin;
 
 /// The address of the service as a browser on the same machine reaches
 /// it: `localhost` if it listens on every address.
@@ -111,24 +114,35 @@ pub struct BrowserState {
     pub db: Arc<Mutex<Database>>,
 }
 
-pub fn router(state: BrowserState) -> Router {
-    Router::new()
-        .route("/api/settings/browser", get(settings).put(set_settings))
+pub fn router(state: BrowserState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
 
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<BrowserState> {
+    OpenApiRouter::new().routes(routes!(settings, set_settings))
+}
+
 /// What opens after the start, as the browsers see and send it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = BrowserOpen)]
 enum OpenDto {
+    /// Nothing.
     Off,
+    /// The start page.
     Home,
+    /// A preset of a race view.
     Preset,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// What the service opens in a browser on its own machine once it has
+/// started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = BrowserSettings)]
 struct BrowserSettingsDto {
     open: OpenDto,
     /// The preset's slug, with `open: preset`.
@@ -171,6 +185,19 @@ async fn as_admin<T: Send + 'static>(
     result.unwrap_or_else(|error| Err(internal(error)))
 }
 
+/// Read the browser settings
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/settings/browser",
+    tag = "settings",
+    operation_id = "getBrowserSettings",
+    responses(
+        (status = OK, description = "The settings", body = BrowserSettingsDto),
+        NeedsLogin,
+    )
+)]
 async fn settings(
     State(state): State<BrowserState>,
     headers: HeaderMap,
@@ -182,7 +209,26 @@ async fn settings(
     .await
 }
 
-/// Changes what opens after the start; a preset must exist.
+/// Change the browser settings
+///
+/// What opens after the next start; a preset must exist.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/settings/browser",
+    tag = "settings",
+    operation_id = "setBrowserSettings",
+    request_body = BrowserSettingsDto,
+    responses(
+        (status = OK, description = "The settings as saved", body = BrowserSettingsDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or `preset` given without \
+                                              `open: preset` or missing with it \
+                                              (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such preset (`unknown_preset`)"),
+        NeedsLogin,
+    )
+)]
 async fn set_settings(
     State(state): State<BrowserState>,
     headers: HeaderMap,
@@ -209,6 +255,7 @@ async fn set_settings(
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{Method, StatusCode, header};
@@ -217,6 +264,11 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+
+    /// The routes as the service serves them.
+    fn router(state: BrowserState) -> Router {
+        super::router(state).split_for_parts().0
+    }
     use crate::api::SESSION_COOKIE;
 
     fn addr(text: &str) -> SocketAddr {
@@ -402,5 +454,15 @@ mod tests {
         assert_eq!(status, StatusCode::FORBIDDEN);
         let (status, _) = f.call(Method::PUT, race_control, Some(home)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        let f = fixture();
+        let (_, body) = f.call(Method::GET, Some(f.admin.as_str()), None).await;
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/BrowserSettings"}),
+            &body,
+        );
     }
 }
