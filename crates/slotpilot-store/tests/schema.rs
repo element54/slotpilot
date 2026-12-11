@@ -2,7 +2,10 @@
 //! every sample is either accepted by both or refused by both.
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
-//! not; and only the parser refuses an input or output used twice. No
+//! not; only the parser refuses an input or output used twice; and the
+//! parser raises an OSRP watchdog time below 1.5 s, as older profiles may
+//! have, to 1.5 s, which the schema refuses
+//! (`an_osrp_watchdog_below_its_least_is_raised_but_not_written`). No
 //! sample here relies on either. For drivers files, only the parser checks
 //! that a photo decodes to an image of its type and size, and that a short
 //! name stays 3 characters when uppercased.
@@ -1658,4 +1661,25 @@ fn schema_and_parser_agree_on_start_light_wiring() {
     ] {
         kind.agree(&invalid, false);
     }
+}
+
+#[test]
+fn an_osrp_watchdog_below_its_least_is_raised_but_not_written() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let range = &schema["$defs"]["osrpWatchdog"];
+    assert_eq!(
+        (range["minimum"].clone(), range["maximum"].clone()),
+        (json!(1.5), json!(60))
+    );
+    let short = set(
+        &wired_sample(),
+        "controller",
+        json!({"kind": "osrp_tcp", "uid": "7C1F", "watchdog_s": 0.5}),
+    );
+    // The schema refuses it; the parser takes it as 1.5 s and writes that.
+    assert!(!track().validator.is_valid(&short));
+    let profile = TrackProfile::from_json("x", &short.to_string()).unwrap();
+    let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+    assert_eq!(written["controller"]["watchdog_s"], json!(1.5));
+    track().agree(&written, true);
 }
