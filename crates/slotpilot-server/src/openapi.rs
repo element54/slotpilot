@@ -19,7 +19,9 @@
 //! formats of `schemas/` are put in as they are (`FILE_SCHEMAS`). Tests
 //! check all of that, and find every route the code adds by a path of its
 //! own (`.route("/api/…", …)`, which bypasses the specification): only the
-//! WebSocket may.
+//! WebSocket may. A copy of the specification is checked in as
+//! `schemas/openapi.json` (the UI's types are made from it); a test fails
+//! when it is stale and writes it anew with `UPDATE_OPENAPI=1`.
 
 use axum::Router;
 use axum::http::{HeaderValue, header};
@@ -823,6 +825,29 @@ mod tests {
             assert!(race.is_valid(&json), "{json}");
         }
         assert!(!track.is_valid(&serde_json::json!({"format": "slotpilot.track"})));
+    }
+
+    /// The checked-in copy of the specification, from which the UI's types
+    /// are made (`pnpm gen:api` in `ui/`) and which other programs can read
+    /// without a running service.
+    const SPEC_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../schemas/openapi.json");
+
+    #[test]
+    fn the_specification_file_is_up_to_date() {
+        let made = format!(
+            "{}\n",
+            serde_json::to_string_pretty(&specification()).unwrap()
+        );
+        if std::env::var_os("UPDATE_OPENAPI").is_some() {
+            std::fs::write(SPEC_FILE, &made).unwrap();
+        }
+        let file = std::fs::read_to_string(SPEC_FILE).unwrap_or_default();
+        assert!(
+            file == made,
+            "schemas/openapi.json is not the specification the code makes; write it anew with \
+             `UPDATE_OPENAPI=1 cargo test -p slotpilot-server the_specification_file`, then \
+             `pnpm gen:api` in ui/"
+        );
     }
 
     #[test]
