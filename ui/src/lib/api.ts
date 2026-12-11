@@ -432,361 +432,64 @@ export function qrUrl(text: string): string {
   return `/api/qr?${new URLSearchParams({ text })}`;
 }
 
-export type ResultKind = 'practice' | 'qualifying' | 'race' | 'heat' | 'meeting';
-
-export interface ResultProfile {
-  id: string;
-  name: string;
-}
-
-export type ResultLength = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number };
-
-export interface ResultHeat {
-  /** Counting from 1, over all rounds. */
-  number: number;
-  round: 'heats' | 'final';
-}
-
-export interface ResultDriver {
-  id: number;
-  name: string;
-  short_name: string;
-}
+export type ResultKind = Schemas['ResultKind'];
+export type ResultProfile = Schemas['ResultProfile'];
+export type ResultLength = Schemas['ResultLength'];
+export type ResultHeat = Schemas['ResultHeat'];
+export type ResultDriver = Schemas['ResultDriver'];
 
 /** One row of a result; times in seconds. */
-export interface ResultEntry {
-  position: number;
-  /** 1-based; `null` in the overall result of a race in heats. */
-  lane: number | null;
-  driver: ResultDriver | null;
-  car: { id: number; name: string } | null;
-  laps: number;
-  time_s: number | null;
-  best_lap_s: number | null;
-  penalty_s: number;
-  finished: boolean;
-  heats: number | null;
-  lap_times_s: number[];
-  /** Laps taken off by penalties (`laps` is without them); in qualifying
-   * the best laps struck. Missing when none. */
-  laps_deducted?: number;
-  /** Classified last. Missing when not. */
-  disqualified?: boolean;
-  /** Sector times and top speeds of the laps that measured any, by lap as
-   * driven; missing when none. */
-  lap_timing?: ResultLapTiming[];
-  /** The car's scale (denominator of 1:n) to scale speeds up; missing if
-   * unknown. */
-  scale?: number;
-  /** The pit stops in order; missing when none. */
-  pit_stops?: ResultPitStop[];
-  /** The team of the entry (`driver` started); missing for a single
-   * driver. `id` is missing for drivers put together for the run only. */
-  team?: { id?: number; name: string; short_name: string };
-  /** Every driver of the team, in the order offered. */
-  drivers?: ResultDriver[];
-  /** The team's driver changes, in order: the race clock, the first lap
-   * as driven of the driver who took over, and who. */
-  driver_changes?: { at_s: number; lap: number; driver: number }[];
-  /** The driver (by id) who completed each of `lap_times_s`. */
-  lap_drivers?: number[];
-}
+export type ResultEntry = Schemas['RaceResultEntry'];
 
 /** A pit stop: a stop at the lane's refuel point long enough to count. */
-export interface ResultPitStop {
-  /** The laps completed when it began. */
-  lap: number;
-  /** The race clock when the car arrived, and how long it stood, in
-   * seconds. */
-  at_s: number;
-  stood_s: number;
-}
+export type ResultPitStop = NonNullable<ResultEntry['pit_stops']>[number];
 
 /** What one lap measured besides its time; seconds and metres per second. */
-export interface ResultLapTiming {
-  /** The lap as driven, from 1. */
-  lap: number;
-  /** By sector, sector 1 first; `null` for one not timed. Missing when
-   * none. */
-  sectors_s?: (number | null)[];
-  /** The model's own top speed; missing when not measured. */
-  top_speed_m_s?: number;
-}
+export type ResultLapTiming = NonNullable<ResultEntry['lap_timing']>[number];
 
 /** What a penalty in a result takes; times in seconds. */
-export type ResultPenaltyKind =
-  | { kind: 'time'; time_s: number }
-  | { kind: 'laps'; laps: number }
-  /** `replacement_s` is added to the total if it is not served. */
-  | { kind: 'stop_and_go'; replacement_s: number }
-  | { kind: 'disqualified' };
-
-/** A penalty in a result. */
-export interface ResultPenalty {
-  /** Counting from 0 in the order given. */
-  id: number;
-  /** The entry it is for: its lane (from 1; `null` in the overall result
-   * of a race in heats) and driver. */
-  lane: number | null;
-  driver: ResultDriver | null;
-  penalty: ResultPenaltyKind;
-  status: 'active' | 'pending' | 'served' | 'replaced' | 'revoked';
-  /** The driver's laps when it was given. */
-  lap: number;
-  /** The race clock when it was given; `null` if given after the run. */
-  at_s: number | null;
-  /** The catalog entry it came from; missing if none. */
-  name?: string;
-  source: 'race_control' | 'false_start' | 'chaos' | 'pit_stops' | 'driver_changes';
-}
+export type ResultPenaltyKind = Schemas['ResultPenaltyKind'];
+export type ResultPenalty = Schemas['RaceResultPenalty'];
 
 /** What a correction in a result did; laps count from 1 as the corrected
  * laps stood when it was made, times in seconds. */
-export type ResultCorrectionKind =
-  | { kind: 'split_lap'; lap: number }
-  | { kind: 'remove_lap'; lap: number }
-  | { kind: 'set_lap_time'; lap: number; time_s: number }
-  | { kind: 'adjust_laps'; laps: number };
-
-/** A correction of an entry's laps in a result. */
-export interface ResultCorrection {
-  /** Counting from 0 in the order made. */
-  id: number;
-  /** The entry it is for: its lane (from 1) and driver. */
-  lane: number | null;
-  driver: ResultDriver | null;
-  correction: ResultCorrectionKind;
-  /** Taken back; it has no effect. */
-  revoked: boolean;
-  /** The race clock when it was made; `null` if made after the run. */
-  at_s: number | null;
-}
+export type ResultCorrectionKind = Schemas['ResultCorrectionKind'];
+export type ResultCorrection = Schemas['RaceResultCorrection'];
 
 /** A correction to make in a saved result. */
-export interface MakeCorrection {
-  lane: number | null;
-  driver: number | null;
-  correction: ResultCorrectionKind;
-}
+export type MakeCorrection = Schemas['MakeCorrection'];
 
 /** A penalty to give in a saved result. */
-export interface GivePenalty {
-  lane: number | null;
-  driver: number | null;
-  penalty: ResultPenaltyKind;
-  name?: string;
-}
+export type GivePenalty = Schemas['GivePenalty'];
 
-/** What a race event of a result is about. */
-export type ResultEventKind =
-  | 'pause'
-  | 'chaos'
-  | 'chaos_off'
-  | 'connection_lost'
-  | 'false_start'
-  | 'time_up'
-  | 'personal_best'
-  | 'fastest_lap'
-  | 'track_record'
-  | 'lead_change'
-  | 'final_lap'
-  | 'finished'
-  | 'fuel_low'
-  | 'fuel_empty'
-  | 'refuel'
-  | 'refuel_enter'
-  | 'refuel_exit'
-  | 'pass'
-  | 'sector'
-  | 'sector_time'
-  | 'speed'
-  | 'top_speed'
-  | 'pit_stop'
-  | 'driver_change'
-  | 'stint_too_long'
-  | 'too_few_changes'
-  | 'driving_share_short'
-  | 'start'
-  | 'resume'
-  | 'end'
-  | 'discarded'
-  | 'restarted'
-  | 'heat_discarded'
-  | 'countdown'
-  | 'lights_out'
-  | 'countdown_aborted'
-  | 'power_on'
-  | 'power_off'
-  | 'connection_restored'
-  | 'penalty'
-  | 'penalty_revoked'
-  | 'stop_and_go_served'
-  | 'stop_and_go_replaced'
-  | 'correction'
-  | 'correction_revoked';
+/** Something that happened during a run; times in seconds. */
+export type ResultEvent = Schemas['RaceResultEvent'];
+export type ResultEventKind = ResultEvent['kind'];
 
 /** What became of a pass at start/finish. Counted: `started` (timing
  * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
  * the others are not counted. */
-export type PassStatus =
-  | 'started'
-  | 'lap'
-  | 'finished'
-  | 'penalty'
-  | 'too_soon'
-  | 'out_of_order'
-  | 'paused'
-  | 'after_finish'
-  | 'over'
-  | 'empty_tank'
-  | 'not_in_run'
-  | 'between_runs'
-  | 'disqualified';
-
-/** Something that happened during a run; times in seconds. */
-export interface ResultEvent {
-  kind: ResultEventKind;
-  /** The race clock of the run (of the heat, of the qualifying run);
-   * negative before its start, e.g. while the start lights count down. */
-  at_s: number;
-  /** Counting from 1: a lane's laps so far (the lap under way for its
-   * final lap and a false start); for a pause and the end of the time
-   * the leader's lap under way. */
-  lap: number;
-  /** 1-based; `null` for an event of the whole race. A chaos button's
-   * lane is the button's. */
-  lane: number | null;
-  /** A personal best's or fastest lap's time; a counted pass's lap time. */
-  time_s: number | null;
-  /** How long a pause lasted or a car stood to refuel; `null` while it
-   * lasts. */
-  duration_s: number | null;
-  /** The position a lane finished in. */
-  position: number | null;
-  /** Only for a pass: what became of it. */
-  pass?: PassStatus;
-  /** Only for a refuelling stop and a car reaching or leaving its refuel
-   * point: where it refuelled; missing in older results. */
-  place?: RefuelPlace;
-  /** Only for an event about a penalty: its id in the result's
-   * `penalties`. */
-  penalty?: number;
-  /** Only for an event about a correction: its id in the result's
-   * `corrections`. */
-  correction?: number;
-  /** Only for a sector: the timing point passed, counting from 1 in the
-   * direction of travel, start/finish not among them. For a sector time:
-   * the sector timed. */
-  sector?: number;
-  /** Only for a speed and a top speed: the model's own, in metres per
-   * second. */
-  speed_m_s?: number;
-  /** The driver (by id) of a team the event is about: who took over at a
-   * driver change, who drove too little of the team's time. */
-  driver?: number;
-}
+export type PassStatus = NonNullable<ResultEvent['pass']>;
 
 /** Where a car refuels: over the start/finish sensor, over a refuel sensor
  * of its own, or in a refuel zone. */
-export type RefuelPlace = 'start_finish' | 'sensor' | 'zone';
+export type RefuelPlace = NonNullable<ResultEvent['place']>;
 
 /** A saved result in the `slotpilot.result` format, best first. */
-export interface RaceResult {
-  format: 'slotpilot.result';
-  version: 1;
-  kind: ResultKind;
-  heat: ResultHeat | null;
-  /** UTC, e.g. `2026-12-06T14:00:00Z`. */
-  started_at: string;
-  ended_at: string;
-  track: ResultProfile;
-  /** For a mini race, id and name are empty. */
-  race_profile: ResultProfile;
-  /** A mini race, set up without a race profile; missing otherwise. */
-  mini?: boolean;
-  length: ResultLength | null;
-  entries: ResultEntry[];
-  /** Missing in results saved before race events were kept. */
-  events?: ResultEvent[];
-  /** Every penalty given in the run or afterwards, also those taken back;
-   * missing when none. */
-  penalties?: ResultPenalty[];
-  /** Every correction of an entry's laps, also those taken back; missing
-   * when none. */
-  corrections?: ResultCorrection[];
-  /** For a heat of a race in heats: the standings of its round right
-   * after it (lane `null`, no lap times); missing for anything else. */
-  standings_after?: ResultEntry[];
-}
+export type RaceResult = Schemas['RaceResult'];
 
 /** A lap of a saved run, as the records list it; from `GET /api/records`. */
-export interface RecordLap {
-  time_s: number;
-  /** Counting from 1. */
-  lane: number | null;
-  driver: ResultDriver | null;
-  car: ResultEntry['car'];
-  /** The lap of the run it was, counting from 1. */
-  lap: number;
-  /** The saved result it is part of. */
-  result: number;
-  kind: ResultKind;
-  heat: ResultHeat | null;
-  mini: boolean;
-  /** When the run began, UTC. */
-  started_at: string;
-  /** For the best time of a sector: which, from 1. */
-  sector?: number;
-  /** For a top speed: the model's own in metres per second (`time_s` is
-   * 0), and the car's scale if known. */
-  speed_m_s?: number;
-  scale?: number;
-}
+export type RecordLap = Schemas['RecordLap'];
 
 /** The records of one track profile, each list fastest first. */
-export interface TrackRecords {
-  track: ResultProfile;
-  /** The track record: the fastest lap of all. */
-  fastest: RecordLap;
-  /** The best lap of each driver, of each car and on each lane. */
-  drivers: RecordLap[];
-  cars: RecordLap[];
-  lanes: RecordLap[];
-  /** The best time of each sector of each lane, by lane and sector. */
-  sectors: RecordLap[];
-  /** The highest top speed of each driver, highest first. */
-  top_speeds: RecordLap[];
-}
+export type TrackRecords = Schemas['TrackRecords'];
 
 /** The run under way as a result so far, from `GET /api/run`. */
-export interface LiveRun {
-  run: string;
-  result: RaceResult;
-}
+export type LiveRun = Schemas['LiveRun'];
 
 /** A result as the list shows it. */
-export interface ResultSummary {
-  id: number;
-  /** Shared by the results of one run, e.g. the heats of a race in heats. */
-  run: string;
-  kind: ResultKind;
-  heat: ResultHeat | null;
-  started_at: string;
-  ended_at: string;
-  track: ResultProfile;
-  race_profile: ResultProfile;
-  /** A mini race, set up without a race profile; missing otherwise. */
-  mini?: boolean;
-  length: ResultLength | null;
-  winner: ResultDriver | null;
-  entries: number;
-}
-
-export interface SavedResult {
-  id: number;
-  run: string;
-  result: RaceResult;
-}
+export type ResultSummary = Schemas['ResultSummary'];
+export type SavedResult = Schemas['SavedResult'];
 
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
