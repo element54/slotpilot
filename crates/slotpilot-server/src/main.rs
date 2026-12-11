@@ -335,12 +335,12 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 Arc::new(move || app.run_id())
             },
         }))
-        .merge(run_api::router(RunState { app: app.clone() }));
-    let http = Router::new()
+        .merge(run_api::router(RunState { app: app.clone() }))
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
             app: app.clone(),
-        }))
+        }));
+    let http = Router::new()
         .merge(backup_api::router(BackupState::new(
             auth.clone(),
             app.clone(),

@@ -138,6 +138,7 @@ impl Replace {
 
 /// How an import went.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ImportCounts {
     pub created: usize,
     pub replaced: usize,

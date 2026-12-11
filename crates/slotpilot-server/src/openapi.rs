@@ -43,6 +43,10 @@ pub const DOCS_PATH: &str = "/api/docs";
                                           penalties and lap corrections after the run"),
         (name = "records", description = "Lap records worked out from the saved results"),
         (name = "run", description = "The run under way"),
+        (name = "drivers", description = "Drivers with their photos, and moving them between \
+                                          services"),
+        (name = "cars", description = "Cars, and moving them between services"),
+        (name = "teams", description = "Saved teams of drivers"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output"),
     )
@@ -147,11 +151,11 @@ macro_rules! file_schema {
     };
 }
 
-file_schema!(TrackProfileFile, "TrackProfile");
-file_schema!(RaceProfileFile, "RaceProfile");
-file_schema!(ResultFile, "RaceResult");
-file_schema!(DriversFile, "DriversFile");
-file_schema!(CarsFile, "CarsFile");
+file_schema!(TrackProfileFormat, "TrackProfile");
+file_schema!(RaceProfileFormat, "RaceProfile");
+file_schema!(ResultFormat, "RaceResult");
+file_schema!(DriversFormat, "DriversFile");
+file_schema!(CarsFormat, "CarsFile");
 
 /// A JSON Schema of `schemas/` as components: the schema under `name`, and
 /// each of its `$defs` as a component of its own (`name` and the def's name
@@ -236,6 +240,7 @@ pub fn specification() -> serde_json::Value {
         crate::api::routes().into_openapi(),
         crate::result_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),
+        crate::roster_api::routes().into_openapi(),
     ] {
         spec.merge(module);
     }
@@ -275,10 +280,6 @@ mod tests {
     /// modules that serve them. A module leaves this list once its routes
     /// are described; in the end it is empty.
     const NOT_DESCRIBED_YET: &[&str] = &[
-        // roster_api.rs
-        "/api/drivers",
-        "/api/cars",
-        "/api/teams",
         // profile_api.rs
         "/api/tracks",
         "/api/races",
