@@ -350,6 +350,12 @@ fieldset.plain > legend {
   color: var(--running-fg);
 }
 
+/* Several problems at once, e.g. what keeps a form from being saved. */
+ul.error {
+  margin: 0;
+  padding-left: 32px;
+}
+
 /* Every table of the UI looks the same: DataTable.svelte and the tables in
    forms put their <table> in a .table-frame. */
 .table-frame {

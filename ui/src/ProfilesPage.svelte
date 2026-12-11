@@ -1125,7 +1125,7 @@
       {/each}
     {/if}
     {#if trackTried && trackIssues.length > 0}
-      <ul class="problems" role="alert">
+      <ul class="error" role="alert">
         {#each trackIssues as problem, index (index)}
           <li>{problemText(problem)}</li>
         {/each}
@@ -1886,7 +1886,7 @@
     </Tabs>
 
     {#if raceTried && raceIssues.length > 0}
-      <ul class="problems" role="alert">
+      <ul class="error" role="alert">
         {#each raceIssues as problem, index (index)}
           <li>{problemText(problem)}</li>
         {/each}
@@ -2030,11 +2030,5 @@
 
   .pin-table input {
     width: 90px;
-  }
-
-  .problems {
-    margin: 0;
-    padding-left: 20px;
-    color: var(--paused-fg);
   }
 </style>

@@ -58,7 +58,7 @@
         <p class="tagline">{t('about.tagline')}</p>
       </div>
       {#if error !== null}
-        <p class="error">{error}</p>
+        <p class="error" role="alert">{error}</p>
       {:else if about === null}
         <p class="muted">{t('about.loading')}</p>
       {:else}

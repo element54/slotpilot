@@ -279,7 +279,7 @@
             </li>
           </ul>
           {#if !engines.piper && !engines.espeak && choice.output === 'server'}
-            <p class="error">{t('view.voice.none')}</p>
+            <p class="error" role="alert">{t('view.voice.none')}</p>
           {/if}
         {/if}
       {:else if tab === 'events'}
@@ -408,7 +408,9 @@
 
   {#if tab !== 'install' && tab !== 'test'}
     {#if message}
-      <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+      <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+        {message.text}
+      </p>
     {/if}
     <div>
       <button class="primary" type="submit" disabled={choice === null}>

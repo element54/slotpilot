@@ -58,7 +58,9 @@
   </label>
   <p class="muted">{t('settings.session_lifetime_hint')}</p>
   {#if message}
-    <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+    <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+      {message.text}
+    </p>
   {/if}
   <div>
     <button class="primary" type="submit" disabled={lifetimeH === null}>

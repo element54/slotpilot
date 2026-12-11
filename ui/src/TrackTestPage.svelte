@@ -320,7 +320,7 @@
       </div>
       <p class="legend muted">{t('wiring.legend')}</p>
       {#if strays.length > 0}
-        <p class="alert">
+        <p class="error" role="alert">
           {t('wiring.strays', {
             inputs: strays.map((number) => pinText(pins, number)).join(', '),
           })}

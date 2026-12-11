@@ -135,7 +135,7 @@
   </div>
 
   {#if error !== null}
-    <p class="error">{error}</p>
+    <p class="error" role="alert">{error}</p>
   {:else if loaded && track === null}
     <p class="muted">{t('records.empty')}</p>
   {:else if track !== null}
