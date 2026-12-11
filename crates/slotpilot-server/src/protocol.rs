@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::MiniRace;
+use slotpilot_store::{MiniRace, SpeechOutput};
 use utoipa::ToSchema;
 
 // Each variant's comment ends with the role it needs, as `required_role`
@@ -224,10 +224,12 @@ pub enum CorrectionDto {
 }
 
 /// A correction made in the run under way or just over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = CorrectionEntry)]
 pub struct CorrectionEntryDto {
     pub id: usize,
     /// The heat, counting from 0, in a race in heats.
+    #[schema(required = true)]
     pub heat: Option<usize>,
     /// The standings row it is for: the lane, in qualifying the
     /// participant.
@@ -256,8 +258,9 @@ pub enum PenaltyDto {
 }
 
 /// Where a penalty stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = PenaltyStatus)]
 pub enum PenaltyStatusDto {
     Active,
     /// A stop-and-go still to serve.
@@ -269,8 +272,9 @@ pub enum PenaltyStatusDto {
 }
 
 /// Who gave a penalty.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = PenaltySource)]
 pub enum PenaltySourceDto {
     RaceControl,
     FalseStart,
@@ -283,8 +287,9 @@ pub enum PenaltySourceDto {
 }
 
 /// A rule of driver changes in the race profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = ChangeRule)]
 pub enum ChangeRuleDto {
     /// Too few changes.
     MinChanges,
@@ -295,10 +300,12 @@ pub enum ChangeRuleDto {
 }
 
 /// A penalty given in the run under way or just over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PenaltyEntry)]
 pub struct PenaltyEntryDto {
     pub id: usize,
     /// The heat, counting from 0, in a race in heats.
+    #[schema(required = true)]
     pub heat: Option<usize>,
     /// The standings row it is for: the lane, in qualifying the
     /// participant.
@@ -307,24 +314,28 @@ pub struct PenaltyEntryDto {
     pub status: PenaltyStatusDto,
     /// The driver's laps when it was given.
     pub lap: usize,
+    #[schema(required = true)]
     pub name: Option<String>,
     pub source: PenaltySourceDto,
 }
 
 /// The penalties of the chosen race profile.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PenaltyRules)]
 pub struct PenaltyRulesDto {
     pub catalog: Vec<NamedPenaltyDto>,
     pub stop_and_go: StopAndGoRulesDto,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = NamedPenalty)]
 pub struct NamedPenaltyDto {
     pub name: String,
     pub penalty: PenaltyDto,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = StopAndGoRules)]
 pub struct StopAndGoRulesDto {
     pub stand_ms: u64,
     pub within_laps: usize,
@@ -332,13 +343,15 @@ pub struct StopAndGoRulesDto {
 }
 
 /// A stop-and-go a driver still has to serve.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = StopAndGo)]
 pub struct StopAndGoDto {
     /// Laps the driver may still complete before it is replaced; 0: it
     /// must be served on the lap under way.
     pub laps_left: usize,
     /// How long the car has stood still for it so far; `None` while it
     /// does not stand there.
+    #[schema(required = true)]
     pub stand_ms: Option<u64>,
 }
 
@@ -370,28 +383,33 @@ pub enum StartOrder {
     Qualifying,
 }
 
-/// A message to the browsers.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// A message of the service over the WebSocket `/ws`, told apart by
+/// `type`.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ServerMessage {
+    /// The race as it stands, to every client: after every change, and
+    /// ten times a second while a run is live or the start lights count
+    /// down.
     Snapshot(Box<Snapshot>),
-    /// What just happened in the race, for announcements; in order.
-    Announcements {
-        events: Vec<AnnouncementDto>,
-    },
-    /// Follows a snapshot with a pass: browsers answer with `probe_ack`
-    /// once they drew it, to measure how long a pass takes to show.
-    Probe {
-        id: u64,
-    },
-    /// A browser's message was refused.
-    Error {
-        code: ErrorCode,
-    },
+    /// What just happened in the race, for announcements; in order. Sent
+    /// to every client after the snapshot that shows it.
+    Announcements { events: Vec<AnnouncementDto> },
+    /// Follows a snapshot with a pass while administrators measure how
+    /// long passes take to show: browsers answer with `probe_ack` once they
+    /// drew it.
+    Probe { id: u64 },
+    /// A command of this client was refused; only to the client that
+    /// sent it.
+    Error { code: ErrorCode },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// Why a command over the WebSocket was refused, as the message `error`
+/// says; `POST /api/commands` answers the HTTP error code of the same name
+/// instead (`bad_message` there is `bad_request`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = WsErrorCode)]
 pub enum ErrorCode {
     /// The message could not be read.
     BadMessage,
@@ -427,7 +445,7 @@ pub enum ErrorCode {
 }
 
 /// Everything a race view needs to show the race.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct Snapshot {
     /// What runs, or is chosen for the next start.
     pub kind: SessionKind,
@@ -453,13 +471,16 @@ pub struct Snapshot {
     /// The race in heats, if the race profile drives one; `None` for one
     /// driver per lane. While a heat runs, `track.lanes` and `standings`
     /// show that heat; between heats, the last heat driven.
+    #[schema(required = true)]
     pub meeting: Option<MeetingDto>,
     /// A run interrupted by a crash of the service, found on its start;
     /// race control continues it (paused) or discards it.
+    #[schema(required = true)]
     pub recovery: Option<RecoveryDto>,
     /// The start lights, if the race profile has them and they show
     /// anything: red while they count down to a start or resume, green
     /// for a few seconds after the start, yellow during a pause.
+    #[schema(required = true)]
     pub start_lights: Option<StartLightsDto>,
     /// Whether the track power should be on: in setup and between runs,
     /// so cars can drive to the grid, and while a run runs; off while the
@@ -471,9 +492,11 @@ pub struct Snapshot {
     pub power_cut: Vec<usize>,
     /// The track controller and how the connection to it stands; filled
     /// in by the service.
+    #[schema(required = true)]
     pub controller: Option<ControllerDto>,
     /// What the displays speak, as administrators set it; filled in by
     /// the service.
+    #[schema(required = true)]
     pub speech: Option<SpeechDto>,
     /// The penalties of the run under way or just over (in a race in
     /// heats, of every heat driven so far), in order.
@@ -488,22 +511,25 @@ pub struct Snapshot {
     /// The final classification for the race views' winner screen, once a
     /// race, a mini race, a qualifying or a race in heats (its overall
     /// result) is over; `None` otherwise, and after practice.
+    #[schema(required = true)]
     pub podium: Option<PodiumDto>,
 }
 
 /// The final classification of a run that is over, as the winner screen
 /// shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Podium)]
 pub struct PodiumDto {
     /// `qualifying`: ranked by best lap, the first on pole.
     pub ranking: PodiumRanking,
     /// In classification order.
     pub entries: Vec<PodiumEntryDto>,
     /// The track record, if a lap of the run beat it.
+    #[schema(required = true)]
     pub track_record: Option<RecordBeatenDto>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PodiumRanking {
     Race,
@@ -511,30 +537,39 @@ pub enum PodiumRanking {
 }
 
 /// One driver of the final classification; times in ms.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PodiumEntry)]
 pub struct PodiumEntryDto {
     /// Counting from 1.
     pub position: usize,
     /// Counting from 0; `None` in the overall result of a race in heats.
+    #[schema(required = true)]
     pub lane: Option<usize>,
+    #[schema(required = true)]
     pub driver: Option<DriverRef>,
     /// The team's name, if a team drove; `driver` then started.
+    #[schema(required = true)]
     pub team: Option<String>,
     pub laps: usize,
     /// When the last counted lap was completed, penalties included; the
     /// heats added up in a race in heats. `None` before the first lap and
     /// in qualifying.
+    #[schema(required = true)]
     pub time_ms: Option<u64>,
+    #[schema(required = true)]
     pub best_lap_ms: Option<u64>,
     pub disqualified: bool,
 }
 
 /// A track record beaten in a run: the fastest lap of the run and the
 /// record it beat; times in ms.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = RecordBeaten)]
 pub struct RecordBeatenDto {
     /// Counting from 0; `None` in a race in heats.
+    #[schema(required = true)]
     pub lane: Option<usize>,
+    #[schema(required = true)]
     pub driver: Option<DriverRef>,
     pub time_ms: u64,
     /// The record before the run.
@@ -544,9 +579,10 @@ pub struct RecordBeatenDto {
 /// The speech output of every display: who speaks, the race events none
 /// speaks, and the voice of the service for each language (a language
 /// left out has the default voice). Signal tones do not depend on it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Speech)]
 pub struct SpeechDto {
-    pub output: SpeechOutputDto,
+    pub output: SpeechOutput,
     pub muted: Vec<String>,
     /// The race events spoken in their short form, without times,
     /// positions or numbers.
@@ -554,33 +590,6 @@ pub struct SpeechDto {
     /// Whether race control sends the announcements to prepare ahead.
     pub prepare: bool,
     pub voices: BTreeMap<String, String>,
-}
-
-/// Who speaks the announcements of a display.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SpeechOutputDto {
-    /// The service if it has a voice for the display's language, else the
-    /// browser.
-    Auto,
-    /// Only the service (Piper or eSpeak NG).
-    Server,
-    /// Only the browser, with its own voices.
-    Browser,
-    /// No display speaks.
-    Off,
-}
-
-impl From<slotpilot_store::SpeechOutput> for SpeechOutputDto {
-    fn from(output: slotpilot_store::SpeechOutput) -> Self {
-        use slotpilot_store::SpeechOutput;
-        match output {
-            SpeechOutput::Auto => SpeechOutputDto::Auto,
-            SpeechOutput::Server => SpeechOutputDto::Server,
-            SpeechOutput::Browser => SpeechOutputDto::Browser,
-            SpeechOutput::Off => SpeechOutputDto::Off,
-        }
-    }
 }
 
 /// The track controller and how the connection to it stands.
@@ -667,7 +676,8 @@ pub enum ControllerError {
 }
 
 /// Which start lights are on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = StartLights)]
 pub struct StartLightsDto {
     /// Red lights on, 0 to 5; above 0 only during a countdown.
     pub red: u8,
@@ -676,7 +686,8 @@ pub struct StartLightsDto {
 }
 
 /// A run interrupted by a crash, as race control is asked about it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Recovery)]
 pub struct RecoveryDto {
     pub kind: SessionKind,
     pub track: String,
@@ -688,7 +699,8 @@ pub struct RecoveryDto {
 }
 
 /// A race with more drivers than lanes, driven in heats.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Meeting)]
 pub struct MeetingDto {
     pub format: MeetingFormatDto,
     pub order: StartOrder,
@@ -703,6 +715,7 @@ pub struct MeetingDto {
     pub heats: Vec<HeatDto>,
     /// The heat under way, or the next to start; `None` in setup and once
     /// the race is over.
+    #[schema(required = true)]
     pub current_heat: Option<usize>,
     /// The result so far, best first. Finalists come first, by the final.
     pub standings: Vec<MeetingStandingDto>,
@@ -713,55 +726,66 @@ pub struct MeetingDto {
 
 /// How the drivers are put into heats, from the race profile; as in the
 /// profile file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "format", rename_all = "snake_case")]
+#[schema(as = MeetingFormat)]
 pub enum MeetingFormatDto {
     Rotation {
         rotation: RotationDto,
     },
     HeatsAndFinal {
         seeding: SeedingDto,
+        #[schema(required = true)]
         heat_rotation: Option<RotationDto>,
+        #[schema(required = true)]
         finalists: Option<usize>,
+        #[schema(required = true)]
         final_rotation: Option<RotationDto>,
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = Rotation)]
 pub enum RotationDto {
     Sequential,
     Alternating,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = Seeding)]
 pub enum SeedingDto {
     Consecutive,
     Spread,
 }
 
 /// A driver with their car.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = Entrant)]
 pub struct EntrantDto {
     /// The driver, or the one of a team who starts each heat; entrants go
     /// by this driver's id.
     pub driver: DriverRef,
+    #[schema(required = true)]
     pub car: Option<CarRef>,
     /// The team, if a team enters.
+    #[schema(required = true)]
     pub team: Option<TeamRef>,
     /// Every driver of a team, the starter first; empty for one driver.
     pub drivers: Vec<DriverRef>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = Round)]
 pub enum RoundDto {
     Heats,
     Final,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Heat)]
 pub struct HeatDto {
     pub round: RoundDto,
     /// Who drives on which lane; lanes left empty have no seat.
@@ -770,20 +794,23 @@ pub struct HeatDto {
     pub driven: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Seat)]
 pub struct SeatDto {
     pub lane: usize,
     /// The driver's id, as in `entrants`.
     pub driver: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = MeetingStanding)]
 pub struct MeetingStandingDto {
     pub driver: i64,
     /// Completed laps, added up over the heats.
     pub laps: usize,
     /// When the last lap of each heat was completed, added up, in ms.
     pub time_ms: u64,
+    #[schema(required = true)]
     pub best_lap_ms: Option<u64>,
     /// Whether the driver drives or drove the final.
     pub finalist: bool,
@@ -791,13 +818,15 @@ pub struct MeetingStandingDto {
     pub heats: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = RoundStandings)]
 pub struct RoundStandingsDto {
     pub round: RoundDto,
     pub standings: Vec<MeetingStandingDto>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Track)]
 pub struct TrackDto {
     pub id: String,
     pub name: String,
@@ -810,17 +839,22 @@ pub struct TrackDto {
     pub chaos_buttons: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Lane)]
 pub struct LaneDto {
     /// `None`: the UI shows the lane number in its language.
+    #[schema(required = true)]
     pub name: Option<String>,
     /// `#rrggbb`.
     pub color: String,
     /// Who drives on this lane, if race control has assigned someone; with
     /// a team, the driver at the controller.
+    #[schema(required = true)]
     pub driver: Option<DriverRef>,
+    #[schema(required = true)]
     pub car: Option<CarRef>,
     /// The team on this lane, if a team drives.
+    #[schema(required = true)]
     pub team: Option<TeamRef>,
     /// Every driver of the team, in the order offered; empty for a single
     /// driver.
@@ -829,15 +863,18 @@ pub struct LaneDto {
     pub refuel: RefuelDto,
     /// The length of one lap on this lane in centimetres, if the track
     /// profile gives it.
+    #[schema(required = true)]
     pub length_cm: Option<u32>,
     /// The scale of the car on this lane as the denominator of 1:n, for
     /// speeds scaled up: the race profile's, else the car's own, if any.
+    #[schema(required = true)]
     pub scale: Option<u32>,
 }
 
 /// Where the car of a lane refuels, from the track profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = Refuel)]
 pub enum RefuelDto {
     /// Standing over the start/finish sensor.
     StartFinish,
@@ -850,26 +887,29 @@ pub enum RefuelDto {
 }
 
 /// A driver as race views show them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct DriverRef {
     pub id: i64,
     pub name: String,
     /// Three characters, for narrow views.
     pub short_name: String,
     /// How announcements say the name; `None`: as written.
+    #[schema(required = true)]
     pub spoken_name: Option<String>,
     /// Where the photo is served, with a version so browsers reload a new
     /// one; `None` without a photo.
+    #[schema(required = true)]
     pub photo: Option<String>,
 }
 
 /// A car as race views show it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct CarRef {
     pub id: i64,
     pub name: String,
     /// The car's own scale as the denominator of 1:n, if it has one.
     #[serde(default)]
+    #[schema(required = true)]
     pub scale: Option<u32>,
 }
 
@@ -889,14 +929,16 @@ pub struct LaneEntry {
 }
 
 /// A team as race views show it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct TeamRef {
     /// The saved team; `None` for drivers put together for the lane only.
+    #[schema(required = true)]
     pub id: Option<i64>,
     pub name: String,
     /// Three characters, for narrow views.
     pub short_name: String,
     /// How announcements say the name; `None`: as written.
+    #[schema(required = true)]
     pub spoken_name: Option<String>,
 }
 
@@ -906,13 +948,13 @@ pub struct ProfileRef {
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ProfileLists {
     pub tracks: Vec<ProfileRef>,
     pub races: Vec<ProfileRef>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RaceStatus {
     /// No race yet: waiting for the start.
@@ -937,27 +979,32 @@ pub enum SessionKind {
 }
 
 /// How practice runs, from the race profile.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Practice)]
 pub struct PracticeDto {
     pub ranking: RankingDto,
     /// `None`: open-ended, race control ends it.
+    #[schema(required = true)]
     pub time_limit_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = PracticeRanking)]
 pub enum RankingDto {
     BestLap,
     Laps,
 }
 
 /// How qualifying runs, from the race profile, and who drives.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Qualifying)]
 pub struct QualifyingDto {
     /// How long each participant drives.
     pub length: Mode,
     /// One at a time: the lane everybody drives on; `None` when everyone
     /// drives at once.
+    #[schema(required = true)]
     pub lane: Option<usize>,
     /// The participants of the current run, or of the next one between
     /// runs, by the lane whose driver they are. Empty outside qualifying.
@@ -966,8 +1013,9 @@ pub struct QualifyingDto {
 
 /// An event in a race worth announcing. `lane` counts from 0; times are
 /// milliseconds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = Announcement)]
 pub enum AnnouncementDto {
     /// A car passed start/finish while the start lights were red;
     /// `aborted`: the countdown stopped, else the start goes ahead.
@@ -980,6 +1028,7 @@ pub enum AnnouncementDto {
     /// A chaos button paused the race: the one of `lane`, or one without
     /// a lane (`None`), e.g. a marshal's.
     ChaosCalled {
+        #[schema(required = true)]
         lane: Option<usize>,
     },
     /// The connection to the track controller broke, which paused the
@@ -990,6 +1039,7 @@ pub enum AnnouncementDto {
     RaceDiscarded,
     TimeUp,
     RaceOver {
+        #[schema(required = true)]
         winner: Option<usize>,
     },
     /// A heat of a race in heats is over; `heat` counts from 1.
@@ -1002,6 +1052,7 @@ pub enum AnnouncementDto {
     },
     /// A race in heats is over; `winner` leads the overall standings.
     MeetingOver {
+        #[schema(required = true)]
         winner: Option<DriverRef>,
     },
     LapCompleted {
@@ -1031,6 +1082,7 @@ pub enum AnnouncementDto {
         speed_mm_s: u32,
         /// The scale of the car (the race profile's, else the car's), to
         /// scale the speed up; `None` if unknown.
+        #[schema(required = true)]
         scale: Option<u32>,
     },
     /// The car of `lane` made a pit stop: it stood `stood_ms` at its
@@ -1057,6 +1109,7 @@ pub enum AnnouncementDto {
     DriverChangeRule {
         lane: usize,
         rule: ChangeRuleDto,
+        #[schema(required = true)]
         driver: Option<DriverRef>,
     },
     /// The plan hands the team car of `lane` to `driver` in `in_s`
@@ -1100,22 +1153,27 @@ pub enum AnnouncementDto {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Mode {
     Laps { laps: usize },
     Time { duration_ms: u64 },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Standing)]
 pub struct StandingDto {
     pub lane: usize,
     pub laps: usize,
+    #[schema(required = true)]
     pub last_lap_ms: Option<u64>,
+    #[schema(required = true)]
     pub best_lap_ms: Option<u64>,
     pub finished: bool,
+    #[schema(required = true)]
     pub gap: Option<GapDto>,
     /// The tank, in a race with fuel.
+    #[schema(required = true)]
     pub fuel: Option<FuelDto>,
     /// Penalty time added to the driver's total, in ms.
     pub penalty_ms: u64,
@@ -1124,26 +1182,31 @@ pub struct StandingDto {
     pub recent_laps_ms: Vec<u64>,
     /// The best lap before the last one, to show how the last lap compares;
     /// `None` before the second lap.
+    #[schema(required = true)]
     pub previous_best_lap_ms: Option<u64>,
     /// Laps taken off by penalties; `laps` is without them. In
     /// qualifying, the best laps struck.
     pub laps_deducted: usize,
     pub disqualified: bool,
     /// A stop-and-go still to serve.
+    #[schema(required = true)]
     pub stop_and_go: Option<StopAndGoDto>,
     /// Pit stops made in the run (the heat).
     pub pit_stops: usize,
     /// Pit stops the race profile still requires; `None` without such a
     /// rule, outside races, and for a driver done.
+    #[schema(required = true)]
     pub pit_stops_open: Option<usize>,
     /// The driver change the race profile's plan has next for a team lane;
     /// `None` without a plan, outside races, and for a driver done.
+    #[schema(required = true)]
     pub next_change: Option<NextChangeDto>,
 }
 
 /// A planned driver change: who takes over, and in how long on the race
 /// clock.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = NextChange)]
 pub struct NextChangeDto {
     pub driver: DriverRef,
     pub in_ms: u64,
@@ -1153,7 +1216,8 @@ pub struct NextChangeDto {
 pub const RECENT_LAPS: usize = 6;
 
 /// A tank as the race views show it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = Fuel)]
 pub struct FuelDto {
     /// Percent of a full tank, rounded up: 0 only when empty.
     pub percent: u8,
@@ -1169,8 +1233,9 @@ pub struct FuelDto {
     pub low_level: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schema(as = Gap)]
 pub enum GapDto {
     Laps { laps: usize },
     Time { ms: u64 },
@@ -1181,6 +1246,52 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// Fails unless `value` is a message of the service as the
+    /// specification describes it.
+    fn assert_message(value: &serde_json::Value) {
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/ServerMessage"}),
+            value,
+        );
+    }
+
+    #[test]
+    fn the_messages_are_components_of_the_specification() {
+        let spec = crate::openapi::specification();
+        let schemas = &spec["components"]["schemas"];
+        for name in [
+            "ServerMessage",
+            "Snapshot",
+            "Announcement",
+            "WsErrorCode",
+            "Track",
+            "Lane",
+            "Standing",
+            "Meeting",
+            "Podium",
+            "Speech",
+            "Recovery",
+            "PenaltyRules",
+            "ProfileLists",
+            "ControllerDto",
+            "MiniRace",
+        ] {
+            assert!(schemas[name].is_object(), "{name} is no component");
+        }
+        let kinds: Vec<&str> = schemas["ServerMessage"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|variant| {
+                let tagged = variant["allOf"]
+                    .as_array()
+                    .map_or(variant, |parts| parts.last().unwrap());
+                tagged["properties"]["type"]["enum"][0].as_str().unwrap()
+            })
+            .collect();
+        assert_eq!(kinds, ["snapshot", "announcements", "probe", "error"]);
+    }
 
     #[test]
     fn reads_commands() {
@@ -1432,7 +1543,7 @@ mod tests {
                 detail: Some("the controller does not answer".into()),
             }),
             speech: Some(SpeechDto {
-                output: SpeechOutputDto::Auto,
+                output: SpeechOutput::Auto,
                 muted: vec!["lap_completed".into()],
                 short: vec!["fastest_lap".into()],
                 prepare: true,
@@ -1503,6 +1614,7 @@ mod tests {
             }),
         };
         let value = serde_json::to_value(ServerMessage::Snapshot(Box::new(snapshot))).unwrap();
+        assert_message(&value);
         assert_eq!(
             value,
             json!({
@@ -1724,8 +1836,10 @@ mod tests {
                 standings: vec![],
             }],
         };
+        let value = serde_json::to_value(&meeting).unwrap();
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Meeting"}), &value);
         assert_eq!(
-            serde_json::to_value(meeting).unwrap(),
+            value,
             json!({
                 "format": {"format": "heats_and_final", "seeding": "spread",
                            "heat_rotation": null, "finalists": 2,
@@ -1782,6 +1896,7 @@ mod tests {
             ],
         })
         .unwrap();
+        assert_message(&value);
         assert_eq!(
             value,
             json!({"type": "announcements", "events": [
@@ -1811,11 +1926,19 @@ mod tests {
     }
 
     #[test]
+    fn writes_probes() {
+        let value = serde_json::to_value(ServerMessage::Probe { id: 7 }).unwrap();
+        assert_message(&value);
+        assert_eq!(value, json!({"type": "probe", "id": 7}));
+    }
+
+    #[test]
     fn writes_errors() {
         let value = serde_json::to_value(ServerMessage::Error {
             code: ErrorCode::NotAllowed,
         })
         .unwrap();
+        assert_message(&value);
         assert_eq!(value, json!({"type": "error", "code": "not_allowed"}));
         let value = serde_json::to_value(ServerMessage::Error {
             code: ErrorCode::Unauthorized,

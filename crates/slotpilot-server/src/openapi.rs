@@ -54,9 +54,27 @@ pub const DOCS_PATH: &str = "/api/docs";
                        other programs may build on; from version 1.0 on it changes in ways that \
                        break them only with a new major version, announced before (before 1.0, \
                        with a new minor version). `experimental`: still taking shape; it may \
-                       change or go in any release."
+                       change or go in any release.\n\n\
+                       Live data comes over the WebSocket `/ws`, which OpenAPI does not \
+                       describe as an operation; its messages are components here. The service \
+                       sends JSON text messages of the schema `ServerMessage`, told apart by \
+                       `type`: `snapshot` (the race as it stands, after every change and ten \
+                       times a second while a run is live or the start lights count down), \
+                       `announcements` (the race events, after the snapshot that shows them) \
+                       and, while administrators measure how long passes take to show, `probe` \
+                       (answered with `probe_ack`). Every client gets the same messages; \
+                       reading needs no login. A client sends commands, the schema `Command`, \
+                       as `POST /api/commands` takes them. A command that changes something \
+                       needs the login cookie sent with the upgrade request from a page of the \
+                       service itself, with a role that may give it; `chaos` and `probe_ack` \
+                       need none. A refused command is answered only to its sender, with \
+                       `error` and a code of `WsErrorCode`."
     ),
-    components(schemas(crate::api::ErrorBody, crate::protocol::ClientMessage)),
+    components(schemas(
+        crate::api::ErrorBody,
+        crate::protocol::ClientMessage,
+        crate::protocol::ServerMessage
+    )),
     tags(
         (name = "about", description = "The service, its version and its licences"),
         (name = "auth", description = "Setting up the first administrator, logging in and out, \
@@ -850,6 +868,10 @@ mod tests {
             reachable(&spec, &operation["responses"], &mut answers);
             reachable(&spec, &operation["requestBody"], &mut requests);
         }
+        // What the service sends over the WebSocket is an answer too.
+        let messages = serde_json::json!({"$ref": "#/components/schemas/ServerMessage"});
+        reachable(&spec, &messages, &mut answers);
+        assert!(answers.contains("Snapshot"), "{answers:?}");
         let mut wrong = Vec::new();
         for name in answers.difference(&requests) {
             if FILE_SCHEMAS.iter().any(|(file, _)| name.starts_with(file)) {

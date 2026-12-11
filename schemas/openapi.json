@@ -37,6 +37,703 @@
         ],
         "type": "string"
       },
+      "Announcement": {
+        "description": "An event in a race worth announcing. `lane` counts from 0; times are\nmilliseconds.",
+        "oneOf": [
+          {
+            "description": "A car passed start/finish while the start lights were red;\n`aborted`: the countdown stopped, else the start goes ahead.",
+            "properties": {
+              "aborted": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "false_start"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "aborted",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "race_started"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "race_restarted"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A chaos button paused the race: the one of `lane`, or one without\na lane (`None`), e.g. a marshal's.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "chaos_called"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The connection to the track controller broke, which paused the\nrace.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "connection_lost"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "race_paused"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "race_resumed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "race_discarded"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "time_up"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "race_over"
+                ],
+                "type": "string"
+              },
+              "winner": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "winner",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A heat of a race in heats is over; `heat` counts from 1.",
+            "properties": {
+              "heat": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "heat_over"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "heat",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A heat was dropped without a result and is driven again.",
+            "properties": {
+              "heat": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "heat_discarded"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "heat",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A race in heats is over; `winner` leads the overall standings.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "meeting_over"
+                ],
+                "type": "string"
+              },
+              "winner": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DriverRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "winner",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lap_completed"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lap": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "time_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "lap",
+              "time_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "personal_best"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "time_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "time_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fastest_lap"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "time_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "time_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The fastest lap ever driven on the track profile, of all saved\nruns, beaten by the driver of `lane`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "track_record"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "time_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "time_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The driver of `lane` went faster through their speed trap than\nanyone before in the run (in the heat), at `speed_mm_s` (the\nmodel's own speed). The first speed only sets the mark.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "top_speed"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "scale": {
+                "description": "The scale of the car (the race profile's, else the car's), to\nscale the speed up; `None` if unknown.",
+                "format": "int32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "speed_mm_s": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "speed_mm_s",
+              "scale",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The car of `lane` made a pit stop: it stood `stood_ms` at its\nrefuel point.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pit_stop"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "stood_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "stood_ms",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The team car of `lane` went to `driver`, by race control or as\nplanned.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/DriverRef"
+              },
+              "kind": {
+                "enum": [
+                  "driver_change"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "driver",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The planned change of the team car of `lane` to `driver` is due;\nit is made at the car's next pit stop.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/DriverRef"
+              },
+              "kind": {
+                "enum": [
+                  "driver_change_due"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "team": {
+                "$ref": "#/components/schemas/TeamRef"
+              }
+            },
+            "required": [
+              "lane",
+              "team",
+              "driver",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The team on `lane` broke `rule` (of the driver `driver`, if about\none); race control decides.",
+            "properties": {
+              "driver": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DriverRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "driver_change_rule"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "rule": {
+                "$ref": "#/components/schemas/ChangeRule"
+              }
+            },
+            "required": [
+              "lane",
+              "rule",
+              "driver",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The plan hands the team car of `lane` to `driver` in `in_s`\nseconds.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/DriverRef"
+              },
+              "in_s": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "driver_change_soon"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "team": {
+                "$ref": "#/components/schemas/TeamRef"
+              }
+            },
+            "required": [
+              "lane",
+              "team",
+              "driver",
+              "in_s",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lead_change"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "final_lap"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "finished"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "position": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "position",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fuel_low"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fuel_empty"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The driver of `lane` got `penalty`.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "penalty"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "penalty": {
+                "$ref": "#/components/schemas/Penalty"
+              }
+            },
+            "required": [
+              "lane",
+              "penalty",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The driver of `lane` served a stop-and-go.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "stop_and_go_served"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "In a qualifying one at a time, the run of the driver of `lane` is\nover; they stand in this position (from 1) for now.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "qualifying_run_over"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "position": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "position",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "BackupRestored": {
         "description": "What a restore reports.",
         "properties": {
@@ -198,6 +895,33 @@
         ],
         "type": "object"
       },
+      "CarRef": {
+        "description": "A car as race views show it.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scale": {
+            "description": "The car's own scale as the denominator of 1:n, if it has one.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "scale"
+        ],
+        "type": "object"
+      },
       "CarsFile": {
         "additionalProperties": false,
         "description": "Cars, to move them to another SlotPilot. Ids are not part of the file. On import, cars are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
@@ -340,6 +1064,15 @@
           "size_bytes"
         ],
         "type": "object"
+      },
+      "ChangeRule": {
+        "description": "A rule of driver changes in the race profile.",
+        "enum": [
+          "min_changes",
+          "max_stint",
+          "min_share"
+        ],
+        "type": "string"
       },
       "Command": {
         "description": "A command to the service, as a browser sends it over the WebSocket and\n`POST /api/commands` takes it; each says which role it needs.",
@@ -1476,6 +2209,43 @@
           }
         ]
       },
+      "CorrectionEntry": {
+        "description": "A correction made in the run under way or just over.",
+        "properties": {
+          "correction": {
+            "$ref": "#/components/schemas/Correction"
+          },
+          "heat": {
+            "description": "The heat, counting from 0, in a race in heats.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lane": {
+            "description": "The standings row it is for: the lane, in qualifying the\nparticipant.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revoked": {
+            "description": "Taken back; it has no effect.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "heat",
+          "lane",
+          "correction",
+          "revoked"
+        ],
+        "type": "object"
+      },
       "Credentials": {
         "additionalProperties": false,
         "description": "A user's name and password.",
@@ -1742,6 +2512,44 @@
         ],
         "type": "object"
       },
+      "DriverRef": {
+        "description": "A driver as race views show them.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photo": {
+            "description": "Where the photo is served, with a version so browsers reload a new\none; `None` without a photo.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "short_name": {
+            "description": "Three characters, for narrow views.",
+            "type": "string"
+          },
+          "spoken_name": {
+            "description": "How announcements say the name; `None`: as written.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "short_name",
+          "spoken_name",
+          "photo"
+        ],
+        "type": "object"
+      },
       "DriversFile": {
         "additionalProperties": false,
         "description": "Drivers with their photos, to move them to another SlotPilot. Ids are not part of the file. On import, drivers are matched by name, ignoring case and outer spaces. Texts are trimmed on import; empty optional texts count as not given.",
@@ -1865,6 +2673,50 @@
           "espeak-ng"
         ],
         "type": "string"
+      },
+      "Entrant": {
+        "description": "A driver with their car.",
+        "properties": {
+          "car": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CarRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "driver": {
+            "$ref": "#/components/schemas/DriverRef",
+            "description": "The driver, or the one of a team who starts each heat; entrants go\nby this driver's id."
+          },
+          "drivers": {
+            "description": "Every driver of a team, the starter first; empty for one driver.",
+            "items": {
+              "$ref": "#/components/schemas/DriverRef"
+            },
+            "type": "array"
+          },
+          "team": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TeamRef",
+                "description": "The team, if a team enters."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "driver",
+          "car",
+          "team",
+          "drivers"
+        ],
+        "type": "object"
       },
       "EntrantInput": {
         "description": "A driver and their car, by id.",
@@ -2042,6 +2894,92 @@
         ],
         "type": "object"
       },
+      "Fuel": {
+        "description": "A tank as the race views show it.",
+        "properties": {
+          "empty": {
+            "type": "boolean"
+          },
+          "laps_left": {
+            "description": "How many more laps count with this fuel, the lap that empties the\ntank included.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "low": {
+            "description": "At or below the race profile's low level, but not empty.",
+            "type": "boolean"
+          },
+          "low_level": {
+            "description": "The race profile's low level, in whole percent.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "percent": {
+            "description": "Percent of a full tank, rounded up: 0 only when empty.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "refuelling": {
+            "description": "Fuel is flowing in right now.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "percent",
+          "refuelling",
+          "low",
+          "empty",
+          "laps_left",
+          "low_level"
+        ],
+        "type": "object"
+      },
+      "Gap": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "laps"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "laps",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "time"
+                ],
+                "type": "string"
+              },
+              "ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ms",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "GivePenalty": {
         "additionalProperties": false,
         "description": "A penalty to give in a saved result.",
@@ -2075,6 +3013,30 @@
         },
         "required": [
           "penalty"
+        ],
+        "type": "object"
+      },
+      "Heat": {
+        "properties": {
+          "driven": {
+            "description": "Whether the heat has been driven.",
+            "type": "boolean"
+          },
+          "round": {
+            "$ref": "#/components/schemas/Round"
+          },
+          "seats": {
+            "description": "Who drives on which lane; lanes left empty have no seat.",
+            "items": {
+              "$ref": "#/components/schemas/Seat"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "round",
+          "seats",
+          "driven"
         ],
         "type": "object"
       },
@@ -2194,6 +3156,94 @@
           "device_id",
           "pins",
           "seen_at_s"
+        ],
+        "type": "object"
+      },
+      "Lane": {
+        "properties": {
+          "car": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CarRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "color": {
+            "description": "`#rrggbb`.",
+            "type": "string"
+          },
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DriverRef",
+                "description": "Who drives on this lane, if race control has assigned someone; with\na team, the driver at the controller."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drivers": {
+            "description": "Every driver of the team, in the order offered; empty for a single\ndriver.",
+            "items": {
+              "$ref": "#/components/schemas/DriverRef"
+            },
+            "type": "array"
+          },
+          "length_cm": {
+            "description": "The length of one lap on this lane in centimetres, if the track\nprofile gives it.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "`None`: the UI shows the lane number in its language.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refuel": {
+            "$ref": "#/components/schemas/Refuel",
+            "description": "Where the car refuels in a race with fuel."
+          },
+          "scale": {
+            "description": "The scale of the car on this lane as the denominator of 1:n, for\nspeeds scaled up: the race profile's, else the car's own, if any.",
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TeamRef",
+                "description": "The team on this lane, if a team drives."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "color",
+          "driver",
+          "car",
+          "team",
+          "drivers",
+          "refuel",
+          "length_cm",
+          "scale"
         ],
         "type": "object"
       },
@@ -2885,6 +3935,184 @@
         ],
         "type": "object"
       },
+      "Meeting": {
+        "description": "A race with more drivers than lanes, driven in heats.",
+        "properties": {
+          "current_heat": {
+            "description": "The heat under way, or the next to start; `None` in setup and once\nthe race is over.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "entrants": {
+            "description": "Who drives: in setup in start order, during the race in the order\nit was started with.",
+            "items": {
+              "$ref": "#/components/schemas/Entrant"
+            },
+            "type": "array"
+          },
+          "format": {
+            "$ref": "#/components/schemas/MeetingFormat"
+          },
+          "heats": {
+            "description": "The heats planned so far, in driving order; in setup, the plan for\nthe current start order. The final is added once the heats are\nover.",
+            "items": {
+              "$ref": "#/components/schemas/Heat"
+            },
+            "type": "array"
+          },
+          "order": {
+            "$ref": "#/components/schemas/StartOrder"
+          },
+          "qualifying_result": {
+            "description": "Whether a qualifying result exists to take the start order from.",
+            "type": "boolean"
+          },
+          "rounds": {
+            "description": "The figures of each round alone, best first: the heats, and the\nfinal once it is planned.",
+            "items": {
+              "$ref": "#/components/schemas/RoundStandings"
+            },
+            "type": "array"
+          },
+          "standings": {
+            "description": "The result so far, best first. Finalists come first, by the final.",
+            "items": {
+              "$ref": "#/components/schemas/MeetingStanding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "order",
+          "qualifying_result",
+          "entrants",
+          "heats",
+          "current_heat",
+          "standings",
+          "rounds"
+        ],
+        "type": "object"
+      },
+      "MeetingFormat": {
+        "description": "How the drivers are put into heats, from the race profile; as in the\nprofile file.",
+        "oneOf": [
+          {
+            "properties": {
+              "format": {
+                "enum": [
+                  "rotation"
+                ],
+                "type": "string"
+              },
+              "rotation": {
+                "$ref": "#/components/schemas/Rotation"
+              }
+            },
+            "required": [
+              "rotation",
+              "format"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "final_rotation": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Rotation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "finalists": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "format": {
+                "enum": [
+                  "heats_and_final"
+                ],
+                "type": "string"
+              },
+              "heat_rotation": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Rotation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "seeding": {
+                "$ref": "#/components/schemas/Seeding"
+              }
+            },
+            "required": [
+              "seeding",
+              "heat_rotation",
+              "finalists",
+              "final_rotation",
+              "format"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "MeetingStanding": {
+        "properties": {
+          "best_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "driver": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finalist": {
+            "description": "Whether the driver drives or drove the final.",
+            "type": "boolean"
+          },
+          "heats": {
+            "description": "How many heats the driver has driven.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps": {
+            "description": "Completed laps, added up over the heats.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "time_ms": {
+            "description": "When the last lap of each heat was completed, added up, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "driver",
+          "laps",
+          "time_ms",
+          "best_lap_ms",
+          "finalist",
+          "heats"
+        ],
+        "type": "object"
+      },
       "MiniLength": {
         "description": "How long a mini race lasts.",
         "oneOf": [
@@ -2954,6 +4182,64 @@
         ],
         "type": "object"
       },
+      "Mode": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "laps"
+                ],
+                "type": "string"
+              },
+              "laps": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "laps",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "duration_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "time"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "duration_ms",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "NamedPenalty": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "penalty": {
+            "$ref": "#/components/schemas/Penalty"
+          }
+        },
+        "required": [
+          "name",
+          "penalty"
+        ],
+        "type": "object"
+      },
       "NewUser": {
         "additionalProperties": false,
         "description": "A user to create.",
@@ -2972,6 +4258,24 @@
           "name",
           "password",
           "role"
+        ],
+        "type": "object"
+      },
+      "NextChange": {
+        "description": "A planned driver change: who takes over, and in how long on the race\nclock.",
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/DriverRef"
+          },
+          "in_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "driver",
+          "in_ms"
         ],
         "type": "object"
       },
@@ -3137,6 +4441,100 @@
           }
         ]
       },
+      "PenaltyEntry": {
+        "description": "A penalty given in the run under way or just over.",
+        "properties": {
+          "heat": {
+            "description": "The heat, counting from 0, in a race in heats.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lane": {
+            "description": "The standings row it is for: the lane, in qualifying the\nparticipant.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lap": {
+            "description": "The driver's laps when it was given.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "penalty": {
+            "$ref": "#/components/schemas/Penalty"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PenaltySource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PenaltyStatus"
+          }
+        },
+        "required": [
+          "id",
+          "heat",
+          "lane",
+          "penalty",
+          "status",
+          "lap",
+          "name",
+          "source"
+        ],
+        "type": "object"
+      },
+      "PenaltyRules": {
+        "description": "The penalties of the chosen race profile.",
+        "properties": {
+          "catalog": {
+            "items": {
+              "$ref": "#/components/schemas/NamedPenalty"
+            },
+            "type": "array"
+          },
+          "stop_and_go": {
+            "$ref": "#/components/schemas/StopAndGoRules"
+          }
+        },
+        "required": [
+          "catalog",
+          "stop_and_go"
+        ],
+        "type": "object"
+      },
+      "PenaltySource": {
+        "description": "Who gave a penalty.",
+        "enum": [
+          "race_control",
+          "false_start",
+          "chaos",
+          "pit_stops",
+          "driver_changes"
+        ],
+        "type": "string"
+      },
+      "PenaltyStatus": {
+        "description": "Where a penalty stands.",
+        "enum": [
+          "active",
+          "pending",
+          "served",
+          "replaced",
+          "revoked"
+        ],
+        "type": "string"
+      },
       "PinLevel": {
         "description": "An input at a level: `high` or not.",
         "properties": {
@@ -3180,6 +4578,145 @@
           "output"
         ],
         "type": "object"
+      },
+      "Podium": {
+        "description": "The final classification of a run that is over, as the winner screen\nshows it.",
+        "properties": {
+          "entries": {
+            "description": "In classification order.",
+            "items": {
+              "$ref": "#/components/schemas/PodiumEntry"
+            },
+            "type": "array"
+          },
+          "ranking": {
+            "$ref": "#/components/schemas/PodiumRanking",
+            "description": "`qualifying`: ranked by best lap, the first on pole."
+          },
+          "track_record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordBeaten",
+                "description": "The track record, if a lap of the run beat it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ranking",
+          "entries",
+          "track_record"
+        ],
+        "type": "object"
+      },
+      "PodiumEntry": {
+        "description": "One driver of the final classification; times in ms.",
+        "properties": {
+          "best_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disqualified": {
+            "type": "boolean"
+          },
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DriverRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lane": {
+            "description": "Counting from 0; `None` in the overall result of a race in heats.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "position": {
+            "description": "Counting from 1.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "team": {
+            "description": "The team's name, if a team drove; `driver` then started.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_ms": {
+            "description": "When the last counted lap was completed, penalties included; the\nheats added up in a race in heats. `None` before the first lap and\nin qualifying.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "lane",
+          "driver",
+          "team",
+          "laps",
+          "time_ms",
+          "best_lap_ms",
+          "disqualified"
+        ],
+        "type": "object"
+      },
+      "PodiumRanking": {
+        "enum": [
+          "race",
+          "qualifying"
+        ],
+        "type": "string"
+      },
+      "Practice": {
+        "description": "How practice runs, from the race profile.",
+        "properties": {
+          "ranking": {
+            "$ref": "#/components/schemas/PracticeRanking"
+          },
+          "time_limit_ms": {
+            "description": "`None`: open-ended, race control ends it.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ranking",
+          "time_limit_ms"
+        ],
+        "type": "object"
+      },
+      "PracticeRanking": {
+        "enum": [
+          "best_lap",
+          "laps"
+        ],
+        "type": "string"
       },
       "PrepareItem": {
         "additionalProperties": false,
@@ -3271,6 +4808,27 @@
         ],
         "type": "object"
       },
+      "ProfileLists": {
+        "properties": {
+          "races": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileRef"
+            },
+            "type": "array"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tracks",
+          "races"
+        ],
+        "type": "object"
+      },
       "ProfileRef": {
         "properties": {
           "id": {
@@ -3283,6 +4841,37 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "Qualifying": {
+        "description": "How qualifying runs, from the race profile, and who drives.",
+        "properties": {
+          "lane": {
+            "description": "One at a time: the lane everybody drives on; `None` when everyone\ndrives at once.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "length": {
+            "$ref": "#/components/schemas/Mode",
+            "description": "How long each participant drives."
+          },
+          "run": {
+            "description": "The participants of the current run, or of the next one between\nruns, by the lane whose driver they are. Empty outside qualifying.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "length",
+          "lane",
+          "run"
         ],
         "type": "object"
       },
@@ -5075,6 +6664,16 @@
         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
         "type": "string"
       },
+      "RaceStatus": {
+        "enum": [
+          "setup",
+          "running",
+          "paused",
+          "between_runs",
+          "over"
+        ],
+        "type": "string"
+      },
       "RawLogging": {
         "additionalProperties": false,
         "description": "Whether raw bytes are logged.",
@@ -5085,6 +6684,47 @@
         },
         "required": [
           "on"
+        ],
+        "type": "object"
+      },
+      "RecordBeaten": {
+        "description": "A track record beaten in a run: the fastest lap of the run and the\nrecord it beat; times in ms.",
+        "properties": {
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DriverRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lane": {
+            "description": "Counting from 0; `None` in a race in heats.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "previous_ms": {
+            "description": "The record before the run.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "time_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lane",
+          "driver",
+          "time_ms",
+          "previous_ms"
         ],
         "type": "object"
       },
@@ -5182,6 +6822,48 @@
           "started_at"
         ],
         "type": "object"
+      },
+      "Recovery": {
+        "description": "A run interrupted by a crash, as race control is asked about it.",
+        "properties": {
+          "elapsed_ms": {
+            "description": "How far the run got, in milliseconds of race time.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SessionKind"
+          },
+          "race_profile": {
+            "type": "string"
+          },
+          "started_at": {
+            "description": "When the run began, in UTC.",
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "track",
+          "race_profile",
+          "started_at",
+          "elapsed_ms"
+        ],
+        "type": "object"
+      },
+      "Refuel": {
+        "description": "Where the car of a lane refuels, from the track profile.",
+        "enum": [
+          "start_finish",
+          "sensor",
+          "zone",
+          "none"
+        ],
+        "type": "string"
       },
       "ResultCar": {
         "properties": {
@@ -5595,6 +7277,38 @@
         ],
         "type": "object"
       },
+      "Rotation": {
+        "enum": [
+          "sequential",
+          "alternating"
+        ],
+        "type": "string"
+      },
+      "Round": {
+        "enum": [
+          "heats",
+          "final"
+        ],
+        "type": "string"
+      },
+      "RoundStandings": {
+        "properties": {
+          "round": {
+            "$ref": "#/components/schemas/Round"
+          },
+          "standings": {
+            "items": {
+              "$ref": "#/components/schemas/MeetingStanding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "round",
+          "standings"
+        ],
+        "type": "object"
+      },
       "SavedRaceProfile": {
         "description": "A race profile with its id.",
         "properties": {
@@ -5655,6 +7369,121 @@
         ],
         "type": "object"
       },
+      "Seat": {
+        "properties": {
+          "driver": {
+            "description": "The driver's id, as in `entrants`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lane": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lane",
+          "driver"
+        ],
+        "type": "object"
+      },
+      "Seeding": {
+        "enum": [
+          "consecutive",
+          "spread"
+        ],
+        "type": "string"
+      },
+      "ServerMessage": {
+        "description": "A message of the service over the WebSocket `/ws`, told apart by\n`type`.",
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Snapshot",
+                "description": "The race as it stands, to every client: after every change, and\nten times a second while a run is live or the start lights count\ndown."
+              },
+              {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "snapshot"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "The race as it stands, to every client: after every change, and\nten times a second while a run is live or the start lights count\ndown."
+          },
+          {
+            "description": "What just happened in the race, for announcements; in order. Sent\nto every client after the snapshot that shows it.",
+            "properties": {
+              "events": {
+                "items": {
+                  "$ref": "#/components/schemas/Announcement"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "announcements"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "events",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Follows a snapshot with a pass while administrators measure how\nlong passes take to show: browsers answer with `probe_ack` once they\ndrew it.",
+            "properties": {
+              "id": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "enum": [
+                  "probe"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A command of this client was refused; only to the client that\nsent it.",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/WsErrorCode"
+              },
+              "type": {
+                "enum": [
+                  "error"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "type"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "SessionKind": {
         "description": "What runs: practice, qualifying, a race, or a mini race (a race set\nup without a race profile).",
         "enum": [
@@ -5673,6 +7502,234 @@
           "chaos"
         ],
         "type": "string"
+      },
+      "Snapshot": {
+        "description": "Everything a race view needs to show the race.",
+        "properties": {
+          "chaos_switches": {
+            "description": "The penalties of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.\nThe chaos switches that are on, by lane (`null`: one without a\nlane): nothing starts or resumes until they are off.",
+            "items": {
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "controller": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ControllerDto",
+                "description": "The track controller and how the connection to it stands; filled\nin by the service."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "corrections": {
+            "description": "The corrections of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.",
+            "items": {
+              "$ref": "#/components/schemas/CorrectionEntry"
+            },
+            "type": "array"
+          },
+          "elapsed_ms": {
+            "description": "Race time in milliseconds.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fuel": {
+            "description": "Whether races under the race profile use fuel.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SessionKind",
+            "description": "What runs, or is chosen for the next start."
+          },
+          "meeting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Meeting",
+                "description": "The race in heats, if the race profile drives one; `None` for one\ndriver per lane. While a heat runs, `track.lanes` and `standings`\nshow that heat; between heats, the last heat driven."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mini": {
+            "$ref": "#/components/schemas/MiniRace",
+            "description": "How a mini race is set up, kept while other kinds are chosen."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "penalties": {
+            "items": {
+              "$ref": "#/components/schemas/PenaltyEntry"
+            },
+            "type": "array"
+          },
+          "penalty_rules": {
+            "$ref": "#/components/schemas/PenaltyRules"
+          },
+          "podium": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Podium",
+                "description": "The final classification for the race views' winner screen, once a\nrace, a mini race, a qualifying or a race in heats (its overall\nresult) is over; `None` otherwise, and after practice."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "power_cut": {
+            "description": "Lanes without power for a while after a driver change, while the\nrest of the track has it.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "practice": {
+            "$ref": "#/components/schemas/Practice"
+          },
+          "profiles": {
+            "$ref": "#/components/schemas/ProfileLists",
+            "description": "The profiles to choose from before the start."
+          },
+          "qualifying": {
+            "$ref": "#/components/schemas/Qualifying"
+          },
+          "race_profile": {
+            "$ref": "#/components/schemas/ProfileRef",
+            "description": "The race profile chosen for races. A mini race has none: `mode`,\n`fuel` and the rest then come from `mini`."
+          },
+          "recovery": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Recovery",
+                "description": "A run interrupted by a crash of the service, found on its start;\nrace control continues it (paused) or discards it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "speech": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Speech",
+                "description": "What the displays speak, as administrators set it; filled in by\nthe service."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "standings": {
+            "description": "Leader first. Before the start, every lane in lane order.",
+            "items": {
+              "$ref": "#/components/schemas/Standing"
+            },
+            "type": "array"
+          },
+          "start_lights": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartLights",
+                "description": "The start lights, if the race profile has them and they show\nanything: red while they count down to a start or resume, green\nfor a few seconds after the start, yellow during a pause."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/RaceStatus"
+          },
+          "track": {
+            "$ref": "#/components/schemas/Track",
+            "description": "The track profile of the race, or chosen for the next one."
+          },
+          "track_power": {
+            "description": "Whether the track power should be on: in setup and between runs,\nso cars can drive to the grid, and while a run runs; off while the\nstart lights count down, during a pause, after the end and while an\ninterrupted run is offered.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "state",
+          "track",
+          "race_profile",
+          "mini",
+          "mode",
+          "fuel",
+          "elapsed_ms",
+          "standings",
+          "profiles",
+          "practice",
+          "qualifying",
+          "meeting",
+          "recovery",
+          "start_lights",
+          "track_power",
+          "power_cut",
+          "controller",
+          "speech",
+          "chaos_switches",
+          "penalties",
+          "penalty_rules",
+          "corrections",
+          "podium"
+        ],
+        "type": "object"
+      },
+      "Speech": {
+        "description": "The speech output of every display: who speaks, the race events none\nspeaks, and the voice of the service for each language (a language\nleft out has the default voice). Signal tones do not depend on it.",
+        "properties": {
+          "muted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "output": {
+            "$ref": "#/components/schemas/SpeechOutput"
+          },
+          "prepare": {
+            "description": "Whether race control sends the announcements to prepare ahead.",
+            "type": "boolean"
+          },
+          "short": {
+            "description": "The race events spoken in their short form, without times,\npositions or numbers.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "voices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "output",
+          "muted",
+          "short",
+          "prepare",
+          "voices"
+        ],
+        "type": "object"
       },
       "SpeechCache": {
         "allOf": [
@@ -5832,6 +7889,167 @@
         ],
         "type": "object"
       },
+      "Standing": {
+        "properties": {
+          "best_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disqualified": {
+            "type": "boolean"
+          },
+          "finished": {
+            "type": "boolean"
+          },
+          "fuel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fuel",
+                "description": "The tank, in a race with fuel."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gap": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Gap"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lane": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps_deducted": {
+            "description": "Laps taken off by penalties; `laps` is without them. In\nqualifying, the best laps struck.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "next_change": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NextChange",
+                "description": "The driver change the race profile's plan has next for a team lane;\n`None` without a plan, outside races, and for a driver done."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "penalty_ms": {
+            "description": "Penalty time added to the driver's total, in ms.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pit_stops": {
+            "description": "Pit stops made in the run (the heat).",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pit_stops_open": {
+            "description": "Pit stops the race profile still requires; `None` without such a\nrule, outside races, and for a driver done.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "previous_best_lap_ms": {
+            "description": "The best lap before the last one, to show how the last lap compares;\n`None` before the second lap.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "recent_laps_ms": {
+            "description": "The times of the last laps, oldest first, at most\n`RECENT_LAPS`; the last is lap `laps`.",
+            "items": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "stop_and_go": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StopAndGo",
+                "description": "A stop-and-go still to serve."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lane",
+          "laps",
+          "last_lap_ms",
+          "best_lap_ms",
+          "finished",
+          "gap",
+          "fuel",
+          "penalty_ms",
+          "recent_laps_ms",
+          "previous_best_lap_ms",
+          "laps_deducted",
+          "disqualified",
+          "stop_and_go",
+          "pit_stops",
+          "pit_stops_open",
+          "next_change"
+        ],
+        "type": "object"
+      },
+      "StartLights": {
+        "description": "Which start lights are on.",
+        "properties": {
+          "green": {
+            "type": "boolean"
+          },
+          "red": {
+            "description": "Red lights on, 0 to 5; above 0 only during a countdown.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "yellow": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "red",
+          "green",
+          "yellow"
+        ],
+        "type": "object"
+      },
       "StartOrder": {
         "description": "How the start order of a race in heats is decided.",
         "enum": [
@@ -5840,6 +8058,54 @@
           "qualifying"
         ],
         "type": "string"
+      },
+      "StopAndGo": {
+        "description": "A stop-and-go a driver still has to serve.",
+        "properties": {
+          "laps_left": {
+            "description": "Laps the driver may still complete before it is replaced; 0: it\nmust be served on the lap under way.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stand_ms": {
+            "description": "How long the car has stood still for it so far; `None` while it\ndoes not stand there.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "laps_left",
+          "stand_ms"
+        ],
+        "type": "object"
+      },
+      "StopAndGoRules": {
+        "properties": {
+          "replacement_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stand_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "within_laps": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stand_ms",
+          "within_laps",
+          "replacement_ms"
+        ],
+        "type": "object"
       },
       "Team": {
         "description": "A team.",
@@ -5911,6 +8177,40 @@
         "required": [
           "name",
           "short_name"
+        ],
+        "type": "object"
+      },
+      "TeamRef": {
+        "description": "A team as race views show it.",
+        "properties": {
+          "id": {
+            "description": "The saved team; `None` for drivers put together for the lane only.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "short_name": {
+            "description": "Three characters, for narrow views.",
+            "type": "string"
+          },
+          "spoken_name": {
+            "description": "How announcements say the name; `None`: as written.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "short_name",
+          "spoken_name"
         ],
         "type": "object"
       },
@@ -6066,6 +8366,38 @@
           "raw",
           "entries",
           "next"
+        ],
+        "type": "object"
+      },
+      "Track": {
+        "properties": {
+          "chaos_buttons": {
+            "description": "Whether the controller has chaos buttons, as it says; the simulator\nhas.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/Lane"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "power_relays": {
+            "description": "Whether the controller can switch the track power, as it says\n(`Features`), so it is worth showing; the simulator can.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lanes",
+          "power_relays",
+          "chaos_buttons"
         ],
         "type": "object"
       },
@@ -6831,11 +9163,32 @@
           "voices"
         ],
         "type": "object"
+      },
+      "WsErrorCode": {
+        "description": "Why a command over the WebSocket was refused, as the message `error`\nsays; `POST /api/commands` answers the HTTP error code of the same name\ninstead (`bad_message` there is `bad_request`).",
+        "enum": [
+          "bad_message",
+          "not_allowed",
+          "unknown_lane",
+          "unknown_profile",
+          "no_profiles",
+          "unauthorized",
+          "unknown_driver",
+          "unknown_car",
+          "unknown_team",
+          "driver_twice",
+          "no_entrants",
+          "not_connected",
+          "not_simulated",
+          "chaos_switch_on",
+          "invalid"
+        ],
+        "type": "string"
       }
     }
   },
   "info": {
-    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login (the `slotpilot_session` cookie); reading public data does not.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.",
+    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login (the `slotpilot_session` cookie); reading public data does not.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `snapshot` (the race as it stands, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Every client gets the same messages; reading needs no login. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs the login cookie sent with the upgrade request from a page of the service itself, with a role that may give it; `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`.",
     "license": {
       "identifier": "GPL-3.0-or-later",
       "name": "GPL-3.0-or-later"

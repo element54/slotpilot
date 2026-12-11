@@ -613,7 +613,7 @@ impl App {
         snapshot.controller = Some(self.link.status());
         let speech = lock(&self.speech);
         snapshot.speech = Some(SpeechDto {
-            output: speech.output.into(),
+            output: speech.output,
             muted: speech.muted.iter().cloned().collect(),
             short: speech.short.iter().cloned().collect(),
             prepare: speech.prepare,
@@ -1792,6 +1792,47 @@ pub(crate) mod tests {
         app.session().set_track_record("elsewhere", None);
         app.publish();
         assert_eq!(app.session().track_record_ms(), Some(3_456));
+    }
+
+    #[test]
+    fn the_messages_match_the_specification() {
+        let (app, events, _folder) = app();
+        let mut updates = app.subscribe();
+        let anna = add_driver(&app, "Anna");
+        let assign = json!({"type": "assign_lane", "lane": 0, "driver": anna, "car": null});
+        app.handle(&assign.to_string(), STAFF).unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        for lane in [0, 1, 0, 1] {
+            let pass = json!({"type": "sim_pass", "lane": lane});
+            app.handle(&pass.to_string(), STAFF).unwrap();
+            app.track_event(events.try_recv().unwrap());
+        }
+        let penalty = json!({"type": "give_penalty", "lane": 0, "name": "Pushing",
+                             "penalty": {"kind": "time", "time_ms": 5000}});
+        app.handle(&penalty.to_string(), STAFF).unwrap();
+        let correction = json!({"type": "correct", "lane": 1,
+                                "correction": {"kind": "adjust_laps", "laps": 1}});
+        app.handle(&correction.to_string(), STAFF).unwrap();
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+
+        let mut messages: Vec<Value> = std::iter::from_fn(|| updates.try_recv().ok())
+            .map(|text| serde_json::from_str(&text).unwrap())
+            .collect();
+        messages.push(snapshot(&app));
+        messages.push(serde_json::from_str(&error_json(ErrorCode::NotAllowed)).unwrap());
+        let last = messages
+            .iter()
+            .rev()
+            .find(|m| m["type"] == "snapshot")
+            .unwrap();
+        assert_eq!(last["state"], "over");
+        assert!(last["podium"].is_object(), "{last}");
+        assert!(messages.iter().any(|m| m["type"] == "announcements"));
+        let schema = json!({"$ref": "#/components/schemas/ServerMessage"});
+        for message in &messages {
+            crate::openapi::assert_matches(schema.clone(), message);
+        }
     }
 
     #[test]
