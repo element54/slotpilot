@@ -801,7 +801,7 @@ pub fn hardware_opener(
                 let again = log.clone();
                 open_osrp_serial(port, config, osrp_timing(watchdog), move |port| {
                     again.note("serial port opened");
-                    Tap::new(port, again.sink())
+                    Tap::new(port, crate::controller_log::redact_osrp_sets(again.sink()))
                 })
                 .map(|device| logged_osrp(device, &log))
                 .map_err(Failure::from)
@@ -810,7 +810,7 @@ pub fn hardware_opener(
                 let again = log.clone();
                 open_osrp_ble_resuming(&bluetooth, uid, config, osrp_timing(watchdog), move |s| {
                     again.note("Bluetooth LE link subscribed");
-                    Tap::new(s, again.sink())
+                    Tap::new(s, crate::controller_log::redact_osrp_sets(again.sink()))
                 })
                 .map(|device| logged_osrp(device, &log))
             }
@@ -818,7 +818,10 @@ pub fn hardware_opener(
                 let again = log.clone();
                 let timing = osrp_timing(watchdog);
                 open_osrp_tcp_resuming(&network, target, config, timing, move |stream| {
-                    Tap::new(stream, again.sink())
+                    Tap::new(
+                        stream,
+                        crate::controller_log::redact_osrp_sets(again.sink()),
+                    )
                 })
             }
             .map(|(device, address)| {

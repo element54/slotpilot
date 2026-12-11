@@ -267,22 +267,28 @@ impl SettingDto {
     }
 }
 
-fn device_of(app: &App, osrp: &OsrpController) -> OsrpDeviceDto {
+/// What the device says about itself. In setup it is asked afresh (`INFO`,
+/// `SETTINGS`); while a run is under way or the start lights count down,
+/// nothing is asked, so that no command stands between the race and its
+/// outputs, and the settings read last are shown.
+fn device_of(app: &App, osrp: &OsrpController, quiet: bool) -> OsrpDeviceDto {
     let hello = osrp.hello();
     let status = app.link().status();
-    // Asked afresh: held, safe and conn change.
-    let info = osrp
-        .request(message::Command::Info, INFO_WAIT)
-        .ok()
+    let info = (!quiet)
+        .then(|| osrp.request(message::Command::Info, INFO_WAIT).ok())
+        .flatten()
         .and_then(|answer| message::Info::from_fields(&answer.fields).ok());
-    let (settings, settings_error) = if osrp.has("settings") {
+    let (settings, settings_error) = if !osrp.has("settings") {
+        (Vec::new(), None)
+    } else if quiet {
+        (osrp.known_settings().unwrap_or_default(), None)
+    } else {
         match osrp.settings() {
-            Ok(settings) => (settings.into_iter().map(SettingDto::of).collect(), None),
+            Ok(settings) => (settings, None),
             Err(e) => (Vec::new(), Some(e.to_string())),
         }
-    } else {
-        (Vec::new(), None)
     };
+    let settings: Vec<SettingDto> = settings.into_iter().map(SettingDto::of).collect();
     OsrpDeviceDto {
         uid: hello.uid.clone(),
         name: info
@@ -346,7 +352,10 @@ async fn get_controller(
         let app = &state.app;
         Ok(Json(ControllerPageDto {
             kind: app.link().status().kind,
-            device: app.link().osrp().map(|osrp| device_of(app, &osrp)),
+            device: app
+                .link()
+                .osrp()
+                .map(|osrp| device_of(app, &osrp, !app.waits_in_setup())),
             may_change: app.waits_in_setup(),
         }))
     })
@@ -380,6 +389,13 @@ fn device_to_change(app: &App) -> Result<Arc<OsrpController>, ApiError> {
         .ok_or(ApiError::Code(ErrorCode::NotConnected))
 }
 
+/// Asked right before each command goes to the device: a run may have
+/// begun since the request came.
+fn in_setup(app: &App) -> slotpilot_cc_osrp::device::Guard {
+    let app = app.clone();
+    Arc::new(move || app.waits_in_setup())
+}
+
 fn settings_error(error: SettingsError) -> ApiError {
     ApiError::Code(match error {
         SettingsError::Unsupported => ErrorCode::Unsupported,
@@ -388,6 +404,7 @@ fn settings_error(error: SettingsError) -> ApiError {
         SettingsError::InsecureLink(_) => ErrorCode::InsecureLink,
         SettingsError::Value(..) => ErrorCode::InvalidSettingValue,
         SettingsError::Request(RequestError::Closed) => ErrorCode::NotConnected,
+        SettingsError::Request(RequestError::NotNow) => ErrorCode::NotInSetup,
         SettingsError::Request(e) => {
             tracing::warn!("OSRP device: {e}");
             ErrorCode::DeviceRefused
@@ -433,7 +450,9 @@ async fn change_settings(
     with_role(&state, &headers, Role::RaceControl, move |state| {
         let osrp = device_to_change(&state.app)?;
         let changes: Vec<(String, String)> = body.changes.into_iter().collect();
-        let restart = osrp.change_settings(&changes).map_err(settings_error)?;
+        let restart = osrp
+            .change_settings(&changes, Some(in_setup(&state.app)))
+            .map_err(settings_error)?;
         tracing::info!(
             "OSRP device {}: settings changed: {:?}",
             osrp.hello().uid,
@@ -472,7 +491,8 @@ async fn restart(
 ) -> ApiResult<StatusCode> {
     with_role(&state, &headers, Role::Admin, |state| {
         let osrp = device_to_change(&state.app)?;
-        osrp.restart().map_err(settings_error)?;
+        osrp.restart(Some(in_setup(&state.app)))
+            .map_err(settings_error)?;
         tracing::info!("OSRP device {}: restarted on request", osrp.hello().uid);
         Ok(StatusCode::NO_CONTENT)
     })
@@ -625,7 +645,8 @@ mod tests {
         assert_eq!(device["uid"], "F00D");
         assert_eq!(device["transport"], "serial");
         assert_eq!(device["port"], "COM3");
-        assert_eq!(device["held"], false);
+        // This service holds it.
+        assert_eq!(device["held"], true);
         assert_eq!(
             device["capabilities"],
             json!([{"name": "io", "fields": []}, {"name": "settings", "fields": []}])
@@ -685,7 +706,7 @@ mod tests {
             .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
             .unwrap();
         f.app.handle(r#"{"type":"start"}"#, staff).unwrap();
-        let (_osrp, _fake) = f.connect_device();
+        let (_osrp, fake) = f.connect_device();
         let token = Some(f.race_control.as_str());
         let change = Some(json!({"changes": {"brightness": "90"}}));
         let (status, json) = f
@@ -707,6 +728,10 @@ mod tests {
         let (_, page) = f.send(token, Method::GET, "/api/controller", None).await;
         assert_eq!(page["may_change"], false);
         assert_eq!(page["device"]["uid"], "F00D");
+        // Nothing is asked of the device while the run is under way.
+        let fake = fake.lock().unwrap();
+        assert!(fake.received_starting("SETTINGS").is_empty());
+        assert_eq!(fake.received_starting("INFO").len(), 1);
     }
 
     #[tokio::test]
