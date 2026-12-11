@@ -32,30 +32,29 @@
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
   import { analysisUrl, eventLabel } from './lib/analysis';
   import {
-    resultPenaltyFromInput,
+    catalogOf,
+    replacementOf,
     resultPenaltyKinds,
+    resultPenaltyOf,
     resultPenaltyText,
-    type PenaltyKind,
   } from './lib/penalties';
+  import type { Correction, Penalty } from './lib/protocol';
+  import PenaltyForm from './PenaltyForm.svelte';
+  import CorrectionForm from './CorrectionForm.svelte';
+  import RevocableList from './RevocableList.svelte';
   import {
-    CORRECTION_KINDS,
-    correctionFromInput,
     resultCorrectable,
     resultCorrection,
     resultCorrectionText,
     revocableResultCorrections,
-    type CorrectionKind,
   } from './lib/corrections';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import ChartLine from '@lucide/svelte/icons/chart-line';
   import FileBraces from '@lucide/svelte/icons/file-braces';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
-  import Gavel from '@lucide/svelte/icons/gavel';
-  import PencilLine from '@lucide/svelte/icons/pencil-line';
   import Printer from '@lucide/svelte/icons/printer';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import Trash from '@lucide/svelte/icons/trash';
-  import Undo2 from '@lucide/svelte/icons/undo-2';
 
   interface Props {
     api: Api;
@@ -129,47 +128,65 @@
   const mayPenalize = $derived(can(role, 'give_penalties'));
   const mayCorrect = $derived(can(role, 'correct_laps'));
 
-  /** The penalty form: the entry (by index), its kind and amount. */
-  let target = $state(0);
-  let kind = $state<PenaltyKind>('time');
-  let amount = $state(5);
-  let replacement = $state(20);
-  let reason = $state('');
+  /** Who may get a penalty or a correction: the entries by index. */
+  const entryTargets = $derived(
+    (open?.result.entries ?? []).map((entry, index) => ({
+      id: index,
+      label: entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`,
+    })),
+  );
   const kinds = $derived(open ? resultPenaltyKinds(open.result.kind) : []);
-  const penalty = $derived(resultPenaltyFromInput(kind, amount, replacement));
+  /** The catalog and stop-and-go replacement of the result's race profile,
+   * as it is now; none if it is gone or the result had none. */
+  let catalog = $state<{ name: string; penalty: Penalty }[]>([]);
+  let replacement = $state(20);
   $effect(() => {
-    if (kinds.length > 0 && !kinds.includes(kind)) kind = kinds[0];
+    const id = open?.result.race_profile.id ?? '';
+    catalog = [];
+    replacement = 20;
+    if (id === '' || !mayPenalize) return;
+    api
+      .race(id)
+      .then((profile) => {
+        catalog = catalogOf(profile.profile);
+        replacement = replacementOf(profile.profile);
+      })
+      .catch(() => {
+        // The race profile is gone: free penalties only.
+      });
   });
 
-  async function givePenalty(event: SubmitEvent) {
-    event.preventDefault();
-    const entry = open?.result.entries[target];
+  async function givePenalty(index: number, given: Penalty, name: string | null) {
+    const entry = open?.result.entries[index];
+    const penalty = resultPenaltyOf(given, replacement);
     if (!open || !entry || penalty === null) return;
-    if (
-      penalty.kind === 'disqualified' &&
-      !(await confirmDialog(
-        t,
-        t('penalties.confirm_disqualify', { name: entryName(entry) ?? '' }),
-        {
-          danger: true,
-        },
-      ))
-    )
-      return;
     error = null;
-    const name = reason.trim();
     try {
       open = await api.givePenalty(open.id, {
         lane: entry.lane,
         driver: entry.driver?.id ?? null,
         penalty,
-        ...(name === '' ? {} : { name }),
+        ...(name === null ? {} : { name }),
       });
-      reason = '';
     } catch (problem) {
       failed(problem);
     }
   }
+
+  const penaltyItems = $derived(
+    (open?.result.penalties ?? []).map((given) => ({
+      id: given.id,
+      who: given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1)),
+      what: resultPenaltyText(given.penalty, t) + (given.name ? ` · ${given.name}` : ''),
+      meta: [
+        given.at_s === null ? t('results.penalty_after') : t('penalties.lap', { lap: given.lap }),
+        ...(given.source === 'race_control' ? [] : [t(`penalties.source.${given.source}`)]),
+        ...(given.status === 'active' ? [] : [t(`penalties.status.${given.status}`)]),
+      ].join(' · '),
+      struck: given.status === 'revoked',
+      revocable: mayPenalize && given.status !== 'revoked',
+    })),
+  );
 
   async function revokePenalty(id: number) {
     if (!open || !(await confirmDialog(t, t('penalties.confirm_revoke')))) return;
@@ -181,19 +198,25 @@
     }
   }
 
-  /** The correction form: the entry (by index), its kind, lap and value. */
-  let correctTarget = $state(0);
-  let correctKind = $state<CorrectionKind>('split_lap');
-  let correctLap = $state(1);
-  let correctValue = $state(1);
-  const correction = $derived(correctionFromInput(correctKind, correctLap, correctValue));
   const correctable = $derived(open !== null && resultCorrectable(open.result.kind));
   const revocableCorrections = $derived(revocableResultCorrections(open?.result.corrections ?? []));
+  const correctionItems = $derived(
+    (open?.result.corrections ?? []).map((made) => ({
+      id: made.id,
+      who: made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1)),
+      what: resultCorrectionText(made.correction, t),
+      meta: [
+        made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s),
+        ...(made.revoked ? [t('corrections.revoked')] : []),
+      ].join(' · '),
+      struck: made.revoked,
+      revocable: mayCorrect && revocableCorrections.has(made.id),
+    })),
+  );
 
-  async function correct(event: SubmitEvent) {
-    event.preventDefault();
-    const entry = open?.result.entries[correctTarget];
-    if (!open || !entry || correction === null) return;
+  async function correct(index: number, correction: Correction) {
+    const entry = open?.result.entries[index];
+    if (!open || !entry) return;
     error = null;
     try {
       open = await api.correct(open.id, {
@@ -425,154 +448,37 @@
 
       {#if (result.penalties ?? []).length > 0 || (mayPenalize && kinds.length > 0)}
         <h3>{t('penalties.title')}</h3>
-        {#if (result.penalties ?? []).length > 0}
-          <div class="table-frame">
-            <table class="penalty-table">
-              <tbody>
-                {#each result.penalties ?? [] as given (given.id)}
-                  <tr class:revoked={given.status === 'revoked'}>
-                    <td>
-                      {given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1))}
-                    </td>
-                    <td class="what">
-                      {resultPenaltyText(given.penalty, t)}
-                      {#if given.name}· {given.name}{/if}
-                    </td>
-                    <td class="muted">
-                      {given.at_s === null
-                        ? t('results.penalty_after')
-                        : t('penalties.lap', { lap: given.lap })}
-                      {#if given.source !== 'race_control'}· {t(
-                          `penalties.source.${given.source}`,
-                        )}{/if}
-                      {#if given.status !== 'active'}· {t(`penalties.status.${given.status}`)}{/if}
-                    </td>
-                    {#if mayPenalize}
-                      <td class="no-print">
-                        {#if given.status !== 'revoked'}
-                          <button onclick={() => revokePenalty(given.id)}>
-                            <Undo2 />{t('penalties.revoke')}
-                          </button>
-                        {/if}
-                      </td>
-                    {/if}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-        {#if mayPenalize && kinds.length > 0}
-          <form class="give-penalty no-print" onsubmit={givePenalty}>
-            <select bind:value={target} aria-label={t('penalties.driver')}>
-              {#each result.entries as entry, index (entry.position)}
-                <option value={index}>
-                  {entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
-                </option>
-              {/each}
-            </select>
-            <select bind:value={kind} aria-label={t('penalties.kind')}>
-              {#each kinds as k (k)}
-                <option value={k}>{t(`penalties.kind.${k}`)}</option>
-              {/each}
-            </select>
-            {#if kind === 'time' || kind === 'laps'}
-              <label class="amount">
-                <input
-                  type="number"
-                  min={kind === 'time' ? 0.1 : 1}
-                  step={kind === 'time' ? 0.1 : 1}
-                  bind:value={amount}
-                />
-                {kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}
-              </label>
-            {:else if kind === 'stop_and_go'}
-              <label class="amount">
-                {t('results.penalty_replacement')}
-                <input type="number" min="0" step="0.1" bind:value={replacement} />
-                {t('penalties.unit_seconds')}
-              </label>
-            {/if}
-            <input
-              type="text"
-              maxlength="60"
-              placeholder={t('penalties.reason')}
-              bind:value={reason}
+        <div class="stack">
+          <RevocableList
+            items={penaltyItems}
+            revokeLabel={t('penalties.revoke')}
+            onrevoke={revokePenalty}
+          />
+          {#if mayPenalize && kinds.length > 0}
+            <PenaltyForm
+              targets={entryTargets}
+              {kinds}
+              {catalog}
+              bind:replacement
+              {t}
+              ongive={givePenalty}
             />
-            <button class="primary" disabled={penalty === null}>
-              <Gavel />{t('penalties.give')}
-            </button>
-          </form>
-        {/if}
+          {/if}
+        </div>
       {/if}
 
       {#if (result.corrections ?? []).length > 0 || (mayCorrect && correctable)}
         <h3>{t('corrections.title')}</h3>
-        {#if (result.corrections ?? []).length > 0}
-          <div class="table-frame">
-            <table class="penalty-table">
-              <tbody>
-                {#each result.corrections ?? [] as made (made.id)}
-                  <tr class:revoked={made.revoked}>
-                    <td>
-                      {made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1))}
-                    </td>
-                    <td class="what">{resultCorrectionText(made.correction, t)}</td>
-                    <td class="muted">
-                      {made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s)}
-                      {#if made.revoked}· {t('corrections.revoked')}{/if}
-                    </td>
-                    {#if mayCorrect}
-                      <td class="no-print">
-                        {#if revocableCorrections.has(made.id)}
-                          <button onclick={() => revokeCorrection(made.id)}>
-                            <Undo2 />{t('corrections.revoke')}
-                          </button>
-                        {/if}
-                      </td>
-                    {/if}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-        {#if mayCorrect && correctable}
-          <form class="give-penalty no-print" onsubmit={correct}>
-            <select bind:value={correctTarget} aria-label={t('corrections.driver')}>
-              {#each result.entries as entry, index (entry.position)}
-                <option value={index}>
-                  {entryName(entry) ?? `${t('results.column.lane')} ${entry.lane ?? ''}`}
-                </option>
-              {/each}
-            </select>
-            <select bind:value={correctKind} aria-label={t('corrections.kind')}>
-              {#each CORRECTION_KINDS as k (k)}
-                <option value={k}>{t(`corrections.kind.${k}`)}</option>
-              {/each}
-            </select>
-            {#if correctKind !== 'adjust_laps'}
-              <label class="amount">
-                {t('corrections.lap')}
-                <input type="number" min="1" step="1" bind:value={correctLap} />
-              </label>
-            {/if}
-            {#if correctKind === 'set_lap_time'}
-              <label class="amount">
-                {t('corrections.seconds')}
-                <input type="number" min="0.001" step="0.001" bind:value={correctValue} />
-              </label>
-            {:else if correctKind === 'adjust_laps'}
-              <label class="amount">
-                {t('corrections.laps')}
-                <input type="number" step="1" bind:value={correctValue} />
-              </label>
-            {/if}
-            <button class="primary" disabled={correction === null}>
-              <PencilLine />{t('corrections.correct')}
-            </button>
-          </form>
-        {/if}
+        <div class="stack">
+          <RevocableList
+            items={correctionItems}
+            revokeLabel={t('corrections.revoke')}
+            onrevoke={revokeCorrection}
+          />
+          {#if mayCorrect && correctable}
+            <CorrectionForm targets={entryTargets} {t} oncorrect={correct} />
+          {/if}
+        </div>
       {/if}
 
       {#if !overall && result.entries.some((entry) => entry.lap_times_s.length > 0)}
@@ -803,21 +709,10 @@
     align-items: flex-start;
   }
 
-  .penalty-table tr.revoked .what {
-    text-decoration: line-through;
-    color: var(--muted);
-  }
-
-  .give-penalty {
+  .stack {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.5rem;
-  }
-
-  .give-penalty .amount input {
-    width: 5em;
+    flex-direction: column;
+    gap: 10px;
   }
 
   tr.best td,
