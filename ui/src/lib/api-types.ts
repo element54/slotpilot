@@ -237,6 +237,39 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/diagnostics/ble': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * OSRP devices over Bluetooth LE
+     * @description The last search for OSRP devices nearby over Bluetooth LE: their
+     *     advertised names, the uid of each that answered and whether connecting
+     *     worked; `searching` while one runs.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getBleSearch'];
+    put?: never;
+    /**
+     * Search for OSRP devices over Bluetooth LE
+     * @description Scans for a few seconds for devices offering the OSRP service and
+     *     connects to each to learn its uid, except one the service is connected
+     *     to; `GET` tells how it goes. Devices greeted are taken over for a
+     *     moment, as OSRP has it. Not while a run is under way.
+     *
+     *     Role: administrator.
+     */
+    post: operations['searchBleDevices'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/connector': {
     parameters: {
       query?: never;
@@ -2022,6 +2055,32 @@ export interface components {
       /** @description Where the backup of what was there before is, in the data folder. */
       safety_backup: string;
     };
+    /** @description A device nearby that offers the OSRP service. */
+    BleDevice: {
+      board: string | null;
+      /** @description The system's own words when connecting failed. */
+      detail: string | null;
+      firmware: string | null;
+      /** @description Its advertised name, e.g. `OSRP Basement`. */
+      name: string | null;
+      reached: components['schemas']['BleReached'];
+      /** @description Its uid, if it answered (now or while connected to this service). */
+      uid: string | null;
+    };
+    /**
+     * @description Whether connecting to a device nearby worked.
+     * @enum {string}
+     */
+    BleReached: 'answered' | 'in_use' | 'not_paired' | 'failed';
+    /** @description The search for OSRP devices over Bluetooth LE. */
+    BleSearch: {
+      /** @description What the last search found, empty before the first. */
+      devices: components['schemas']['BleDevice'][];
+      /** @description Why the last search failed, e.g. no Bluetooth adapter. */
+      error: string | null;
+      /** @description A search runs; the devices are those of the one before. */
+      searching: boolean;
+    };
     /**
      * @description What opens after the start, as the browsers see and send it.
      * @enum {string}
@@ -2352,6 +2411,15 @@ export interface components {
           active: components['schemas']['ActiveLevel'];
           chaos?: number[];
           /** @enum {string} */
+          kind: 'osrp_ble';
+          raw?: boolean;
+          sensors?: number[];
+          uid: string;
+        }
+      | {
+          active: components['schemas']['ActiveLevel'];
+          chaos?: number[];
+          /** @enum {string} */
           kind: 'osrp_serial';
           port: string;
           raw?: boolean;
@@ -2406,7 +2474,10 @@ export interface components {
       | 'lost'
       | 'unreachable'
       | 'not_announced'
-      | 'wrong_device';
+      | 'wrong_device'
+      | 'bluetooth_unavailable'
+      | 'not_paired'
+      | 'not_in_range';
     /** @description What a controller is and can do, as it says. */
     ControllerInfoDto: {
       /** @description The device's own id, e.g. an OSRP device's uid. */
@@ -2420,7 +2491,12 @@ export interface components {
     };
     /** @enum {string} */
     ControllerKind:
-      'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp';
+      | 'simulator'
+      | 'legacy_arduino_due'
+      | 'legacy_usb_box'
+      | 'osrp_serial'
+      | 'osrp_tcp'
+      | 'osrp_ble';
     /** @enum {string} */
     ControllerState: 'connecting' | 'connected' | 'failed' | 'testing';
     /**
@@ -4667,7 +4743,13 @@ export interface components {
       spoken_name: string | null;
     };
     /** @enum {string} */
-    TestKind: 'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp';
+    TestKind:
+      | 'simulator'
+      | 'legacy_arduino_due'
+      | 'legacy_usb_box'
+      | 'osrp_serial'
+      | 'osrp_tcp'
+      | 'osrp_ble';
     /** @description The outputs of the controller under test. */
     TestOutputs: {
       /** @description Every output's level, `true` high; `null` hands them back. */
@@ -4781,6 +4863,13 @@ export interface components {
             /** @constant */
             kind: 'osrp_tcp';
             /** @description The device's uid (1 to 32 hex digits). */
+            uid: string;
+            watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+          }
+        | {
+            /** @constant */
+            kind: 'osrp_ble';
+            /** @description The device's uid (1 to 32 hex digits), as it answers HELLO. */
             uid: string;
             watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
           };
@@ -5664,6 +5753,110 @@ export interface operations {
               | 'not_simulated'
               | 'no_entrants'
               | 'no_profiles';
+          };
+        };
+      };
+    };
+  };
+  getBleSearch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The search */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BleSearch'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  searchBleDevices: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Searching */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup';
           };
         };
       };

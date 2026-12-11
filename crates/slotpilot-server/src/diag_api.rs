@@ -18,9 +18,10 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::{App, Diagnostics, KnownPinsDto, PowerTestError};
 use crate::auth::Auth;
-use crate::connector::{Device, OsrpNetwork};
+use crate::connector::{Device, OsrpBluetooth, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
 use crate::openapi::NeedsLogin;
+use crate::osrp_ble::SearchDto;
 
 #[derive(Clone)]
 pub struct DiagState {
@@ -28,6 +29,7 @@ pub struct DiagState {
     pub app: App,
     pub test: ConnectorTest,
     pub osrp: OsrpNetwork,
+    pub bluetooth: OsrpBluetooth,
 }
 
 pub fn router(state: DiagState) -> OpenApiRouter {
@@ -43,6 +45,7 @@ pub(crate) fn routes() -> OpenApiRouter<DiagState> {
         .routes(routes!(power))
         .routes(routes!(ports))
         .routes(routes!(osrp_devices))
+        .routes(routes!(ble_search, ble_search_start))
         .routes(routes!(known_pins))
         .routes(routes!(switch_latency, clear_latency))
         .routes(routes!(test_status, test_start, test_stop))
@@ -336,6 +339,61 @@ async fn osrp_devices(
     .await
 }
 
+/// OSRP devices over Bluetooth LE
+///
+/// The last search for OSRP devices nearby over Bluetooth LE: their
+/// advertised names, the uid of each that answered and whether connecting
+/// worked; `searching` while one runs.
+///
+/// Role: administrator.
+#[utoipa::path(
+    get,
+    path = "/api/diagnostics/ble",
+    tag = "diagnostics",
+    operation_id = "getBleSearch",
+    extensions(("x-stability" = json!("experimental"))),
+    responses((status = OK, description = "The search", body = SearchDto), NeedsLogin)
+)]
+async fn ble_search(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<SearchDto>> {
+    admin(&state, &headers, |state| Ok(Json(state.bluetooth.search()))).await
+}
+
+/// Search for OSRP devices over Bluetooth LE
+///
+/// Scans for a few seconds for devices offering the OSRP service and
+/// connects to each to learn its uid, except one the service is connected
+/// to; `GET` tells how it goes. Devices greeted are taken over for a
+/// moment, as OSRP has it. Not while a run is under way.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/ble",
+    tag = "diagnostics",
+    operation_id = "searchBleDevices",
+    extensions(("x-stability" = json!("experimental"))),
+    responses(
+        (status = NO_CONTENT, description = "Searching"),
+        (status = CONFLICT, description = "A run is under way (`not_in_setup`)"),
+        NeedsLogin,
+    )
+)]
+async fn ble_search_start(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+) -> ApiResult<StatusCode> {
+    admin(&state, &headers, |state| {
+        if !state.app.in_setup() || !state.bluetooth.start_search() {
+            return Err(ApiError::Code(ErrorCode::NotInSetup));
+        }
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
 /// Sorts ports as people look for them: USB ports first, where a board
 /// is plugged in, and numbers in their order (`ttyS2` before `ttyS10`).
 fn sort_ports(ports: &mut [String]) {
@@ -430,6 +488,17 @@ enum StartBody {
         port: Option<u16>,
         #[serde(default)]
         uid: Option<String>,
+        #[serde(default)]
+        sensors: Vec<u8>,
+        #[serde(default)]
+        chaos: Vec<u8>,
+        active: LevelBody,
+        #[serde(default)]
+        raw: bool,
+    },
+    /// Over Bluetooth LE, found by its `uid`.
+    OsrpBle {
+        uid: String,
         #[serde(default)]
         sensors: Vec<u8>,
         #[serde(default)]
@@ -558,6 +627,27 @@ async fn test_start(
                 (
                     TestSpec::Legacy {
                         device: Device::OsrpTcp(target),
+                        sensors,
+                        chaos,
+                        active: active.level(),
+                    },
+                    raw,
+                )
+            }
+            StartBody::OsrpBle {
+                uid,
+                sensors,
+                chaos,
+                active,
+                raw,
+            } => {
+                let uid = uid.trim();
+                if uid.is_empty() || uid.len() > 32 || !uid.chars().all(|c| c.is_ascii_hexdigit()) {
+                    return Err(ApiError::Code(ErrorCode::BadRequest));
+                }
+                (
+                    TestSpec::Legacy {
+                        device: Device::OsrpBle(uid.to_ascii_uppercase()),
                         sensors,
                         chaos,
                         active: active.level(),
@@ -798,6 +888,9 @@ mod tests {
                 app: app.clone(),
                 test,
                 osrp: OsrpNetwork::default(),
+                bluetooth: crate::osrp_ble::tests::fake(&std::sync::Arc::new(
+                    slotpilot_cc_osrp::fake::FakeAir::default(),
+                )),
             })
             .split_for_parts()
             .0,
@@ -1189,6 +1282,66 @@ mod tests {
             json!({"kind": "osrp_tcp", "host": " ", "active": "low"}),
             json!({"kind": "osrp_tcp", "host": "a", "port": 0, "active": "low"}),
             json!({"kind": "osrp_tcp", "uid": "xyz", "active": "low"}),
+        ] {
+            let (status, _) = f.send(admin, Method::POST, path, Some(wrong.clone())).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
+    }
+
+    #[tokio::test]
+    async fn administrators_search_for_bluetooth_devices_only_in_setup() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/ble";
+        let (status, _) = f
+            .send(Some(&f.race_control), Method::POST, path, None)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = f.send(admin, Method::POST, path, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let search = loop {
+            let (status, json) = f.send(admin, Method::GET, path, None).await;
+            assert_eq!(status, StatusCode::OK);
+            if json["searching"] == false {
+                break json;
+            }
+            assert!(std::time::Instant::now() < deadline, "still searching");
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        };
+        assert_matches(json!({"$ref": "#/components/schemas/BleSearch"}), &search);
+        assert_eq!(search["devices"], json!([]));
+
+        // Never while a run is under way.
+        f.app
+            .command(crate::protocol::ClientMessage::Start, Some(Role::Admin))
+            .unwrap();
+        let (status, json) = f.send(admin, Method::POST, path, None).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(json["error"], "not_in_setup");
+    }
+
+    #[tokio::test]
+    async fn a_device_over_bluetooth_is_tested_by_its_uid() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/connector";
+        let by_uid = json!({"kind": "osrp_ble", "uid": " 7c1f ", "sensors": [1], "active": "low"});
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/ConnectorTestStart"}),
+            &by_uid,
+        );
+        let (status, _) = f.send(admin, Method::POST, path, Some(by_uid)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(json["kind"], "osrp_ble");
+        assert_eq!(json["port"], "uid 7C1F");
+        f.send(admin, Method::DELETE, path, None).await;
+        for wrong in [
+            json!({"kind": "osrp_ble", "active": "low"}),
+            json!({"kind": "osrp_ble", "uid": "", "active": "low"}),
+            json!({"kind": "osrp_ble", "uid": "xyz", "active": "low"}),
         ] {
             let (status, _) = f.send(admin, Method::POST, path, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");

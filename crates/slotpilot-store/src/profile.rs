@@ -206,6 +206,11 @@ pub enum ControllerChoice {
         target: OsrpTarget,
         watchdog_ms: u32,
     },
+    /// A device that speaks OSRP over Bluetooth LE, found by its uid
+    /// (upper-case hex) among the devices nearby, with its watchdog time
+    /// as above. It must be paired with the computer in the operating
+    /// system first.
+    OsrpBle { uid: String, watchdog_ms: u32 },
 }
 
 /// The port an OSRP device listens on unless configured otherwise.
@@ -850,6 +855,10 @@ impl TrackProfile {
                     watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
                 }
             }
+            Some(ControllerFile::OsrpBle { uid, watchdog_s }) => ControllerChoice::OsrpBle {
+                uid: osrp_uid(&uid).ok_or_else(|| invalid("a uid is 1 to 32 hex digits"))?,
+                watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
+            },
         };
         let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
         if let Some(lights) = &start_lights {
@@ -944,6 +953,10 @@ impl TrackProfile {
                     host: None,
                     port: None,
                     uid: Some(uid.clone()),
+                    watchdog_s: osrp_watchdog_s(*watchdog_ms),
+                }),
+                ControllerChoice::OsrpBle { uid, watchdog_ms } => Some(ControllerFile::OsrpBle {
+                    uid: uid.clone(),
                     watchdog_s: osrp_watchdog_s(*watchdog_ms),
                 }),
             },
@@ -1260,6 +1273,11 @@ enum ControllerFile {
         port: Option<u16>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         uid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        watchdog_s: Option<f64>,
+    },
+    OsrpBle {
+        uid: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         watchdog_s: Option<f64>,
     },
@@ -2495,6 +2513,38 @@ mod tests {
                 with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": wrong})).is_err(),
                 "{wrong}"
             );
+        }
+    }
+
+    #[test]
+    fn finds_an_osrp_device_over_bluetooth_by_its_uid() {
+        let with = |controller: Value| {
+            let mut file = wired_track_json();
+            file["controller"] = controller;
+            track(file)
+        };
+        let found = with(json!({"kind": "osrp_ble", "uid": " 7c1f0a93d2e4 ", "watchdog_s": 3}));
+        let found = found.unwrap();
+        assert_eq!(
+            found.controller,
+            ControllerChoice::OsrpBle {
+                uid: "7C1F0A93D2E4".into(),
+                watchdog_ms: 3_000
+            }
+        );
+        assert!(found.controller.is_hardware());
+        assert_eq!(
+            serde_json::from_str::<Value>(&found.to_json()).unwrap()["controller"],
+            json!({"kind": "osrp_ble", "uid": "7C1F0A93D2E4", "watchdog_s": 3.0})
+        );
+        for wrong in [
+            json!({"kind": "osrp_ble"}),
+            json!({"kind": "osrp_ble", "uid": ""}),
+            json!({"kind": "osrp_ble", "uid": "not hex"}),
+            json!({"kind": "osrp_ble", "uid": "AB", "host": "a"}),
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0.1}),
+        ] {
+            assert!(with(wrong.clone()).is_err(), "{wrong}");
         }
     }
 

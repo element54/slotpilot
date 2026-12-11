@@ -6,7 +6,7 @@
 
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
-import { tcpTarget, validHost, validTcpPort, validUid } from './osrp';
+import { isOsrp, tcpTarget, validHost, validTcpPort, validUid } from './osrp';
 import { MAX_SCALE, validScale } from './scale';
 
 export const MAX_LANES = 8;
@@ -479,7 +479,9 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     boxNumber: file.controller?.kind === 'legacy_usb_box' ? (file.controller.box ?? null) : null,
     ...tcpForm(file.controller),
     watchdogS:
-      file.controller?.kind === 'osrp_serial' || file.controller?.kind === 'osrp_tcp'
+      file.controller?.kind === 'osrp_serial' ||
+      file.controller?.kind === 'osrp_tcp' ||
+      file.controller?.kind === 'osrp_ble'
         ? (file.controller.watchdog_s ?? null)
         : null,
     simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
@@ -569,10 +571,13 @@ function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'>
   };
 }
 
-/** The fields of an OSRP device on the network. */
+/** The fields of an OSRP device on the network or over Bluetooth LE. */
 function tcpForm(
   controller: ControllerFile | undefined,
 ): Pick<TrackForm, 'tcpBy' | 'host' | 'tcpPort' | 'uid'> {
+  if (controller?.kind === 'osrp_ble') {
+    return { tcpBy: 'uid', host: '', tcpPort: null, uid: controller.uid };
+  }
   if (controller?.kind !== 'osrp_tcp') return { tcpBy: 'uid', host: '', tcpPort: null, uid: '' };
   return 'uid' in controller
     ? { tcpBy: 'uid', host: '', tcpPort: null, uid: controller.uid }
@@ -601,6 +606,14 @@ function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
       };
     case 'osrp_tcp':
       return { controller: { kind: 'osrp_tcp', ...tcpTarget(form), ...watchdogFile(form) } };
+    case 'osrp_ble':
+      return {
+        controller: {
+          kind: 'osrp_ble',
+          uid: form.uid.trim().toUpperCase(),
+          ...watchdogFile(form),
+        },
+      };
     case 'legacy_usb_box':
       return {
         controller: {
@@ -804,10 +817,10 @@ function wiringProblems(form: TrackForm): Problem[] {
       if (!validTcpPort(form.tcpPort)) problems.push({ key: 'profiles.problem.tcp_port' });
     }
   }
-  if (
-    (form.controller === 'osrp_serial' || form.controller === 'osrp_tcp') &&
-    !validWatchdog(form.watchdogS)
-  ) {
+  if (form.controller === 'osrp_ble' && !validUid(form.uid)) {
+    problems.push({ key: 'profiles.problem.uid' });
+  }
+  if (isOsrp(form.controller) && !validWatchdog(form.watchdogS)) {
     problems.push({ key: 'profiles.problem.watchdog' });
   }
   if (form.controller === 'legacy_usb_box') {

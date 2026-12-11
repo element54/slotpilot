@@ -257,6 +257,16 @@ fn schema_and_parser_agree_on_track_profiles() {
             "controller",
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 60}),
         ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_ble", "uid": "7c1f0a93d2e4"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_ble", "uid": "7C1F", "watchdog_s": 5}),
+        ),
     ] {
         kind.agree(&valid, true);
     }
@@ -376,6 +386,27 @@ fn schema_and_parser_agree_on_track_profiles() {
             &without(&wired, "lanes/0/sensor"),
             "controller",
             json!({"kind": "osrp_tcp", "host": "a"}),
+        ),
+        set(&wired, "controller", json!({"kind": "osrp_ble"})),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_ble", "uid": "not hex"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_ble", "uid": "AB", "host": "a"}),
+        ),
+        set(
+            &wired,
+            "controller",
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0.4}),
+        ),
+        set(
+            &without(&wired, "lanes/0/sensor"),
+            "controller",
+            json!({"kind": "osrp_ble", "uid": "AB"}),
         ),
         set(
             &base,

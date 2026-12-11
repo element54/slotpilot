@@ -267,6 +267,43 @@ a.button.primary {
   font-size: 0.9em;
 }
 
+/* Devices found for a track profile (OSRP on the network or over
+   Bluetooth LE): a heading with a search button, then one row per device
+   with its name, details and a button to use it. */
+.device-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.device-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+}
+
+.device-list li.chosen {
+  outline: 2px solid var(--accent);
+}
+
+.device-list li > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.device-list .note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.device-list button.again {
+  margin-left: 0.5rem;
+}
+
 /* Numbers in tables and lists: right-aligned, digits of equal width. */
 .num {
   text-align: right;

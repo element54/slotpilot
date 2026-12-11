@@ -120,6 +120,21 @@
             },
             "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
           }
+        },
+        {
+          "description": "A device that speaks OSRP over Bluetooth LE, found by its uid among the devices nearby. It must be paired with the computer in the operating system's Bluetooth settings first. Inputs and outputs are its pin numbers.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "uid"],
+          "properties": {
+            "kind": { "const": "osrp_ble" },
+            "uid": {
+              "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
+              "type": "string",
+              "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$"
+            },
+            "watchdog_s": { "$ref": "#/$defs/osrpWatchdog" }
+          }
         }
       ]
     },
@@ -368,7 +383,7 @@
         "properties": {
           "controller": {
             "properties": {
-              "kind": { "enum": ["legacy_arduino_due", "legacy_usb_box", "osrp_serial", "osrp_tcp"] }
+              "kind": { "enum": ["legacy_arduino_due", "legacy_usb_box", "osrp_serial", "osrp_tcp", "osrp_ble"] }
             }
           }
         }
