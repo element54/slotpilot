@@ -34,6 +34,7 @@ mod cors;
 mod crews;
 mod diag_api;
 mod journal;
+mod json_errors;
 mod lap_timing;
 mod latency;
 mod logging;
@@ -397,7 +398,9 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             app: app.clone(),
             auth,
         })
-        .merge(compression::compressed(cors::public(http)));
+        .merge(compression::compressed(cors::public(json_errors::json(
+            http,
+        ))));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .unwrap_or_else(|error| panic!("cannot listen on {addr}: {error}"));

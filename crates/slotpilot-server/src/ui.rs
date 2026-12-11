@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use axum::Router;
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use rust_embed::RustEmbed;
 use tower::ServiceExt;
@@ -82,8 +83,10 @@ impl UiSource {
 
     /// The router serving the UI from this source, with the files of `E`
     /// as the embedded ones.
+    /// Paths under `/api/` are no part of it: the API has no such
+    /// endpoint.
     pub fn router<E: RustEmbed + Send + Sync + 'static>(self) -> Router {
-        match self {
+        let ui = match self {
             UiSource::Dir(dir) => {
                 let index = ServeFile::new(dir.join("index.html"));
                 let files = ServeDir::new(dir);
@@ -97,8 +100,18 @@ impl UiSource {
             }
             UiSource::Embedded => Router::new().fallback(embedded::<E>),
             UiSource::Missing => Router::new().fallback(missing),
-        }
+        };
+        ui.layer(middleware::from_fn(no_api))
     }
+}
+
+/// Answers a path under `/api/` that no route took: no such endpoint.
+async fn no_api(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    if path == "/api" || path.starts_with("/api/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    next.run(request).await
 }
 
 async fn missing() -> Response {
