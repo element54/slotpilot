@@ -144,6 +144,8 @@ const errorCodes: readonly string[] = Object.keys(knownCodes);
 
 /** An OSRP device found on the network. */
 export type OsrpDevice = Schemas['OsrpDevice'];
+export type BleSearch = Schemas['BleSearch'];
+export type BleDevice = Schemas['BleDevice'];
 
 /** The connector to test; for OSRP over TCP either `host` (and `port`) or
  * `uid`. */
@@ -798,6 +800,18 @@ export class Api {
    * looking, so ask again a moment later. */
   osrpDevices(): Promise<OsrpDevice[]> {
     return this.#request('GET', '/api/diagnostics/osrp');
+  }
+
+  /** The last search for OSRP devices over Bluetooth LE, and whether one
+   * runs. */
+  bleSearch(): Promise<BleSearch> {
+    return this.#request('GET', '/api/diagnostics/ble');
+  }
+
+  /** Starts a search for OSRP devices over Bluetooth LE (a few seconds);
+   * refused while a run is under way. */
+  startBleSearch(): Promise<void> {
+    return this.#request('POST', '/api/diagnostics/ble');
   }
 
   /** The pins a device named when it was last connected, by its uid or

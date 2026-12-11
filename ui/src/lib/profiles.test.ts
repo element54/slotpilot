@@ -294,6 +294,26 @@ describe('track wiring', () => {
     expect(trackProblems(form)).not.toContainEqual({ key: 'profiles.problem.watchdog' });
   });
 
+  it('reads and writes an OSRP device over Bluetooth LE by its uid', () => {
+    const ble: TrackFile = {
+      ...wiredFile,
+      controller: { kind: 'osrp_ble', uid: '7C1F', watchdog_s: 3 },
+    };
+    const form = trackFormFrom(ble);
+    expect([form.controller, form.uid, form.watchdogS]).toEqual(['osrp_ble', '7C1F', 3]);
+    expect(trackFileFrom(form)).toEqual(ble);
+    expect(trackProblems(form)).toEqual([]);
+    form.uid = ' 7c1f ';
+    form.watchdogS = null;
+    expect(trackFileFrom(form).controller).toEqual({ kind: 'osrp_ble', uid: '7C1F' });
+    form.uid = '';
+    form.watchdogS = 0.1;
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.uid' },
+      { key: 'profiles.problem.watchdog' },
+    ]);
+  });
+
   it('reads and writes an OSRP device on the network by uid or address', () => {
     const byUid: TrackFile = { ...wiredFile, controller: { kind: 'osrp_tcp', uid: '7C1F' } };
     const form = trackFormFrom(byUid);

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { OsrpDevice } from './api';
+import type { BleDevice, OsrpDevice } from './api';
 import {
+  bleDeviceName,
+  isOsrp,
+  sortBleDevices,
   deviceAddress,
   deviceName,
   sortDevices,
@@ -54,5 +57,40 @@ describe('OSRP devices on the network', () => {
     expect(tcpTargetValid({ ...at, host: 'a b' })).toBe(false);
     expect(tcpTargetValid({ ...at, tcpPort: 0 })).toBe(false);
     expect(tcpTargetValid({ ...at, tcpPort: 65536 })).toBe(false);
+  });
+});
+
+describe('devices over Bluetooth LE', () => {
+  const ble = (name: string | null, uid: string | null): BleDevice => ({
+    name,
+    uid,
+    board: null,
+    firmware: null,
+    reached: uid === null ? 'not_paired' : 'answered',
+    detail: null,
+  });
+
+  it('names a device by its advertised name, else by its uid', () => {
+    expect(bleDeviceName(ble('OSRP Basement', 'F00D'))).toBe('OSRP Basement');
+    expect(bleDeviceName(ble(null, 'F00D'))).toBe('OSRP F00D');
+    expect(bleDeviceName(ble(null, null))).toBe('?');
+  });
+
+  it('lists the devices that answered first, then by name', () => {
+    const devices = [ble('OSRP B', null), ble('OSRP Z', 'AA'), ble('OSRP A', 'BB')];
+    expect(sortBleDevices(devices).map((device) => device.name)).toEqual([
+      'OSRP A',
+      'OSRP Z',
+      'OSRP B',
+    ]);
+  });
+
+  it('knows which controllers speak OSRP', () => {
+    expect(['osrp_serial', 'osrp_tcp', 'osrp_ble', 'simulator'].map(isOsrp)).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 });

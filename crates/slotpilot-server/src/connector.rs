@@ -16,6 +16,7 @@ use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_store::OsrpTarget;
 
+pub use crate::osrp_ble::OsrpBluetooth;
 pub use crate::osrp_net::OsrpNetwork;
 use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_cc_wiring::{
@@ -46,6 +47,8 @@ pub enum Device {
     Osrp(String),
     /// An OSRP device on the network.
     OsrpTcp(OsrpTarget),
+    /// The OSRP device with this uid over Bluetooth LE.
+    OsrpBle(String),
 }
 
 impl Device {
@@ -55,6 +58,7 @@ impl Device {
             Device::UsbBox(_) => ControllerKind::LegacyUsbBox,
             Device::Osrp(_) => ControllerKind::OsrpSerial,
             Device::OsrpTcp(_) => ControllerKind::OsrpTcp,
+            Device::OsrpBle(_) => ControllerKind::OsrpBle,
         }
     }
 
@@ -62,7 +66,7 @@ impl Device {
     pub fn port(&self) -> Option<&str> {
         match self {
             Device::Serial(port) | Device::Osrp(port) => Some(port),
-            Device::UsbBox(_) | Device::OsrpTcp(_) => None,
+            Device::UsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => None,
         }
     }
 
@@ -77,7 +81,7 @@ impl Device {
     /// The uid of a device asked for by it.
     pub fn uid(&self) -> Option<&str> {
         match self {
-            Device::OsrpTcp(OsrpTarget::Uid(uid)) => Some(uid),
+            Device::OsrpTcp(OsrpTarget::Uid(uid)) | Device::OsrpBle(uid) => Some(uid),
             _ => None,
         }
     }
@@ -150,10 +154,12 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         ControllerChoice::LegacyUsbBox { number } => Device::UsbBox(*number),
         ControllerChoice::OsrpSerial { port, .. } => Device::Osrp(port.clone()),
         ControllerChoice::OsrpTcp { target, .. } => Device::OsrpTcp(target.clone()),
+        ControllerChoice::OsrpBle { uid, .. } => Device::OsrpBle(uid.clone()),
     };
     let watchdog = match &track.controller {
         ControllerChoice::OsrpSerial { watchdog_ms, .. }
-        | ControllerChoice::OsrpTcp { watchdog_ms, .. } => {
+        | ControllerChoice::OsrpTcp { watchdog_ms, .. }
+        | ControllerChoice::OsrpBle { watchdog_ms, .. } => {
             Some(Duration::from_millis(u64::from(*watchdog_ms)))
         }
         _ => None,
@@ -308,11 +314,18 @@ impl From<usbbox::OpenError> for Failure {
 
 impl From<osrp::OpenError> for Failure {
     fn from(error: osrp::OpenError) -> Failure {
-        use osrp::OpenError;
+        use osrp::{BleError, OpenError};
         use std::io::ErrorKind;
         let code = match &error {
             OpenError::Port(_) => ControllerError::Port,
-            OpenError::Connect(_) | OpenError::Ble(_) => ControllerError::Unreachable,
+            OpenError::Connect(_) => ControllerError::Unreachable,
+            OpenError::Ble(e) => match e {
+                BleError::Unavailable(_) => ControllerError::BluetoothUnavailable,
+                BleError::Subscribe(_) => ControllerError::NotPaired,
+                BleError::NotFound { .. } | BleError::NotNow => ControllerError::NotInRange,
+                BleError::Connect(_) => ControllerError::Unreachable,
+                BleError::NoAnswer(_) => ControllerError::NoAnswer,
+            },
             OpenError::NotFound(_) => ControllerError::NotAnnounced,
             OpenError::WrongDevice { .. } => ControllerError::WrongDevice,
             OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => ControllerError::Access,
@@ -631,6 +644,48 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     Ok((device, address))
 }
 
+/// Opens the OSRP device with `uid` over Bluetooth LE, its stream through
+/// `wrap`. A break ends the connection.
+pub fn open_osrp_ble<P: std::io::Read + std::io::Write + Send + 'static>(
+    bluetooth: &OsrpBluetooth,
+    uid: &str,
+    config: WiringConfig,
+    wrap: impl FnOnce(osrp::BleStream) -> P,
+) -> Result<osrp::Osrp, Failure> {
+    let stream = bluetooth.connect(uid, osrp::Search::Everywhere)?;
+    Ok(osrp::start_expecting(
+        wrap(stream),
+        config,
+        osrp::Timing::default(),
+        Some(uid),
+    )?)
+}
+
+/// As [`open_osrp_ble`], but after a short break the device is reached
+/// again where it was last, without a scan, and the session goes on.
+fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
+    bluetooth: &OsrpBluetooth,
+    uid: &str,
+    config: WiringConfig,
+    timing: osrp::Timing,
+    mut wrap: impl FnMut(osrp::BleStream) -> P + Send + 'static,
+) -> Result<osrp::Osrp, Failure> {
+    let stream = wrap(bluetooth.connect(uid, osrp::Search::Everywhere)?);
+    let (bluetooth, again) = (bluetooth.clone(), uid.to_owned());
+    let reopen: osrp::Reopen<P> = Box::new(move || {
+        bluetooth
+            .connect(&again, osrp::Search::Remembered)
+            .map(&mut wrap)
+    });
+    Ok(osrp::start_resuming(
+        stream,
+        reopen,
+        config,
+        timing,
+        Some(uid),
+    )?)
+}
+
 /// Opens an OSRP device on the serial port `path`, its port through
 /// `wrap`; after a break the port is opened again and the session goes on.
 fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
@@ -647,9 +702,17 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
 
 /// The opener for real hardware.
 /// With `log`, everything said with the controller is written to it.
-pub fn hardware_opener(log: Option<ControllerLog>, network: OsrpNetwork) -> Opener {
+pub fn hardware_opener(
+    log: Option<ControllerLog>,
+    network: OsrpNetwork,
+    bluetooth: OsrpBluetooth,
+) -> Opener {
     let Some(log) = log else {
         return Box::new(move |device, config, watchdog| match device {
+            Device::OsrpBle(uid) => {
+                open_osrp_ble_resuming(&bluetooth, uid, config, osrp_timing(watchdog), |s| s)
+                    .map(Opened::from)
+            }
             Device::OsrpTcp(target) => {
                 let timing = osrp_timing(watchdog);
                 open_osrp_tcp_resuming(&network, target, config, timing, |stream| stream).map(
@@ -694,6 +757,14 @@ pub fn hardware_opener(log: Option<ControllerLog>, network: OsrpNetwork) -> Open
                 })
                 .map(|device| logged_osrp(device, &log))
                 .map_err(Failure::from)
+            }
+            Device::OsrpBle(uid) => {
+                let again = log.clone();
+                open_osrp_ble_resuming(&bluetooth, uid, config, osrp_timing(watchdog), move |s| {
+                    again.note("Bluetooth LE link subscribed");
+                    Tap::new(s, again.sink())
+                })
+                .map(|device| logged_osrp(device, &log))
             }
             Device::OsrpTcp(target) => {
                 let again = log.clone();
@@ -1291,11 +1362,96 @@ pub(crate) mod tests {
         (opener, devices)
     }
 
+    /// Bluetooth without a device.
+    fn no_bluetooth() -> OsrpBluetooth {
+        crate::osrp_ble::tests::fake(&Arc::new(osrp::fake::FakeAir::default()))
+    }
+
+    #[test]
+    fn connects_an_osrp_device_over_bluetooth_by_its_uid() {
+        let air = Arc::new(osrp::fake::FakeAir::default());
+        let ble = air.add("dev-1", Some("OSRP Basement"), 23);
+        let fake = ble.lock().unwrap().device.clone();
+        let bluetooth = crate::osrp_ble::tests::fake(&air);
+        let harness = Harness::with(
+            hardware_opener(None, OsrpNetwork::default(), bluetooth),
+            mpsc::channel().1,
+        );
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpBle {
+            uid: "F00D".into(),
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
+        harness.link.want(wanted(&track));
+        harness.wait_for(Link::connected);
+        let status = harness.link.status();
+        assert_eq!(status.kind, ControllerKind::OsrpBle);
+        assert_eq!(status.uid.as_deref(), Some("F00D"));
+        fake.lock().unwrap().set_input(1, Level::Low);
+        assert!(matches!(
+            harness.until(|report| matches!(report, Report::Event(TrackEvent::Pass { .. }))),
+            Report::Event(TrackEvent::Pass { lane: 0, .. })
+        ));
+
+        // Out of range for a moment: the session goes on unnoticed.
+        ble.lock().unwrap().in_range = false;
+        fake.lock().unwrap().set_input(2, Level::Low);
+        std::thread::sleep(Duration::from_millis(300));
+        ble.lock().unwrap().in_range = true;
+        loop {
+            match harness.next() {
+                Report::Event(TrackEvent::Pass { lane, .. }) => break assert_eq!(lane, 1),
+                Report::Event(_) => {}
+                other => panic!("{other:?} before the pass"),
+            }
+        }
+        assert!(harness.link.connected());
+    }
+
+    #[test]
+    fn a_device_not_paired_says_so() {
+        let air = Arc::new(osrp::fake::FakeAir::default());
+        air.add("dev-1", None, 23).lock().unwrap().bonded = false;
+        let bluetooth = crate::osrp_ble::tests::fake(&air);
+        let harness = Harness::with(
+            hardware_opener(None, OsrpNetwork::default(), bluetooth),
+            mpsc::channel().1,
+        );
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpBle {
+            uid: "F00D".into(),
+            watchdog_ms: OSRP_WATCHDOG_MS,
+        };
+        harness.link.want(wanted(&track));
+        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        let status = harness.link.status();
+        assert_eq!(status.error, Some(ControllerError::NotPaired));
+        assert!(status.detail.unwrap().contains("pair"));
+
+        // Nothing in range at all.
+        let empty = Arc::new(osrp::fake::FakeAir::default());
+        let harness = Harness::with(
+            hardware_opener(
+                None,
+                OsrpNetwork::default(),
+                crate::osrp_ble::tests::fake(&empty),
+            ),
+            mpsc::channel().1,
+        );
+        harness.link.want(wanted(&track));
+        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        assert_eq!(
+            harness.link.status().error,
+            Some(ControllerError::NotInRange)
+        );
+    }
+
     #[test]
     fn connects_an_osrp_device_on_the_network() {
         let (address, fake) = osrp::fake::listening();
         let harness = Harness::with(
-            hardware_opener(None, OsrpNetwork::default()),
+            hardware_opener(None, OsrpNetwork::default(), no_bluetooth()),
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
@@ -1342,7 +1498,7 @@ pub(crate) mod tests {
     fn a_short_break_of_an_osrp_device_goes_unnoticed() {
         let (address, fake) = osrp::fake::listening();
         let harness = Harness::with(
-            hardware_opener(None, OsrpNetwork::default()),
+            hardware_opener(None, OsrpNetwork::default(), no_bluetooth()),
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));

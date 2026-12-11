@@ -640,6 +640,8 @@ pub enum ControllerKind {
     OsrpSerial,
     /// A device that speaks OSRP over TCP.
     OsrpTcp,
+    /// A device that speaks OSRP over Bluetooth LE.
+    OsrpBle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -682,6 +684,17 @@ pub enum ControllerError {
     NotAnnounced,
     /// Another device answered than the one asked for.
     WrongDevice,
+    /// Bluetooth is not available: no adapter, switched off, or the
+    /// service may not use it.
+    BluetoothUnavailable,
+    /// The device refused the encrypted Bluetooth LE connection: it is not
+    /// paired with this computer in the operating system, or its bond was
+    /// cleared at the device.
+    NotPaired,
+    /// No device with the uid asked for answered over Bluetooth LE: out of
+    /// range, switched off, or (while a run is under way, when the service
+    /// does not scan) not where it was last.
+    NotInRange,
 }
 
 /// Which start lights are on.

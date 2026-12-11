@@ -1,7 +1,17 @@
-// OSRP devices on the network: how a device found is named and where it
-// is, and whether the fields that name one make sense.
+// OSRP devices on the network and over Bluetooth LE: how a device found
+// is named and where it is, and whether the fields that name one make
+// sense.
 
-import type { OsrpDevice } from './api';
+import type { BleDevice, OsrpDevice } from './api';
+
+/** The kinds of controller that speak OSRP. */
+export type OsrpKind = 'osrp_serial' | 'osrp_tcp' | 'osrp_ble';
+
+/** Whether a kind of controller speaks OSRP, so it names its pins and
+ * has a watchdog time. */
+export function isOsrp(kind: string): kind is OsrpKind {
+  return kind === 'osrp_serial' || kind === 'osrp_tcp' || kind === 'osrp_ble';
+}
 
 /** The port an OSRP device listens on unless configured otherwise. */
 export const OSRP_TCP_PORT = 7350;
@@ -54,6 +64,22 @@ export function deviceName(device: OsrpDevice): string {
 export function deviceAddress(device: OsrpDevice): string {
   const address = device.addresses[0] ?? device.host;
   return `${address.includes(':') ? `[${address}]` : address}:${device.port}`;
+}
+
+/** A device found over Bluetooth LE as it is listed: its advertised name,
+ * else its uid. */
+export function bleDeviceName(device: BleDevice): string {
+  return device.name ?? (device.uid === null ? '?' : `OSRP ${device.uid}`);
+}
+
+/** Devices found over Bluetooth LE in the order they are listed: those
+ * that answered first, then by name. */
+export function sortBleDevices(devices: BleDevice[]): BleDevice[] {
+  return [...devices].sort(
+    (a, b) =>
+      Number(a.uid === null) - Number(b.uid === null) ||
+      bleDeviceName(a).localeCompare(bleDeviceName(b)),
+  );
 }
 
 /** Devices in the order they are listed: by name, then uid. */

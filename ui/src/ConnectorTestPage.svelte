@@ -13,8 +13,9 @@
   } from './lib/api';
   import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
-  import { tcpTarget, tcpTargetValid } from './lib/osrp';
+  import { tcpTarget, tcpTargetValid, validUid } from './lib/osrp';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
+  import OsrpBleFields from './OsrpBleFields.svelte';
   import { formatRaceClock } from './lib/format';
   import { pinCells, type PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
@@ -72,7 +73,9 @@
             (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
           : kind === 'osrp_tcp'
             ? tcpTargetValid({ tcpBy, host, tcpPort, uid })
-            : port.trim() !== '') &&
+            : kind === 'osrp_ble'
+              ? validUid(uid)
+              : port.trim() !== '') &&
           sensorInputs !== null &&
           chaosInputs !== null,
   );
@@ -122,7 +125,9 @@
     // Settings of a test under way, so that they show what runs.
     if (status?.kind) {
       kind = status.kind;
-      if (status.port !== null && status.kind !== 'osrp_tcp') port = status.port;
+      if (status.port !== null && status.kind !== 'osrp_tcp' && status.kind !== 'osrp_ble') {
+        port = status.port;
+      }
       if (status.box_number !== null) boxNumber = status.box_number;
       if (status.kind === 'simulator') simLanes = status.lanes;
       raw = status.raw;
@@ -150,7 +155,9 @@
           ? { kind, ...(boxNumber === null ? {} : { box_number: boxNumber }), ...inputs }
           : kind === 'osrp_tcp'
             ? { kind, ...tcpTarget({ tcpBy, host, tcpPort, uid }), ...inputs }
-            : { kind, port: port.trim(), ...inputs };
+            : kind === 'osrp_ble'
+              ? { kind, uid: uid.trim().toUpperCase(), ...inputs }
+              : { kind, port: port.trim(), ...inputs };
     log = [];
     void act(() => api.startConnectorTest(spec));
   }
@@ -201,6 +208,7 @@
           <option value="legacy_usb_box">{t(controllerKindKey('legacy_usb_box'))}</option>
           <option value="osrp_serial">{t(controllerKindKey('osrp_serial'))}</option>
           <option value="osrp_tcp">{t(controllerKindKey('osrp_tcp'))}</option>
+          <option value="osrp_ble">{t(controllerKindKey('osrp_ble'))}</option>
           <option value="simulator">{t(controllerKindKey('simulator'))}</option>
         </select>
       </label>
@@ -223,6 +231,8 @@
           </label>
         {:else if kind === 'osrp_tcp'}
           <OsrpTcpFields {api} {t} bind:tcpBy bind:host bind:tcpPort bind:uid disabled={running} />
+        {:else if kind === 'osrp_ble'}
+          <OsrpBleFields {api} {t} bind:uid disabled={running} {onloginchange} />
         {:else}
           <label>
             {t('connector_test.port')}

@@ -810,6 +810,95 @@
         ],
         "type": "object"
       },
+      "BleDevice": {
+        "description": "A device nearby that offers the OSRP service.",
+        "properties": {
+          "board": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "description": "The system's own words when connecting failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firmware": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "Its advertised name, e.g. `OSRP Basement`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reached": {
+            "$ref": "#/components/schemas/BleReached"
+          },
+          "uid": {
+            "description": "Its uid, if it answered (now or while connected to this service).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "uid",
+          "board",
+          "firmware",
+          "reached",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "BleReached": {
+        "description": "Whether connecting to a device nearby worked.",
+        "enum": [
+          "answered",
+          "in_use",
+          "not_paired",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "BleSearch": {
+        "description": "The search for OSRP devices over Bluetooth LE.",
+        "properties": {
+          "devices": {
+            "description": "What the last search found, empty before the first.",
+            "items": {
+              "$ref": "#/components/schemas/BleDevice"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why the last search failed, e.g. no Bluetooth adapter.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "searching": {
+            "description": "A search runs; the devices are those of the one before.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "searching",
+          "devices",
+          "error"
+        ],
+        "type": "object"
+      },
       "BrowserOpen": {
         "description": "What opens after the start, as the browsers see and send it.",
         "enum": [
@@ -1927,6 +2016,48 @@
             "type": "object"
           },
           {
+            "description": "Over Bluetooth LE, found by its `uid`.",
+            "properties": {
+              "active": {
+                "$ref": "#/components/schemas/ActiveLevel"
+              },
+              "chaos": {
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "enum": [
+                  "osrp_ble"
+                ],
+                "type": "string"
+              },
+              "raw": {
+                "type": "boolean"
+              },
+              "sensors": {
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "uid": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "uid",
+              "active",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
             "properties": {
               "active": {
                 "$ref": "#/components/schemas/ActiveLevel"
@@ -2098,7 +2229,10 @@
           "lost",
           "unreachable",
           "not_announced",
-          "wrong_device"
+          "wrong_device",
+          "bluetooth_unavailable",
+          "not_paired",
+          "not_in_range"
         ],
         "type": "string"
       },
@@ -2159,7 +2293,8 @@
           "legacy_arduino_due",
           "legacy_usb_box",
           "osrp_serial",
-          "osrp_tcp"
+          "osrp_tcp",
+          "osrp_ble"
         ],
         "type": "string"
       },
@@ -8378,7 +8513,8 @@
           "legacy_arduino_due",
           "legacy_usb_box",
           "osrp_serial",
-          "osrp_tcp"
+          "osrp_tcp",
+          "osrp_ble"
         ],
         "type": "string"
       },
@@ -8594,7 +8730,8 @@
                         "legacy_arduino_due",
                         "legacy_usb_box",
                         "osrp_serial",
-                        "osrp_tcp"
+                        "osrp_tcp",
+                        "osrp_ble"
                       ]
                     }
                   }
@@ -8797,6 +8934,28 @@
                   },
                   "uid": {
                     "description": "The device's uid (1 to 32 hex digits).",
+                    "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$",
+                    "type": "string"
+                  },
+                  "watchdog_s": {
+                    "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "uid"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A device that speaks OSRP over Bluetooth LE, found by its uid among the devices nearby. It must be paired with the computer in the operating system's Bluetooth settings first. Inputs and outputs are its pin numbers.",
+                "properties": {
+                  "kind": {
+                    "const": "osrp_ble"
+                  },
+                  "uid": {
+                    "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
                     "pattern": "^\\s*[0-9A-Fa-f]{1,32}\\s*$",
                     "type": "string"
                   },
@@ -10612,6 +10771,184 @@
         "summary": "Run a command",
         "tags": [
           "race"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/diagnostics/ble": {
+      "get": {
+        "description": "The last search for OSRP devices nearby over Bluetooth LE: their\nadvertised names, the uid of each that answered and whether connecting\nworked; `searching` while one runs.\n\nRole: administrator.",
+        "operationId": "getBleSearch",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BleSearch"
+                }
+              }
+            },
+            "description": "The search"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "OSRP devices over Bluetooth LE",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "Scans for a few seconds for devices offering the OSRP service and\nconnects to each to learn its uid, except one the service is connected\nto; `GET` tells how it goes. Devices greeted are taken over for a\nmoment, as OSRP has it. Not while a run is under way.\n\nRole: administrator.",
+        "operationId": "searchBleDevices",
+        "responses": {
+          "204": {
+            "description": "Searching"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "not_in_setup"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "A run is under way (`not_in_setup`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Search for OSRP devices over Bluetooth LE",
+        "tags": [
+          "diagnostics"
         ],
         "x-stability": "experimental"
       }

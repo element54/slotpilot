@@ -91,7 +91,7 @@
     />
   </label>
 {/if}
-<div class="found">
+<div class="device-list">
   <p class="note">
     {t('osrp.found')}
     <button type="button" class="again" onclick={() => void load()}>
@@ -122,35 +122,3 @@
     </ul>
   {/if}
 </div>
-
-<style>
-  .found ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .found li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.35rem 0.5rem;
-    border-radius: 6px;
-  }
-  .found li.chosen {
-    outline: 2px solid var(--accent);
-  }
-  .found li > span {
-    display: flex;
-    flex-direction: column;
-  }
-  .hint,
-  .note {
-    margin: 0;
-    color: var(--muted);
-    font-size: 0.9em;
-  }
-  button.again {
-    margin-left: 0.5rem;
-  }
-</style>

@@ -30,7 +30,7 @@ use slotpilot_cc_wiring::{
 use slotpilot_core::Timestamp;
 
 use crate::app::{IoDto, PinNameDto};
-use crate::connector::{Device, Failure, Link, OsrpNetwork};
+use crate::connector::{Device, Failure, Link, OsrpBluetooth, OsrpNetwork};
 use crate::protocol::ControllerError;
 
 /// The most log entries kept; older ones are dropped.
@@ -83,6 +83,10 @@ impl TestSpec {
                 device: Device::OsrpTcp(_),
                 ..
             } => TestKind::OsrpTcp,
+            TestSpec::Legacy {
+                device: Device::OsrpBle(_),
+                ..
+            } => TestKind::OsrpBle,
         }
     }
 
@@ -94,6 +98,10 @@ impl TestSpec {
                 device: Device::OsrpTcp(target),
                 ..
             } => (Some(crate::osrp_net::describe(target)), None),
+            TestSpec::Legacy {
+                device: Device::OsrpBle(uid),
+                ..
+            } => (Some(format!("uid {uid}")), None),
             TestSpec::Legacy {
                 device: Device::Serial(port) | Device::Osrp(port),
                 ..
@@ -159,6 +167,7 @@ pub enum TestKind {
     LegacyUsbBox,
     OsrpSerial,
     OsrpTcp,
+    OsrpBle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -427,10 +436,16 @@ pub type TestOpener = Arc<
 >;
 
 /// The opener for real hardware.
-pub fn hardware_test_opener(network: OsrpNetwork) -> TestOpener {
+pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> TestOpener {
     use slotpilot_cc_legacy::{due, usbbox};
     use slotpilot_cc_wiring::Tap;
     Arc::new(move |device, config, sink| match device {
+        Device::OsrpBle(uid) => {
+            crate::connector::open_osrp_ble(&bluetooth, uid, config, |stream| {
+                Tap::new(stream, sink)
+            })
+            .map(Opened::from)
+        }
         Device::OsrpTcp(target) => {
             crate::connector::open_osrp_tcp(&network, target, config, |stream| {
                 Tap::new(stream, sink)
@@ -569,6 +584,7 @@ impl ConnectorTest {
                 let found = match device {
                     Device::Serial(port) | Device::Osrp(port) => !port.trim().is_empty(),
                     Device::OsrpTcp(_) => true,
+                    Device::OsrpBle(uid) => !uid.trim().is_empty(),
                     Device::UsbBox(number) => *number != Some(0),
                 };
                 found && sensors.len() <= MAX_SIM_LANES
@@ -1103,7 +1119,7 @@ mod tests {
                     let number = number.unwrap_or_default();
                     return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(number).into());
                 }
-                Device::Osrp(_) | Device::OsrpTcp(_) => {
+                Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => {
                     let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
                     let _ = osrp_sender.lock().unwrap().send(state);
                     return slotpilot_cc_osrp::start(

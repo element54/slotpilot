@@ -3,7 +3,7 @@
 
 import type { components } from './api-types';
 import type { InputFile, LaneFile, Level, OutputFile, TrackFile, TrackForm } from './profiles';
-import { validUid } from './osrp';
+import { isOsrp, validUid } from './osrp';
 
 type Schemas = components['schemas'];
 
@@ -272,9 +272,11 @@ export function pinsQuery(
   form: Pick<TrackForm, 'controller' | 'tcpBy' | 'uid'>,
   id: string | null,
 ): { track: string } | { device: string } | null {
-  if (form.controller !== 'osrp_serial' && form.controller !== 'osrp_tcp') return null;
+  if (!isOsrp(form.controller)) return null;
   const uid = form.uid.trim();
-  if (form.controller === 'osrp_tcp' && form.tcpBy === 'uid' && validUid(uid)) {
+  const byUid =
+    form.controller === 'osrp_ble' || (form.controller === 'osrp_tcp' && form.tcpBy === 'uid');
+  if (byUid && validUid(uid)) {
     return { device: uid };
   }
   return id === null ? null : { track: id };

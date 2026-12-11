@@ -82,6 +82,23 @@ describe('controllerNotice', () => {
     );
   });
 
+  it('says how to pair a device over Bluetooth that refuses', () => {
+    const ble: ControllerStatus = { ...legacy, kind: 'osrp_ble', port: null, uid: '7C1F' };
+    expect(controllerNotice({ ...ble, state: 'connecting' }, t)?.text).toBe(
+      'Looking for the OSRP device 7C1F over Bluetooth …',
+    );
+    const refused = controllerNotice({ ...ble, state: 'failed', error: 'not_paired' }, t);
+    expect(refused?.alert).toBe(true);
+    expect(refused?.text).toContain('OSRP device 7C1F: the device refuses the connection');
+    expect(refused?.text).toContain('Bluetooth settings');
+    expect(controllerNotice({ ...ble, state: 'failed', error: 'not_in_range' }, t)?.text).toContain(
+      'must be paired in the operating system first',
+    );
+    expect(
+      controllerNotice({ ...ble, state: 'failed', error: 'bluetooth_unavailable' }, t)?.text,
+    ).toContain('Bluetooth is not available');
+  });
+
   it('names a device on the network by its address or uid', () => {
     const network: ControllerStatus = { ...legacy, kind: 'osrp_tcp', port: null };
     const at = { ...network, address: '192.168.1.20:7350' };
@@ -133,5 +150,6 @@ describe('controllerKindKey', () => {
     expect(controllerKindKey('legacy_usb_box')).toBe('wiring.kind.legacy_usb_box');
     expect(controllerKindKey('osrp_serial')).toBe('wiring.kind.osrp_serial');
     expect(controllerKindKey('osrp_tcp')).toBe('wiring.kind.osrp_tcp');
+    expect(controllerKindKey('osrp_ble')).toBe('wiring.kind.osrp_ble');
   });
 });

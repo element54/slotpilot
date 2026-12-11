@@ -779,6 +779,12 @@ impl App {
         }
     }
 
+    /// Whether no run is under way and no start lights count down (an
+    /// interrupted run may be offered), so a Bluetooth scan may run.
+    pub fn in_setup(&self) -> bool {
+        self.session().in_setup()
+    }
+
     /// Whether the session waits in setup, with no run under way, no
     /// start lights counting down and no interrupted run offered.
     pub fn waits_in_setup(&self) -> bool {

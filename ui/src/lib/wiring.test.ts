@@ -276,6 +276,12 @@ describe('pins in the track profile editor', () => {
       track: 'club',
     });
     expect(pinsQuery({ controller: 'osrp_serial', tcpBy: 'uid', uid: '' }, null)).toBeNull();
+    expect(pinsQuery({ controller: 'osrp_ble', tcpBy: 'address', uid: 'f00d' }, 'club')).toEqual({
+      device: 'f00d',
+    });
+    expect(pinsQuery({ controller: 'osrp_ble', tcpBy: 'uid', uid: '' }, 'club')).toEqual({
+      track: 'club',
+    });
     expect(
       pinsQuery({ controller: 'legacy_usb_box', tcpBy: 'uid', uid: 'F00D' }, 'club'),
     ).toBeNull();

@@ -40,6 +40,7 @@ mod lap_timing;
 mod latency;
 mod logging;
 mod openapi;
+mod osrp_ble;
 mod osrp_net;
 mod pit_stops;
 mod podium;
@@ -285,11 +286,19 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
 
     // OSRP devices on the network, looked for once one is wanted.
     let osrp_network = connector::OsrpNetwork::default();
+    // OSRP devices over Bluetooth LE: the radio is opened once one is
+    // wanted, and scans for them never run while a run is under way.
+    let osrp_bluetooth = connector::OsrpBluetooth::default();
+    osrp_bluetooth.set_scan_allowed({
+        let app = app.clone();
+        std::sync::Arc::new(move || app.in_setup())
+    });
 
     // The controller the chosen track names is opened, and its blocking
     // event channel read, on a thread of its own.
     let link_app = app.clone();
     let link_network = osrp_network.clone();
+    let link_bluetooth = osrp_bluetooth.clone();
     std::thread::Builder::new()
         .name("controller".into())
         .spawn(move || {
@@ -298,7 +307,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 &link_app,
                 &sim,
                 &connection,
-                connector::hardware_opener(controller_log, link_network),
+                connector::hardware_opener(controller_log, link_network, link_bluetooth),
                 connector::RETRY,
             );
         })
@@ -384,7 +393,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             app: app.clone(),
             test: ConnectorTest::new(
                 app.link().clone(),
-                connector_test::hardware_test_opener(osrp_network.clone()),
+                connector_test::hardware_test_opener(osrp_network.clone(), osrp_bluetooth.clone()),
                 TestTiming::default(),
             )
             .on_connected({
@@ -394,6 +403,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 })
             }),
             osrp: osrp_network.clone(),
+            bluetooth: osrp_bluetooth,
         }));
     let http = Router::new()
         .merge(openapi::serve(described))

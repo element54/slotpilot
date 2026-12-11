@@ -32,6 +32,8 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
       return 'wiring.kind.osrp_serial';
     case 'osrp_tcp':
       return 'wiring.kind.osrp_tcp';
+    case 'osrp_ble':
+      return 'wiring.kind.osrp_ble';
   }
 }
 
@@ -66,7 +68,9 @@ export function controllerNotice(
             ? t('controller.connecting_box_any')
             : t('controller.connecting_box', { box })
           : uid !== null
-            ? t('controller.connecting_uid', { uid })
+            ? controller.kind === 'osrp_ble'
+              ? t('controller.connecting_ble', { uid })
+              : t('controller.connecting_uid', { uid })
             : t('controller.connecting', { device, place }),
       detail: null,
     };
