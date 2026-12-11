@@ -1803,6 +1803,180 @@ export interface components {
       speakers: number;
     };
     /**
+     * @description A command to the service, as a browser sends it over the WebSocket and
+     *     `POST /api/commands` takes it; each says which role it needs.
+     */
+    Command:
+      | {
+          /** @enum {string} */
+          type: 'start';
+        }
+      | {
+          /** @enum {string} */
+          type: 'pause';
+        }
+      | {
+          /** @enum {string} */
+          type: 'resume';
+        }
+      | {
+          /** @enum {string} */
+          type: 'chaos';
+        }
+      | {
+          /** @enum {string} */
+          type: 'end';
+        }
+      | {
+          /** @enum {string} */
+          type: 'end_run';
+        }
+      | {
+          /** @enum {string} */
+          type: 'discard_heat';
+        }
+      | {
+          /** @enum {string} */
+          type: 'back_to_setup';
+        }
+      | {
+          kind: components['schemas']['SessionKind'];
+          /** @enum {string} */
+          type: 'select_kind';
+        }
+      | {
+          mini: components['schemas']['MiniRace'];
+          /** @enum {string} */
+          type: 'set_mini';
+        }
+      | {
+          /** @enum {string} */
+          type: 'discard';
+        }
+      | {
+          /** @enum {string} */
+          type: 'restart';
+        }
+      | {
+          /** @enum {string} */
+          type: 'recover_run';
+        }
+      | {
+          /** @enum {string} */
+          type: 'discard_recovery';
+        }
+      | {
+          lane: number;
+          /** @enum {string} */
+          type: 'sim_pass';
+        }
+      | {
+          lane: number;
+          /** @enum {string} */
+          type: 'sim_leave';
+        }
+      | {
+          lane: number;
+          /** @enum {string} */
+          type: 'sim_refuel_enter';
+        }
+      | {
+          lane: number;
+          /** @enum {string} */
+          type: 'sim_refuel_exit';
+        }
+      | {
+          lane: number;
+          /** @enum {string} */
+          type: 'sim_sector';
+        }
+      | {
+          lane?: number | null;
+          /** @enum {string} */
+          type: 'sim_chaos';
+        }
+      | {
+          display: string;
+          /** Format: int64 */
+          id: number;
+          /** @enum {string} */
+          type: 'probe_ack';
+        }
+      | {
+          id: string;
+          /** @enum {string} */
+          type: 'select_track';
+        }
+      | {
+          id: string;
+          /** @enum {string} */
+          type: 'select_race';
+        }
+      | {
+          /** @enum {string} */
+          type: 'reload_profiles';
+        }
+      | {
+          /** Format: int64 */
+          car?: number | null;
+          co_drivers?: number[];
+          /** Format: int64 */
+          driver?: number | null;
+          lane: number;
+          /** Format: int64 */
+          team?: number | null;
+          /** @enum {string} */
+          type: 'assign_lane';
+        }
+      | {
+          /** Format: int64 */
+          driver: number;
+          lane: number;
+          /** @enum {string} */
+          type: 'change_driver';
+        }
+      | {
+          entrants: components['schemas']['EntrantInput'][];
+          /** @enum {string} */
+          type: 'set_entrants';
+        }
+      | {
+          order: components['schemas']['StartOrder'];
+          /** @enum {string} */
+          type: 'set_start_order';
+        }
+      | {
+          /** @enum {string} */
+          type: 'draw_start_order';
+        }
+      | {
+          heat?: number | null;
+          lane: number;
+          name?: string | null;
+          penalty: components['schemas']['Penalty'];
+          /** @enum {string} */
+          type: 'give_penalty';
+        }
+      | {
+          heat?: number | null;
+          id: number;
+          /** @enum {string} */
+          type: 'revoke_penalty';
+        }
+      | {
+          correction: components['schemas']['Correction'];
+          heat?: number | null;
+          lane: number;
+          /** @enum {string} */
+          type: 'correct';
+        }
+      | {
+          heat?: number | null;
+          id: number;
+          /** @enum {string} */
+          type: 'revoke_correction';
+        };
+    /**
      * @description The connector to test, as a page sends it: its settings, the inputs of
      *     the lanes' sensors and of chaos buttons, and whether raw bytes are
      *     logged.
@@ -1910,6 +2084,34 @@ export interface components {
       'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp';
     /** @enum {string} */
     ControllerState: 'connecting' | 'connected' | 'failed' | 'testing';
+    /**
+     * @description A correction of a lane's laps; laps count from 1 as the corrected laps
+     *     stand, times in milliseconds.
+     */
+    Correction:
+      | {
+          /** @enum {string} */
+          kind: 'split_lap';
+          lap: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'remove_lap';
+          lap: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'set_lap_time';
+          lap: number;
+          /** Format: int64 */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'adjust_laps';
+          /** Format: int64 */
+          laps: number;
+        };
     /** @description A user's name and password. */
     Credentials: {
       name: string;
@@ -2046,6 +2248,23 @@ export interface components {
     };
     /** @enum {string} */
     Engine: 'piper' | 'espeak-ng';
+    /** @description A driver and their car, by id. */
+    EntrantInput: {
+      /** Format: int64 */
+      car?: number | null;
+      /** @description The other drivers of a team. */
+      co_drivers?: number[];
+      /**
+       * Format: int64
+       * @description The driver, or the one of a team who starts.
+       */
+      driver: number;
+      /**
+       * Format: int64
+       * @description A saved team entering, if any.
+       */
+      team?: number | null;
+    };
     /** @description The body of every error answer of the API. */
     Error: {
       /** @description Why the request was refused. */
@@ -2479,6 +2698,35 @@ export interface components {
        */
       total_ms: number;
     };
+    /** @description How long a mini race lasts. */
+    MiniLength:
+      | {
+          /** @enum {string} */
+          kind: 'laps';
+          laps: number;
+        }
+      | {
+          /** Format: double */
+          duration_s: number;
+          /** @enum {string} */
+          kind: 'time';
+        };
+    /**
+     * @description A race set up without a race profile, for a quick start: its length,
+     *     fuel and start lights. Everything else is as a race profile has it by
+     *     default: each driver finishes, the running lap continues through a
+     *     pause, the clock of a time race runs on, no penalties.
+     */
+    MiniRace: {
+      /**
+       * Format: double
+       * @description Percent of a full tank used per lap; missing or `null`: no fuel.
+       */
+      fuel_per_lap?: number | null;
+      length: components['schemas']['MiniLength'];
+      /** @description Start lights before the start and before resuming. */
+      start_lights?: boolean;
+    };
     /** @description A user to create. */
     NewUser: {
       name: string;
@@ -2506,6 +2754,27 @@ export interface components {
     PasswordSet: {
       password: string;
     };
+    /** @description A penalty; times in milliseconds. */
+    Penalty:
+      | {
+          /** @enum {string} */
+          kind: 'time';
+          /** Format: int64 */
+          time_ms: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'laps';
+          laps: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'stop_and_go';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'disqualified';
+        };
     /** @description An input at a level: `high` or not. */
     PinLevel: {
       high: boolean;
@@ -3347,6 +3616,12 @@ export interface components {
       profile: components['schemas']['TrackProfile'];
     };
     /**
+     * @description What runs: practice, qualifying, a race, or a mini race (a race set
+     *     up without a race profile).
+     * @enum {string}
+     */
+    SessionKind: 'practice' | 'qualifying' | 'race' | 'mini';
+    /**
      * @description What can be pressed on the simulator under test.
      * @enum {string}
      */
@@ -3407,6 +3682,11 @@ export interface components {
     SpeechToPrepare: {
       items: components['schemas']['PrepareItem'][];
     };
+    /**
+     * @description How the start order of a race in heats is decided.
+     * @enum {string}
+     */
+    StartOrder: 'random' | 'manual' | 'qualifying';
     /** @description A team. */
     Team: {
       /** Format: int64 */

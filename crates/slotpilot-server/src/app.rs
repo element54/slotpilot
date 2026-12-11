@@ -2741,4 +2741,96 @@ pub(crate) mod tests {
         let error: Value = serde_json::from_str(&error_json(ErrorCode::UnknownLane)).unwrap();
         assert_eq!(error, json!({"type": "error", "code": "unknown_lane"}));
     }
+
+    /// One message of each kind the WebSocket and `POST /api/commands`
+    /// take.
+    fn one_of_each_command() -> Vec<Value> {
+        vec![
+            json!({"type": "start"}),
+            json!({"type": "pause"}),
+            json!({"type": "resume"}),
+            json!({"type": "chaos"}),
+            json!({"type": "end"}),
+            json!({"type": "end_run"}),
+            json!({"type": "discard_heat"}),
+            json!({"type": "back_to_setup"}),
+            json!({"type": "select_kind", "kind": "race"}),
+            json!({"type": "set_mini", "mini": {"length": {"kind": "laps", "laps": 5}}}),
+            json!({"type": "discard"}),
+            json!({"type": "restart"}),
+            json!({"type": "recover_run"}),
+            json!({"type": "discard_recovery"}),
+            json!({"type": "sim_pass", "lane": 0}),
+            json!({"type": "sim_leave", "lane": 0}),
+            json!({"type": "sim_refuel_enter", "lane": 0}),
+            json!({"type": "sim_refuel_exit", "lane": 0}),
+            json!({"type": "sim_sector", "lane": 0}),
+            json!({"type": "sim_chaos"}),
+            json!({"type": "probe_ack", "id": 1, "display": "tv"}),
+            json!({"type": "select_track", "id": "x"}),
+            json!({"type": "select_race", "id": "x"}),
+            json!({"type": "reload_profiles"}),
+            json!({"type": "assign_lane", "lane": 0, "driver": null, "car": null}),
+            json!({"type": "change_driver", "lane": 0, "driver": 1}),
+            json!({"type": "set_entrants", "entrants": []}),
+            json!({"type": "set_start_order", "order": "manual"}),
+            json!({"type": "draw_start_order"}),
+            json!({"type": "give_penalty", "lane": 0, "penalty": {"kind": "stop_and_go"}}),
+            json!({"type": "revoke_penalty", "id": 0}),
+            json!({"type": "correct", "lane": 0, "correction": {"kind": "adjust_laps", "laps": 1}}),
+            json!({"type": "revoke_correction", "id": 0}),
+        ]
+    }
+
+    /// Each command of the API specification's `Command` says the role
+    /// `required_role` asks for.
+    #[test]
+    fn every_command_says_the_role_it_needs() {
+        let spec = crate::openapi::specification();
+        let described: std::collections::BTreeMap<String, String> =
+            spec["components"]["schemas"]["Command"]["oneOf"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|variant| {
+                    (
+                        variant["properties"]["type"]["enum"][0]
+                            .as_str()
+                            .unwrap()
+                            .to_owned(),
+                        variant["description"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned(),
+                    )
+                })
+                .collect();
+        let samples = one_of_each_command();
+        let sampled: std::collections::BTreeSet<String> = samples
+            .iter()
+            .map(|sample| sample["type"].as_str().unwrap().to_owned())
+            .collect();
+        assert!(
+            described.keys().eq(sampled.iter()),
+            "add one of each command to one_of_each_command"
+        );
+        for sample in samples {
+            crate::openapi::assert_matches(
+                json!({"$ref": "#/components/schemas/Command"}),
+                &sample,
+            );
+            let kind = sample["type"].as_str().unwrap().to_owned();
+            let message: ClientMessage = serde_json::from_value(sample).unwrap();
+            let role = match required_role(&message) {
+                None => "Role: none.",
+                Some(Role::RaceControl) => "Role: race control.",
+                Some(Role::Admin) => "Role: administrator.",
+            };
+            assert!(
+                described[&kind].ends_with(role),
+                "{kind}: end its comment with \"{role}\": {}",
+                described[&kind]
+            );
+        }
+    }
 }
