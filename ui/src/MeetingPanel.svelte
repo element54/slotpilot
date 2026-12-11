@@ -33,33 +33,35 @@
 </script>
 
 {#snippet table(standings: MeetingStanding[])}
-  <table>
-    <thead>
-      <tr>
-        <th>{t('column.position')}</th>
-        <th>{t('setup.driver')}</th>
-        <th class="number">{t('column.laps')}</th>
-        <th class="number">{t('meeting.time')}</th>
-        <th class="number">{t('column.best')}</th>
-        <th class="number">{t('meeting.heats_driven')}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each standings as standing, index (standing.driver)}
+  <div class="table-frame">
+    <table>
+      <thead>
         <tr>
-          <td class="position">{index + 1}</td>
-          <td>
-            {name(standing.driver)}
-            {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}
-          </td>
-          <td class="number">{standing.laps}</td>
-          <td class="number">{formatLapTime(standing.time_ms)}</td>
-          <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
-          <td class="number">{standing.heats}</td>
+          <th>{t('column.position')}</th>
+          <th>{t('setup.driver')}</th>
+          <th class="number">{t('column.laps')}</th>
+          <th class="number">{t('meeting.time')}</th>
+          <th class="number">{t('column.best')}</th>
+          <th class="number">{t('meeting.heats_driven')}</th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each standings as standing, index (standing.driver)}
+          <tr>
+            <td class="position">{index + 1}</td>
+            <td>
+              {name(standing.driver)}
+              {#if standing.finalist}<span class="badge">{t('meeting.finalist')}</span>{/if}
+            </td>
+            <td class="number">{standing.laps}</td>
+            <td class="number">{formatLapTime(standing.time_ms)}</td>
+            <td class="number">{formatLapTime(standing.best_lap_ms)}</td>
+            <td class="number">{standing.heats}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 {/snippet}
 
 <section class="meeting">
@@ -176,24 +178,6 @@
   .heat-driven .badge {
     background: var(--bg);
     color: var(--muted);
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  th {
-    text-align: left;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-    padding: 4px 10px;
-  }
-
-  td {
-    padding: 6px 10px;
-    border-top: 1px solid var(--border);
   }
 
   .number {

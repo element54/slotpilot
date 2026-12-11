@@ -266,128 +266,134 @@
         </dd>
       </dl>
 
-      <table>
-        <thead>
-          <tr>
-            <th class="num">{t('results.column.position')}</th>
-            {#if !overall}<th class="num">{t('results.column.lane')}</th>{/if}
-            <th>{t('results.column.driver')}</th>
-            <th>{t('results.column.car')}</th>
-            {#if overall}<th class="num">{t('results.column.heats')}</th>{/if}
-            <th class="num">{t('results.column.laps')}</th>
-            <th class="num">{t('results.column.time')}</th>
-            <th class="num">{t('results.column.best')}</th>
-            <th class="num">{t('results.column.penalty')}</th>
-            {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
-          </tr>
-        </thead>
-        <tbody>
-          {#each result.entries as entry (entry.position)}
-            <tr>
-              <td class="num">{entry.position}</td>
-              {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
-              <td>
-                {entryName(entry) ?? ''}
-                {#if entry.disqualified}
-                  <span class="muted">({t('penalty.badge.disqualified')})</span>
-                {:else if !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
-                  <span class="muted">({t('results.not_finished')})</span>
-                {/if}
-                {#if entry.team}
-                  <div class="muted">
-                    {lapsPerDriver(entry)
-                      .map((row) =>
-                        t('results.team_laps', { name: row.driver.name, laps: row.laps }),
-                      )
-                      .join(' · ')}
-                  </div>
-                {/if}
-              </td>
-              <td>{entry.car?.name ?? ''}</td>
-              {#if overall}<td class="num">{entry.heats ?? ''}</td>{/if}
-              <td class="num">
-                {entry.laps}
-                {#if entry.laps_deducted}
-                  <span class="muted">
-                    ({t('penalty.badge.laps', { count: entry.laps_deducted })})
-                  </span>
-                {/if}
-              </td>
-              <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
-              <td class="num">{formatSeconds(entry.best_lap_s)}</td>
-              <td class="num">{entry.penalty_s > 0 ? formatSeconds(entry.penalty_s) : ''}</td>
-              {#if withPits}
-                <td class="num" title={pitTitle(entry)}>{(entry.pit_stops ?? []).length}</td>
-              {/if}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-
-      {#if (result.standings_after ?? []).length > 0}
-        <h3>{t('results.standings_after')}</h3>
+      <div class="table-frame">
         <table>
           <thead>
             <tr>
               <th class="num">{t('results.column.position')}</th>
+              {#if !overall}<th class="num">{t('results.column.lane')}</th>{/if}
               <th>{t('results.column.driver')}</th>
-              <th class="num">{t('results.column.heats')}</th>
+              <th>{t('results.column.car')}</th>
+              {#if overall}<th class="num">{t('results.column.heats')}</th>{/if}
               <th class="num">{t('results.column.laps')}</th>
               <th class="num">{t('results.column.time')}</th>
+              <th class="num">{t('results.column.best')}</th>
+              <th class="num">{t('results.column.penalty')}</th>
+              {#if withPits}<th class="num">{t('results.column.pit_stops')}</th>{/if}
             </tr>
           </thead>
           <tbody>
-            {#each result.standings_after ?? [] as standing (standing.position)}
+            {#each result.entries as entry (entry.position)}
               <tr>
-                <td class="num">{standing.position}</td>
-                <td>{entryName(standing) ?? ''}</td>
-                <td class="num">{standing.heats ?? ''}</td>
-                <td class="num">{standing.laps}</td>
-                <td class="num">
-                  {standing.time_s === null ? '–' : formatSeconds(standing.time_s)}
+                <td class="num">{entry.position}</td>
+                {#if !overall}<td class="num">{entry.lane ?? ''}</td>{/if}
+                <td>
+                  {entryName(entry) ?? ''}
+                  {#if entry.disqualified}
+                    <span class="muted">({t('penalty.badge.disqualified')})</span>
+                  {:else if !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
+                    <span class="muted">({t('results.not_finished')})</span>
+                  {/if}
+                  {#if entry.team}
+                    <div class="muted">
+                      {lapsPerDriver(entry)
+                        .map((row) =>
+                          t('results.team_laps', { name: row.driver.name, laps: row.laps }),
+                        )
+                        .join(' · ')}
+                    </div>
+                  {/if}
                 </td>
+                <td>{entry.car?.name ?? ''}</td>
+                {#if overall}<td class="num">{entry.heats ?? ''}</td>{/if}
+                <td class="num">
+                  {entry.laps}
+                  {#if entry.laps_deducted}
+                    <span class="muted">
+                      ({t('penalty.badge.laps', { count: entry.laps_deducted })})
+                    </span>
+                  {/if}
+                </td>
+                <td class="num">{entry.time_s === null ? '–' : formatSeconds(entry.time_s)}</td>
+                <td class="num">{formatSeconds(entry.best_lap_s)}</td>
+                <td class="num">{entry.penalty_s > 0 ? formatSeconds(entry.penalty_s) : ''}</td>
+                {#if withPits}
+                  <td class="num" title={pitTitle(entry)}>{(entry.pit_stops ?? []).length}</td>
+                {/if}
               </tr>
             {/each}
           </tbody>
         </table>
+      </div>
+
+      {#if (result.standings_after ?? []).length > 0}
+        <h3>{t('results.standings_after')}</h3>
+        <div class="table-frame">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">{t('results.column.position')}</th>
+                <th>{t('results.column.driver')}</th>
+                <th class="num">{t('results.column.heats')}</th>
+                <th class="num">{t('results.column.laps')}</th>
+                <th class="num">{t('results.column.time')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each result.standings_after ?? [] as standing (standing.position)}
+                <tr>
+                  <td class="num">{standing.position}</td>
+                  <td>{entryName(standing) ?? ''}</td>
+                  <td class="num">{standing.heats ?? ''}</td>
+                  <td class="num">{standing.laps}</td>
+                  <td class="num">
+                    {standing.time_s === null ? '–' : formatSeconds(standing.time_s)}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       {/if}
 
       {#if (result.penalties ?? []).length > 0 || (mayPenalize && kinds.length > 0)}
         <h3>{t('penalties.title')}</h3>
         {#if (result.penalties ?? []).length > 0}
-          <table class="penalty-table">
-            <tbody>
-              {#each result.penalties ?? [] as given (given.id)}
-                <tr class:revoked={given.status === 'revoked'}>
-                  <td>
-                    {given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1))}
-                  </td>
-                  <td class="what">
-                    {resultPenaltyText(given.penalty, t)}
-                    {#if given.name}· {given.name}{/if}
-                  </td>
-                  <td class="muted">
-                    {given.at_s === null
-                      ? t('results.penalty_after')
-                      : t('penalties.lap', { lap: given.lap })}
-                    {#if given.source !== 'race_control'}· {t(
-                        `penalties.source.${given.source}`,
-                      )}{/if}
-                    {#if given.status !== 'active'}· {t(`penalties.status.${given.status}`)}{/if}
-                  </td>
-                  {#if mayPenalize}
-                    <td class="no-print">
-                      {#if given.status !== 'revoked'}
-                        <button onclick={() => revokePenalty(given.id)}>
-                          <Undo2 />{t('penalties.revoke')}
-                        </button>
-                      {/if}
+          <div class="table-frame">
+            <table class="penalty-table">
+              <tbody>
+                {#each result.penalties ?? [] as given (given.id)}
+                  <tr class:revoked={given.status === 'revoked'}>
+                    <td>
+                      {given.driver?.name ?? (given.lane === null ? '' : nameOf(given.lane - 1))}
                     </td>
-                  {/if}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+                    <td class="what">
+                      {resultPenaltyText(given.penalty, t)}
+                      {#if given.name}· {given.name}{/if}
+                    </td>
+                    <td class="muted">
+                      {given.at_s === null
+                        ? t('results.penalty_after')
+                        : t('penalties.lap', { lap: given.lap })}
+                      {#if given.source !== 'race_control'}· {t(
+                          `penalties.source.${given.source}`,
+                        )}{/if}
+                      {#if given.status !== 'active'}· {t(`penalties.status.${given.status}`)}{/if}
+                    </td>
+                    {#if mayPenalize}
+                      <td class="no-print">
+                        {#if given.status !== 'revoked'}
+                          <button onclick={() => revokePenalty(given.id)}>
+                            <Undo2 />{t('penalties.revoke')}
+                          </button>
+                        {/if}
+                      </td>
+                    {/if}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
         {#if mayPenalize && kinds.length > 0}
           <form class="give-penalty no-print" onsubmit={givePenalty}>
@@ -436,29 +442,33 @@
       {#if (result.corrections ?? []).length > 0 || (mayCorrect && correctable)}
         <h3>{t('corrections.title')}</h3>
         {#if (result.corrections ?? []).length > 0}
-          <table class="penalty-table">
-            <tbody>
-              {#each result.corrections ?? [] as made (made.id)}
-                <tr class:revoked={made.revoked}>
-                  <td>{made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1))}</td>
-                  <td class="what">{resultCorrectionText(made.correction, t)}</td>
-                  <td class="muted">
-                    {made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s)}
-                    {#if made.revoked}· {t('corrections.revoked')}{/if}
-                  </td>
-                  {#if mayCorrect}
-                    <td class="no-print">
-                      {#if revocableCorrections.has(made.id)}
-                        <button onclick={() => revokeCorrection(made.id)}>
-                          <Undo2 />{t('corrections.revoke')}
-                        </button>
-                      {/if}
+          <div class="table-frame">
+            <table class="penalty-table">
+              <tbody>
+                {#each result.corrections ?? [] as made (made.id)}
+                  <tr class:revoked={made.revoked}>
+                    <td>
+                      {made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1))}
                     </td>
-                  {/if}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+                    <td class="what">{resultCorrectionText(made.correction, t)}</td>
+                    <td class="muted">
+                      {made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s)}
+                      {#if made.revoked}· {t('corrections.revoked')}{/if}
+                    </td>
+                    {#if mayCorrect}
+                      <td class="no-print">
+                        {#if revocableCorrections.has(made.id)}
+                          <button onclick={() => revokeCorrection(made.id)}>
+                            <Undo2 />{t('corrections.revoke')}
+                          </button>
+                        {/if}
+                      </td>
+                    {/if}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
         {#if mayCorrect && correctable}
           <form class="give-penalty no-print" onsubmit={correct}>
@@ -503,20 +513,22 @@
         <div class="laps">
           {#each result.entries as entry (entry.position)}
             {#if entry.lap_times_s.length > 0}
-              <table class="lap-table">
-                <caption>
-                  {entry.position}. {entryName(entry) ??
-                    `${t('results.column.lane')} ${entry.lane}`}
-                </caption>
-                <tbody>
-                  {#each markedLapTimes(entry.lap_times_s) as lap (lap.lap)}
-                    <tr class:best={lap.best}>
-                      <td class="num muted">{lap.lap}</td>
-                      <td class="num">{formatSeconds(lap.time)}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
+              <div class="table-frame compact fit">
+                <table>
+                  <caption>
+                    {entry.position}. {entryName(entry) ??
+                      `${t('results.column.lane')} ${entry.lane}`}
+                  </caption>
+                  <tbody>
+                    {#each markedLapTimes(entry.lap_times_s) as lap (lap.lap)}
+                      <tr class:best={lap.best}>
+                        <td class="num muted">{lap.lap}</td>
+                        <td class="num">{formatSeconds(lap.time)}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
             {/if}
           {/each}
         </div>
@@ -528,44 +540,46 @@
           {#each result.entries as entry (entry.position)}
             {@const timing = timingSummary(entry)}
             {#if timing}
-              <table class="lap-table">
-                <caption>
-                  {entry.position}. {entryName(entry) ??
-                    `${t('results.column.lane')} ${entry.lane}`}
-                  {#if timing.idealLap !== null}
-                    · {t('results.ideal_lap', { time: formatSeconds(timing.idealLap) })}
-                  {/if}
-                </caption>
-                <thead>
-                  <tr>
-                    <th class="num muted">{t('analysis.lap')}</th>
-                    {#each timing.bestSectors as _, sector (sector)}
-                      <th class="num">{t('analysis.sector', { sector: sector + 1 })}</th>
-                    {/each}
-                    {#if timing.topSpeed}<th class="num">km/h</th>{/if}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each entry.lap_timing ?? [] as lap (lap.lap)}
+              <div class="table-frame compact fit">
+                <table>
+                  <caption>
+                    {entry.position}. {entryName(entry) ??
+                      `${t('results.column.lane')} ${entry.lane}`}
+                    {#if timing.idealLap !== null}
+                      · {t('results.ideal_lap', { time: formatSeconds(timing.idealLap) })}
+                    {/if}
+                  </caption>
+                  <thead>
                     <tr>
-                      <td class="num muted">{lap.lap}</td>
-                      {#each timing.bestSectors as best, sector (sector)}
-                        {@const time = lap.sectors_s?.[sector] ?? null}
-                        <td class="num" class:best={time !== null && time === best}>
-                          {time === null ? '–' : formatSeconds(time)}
-                        </td>
+                      <th class="num muted">{t('analysis.lap')}</th>
+                      {#each timing.bestSectors as _, sector (sector)}
+                        <th class="num">{t('analysis.sector', { sector: sector + 1 })}</th>
                       {/each}
-                      {#if timing.topSpeed}
-                        <td class="num" class:best={lap.top_speed_m_s === timing.topSpeed.speed}>
-                          {lap.top_speed_m_s === undefined
-                            ? '–'
-                            : formatSpeed(speedOf(lap.top_speed_m_s, entry.scale))}
-                        </td>
-                      {/if}
+                      {#if timing.topSpeed}<th class="num">km/h</th>{/if}
                     </tr>
-                  {/each}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {#each entry.lap_timing ?? [] as lap (lap.lap)}
+                      <tr>
+                        <td class="num muted">{lap.lap}</td>
+                        {#each timing.bestSectors as best, sector (sector)}
+                          {@const time = lap.sectors_s?.[sector] ?? null}
+                          <td class="num" class:best={time !== null && time === best}>
+                            {time === null ? '–' : formatSeconds(time)}
+                          </td>
+                        {/each}
+                        {#if timing.topSpeed}
+                          <td class="num" class:best={lap.top_speed_m_s === timing.topSpeed.speed}>
+                            {lap.top_speed_m_s === undefined
+                              ? '–'
+                              : formatSpeed(speedOf(lap.top_speed_m_s, entry.scale))}
+                          </td>
+                        {/if}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
             {/if}
           {/each}
         </div>
@@ -573,49 +587,53 @@
 
       {#if withPits}
         <h3>{t('pits.title')}</h3>
-        <table class="event-table">
-          <tbody>
-            {#each result.entries as entry (entry.position)}
-              {#each entry.pit_stops ?? [] as stop, index (index)}
-                <tr>
-                  <td class="num muted">{formatLogClock(stop.at_s)}</td>
-                  <td class="num muted">{stop.lap}</td>
-                  <td>
-                    {t('results.pit_stop', {
-                      name: entryName(entry) ?? `${t('results.column.lane')} ${entry.lane}`,
-                      number: index + 1,
-                      duration: formatSeconds(stop.stood_s),
-                    })}
-                  </td>
-                </tr>
+        <div class="table-frame compact">
+          <table>
+            <tbody>
+              {#each result.entries as entry (entry.position)}
+                {#each entry.pit_stops ?? [] as stop, index (index)}
+                  <tr>
+                    <td class="num muted">{formatLogClock(stop.at_s)}</td>
+                    <td class="num muted">{stop.lap}</td>
+                    <td>
+                      {t('results.pit_stop', {
+                        name: entryName(entry) ?? `${t('results.column.lane')} ${entry.lane}`,
+                        number: index + 1,
+                        duration: formatSeconds(stop.stood_s),
+                      })}
+                    </td>
+                  </tr>
+                {/each}
               {/each}
-            {/each}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       {/if}
 
       {#if printed.length > 0}
         <h3>{t('results.events')}</h3>
-        <table class="event-table">
-          <tbody>
-            {#each printed as event, index (index)}
-              <tr>
-                <td class="num muted">{formatLogClock(event.at_s)}</td>
-                <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
-                <td>
-                  {eventLabel(
-                    event,
-                    nameOf,
-                    t,
-                    open?.result.penalties,
-                    open?.result.corrections,
-                    teamDrivers(open?.result.entries ?? []),
-                  )}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+        <div class="table-frame compact">
+          <table>
+            <tbody>
+              {#each printed as event, index (index)}
+                <tr>
+                  <td class="num muted">{formatLogClock(event.at_s)}</td>
+                  <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
+                  <td>
+                    {eventLabel(
+                      event,
+                      nameOf,
+                      t,
+                      open?.result.penalties,
+                      open?.result.corrections,
+                      teamDrivers(open?.result.entries ?? []),
+                    )}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
       {/if}
     </article>
   {:else if loaded && list.length === 0}
@@ -720,17 +738,6 @@
     margin: 0;
   }
 
-  table {
-    border-collapse: collapse;
-  }
-
-  th,
-  td {
-    padding: 0.25rem 0.6rem;
-    border-bottom: 1px solid var(--border);
-    text-align: left;
-  }
-
   .num {
     text-align: right;
     font-family: var(--font-mono);
@@ -742,22 +749,6 @@
     flex-wrap: wrap;
     gap: 1rem;
     align-items: flex-start;
-  }
-
-  caption {
-    text-align: left;
-    font-weight: 600;
-    padding-bottom: 0.25rem;
-  }
-
-  .lap-table th,
-  .lap-table td,
-  .event-table td {
-    padding: 0.1rem 0.5rem;
-  }
-
-  .penalty-table td {
-    padding: 0.15rem 0.5rem;
   }
 
   .penalty-table tr.revoked .what {
@@ -788,8 +779,7 @@
       display: none;
     }
 
-    .sheet table,
-    .lap-table {
+    .table-frame.fit {
       break-inside: avoid;
     }
   }

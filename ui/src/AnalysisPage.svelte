@@ -269,33 +269,35 @@
           {#if timing}
             <details>
               <summary>{t('analysis.lap_timing')}</summary>
-              <table class="mono">
-                <thead>
-                  <tr>
-                    <th>{t('analysis.lap')}</th>
-                    {#each timing.bestSectors as _, sector (sector)}
-                      <th>{t('analysis.sector', { sector: sector + 1 })}</th>
-                    {/each}
-                    {#if timing.topSpeed}<th>{t('analysis.speed')}</th>{/if}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each row.entry.lap_timing ?? [] as lap (lap.lap)}
+              <div class="table-frame compact">
+                <table class="mono">
+                  <thead>
                     <tr>
-                      <td>{lap.lap}</td>
-                      {#each timing.bestSectors as best, sector (sector)}
-                        {@const time = lap.sectors_s?.[sector] ?? null}
-                        <td class:fastest={time !== null && time === best}>{seconds(time)}</td>
+                      <th>{t('analysis.lap')}</th>
+                      {#each timing.bestSectors as _, sector (sector)}
+                        <th>{t('analysis.sector', { sector: sector + 1 })}</th>
                       {/each}
-                      {#if timing.topSpeed}
-                        <td class:fastest={lap.top_speed_m_s === timing.topSpeed.speed}>
-                          {speedText(lap.top_speed_m_s, row.entry.scale)}
-                        </td>
-                      {/if}
+                      {#if timing.topSpeed}<th>{t('analysis.speed')}</th>{/if}
                     </tr>
-                  {/each}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {#each row.entry.lap_timing ?? [] as lap (lap.lap)}
+                      <tr>
+                        <td>{lap.lap}</td>
+                        {#each timing.bestSectors as best, sector (sector)}
+                          {@const time = lap.sectors_s?.[sector] ?? null}
+                          <td class:fastest={time !== null && time === best}>{seconds(time)}</td>
+                        {/each}
+                        {#if timing.topSpeed}
+                          <td class:fastest={lap.top_speed_m_s === timing.topSpeed.speed}>
+                            {speedText(lap.top_speed_m_s, row.entry.scale)}
+                          </td>
+                        {/if}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
             </details>
           {/if}
         </section>
@@ -576,21 +578,13 @@
     color: var(--muted);
   }
 
-  details table {
+  details .table-frame {
     margin-top: calc(8 * var(--v));
-    border-collapse: collapse;
-    width: 100%;
   }
 
   details th,
   details td {
-    padding: calc(2 * var(--v)) calc(6 * var(--v));
     text-align: right;
-  }
-
-  details th {
-    font-weight: 600;
-    color: var(--muted);
   }
 
   td.fastest {

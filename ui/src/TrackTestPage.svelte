@@ -358,63 +358,46 @@
     {#if diagnostics.latency.length === 0}
       <p class="muted">{t('wiring.latency_none')}</p>
     {:else}
-      <table>
-        <thead>
-          <tr>
-            <th>{t('wiring.latency_display')}</th>
-            <th class="value">{t('wiring.latency_count')}</th>
-            <th class="value">{t('wiring.latency_median')}</th>
-            <th class="value">{t('wiring.latency_max')}</th>
-            <th class="value">{t('wiring.latency_over')}</th>
-            <th class="value">{t('wiring.latency_last')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each diagnostics.latency as display (display.display)}
+      <div class="table-frame">
+        <table>
+          <thead>
             <tr>
-              <td>{display.display}</td>
-              <td class="value">{display.count}</td>
-              <td class="value">{t('wiring.latency_ms', { ms: display.median_ms })}</td>
-              <td class="value" class:alert={display.max_ms > 200}>
-                {t('wiring.latency_ms', { ms: display.max_ms })}
-              </td>
-              <td class="value" class:alert={display.over_limit > 0}>{display.over_limit}</td>
-              <td class="value">
-                {t('wiring.latency_parts', {
-                  controller: display.last.controller_ms,
-                  service: display.last.service_ms,
-                  round_trip: display.last.round_trip_ms,
-                })}
-              </td>
+              <th>{t('wiring.latency_display')}</th>
+              <th class="value">{t('wiring.latency_count')}</th>
+              <th class="value">{t('wiring.latency_median')}</th>
+              <th class="value">{t('wiring.latency_max')}</th>
+              <th class="value">{t('wiring.latency_over')}</th>
+              <th class="value">{t('wiring.latency_last')}</th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each diagnostics.latency as display (display.display)}
+              <tr>
+                <td>{display.display}</td>
+                <td class="value">{display.count}</td>
+                <td class="value">{t('wiring.latency_ms', { ms: display.median_ms })}</td>
+                <td class="value" class:alert={display.max_ms > 200}>
+                  {t('wiring.latency_ms', { ms: display.max_ms })}
+                </td>
+                <td class="value" class:alert={display.over_limit > 0}>{display.over_limit}</td>
+                <td class="value">
+                  {t('wiring.latency_parts', {
+                    controller: display.last.controller_ms,
+                    service: display.last.service_ms,
+                    round_trip: display.last.round_trip_ms,
+                  })}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
       <button onclick={clearLatency}><Eraser />{t('wiring.latency_clear')}</button>
     {/if}
   </section>
 {/if}
 
 <style>
-  .latency table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 12px;
-  }
-
-  .latency th {
-    text-align: left;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-    padding: 4px 10px;
-  }
-
-  .latency td {
-    padding: 6px 10px;
-    border-top: 1px solid var(--border);
-  }
-
   .latency .value {
     text-align: right;
     font-variant-numeric: tabular-nums;
