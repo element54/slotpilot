@@ -361,6 +361,13 @@ error_codes! {
     InvalidVoice = BAD_REQUEST,
     /// The voice is larger than the service accepts.
     VoiceTooLarge = PAYLOAD_TOO_LARGE,
+    /// The request body is larger than the service accepts.
+    TooLarge = PAYLOAD_TOO_LARGE,
+    /// No such endpoint.
+    NotFound = NOT_FOUND,
+    /// The endpoint does not take this method; `Allow` lists those it
+    /// takes.
+    MethodNotAllowed = METHOD_NOT_ALLOWED,
     /// Something went wrong in the service; its log says what.
     Internal = INTERNAL_SERVER_ERROR,
 }
@@ -425,8 +432,12 @@ impl From<AuthError> for ApiError {
 }
 
 impl From<JsonRejection> for ApiError {
-    fn from(_: JsonRejection) -> Self {
-        ApiError::Code(ErrorCode::BadRequest)
+    fn from(rejection: JsonRejection) -> Self {
+        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ErrorCode::TooLarge
+        } else {
+            ErrorCode::BadRequest
+        })
     }
 }
 
@@ -962,6 +973,51 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         let token = reply.token();
         (service, token)
+    }
+
+    #[tokio::test]
+    async fn wrong_bodies_are_refused_with_the_error_body() {
+        let service = service();
+        let send = |content_type: &'static str, body: Vec<u8>| {
+            let service = service.clone();
+            async move {
+                let request = Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/login")
+                    .header(header::HOST, "track.local:8080")
+                    .header(header::CONTENT_TYPE, content_type)
+                    .body(Body::from(body))
+                    .unwrap();
+                let response = service.oneshot(request).await.unwrap();
+                let status = response.status();
+                let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+            }
+        };
+        let bad = json!({"error": "bad_request"});
+        for (content_type, body) in [
+            ("application/json", b"{\"name\": ".to_vec()),
+            (
+                "application/json",
+                br#"{"name": 1, "password": "x"}"#.to_vec(),
+            ),
+            ("text/plain", br#"{"name": "a", "password": "b"}"#.to_vec()),
+        ] {
+            assert_eq!(
+                send(content_type, body).await,
+                (StatusCode::BAD_REQUEST, bad.clone())
+            );
+        }
+        // Over axum's default limit of 2 MB.
+        let mut large = br#"{"name": ""#.to_vec();
+        large.resize(3 * 1024 * 1024, b'a');
+        large.extend_from_slice(br#"", "password": "x"}"#);
+        assert_eq!(
+            send("application/json", large).await,
+            (StatusCode::PAYLOAD_TOO_LARGE, json!({"error": "too_large"}))
+        );
     }
 
     #[test]

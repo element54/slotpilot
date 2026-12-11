@@ -17,6 +17,7 @@
 use std::io::Write;
 
 use axum::Json;
+use axum::extract::multipart::MultipartError;
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
@@ -218,8 +219,13 @@ struct VoiceUpload {
     config: Vec<u8>,
 }
 
-fn bad_request<E>(_: E) -> ApiError {
-    ApiError::Code(ErrorCode::BadRequest)
+/// A form that cannot be read: too large for the body limit, or no form.
+fn bad_form(error: MultipartError) -> ApiError {
+    ApiError::Code(if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ErrorCode::VoiceTooLarge
+    } else {
+        ErrorCode::BadRequest
+    })
 }
 
 /// Install an uploaded voice
@@ -256,7 +262,7 @@ async fn upload(
     as_admin(&state, &headers, |_| Ok(())).await?;
     let mut model = None;
     let mut config: Option<Vec<u8>> = None;
-    while let Some(mut field) = form.next_field().await.map_err(bad_request)? {
+    while let Some(mut field) = form.next_field().await.map_err(bad_form)? {
         match field.name() {
             Some("model") => {
                 let name = field.file_name().unwrap_or_default().to_owned();
@@ -266,7 +272,7 @@ async fn upload(
                     .map_err(internal)?
                     .map_err(internal)?;
                 let mut received: u64 = 0;
-                while let Some(chunk) = field.chunk().await.map_err(bad_request)? {
+                while let Some(chunk) = field.chunk().await.map_err(bad_form)? {
                     received += chunk.len() as u64;
                     if received > MAX_MODEL_BYTES {
                         return Err(ApiError::Code(ErrorCode::VoiceTooLarge));
@@ -278,7 +284,7 @@ async fn upload(
             }
             Some("config") => {
                 let mut bytes = Vec::new();
-                while let Some(chunk) = field.chunk().await.map_err(bad_request)? {
+                while let Some(chunk) = field.chunk().await.map_err(bad_form)? {
                     bytes.extend_from_slice(&chunk);
                     if bytes.len() as u64 > MAX_CONFIG_BYTES {
                         return Err(ApiError::Code(ErrorCode::VoiceTooLarge));

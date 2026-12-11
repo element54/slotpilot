@@ -9,7 +9,7 @@
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{BytesRejection, JsonRejection};
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware;
@@ -503,8 +503,15 @@ async fn upload_photo(
     State(state): State<RosterState>,
     headers: HeaderMap,
     Path(id): Path<i64>,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> ApiResult<Json<DriverDto>> {
+    let body = body.map_err(|rejection| {
+        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ErrorCode::PhotoTooLarge
+        } else {
+            ErrorCode::BadRequest
+        })
+    })?;
     staff(&state, &headers, Access::Change, move |app| {
         let driver = find_driver(app, DriverId(id))?;
         app.roster()
@@ -1495,6 +1502,11 @@ mod tests {
         largest.resize(MAX_PHOTO_BYTES, 0);
         assert_eq!(put(largest.clone()).await.status, StatusCode::OK);
         largest.push(0);
+        let reply = put(largest.clone()).await;
+        assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(reply.json(), json!({"error": "photo_too_large"}));
+        // Beyond the body limit too.
+        largest.extend_from_slice(&[0; 1024]);
         let reply = put(largest).await;
         assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
         assert_eq!(reply.json(), json!({"error": "photo_too_large"}));

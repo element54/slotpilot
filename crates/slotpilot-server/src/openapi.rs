@@ -41,7 +41,11 @@ pub const DOCS_PATH: &str = "/api/docs";
                        login (the `slotpilot_session` cookie); reading public data does not.\n\n\
                        Every error answer carries a JSON body `{\"error\": code}` (schema \
                        `Error`); each code has one HTTP status, and each answer lists the codes \
-                       it may carry. Any operation may also answer `internal` (500)."
+                       it may carry. Besides, any operation may answer `internal` (500), \
+                       `bad_request` (400) for a path or query parameter that does not parse, \
+                       and `too_large` (413) for a body over its limit; a path under `/api/` \
+                       that is no endpoint answers `not_found` (404), a method an endpoint \
+                       does not take `method_not_allowed` (405)."
     ),
     components(schemas(crate::api::ErrorBody)),
     tags(
