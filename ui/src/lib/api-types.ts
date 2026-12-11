@@ -1213,6 +1213,37 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/settings/cors': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the allowed web addresses
+     * @description The origins whose pages may call every endpoint with an API token. Not
+     *     with an API token (`login_only`).
+     *
+     *     Role: administrator.
+     */
+    get: operations['getCorsSettings'];
+    /**
+     * Change the allowed web addresses
+     * @description Replaces the list. Each address is kept as browsers send it in
+     *     `Origin` (lower case, without a default port or a `/` at the end);
+     *     the same one twice is kept once. Not with an API token (`login_only`).
+     *
+     *     Role: administrator.
+     */
+    put: operations['setCorsSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/settings/speech': {
     parameters: {
       query?: never;
@@ -2434,6 +2465,14 @@ export interface components {
       /** @description Taken back; it has no effect. */
       revoked: boolean;
     };
+    /** @description The web addresses whose pages may call every endpoint with an API token. */
+    CorsSettings: {
+      /**
+       * @description Origins such as `http://overlay.local:3000`: `http` or `https`, a
+       *     host and maybe a port; kept in the form browsers send in `Origin`.
+       */
+      origins: string[];
+    };
     /** @description A user's name and password. */
     Credentials: {
       name: string;
@@ -2645,6 +2684,7 @@ export interface components {
      *     - `login_only` (403): Only a user's login may do this, not an API token.
      *     - `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.
      *     - `unknown_token` (404): No API token with that id.
+     *     - `invalid_origin` (400): A web address must be `http://` or `https://`, a host and maybe a port, nothing else; at most 32.
      *     - `unknown_driver` (404): No driver with that id.
      *     - `unknown_car` (404): No car with that id.
      *     - `unknown_team` (404): No team with that id.
@@ -2725,6 +2765,7 @@ export interface components {
       | 'login_only'
       | 'invalid_expiry'
       | 'unknown_token'
+      | 'invalid_origin'
       | 'unknown_driver'
       | 'unknown_car'
       | 'unknown_team'
@@ -8832,6 +8873,110 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'unknown_preset';
+          };
+        };
+      };
+    };
+  };
+  getCorsSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The allowed web addresses */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CorsSettings'];
+        };
+      };
+      /** @description No valid login (`unauthorized`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /** @description Not an administrator (`forbidden`), or an API token (`login_only`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden' | 'login_only';
+          };
+        };
+      };
+    };
+  };
+  setCorsSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CorsSettings'];
+      };
+    };
+    responses: {
+      /** @description The web addresses as saved */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CorsSettings'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), or an address that is no web address or more than 32 (`invalid_origin`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_origin';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /** @description Not an administrator, or a page of another site without an API token (`forbidden`), or an API token (`login_only`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden' | 'login_only';
           };
         };
       };

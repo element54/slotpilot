@@ -304,6 +304,14 @@ const en: Record<keyof typeof de, Message> = {
   'action.cancel': 'Cancel',
   'action.save': 'Save',
   'tokens.title': 'API tokens',
+  'cors.title': 'Allowed web addresses',
+  'cors.hint':
+    'Pages from these addresses may call every endpoint in the browser, but only with an API token, never with the login of the browser. Without any, pages from elsewhere read public data only. Each change applies at once.',
+  'cors.none': 'No address allowed.',
+  'cors.address': 'Web address',
+  'cors.placeholder': 'http://overlay.local:3000',
+  'cors.add': 'Allow',
+  'cors.remove': 'Remove',
   'tokens.create': 'Create token',
   'tokens.none': 'No API tokens yet.',
   'tokens.name': 'Name',
@@ -343,6 +351,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.login_only': 'Only a login as a user may do this, not an API token.',
   'api_error.invalid_expiry': 'An API token expires after 1 to 3650 days, or never.',
   'api_error.unknown_token': 'There is no such API token.',
+  'api_error.invalid_origin':
+    'A web address is http:// or https://, a host name and maybe a port, nothing else; at most 32.',
   'password.title': 'Change password',
   'password.current': 'Current password',
   'password.new': 'New password',

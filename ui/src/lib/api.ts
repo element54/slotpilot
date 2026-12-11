@@ -77,6 +77,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   login_only: true,
   invalid_expiry: true,
   unknown_token: true,
+  invalid_origin: true,
   unknown_driver: true,
   unknown_car: true,
   unknown_team: true,
@@ -400,6 +401,21 @@ export class Api {
 
   revokeToken(id: number): Promise<void> {
     return this.#request('DELETE', `/api/tokens/${id}`);
+  }
+
+  /** The web addresses whose pages may call every endpoint with an API
+   * token. Administrators logged in only. */
+  async corsOrigins(): Promise<string[]> {
+    const settings: Schemas['CorsSettings'] = await this.#request('GET', '/api/settings/cors');
+    return settings.origins;
+  }
+
+  /** Replaces the allowed web addresses; answers them as saved. */
+  async setCorsOrigins(origins: string[]): Promise<string[]> {
+    const settings: Schemas['CorsSettings'] = await this.#request('PUT', '/api/settings/cors', {
+      origins,
+    } satisfies Schemas['CorsSettings']);
+    return settings.origins;
   }
 
   setRole(id: number, role: Role): Promise<User> {

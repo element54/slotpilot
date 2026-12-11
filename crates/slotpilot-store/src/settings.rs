@@ -15,6 +15,7 @@ const SESSION_LIFETIME_KEY: &str = "session_lifetime_s";
 const SETUP_CHOICES_KEY: &str = "setup_choices";
 const BROWSER_START_KEY: &str = "browser_start";
 const SPEECH_KEY: &str = "speech";
+const CORS_ORIGINS_KEY: &str = "cors_origins";
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +174,22 @@ impl Database {
         self.set_setting(SPEECH_KEY, &json)
     }
 
+    /// The web addresses (origins such as `http://overlay.local:3000`) whose
+    /// pages may call every endpoint with an API token; none unless set, or
+    /// if what is stored cannot be read. The server checks the addresses
+    /// before storing them.
+    pub fn cors_origins(&self) -> Result<Vec<String>, DbError> {
+        Ok(self
+            .setting(CORS_ORIGINS_KEY)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default())
+    }
+
+    pub fn set_cors_origins(&mut self, origins: &[String]) -> Result<(), DbError> {
+        let json = serde_json::to_string(origins).expect("origins serialize");
+        self.set_setting(CORS_ORIGINS_KEY, &json)
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>, DbError> {
         Ok(self
             .conn()
@@ -211,6 +228,17 @@ mod tests {
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
         db.set_setting(SESSION_LIFETIME_KEY, "0").unwrap();
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
+    }
+
+    #[test]
+    fn allowed_origins_are_none_until_set() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert!(db.cors_origins().unwrap().is_empty());
+        let origins = vec!["http://overlay.local:3000".to_owned()];
+        db.set_cors_origins(&origins).unwrap();
+        assert_eq!(db.cors_origins().unwrap(), origins);
+        db.set_setting(CORS_ORIGINS_KEY, "not json").unwrap();
+        assert!(db.cors_origins().unwrap().is_empty());
     }
 
     #[test]

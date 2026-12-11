@@ -311,6 +311,14 @@ const de = {
   'action.cancel': 'Abbrechen',
   'action.save': 'Speichern',
   'tokens.title': 'API-Tokens',
+  'cors.title': 'Erlaubte Web-Adressen',
+  'cors.hint':
+    'Webseiten von diesen Adressen dürfen im Browser jeden Endpunkt aufrufen, aber nur mit einem API-Token, nie mit der Anmeldung des Browsers. Ohne Eintrag lesen fremde Seiten nur öffentliche Daten. Jede Änderung gilt sofort.',
+  'cors.none': 'Keine Adresse freigegeben.',
+  'cors.address': 'Web-Adresse',
+  'cors.placeholder': 'http://overlay.local:3000',
+  'cors.add': 'Freigeben',
+  'cors.remove': 'Entfernen',
   'tokens.create': 'Token erstellen',
   'tokens.none': 'Noch keine API-Tokens.',
   'tokens.name': 'Name',
@@ -353,6 +361,8 @@ const de = {
     'Das geht nur mit einer Anmeldung als Benutzer, nicht mit einem API-Token.',
   'api_error.invalid_expiry': 'Ein API-Token läuft nach 1 bis 3650 Tagen ab oder nie.',
   'api_error.unknown_token': 'Dieses API-Token gibt es nicht.',
+  'api_error.invalid_origin':
+    'Eine Web-Adresse ist http:// oder https://, ein Rechnername und vielleicht ein Port, sonst nichts; höchstens 32.',
   'password.title': 'Passwort ändern',
   'password.current': 'Aktuelles Passwort',
   'password.new': 'Neues Passwort',

@@ -318,6 +318,9 @@ error_codes! {
     InvalidExpiry = BAD_REQUEST,
     /// No API token with that id.
     UnknownToken = NOT_FOUND,
+    /// A web address must be `http://` or `https://`, a host and maybe a
+    /// port, nothing else; at most 32.
+    InvalidOrigin = BAD_REQUEST,
     /// No driver with that id.
     UnknownDriver = NOT_FOUND,
     /// No car with that id.
