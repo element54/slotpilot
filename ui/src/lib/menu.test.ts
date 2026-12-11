@@ -315,8 +315,18 @@ describe('editor paths', () => {
   });
 
   it('has no forms on other pages', () => {
+    expect(pageUrl('records', { kind: 'new' })).toBe('/records');
+    expect(placeFromPath('/records/new')).toEqual({ page: 'race', editor: null });
+  });
+
+  it('shows a saved result under a path of its own, without a form for a new one', () => {
+    expect(pageUrl('results', { kind: 'view', id: '42' })).toBe('/results/42/view');
+    expect(placeFromPath('/results/42/view')).toEqual({
+      page: 'results',
+      editor: { kind: 'view', id: '42' },
+    });
     expect(pageUrl('results', { kind: 'new' })).toBe('/results');
-    expect(placeFromPath('/results/new')).toEqual({ page: 'race', editor: null });
+    expect(placeFromPath('/results/new')).toEqual({ page: 'results', editor: null });
   });
 
   it('reads back every form it writes', () => {
@@ -344,6 +354,7 @@ describe('editor paths', () => {
 describe('isWidePage', () => {
   it('gives the list pages the whole width', () => {
     for (const page of [
+      'results',
       'log',
       'drivers',
       'teams',
