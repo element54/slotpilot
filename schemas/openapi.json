@@ -9346,10 +9346,23 @@
         ],
         "type": "string"
       }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "description": "An API token (`sp_…`) that an administrator made on the page API tokens, sent as `Authorization: Bearer <token>`.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "cookieAuth": {
+        "description": "The session cookie that `POST /api/login` sets; browsers send it on their own.",
+        "in": "cookie",
+        "name": "slotpilot_session",
+        "type": "apiKey"
+      }
     }
   },
   "info": {
-    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login (the `slotpilot_session` cookie); reading public data does not.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `status` (what changes rarely: speech settings, the controller and its connection, a run interrupted by a crash, the mini race, penalty rules, the profiles to choose from; on connecting, whenever it changes, and again with a fresh snapshot to a client that missed messages), `snapshot` (the race as it stands: on connecting after the status, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Every client gets the same messages; reading needs no login. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs the login cookie sent with the upgrade request from a page of the service itself, with a role that may give it; `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`.",
+    "description": "The HTTP API of a SlotPilot service: what its own browser UI uses, open to other programs too. Endpoints that change something need a login; reading public data does not. A login is the session cookie `slotpilot_session` that `POST /api/login` sets (security scheme `cookieAuth`), or for programs an API token that an administrator made on the page API tokens (`/api-tokens`), sent as `Authorization: Bearer <token>` (`bearerAuth`); it has the role the token was made with. Operations that need a login list both. A bearer header wins over the cookie, also when its token fails (then there is no login). Requests that change something are refused from pages of other sites (`forbidden`, by their `Origin`) unless they carry a token.\n\nEvery error answer carries a JSON body `{\"error\": code}` (schema `Error`); each code has one HTTP status, and each answer lists the codes it may carry. Besides, any operation may answer `internal` (500), `bad_request` (400) for a path or query parameter that does not parse, and `too_large` (413) for a body over its limit; a path under `/api/` that is no endpoint answers `not_found` (404), a method an endpoint does not take `method_not_allowed` (405).\n\nEach operation says how stable it is in `x-stability`. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before (before 1.0, with a new minor version). `experimental`: still taking shape; it may change or go in any release.\n\nLive data comes over the WebSocket `/ws`, which OpenAPI does not describe as an operation; its messages are components here. The service sends JSON text messages of the schema `ServerMessage`, told apart by `type`: `status` (what changes rarely: speech settings, the controller and its connection, a run interrupted by a crash, the mini race, penalty rules, the profiles to choose from; on connecting, whenever it changes, and again with a fresh snapshot to a client that missed messages), `snapshot` (the race as it stands: on connecting after the status, after every change and ten times a second while a run is live or the start lights count down), `announcements` (the race events, after the snapshot that shows them) and, while administrators measure how long passes take to show, `probe` (answered with `probe_ack`). Every client gets the same messages; reading needs no login. A client sends commands, the schema `Command`, as `POST /api/commands` takes them. A command that changes something needs a login sent with the upgrade request, with a role that may give it: an API token as `Authorization: Bearer` from any program, or the login cookie from a page of the service itself (browsers cannot set the header, and the cookie from a page of another site does not count). The login is checked again for every command, so a revoked token counts no more. `chaos` and `probe_ack` need none. A refused command is answered only to its sender, with `error` and a code of `WsErrorCode`.",
     "license": {
       "identifier": "GPL-3.0-or-later",
       "name": "GPL-3.0-or-later"
@@ -9475,6 +9488,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Download a backup",
         "tags": [
           "backup"
@@ -9631,6 +9652,14 @@
             "description": "Larger than the service accepts (`backup_too_large`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Restore a backup",
         "tags": [
           "backup"
@@ -9707,6 +9736,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List cars",
         "tags": [
           "cars"
@@ -9815,6 +9852,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a car",
         "tags": [
           "cars"
@@ -9896,6 +9941,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Export the cars as CSV",
         "tags": [
           "cars"
@@ -9977,6 +10030,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Export the cars as JSON",
         "tags": [
           "cars"
@@ -10086,6 +10147,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Import cars",
         "tags": [
           "cars"
@@ -10189,6 +10258,14 @@
             "description": "No such car (`unknown_car`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a car",
         "tags": [
           "cars"
@@ -10334,6 +10411,14 @@
             "description": "No such car (`unknown_car`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a car",
         "tags": [
           "cars"
@@ -10497,6 +10582,15 @@
             "description": "The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
         "summary": "Run a command",
         "tags": [
           "race"
@@ -10588,6 +10682,14 @@
             "description": "No test runs (`test_not_running`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Stop the connector test",
         "tags": [
           "diagnostics"
@@ -10697,6 +10799,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "The connector test",
         "tags": [
           "diagnostics"
@@ -10822,6 +10932,14 @@
             "description": "Not in setup (`not_in_setup`), or a test runs (`test_running`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Start a connector test",
         "tags": [
           "diagnostics"
@@ -10949,6 +11067,14 @@
             "description": "No test runs (`test_not_running`), or the controller cannot do this or has another number of outputs (`unsupported`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Set the outputs of the controller under test",
         "tags": [
           "diagnostics"
@@ -11050,6 +11176,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Log raw bytes in the connector test, or not",
         "tags": [
           "diagnostics"
@@ -11177,6 +11311,14 @@
             "description": "No test runs (`test_not_running`), or it is no simulator (`unsupported`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Press something on the simulator under test",
         "tags": [
           "diagnostics"
@@ -11243,6 +11385,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Forget how long passes took to show",
         "tags": [
           "diagnostics"
@@ -11342,6 +11492,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Switch measuring how long passes take to show",
         "tags": [
           "diagnostics"
@@ -11418,6 +11576,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "OSRP devices on the network",
         "tags": [
           "diagnostics"
@@ -11518,6 +11684,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "The pins a device named",
         "tags": [
           "diagnostics"
@@ -11594,6 +11768,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Serial ports",
         "tags": [
           "diagnostics"
@@ -11667,6 +11849,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "The track test",
         "tags": [
           "diagnostics"
@@ -11827,6 +12017,14 @@
             "description": "Not in setup (`not_in_setup`), the controller is not connected (`not_connected`), or the lane has no relay (`no_relay`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Switch a lane's relay",
         "tags": [
           "diagnostics"
@@ -11903,6 +12101,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List drivers",
         "tags": [
           "drivers"
@@ -12011,6 +12217,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a driver",
         "tags": [
           "drivers"
@@ -12092,6 +12306,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Export the drivers as CSV",
         "tags": [
           "drivers"
@@ -12173,6 +12395,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Export the drivers as JSON",
         "tags": [
           "drivers"
@@ -12282,6 +12512,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Import drivers",
         "tags": [
           "drivers"
@@ -12385,6 +12623,14 @@
             "description": "No such driver (`unknown_driver`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a driver",
         "tags": [
           "drivers"
@@ -12530,6 +12776,14 @@
             "description": "No such driver (`unknown_driver`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a driver",
         "tags": [
           "drivers"
@@ -12633,6 +12887,14 @@
             "description": "No such driver (`unknown_driver`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a driver's photo",
         "tags": [
           "drivers"
@@ -12864,6 +13126,14 @@
             "description": "No JPEG, PNG or WebP image the service can read (`unsupported_photo`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Replace a driver's photo",
         "tags": [
           "drivers"
@@ -13087,6 +13357,15 @@
             "description": "Where the browser stands"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
         "summary": "Who is logged in",
         "tags": [
           "auth"
@@ -13227,6 +13506,14 @@
             }
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change one's own password",
         "tags": [
           "auth"
@@ -13303,6 +13590,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List presets",
         "tags": [
           "presets"
@@ -13411,6 +13706,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a preset",
         "tags": [
           "presets"
@@ -13513,6 +13816,14 @@
             "description": "No such preset (`unknown_preset`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a preset",
         "tags": [
           "presets"
@@ -13714,6 +14025,14 @@
             "description": "No such preset (`unknown_preset`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a preset",
         "tags": [
           "presets"
@@ -13849,6 +14168,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List race profiles",
         "tags": [
           "profiles"
@@ -13957,6 +14284,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a race profile",
         "tags": [
           "profiles"
@@ -14126,6 +14461,14 @@
             "description": "A race profile with that id exists, and `replace` is not set (`profile_exists`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Import a race profile",
         "tags": [
           "profiles"
@@ -14254,6 +14597,14 @@
             "description": "The chosen profile (`profile_in_use`) or the last usable one (`last_profile`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a race profile",
         "tags": [
           "profiles"
@@ -14361,6 +14712,14 @@
             "description": "No usable race profile with that id (`unknown_profile`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Read a race profile",
         "tags": [
           "profiles"
@@ -14505,6 +14864,14 @@
             "description": "No race profile with that id (`unknown_profile`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a race profile",
         "tags": [
           "profiles"
@@ -14660,6 +15027,14 @@
             "description": "No such result (`unknown_result`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a saved result",
         "tags": [
           "results"
@@ -14893,6 +15268,14 @@
             "description": "The result takes no corrections (`correction_not_allowed`), no such lap (`no_such_lap`), a lap time out of range (`invalid_lap_time`), laps that cannot be added or taken off (`invalid_laps`), or the result belongs to the run under way (`run_under_way`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Correct laps in a saved result",
         "tags": [
           "results"
@@ -15041,6 +15424,14 @@
             "description": "Not the entry's latest correction in force (`not_latest_correction`), the result takes no corrections (`correction_not_allowed`), or it belongs to the run under way (`run_under_way`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Take back a correction in a saved result",
         "tags": [
           "results"
@@ -15417,6 +15808,14 @@
             "description": "The result takes no such penalty (`penalty_not_allowed`), or belongs to the run under way (`run_under_way`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Give a penalty in a saved result",
         "tags": [
           "results"
@@ -15565,6 +15964,14 @@
             "description": "Taken back already (`penalty_revoked`), the result has no penalties (`penalty_not_allowed`), or it belongs to the run under way (`run_under_way`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Take back a penalty in a saved result",
         "tags": [
           "results"
@@ -15754,6 +16161,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Read the login settings",
         "tags": [
           "settings"
@@ -15861,6 +16276,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change the login settings",
         "tags": [
           "settings"
@@ -15934,6 +16357,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Read the browser settings",
         "tags": [
           "settings"
@@ -16065,6 +16496,14 @@
             "description": "No such preset (`unknown_preset`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change the browser settings",
         "tags": [
           "settings"
@@ -16138,6 +16577,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Read the speech output settings",
         "tags": [
           "settings"
@@ -16269,6 +16716,14 @@
             "description": "A voice that does not speak its language (`unknown_voice`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change the speech output settings",
         "tags": [
           "settings"
@@ -16335,6 +16790,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Clear the speech cache",
         "tags": [
           "settings"
@@ -16406,6 +16869,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "The speech cache",
         "tags": [
           "settings"
@@ -16504,6 +16975,14 @@
             "description": "The catalogue cannot be read (`catalog_unavailable`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "The Piper voice catalogue",
         "tags": [
           "settings"
@@ -16577,6 +17056,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "The Piper voices installed",
         "tags": [
           "settings"
@@ -16736,6 +17223,14 @@
             "description": "Larger than the service accepts: 512 MiB for the model, 1 MiB for the config (`voice_too_large`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Install an uploaded voice",
         "tags": [
           "settings"
@@ -16838,6 +17333,14 @@
             "description": "No such voice installed (`unknown_voice`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Remove a voice",
         "tags": [
           "settings"
@@ -16998,6 +17501,14 @@
             "description": "The catalogue cannot be read (`catalog_unavailable`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Download a voice of the catalogue",
         "tags": [
           "settings"
@@ -17327,6 +17838,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Announcements to prepare ahead",
         "tags": [
           "speech"
@@ -17426,6 +17945,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List teams",
         "tags": [
           "teams"
@@ -17560,6 +18087,14 @@
             "description": "A member is no driver (`unknown_driver`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a team",
         "tags": [
           "teams"
@@ -17663,6 +18198,14 @@
             "description": "No such team (`unknown_team`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a team",
         "tags": [
           "teams"
@@ -17810,6 +18353,14 @@
             "description": "No such team (`unknown_team`), or a member is no driver (`unknown_driver`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a team",
         "tags": [
           "teams"
@@ -17887,6 +18438,14 @@
             "description": "Not an administrator (`forbidden`), or an API token (`login_only`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List API tokens",
         "tags": [
           "tokens"
@@ -17996,6 +18555,14 @@
             "description": "Not an administrator, or the request came from a page of another site (`forbidden`); an API token (`login_only`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Make an API token",
         "tags": [
           "tokens"
@@ -18100,6 +18667,14 @@
             "description": "No such token (`unknown_token`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Revoke an API token",
         "tags": [
           "tokens"
@@ -18176,6 +18751,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List track profiles",
         "tags": [
           "profiles"
@@ -18284,6 +18867,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a track profile",
         "tags": [
           "profiles"
@@ -18453,6 +19044,14 @@
             "description": "A track profile with that id exists, and `replace` is not set (`profile_exists`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Import a track profile",
         "tags": [
           "profiles"
@@ -18581,6 +19180,14 @@
             "description": "The chosen profile (`profile_in_use`) or the last usable one (`last_profile`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a track profile",
         "tags": [
           "profiles"
@@ -18688,6 +19295,14 @@
             "description": "No usable track profile with that id (`unknown_profile`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Read a track profile",
         "tags": [
           "profiles"
@@ -18832,6 +19447,14 @@
             "description": "No track profile with that id (`unknown_profile`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a track profile",
         "tags": [
           "profiles"
@@ -18908,6 +19531,14 @@
             "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "List users",
         "tags": [
           "users"
@@ -19042,6 +19673,14 @@
             "description": "A user of that name exists, ignoring case (`name_taken`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Create a user",
         "tags": [
           "users"
@@ -19171,6 +19810,14 @@
             "description": "The last administrator (`last_admin`) or one's own account (`own_account`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Delete a user",
         "tags": [
           "users"
@@ -19311,6 +19958,14 @@
             "description": "No such user (`unknown_user`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Set a user's password",
         "tags": [
           "users"
@@ -19481,6 +20136,14 @@
             "description": "The last administrator would be demoted (`last_admin`)"
           }
         },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
         "summary": "Change a user's role",
         "tags": [
           "users"

@@ -42,7 +42,15 @@ pub const DOCS_PATH: &str = "/api/docs";
         title = "SlotPilot",
         description = "The HTTP API of a SlotPilot service: what its own browser UI uses, \
                        open to other programs too. Endpoints that change something need a \
-                       login (the `slotpilot_session` cookie); reading public data does not.\n\n\
+                       login; reading public data does not. A login is the session cookie \
+                       `slotpilot_session` that `POST /api/login` sets (security scheme \
+                       `cookieAuth`), or for programs an API token that an administrator made \
+                       on the page API tokens (`/api-tokens`), sent as `Authorization: Bearer \
+                       <token>` (`bearerAuth`); it has the role the token was made with. \
+                       Operations that need a login list both. A bearer header wins over the \
+                       cookie, also when its token fails (then there is no login). Requests \
+                       that change something are refused from pages of other sites \
+                       (`forbidden`, by their `Origin`) unless they carry a token.\n\n\
                        Every error answer carries a JSON body `{\"error\": code}` (schema \
                        `Error`); each code has one HTTP status, and each answer lists the codes \
                        it may carry. Besides, any operation may answer `internal` (500), \
@@ -69,9 +77,13 @@ pub const DOCS_PATH: &str = "/api/docs";
                        (answered with `probe_ack`). Every client gets the same messages; \
                        reading needs no login. A client sends commands, the schema `Command`, \
                        as `POST /api/commands` takes them. A command that changes something \
-                       needs the login cookie sent with the upgrade request from a page of the \
-                       service itself, with a role that may give it; `chaos` and `probe_ack` \
-                       need none. A refused command is answered only to its sender, with \
+                       needs a login sent with the upgrade request, with a role that may give \
+                       it: an API token as `Authorization: Bearer` from any program, or the \
+                       login cookie from a page of the service itself (browsers cannot set \
+                       the header, and the cookie from a page of another site does not \
+                       count). The login is checked again for every command, so a revoked \
+                       token counts no more. `chaos` and `probe_ack` need none. A refused \
+                       command is answered only to its sender, with \
                        `error` and a code of `WsErrorCode`."
     ),
     components(schemas(
@@ -330,12 +342,62 @@ fn error_bodies(json: &mut serde_json::Value) {
     }
 }
 
+/// Operations that take a login without needing one: who is logged in,
+/// and the commands, of which `chaos` needs none.
+const LOGIN_OPTIONAL: &[&str] = &["getMe", "runCommand"];
+
+/// The ways to log in (`securitySchemes`), and on every operation the ways
+/// it takes (`security`), as its description's role says: none for `Role:
+/// none.`, else the cookie or an API token, either. Operations of
+/// `LOGIN_OPTIONAL` take them without needing one.
+fn security(json: &mut serde_json::Value) {
+    json["components"]["securitySchemes"] = serde_json::json!({
+        "cookieAuth": {
+            "type": "apiKey",
+            "in": "cookie",
+            "name": crate::api::SESSION_COOKIE,
+            "description": "The session cookie that `POST /api/login` sets; browsers send it \
+                            on their own.",
+        },
+        "bearerAuth": {
+            "type": "http",
+            "scheme": "bearer",
+            "description": "An API token (`sp_…`) that an administrator made on the page API \
+                            tokens, sent as `Authorization: Bearer <token>`.",
+        },
+    });
+    let operations = json
+        .get_mut("paths")
+        .and_then(serde_json::Value::as_object_mut)
+        .into_iter()
+        .flat_map(|paths| paths.values_mut())
+        .filter_map(serde_json::Value::as_object_mut)
+        .flat_map(|item| item.values_mut());
+    for operation in operations {
+        let description = operation["description"].as_str().unwrap_or_default();
+        let id = operation["operationId"].as_str().unwrap_or_default();
+        let optional = LOGIN_OPTIONAL.contains(&id);
+        if description.contains("Role: none.") && !optional {
+            continue;
+        }
+        let mut ways = vec![
+            serde_json::json!({"cookieAuth": []}),
+            serde_json::json!({"bearerAuth": []}),
+        ];
+        if optional {
+            ways.push(serde_json::json!({}));
+        }
+        operation["security"] = serde_json::Value::Array(ways);
+    }
+}
+
 /// The specification as JSON, as it is served: with the file formats of
-/// `FILE_SCHEMAS` it uses, and the error body on every error answer
-/// (`error_bodies`).
+/// `FILE_SCHEMAS` it uses, the error body on every error answer
+/// (`error_bodies`), and the ways to log in (`security`).
 fn finish(spec: utoipa::openapi::OpenApi) -> serde_json::Value {
     let mut json = serde_json::to_value(&spec).expect("the specification turns into JSON");
     error_bodies(&mut json);
+    security(&mut json);
     if let Some(schemas) = json
         .pointer_mut("/components/schemas")
         .and_then(serde_json::Value::as_object_mut)
@@ -776,6 +838,51 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn operations_that_need_a_login_take_the_cookie_or_a_token() {
+        let spec = specification();
+        let schemes = &spec["components"]["securitySchemes"];
+        assert_eq!(
+            schemes["cookieAuth"],
+            serde_json::json!({
+                "type": "apiKey",
+                "in": "cookie",
+                "name": "slotpilot_session",
+                "description": schemes["cookieAuth"]["description"],
+            })
+        );
+        assert_eq!(schemes["bearerAuth"]["type"], "http");
+        assert_eq!(schemes["bearerAuth"]["scheme"], "bearer");
+        let either = serde_json::json!([{"cookieAuth": []}, {"bearerAuth": []}]);
+        let optional = serde_json::json!([{"cookieAuth": []}, {"bearerAuth": []}, {}]);
+        let mut public = 0;
+        for (method, path, operation) in operations(&spec) {
+            let description = operation["description"].as_str().unwrap();
+            let id = operation["operationId"].as_str().unwrap();
+            let security = operation.get("security");
+            if LOGIN_OPTIONAL.contains(&id) {
+                assert_eq!(security, Some(&optional), "{method} {path}");
+            } else if description.contains("Role: none.") {
+                public += 1;
+                assert_eq!(security, None, "{method} {path}");
+            } else {
+                assert_eq!(security, Some(&either), "{method} {path}");
+            }
+        }
+        assert!(public > 10, "{public}");
+        assert_eq!(spec["paths"]["/api/users"]["get"]["security"], either);
+        assert_eq!(spec["paths"]["/api/results"]["get"].get("security"), None);
+        assert_eq!(spec["paths"]["/api/me"]["get"]["security"], optional);
+        // What utoipa reads back as security.
+        let parsed: utoipa::openapi::OpenApi = serde_json::from_value({
+            let mut made = spec.clone();
+            made["components"]["schemas"] = serde_json::json!({});
+            made
+        })
+        .unwrap();
+        assert!(parsed.components.unwrap().security_schemes.len() == 2);
     }
 
     #[test]
