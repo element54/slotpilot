@@ -396,6 +396,43 @@
   </fieldset>
 {/snippet}
 
+{#snippet pinCells(form: PinForm, label: string, level: MessageKey, max: number)}
+  <!-- The same fields as `pin`, as two cells of a table row. -->
+  {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
+  {@const hint = pinHint(devicePins, form.number, use)}
+  <td>
+    <input
+      type="number"
+      min="1"
+      {max}
+      step="1"
+      aria-label={`${label}: ${t('profiles.pin_number')}`}
+      placeholder={t('profiles.pin_none')}
+      value={form.number ?? ''}
+      list={devicePins.length > 0 ? `device-pins-${use}` : undefined}
+      oninput={(e) => (form.number = numberOf(e.currentTarget))}
+    />
+    {#if hint !== null}
+      <small class="pin-hint" class:missing={'missing' in hint}>
+        {'label' in hint ? hint.label : t('profiles.pin_missing')}
+      </small>
+    {/if}
+  </td>
+  <td>
+    <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
+      <option value="low">{t('profiles.level.low')}</option>
+      <option value="high">{t('profiles.level.high')}</option>
+    </select>
+  </td>
+{/snippet}
+
+{#snippet lampRow(form: PinForm, label: string)}
+  <tr>
+    <th scope="row">{label}</th>
+    {@render pinCells(form, label, 'profiles.level.on', limits.output)}
+  </tr>
+{/snippet}
+
 {#snippet chaosPin(form: ChaosForm, label: string, max: number)}
   <div class="chaos-pin">
     {@render pin(form, label, 'profiles.level.active', max)}
@@ -531,7 +568,7 @@
     {/if}
   </section>
 {:else if kind === 'tracks'}
-  <form class="panel editor form" onsubmit={saveTrack} novalidate>
+  <form class="panel editor form full" onsubmit={saveTrack} novalidate>
     <div class="editor-head">
       <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>{editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}</h2>
@@ -819,18 +856,46 @@
       <fieldset>
         <legend>{t('profiles.chaos_buttons')}</legend>
         <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
-        {#each track.chaosButtons as button, index (index)}
-          <div class="chaos-button">
-            {@render chaosPin(
-              button,
-              t('profiles.chaos_button', { number: index + 1 }),
-              limits.input,
-            )}
-            <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
-              {t('profiles.remove_chaos_button')}
-            </button>
-          </div>
-        {/each}
+        {#if track.chaosButtons.length > 0}
+          <table class="pin-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('profiles.chaos_button_heading')}</th>
+                <th scope="col">{t('profiles.pin_number')}</th>
+                <th scope="col">{t('profiles.level.active')}</th>
+                <th scope="col">{t('profiles.chaos_kind')}</th>
+                <th scope="col">
+                  <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each track.chaosButtons as button, index (index)}
+                {@const label = t('profiles.chaos_button', { number: index + 1 })}
+                <tr>
+                  <th scope="row">{label}</th>
+                  {@render pinCells(button, label, 'profiles.level.active', limits.input)}
+                  <td>
+                    <select
+                      value={button.switch ? 'switch' : 'button'}
+                      onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
+                      aria-label={`${label}: ${t('profiles.chaos_kind')}`}
+                      title={t('profiles.chaos_kind_hint')}
+                    >
+                      <option value="button">{t('profiles.chaos_kind.button')}</option>
+                      <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+                    </select>
+                  </td>
+                  <td>
+                    <button type="button" onclick={() => (track = removeChaosButton(track, index))}>
+                      {t('profiles.remove_chaos_button')}
+                    </button>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
         <div>
           <button type="button" onclick={() => (track = addChaosButton(track))}>
             {t('profiles.add_chaos_button')}
@@ -840,28 +905,22 @@
       <fieldset>
         <legend>{t('profiles.track_lights')}</legend>
         <p class="hint">{t('profiles.track_lights_hint')}</p>
-        <div class="wiring">
-          {#each track.startLights.red as red, index (index)}
-            {@render pin(
-              red,
-              t('profiles.light_red', { number: index + 1 }),
-              'profiles.level.on',
-              limits.output,
-            )}
-          {/each}
-          {@render pin(
-            track.startLights.green,
-            t('profiles.light_green'),
-            'profiles.level.on',
-            limits.output,
-          )}
-          {@render pin(
-            track.startLights.yellow,
-            t('profiles.light_yellow'),
-            'profiles.level.on',
-            limits.output,
-          )}
-        </div>
+        <table class="pin-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('profiles.lamp')}</th>
+              <th scope="col">{t('profiles.pin_number')}</th>
+              <th scope="col">{t('profiles.level.on')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each track.startLights.red as red, index (index)}
+              {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
+            {/each}
+            {@render lampRow(track.startLights.green, t('profiles.light_green'))}
+            {@render lampRow(track.startLights.yellow, t('profiles.light_yellow'))}
+          </tbody>
+        </table>
         <label class="check">
           <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
           <span>{t('profiles.light_yellow_blinks')}</span>
@@ -881,7 +940,7 @@
     </div>
   </form>
 {:else}
-  <form class="panel editor form" onsubmit={saveRace} novalidate>
+  <form class="panel editor form full" onsubmit={saveRace} novalidate>
     <div class="editor-head">
       <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
       <h2>{editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}</h2>
@@ -1802,12 +1861,6 @@
     color: var(--muted);
   }
 
-  .chaos-button {
-    display: flex;
-    gap: 12px;
-    align-items: end;
-  }
-
   .timing {
     flex: 1 0 100%;
     display: flex;
@@ -1868,6 +1921,44 @@
 
   .pin input {
     width: 80px;
+  }
+
+  /* Profile forms use the whole width of the page. */
+  .panel.editor.full,
+  p.over-editor {
+    max-width: none;
+  }
+
+  .pin-table {
+    border-collapse: collapse;
+    width: max-content;
+    max-width: 100%;
+  }
+
+  .pin-table th,
+  .pin-table td {
+    padding: 4px 12px 4px 0;
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .pin-table thead th {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .pin-table tbody th {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .pin-table td small {
+    display: block;
+  }
+
+  .pin-table input {
+    width: 90px;
   }
 
   .problems {

@@ -188,6 +188,7 @@ const de = {
   'profiles.add_chaos_button': 'Chaos-Taster hinzufügen',
   'profiles.remove_chaos_button': 'Entfernen',
   'profiles.chaos_button': 'Taster {number}',
+  'profiles.chaos_button_heading': 'Taster',
   'shortcuts.simulate_chaos_general': 'Simulierter Chaos-Taster ohne Spur',
   'shortcuts.simulate_sector':
     'Simulierter nächster Messpunkt der Spur 1 bis {lanes} (Tasten der oberen Buchstabenreihe ab Q), mit Speedtrap',
@@ -457,6 +458,7 @@ const de = {
   'profiles.track_lights': 'Startampel an der Zentrale',
   'profiles.track_lights_hint':
     'Ausgänge der Lampen, falls eine Ampel angeschlossen ist; sie leuchten wie die Ampel auf dem Bildschirm. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
+  'profiles.lamp': 'Lampe',
   'profiles.light_red': 'Rot {number}',
   'profiles.light_green': 'Grün',
   'profiles.light_yellow': 'Gelb',
