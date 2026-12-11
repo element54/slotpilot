@@ -35,3 +35,12 @@ export function formatClock(ms: number, round: 'up' | 'down'): string {
   const clock = `${pad(Math.floor((total % 3_600) / 60))}:${pad(total % 60)}`;
   return hours > 0 ? `${hours}:${clock}` : clock;
 }
+
+/** A moment (a UTC time, or milliseconds since 1970) in the browser's
+ * local time, written in the UI language. */
+export function formatWhen(when: string | number, language: string): string {
+  return new Date(when).toLocaleString(language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}

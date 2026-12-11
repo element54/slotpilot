@@ -41,8 +41,7 @@
   import { isCountingDown } from './lib/startLights';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import { Connection, serviceUrl } from './lib/connection.svelte';
-  import { formatLapTime, formatRaceClock } from './lib/format';
-  import { formatWhen } from './lib/results';
+  import { formatLapTime, formatRaceClock, formatWhen } from './lib/format';
   import {
     detectLanguage,
     translate,
@@ -582,6 +581,7 @@
       <BackupPage
         {api}
         {t}
+        {language}
         inSetup={snapshot?.state === 'setup' && !countingDown && snapshot.recovery === null}
         onloginchange={recheckLogin}
       />
@@ -613,6 +613,7 @@
         <ProfilesPage
           {api}
           {t}
+          {language}
           kind={page === 'track_profiles' ? 'tracks' : 'races'}
           {editor}
           onopen={openEditor}

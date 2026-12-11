@@ -8,7 +8,7 @@
   import DataTable from './DataTable.svelte';
   import { analysisUrl } from './lib/analysis';
   import { apiErrorText, type Api, type RecordLap, type TrackRecords } from './lib/api';
-  import { formatLapTime } from './lib/format';
+  import { formatLapTime, formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import {
     listsLaps,
@@ -19,7 +19,7 @@
     type RecordList,
     type RecordRow,
   } from './lib/records';
-  import { formatSeconds, formatWhen, resultTitle } from './lib/results';
+  import { formatSeconds, resultTitle } from './lib/results';
   import type { Column } from './lib/table';
   import { speedOf } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';

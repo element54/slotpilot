@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { formatWhen } from './lib/format';
   // Backup and restore of everything in one ZIP: database, profiles,
   // driver photos and voices. Administrators only; a restore only in setup.
   import { confirmDialog } from './lib/confirm';
   import { BACKUP_URL, type Api, type Restored, failureText } from './lib/api';
-  import type { MessageKey, Params } from './lib/i18n';
+  import type { Language, MessageKey, Params } from './lib/i18n';
   import { backupState } from './lib/transfer';
   import { pageUrl } from './lib/menu';
   import Download from '@lucide/svelte/icons/download';
@@ -12,13 +13,14 @@
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** Whether the service waits in setup, so a restore is possible. */
     inSetup: boolean;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
   }
 
-  let { api, t, inSetup, onloginchange }: Props = $props();
+  let { api, t, language, inSetup, onloginchange }: Props = $props();
 
   let file = $state<File | null>(null);
   let confirmed = $state(false);
@@ -80,7 +82,7 @@
     {#if restored}
       <p class="success" role="status">
         {t('backup.restored', {
-          created_at: new Date(restored.created_at).toLocaleString(),
+          created_at: formatWhen(restored.created_at, language),
           version: restored.app_version,
           path: restored.safety_backup,
         })}

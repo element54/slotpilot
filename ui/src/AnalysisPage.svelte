@@ -8,11 +8,11 @@
   // the race events with their lap.
   import { entryName, teamDrivers } from './lib/teams';
   import { apiErrorText, type Api, type RaceResult } from './lib/api';
-  import { formatLapTime } from './lib/format';
+  import { formatLapTime, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
-  import { formatWhen, raceProfileName, resultTitle } from './lib/results';
+  import { raceProfileName, resultTitle } from './lib/results';
   import { logUrl } from './lib/eventLog';
   import { speedOf, timingSummary } from './lib/timing';
   import { formatSpeed } from './lib/views/speed';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatLapTime, formatRaceClock } from './format';
+import { formatClock, formatLapTime, formatRaceClock, formatWhen } from './format';
 
 describe('formatClock', () => {
   it('shows minutes and whole seconds, rounded down', () => {
@@ -44,5 +44,16 @@ describe('formatRaceClock', () => {
 
   it('adds hours from an hour', () => {
     expect(formatRaceClock(3_741_400)).toBe('1:02:21.4');
+  });
+});
+
+describe('formatWhen', () => {
+  it('writes a moment in the UI language, whatever the browser speaks', () => {
+    const when = Date.UTC(2026, 11, 11, 12, 0);
+    expect(formatWhen(when, 'de')).toBe(
+      new Date(when).toLocaleString('de', { dateStyle: 'medium', timeStyle: 'short' }),
+    );
+    expect(formatWhen(new Date(when).toISOString(), 'en')).toContain('Dec 11, 2026');
+    expect(formatWhen(when, 'de')).toContain('11.12.2026');
   });
 });

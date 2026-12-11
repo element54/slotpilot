@@ -20,7 +20,8 @@
   import { laneName } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
   import type { Column } from './lib/table';
-  import { formatWhen, raceProfileName, resultTitle } from './lib/results';
+  import { formatWhen } from './lib/format';
+  import { raceProfileName, resultTitle } from './lib/results';
   import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis';
 
   interface Props {
