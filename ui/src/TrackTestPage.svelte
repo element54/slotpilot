@@ -126,6 +126,16 @@
     }
   }
 
+  async function switchLatency(on: boolean) {
+    try {
+      await api.switchLatency(on);
+      error = null;
+      await ask();
+    } catch (reason) {
+      failed(reason);
+    }
+  }
+
   async function clearLatency() {
     try {
       await api.clearLatency();
@@ -347,8 +357,18 @@
   <section class="panel latency">
     <h3>{t('wiring.latency')}</h3>
     <p class="muted">{t('wiring.latency_hint')}</p>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={diagnostics.latency_on}
+        onchange={(event) => switchLatency(event.currentTarget.checked)}
+      />
+      {t('wiring.latency_on')}
+    </label>
     {#if diagnostics.latency.length === 0}
-      <p class="muted">{t('wiring.latency_none')}</p>
+      <p class="muted">
+        {t(diagnostics.latency_on ? 'wiring.latency_none' : 'wiring.latency_off')}
+      </p>
     {:else}
       <div class="table-frame">
         <table>

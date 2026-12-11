@@ -1327,7 +1327,9 @@ const de = {
   'wiring.refuel': 'Tanken',
   'wiring.latency': 'Zeit bis zur Anzeige einer Durchfahrt',
   'wiring.latency_hint':
-    'Gemessen für jede Durchfahrt auf jeder offenen Anzeige (Rennleitung und Rennansichten), als Obergrenze: Alter der Durchfahrt beim Eintreffen von der Zentrale, dazu der Dienst und der Hin- und Rückweg zum Browser bis zur Darstellung. Erlaubt sind höchstens 200 ms.',
+    'Gemessen für jede Durchfahrt auf jeder offenen Anzeige (Rennleitung und Rennansichten), als Obergrenze: Alter der Durchfahrt beim Eintreffen von der Zentrale, dazu der Dienst und der Hin- und Rückweg zum Browser bis zur Darstellung. Erlaubt sind höchstens 200 ms. Gemessen wird nur, solange die Messung eingeschaltet ist; nach einem Neustart des Dienstes ist sie aus.',
+  'wiring.latency_on': 'Messung eingeschaltet',
+  'wiring.latency_off': 'Die Messung ist aus.',
   'wiring.latency_none':
     'Noch nichts gemessen. Jede Durchfahrt wird gemessen, sobald ein Browser sie anzeigt; mit dem Simulator in der Rennleitung 1–8 drücken.',
   'wiring.latency_display': 'Anzeige',

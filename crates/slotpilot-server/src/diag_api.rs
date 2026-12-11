@@ -8,7 +8,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::{delete, get, post, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
@@ -34,7 +34,10 @@ pub fn router(state: DiagState) -> Router {
         .route("/api/diagnostics/ports", get(ports))
         .route("/api/diagnostics/osrp", get(osrp_devices))
         .route("/api/diagnostics/pins", get(known_pins))
-        .route("/api/diagnostics/latency", delete(clear_latency))
+        .route(
+            "/api/diagnostics/latency",
+            put(switch_latency).delete(clear_latency),
+        )
         .route(
             "/api/diagnostics/connector",
             get(test_status).post(test_start).delete(test_stop),
@@ -92,6 +95,26 @@ async fn known_pins(
             query.track.as_deref(),
             query.device.as_deref(),
         )))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LatencyBody {
+    on: bool,
+}
+
+/// Switches measuring how long passes take to show on or off; it is off
+/// after every start of the service.
+async fn switch_latency(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    Json(body): Json<LatencyBody>,
+) -> ApiResult<StatusCode> {
+    admin(&state, &headers, move |state| {
+        state.app.set_latency(body.on);
+        Ok(StatusCode::NO_CONTENT)
     })
     .await
 }
@@ -659,6 +682,28 @@ mod tests {
     #[tokio::test]
     async fn administrators_see_and_clear_how_long_passes_take_to_show() {
         let f = fixture();
+        let (status, _) = f
+            .send(
+                Some(&f.race_control),
+                Method::PUT,
+                "/api/diagnostics/latency",
+                Some(json!({"on": true})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = f
+            .send(
+                Some(&f.admin),
+                Method::PUT,
+                "/api/diagnostics/latency",
+                Some(json!({"on": true})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, json) = f
+            .send(Some(&f.admin), Method::GET, "/api/diagnostics/track", None)
+            .await;
+        assert_eq!(json["latency_on"], true);
         let clock_ms = f.app.diagnostics().clock_ms.unwrap();
         let at = slotpilot_core::Timestamp::from_millis(clock_ms);
         let mut updates = f.app.subscribe();

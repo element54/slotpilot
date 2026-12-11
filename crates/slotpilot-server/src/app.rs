@@ -84,6 +84,9 @@ pub struct Diagnostics {
     pub can_switch: bool,
     /// How long passes took to show, per display.
     pub latency: Vec<DisplayLatency>,
+    /// Whether passes are measured: off until an administrator switches it
+    /// on, and after a restart.
+    pub latency_on: bool,
 }
 
 /// What a controller is and can do, as it says.
@@ -728,6 +731,12 @@ impl App {
             .clone()
             .filter(|power| power.len() == lanes)
             .unwrap_or_else(|| vec![snapshot.track_power; lanes]);
+        // One lock for both: a second in the same expression would wait
+        // for the first forever.
+        let (latency, latency_on) = {
+            let latency = lock(&self.latency);
+            (latency.report(), latency.is_on())
+        };
         Diagnostics {
             track: ProfileRef {
                 id: snapshot.track.id.clone(),
@@ -744,8 +753,18 @@ impl App {
             can_switch: connected
                 && in_setup(&snapshot, counting_down)
                 && relays.iter().any(|relay| *relay),
-            latency: lock(&self.latency).report(),
+            latency,
+            latency_on,
         }
+    }
+
+    /// Switches measuring how long passes take to show on or off.
+    pub fn set_latency(&self, on: bool) {
+        lock(&self.latency).set_on(on);
+        tracing::info!(
+            "measuring how long passes take to show switched {}",
+            if on { "on" } else { "off" }
+        );
     }
 
     /// Forgets how long passes took to show, e.g. to start afresh.
@@ -900,8 +919,15 @@ impl App {
         };
         self.publish();
         if let Some((lane, age)) = pass {
-            let id = lock(&self.latency).probe(lane, age, received, Instant::now());
-            let _ = self.updates.send(to_json(&ServerMessage::Probe { id }));
+            let id = {
+                let mut latency = lock(&self.latency);
+                latency
+                    .is_on()
+                    .then(|| latency.probe(lane, age, received, Instant::now()))
+            };
+            if let Some(id) = id {
+                let _ = self.updates.send(to_json(&ServerMessage::Probe { id }));
+            }
         }
     }
 
@@ -1633,8 +1659,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn passes_send_no_probe_until_an_administrator_switches_measuring_on() {
+        let (app, _events, _folder) = app();
+        assert!(!app.diagnostics().latency_on);
+        let mut updates = app.subscribe();
+        let at = app.session().controller().now();
+        app.track_event(TrackEvent::Pass { lane: 1, at });
+        let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(first["type"], "snapshot");
+        assert!(updates.try_recv().is_err());
+
+        // Switched off again, answers to the probes sent meanwhile no
+        // longer count.
+        app.set_latency(true);
+        assert!(app.diagnostics().latency_on);
+        app.track_event(TrackEvent::Pass { lane: 1, at });
+        let _snapshot = updates.try_recv().unwrap();
+        let probe: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        app.set_latency(false);
+        let ack = json!({"type": "probe_ack", "id": probe["id"], "display": "tv"}).to_string();
+        app.handle(&ack, None).unwrap();
+        assert!(app.diagnostics().latency.is_empty());
+        assert!(!app.diagnostics().latency_on);
+    }
+
+    #[test]
     fn a_pass_is_followed_by_a_probe_that_browsers_answer() {
         let (app, _events, _folder) = app();
+        app.set_latency(true);
         let mut updates = app.subscribe();
         let at = app.session().controller().now();
         app.track_event(TrackEvent::Pass { lane: 1, at });
