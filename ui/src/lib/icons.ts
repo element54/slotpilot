@@ -16,6 +16,7 @@ import DatabaseBackup from '@lucide/svelte/icons/database-backup';
 import Flag from '@lucide/svelte/icons/flag';
 import Gauge from '@lucide/svelte/icons/gauge';
 import Info from '@lucide/svelte/icons/info';
+import Key from '@lucide/svelte/icons/key';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 import ListOrdered from '@lucide/svelte/icons/list-ordered';
@@ -61,6 +62,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   race_profiles: SlidersHorizontal,
   track_profiles: Route,
   users: Users,
+  api_tokens: Key,
   track_test: Cable,
   connector_test: Plug,
   backup: DatabaseBackup,

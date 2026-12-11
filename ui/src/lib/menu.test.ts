@@ -96,6 +96,7 @@ describe('menuFor', () => {
         [
           'track_profiles',
           'users',
+          'api_tokens',
           ['settings', ['login_settings', 'browser_settings', 'speech_settings']],
           ['tools', ['track_test', 'connector_test', 'backup']],
         ],
@@ -165,6 +166,8 @@ describe('pageAllowed', () => {
     expect(pageAllowed('users', 'race_control')).toBe(false);
     expect(pageAllowed('track_profiles', 'admin')).toBe(true);
     expect(pageAllowed('users', 'admin')).toBe(true);
+    expect(pageAllowed('api_tokens', 'race_control')).toBe(false);
+    expect(pageAllowed('api_tokens', 'admin')).toBe(true);
     expect(pageAllowed('track_test', 'race_control')).toBe(false);
     expect(pageAllowed('track_test', 'admin')).toBe(true);
     expect(pageAllowed('connector_test', 'race_control')).toBe(false);
@@ -198,6 +201,7 @@ describe('entriesOf', () => {
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
       'users',
+      'api_tokens',
       'login_settings',
       'browser_settings',
       'speech_settings',
@@ -288,6 +292,8 @@ describe('editor paths', () => {
       '/race-profiles/short/copy',
     );
     expect(pageUrl('users', { kind: 'password', id: '3' })).toBe('/users/3/password');
+    expect(pageUrl('api_tokens', { kind: 'new' })).toBe('/api-tokens/new');
+    expect(placeFromPath('/api-tokens/1/edit')).toEqual({ page: 'api_tokens', editor: null });
     expect(placeFromPath('/drivers/12/edit/')).toEqual({
       page: 'drivers',
       editor: { kind: 'edit', id: '12' },
@@ -335,6 +341,7 @@ describe('editor paths', () => {
       ['drivers', { kind: 'edit', id: '1' }],
       ['race_profiles', { kind: 'copy', id: 'a.b' }],
       ['users', { kind: 'password', id: '7' }],
+      ['api_tokens', { kind: 'new' }],
     ] as const;
     for (const [page, editor] of editors) {
       expect(placeFromPath(pageUrl(page, editor))).toEqual({ page, editor });
@@ -362,6 +369,7 @@ describe('isWidePage', () => {
       'race_profiles',
       'track_profiles',
       'users',
+      'api_tokens',
     ] as const) {
       expect(isWidePage(page)).toBe(true);
     }

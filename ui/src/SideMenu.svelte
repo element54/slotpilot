@@ -74,6 +74,7 @@
     race_profiles: 'profiles.races',
     track_profiles: 'profiles.tracks',
     users: 'users.title',
+    api_tokens: 'tokens.title',
     track_test: 'wiring.page',
     connector_test: 'connector_test.page',
     backup: 'backup.title',

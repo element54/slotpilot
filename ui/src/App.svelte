@@ -28,6 +28,7 @@
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
   import LoginSettingsPage from './LoginSettingsPage.svelte';
   import UsersPage from './UsersPage.svelte';
+  import TokensPage from './TokensPage.svelte';
   import SpeechSettingsPage from './SpeechSettingsPage.svelte';
   import { Api, type Car, type Driver, type Me, type Team } from './lib/api';
   import { changeBadge, type Assignment } from './lib/teams';
@@ -545,6 +546,16 @@
         {api}
         user={me.user}
         {t}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
+    {:else if page === 'api_tokens' && me?.state === 'logged_in'}
+      <TokensPage
+        {api}
+        {t}
+        {language}
         {editor}
         onopen={openEditor}
         onclose={closeEditor}
