@@ -89,9 +89,9 @@ struct DriverDto {
 #[serde(deny_unknown_fields)]
 #[schema(as = DriverInput)]
 struct DriverBody {
-    /// Not empty, at most 100 characters.
+    /// Not empty; trimmed.
     name: String,
-    /// Exactly 3 characters, without spaces.
+    /// Exactly 3 characters, without spaces; saved in capitals.
     short_name: String,
     /// How announcements say the name, if not as written.
     #[serde(default)]
@@ -113,9 +113,9 @@ impl From<DriverBody> for DriverInput {
 #[serde(deny_unknown_fields)]
 #[schema(as = TeamInput)]
 struct TeamBody {
-    /// Not empty, at most 100 characters.
+    /// Not empty; trimmed.
     name: String,
-    /// Exactly 3 characters, without spaces.
+    /// Exactly 3 characters, without spaces; saved in capitals.
     short_name: String,
     /// How announcements say the name, if not as written.
     #[serde(default)]
@@ -167,7 +167,7 @@ impl From<Team> for TeamDto {
 #[serde(deny_unknown_fields)]
 #[schema(as = CarInput)]
 struct CarBody {
-    /// Not empty, at most 100 characters.
+    /// Not empty; trimmed.
     name: String,
     #[serde(default)]
     maker: Option<String>,
@@ -334,8 +334,7 @@ async fn drivers(
     responses(
         (status = CREATED, description = "The new driver", body = DriverDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`), a name too long \
-                                              (`name_too_long`) or a short name not of 3 \
+                                              name (`empty_name`) or a short name not of 3 \
                                               characters (`invalid_short_name`)"),
         NeedsLogin,
     )
@@ -370,8 +369,7 @@ async fn create_driver(
     responses(
         (status = OK, description = "The driver as changed", body = DriverDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`), a name too long \
-                                              (`name_too_long`) or a short name not of 3 \
+                                              name (`empty_name`) or a short name not of 3 \
                                               characters (`invalid_short_name`)"),
         (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
         NeedsLogin,
@@ -594,8 +592,7 @@ async fn teams(
     responses(
         (status = CREATED, description = "The new team", body = TeamDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`), a name too long \
-                                              (`name_too_long`), a short name not of 3 \
+                                              name (`empty_name`), a short name not of 3 \
                                               characters (`invalid_short_name`), or a driver \
                                               listed twice (`driver_twice`)"),
         (status = NOT_FOUND, description = "A member is no driver (`unknown_driver`)"),
@@ -632,8 +629,7 @@ async fn create_team(
     responses(
         (status = OK, description = "The team as changed", body = TeamDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`), a name too long \
-                                              (`name_too_long`), a short name not of 3 \
+                                              name (`empty_name`), a short name not of 3 \
                                               characters (`invalid_short_name`), or a driver \
                                               listed twice (`driver_twice`)"),
         (status = NOT_FOUND, description = "No such team (`unknown_team`), or a member is no \
@@ -726,8 +722,7 @@ async fn cars(
     responses(
         (status = CREATED, description = "The new car", body = CarDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`), a text too long \
-                                              (`name_too_long`) or a scale out of range \
+                                              name (`empty_name`) or a scale out of range \
                                               (`invalid_scale`)"),
         NeedsLogin,
     )
@@ -762,8 +757,7 @@ async fn create_car(
     responses(
         (status = OK, description = "The car as changed", body = CarDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an empty \
-                                              name (`empty_name`), a text too long \
-                                              (`name_too_long`) or a scale out of range \
+                                              name (`empty_name`) or a scale out of range \
                                               (`invalid_scale`)"),
         (status = NOT_FOUND, description = "No such car (`unknown_car`)"),
         NeedsLogin,
