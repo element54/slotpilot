@@ -5,6 +5,7 @@ import {
   addLane,
   addTimingPoint,
   laneRows,
+  RACE_TABS,
   newRaceForm,
   newTrackForm,
   raceFormFrom,
@@ -1063,5 +1064,20 @@ describe('laneRows', () => {
       trapSector: true,
       timingPoints: 2,
     });
+  });
+});
+
+describe('RACE_TABS', () => {
+  it('has eight tabs in order', () => {
+    expect(RACE_TABS).toEqual([
+      'general',
+      'race',
+      'practice',
+      'meeting',
+      'fuel',
+      'lights',
+      'penalties',
+      'changes',
+    ]);
   });
 });
