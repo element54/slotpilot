@@ -4,8 +4,10 @@
 //! shows (see `src/about_api.rs`) to `OUT_DIR`: the commit the service is
 //! built from, if known, and the licences of every crate it is linked with,
 //! plus Swagger UI's (see `src/openapi.rs`), whose files the service carries
-//! without a crate of their own. Its licence and notice also go to
-//! `OUT_DIR/third-party/` for the release archives.
+//! without a crate of their own, with the notices of the libraries bundled in
+//! it, checked in under `third-party/swagger-ui/` for the version embedded.
+//! Swagger UI's licence and notices also go to `OUT_DIR/third-party/` for the
+//! release archives.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -234,12 +236,17 @@ fn licenses(out: &Path) -> Result<Value, String> {
                 .is_some_and(|p| p["name"] == "utoipa-swagger-ui-vendored")
         });
     if let Some(vendored) = swagger_ui {
-        let (version, files) = swagger_ui_license(&folder(vendored)?)?;
+        let (version, mut files) = swagger_ui_license(&folder(vendored)?)?;
+        files.extend(swagger_ui_notices(&version));
         let third_party = out.join("third-party");
         fs::create_dir_all(&third_party).map_err(|error| error.to_string())?;
         for (name, text) in &files {
-            fs::write(third_party.join(format!("swagger-ui-{name}.txt")), text)
-                .map_err(|error| error.to_string())?;
+            let file = if name.starts_with("swagger-ui") {
+                name.clone()
+            } else {
+                format!("swagger-ui-{name}.txt")
+            };
+            fs::write(third_party.join(file), text).map_err(|error| error.to_string())?;
         }
         add(
             &json!("swagger-ui"),
@@ -256,6 +263,41 @@ fn licenses(out: &Path) -> Result<Value, String> {
         )
     });
     Ok(json!({ "packages": list, "texts": texts }))
+}
+
+/// Where the notices of the libraries bundled in Swagger UI are checked in
+/// (its source ZIP has none), with the Swagger UI version they belong to.
+const SWAGGER_UI_NOTICES: &str = "third-party/swagger-ui";
+
+/// The notices checked in for the libraries bundled in Swagger UI, by file
+/// name. Stops the build if they belong to another version than `version`,
+/// the one embedded, so an update cannot leave them stale.
+fn swagger_ui_notices(version: &str) -> BTreeMap<String, String> {
+    let dir = Path::new(SWAGGER_UI_NOTICES);
+    println!("cargo::rerun-if-changed={}", dir.display());
+    let read = |name: &str| {
+        fs::read_to_string(dir.join(name))
+            .unwrap_or_else(|error| panic!("{}/{name}: {error}", dir.display()))
+            .replace("\r\n", "\n")
+    };
+    let noticed = read("VERSION");
+    if noticed.trim() != version {
+        panic!(
+            "the service embeds Swagger UI {version}, but the notices in {} are of {}: \
+             take swagger-ui-bundle.js.LICENSE.txt and \
+             swagger-ui-standalone-preset.js.LICENSE.txt from the npm package \
+             swagger-ui-dist {version} and write {version} to VERSION there",
+            dir.display(),
+            noticed.trim()
+        );
+    }
+    [
+        "swagger-ui-bundle.js.LICENSE.txt",
+        "swagger-ui-standalone-preset.js.LICENSE.txt",
+    ]
+    .into_iter()
+    .map(|name| (name.to_owned(), read(name)))
+    .collect()
 }
 
 /// Swagger UI's version and its licence and notice, from the ZIP of its

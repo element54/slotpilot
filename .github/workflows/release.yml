@@ -121,7 +121,9 @@ jobs:
           # The UI's icons are Lucide (ISC, some MIT); their notice travels too.
           cp ui/node_modules/@lucide/svelte/LICENSE "dist/$name/third-party/lucide-LICENSE.txt"
           # Swagger UI (Apache-2.0), built in for the API docs: its licence
-          # and notice, taken from its sources by the build script.
+          # and notice, taken from its sources by the build script, and the
+          # notices of the libraries bundled in it, checked in under
+          # crates/slotpilot-server/third-party/swagger-ui/.
           cp "${{ steps.build.outputs.out_dir }}"/third-party/* "dist/$name/third-party/"
           cd dist
           case "${{ matrix.target }}" in

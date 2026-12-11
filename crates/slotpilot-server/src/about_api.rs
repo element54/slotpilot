@@ -187,6 +187,16 @@ mod tests {
         };
         assert!(text("LICENSE").contains("Apache License"));
         assert!(text("NOTICE").contains("swagger-ui"));
+        // The notices of the libraries bundled in it, checked in for the
+        // version embedded.
+        let checked_in = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/third-party/swagger-ui/VERSION"
+        );
+        let version = std::fs::read_to_string(checked_in).unwrap();
+        assert_eq!(swagger_ui["version"], version.trim());
+        assert!(text("swagger-ui-bundle.js.LICENSE.txt").contains("DOMPurify"));
+        assert!(text("swagger-ui-standalone-preset.js.LICENSE.txt").contains("js-yaml"));
         // Crates of the other SlotPilot crates too, but not those crates.
         assert!(named("rusqlite").is_some());
         assert!(named("slotpilot-core").is_none());
