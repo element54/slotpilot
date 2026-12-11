@@ -1,0 +1,173 @@
+<script lang="ts">
+  // Giving a penalty: to whom, from the race profile's catalog or entered
+  // freely. Race control (PenaltyPanel) and saved results use it alike.
+  import { confirmDialog } from './lib/confirm';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { penaltyFromInput, penaltyText, type PenaltyKind } from './lib/penalties';
+  import type { Penalty } from './lib/protocol';
+  import Gavel from '@lucide/svelte/icons/gavel';
+
+  let {
+    targets,
+    kinds,
+    catalog,
+    replacement = $bindable(),
+    stopAndGoHint = null,
+    t,
+    ongive,
+  }: {
+    /** Who may get one, in order: an id and its name. */
+    targets: readonly { id: number; label: string }[];
+    kinds: readonly PenaltyKind[];
+    /** The race profile's named penalties of the kinds allowed. */
+    catalog: readonly { name: string; penalty: Penalty }[];
+    /** For a saved result: the seconds a stop-and-go adds at once, as it
+     * can no longer be served; `undefined` during a run. */
+    replacement?: number;
+    /** How a stop-and-go is served, shown when it is chosen. */
+    stopAndGoHint?: string | null;
+    t: (key: MessageKey, params?: Params) => string;
+    ongive: (target: number, penalty: Penalty, name: string | null) => void;
+  } = $props();
+
+  let target = $state<number | null>(null);
+  let kind = $state<PenaltyKind>('time');
+  let value = $state(5);
+  let reason = $state('');
+
+  $effect(() => {
+    if (target === null || !targets.some((each) => each.id === target)) {
+      target = targets[0]?.id ?? null;
+    }
+    if (!kinds.includes(kind)) kind = kinds[0] ?? 'disqualified';
+  });
+
+  const free = $derived(penaltyFromInput(kind, value));
+  const allowed = $derived(catalog.filter((named) => kinds.includes(named.penalty.kind)));
+
+  async function give(penalty: Penalty, name: string | null) {
+    if (target === null) return;
+    const who = targets.find((each) => each.id === target)?.label ?? '';
+    if (
+      penalty.kind === 'disqualified' &&
+      !(await confirmDialog(t, t('penalties.confirm_disqualify', { name: who }), { danger: true }))
+    )
+      return;
+    ongive(target, penalty, name);
+  }
+
+  function giveFree(event: SubmitEvent) {
+    event.preventDefault();
+    if (free === null) return;
+    const name = reason.trim();
+    void give(free, name === '' ? null : name);
+    reason = '';
+  }
+</script>
+
+<div class="give no-print">
+  <label>
+    <span>{t('penalties.driver')}</span>
+    <select bind:value={target}>
+      {#each targets as each (each.id)}
+        <option value={each.id}>{each.label}</option>
+      {/each}
+    </select>
+  </label>
+  {#if allowed.length > 0}
+    <div class="catalog" role="group" aria-label={t('penalties.catalog')}>
+      {#each allowed as named, index (index)}
+        <button
+          type="button"
+          disabled={target === null}
+          title={penaltyText(named.penalty, t)}
+          onclick={() => give(named.penalty, named.name)}
+        >
+          {named.name}
+        </button>
+      {/each}
+    </div>
+  {/if}
+  <form class="free" onsubmit={giveFree}>
+    <select bind:value={kind} aria-label={t('penalties.kind')}>
+      {#each kinds as each (each)}
+        <option value={each}>{t(`penalties.kind.${each}`)}</option>
+      {/each}
+    </select>
+    {#if kind === 'time' || kind === 'laps'}
+      <label class="amount">
+        <input
+          type="number"
+          min={kind === 'time' ? 0.1 : 1}
+          step={kind === 'time' ? 0.1 : 1}
+          bind:value
+        />
+        <span>{kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}</span>
+      </label>
+    {:else if kind === 'stop_and_go' && replacement !== undefined}
+      <label class="amount">
+        <span>{t('results.penalty_replacement')}</span>
+        <input type="number" min="0" step="0.1" bind:value={replacement} />
+        <span>{t('penalties.unit_seconds')}</span>
+      </label>
+    {/if}
+    <input
+      class="reason"
+      type="text"
+      maxlength="60"
+      placeholder={t('penalties.reason')}
+      bind:value={reason}
+    />
+    <button class="primary" disabled={target === null || free === null}>
+      <Gavel />{t('penalties.give')}
+    </button>
+  </form>
+  {#if kind === 'stop_and_go' && stopAndGoHint}
+    <p class="hint">{stopAndGoHint}</p>
+  {/if}
+</div>
+
+<style>
+  .give {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 10px;
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  label > span {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .catalog,
+  .free {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .amount {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .amount input {
+    width: 5em;
+  }
+
+  .reason {
+    width: 12em;
+  }
+
+  .hint {
+    flex-basis: 100%;
+  }
+</style>

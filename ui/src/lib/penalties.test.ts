@@ -6,9 +6,13 @@ import {
   penaltyFromInput,
   penaltyKindsFor,
   penaltyText,
+  catalogOf,
+  replacementOf,
   resultPenaltyFromInput,
   resultPenaltyKinds,
+  resultPenaltyOf,
 } from './penalties';
+import type { RaceFile } from './profiles';
 import type { PenaltyEntry } from './protocol';
 
 const de = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -138,5 +142,50 @@ describe('resultPenaltyFromInput', () => {
       kind: 'disqualified',
     });
     expect(resultPenaltyFromInput('time', 0, 20)).toBeNull();
+  });
+});
+
+describe('resultPenaltyOf', () => {
+  it('turns a penalty of the run into one of a saved result', () => {
+    expect(resultPenaltyOf({ kind: 'time', time_ms: 5500 }, 20)).toEqual({
+      kind: 'time',
+      time_s: 5.5,
+    });
+    expect(resultPenaltyOf({ kind: 'laps', laps: 2 }, 20)).toEqual({ kind: 'laps', laps: 2 });
+    expect(resultPenaltyOf({ kind: 'disqualified' }, 20)).toEqual({ kind: 'disqualified' });
+  });
+
+  it('replaces a stop-and-go at once, as it can no longer be served', () => {
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, 15)).toEqual({
+      kind: 'stop_and_go',
+      replacement_s: 15,
+    });
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, -1)).toBeNull();
+  });
+});
+
+describe('catalogOf', () => {
+  const file = (penalties?: RaceFile['penalties']) => ({ penalties }) as RaceFile;
+
+  it('reads the catalog of a race profile file in the units of the run', () => {
+    expect(
+      catalogOf(
+        file({
+          catalog: [
+            { name: 'Cut', penalty: { kind: 'time', time_s: 5 } },
+            { name: 'Off', penalty: { kind: 'stop_and_go' } },
+          ],
+        }),
+      ),
+    ).toEqual([
+      { name: 'Cut', penalty: { kind: 'time', time_ms: 5000 } },
+      { name: 'Off', penalty: { kind: 'stop_and_go' } },
+    ]);
+    expect(catalogOf(file())).toEqual([]);
+  });
+
+  it('reads the replacement of a stop-and-go, 20 s by default', () => {
+    expect(replacementOf(file({ stop_and_go: { replacement_s: 30 } }))).toBe(30);
+    expect(replacementOf(file())).toBe(20);
   });
 });

@@ -4,6 +4,7 @@
 import type { ResultKind, ResultPenaltyKind } from './api';
 import type { MessageKey, Params } from './i18n';
 import type { Penalty, PenaltyEntry, SessionKind, Standing } from './protocol';
+import type { PenaltyFile, RaceFile } from './profiles';
 
 type T = (key: MessageKey, params?: Params) => string;
 
@@ -119,19 +120,44 @@ export function resultPenaltyFromInput(
   value: number,
   replacementS: number,
 ): ResultPenaltyKind | null {
-  if (kind === 'stop_and_go') {
-    return Number.isFinite(replacementS) && replacementS >= 0
-      ? { kind, replacement_s: replacementS }
-      : null;
-  }
-  const penalty = penaltyFromInput(kind, value);
-  if (penalty === null) return null;
+  const penalty = kind === 'stop_and_go' ? { kind } : penaltyFromInput(kind, value);
+  return penalty === null ? null : resultPenaltyOf(penalty, replacementS);
+}
+
+/** `penalty` for a saved result: a stop-and-go can no longer be served
+ * and is replaced at once by `replacementS` seconds; `null` for a
+ * replacement that is no number of seconds. */
+export function resultPenaltyOf(penalty: Penalty, replacementS: number): ResultPenaltyKind | null {
   switch (penalty.kind) {
     case 'time':
       return { kind: 'time', time_s: penalty.time_ms / 1000 };
     case 'laps':
       return penalty;
-    default:
+    case 'stop_and_go':
+      return Number.isFinite(replacementS) && replacementS >= 0
+        ? { kind: 'stop_and_go', replacement_s: replacementS }
+        : null;
+    case 'disqualified':
       return { kind: 'disqualified' };
   }
+}
+
+/** A penalty of a race profile file in the units of the run. */
+function penaltyOfFile(penalty: PenaltyFile): Penalty {
+  return penalty.kind === 'time'
+    ? { kind: 'time', time_ms: Math.round(penalty.time_s * 1000) }
+    : penalty;
+}
+
+/** The named penalties of a race profile file, as race control picks them. */
+export function catalogOf(file: RaceFile): { name: string; penalty: Penalty }[] {
+  return (file.penalties?.catalog ?? []).map((named) => ({
+    name: named.name,
+    penalty: penaltyOfFile(named.penalty),
+  }));
+}
+
+/** The seconds a stop-and-go not served adds, as the race profile says. */
+export function replacementOf(file: RaceFile): number {
+  return file.penalties?.stop_and_go?.replacement_s ?? 20;
 }
