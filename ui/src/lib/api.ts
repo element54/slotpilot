@@ -4,7 +4,7 @@
 // schemas/openapi.json); the names here are aliases of them, kept for the
 // rest of the UI.
 
-import { licenseEntries, type About, type LicenseEntry } from './about';
+import { licenseEntries, type LicenseEntry } from './about';
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 import type { Profile, RaceFile, TrackFile } from './profiles';
@@ -584,7 +584,7 @@ export class Api {
   }
 
   /** The service's version and source; needs no login. */
-  about(): Promise<About> {
+  about(): Promise<Schemas['About']> {
     return this.#request('GET', '/api/about');
   }
 

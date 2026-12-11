@@ -2,7 +2,10 @@
 // what SlotPilot ships, in the browser UI (`/licenses.json`, written by
 // `build/licenses.ts`) and in the service (`/api/about/licenses`).
 
-/** What `GET /api/about` says. */
+/** What `GET /api/about` says. Written out rather than taken from
+ * `api-types.ts`: the UI build's own scripts (`build/licenses.ts`) read this
+ * file with Node's module resolution; `Api.about` gives the generated type,
+ * which is the same. */
 export interface About {
   version: string;
   /** The commit the service was built from; `null` if unknown. */
