@@ -6,6 +6,8 @@
 //! - the SQLite database `slotpilot.db` ([`Database`]) with users and their
 //!   sessions, settings, drivers, teams, cars and which of them are on which
 //!   lane;
+//! - API tokens for programs, stored by the hash of their secret
+//!   ([`ApiToken`]);
 //! - presets of race views in the database ([`Preset`]);
 //! - driver photos as files in `photos/` ([`Photos`]);
 //! - drivers and cars exported to and imported from a file each
@@ -16,6 +18,7 @@
 //!   ([`Database::append_journal`]);
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]).
 
+pub mod api_tokens;
 pub mod backup;
 pub mod cars;
 pub mod db;
@@ -39,6 +42,7 @@ pub mod settings;
 pub mod teams;
 pub mod users;
 
+pub use api_tokens::{ApiToken, NewApiToken};
 pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Limits, Manifest, StagedRestore,
     stage_restore, write_backup,
