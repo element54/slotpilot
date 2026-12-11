@@ -479,3 +479,157 @@ async fn serve_client(socket: &mut WebSocket, app: &App, auth: &Auth, token: Opt
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::Value;
+    use slotpilot_store::Role;
+    use tokio_tungstenite::tungstenite::Message as WsMessage;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    use super::*;
+    use crate::app::tests::{app_on, snapshot};
+
+    type Client = tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >;
+
+    /// The WebSocket of a service on a free port, with the administrator
+    /// Anna's login and an API token of race control.
+    struct Fixture {
+        app: App,
+        auth: Auth,
+        addr: SocketAddr,
+        admin: String,
+        bot: String,
+        _folder: tempfile::TempDir,
+    }
+
+    async fn fixture() -> Fixture {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = app_on(&folder, db.clone());
+        let auth = Auth::shared(db);
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        let bot = auth
+            .create_token(Some(&admin), "Bot", Role::RaceControl, None)
+            .unwrap()
+            .secret;
+        let router = Router::new()
+            .route("/ws", get(websocket))
+            .with_state(Service {
+                app: app.clone(),
+                auth: auth.clone(),
+            });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        Fixture {
+            app,
+            auth,
+            addr,
+            admin,
+            bot,
+            _folder: folder,
+        }
+    }
+
+    impl Fixture {
+        /// Opens the WebSocket with the given headers on the upgrade.
+        async fn connect(&self, headers: &[(&'static str, String)]) -> Client {
+            let mut request = format!("ws://{}/ws", self.addr)
+                .into_client_request()
+                .unwrap();
+            for (name, value) in headers {
+                request.headers_mut().insert(*name, value.parse().unwrap());
+            }
+            let (client, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            client
+        }
+
+        fn state(&self) -> Value {
+            snapshot(&self.app)["state"].clone()
+        }
+    }
+
+    /// Sends `command` and waits until a snapshot shows the race in
+    /// `state` (`None`), or returns the code of the error the service
+    /// answered.
+    async fn command(client: &mut Client, command: &str, state: &str) -> Option<String> {
+        client
+            .send(WsMessage::Text(command.to_owned().into()))
+            .await
+            .unwrap();
+        // The service answers an error to the sender only; a command it
+        // took shows in a snapshot.
+        let wait = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(Ok(message)) = client.next().await {
+                let WsMessage::Text(text) = message else {
+                    continue;
+                };
+                let message: Value = serde_json::from_str(&text).unwrap();
+                match message["type"].as_str() {
+                    Some("error") => return Some(message["code"].as_str().unwrap().to_owned()),
+                    Some("snapshot") if message["state"] == state => return None,
+                    _ => {}
+                }
+            }
+            panic!("the WebSocket closed");
+        });
+        wait.await.expect("an answer within 5 s")
+    }
+
+    fn bearer(token: &str) -> (&'static str, String) {
+        ("authorization", format!("Bearer {token}"))
+    }
+
+    const FOREIGN: (&str, &str) = ("origin", "http://overlay.example");
+
+    #[tokio::test]
+    async fn a_program_sends_commands_with_an_api_token_from_anywhere() {
+        let f = fixture().await;
+        let mut client = f
+            .connect(&[bearer(&f.bot), (FOREIGN.0, FOREIGN.1.to_owned())])
+            .await;
+        assert_eq!(
+            command(&mut client, r#"{"type": "start"}"#, "running").await,
+            None
+        );
+        assert_eq!(f.state(), "running");
+
+        // Revoked, the token counts no more from the next command on.
+        let id = f.auth.tokens(Some(&f.admin)).unwrap()[0].id;
+        f.auth.revoke_token(Some(&f.admin), id).unwrap();
+        assert_eq!(
+            command(&mut client, r#"{"type": "pause"}"#, "paused")
+                .await
+                .as_deref(),
+            Some("unauthorized")
+        );
+        assert_eq!(f.state(), "running");
+    }
+
+    #[tokio::test]
+    async fn the_cookie_counts_only_from_pages_of_the_service() {
+        let f = fixture().await;
+        let cookie = ("cookie", format!("{}={}", api::SESSION_COOKIE, f.admin));
+        let mut foreign = f
+            .connect(&[cookie.clone(), (FOREIGN.0, FOREIGN.1.to_owned())])
+            .await;
+        assert_eq!(
+            command(&mut foreign, r#"{"type": "start"}"#, "running")
+                .await
+                .as_deref(),
+            Some("unauthorized")
+        );
+        let own = ("origin", format!("http://{}", f.addr));
+        let mut client = f.connect(&[cookie, own]).await;
+        assert_eq!(
+            command(&mut client, r#"{"type": "start"}"#, "running").await,
+            None
+        );
+    }
+}
