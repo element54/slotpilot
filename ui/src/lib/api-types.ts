@@ -2325,28 +2325,28 @@ export interface components {
     LogItem:
       | {
           /** Format: int32 */
-          box_number?: number | null;
+          box_number: number | null;
           controller: components['schemas']['TestKind'];
           /** @enum {string} */
           kind: 'connecting';
-          port?: string | null;
+          port: string | null;
         }
       | {
           /** Format: int32 */
-          box_number?: number | null;
+          box_number: number | null;
           inputs: number;
           /** @enum {string} */
           kind: 'connected';
           outputs: number;
         }
       | {
-          detail?: string | null;
+          detail: string | null;
           error: components['schemas']['ControllerError'];
           /** @enum {string} */
           kind: 'failed';
         }
       | {
-          detail?: string | null;
+          detail: string | null;
           /** @enum {string} */
           kind: 'lost';
         }
@@ -2372,10 +2372,10 @@ export interface components {
       | {
           /** Format: int64 */
           at_ms: number;
-          button?: number | null;
+          button: number | null;
           /** @enum {string} */
           kind: 'chaos';
-          lane?: number | null;
+          lane: number | null;
         }
       | {
           /** Format: int64 */
@@ -2416,7 +2416,7 @@ export interface components {
       | {
           /** @enum {string} */
           kind: 'outputs';
-          outputs?: boolean[] | null;
+          outputs: boolean[] | null;
         };
     /** @description Service settings for administrators: `GET` and `PUT /api/settings`. */
     LoginSettings: {

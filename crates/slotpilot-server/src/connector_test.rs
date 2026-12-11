@@ -195,21 +195,26 @@ pub enum LogItem {
     /// `box_number` is the one asked for, if any.
     Connecting {
         controller: TestKind,
+        #[schema(required = true)]
         port: Option<String>,
+        #[schema(required = true)]
         box_number: Option<u8>,
     },
     /// `box_number` is the USB box's own.
     Connected {
         inputs: usize,
         outputs: usize,
+        #[schema(required = true)]
         box_number: Option<u8>,
     },
     Failed {
         error: ControllerError,
+        #[schema(required = true)]
         detail: Option<String>,
     },
     /// `detail` says why, in the connector's words.
     Lost {
+        #[schema(required = true)]
         detail: Option<String>,
     },
     /// Ended by the administrator, or `idle` because nobody looked.
@@ -227,7 +232,9 @@ pub enum LogItem {
     /// Chaos button `button` (counting from 0 in the settings) pressed;
     /// `lane` for the simulator's buttons.
     Chaos {
+        #[schema(required = true)]
         button: Option<usize>,
+        #[schema(required = true)]
         lane: Option<usize>,
         at_ms: u64,
     },
@@ -255,6 +262,7 @@ pub enum LogItem {
     },
     /// Outputs set directly, or handed back (`None`).
     Outputs {
+        #[schema(required = true)]
         outputs: Option<Vec<bool>>,
     },
 }

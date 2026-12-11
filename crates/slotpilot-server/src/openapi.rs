@@ -810,6 +810,27 @@ mod tests {
                 .any(|parts| parts.iter().any(null))
     }
 
+    /// The fields of `schema` and of the objects within it (the variants
+    /// of an enum, the items of an array) that are optional and nullable,
+    /// as `at.field`.
+    fn optional_and_nullable(schema: &Value, at: &str, found: &mut Vec<String>) {
+        let required = schema["required"].as_array().cloned().unwrap_or_default();
+        for (field, property) in schema["properties"].as_object().into_iter().flatten() {
+            if nullable(property) && !required.contains(&Value::from(field.as_str())) {
+                found.push(format!("{at}.{field}"));
+            }
+            optional_and_nullable(property, &format!("{at}.{field}"), found);
+        }
+        for key in ["oneOf", "anyOf", "allOf"] {
+            for (index, part) in schema[key].as_array().into_iter().flatten().enumerate() {
+                optional_and_nullable(part, &format!("{at}/{key}/{index}"), found);
+            }
+        }
+        if let Some(items) = schema.get("items") {
+            optional_and_nullable(items, &format!("{at}[]"), found);
+        }
+    }
+
     /// An answer's field is either always sent, `null` when empty, or left
     /// out when empty, never both: `Option` fields serde always writes are
     /// `required`, those it skips (`skip_serializing_if`) not nullable, so
@@ -829,13 +850,7 @@ mod tests {
             if FILE_SCHEMAS.iter().any(|(file, _)| name.starts_with(file)) {
                 continue;
             }
-            let schema = &spec["components"]["schemas"][name];
-            let required = schema["required"].as_array().cloned().unwrap_or_default();
-            for (field, property) in schema["properties"].as_object().into_iter().flatten() {
-                if nullable(property) && !required.contains(&Value::from(field.as_str())) {
-                    wrong.push(format!("{name}.{field}"));
-                }
-            }
+            optional_and_nullable(&spec["components"]["schemas"][name], name, &mut wrong);
         }
         assert!(
             wrong.is_empty(),
