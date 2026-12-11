@@ -84,6 +84,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "auth", description = "Setting up the first administrator, logging in and out, \
                                        one's own password"),
         (name = "users", description = "User accounts and their roles"),
+        (name = "tokens", description = "API tokens: logins for programs, each with a role, \
+                                         sent as `Authorization: Bearer`"),
         (name = "results", description = "Saved results of finished runs, their exports, \
                                           penalties and lap corrections after the run"),
         (name = "records", description = "Lap records worked out from the saved results"),
@@ -358,6 +360,7 @@ pub fn specification() -> serde_json::Value {
     for module in [
         crate::about_api::router().into_openapi(),
         crate::api::routes().into_openapi(),
+        crate::token_api::routes().into_openapi(),
         crate::result_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),
         crate::command_api::routes().into_openapi(),

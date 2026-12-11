@@ -29,7 +29,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
+use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::{App, Chosen};
 use crate::auth::Auth;
 use crate::openapi::{NeedsLogin, RaceProfileFormat, TrackProfileFormat};
@@ -182,7 +182,7 @@ async fn run<T: Send + 'static>(
 ) -> ApiResult<T> {
     let auth = state.auth.clone();
     let app = state.app.clone();
-    let token = session_token(headers);
+    let token = credential(headers);
     let result = tokio::task::spawn_blocking(move || {
         auth.require_role(token.as_deref(), role)?;
         work(&app)

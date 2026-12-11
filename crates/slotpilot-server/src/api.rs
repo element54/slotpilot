@@ -1,8 +1,11 @@
 //! The JSON HTTP API under `/api/`: setup of the first administrator, login
 //! and logout, and user management. `ui/src/lib/api.ts` mirrors it.
 //!
-//! A login is a session cookie. Requests that change something are refused
-//! when the browser says they come from another site.
+//! A login is a session cookie, or for programs an API token in an
+//! `Authorization: Bearer` header (`credential`). Requests that change
+//! something are refused when the browser says they come from another site,
+//! unless they carry an API token, which no foreign page can send without
+//! knowing it.
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -19,7 +22,7 @@ use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::auth::{Auth, AuthError, Login, Status};
+use crate::auth::{Auth, AuthError, Login, Status, is_api_token};
 use crate::openapi::{NeedsLogin, OtherSite};
 
 /// The cookie that carries the session token.
@@ -58,6 +61,39 @@ pub fn session_token(headers: &HeaderMap) -> Option<String> {
         .map(|(_, value)| value.to_owned())
 }
 
+/// The token of an `Authorization: Bearer` header, if the request has one.
+pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?.trim();
+    let (scheme, token) = value.split_once(' ')?;
+    scheme
+        .eq_ignore_ascii_case("bearer")
+        .then(|| token.trim().to_owned())
+}
+
+/// The request's credential for `Auth`: the API token of an
+/// `Authorization: Bearer` header if it has one, else the session token of
+/// its login cookie. A bearer header wins: the cookie does not count then,
+/// even if the header holds no valid token, so a program learns that its
+/// token failed. Only API tokens go as bearer, and only session tokens in
+/// the cookie.
+pub fn credential(headers: &HeaderMap) -> Option<String> {
+    match bearer_token(headers) {
+        Some(token) if is_api_token(&token) => Some(token),
+        // No login, whatever the cookie says.
+        Some(_) => Some(String::new()),
+        None => session_token(headers).filter(|token| !is_api_token(token)),
+    }
+}
+
+/// The credential a WebSocket's upgrade request brings for its commands:
+/// an API token from anywhere, the login cookie only from a page of this
+/// service (a foreign page's browser would send the cookie too).
+pub fn websocket_credential(headers: &HeaderMap) -> Option<String> {
+    (bearer_token(headers).is_some() || same_origin(headers))
+        .then(|| credential(headers))
+        .flatten()
+}
+
 /// Whether the request comes from a page of this service: the browser's
 /// `Origin`, if it sent one, names the host the request went to.
 pub fn same_origin(headers: &HeaderMap) -> bool {
@@ -73,9 +109,13 @@ pub fn same_origin(headers: &HeaderMap) -> bool {
     matches!((origin_host, host), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b))
 }
 
+/// Refuses requests that change something from pages of other sites, but
+/// not those with an API token: a foreign page cannot send one without
+/// knowing it (unlike the cookie, which its browser would add).
 pub(crate) async fn same_origin_only(request: Request, next: Next) -> Response {
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
-    if !reading && !same_origin(request.headers()) {
+    let program = bearer_token(request.headers()).is_some();
+    if !reading && !program && !same_origin(request.headers()) {
         return ApiError::Code(ErrorCode::Forbidden).into_response();
     }
     next.run(request).await
@@ -136,6 +176,15 @@ impl From<User> for UserDto {
     }
 }
 
+/// The API token a program sent, as `GET /api/me` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = TokenIdentity)]
+pub struct TokenIdentity {
+    pub id: i64,
+    pub name: String,
+    pub role: RoleDto,
+}
+
 /// Where the browser stands: `GET /api/me`, and the answer to setup and
 /// login.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -147,6 +196,8 @@ pub enum Me {
     LoggedOut,
     /// A user is logged in.
     LoggedIn { user: UserDto },
+    /// A program sent an API token.
+    Token { token: TokenIdentity },
 }
 
 /// A user's name and password.
@@ -244,7 +295,8 @@ error_codes! {
     WrongCredentials = UNAUTHORIZED,
     /// Too many failed logins; `retry_after_s` says when to try again.
     TooManyAttempts = TOO_MANY_REQUESTS,
-    /// A user name must not be empty, too long or hold control characters.
+    /// The name of a user or API token must not be empty, longer than 40
+    /// characters or hold control characters.
     InvalidName = BAD_REQUEST,
     /// The password is shorter than allowed.
     PasswordTooShort = BAD_REQUEST,
@@ -260,6 +312,12 @@ error_codes! {
     OwnAccount = CONFLICT,
     /// A login must last from 1 hour to 30 days, in whole hours.
     InvalidLifetime = BAD_REQUEST,
+    /// Only a user's login may do this, not an API token.
+    LoginOnly = FORBIDDEN,
+    /// An API token expires after 1 to 3650 days, or never.
+    InvalidExpiry = BAD_REQUEST,
+    /// No API token with that id.
+    UnknownToken = NOT_FOUND,
     /// No driver with that id.
     UnknownDriver = NOT_FOUND,
     /// No car with that id.
@@ -481,6 +539,9 @@ impl IntoResponse for ApiError {
                 AuthError::LastAdmin => ErrorCode::LastAdmin,
                 AuthError::OwnAccount => ErrorCode::OwnAccount,
                 AuthError::InvalidLifetime => ErrorCode::InvalidLifetime,
+                AuthError::LoginOnly => ErrorCode::LoginOnly,
+                AuthError::InvalidExpiry => ErrorCode::InvalidExpiry,
+                AuthError::UnknownToken => ErrorCode::UnknownToken,
             },
         };
         let mut response = (
@@ -504,7 +565,7 @@ pub(crate) type ApiResult<T> = Result<T, ApiError>;
 
 /// Runs `work` on a thread that may block: password hashing takes a while,
 /// and the database is synchronous.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, AuthError> + Send + 'static,
 ) -> ApiResult<T> {
     match tokio::task::spawn_blocking(work).await {
@@ -529,7 +590,7 @@ fn logged_in(login: Login) -> Response {
 /// Who is logged in
 ///
 /// Whether the first administrator must still be created, nobody is logged
-/// in, or who is.
+/// in, or who is; with an API token, the token's name and role.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -541,12 +602,19 @@ fn logged_in(login: Login) -> Response {
     responses((status = OK, description = "Where the browser stands", body = Me))
 )]
 async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>> {
-    let token = session_token(&headers);
+    let token = credential(&headers);
     let status = blocking(move || auth.status(token.as_deref())).await?;
     Ok(Json(match status {
         Status::Setup => Me::Setup,
         Status::LoggedOut => Me::LoggedOut,
         Status::LoggedIn(user) => Me::LoggedIn { user: user.into() },
+        Status::Token(token) => Me::Token {
+            token: TokenIdentity {
+                id: token.id,
+                name: token.name,
+                role: token.role.into(),
+            },
+        },
     }))
 }
 
@@ -623,7 +691,8 @@ async fn login(
 
 /// Log out
 ///
-/// Ends the session of the cookie sent, if any.
+/// Ends the session of the cookie sent, if any. An API token is not
+/// ended by it; administrators revoke it.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -639,7 +708,7 @@ async fn login(
     )
 )]
 async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Response> {
-    let token = session_token(&headers);
+    let token = credential(&headers);
     blocking(move || auth.logout(token.as_deref())).await?;
     Ok((
         StatusCode::NO_CONTENT,
@@ -650,7 +719,7 @@ async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Respo
 
 /// Change one's own password
 ///
-/// Needs the current password.
+/// Needs the current password; an API token has none (`login_only`).
 ///
 /// Role: any login.
 #[utoipa::path(
@@ -668,7 +737,8 @@ async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Respo
         (status = UNAUTHORIZED, description = "No valid login (`unauthorized`), or the current \
                                                password is wrong (`wrong_credentials`)"),
         (status = FORBIDDEN, description = "The request came from a page of another site \
-                                            (`forbidden`)"),
+                                            (`forbidden`), or with an API token \
+                                            (`login_only`)"),
         (status = TOO_MANY_REQUESTS, description = "Too many failed attempts from this address \
                                                     (`too_many_attempts`)",
          headers(("Retry-After" = u64, description = "Seconds to wait"))),
@@ -681,7 +751,7 @@ async fn change_password(
     body: Result<Json<PasswordChange>, JsonRejection>,
 ) -> ApiResult<StatusCode> {
     let Json(body) = body?;
-    let token = session_token(&headers);
+    let token = credential(&headers);
     blocking(move || {
         auth.change_password(
             token.as_deref(),
@@ -709,7 +779,7 @@ async fn change_password(
     )
 )]
 async fn users(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Vec<UserDto>>> {
-    let token = session_token(&headers);
+    let token = credential(&headers);
     let users = blocking(move || auth.users(token.as_deref())).await?;
     Ok(Json(users.into_iter().map(UserDto::from).collect()))
 }
@@ -741,7 +811,7 @@ async fn create_user(
     body: Result<Json<NewUser>, JsonRejection>,
 ) -> ApiResult<(StatusCode, Json<UserDto>)> {
     let Json(body) = body?;
-    let token = session_token(&headers);
+    let token = credential(&headers);
     let user = blocking(move || {
         auth.create_user(
             token.as_deref(),
@@ -777,7 +847,7 @@ async fn delete_user(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
-    let token = session_token(&headers);
+    let token = credential(&headers);
     blocking(move || auth.delete_user(token.as_deref(), id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -809,7 +879,7 @@ async fn set_role(
     body: Result<Json<RoleChange>, JsonRejection>,
 ) -> ApiResult<Json<UserDto>> {
     let Json(body) = body?;
-    let token = session_token(&headers);
+    let token = credential(&headers);
     let user = blocking(move || auth.set_role(token.as_deref(), id, body.role.into())).await?;
     Ok(Json(user.into()))
 }
@@ -841,7 +911,7 @@ async fn set_password(
     body: Result<Json<PasswordSet>, JsonRejection>,
 ) -> ApiResult<StatusCode> {
     let Json(body) = body?;
-    let token = session_token(&headers);
+    let token = credential(&headers);
     blocking(move || auth.set_password(token.as_deref(), id, &body.password)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -863,7 +933,7 @@ const SECONDS_PER_HOUR: u64 = 60 * 60;
     )
 )]
 async fn settings(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<SettingsDto>> {
-    let token = session_token(&headers);
+    let token = credential(&headers);
     let lifetime = blocking(move || auth.session_lifetime(token.as_deref())).await?;
     Ok(Json(SettingsDto {
         session_lifetime_h: lifetime.as_secs().div_ceil(SECONDS_PER_HOUR),
@@ -895,7 +965,7 @@ async fn set_settings(
     body: Result<Json<SettingsDto>, JsonRejection>,
 ) -> ApiResult<Json<SettingsDto>> {
     let Json(body) = body?;
-    let token = session_token(&headers);
+    let token = credential(&headers);
     let lifetime = body
         .session_lifetime_h
         .checked_mul(SECONDS_PER_HOUR)
@@ -1055,6 +1125,270 @@ mod tests {
             HeaderValue::from_static("a=1; slotpilot_session=abc ; b=2"),
         );
         assert_eq!(session_token(&headers).as_deref(), Some("abc"));
+    }
+
+    fn headers(pairs: &[(header::HeaderName, &'static str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+            headers.append(name, HeaderValue::from_static(value));
+        }
+        headers
+    }
+
+    const API_TOKEN: &str = "sp_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    const SESSION: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+
+    #[test]
+    fn a_bearer_token_wins_over_the_cookie() {
+        let cookie = (
+            header::COOKIE,
+            "slotpilot_session=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        let bearer = (
+            header::AUTHORIZATION,
+            "Bearer sp_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        assert_eq!(credential(&headers(&[])), None);
+        assert_eq!(
+            credential(&headers(std::slice::from_ref(&cookie))).as_deref(),
+            Some(SESSION)
+        );
+        assert_eq!(
+            credential(&headers(std::slice::from_ref(&bearer))).as_deref(),
+            Some(API_TOKEN)
+        );
+        assert_eq!(
+            credential(&headers(&[cookie.clone(), bearer])).as_deref(),
+            Some(API_TOKEN)
+        );
+        // The scheme in any case; other schemes are no bearer.
+        let lower = (
+            header::AUTHORIZATION,
+            "bearer sp_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        assert_eq!(credential(&headers(&[lower])).as_deref(), Some(API_TOKEN));
+        let basic = (header::AUTHORIZATION, "Basic YTpi");
+        assert_eq!(
+            credential(&headers(&[cookie.clone(), basic])).as_deref(),
+            Some(SESSION)
+        );
+        // A bearer that is no API token is no login, and the cookie does
+        // not count then either; an API token in the cookie counts not.
+        let session_as_bearer = (
+            header::AUTHORIZATION,
+            "Bearer 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        assert_eq!(
+            credential(&headers(&[cookie, session_as_bearer])).as_deref(),
+            Some("")
+        );
+        let token_cookie = (
+            header::COOKIE,
+            "slotpilot_session=sp_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        assert_eq!(credential(&headers(&[token_cookie])), None);
+    }
+
+    #[test]
+    fn a_websocket_takes_a_token_from_anywhere_and_the_cookie_from_its_own_pages() {
+        let host = (header::HOST, "track.local:8080");
+        let own = (header::ORIGIN, "http://track.local:8080");
+        let foreign = (header::ORIGIN, "http://evil.example");
+        let cookie = (
+            header::COOKIE,
+            "slotpilot_session=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        let bearer = (
+            header::AUTHORIZATION,
+            "Bearer sp_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+        );
+        let ws =
+            |pairs: &[(header::HeaderName, &'static str)]| websocket_credential(&headers(pairs));
+        assert_eq!(
+            ws(&[host.clone(), own, cookie.clone()]).as_deref(),
+            Some(SESSION)
+        );
+        assert_eq!(
+            ws(&[host.clone(), cookie.clone()]).as_deref(),
+            Some(SESSION)
+        );
+        assert_eq!(ws(&[host.clone(), foreign.clone(), cookie]), None);
+        assert_eq!(
+            ws(&[host.clone(), foreign, bearer.clone()]).as_deref(),
+            Some(API_TOKEN)
+        );
+        assert_eq!(ws(&[host, bearer]).as_deref(), Some(API_TOKEN));
+    }
+
+    /// A service with the administrator Anna, her session token, and API
+    /// tokens of race control and an administrator.
+    fn with_tokens() -> (Router, Auth, String, String, String) {
+        let auth = Auth::new(Database::open_in_memory().unwrap());
+        let admin = auth.setup("Anna", "anna-password").unwrap().token;
+        let staff = auth
+            .create_token(Some(&admin), "Board", Role::RaceControl, None)
+            .unwrap()
+            .secret;
+        let root = auth
+            .create_token(Some(&admin), "Robot", Role::Admin, None)
+            .unwrap()
+            .secret;
+        let (router, _) = router(auth.clone()).split_for_parts();
+        let service = router.layer(MockConnectInfo(SocketAddr::from((Ipv4Addr::LOCALHOST, 1))));
+        (service, auth, admin, staff, root)
+    }
+
+    async fn call_with(
+        service: &Router,
+        method: Method,
+        path: &str,
+        extra: &[(header::HeaderName, String)],
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "track.local:8080");
+        for (name, value) in extra {
+            request = request.header(name, value);
+        }
+        let request = match body {
+            Some(body) => request
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string())),
+            None => request.body(Body::empty()),
+        }
+        .unwrap();
+        let response = service.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        };
+        (status, body)
+    }
+
+    fn bearer(token: &str) -> (header::HeaderName, String) {
+        (header::AUTHORIZATION, format!("Bearer {token}"))
+    }
+
+    fn cookie(token: &str) -> (header::HeaderName, String) {
+        (header::COOKIE, format!("{SESSION_COOKIE}={token}"))
+    }
+
+    #[tokio::test]
+    async fn a_bearer_token_has_its_role_on_every_endpoint() {
+        let (service, auth, admin, staff, root) = with_tokens();
+        let users = |extra: Vec<(header::HeaderName, String)>| {
+            let service = service.clone();
+            async move {
+                call_with(&service, Method::GET, "/api/users", &extra, None)
+                    .await
+                    .0
+            }
+        };
+        assert_eq!(users(vec![bearer(&root)]).await, StatusCode::OK);
+        assert_eq!(users(vec![bearer(&staff)]).await, StatusCode::FORBIDDEN);
+        assert_eq!(
+            users(vec![bearer(API_TOKEN)]).await,
+            StatusCode::UNAUTHORIZED
+        );
+        // A bearer header wins: a failing token is no login, cookie or not.
+        assert_eq!(
+            users(vec![cookie(&admin), bearer(API_TOKEN)]).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            users(vec![cookie(&admin), bearer(&staff)]).await,
+            StatusCode::FORBIDDEN
+        );
+        // Revoked: no login from the next request on.
+        let id = auth.tokens(Some(&admin)).unwrap()[0].id;
+        auth.revoke_token(Some(&admin), id).unwrap();
+        assert_eq!(users(vec![bearer(&root)]).await, StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn me_names_the_token() {
+        let (service, _auth, admin, staff, _root) = with_tokens();
+        let (status, me) =
+            call_with(&service, Method::GET, "/api/me", &[bearer(&staff)], None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            me,
+            json!({"state": "token", "token": {"id": 1, "name": "Board", "role": "race_control"}})
+        );
+        crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/Me"}), &me);
+        let (_, me) = call_with(
+            &service,
+            Method::GET,
+            "/api/me",
+            &[cookie(&admin), bearer(API_TOKEN)],
+            None,
+        )
+        .await;
+        assert_eq!(me, json!({"state": "logged_out"}));
+    }
+
+    #[tokio::test]
+    async fn a_token_changes_no_password() {
+        let (service, _auth, _admin, _staff, root) = with_tokens();
+        let (status, body) = call_with(
+            &service,
+            Method::PUT,
+            "/api/me/password",
+            &[bearer(&root)],
+            Some(json!({"current_password": "anna-password", "new_password": "new-password"})),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::FORBIDDEN, json!({"error": "login_only"}))
+        );
+    }
+
+    #[tokio::test]
+    async fn requests_with_a_token_may_come_from_anywhere() {
+        let (service, _auth, admin, _staff, root) = with_tokens();
+        let foreign = (header::ORIGIN, "http://evil.example".to_owned());
+        let new_user =
+            |name: &str| json!({"name": name, "password": "max-password", "role": "race_control"});
+        let (status, _) = call_with(
+            &service,
+            Method::POST,
+            "/api/users",
+            &[foreign.clone(), bearer(&root)],
+            Some(new_user("Max")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        // The cookie only from the service's own pages.
+        let (status, body) = call_with(
+            &service,
+            Method::POST,
+            "/api/users",
+            &[foreign.clone(), cookie(&admin)],
+            Some(new_user("Eve")),
+        )
+        .await;
+        assert_eq!(
+            (status, body),
+            (StatusCode::FORBIDDEN, json!({"error": "forbidden"}))
+        );
+        // A failing bearer header does not open the door for the cookie.
+        let (status, _) = call_with(
+            &service,
+            Method::POST,
+            "/api/users",
+            &[foreign, cookie(&admin), bearer(API_TOKEN)],
+            Some(new_user("Eve")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
     #[test]

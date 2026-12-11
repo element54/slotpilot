@@ -1,5 +1,11 @@
-//! Local users and logins: password hashes, session tokens, the login
-//! throttle, and the user operations with their permission checks.
+//! Local users and logins: password hashes, session tokens, API tokens for
+//! programs, the login throttle, and the user and token operations with
+//! their permission checks.
+//!
+//! A request's credential is a session token (from the login cookie) or an
+//! API token (from an `Authorization: Bearer` header); both are passed on as
+//! the same `Option<&str>`, told apart by their form (`sp_` begins an API
+//! token), and give the caller a role ([`Caller`]).
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -11,7 +17,7 @@ use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use sha2::{Digest, Sha256};
-use slotpilot_store::{Database, DbError, Role, User, UserError};
+use slotpilot_store::{ApiToken, Database, DbError, NewApiToken, Role, User, UserError};
 
 /// The shortest password accepted.
 pub const MIN_PASSWORD_CHARS: usize = 8;
@@ -66,7 +72,22 @@ pub fn is_token(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// What the database stores of a token: its SHA-256 hash.
+/// What begins every API token.
+pub const API_TOKEN_PREFIX: &str = "sp_";
+
+/// A new API token's secret: [`API_TOKEN_PREFIX`] and 256 random bits from
+/// the OS, as hex.
+pub fn new_api_token() -> String {
+    format!("{API_TOKEN_PREFIX}{}", new_token())
+}
+
+/// Whether `text` looks like an API token from [`new_api_token`].
+pub fn is_api_token(text: &str) -> bool {
+    text.strip_prefix(API_TOKEN_PREFIX).is_some_and(is_token)
+}
+
+/// What the database stores of a token (a session's or an API token's):
+/// its SHA-256 hash.
 pub fn token_hash(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }
@@ -178,7 +199,18 @@ pub enum AuthError {
     /// A login must last from [`MIN_SESSION_LIFETIME`] to
     /// [`MAX_SESSION_LIFETIME`], in whole hours.
     InvalidLifetime,
+    /// Only a user's login may do this, not an API token.
+    LoginOnly,
+    /// An API token expires after 1 to [`MAX_TOKEN_DAYS`] days, or never.
+    InvalidExpiry,
+    UnknownToken,
 }
+
+/// The longest an API token may be made to last: 10 years.
+pub const MAX_TOKEN_DAYS: u32 = 3650;
+
+/// How often the time an API token was last used is written at most.
+const TOUCH_EVERY_S: i64 = 60;
 
 /// The shortest a login may be set to last: 1 hour.
 pub const MIN_SESSION_LIFETIME: Duration = Duration::from_secs(60 * 60);
@@ -210,6 +242,42 @@ pub enum Status {
     Setup,
     LoggedOut,
     LoggedIn(User),
+    /// A program with an API token.
+    Token(ApiToken),
+}
+
+/// Who sent a request with a valid credential.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Caller {
+    /// A user, logged in with the session cookie.
+    User(User),
+    /// A program, with an API token.
+    Token(ApiToken),
+}
+
+impl Caller {
+    /// The role the caller has.
+    pub fn role(&self) -> Role {
+        match self {
+            Caller::User(user) => user.role,
+            Caller::Token(token) => token.role,
+        }
+    }
+
+    /// The user, unless an API token sent the request.
+    pub fn user(&self) -> Option<&User> {
+        match self {
+            Caller::User(user) => Some(user),
+            Caller::Token(_) => None,
+        }
+    }
+}
+
+/// A new API token with its secret, which is never shown again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewToken {
+    pub token: ApiToken,
+    pub secret: String,
 }
 
 /// A new session.
@@ -272,37 +340,75 @@ impl Auth {
         lock(&self.db)
     }
 
-    /// The user of a session token, if the session is valid now.
-    pub fn user(&self, token: Option<&str>) -> Result<Option<User>, AuthError> {
-        let Some(token) = token.filter(|token| is_token(token)) else {
+    /// The time now, in Unix seconds.
+    pub fn now(&self) -> i64 {
+        (self.clock)()
+    }
+
+    /// Who a credential belongs to, if it is valid now: the user of a
+    /// session token, or an API token that was not revoked and has not
+    /// expired. Using an API token is noted, at most once a minute.
+    pub fn caller(&self, token: Option<&str>) -> Result<Option<Caller>, AuthError> {
+        let Some(token) = token else {
             return Ok(None);
         };
-        Ok(self.db().session_user(&token_hash(token), (self.clock)())?)
+        let now = (self.clock)();
+        if is_api_token(token) {
+            let mut db = self.db();
+            let Some(mut found) = db.api_token_by_hash(&token_hash(token), now)? else {
+                return Ok(None);
+            };
+            if found
+                .last_used_at
+                .is_none_or(|last| now.saturating_sub(last) >= TOUCH_EVERY_S)
+            {
+                db.touch_api_token(found.id, now)?;
+                found.last_used_at = Some(now);
+            }
+            return Ok(Some(Caller::Token(found)));
+        }
+        if !is_token(token) {
+            return Ok(None);
+        }
+        Ok(self
+            .db()
+            .session_user(&token_hash(token), now)?
+            .map(Caller::User))
     }
 
-    /// The user of a session token, or [`AuthError::Unauthorized`].
-    pub fn require(&self, token: Option<&str>) -> Result<User, AuthError> {
-        self.user(token)?.ok_or(AuthError::Unauthorized)
+    /// Who a credential belongs to, or [`AuthError::Unauthorized`].
+    pub fn require(&self, token: Option<&str>) -> Result<Caller, AuthError> {
+        self.caller(token)?.ok_or(AuthError::Unauthorized)
     }
 
-    /// The user of a session token whose role is at least `role`:
-    /// [`AuthError::Unauthorized`] without a login, [`AuthError::Forbidden`]
-    /// with a lesser role.
-    pub fn require_role(&self, token: Option<&str>, role: Role) -> Result<User, AuthError> {
-        let user = self.require(token)?;
-        if user.role < role {
+    /// Who a credential belongs to, if their role is at least `role`:
+    /// [`AuthError::Unauthorized`] without a valid one,
+    /// [`AuthError::Forbidden`] with a lesser role.
+    pub fn require_role(&self, token: Option<&str>, role: Role) -> Result<Caller, AuthError> {
+        let caller = self.require(token)?;
+        if caller.role() < role {
             return Err(AuthError::Forbidden);
         }
-        Ok(user)
+        Ok(caller)
     }
 
-    fn require_admin(&self, token: Option<&str>) -> Result<User, AuthError> {
+    fn require_admin(&self, token: Option<&str>) -> Result<Caller, AuthError> {
         self.require_role(token, Role::Admin)
     }
 
+    /// An administrator logged in as a user, not with an API token.
+    fn require_admin_login(&self, token: Option<&str>) -> Result<User, AuthError> {
+        match self.require_admin(token)? {
+            Caller::User(user) => Ok(user),
+            Caller::Token(_) => Err(AuthError::LoginOnly),
+        }
+    }
+
     pub fn status(&self, token: Option<&str>) -> Result<Status, AuthError> {
-        if let Some(user) = self.user(token)? {
-            return Ok(Status::LoggedIn(user));
+        match self.caller(token)? {
+            Some(Caller::User(user)) => return Ok(Status::LoggedIn(user)),
+            Some(Caller::Token(token)) => return Ok(Status::Token(token)),
+            None => {}
         }
         Ok(if self.db().has_users()? {
             Status::LoggedOut
@@ -359,7 +465,8 @@ impl Auth {
         })
     }
 
-    /// Ends the session of `token`, if there is one.
+    /// Ends the session of `token`, if there is one. An API token stays: it
+    /// is revoked on its own.
     pub fn logout(&self, token: Option<&str>) -> Result<(), AuthError> {
         if let Some(token) = token.filter(|token| is_token(token)) {
             self.db().delete_session(&token_hash(token))?;
@@ -368,7 +475,7 @@ impl Auth {
     }
 
     /// Changes the logged-in user's own password after checking the current
-    /// one. Their other sessions end.
+    /// one. Their other sessions end. An API token has no password.
     pub fn change_password(
         &self,
         token: Option<&str>,
@@ -376,7 +483,9 @@ impl Auth {
         new: &str,
         client: IpAddr,
     ) -> Result<(), AuthError> {
-        let user = self.require(token)?;
+        let Caller::User(user) = self.require(token)? else {
+            return Err(AuthError::LoginOnly);
+        };
         check_new_password(new)?;
         lock(&self.throttle)
             .attempt(client, Instant::now())
@@ -421,7 +530,7 @@ impl Auth {
     /// delete themselves, and the last administrator stays.
     pub fn delete_user(&self, token: Option<&str>, id: i64) -> Result<(), AuthError> {
         let admin = self.require_admin(token)?;
-        if admin.id == id {
+        if admin.user().is_some_and(|admin| admin.id == id) {
             return Err(AuthError::OwnAccount);
         }
         Ok(self.db().delete_user(id)?)
@@ -440,7 +549,8 @@ impl Auth {
         let hash = hash_password(password);
         let mut db = self.db();
         db.set_password_hash(id, &hash)?;
-        let keep = (admin.id == id).then(|| token.map(token_hash)).flatten();
+        let own = admin.user().is_some_and(|admin| admin.id == id);
+        let keep = own.then(|| token.map(token_hash)).flatten();
         db.delete_sessions_of(id, keep.as_deref())?;
         Ok(())
     }
@@ -472,6 +582,51 @@ impl Auth {
     pub fn set_role(&self, token: Option<&str>, id: i64, role: Role) -> Result<User, AuthError> {
         self.require_admin(token)?;
         Ok(self.db().set_role(id, role)?)
+    }
+
+    /// Every API token, without secrets. Administrators logged in as a
+    /// user only.
+    pub fn tokens(&self, token: Option<&str>) -> Result<Vec<ApiToken>, AuthError> {
+        self.require_admin_login(token)?;
+        Ok(self.db().api_tokens()?)
+    }
+
+    /// Makes an API token with `role`, lasting `expires_in_days` or for
+    /// good. The secret is in the answer and nowhere else. Administrators
+    /// logged in as a user only, so that a token cannot make others.
+    pub fn create_token(
+        &self,
+        token: Option<&str>,
+        name: &str,
+        role: Role,
+        expires_in_days: Option<u32>,
+    ) -> Result<NewToken, AuthError> {
+        let admin = self.require_admin_login(token)?;
+        let name = clean_name(name)?;
+        if expires_in_days.is_some_and(|days| !(1..=MAX_TOKEN_DAYS).contains(&days)) {
+            return Err(AuthError::InvalidExpiry);
+        }
+        let now = (self.clock)();
+        let secret = new_api_token();
+        let token = self.db().create_api_token(&NewApiToken {
+            name,
+            role,
+            secret_hash: &token_hash(&secret),
+            created_at: now,
+            created_by: &admin.name,
+            expires_at: expires_in_days.map(|days| now + i64::from(days) * 24 * 60 * 60),
+        })?;
+        Ok(NewToken { token, secret })
+    }
+
+    /// Revokes an API token: it no longer counts, from the next request
+    /// on. Administrators logged in as a user only.
+    pub fn revoke_token(&self, token: Option<&str>, id: i64) -> Result<(), AuthError> {
+        self.require_admin_login(token)?;
+        if !self.db().delete_api_token(id)? {
+            return Err(AuthError::UnknownToken);
+        }
+        Ok(())
     }
 }
 
@@ -672,11 +827,11 @@ mod tests {
         let (auth, now, token) = with_admin();
         let second = auth.login("Anna", "anna-password", CLIENT).unwrap().token;
         auth.logout(Some(&second)).unwrap();
-        assert_eq!(auth.user(Some(&second)).unwrap(), None);
-        assert!(auth.user(Some(&token)).unwrap().is_some());
+        assert_eq!(auth.caller(Some(&second)).unwrap(), None);
+        assert!(auth.caller(Some(&token)).unwrap().is_some());
 
         now.fetch_add(12 * 60 * 60, Ordering::SeqCst);
-        assert_eq!(auth.user(Some(&token)).unwrap(), None);
+        assert_eq!(auth.caller(Some(&token)).unwrap(), None);
         assert!(matches!(
             auth.require(Some(&token)),
             Err(AuthError::Unauthorized)
@@ -692,9 +847,9 @@ mod tests {
         let login = auth.login("Anna", "anna-password", CLIENT).unwrap();
         assert_eq!(login.lifetime, Duration::from_secs(60));
         now.fetch_add(59, Ordering::SeqCst);
-        assert!(auth.user(Some(&login.token)).unwrap().is_some());
+        assert!(auth.caller(Some(&login.token)).unwrap().is_some());
         now.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(auth.user(Some(&login.token)).unwrap(), None);
+        assert_eq!(auth.caller(Some(&login.token)).unwrap(), None);
     }
 
     #[test]
@@ -708,8 +863,8 @@ mod tests {
         let login = auth.login("Anna", "anna-password", CLIENT).unwrap();
         assert_eq!(login.lifetime, hours(2));
         now.fetch_add(2 * 60 * 60, Ordering::SeqCst);
-        assert_eq!(auth.user(Some(&login.token)).unwrap(), None);
-        assert!(auth.user(Some(&admin)).unwrap().is_some());
+        assert_eq!(auth.caller(Some(&login.token)).unwrap(), None);
+        assert!(auth.caller(Some(&admin)).unwrap().is_some());
 
         for wrong in [
             Duration::ZERO,
@@ -749,8 +904,8 @@ mod tests {
     #[test]
     fn malformed_tokens_are_no_login() {
         let (auth, _now, _token) = with_admin();
-        assert_eq!(auth.user(Some("x")).unwrap(), None);
-        assert_eq!(auth.user(None).unwrap(), None);
+        assert_eq!(auth.caller(Some("x")).unwrap(), None);
+        assert_eq!(auth.caller(None).unwrap(), None);
     }
 
     #[test]
@@ -793,13 +948,13 @@ mod tests {
             Role::Admin
         );
         auth.delete_user(Some(&admin), max.id).unwrap();
-        assert_eq!(auth.user(Some(&staff)).unwrap(), None);
+        assert_eq!(auth.caller(Some(&staff)).unwrap(), None);
     }
 
     #[test]
     fn the_last_admin_stays() {
         let (auth, _now, admin) = with_admin();
-        let anna = auth.require(Some(&admin)).unwrap();
+        let anna = auth.require(Some(&admin)).unwrap().user().unwrap().clone();
         assert!(matches!(
             auth.set_role(Some(&admin), anna.id, Role::RaceControl),
             Err(AuthError::LastAdmin)
@@ -809,12 +964,12 @@ mod tests {
     #[test]
     fn admins_cannot_delete_themselves() {
         let (auth, _now, admin) = with_admin();
-        let anna = auth.require(Some(&admin)).unwrap();
+        let anna = auth.require(Some(&admin)).unwrap().user().unwrap().clone();
         assert!(matches!(
             auth.delete_user(Some(&admin), anna.id),
             Err(AuthError::OwnAccount)
         ));
-        assert!(auth.user(Some(&admin)).unwrap().is_some());
+        assert!(auth.caller(Some(&admin)).unwrap().is_some());
     }
 
     #[test]
@@ -849,8 +1004,8 @@ mod tests {
         auth.change_password(Some(&token), "anna-password", "new-password", CLIENT)
             .unwrap();
 
-        assert!(auth.user(Some(&token)).unwrap().is_some());
-        assert_eq!(auth.user(Some(&other)).unwrap(), None);
+        assert!(auth.caller(Some(&token)).unwrap().is_some());
+        assert_eq!(auth.caller(Some(&other)).unwrap(), None);
         assert!(auth.login("Anna", "new-password", OTHER).is_ok());
     }
 
@@ -870,6 +1025,193 @@ mod tests {
         assert!(matches!(
             reset_password(&mut db, "Nobody"),
             Err(AuthError::UnknownUser)
+        ));
+    }
+
+    #[test]
+    fn api_tokens_are_random_with_a_prefix() {
+        let token = new_api_token();
+        assert!(token.starts_with("sp_"));
+        assert_eq!(token.len(), 3 + 64);
+        assert!(is_api_token(&token));
+        assert_ne!(token, new_api_token());
+        assert!(!is_api_token(&new_token()));
+        assert!(!is_api_token("sp_abc"));
+        assert!(!is_token(&token));
+    }
+
+    /// An API token of `role` that Anna made, with its secret.
+    fn api_token(auth: &Auth, admin: &str, role: Role, days: Option<u32>) -> NewToken {
+        auth.create_token(Some(admin), "Timing board", role, days)
+            .unwrap()
+    }
+
+    #[test]
+    fn an_api_token_gives_its_role() {
+        let (auth, now, admin) = with_admin();
+        let made = api_token(&auth, &admin, Role::RaceControl, None);
+        assert_eq!(made.token.name, "Timing board");
+        assert_eq!(made.token.created_by, "Anna");
+        assert_eq!(made.token.created_at, 1_000);
+        let secret = Some(made.secret.as_str());
+        let caller = auth.require_role(secret, Role::RaceControl).unwrap();
+        assert_eq!(caller.role(), Role::RaceControl);
+        assert_eq!(caller.user(), None);
+        assert!(matches!(
+            auth.require_role(secret, Role::Admin),
+            Err(AuthError::Forbidden)
+        ));
+        assert!(matches!(auth.users(secret), Err(AuthError::Forbidden)));
+        now.store(2_000, Ordering::SeqCst);
+        assert!(matches!(
+            auth.status(secret).unwrap(),
+            Status::Token(ApiToken { name, .. }) if name == "Timing board"
+        ));
+
+        let admin_token = api_token(&auth, &admin, Role::Admin, None);
+        let names: Vec<_> = auth
+            .users(Some(&admin_token.secret))
+            .unwrap()
+            .into_iter()
+            .map(|u| u.name)
+            .collect();
+        assert_eq!(names, ["Anna"]);
+    }
+
+    #[test]
+    fn unknown_revoked_and_expired_tokens_are_no_login() {
+        let (auth, now, admin) = with_admin();
+        let lasting = api_token(&auth, &admin, Role::RaceControl, None);
+        let day = api_token(&auth, &admin, Role::RaceControl, Some(1));
+        assert_eq!(day.token.expires_at, Some(1_000 + 86_400));
+        assert!(auth.caller(Some(&day.secret)).unwrap().is_some());
+
+        auth.revoke_token(Some(&admin), lasting.token.id).unwrap();
+        assert_eq!(auth.caller(Some(&lasting.secret)).unwrap(), None);
+        assert!(matches!(
+            auth.revoke_token(Some(&admin), lasting.token.id),
+            Err(AuthError::UnknownToken)
+        ));
+        assert_eq!(auth.caller(Some(&new_api_token())).unwrap(), None);
+
+        now.store(1_000 + 86_400, Ordering::SeqCst);
+        assert_eq!(auth.caller(Some(&day.secret)).unwrap(), None);
+        assert!(matches!(
+            auth.require(Some(&day.secret)),
+            Err(AuthError::Unauthorized)
+        ));
+    }
+
+    #[test]
+    fn only_the_hash_of_a_token_is_stored() {
+        let (auth, _now, admin) = with_admin();
+        let made = api_token(&auth, &admin, Role::RaceControl, None);
+        let db = auth.db();
+        assert!(
+            db.api_token_by_hash(&token_hash(&made.secret), 1_000)
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(db.api_token_by_hash(&made.secret, 1_000).unwrap(), None);
+    }
+
+    #[test]
+    fn using_a_token_is_noted_at_most_once_a_minute() {
+        let (auth, now, admin) = with_admin();
+        let made = api_token(&auth, &admin, Role::RaceControl, None);
+        let last_used = |auth: &Auth| auth.tokens(Some(&admin)).unwrap()[0].last_used_at;
+        assert_eq!(last_used(&auth), None);
+        auth.caller(Some(&made.secret)).unwrap();
+        assert_eq!(last_used(&auth), Some(1_000));
+        now.store(1_059, Ordering::SeqCst);
+        auth.caller(Some(&made.secret)).unwrap();
+        assert_eq!(last_used(&auth), Some(1_000));
+        now.store(1_060, Ordering::SeqCst);
+        auth.caller(Some(&made.secret)).unwrap();
+        assert_eq!(last_used(&auth), Some(1_060));
+    }
+
+    #[test]
+    fn tokens_are_managed_by_administrators_logged_in() {
+        let (auth, _now, admin) = with_admin();
+        auth.create_user(Some(&admin), "Max", "max-password", Role::RaceControl)
+            .unwrap();
+        let staff = auth.login("Max", "max-password", CLIENT).unwrap().token;
+        let made = api_token(&auth, &admin, Role::Admin, None);
+        let id = made.token.id;
+
+        for caller in [Some(staff.as_str()), None] {
+            assert!(auth.tokens(caller).is_err());
+            assert!(auth.create_token(caller, "x", Role::Admin, None).is_err());
+            assert!(auth.revoke_token(caller, id).is_err());
+        }
+        // A token may not make, list or revoke tokens, even an
+        // administrator's.
+        let secret = Some(made.secret.as_str());
+        assert!(matches!(auth.tokens(secret), Err(AuthError::LoginOnly)));
+        assert!(matches!(
+            auth.create_token(secret, "x", Role::Admin, None),
+            Err(AuthError::LoginOnly)
+        ));
+        assert!(matches!(
+            auth.revoke_token(secret, id),
+            Err(AuthError::LoginOnly)
+        ));
+        let left: Vec<_> = auth
+            .tokens(Some(&admin))
+            .unwrap()
+            .into_iter()
+            .map(|token| token.id)
+            .collect();
+        assert_eq!(left, [id]);
+    }
+
+    #[test]
+    fn new_tokens_need_a_name_and_a_sensible_expiry() {
+        let (auth, _now, admin) = with_admin();
+        let admin = Some(admin.as_str());
+        assert!(matches!(
+            auth.create_token(admin, " ", Role::Admin, None),
+            Err(AuthError::InvalidName)
+        ));
+        for days in [0, MAX_TOKEN_DAYS + 1] {
+            assert!(matches!(
+                auth.create_token(admin, "Board", Role::Admin, Some(days)),
+                Err(AuthError::InvalidExpiry)
+            ));
+        }
+        let made = auth
+            .create_token(admin, "  Board ", Role::Admin, Some(MAX_TOKEN_DAYS))
+            .unwrap();
+        assert_eq!(made.token.name, "Board");
+    }
+
+    #[test]
+    fn a_token_has_no_password_to_change_nor_a_session_to_end() {
+        let (auth, _now, admin) = with_admin();
+        let made = api_token(&auth, &admin, Role::Admin, None);
+        let secret = Some(made.secret.as_str());
+        assert!(matches!(
+            auth.change_password(secret, "anna-password", "new-password", CLIENT),
+            Err(AuthError::LoginOnly)
+        ));
+        auth.logout(secret).unwrap();
+        assert!(auth.caller(secret).unwrap().is_some());
+    }
+
+    #[test]
+    fn an_admin_token_cannot_delete_a_user_as_its_own_account() {
+        let (auth, _now, admin) = with_admin();
+        let anna = auth.require(Some(&admin)).unwrap().user().unwrap().clone();
+        let max = auth
+            .create_user(Some(&admin), "Max", "max-password", Role::Admin)
+            .unwrap();
+        let made = api_token(&auth, &admin, Role::Admin, None);
+        assert_eq!(made.token.id, anna.id, "the same number as a user's id");
+        auth.delete_user(Some(&made.secret), max.id).unwrap();
+        assert!(matches!(
+            auth.delete_user(Some(&made.secret), anna.id),
+            Err(AuthError::LastAdmin)
         ));
     }
 }
