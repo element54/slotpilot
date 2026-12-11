@@ -1,49 +1,25 @@
 // Testing a track profile's wiring: what each input and output of the
 // controller is for, and what the levels the controller reports mean.
 
+import type { components } from './api-types';
 import type { InputFile, LaneFile, Level, OutputFile, TrackFile, TrackForm } from './profiles';
 import { validUid } from './osrp';
 
+type Schemas = components['schemas'];
+
 /** The levels of a controller's inputs and outputs: `true` is high; input
  * or output `n` is entry `n - 1`. */
-export interface IoLevels {
-  inputs: boolean[];
-  outputs: boolean[];
-}
+export type IoLevels = Schemas['IoDto'];
 
-/** What a controller can switch and report with its wiring; mirrors
- * `FeaturesDto` in crates/slotpilot-server/src/app.rs. */
-export interface ControllerFeatures {
-  lane_power: boolean;
-  halts: boolean;
-  start_lights: boolean;
-  own_start_lights: boolean;
-  sectors: boolean;
-  speed_trap: boolean;
-  refuel_points: boolean;
-  chaos: boolean;
-}
+/** What a controller can switch and report with its wiring. */
+export type ControllerFeatures = Schemas['FeaturesDto'];
 
-/** A pin a controller offers, with the name it gives it (e.g. `DI1`);
- * mirrors `PinNameDto` in crates/slotpilot-server/src/app.rs. */
-export interface PinName {
-  number: number;
-  label: string;
-  input: boolean;
-  output: boolean;
-}
+/** A pin a controller offers, with the name it gives it (e.g. `DI1`). */
+export type PinName = Schemas['PinNameDto'];
 
-/** What a controller is and can do, as it says. */
-export interface ControllerInfo {
-  firmware: string | null;
-  inputs: number | null;
-  outputs: number | null;
-  features: ControllerFeatures;
-  /** The device's own id, e.g. an OSRP device's uid. */
-  device_id: string | null;
-  /** The pins it names; empty if it names none. */
-  pins: PinName[];
-}
+/** What a controller is and can do, as it says; `device_id`: the device's
+ * own id, e.g. an OSRP device's uid; `pins` empty if it names none. */
+export type ControllerInfo = Schemas['ControllerInfoDto'];
 
 const FEATURES = [
   'lane_power',
