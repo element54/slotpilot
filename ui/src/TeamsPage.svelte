@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
@@ -90,20 +91,16 @@
   /** Runs a change, then shows the lists as the service has them. */
   async function change(work: () => Promise<unknown>): Promise<boolean> {
     error = null;
-    let ok = true;
-    try {
-      await work();
-    } catch (reason) {
-      error = failed(reason);
-      ok = false;
-    }
-    try {
-      [teams, drivers] = await Promise.all([api.teams(), api.drivers()]);
-      loaded = true;
-    } catch (reason) {
-      error ??= failed(reason);
-    }
-    return ok;
+    const outcome = await changeThenReload(
+      work,
+      async () => {
+        [teams, drivers] = await Promise.all([api.teams(), api.drivers()]);
+        loaded = true;
+      },
+      failed,
+    );
+    error = outcome.error;
+    return outcome.ok;
   }
 
   void change(async () => {});

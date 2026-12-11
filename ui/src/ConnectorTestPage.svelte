@@ -3,7 +3,7 @@
   // connect, and follow what it reports (events, input changes, raw
   // bytes if wanted); switch the outputs of a connector that has them,
   // press the simulator's buttons. Administrators only, in setup only.
-  import { onDestroy, tick } from 'svelte';
+  import { tick } from 'svelte';
   import {
     type Api,
     type ConnectorLogEntry,
@@ -18,6 +18,7 @@
   import { formatRaceClock } from './lib/format';
   import { pinCells, type PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
+  import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
   import Plug from '@lucide/svelte/icons/plug';
@@ -88,7 +89,7 @@
     error = failureText(problem, t, onloginchange);
   }
 
-  async function poll() {
+  async function ask() {
     try {
       const fresh = await api.connectorTest(next);
       status = fresh;
@@ -105,13 +106,8 @@
     }
   }
 
-  let busy = false;
-  const timer = setInterval(() => {
-    if (busy) return;
-    busy = true;
-    void poll().finally(() => (busy = false));
-  }, POLL_MS);
-  onDestroy(() => clearInterval(timer));
+  // Goes on in a hidden tab: the service ends a test no page asks about.
+  $effect(() => poll(ask, POLL_MS, { immediately: false, whileHidden: true }));
 
   async function loadPorts() {
     try {
@@ -122,7 +118,7 @@
   }
 
   void (async () => {
-    await poll();
+    await ask();
     // Settings of a test under way, so that they show what runs.
     if (status?.kind) {
       kind = status.kind;
@@ -142,7 +138,7 @@
     } catch (reason) {
       failed(reason);
     }
-    await poll();
+    await ask();
   }
 
   function connect() {

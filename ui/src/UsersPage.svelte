@@ -1,6 +1,7 @@
 <script lang="ts">
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
+  import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import {
@@ -71,20 +72,16 @@
   async function manage(change: () => Promise<unknown>): Promise<boolean> {
     error = null;
     message = null;
-    let ok = true;
-    try {
-      await change();
-    } catch (reason) {
-      error = failed(reason);
-      ok = false;
-    }
-    try {
-      users = await api.users();
-      loaded = true;
-    } catch (reason) {
-      error ??= failed(reason);
-    }
-    return ok;
+    const outcome = await changeThenReload(
+      change,
+      async () => {
+        users = await api.users();
+        loaded = true;
+      },
+      failed,
+    );
+    error = outcome.error;
+    return outcome.ok;
   }
 
   void manage(async () => {});
