@@ -258,6 +258,63 @@ a.button.primary {
   color: var(--running-fg);
 }
 
+/* Every table of the UI looks the same: DataTable.svelte and the tables in
+   forms put their <table> in a .table-frame. */
+.table-frame {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.table-frame > table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table-frame th {
+  text-align: left;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table-frame th,
+.table-frame td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.table-frame tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+/* The row under the mouse stands out. */
+.table-frame tbody tr:hover > * {
+  background: var(--row-hover);
+}
+
+/* Buttons in a row are smaller. */
+.table-frame td .row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+
+.table-frame td .row-actions button,
+.table-frame td .row-actions .button {
+  font-size: 14px;
+  padding: 6px 10px;
+}
+
+.table-frame td .row-actions .icon-only {
+  font-size: 16px;
+  padding: 6px 8px;
+}
+
 /* A list page: a table over the whole width (DataTable.svelte), or the
    form of one of its rows, shown instead of the table. */
 .list-page {
