@@ -220,23 +220,36 @@ pub const OSRP_TCP_PORT: u16 = 7350;
 /// it cuts the track power, unless the track profile says otherwise.
 pub const OSRP_WATCHDOG_MS: u32 = 2_000;
 
-/// The watchdog times a track profile may choose, in ms.
-const OSRP_WATCHDOG_RANGE: std::ops::RangeInclusive<u32> = 500..=60_000;
+/// The watchdog times a track profile may choose, in ms: OSRP devices take
+/// no less than 1.5 s.
+const OSRP_WATCHDOG_RANGE: std::ops::RangeInclusive<u32> = 1_500..=60_000;
 
-/// The watchdog time of a track profile's `watchdog_s`, in whole ms.
+/// The watchdog time of a track profile's `watchdog_s`, in whole ms. A time
+/// above 0 but below 1.5 s, which older profiles may have, is raised to
+/// 1.5 s with a note in the log.
 fn osrp_watchdog(seconds: Option<f64>) -> Result<u32, String> {
     let Some(seconds) = seconds else {
         return Ok(OSRP_WATCHDOG_MS);
     };
+    let wrong = || "the watchdog time must be 1.5 to 60 s".to_owned();
     let ms = (seconds * 1000.0).round();
     if !ms.is_finite() || !(0.0..=f64::from(u32::MAX)).contains(&ms) {
-        return Err("the watchdog time must be 0.5 to 60 s".into());
+        return Err(wrong());
     }
     let ms = ms as u32;
+    let least = *OSRP_WATCHDOG_RANGE.start();
+    if ms > 0 && ms < least {
+        tracing::warn!(
+            "the watchdog time of {seconds} s in a track profile is raised to {} s, the least an \
+             OSRP device takes",
+            f64::from(least) / 1000.0
+        );
+        return Ok(least);
+    }
     if OSRP_WATCHDOG_RANGE.contains(&ms) {
         Ok(ms)
     } else {
-        Err("the watchdog time must be 0.5 to 60 s".into())
+        Err(wrong())
     }
 }
 
@@ -2497,18 +2510,37 @@ mod tests {
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 3.25})
         );
         // Whole milliseconds.
-        let tcp = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 0.5004})).unwrap();
+        let tcp = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 1.5004})).unwrap();
         assert!(matches!(
             tcp.controller,
             ControllerChoice::OsrpTcp {
-                watchdog_ms: 500,
+                watchdog_ms: 1_500,
                 ..
             }
         ));
+        // Below 1.5 s, as older profiles may have: raised to 1.5 s.
+        for short in [0.5, 1.0, 1.4994, 0.001] {
+            let raised =
+                with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": short})).unwrap();
+            assert!(
+                matches!(
+                    raised.controller,
+                    ControllerChoice::OsrpTcp {
+                        watchdog_ms: 1_500,
+                        ..
+                    }
+                ),
+                "{short}"
+            );
+            assert_eq!(
+                written(&raised),
+                json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 1.5})
+            );
+        }
         // The default is left out.
         let usual = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 2})).unwrap();
         assert_eq!(written(&usual), json!({"kind": "osrp_tcp", "uid": "AB"}));
-        for wrong in [0.0, 0.49, 60.5, -1.0] {
+        for wrong in [0.0, 0.0004, 60.5, -1.0] {
             assert!(
                 with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": wrong})).is_err(),
                 "{wrong}"
@@ -2542,7 +2574,7 @@ mod tests {
             json!({"kind": "osrp_ble", "uid": ""}),
             json!({"kind": "osrp_ble", "uid": "not hex"}),
             json!({"kind": "osrp_ble", "uid": "AB", "host": "a"}),
-            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0.1}),
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 61}),
         ] {
             assert!(with(wrong.clone()).is_err(), "{wrong}");
         }

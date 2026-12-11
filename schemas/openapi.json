@@ -9264,9 +9264,9 @@
         ]
       },
       "TrackProfileOsrpWatchdog": {
-        "description": "Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2; whole milliseconds count.",
+        "description": "Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, at least 1.5 (SlotPilot raises a shorter time in an older profile to 1.5); whole milliseconds count.",
         "maximum": 60,
-        "minimum": 0.5,
+        "minimum": 1.5,
         "type": "number"
       },
       "TrackProfileOutput": {

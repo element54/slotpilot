@@ -495,7 +495,7 @@ const de = {
   'profiles.problem.port': 'Die Zentrale braucht einen Anschluss (Port).',
   'profiles.problem.host': 'Das OSRP-Gerät braucht eine Adresse (Name oder IP, ohne Leerzeichen).',
   'profiles.problem.tcp_port': 'Der TCP-Port muss zwischen 1 und 65535 liegen.',
-  'profiles.problem.watchdog': 'Die Watchdog-Zeit muss zwischen 0,5 und 60 Sekunden liegen.',
+  'profiles.problem.watchdog': 'Die Watchdog-Zeit muss zwischen 1,5 und 60 Sekunden liegen.',
   'profiles.problem.uid': 'Die uid besteht aus 1 bis 32 Hex-Ziffern.',
   'profiles.problem.box_number':
     'Boxnummern gehen von 1 bis 255; leer lassen für die einzige angeschlossene Box.',
@@ -560,7 +560,7 @@ const de = {
   'profiles.port_hint': 'z. B. /dev/ttyACM0 oder COM3',
   'profiles.watchdog': 'Watchdog (s)',
   'profiles.watchdog_hint':
-    'So lange hört die Zentrale nichts von SlotPilot, bevor sie den Fahrstrom abschaltet. SlotPilot überträgt den Wert an die Zentrale. Ein kürzerer Verbindungsabbruch unterbricht das Rennen nicht, ein längerer pausiert es ab dem Abschalten. Leer: 2 s.',
+    'So lange hört die Zentrale nichts von SlotPilot, bevor sie den Fahrstrom abschaltet. SlotPilot überträgt den Wert an die Zentrale. Ein kürzerer Verbindungsabbruch unterbricht das Rennen nicht, ein längerer pausiert es ab dem Abschalten. 1,5 bis 60 s, leer: 2 s.',
   'profiles.sensor': 'Sensor Start/Ziel',
   'profiles.power': 'Fahrstrom-Relais',
   'profiles.track_lights': 'Startampel an der Zentrale',
