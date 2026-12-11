@@ -339,6 +339,10 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .merge(roster_api::router(RosterState {
             auth: auth.clone(),
             app: app.clone(),
+        }))
+        .merge(profile_api::router(ProfileState {
+            auth: auth.clone(),
+            app: app.clone(),
         }));
     let http = Router::new()
         .merge(backup_api::router(BackupState::new(
@@ -360,10 +364,6 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
                 })
             }),
             osrp: osrp_network.clone(),
-        }))
-        .merge(profile_api::router(ProfileState {
-            auth: auth.clone(),
-            app: app.clone(),
         }))
         .merge(preset_api::router(PresetState {
             auth: auth.clone(),

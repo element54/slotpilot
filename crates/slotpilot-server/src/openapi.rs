@@ -47,6 +47,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                                           services"),
         (name = "cars", description = "Cars, and moving them between services"),
         (name = "teams", description = "Saved teams of drivers"),
+        (name = "profiles", description = "Track and race profiles: their files, edited, \
+                                           imported and deleted"),
         (name = "settings", description = "Settings of the service: logins, the browser \
                                            opened at the start, speech output"),
     )
@@ -241,6 +243,7 @@ pub fn specification() -> serde_json::Value {
         crate::result_api::routes().into_openapi(),
         crate::run_api::routes().into_openapi(),
         crate::roster_api::routes().into_openapi(),
+        crate::profile_api::routes().into_openapi(),
     ] {
         spec.merge(module);
     }
@@ -280,9 +283,6 @@ mod tests {
     /// modules that serve them. A module leaves this list once its routes
     /// are described; in the end it is empty.
     const NOT_DESCRIBED_YET: &[&str] = &[
-        // profile_api.rs
-        "/api/tracks",
-        "/api/races",
         // preset_api.rs, qr.rs
         "/api/presets",
         "/api/qr",
@@ -619,6 +619,26 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn profiles_and_results_match_their_components() {
+        let spec = specification();
+        let folder = tempfile::tempdir().unwrap();
+        let dir = slotpilot_store::ProfileDir::new(folder.path());
+        dir.create_defaults().unwrap();
+        let profiles = dir.load();
+        let track = component_validator(&spec, "TrackProfile");
+        for profile in &profiles.tracks {
+            let json: Value = serde_json::from_str(&profile.to_json()).unwrap();
+            assert!(track.is_valid(&json), "{json}");
+        }
+        let race = component_validator(&spec, "RaceProfile");
+        for profile in &profiles.races {
+            let json: Value = serde_json::from_str(&profile.to_json()).unwrap();
+            assert!(race.is_valid(&json), "{json}");
+        }
+        assert!(!track.is_valid(&serde_json::json!({"format": "slotpilot.track"})));
     }
 
     #[test]
