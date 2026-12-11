@@ -1931,7 +1931,7 @@
   .lane-table th[scope='row'] small {
     display: block;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: normal;
   }
 
@@ -1942,7 +1942,7 @@
   .lane-table tr.group th {
     padding-top: 16px;
     color: var(--fg);
-    font-size: 15px;
+    font-size: var(--text-base);
   }
 
   .lane-head {
@@ -1994,7 +1994,7 @@
   .rule-table th[scope='row'] small {
     display: block;
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: normal;
   }
 
@@ -2010,7 +2010,7 @@
 
   .pin-hint {
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   .pin-hint.missing {

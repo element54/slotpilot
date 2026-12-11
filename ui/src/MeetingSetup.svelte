@@ -194,7 +194,7 @@
 
   h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--muted);
   }
 

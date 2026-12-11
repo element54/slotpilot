@@ -1,3 +1,17 @@
+/* Text sizes of the app's pages (not the race views, which scale with
+   the screen): components take these, never sizes of their own. */
+:root {
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 15px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 22px;
+  --text-3xl: 24px;
+}
+
 /* Theme colours. Components use only these variables, never fixed colours,
    so every view works in light and dark mode. */
 :root,
@@ -238,7 +252,7 @@ a.button.primary {
   flex-direction: column;
   gap: 6px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 
@@ -373,7 +387,7 @@ ul.error {
 .table-frame th {
   text-align: left;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -436,12 +450,12 @@ ul.error {
 
 .table-frame td .row-actions button,
 .table-frame td .row-actions .button {
-  font-size: 14px;
+  font-size: var(--text-md);
   padding: 6px 10px;
 }
 
 .table-frame td .row-actions .icon-only {
-  font-size: 16px;
+  font-size: var(--text-lg);
   padding: 6px 8px;
 }
 

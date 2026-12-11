@@ -75,6 +75,6 @@
   }
 
   .muted {
-    font-size: 15px;
+    font-size: var(--text-base);
   }
 </style>

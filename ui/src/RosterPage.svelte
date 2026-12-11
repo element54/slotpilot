@@ -572,7 +572,7 @@
     object-fit: cover;
     display: grid;
     place-items: center;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 700;
     background: var(--bg);
     border: 1px solid var(--border);

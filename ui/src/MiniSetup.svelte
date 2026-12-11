@@ -93,7 +93,7 @@
     flex-direction: column;
     gap: 6px;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 
@@ -105,12 +105,12 @@
 
   select {
     min-width: 160px;
-    font-size: 18px;
+    font-size: var(--text-xl);
   }
 
   input[type='number'] {
     width: 7em;
-    font-size: 18px;
+    font-size: var(--text-xl);
   }
 
   input[aria-invalid='true'] {

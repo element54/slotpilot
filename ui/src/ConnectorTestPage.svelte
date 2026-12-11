@@ -460,7 +460,7 @@
   }
 
   .small {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .alert {
@@ -552,12 +552,12 @@
   }
 
   .number {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--muted);
   }
 
   .label {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     color: var(--muted);
     max-width: 100%;
     overflow: hidden;
@@ -587,7 +587,7 @@
     border-radius: 10px;
     background: var(--bg);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   .line {

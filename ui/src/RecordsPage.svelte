@@ -229,7 +229,7 @@
     flex-direction: column;
     gap: 4px;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 

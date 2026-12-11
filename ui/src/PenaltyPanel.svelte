@@ -103,7 +103,7 @@
 
   h2 {
     margin: 8px 0 0;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--muted);
   }
 </style>
