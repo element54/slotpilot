@@ -26,6 +26,7 @@
     SPEED_TRAP_KINDS,
     addChaosButton,
     addTimingPoint,
+    laneRows,
     removeTimingPoint,
     addLane,
     newRaceForm,
@@ -40,7 +41,9 @@
     trackFileFrom,
     trackFormFrom,
     trackProblems,
-    type ChaosForm,
+    trackTabs,
+    type LaneForm,
+    type TrackTab,
     type PinForm,
     type Problem,
     type Profile,
@@ -50,6 +53,8 @@
     type TrackForm,
   } from './lib/profiles';
   import IconButton from './IconButton.svelte';
+  import Tabs from './Tabs.svelte';
+  import Minus from '@lucide/svelte/icons/minus';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
@@ -85,6 +90,13 @@
   /** The track profile being edited (`null`: a new one) and the form. */
   let editingTrack = $state<string | null>(null);
   let track = $state<TrackForm>(newTrackForm());
+  let trackTab = $state<TrackTab>('general');
+  const trackTabList = $derived(trackTabs(track.controller));
+  // A tab the chosen controller does not have (chaos buttons, start
+  // lights with the simulator) gives way to the first.
+  $effect(() => {
+    if (!trackTabList.includes(trackTab)) trackTab = 'general';
+  });
   /** Whether saving was tried, so the form shows its problems. */
   let trackTried = $state(false);
   const trackIssues = $derived(trackProblems(track));
@@ -235,6 +247,7 @@
       track.name = t('profiles.copy_name', { name: existing.profile.name });
     }
     trackTried = false;
+    trackTab = 'general';
   }
 
   async function saveTrack(event: SubmitEvent) {
@@ -360,40 +373,333 @@
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
      level at which it is active or on. -->
-{#snippet pin(form: PinForm, label: string, level: MessageKey, max: number)}
-  <!-- Outputs are the pins whose level says "on". -->
+{#snippet pinCell(form: PinForm, label: string, level: MessageKey, max: number)}
+  <!-- A pin of a lane in one cell: number and level side by side. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
   {@const hint = pinHint(devicePins, form.number, use)}
-  <fieldset class="pin">
-    <legend>{label}</legend>
-    <div class="pin-fields">
-      <label>
-        <span>{t('profiles.pin_number')}</span>
-        <input
-          type="number"
-          min="1"
-          {max}
-          step="1"
-          placeholder={t('profiles.pin_none')}
-          value={form.number ?? ''}
-          list={devicePins.length > 0 ? `device-pins-${use}` : undefined}
-          oninput={(e) => (form.number = numberOf(e.currentTarget))}
-        />
-        {#if hint !== null}
-          <small class="pin-hint" class:missing={'missing' in hint}>
-            {'label' in hint ? hint.label : t('profiles.pin_missing')}
-          </small>
+  <div class="pin-cell">
+    <input
+      type="number"
+      min="1"
+      {max}
+      step="1"
+      aria-label={`${label}: ${t('profiles.pin_number')}`}
+      placeholder={t('profiles.pin_none')}
+      value={form.number ?? ''}
+      list={devicePins.length > 0 ? `device-pins-${use}` : undefined}
+      oninput={(e) => (form.number = numberOf(e.currentTarget))}
+    />
+    <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
+      <option value="low">{t('profiles.level.low')}</option>
+      <option value="high">{t('profiles.level.high')}</option>
+    </select>
+  </div>
+  {#if hint !== null}
+    <small class="pin-hint" class:missing={'missing' in hint}>
+      {'label' in hint ? hint.label : t('profiles.pin_missing')}
+    </small>
+  {/if}
+{/snippet}
+
+{#snippet pinHead(label: string, level: MessageKey)}
+  <th scope="row">
+    {label}
+    <small>{t('profiles.pin_number')} · {t(level)}</small>
+  </th>
+{/snippet}
+
+{#snippet notUsed()}
+  <td class="not-used">–</td>
+{/snippet}
+
+{#snippet pinRow(label: string, level: MessageKey, pinOf: (lane: LaneForm) => PinForm | undefined)}
+  <tr>
+    {@render pinHead(label, level)}
+    {#each track.lanes as lane, index (index)}
+      {@const form = pinOf(lane)}
+      {#if form}
+        <td>
+          {@render pinCell(
+            form,
+            `${t('profiles.lane', { number: index + 1 })}, ${label}`,
+            level,
+            level === 'profiles.level.on' ? limits.output : limits.input,
+          )}
+        </td>
+      {:else}
+        {@render notUsed()}
+      {/if}
+    {/each}
+  </tr>
+{/snippet}
+
+{#snippet laneTable()}
+  <!-- One column per lane, one row per setting; rows only some lanes
+       need show as soon as one does. -->
+  {@const rows = laneRows(track.lanes)}
+  {@const wired = track.controller !== 'simulator'}
+  <div class="table-frame">
+    <table class="lane-table">
+      <thead>
+        <tr>
+          <td></td>
+          {#each track.lanes as lane, index (index)}
+            <th scope="col">
+              <span class="lane-head">
+                <span class="lane-swatch" style:--lane-color={lane.color}></span>
+                {t('profiles.lane', { number: index + 1 })}
+                <IconButton
+                  icon={Trash}
+                  label={t('profiles.remove_lane')}
+                  disabled={track.lanes.length <= 1}
+                  onclick={() => (track = removeLane(track, index))}
+                />
+              </span>
+            </th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">{t('profiles.lane_name')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <input
+                bind:value={lane.name}
+                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.lane_name')}`}
+                placeholder={t('profiles.lane_name_hint', { number: index + 1 })}
+                autocomplete="off"
+              />
+            </td>
+          {/each}
+        </tr>
+        <tr>
+          <th scope="row">{t('profiles.lane_color')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <input
+                type="color"
+                bind:value={lane.color}
+                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.lane_color')}`}
+              />
+            </td>
+          {/each}
+        </tr>
+        <tr>
+          <th scope="row">{t('profiles.min_lap_s')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <input
+                type="number"
+                min="0.001"
+                step="any"
+                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.min_lap_s')}`}
+                value={lane.minLapS ?? ''}
+                oninput={(e) => (lane.minLapS = numberOf(e.currentTarget))}
+              />
+            </td>
+          {/each}
+        </tr>
+        <tr>
+          <th scope="row">{t('profiles.length_cm')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.length_cm')}`}
+                value={lane.lengthCm ?? ''}
+                placeholder={t('profiles.length_cm_hint')}
+                oninput={(e) => (lane.lengthCm = numberOf(e.currentTarget))}
+              />
+            </td>
+          {/each}
+        </tr>
+        <tr>
+          <th scope="row">{t('profiles.refuel')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <select
+                bind:value={lane.refuel}
+                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.refuel')}`}
+              >
+                {#each REFUEL_KINDS as kind (kind)}
+                  <option value={kind}>{t(`profiles.refuel.${kind}`)}</option>
+                {/each}
+              </select>
+            </td>
+          {/each}
+        </tr>
+        <tr>
+          <th scope="row">{t('profiles.timing_points_row')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <span class="stepper">
+                <IconButton
+                  icon={Minus}
+                  label={t('profiles.remove_timing_point')}
+                  disabled={lane.timingPoints.length === 0}
+                  onclick={() =>
+                    (track = removeTimingPoint(track, index, lane.timingPoints.length - 1))}
+                />
+                <span class="count">{lane.timingPoints.length}</span>
+                <IconButton
+                  icon={Plus}
+                  label={t('profiles.add_timing_point')}
+                  disabled={lane.timingPoints.length >= MAX_TIMING_POINTS}
+                  onclick={() => (track = addTimingPoint(track, index))}
+                />
+              </span>
+            </td>
+          {/each}
+        </tr>
+        <tr>
+          <th scope="row">{t('profiles.speed_trap')}</th>
+          {#each track.lanes as lane, index (index)}
+            <td>
+              <select
+                bind:value={lane.trap}
+                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.speed_trap')}`}
+              >
+                {#each SPEED_TRAP_KINDS as kind (kind)}
+                  <option value={kind}>{t(`profiles.speed_trap.${kind}`)}</option>
+                {/each}
+              </select>
+            </td>
+          {/each}
+        </tr>
+        {#if rows.trapSensors}
+          <tr>
+            <th scope="row">{t('profiles.trap_distance_cm')}</th>
+            {#each track.lanes as lane, index (index)}
+              {#if lane.trap === 'sensors'}
+                <td>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.trap_distance_cm')}`}
+                    value={lane.trapDistanceCm ?? ''}
+                    oninput={(e) => (lane.trapDistanceCm = numberOf(e.currentTarget))}
+                  />
+                </td>
+              {:else}
+                {@render notUsed()}
+              {/if}
+            {/each}
+          </tr>
         {/if}
-      </label>
-      <label>
-        <span>{t(level)}</span>
-        <select bind:value={form.level}>
-          <option value="low">{t('profiles.level.low')}</option>
-          <option value="high">{t('profiles.level.high')}</option>
-        </select>
-      </label>
-    </div>
-  </fieldset>
+        {#if rows.trapSector}
+          <tr>
+            <th scope="row">{t('profiles.trap_sector')}</th>
+            {#each track.lanes as lane, index (index)}
+              {#if lane.trap === 'sector'}
+                <td>
+                  <input
+                    type="number"
+                    min="1"
+                    max={lane.timingPoints.length + 1}
+                    step="1"
+                    aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.trap_sector')}`}
+                    value={lane.trapSector ?? ''}
+                    oninput={(e) => (lane.trapSector = numberOf(e.currentTarget))}
+                  />
+                </td>
+              {:else}
+                {@render notUsed()}
+              {/if}
+            {/each}
+          </tr>
+          <tr>
+            <th scope="row">{t('profiles.trap_length_cm')}</th>
+            {#each track.lanes as lane, index (index)}
+              {#if lane.trap === 'sector'}
+                <td>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.trap_length_cm')}`}
+                    value={lane.trapLengthCm ?? ''}
+                    oninput={(e) => (lane.trapLengthCm = numberOf(e.currentTarget))}
+                  />
+                </td>
+              {:else}
+                {@render notUsed()}
+              {/if}
+            {/each}
+          </tr>
+        {/if}
+        {#if wired}
+          <tr class="group">
+            <th scope="rowgroup" colspan={track.lanes.length + 1}>{t('profiles.wiring')}</th>
+          </tr>
+          {@render pinRow(t('profiles.sensor'), 'profiles.level.active', (lane) => lane.sensor)}
+          {@render pinRow(t('profiles.power'), 'profiles.level.on', (lane) => lane.power)}
+          <tr>
+            {@render pinHead(t('profiles.chaos'), 'profiles.level.active')}
+            {#each track.lanes as lane, index (index)}
+              {@const label = `${t('profiles.lane', { number: index + 1 })}, ${t('profiles.chaos')}`}
+              <td>
+                {@render pinCell(lane.chaos, label, 'profiles.level.active', limits.input)}
+                <select
+                  class="chaos-kind"
+                  value={lane.chaos.switch ? 'switch' : 'button'}
+                  onchange={(e) => (lane.chaos.switch = e.currentTarget.value === 'switch')}
+                  aria-label={`${label}: ${t('profiles.chaos_kind')}`}
+                  title={t('profiles.chaos_kind_hint')}
+                >
+                  <option value="button">{t('profiles.chaos_kind.button')}</option>
+                  <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+                </select>
+              </td>
+            {/each}
+          </tr>
+          {#if rows.refuelSensor}
+            {@render pinRow(t('profiles.refuel_sensor'), 'profiles.level.active', (lane) =>
+              lane.refuel === 'sensor' ? lane.refuelSensor : undefined,
+            )}
+          {/if}
+          {#if rows.refuelZone}
+            {@render pinRow(t('profiles.refuel_entry'), 'profiles.level.active', (lane) =>
+              lane.refuel === 'zone' ? lane.refuelEntry : undefined,
+            )}
+            {@render pinRow(t('profiles.refuel_exit'), 'profiles.level.active', (lane) =>
+              lane.refuel === 'zone' ? lane.refuelExit : undefined,
+            )}
+          {/if}
+          {#each { length: rows.timingPoints }, p (p)}
+            {@render pinRow(
+              t('profiles.timing_point', { number: p + 1 }),
+              'profiles.level.active',
+              (lane) => lane.timingPoints[p],
+            )}
+          {/each}
+          {#if rows.trapSensors}
+            {@render pinRow(t('profiles.trap_entry'), 'profiles.level.active', (lane) =>
+              lane.trap === 'sensors' ? lane.trapEntry : undefined,
+            )}
+            {@render pinRow(t('profiles.trap_exit'), 'profiles.level.active', (lane) =>
+              lane.trap === 'sensors' ? lane.trapExit : undefined,
+            )}
+          {/if}
+        {/if}
+      </tbody>
+    </table>
+  </div>
+  {#if rows.timingPoints > 0 || rows.trapSensors || rows.trapSector}
+    <p class="hint">{t('profiles.timing_hint')}</p>
+  {/if}
+  <div>
+    <button
+      type="button"
+      disabled={track.lanes.length >= MAX_LANES}
+      onclick={() => (track = addLane(track))}
+    >
+      <Plus />{t('profiles.add_lane')}
+    </button>
+  </div>
 {/snippet}
 
 {#snippet pinCells(form: PinForm, label: string, level: MessageKey, max: number)}
@@ -431,23 +737,6 @@
     <th scope="row">{label}</th>
     {@render pinCells(form, label, 'profiles.level.on', limits.output)}
   </tr>
-{/snippet}
-
-{#snippet chaosPin(form: ChaosForm, label: string, max: number)}
-  <div class="chaos-pin">
-    {@render pin(form, label, 'profiles.level.active', max)}
-    <label>
-      <span>{t('profiles.chaos_kind')}</span>
-      <select
-        value={form.switch ? 'switch' : 'button'}
-        onchange={(e) => (form.switch = e.currentTarget.value === 'switch')}
-        title={t('profiles.chaos_kind_hint')}
-      >
-        <option value="button">{t('profiles.chaos_kind.button')}</option>
-        <option value="switch">{t('profiles.chaos_kind.switch')}</option>
-      </select>
-    </label>
-  </div>
 {/snippet}
 
 {#if error}
@@ -574,367 +863,198 @@
       <h2>{editingTrack === null ? t('profiles.new_track') : t('profiles.edit_track')}</h2>
     </div>
     <p class="hint">{t('profiles.applies_later')}</p>
-    <label>
-      <span>{t('profiles.name')}</span>
-      <input bind:value={track.name} autocomplete="off" />
-    </label>
-    <label>
-      <span>{t('profiles.grid')}</span>
-      <select bind:value={track.grid}>
-        <option value="past_line">{t('profiles.grid.past_line')}</option>
-        <option value="before_line">{t('profiles.grid.before_line')}</option>
-      </select>
-    </label>
-    <label>
-      <span>{t('profiles.controller')}</span>
-      <select bind:value={track.controller}>
-        <option value="simulator">{t('profiles.controller.simulator')}</option>
-        <option value="legacy_arduino_due">{t('profiles.controller.legacy_arduino_due')}</option>
-        <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
-        <option value="osrp_serial">{t('profiles.controller.osrp_serial')}</option>
-        <option value="osrp_tcp">{t('profiles.controller.osrp_tcp')}</option>
-      </select>
-    </label>
-    {#if track.controller === 'osrp_tcp'}
-      <OsrpTcpFields
-        {api}
-        {t}
-        bind:tcpBy={track.tcpBy}
-        bind:host={track.host}
-        bind:tcpPort={track.tcpPort}
-        bind:uid={track.uid}
-      />
-    {:else if hasPort(track.controller)}
-      <label>
-        <span>{t('profiles.port')}</span>
-        <input bind:value={track.port} placeholder={t('profiles.port_hint')} autocomplete="off" />
-      </label>
-    {:else if track.controller === 'legacy_usb_box'}
-      <label class="narrow">
-        <span>{t('profiles.box_number')}</span>
-        <input
-          type="number"
-          min="1"
-          max={MAX_BOX_NUMBER}
-          step="1"
-          placeholder={t('profiles.box_number_auto')}
-          value={track.boxNumber ?? ''}
-          oninput={(e) => (track.boxNumber = numberOf(e.currentTarget))}
-        />
-      </label>
-      <p class="hint">{t('profiles.box_number_hint')}</p>
-    {:else}
-      <label class="check">
-        <input type="checkbox" bind:checked={track.simHalts} />
-        <span>{t('profiles.sim_halts')}</span>
-      </label>
-      <p class="hint">{t('profiles.sim_halts_hint')}</p>
-      <label class="check">
-        <input type="checkbox" bind:checked={track.simOwnLights} />
-        <span>{t('profiles.sim_own_lights')}</span>
-      </label>
-      <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
-    {/if}
-    {#if track.controller === 'osrp_serial' || track.controller === 'osrp_tcp'}
-      <label class="narrow">
-        <span>{t('profiles.watchdog')}</span>
-        <input
-          type="number"
-          min={OSRP_WATCHDOG_MIN_S}
-          max={OSRP_WATCHDOG_MAX_S}
-          step="0.1"
-          placeholder={String(OSRP_WATCHDOG_S)}
-          value={track.watchdogS ?? ''}
-          oninput={(e) => (track.watchdogS = numberOf(e.currentTarget))}
-        />
-      </label>
-      <p class="hint">{t('profiles.watchdog_hint')}</p>
-      {#if knownPins}
-        <p class="hint">
-          {t('profiles.pins_known', {
-            device: knownPins.device_id,
-            date: new Date(knownPins.seen_at_s * 1000).toLocaleString(),
-          })}
-        </p>
-        {#each ['input', 'output'] as const as use (use)}
-          <datalist id={`device-pins-${use}`}>
-            {#each devicePins.filter((pin) => pin[use]) as pin (pin.number)}
-              <option value={pin.number} label={pin.label}></option>
-            {/each}
-          </datalist>
-        {/each}
-      {:else}
-        <p class="hint">{t('profiles.pins_unknown')}</p>
-      {/if}
-    {/if}
-    <fieldset>
-      <legend>{t('profiles.lanes')}</legend>
-      {#each track.lanes as lane, index (index)}
-        <div class="lane">
-          <strong>{t('profiles.lane', { number: index + 1 })}</strong>
+    <Tabs
+      tabs={trackTabList.map((id) => ({ id, label: t(`profiles.tab.${id}`) }))}
+      bind:selected={trackTab}
+      label={t('profiles.tabs')}
+      id="track"
+    >
+      <div class="tab-body">
+        {#if trackTab === 'general'}
           <label>
-            <span>{t('profiles.lane_name')}</span>
-            <input
-              bind:value={lane.name}
-              placeholder={t('profiles.lane_name_hint', { number: index + 1 })}
-              autocomplete="off"
-            />
-          </label>
-          <label class="narrow">
-            <span>{t('profiles.lane_color')}</span>
-            <input type="color" bind:value={lane.color} />
-          </label>
-          <label class="narrow">
-            <span>{t('profiles.min_lap_s')}</span>
-            <input
-              type="number"
-              min="0.001"
-              step="any"
-              value={lane.minLapS ?? ''}
-              oninput={(e) => (lane.minLapS = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label class="narrow">
-            <span>{t('profiles.length_cm')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={lane.lengthCm ?? ''}
-              placeholder={t('profiles.length_cm_hint')}
-              oninput={(e) => (lane.lengthCm = numberOf(e.currentTarget))}
-            />
+            <span>{t('profiles.name')}</span>
+            <input bind:value={track.name} autocomplete="off" />
           </label>
           <label>
-            <span>{t('profiles.refuel')}</span>
-            <select bind:value={lane.refuel}>
-              {#each REFUEL_KINDS as kind (kind)}
-                <option value={kind}>{t(`profiles.refuel.${kind}`)}</option>
-              {/each}
+            <span>{t('profiles.grid')}</span>
+            <select bind:value={track.grid}>
+              <option value="past_line">{t('profiles.grid.past_line')}</option>
+              <option value="before_line">{t('profiles.grid.before_line')}</option>
             </select>
           </label>
-          <button
-            type="button"
-            disabled={track.lanes.length <= 1}
-            onclick={() => (track = removeLane(track, index))}
-          >
-            {t('profiles.remove_lane')}
-          </button>
-          <div class="timing">
-            <span class="points">
-              {t('profiles.timing_points', { count: lane.timingPoints.length })}
-            </span>
-            <button
-              type="button"
-              disabled={lane.timingPoints.length >= MAX_TIMING_POINTS}
-              onclick={() => (track = addTimingPoint(track, index))}
-            >
-              {t('profiles.add_timing_point')}
-            </button>
-            <button
-              type="button"
-              disabled={lane.timingPoints.length === 0}
-              onclick={() =>
-                (track = removeTimingPoint(track, index, lane.timingPoints.length - 1))}
-            >
-              {t('profiles.remove_timing_point')}
-            </button>
+        {:else if trackTab === 'controller'}
+          <label>
+            <span>{t('profiles.controller')}</span>
+            <select bind:value={track.controller}>
+              <option value="simulator">{t('profiles.controller.simulator')}</option>
+              <option value="legacy_arduino_due">
+                {t('profiles.controller.legacy_arduino_due')}
+              </option>
+              <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
+              <option value="osrp_serial">{t('profiles.controller.osrp_serial')}</option>
+              <option value="osrp_tcp">{t('profiles.controller.osrp_tcp')}</option>
+            </select>
+          </label>
+          {#if track.controller === 'osrp_tcp'}
+            <OsrpTcpFields
+              {api}
+              {t}
+              bind:tcpBy={track.tcpBy}
+              bind:host={track.host}
+              bind:tcpPort={track.tcpPort}
+              bind:uid={track.uid}
+            />
+          {:else if hasPort(track.controller)}
             <label>
-              <span>{t('profiles.speed_trap')}</span>
-              <select bind:value={lane.trap}>
-                {#each SPEED_TRAP_KINDS as kind (kind)}
-                  <option value={kind}>{t(`profiles.speed_trap.${kind}`)}</option>
-                {/each}
-              </select>
+              <span>{t('profiles.port')}</span>
+              <input
+                bind:value={track.port}
+                placeholder={t('profiles.port_hint')}
+                autocomplete="off"
+              />
             </label>
-            {#if lane.trap === 'sensors'}
-              <label class="narrow">
-                <span>{t('profiles.trap_distance_cm')}</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={lane.trapDistanceCm ?? ''}
-                  oninput={(e) => (lane.trapDistanceCm = numberOf(e.currentTarget))}
-                />
-              </label>
-            {:else if lane.trap === 'sector'}
-              <label class="narrow">
-                <span>{t('profiles.trap_sector')}</span>
-                <input
-                  type="number"
-                  min="1"
-                  max={lane.timingPoints.length + 1}
-                  step="1"
-                  value={lane.trapSector ?? ''}
-                  oninput={(e) => (lane.trapSector = numberOf(e.currentTarget))}
-                />
-              </label>
-              <label class="narrow">
-                <span>{t('profiles.trap_length_cm')}</span>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={lane.trapLengthCm ?? ''}
-                  oninput={(e) => (lane.trapLengthCm = numberOf(e.currentTarget))}
-                />
-              </label>
-            {/if}
-          </div>
-          {#if lane.timingPoints.length > 0 || lane.trap !== 'none'}
-            <p class="hint timing-hint">{t('profiles.timing_hint')}</p>
+          {:else if track.controller === 'legacy_usb_box'}
+            <label class="narrow">
+              <span>{t('profiles.box_number')}</span>
+              <input
+                type="number"
+                min="1"
+                max={MAX_BOX_NUMBER}
+                step="1"
+                placeholder={t('profiles.box_number_auto')}
+                value={track.boxNumber ?? ''}
+                oninput={(e) => (track.boxNumber = numberOf(e.currentTarget))}
+              />
+            </label>
+            <p class="hint">{t('profiles.box_number_hint')}</p>
+          {:else}
+            <label class="check">
+              <input type="checkbox" bind:checked={track.simHalts} />
+              <span>{t('profiles.sim_halts')}</span>
+            </label>
+            <p class="hint">{t('profiles.sim_halts_hint')}</p>
+            <label class="check">
+              <input type="checkbox" bind:checked={track.simOwnLights} />
+              <span>{t('profiles.sim_own_lights')}</span>
+            </label>
+            <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
           {/if}
-          {#if track.controller !== 'simulator'}
-            <div class="wiring">
-              {@render pin(
-                lane.sensor,
-                t('profiles.sensor'),
-                'profiles.level.active',
-                limits.input,
-              )}
-              {@render pin(lane.power, t('profiles.power'), 'profiles.level.on', limits.output)}
-              {@render chaosPin(lane.chaos, t('profiles.chaos'), limits.input)}
-              {#if lane.refuel === 'sensor'}
-                {@render pin(
-                  lane.refuelSensor,
-                  t('profiles.refuel_sensor'),
-                  'profiles.level.active',
-                  limits.input,
-                )}
-              {:else if lane.refuel === 'zone'}
-                {@render pin(
-                  lane.refuelEntry,
-                  t('profiles.refuel_entry'),
-                  'profiles.level.active',
-                  limits.input,
-                )}
-                {@render pin(
-                  lane.refuelExit,
-                  t('profiles.refuel_exit'),
-                  'profiles.level.active',
-                  limits.input,
-                )}
-              {/if}
-              {#each lane.timingPoints as point, p (p)}
-                {@render pin(
-                  point,
-                  t('profiles.timing_point', { number: p + 1 }),
-                  'profiles.level.active',
-                  limits.input,
-                )}
-              {/each}
-              {#if lane.trap === 'sensors'}
-                {@render pin(
-                  lane.trapEntry,
-                  t('profiles.trap_entry'),
-                  'profiles.level.active',
-                  limits.input,
-                )}
-                {@render pin(
-                  lane.trapExit,
-                  t('profiles.trap_exit'),
-                  'profiles.level.active',
-                  limits.input,
-                )}
-              {/if}
+          {#if track.controller === 'osrp_serial' || track.controller === 'osrp_tcp'}
+            <label class="narrow">
+              <span>{t('profiles.watchdog')}</span>
+              <input
+                type="number"
+                min={OSRP_WATCHDOG_MIN_S}
+                max={OSRP_WATCHDOG_MAX_S}
+                step="0.1"
+                placeholder={String(OSRP_WATCHDOG_S)}
+                value={track.watchdogS ?? ''}
+                oninput={(e) => (track.watchdogS = numberOf(e.currentTarget))}
+              />
+            </label>
+            <p class="hint">{t('profiles.watchdog_hint')}</p>
+            {#if knownPins}
+              <p class="hint">
+                {t('profiles.pins_known', {
+                  device: knownPins.device_id,
+                  date: new Date(knownPins.seen_at_s * 1000).toLocaleString(),
+                })}
+              </p>
+            {:else}
+              <p class="hint">{t('profiles.pins_unknown')}</p>
+            {/if}
+          {/if}
+        {:else if trackTab === 'lanes'}
+          {@render laneTable()}
+        {:else if trackTab === 'chaos'}
+          <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
+          {#if track.chaosButtons.length > 0}
+            <div class="table-frame">
+              <table class="pin-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('profiles.chaos_button_heading')}</th>
+                    <th scope="col">{t('profiles.pin_number')}</th>
+                    <th scope="col">{t('profiles.level.active')}</th>
+                    <th scope="col">{t('profiles.chaos_kind')}</th>
+                    <th scope="col">
+                      <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each track.chaosButtons as button, index (index)}
+                    {@const label = t('profiles.chaos_button', { number: index + 1 })}
+                    <tr>
+                      <th scope="row">{label}</th>
+                      {@render pinCells(button, label, 'profiles.level.active', limits.input)}
+                      <td>
+                        <select
+                          value={button.switch ? 'switch' : 'button'}
+                          onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
+                          aria-label={`${label}: ${t('profiles.chaos_kind')}`}
+                          title={t('profiles.chaos_kind_hint')}
+                        >
+                          <option value="button">{t('profiles.chaos_kind.button')}</option>
+                          <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+                        </select>
+                      </td>
+                      <td>
+                        <div class="row-actions">
+                          <button
+                            type="button"
+                            onclick={() => (track = removeChaosButton(track, index))}
+                          >
+                            {t('profiles.remove_chaos_button')}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
             </div>
           {/if}
-        </div>
-      {/each}
-      <div>
-        <button
-          type="button"
-          disabled={track.lanes.length >= MAX_LANES}
-          onclick={() => (track = addLane(track))}
-        >
-          {t('profiles.add_lane')}
-        </button>
-      </div>
-    </fieldset>
-    {#if track.controller !== 'simulator'}
-      <fieldset>
-        <legend>{t('profiles.chaos_buttons')}</legend>
-        <p class="hint">{t('profiles.chaos_buttons_hint')}</p>
-        {#if track.chaosButtons.length > 0}
+          <div>
+            <button type="button" onclick={() => (track = addChaosButton(track))}>
+              <Plus />{t('profiles.add_chaos_button')}
+            </button>
+          </div>
+        {:else}
+          <p class="hint">{t('profiles.track_lights_hint')}</p>
           <div class="table-frame">
             <table class="pin-table">
               <thead>
                 <tr>
-                  <th scope="col">{t('profiles.chaos_button_heading')}</th>
+                  <th scope="col">{t('profiles.lamp')}</th>
                   <th scope="col">{t('profiles.pin_number')}</th>
-                  <th scope="col">{t('profiles.level.active')}</th>
-                  <th scope="col">{t('profiles.chaos_kind')}</th>
-                  <th scope="col">
-                    <span class="visually-hidden">{t('profiles.remove_chaos_button')}</span>
-                  </th>
+                  <th scope="col">{t('profiles.level.on')}</th>
                 </tr>
               </thead>
               <tbody>
-                {#each track.chaosButtons as button, index (index)}
-                  {@const label = t('profiles.chaos_button', { number: index + 1 })}
-                  <tr>
-                    <th scope="row">{label}</th>
-                    {@render pinCells(button, label, 'profiles.level.active', limits.input)}
-                    <td>
-                      <select
-                        value={button.switch ? 'switch' : 'button'}
-                        onchange={(e) => (button.switch = e.currentTarget.value === 'switch')}
-                        aria-label={`${label}: ${t('profiles.chaos_kind')}`}
-                        title={t('profiles.chaos_kind_hint')}
-                      >
-                        <option value="button">{t('profiles.chaos_kind.button')}</option>
-                        <option value="switch">{t('profiles.chaos_kind.switch')}</option>
-                      </select>
-                    </td>
-                    <td>
-                      <div class="row-actions">
-                        <button
-                          type="button"
-                          onclick={() => (track = removeChaosButton(track, index))}
-                        >
-                          {t('profiles.remove_chaos_button')}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+                {#each track.startLights.red as red, index (index)}
+                  {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
                 {/each}
+                {@render lampRow(track.startLights.green, t('profiles.light_green'))}
+                {@render lampRow(track.startLights.yellow, t('profiles.light_yellow'))}
               </tbody>
             </table>
           </div>
+          <label class="check">
+            <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
+            <span>{t('profiles.light_yellow_blinks')}</span>
+          </label>
         {/if}
-        <div>
-          <button type="button" onclick={() => (track = addChaosButton(track))}>
-            {t('profiles.add_chaos_button')}
-          </button>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>{t('profiles.track_lights')}</legend>
-        <p class="hint">{t('profiles.track_lights_hint')}</p>
-        <div class="table-frame">
-          <table class="pin-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('profiles.lamp')}</th>
-                <th scope="col">{t('profiles.pin_number')}</th>
-                <th scope="col">{t('profiles.level.on')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each track.startLights.red as red, index (index)}
-                {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
-              {/each}
-              {@render lampRow(track.startLights.green, t('profiles.light_green'))}
-              {@render lampRow(track.startLights.yellow, t('profiles.light_yellow'))}
-            </tbody>
-          </table>
-        </div>
-        <label class="check">
-          <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
-          <span>{t('profiles.light_yellow_blinks')}</span>
-        </label>
-      </fieldset>
+      </div>
+    </Tabs>
+    {#if (track.controller === 'osrp_serial' || track.controller === 'osrp_tcp') && knownPins}
+      {#each ['input', 'output'] as const as use (use)}
+        <datalist id={`device-pins-${use}`}>
+          {#each devicePins.filter((pin) => pin[use]) as pin (pin.number)}
+            <option value={pin.number} label={pin.label}></option>
+          {/each}
+        </datalist>
+      {/each}
     {/if}
     {#if trackTried && trackIssues.length > 0}
       <ul class="problems" role="alert">
@@ -1829,88 +1949,79 @@
     padding: 4px;
   }
 
-  .lane {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 8px 12px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .lane > strong {
-    flex: 1 0 100%;
-  }
-
-  .lane > label:not(.narrow) {
-    flex: 1 1 160px;
-  }
-
-  .lane .narrow {
-    flex: 0 1 140px;
-  }
-
   .pair {
     display: flex;
     gap: 12px;
   }
 
-  .chaos-pin {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 8px;
-  }
-
-  .chaos-pin > label {
+  .tab-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 13px;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .lane-table th[scope='row'] {
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  .lane-table th[scope='row'] small {
+    display: block;
     color: var(--muted);
+    font-size: 12px;
+    font-weight: normal;
   }
 
-  .timing {
-    flex: 1 0 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    gap: 8px 12px;
+  .lane-table td {
+    min-width: 12em;
   }
 
-  .timing .points {
-    align-self: center;
-    font-weight: 600;
+  .lane-table tr.group th {
+    padding-top: 16px;
+    color: var(--fg);
+    font-size: 15px;
   }
 
-  .timing-hint {
-    flex: 1 0 100%;
-    margin: 0;
-  }
-
-  .wiring {
-    flex: 1 0 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
-
-  .pin {
-    margin: 0;
-    padding: 6px 10px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
-
-  .pin legend {
-    color: var(--muted);
-    font-size: 14px;
-  }
-
-  .pin-fields {
-    display: flex;
+  .lane-head {
+    display: inline-flex;
+    align-items: center;
     gap: 8px;
-    align-items: end;
+  }
+
+  .lane-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--lane-color);
+    border: 1px solid var(--border);
+  }
+
+  .not-used {
+    color: var(--muted);
+  }
+
+  /* Number and level side by side, half the cell each. */
+  .pin-cell {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .chaos-kind {
+    margin-top: 6px;
+  }
+
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stepper .count {
+    min-width: 1.5em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
 
   .pin-hint {
@@ -1920,16 +2031,6 @@
 
   .pin-hint.missing {
     color: var(--fuel-empty);
-  }
-
-  .pin label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .pin input {
-    width: 80px;
   }
 
   /* Profile forms use the whole width of the page. */

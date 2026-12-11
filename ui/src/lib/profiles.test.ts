@@ -4,6 +4,7 @@ import {
   addChaosButton,
   addLane,
   addTimingPoint,
+  laneRows,
   newRaceForm,
   newTrackForm,
   raceFormFrom,
@@ -15,6 +16,7 @@ import {
   trackFileFrom,
   trackFormFrom,
   trackProblems,
+  trackTabs,
   type RaceFile,
   type TrackFile,
 } from './profiles';
@@ -1017,5 +1019,49 @@ describe('timing points and speed traps', () => {
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.trap_points', params: { number: 2 } },
     ]);
+  });
+});
+
+describe('trackTabs', () => {
+  it('leaves out chaos buttons and start lights for the simulator', () => {
+    expect(trackTabs('simulator')).toEqual(['general', 'controller', 'lanes']);
+  });
+
+  it('has every tab for hardware', () => {
+    expect(trackTabs('legacy_usb_box')).toEqual([
+      'general',
+      'controller',
+      'lanes',
+      'chaos',
+      'lights',
+    ]);
+  });
+});
+
+describe('laneRows', () => {
+  it('shows only the rows some lane needs', () => {
+    const form = newTrackForm();
+    expect(laneRows(form.lanes)).toEqual({
+      refuelSensor: false,
+      refuelZone: false,
+      trapSensors: false,
+      trapSector: false,
+      timingPoints: 0,
+    });
+  });
+
+  it('shows a row as soon as one lane needs it', () => {
+    let form = addTimingPoint(addTimingPoint(newTrackForm(), 1), 1);
+    form.lanes[0].refuel = 'zone';
+    form.lanes[1].refuel = 'sensor';
+    form.lanes[0].trap = 'sector';
+    form.lanes[1].trap = 'sensors';
+    expect(laneRows(form.lanes)).toEqual({
+      refuelSensor: true,
+      refuelZone: true,
+      trapSensors: true,
+      trapSector: true,
+      timingPoints: 2,
+    });
   });
 });
