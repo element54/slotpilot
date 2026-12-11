@@ -79,8 +79,10 @@ struct DriverDto {
     /// Three characters, e.g. for the timing tower.
     short_name: String,
     /// How announcements say the name, if not as written.
+    #[schema(required = true)]
     spoken_name: Option<String>,
     /// Where the photo is served, versioned; `None` without a photo.
+    #[schema(required = true)]
     photo: Option<String>,
 }
 
@@ -134,6 +136,7 @@ struct TeamDto {
     /// Three characters, e.g. for the timing tower.
     short_name: String,
     /// How announcements say the name, if not as written.
+    #[schema(required = true)]
     spoken_name: Option<String>,
     /// The drivers' ids, in the order they usually drive.
     members: Vec<i64>,
@@ -187,10 +190,14 @@ struct CarBody {
 struct CarDto {
     id: i64,
     name: String,
+    #[schema(required = true)]
     maker: Option<String>,
+    #[schema(required = true)]
     model: Option<String>,
     /// The denominator of 1:n.
+    #[schema(required = true)]
     scale: Option<u32>,
+    #[schema(required = true)]
     class: Option<String>,
 }
 

@@ -71,11 +71,14 @@ pub struct Diagnostics {
     pub track: ProfileRef,
     pub controller: ControllerDto,
     /// The controller clock, in ms.
+    #[schema(required = true)]
     pub clock_ms: Option<u64>,
     /// The levels of the controller's inputs and outputs; `None` if it has
     /// none to show, such as the simulator, or is not connected.
+    #[schema(required = true)]
     pub io: Option<IoDto>,
     /// What the controller is and can do; `None` while not connected.
+    #[schema(required = true)]
     pub info: Option<ControllerInfoDto>,
     /// The track power per lane, as last switched.
     pub power: Vec<bool>,
@@ -92,11 +95,15 @@ pub struct Diagnostics {
 /// What a controller is and can do, as it says.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct ControllerInfoDto {
+    #[schema(required = true)]
     pub firmware: Option<String>,
+    #[schema(required = true)]
     pub inputs: Option<usize>,
+    #[schema(required = true)]
     pub outputs: Option<usize>,
     pub features: FeaturesDto,
     /// The device's own id, e.g. an OSRP device's uid.
+    #[schema(required = true)]
     pub device_id: Option<String>,
     /// The pins it offers with their names; empty if it names none.
     pub pins: Vec<PinNameDto>,

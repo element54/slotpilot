@@ -272,19 +272,24 @@ pub struct LogEntry {
 /// How a test stands, with the log entries asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TestStatus {
+    #[schema(required = true)]
     pub kind: Option<TestKind>,
     /// The serial port, or where a device on the network is.
+    #[schema(required = true)]
     pub port: Option<String>,
+    #[schema(required = true)]
     pub box_number: Option<u8>,
     pub state: TestState,
     /// Lanes: sensors of the legacy test, or the simulator's lanes.
     pub lanes: usize,
+    #[schema(required = true)]
     pub io: Option<IoDto>,
     /// The pins the controller names, once connected; empty if it names
     /// none.
     pub pins: Vec<PinNameDto>,
     /// Whether the outputs are set directly.
     pub direct_outputs: bool,
+    #[schema(required = true)]
     pub clock_ms: Option<u64>,
     /// Whether raw bytes are logged.
     pub raw: bool,

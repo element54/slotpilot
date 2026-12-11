@@ -1674,7 +1674,7 @@ export interface components {
      */
     About: {
       /** @description The short id of the commit the service was built from, if known. */
-      commit?: string | null;
+      commit: string | null;
       /**
        * @description Where the source code lives.
        * @example https://github.com/element54/slotpilot
@@ -1722,17 +1722,17 @@ export interface components {
     };
     /** @description A car. */
     Car: {
-      class?: string | null;
+      class: string | null;
       /** Format: int64 */
       id: number;
-      maker?: string | null;
-      model?: string | null;
+      maker: string | null;
+      model: string | null;
       name: string;
       /**
        * Format: int32
        * @description The denominator of 1:n.
        */
-      scale?: number | null;
+      scale: number | null;
     };
     /** @description A car to create, or a car's new fields. */
     CarInput: {
@@ -1863,22 +1863,22 @@ export interface components {
        * @description The network address of a device on the network: the one the track
        *     profile names, or the one found once connected.
        */
-      address?: string | null;
+      address: string | null;
       /**
        * Format: int32
        * @description The box number of a USB box: the one the track profile names, or
        *     the one found once connected.
        */
-      box_number?: number | null;
+      box_number: number | null;
       /** @description The system's own words about the failure, for finding the cause. */
-      detail?: string | null;
-      error?: components['schemas']['ControllerError'] | null;
+      detail: string | null;
+      error: components['schemas']['ControllerError'] | null;
       kind: components['schemas']['ControllerKind'];
       /** @description The serial port of a controller that has one. */
-      port?: string | null;
+      port: string | null;
       state: components['schemas']['ControllerState'];
       /** @description The uid of a device the track profile names by it. */
-      uid?: string | null;
+      uid: string | null;
     };
     /** @enum {string} */
     ControllerError:
@@ -1897,11 +1897,11 @@ export interface components {
     /** @description What a controller is and can do, as it says. */
     ControllerInfoDto: {
       /** @description The device's own id, e.g. an OSRP device's uid. */
-      device_id?: string | null;
+      device_id: string | null;
       features: components['schemas']['FeaturesDto'];
-      firmware?: string | null;
-      inputs?: number | null;
-      outputs?: number | null;
+      firmware: string | null;
+      inputs: number | null;
+      outputs: number | null;
       /** @description The pins it offers with their names; empty if it names none. */
       pins: components['schemas']['PinNameDto'][];
     };
@@ -1926,10 +1926,10 @@ export interface components {
        * Format: int64
        * @description The controller clock, in ms.
        */
-      clock_ms?: number | null;
+      clock_ms: number | null;
       controller: components['schemas']['ControllerDto'];
-      info?: components['schemas']['ControllerInfoDto'] | null;
-      io?: components['schemas']['IoDto'] | null;
+      info: components['schemas']['ControllerInfoDto'] | null;
+      io: components['schemas']['IoDto'] | null;
       /** @description How long passes took to show, per display. */
       latency: components['schemas']['DisplayLatency'][];
       /**
@@ -1969,10 +1969,10 @@ export interface components {
     /** @description The download under way or the last one. */
     DownloadStatus: {
       /** @description The words of the failure, for finding the cause. */
-      detail?: string | null;
+      detail: string | null;
       /** Format: int64 */
       done_bytes: number;
-      error?: components['schemas']['DownloadError'] | null;
+      error: components['schemas']['DownloadError'] | null;
       id: string;
       language: string;
       state: components['schemas']['DownloadState'];
@@ -1988,11 +1988,11 @@ export interface components {
       id: number;
       name: string;
       /** @description Where the photo is served, versioned; `None` without a photo. */
-      photo?: string | null;
+      photo: string | null;
       /** @description Three characters, e.g. for the timing tower. */
       short_name: string;
       /** @description How announcements say the name, if not as written. */
-      spoken_name?: string | null;
+      spoken_name: string | null;
     };
     /** @description A driver to create, or a driver's new fields. */
     DriverInput: {
@@ -2246,7 +2246,7 @@ export interface components {
      *     one.
      */
     InstalledVoices: {
-      download?: components['schemas']['DownloadStatus'] | null;
+      download: components['schemas']['DownloadStatus'] | null;
       voices: components['schemas']['InstalledVoice'][];
     };
     /**
@@ -2289,10 +2289,10 @@ export interface components {
       /** @description Its licence and notice files. */
       files: components['schemas']['LicenseFile'][];
       /** @description Its licence as an SPDX expression, as the package states it. */
-      license?: string | null;
+      license: string | null;
       name: string;
       /** @description Where its source lives, if it says. */
-      repository?: string | null;
+      repository: string | null;
       version: string;
     };
     /** @description The third-party software the service is linked with, and the licences. */
@@ -2488,13 +2488,13 @@ export interface components {
     /** @description An OSRP device found on the network. */
     OsrpDevice: {
       addresses: string[];
-      board?: string | null;
-      firmware?: string | null;
+      board: string | null;
+      firmware: string | null;
       host: string;
-      name?: string | null;
+      name: string | null;
       /** Format: int32 */
       port: number;
-      proto?: string | null;
+      proto: string | null;
       uid: string;
     };
     /** @description One's own password, changed. */
@@ -3157,12 +3157,12 @@ export interface components {
     };
     /** @description One lap of a saved run. */
     RecordLap: {
-      car?: components['schemas']['ResultCar'] | null;
-      driver?: components['schemas']['ResultDriver'] | null;
-      heat?: components['schemas']['ResultHeat'] | null;
+      car: components['schemas']['ResultCar'] | null;
+      driver: components['schemas']['ResultDriver'] | null;
+      heat: components['schemas']['ResultHeat'] | null;
       kind: components['schemas']['ResultKind'];
       /** @description The lane, counting from 1. */
-      lane?: number | null;
+      lane: number | null;
       /** @description The lap of the run it was, counting from 1. */
       lap: number;
       mini: boolean;
@@ -3172,15 +3172,15 @@ export interface components {
        */
       result: number;
       /** Format: int32 */
-      scale?: number | null;
+      scale?: number;
       /** @description For the best time of a sector: which, counting from 1. */
-      sector?: number | null;
+      sector?: number;
       /**
        * Format: double
        * @description For a top speed: the model's own speed in metres per second, and
        *     the scale of the car to scale it up, if known. `time_s` is 0.
        */
-      speed_m_s?: number | null;
+      speed_m_s?: number;
       /** @description When the run began, in UTC. */
       started_at: string;
       /** Format: double */
@@ -3289,14 +3289,14 @@ export interface components {
       ended_at: string;
       /** @description How many entries the result has. */
       entries: number;
-      heat?: components['schemas']['ResultHeat'] | null;
+      heat: components['schemas']['ResultHeat'] | null;
       /**
        * Format: int64
        * @description The result's id.
        */
       id: number;
       kind: components['schemas']['ResultKind'];
-      length?: components['schemas']['ResultLength'] | null;
+      length: components['schemas']['ResultLength'] | null;
       /**
        * @description A mini race, set up without a race profile.
        * @default false
@@ -3308,7 +3308,7 @@ export interface components {
       /** @description When the run began, in UTC (RFC 3339). */
       started_at: string;
       track: components['schemas']['ResultProfile'];
-      winner?: components['schemas']['ResultDriver'] | null;
+      winner: components['schemas']['ResultDriver'] | null;
     };
     /**
      * @description The role of a user: an administrator may do everything, race control
@@ -3417,7 +3417,7 @@ export interface components {
       /** @description Three characters, e.g. for the timing tower. */
       short_name: string;
       /** @description How announcements say the name, if not as written. */
-      spoken_name?: string | null;
+      spoken_name: string | null;
     };
     /** @description A team to create, or a team's new fields. */
     TeamInput: {
@@ -3448,14 +3448,14 @@ export interface components {
     /** @description How a test stands, with the log entries asked for. */
     TestStatus: {
       /** Format: int32 */
-      box_number?: number | null;
+      box_number: number | null;
       /** Format: int64 */
-      clock_ms?: number | null;
+      clock_ms: number | null;
       /** @description Whether the outputs are set directly. */
       direct_outputs: boolean;
       entries: components['schemas']['LogEntry'][];
-      io?: components['schemas']['IoDto'] | null;
-      kind?: components['schemas']['TestKind'] | null;
+      io: components['schemas']['IoDto'] | null;
+      kind: components['schemas']['TestKind'] | null;
       /** @description Lanes: sensors of the legacy test, or the simulator's lanes. */
       lanes: number;
       /**
@@ -3469,7 +3469,7 @@ export interface components {
        */
       pins: components['schemas']['PinNameDto'][];
       /** @description The serial port, or where a device on the network is. */
-      port?: string | null;
+      port: string | null;
       /** @description Whether raw bytes are logged. */
       raw: boolean;
       state: components['schemas']['TestState'];
@@ -3673,7 +3673,7 @@ export interface components {
       engine: components['schemas']['Engine'];
       id: string;
       /** @description The language it speaks; `None`: every language. */
-      language?: string | null;
+      language: string | null;
     };
     /** @description The voices of the Piper catalogue. */
     VoiceCatalog: {

@@ -148,8 +148,10 @@ pub struct DownloadStatus {
     pub state: DownloadState,
     pub done_bytes: u64,
     pub total_bytes: u64,
+    #[schema(required = true)]
     pub error: Option<DownloadError>,
     /// The words of the failure, for finding the cause.
+    #[schema(required = true)]
     pub detail: Option<String>,
 }
 

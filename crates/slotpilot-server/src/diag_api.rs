@@ -277,9 +277,13 @@ async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<
 #[schema(as = OsrpDevice)]
 struct OsrpDeviceDto {
     uid: String,
+    #[schema(required = true)]
     name: Option<String>,
+    #[schema(required = true)]
     board: Option<String>,
+    #[schema(required = true)]
     firmware: Option<String>,
+    #[schema(required = true)]
     proto: Option<String>,
     host: String,
     port: u16,

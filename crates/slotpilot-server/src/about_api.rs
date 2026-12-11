@@ -33,6 +33,7 @@ pub struct About {
     #[schema(example = "0.1.0")]
     pub version: &'static str,
     /// The short id of the commit the service was built from, if known.
+    #[schema(required = true)]
     pub commit: Option<&'static str>,
     /// Where the source code lives.
     #[schema(example = "https://github.com/element54/slotpilot")]
@@ -59,8 +60,10 @@ pub struct LicensedPackage {
     pub name: String,
     pub version: String,
     /// Its licence as an SPDX expression, as the package states it.
+    #[schema(required = true)]
     pub license: Option<String>,
     /// Where its source lives, if it says.
+    #[schema(required = true)]
     pub repository: Option<String>,
     /// Its licence and notice files.
     pub files: Vec<LicenseFile>,
