@@ -2,6 +2,7 @@
   // Builds the link of a race view: lanes first, then the design, theme,
   // language, speech output and signal tones. The link, or a preset saved in the service,
   // opens the view on any display without a login; both come with a QR code.
+  import { confirmDialog } from '../lib/confirm';
   import Logo from '../Logo.svelte';
   import { untrack } from 'svelte';
   import {
@@ -168,7 +169,8 @@
   }
 
   async function deletePreset(preset: Preset) {
-    if (!confirm(t('view.preset_confirm_delete', { name: preset.name }))) return;
+    const question = t('view.preset_confirm_delete', { name: preset.name });
+    if (!(await confirmDialog(t, question, { confirm: t('action.delete'), danger: true }))) return;
     presetError = null;
     try {
       await api.deletePreset(preset.slug);

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Backup and restore of everything in one ZIP: database, profiles,
   // driver photos and voices. Administrators only; a restore only in setup.
+  import { confirmDialog } from './lib/confirm';
   import { BACKUP_URL, type Api, type Restored, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { backupState } from './lib/transfer';
@@ -39,7 +40,8 @@
   async function restore(event: SubmitEvent) {
     event.preventDefault();
     if (file === null || restoreState !== 'ready') return;
-    if (!window.confirm(t('backup.confirm_dialog', { name: file.name }))) return;
+    const question = t('backup.confirm_dialog', { name: file.name });
+    if (!(await confirmDialog(t, question, { danger: true }))) return;
     busy = true;
     error = null;
     try {

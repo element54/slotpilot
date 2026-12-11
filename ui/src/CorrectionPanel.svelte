@@ -3,6 +3,7 @@
   // split a lap the sensor missed a pass in, strike one, change a lap time
   // or add and take off laps; take the latest of a driver back. In a race
   // in heats, a correction goes to the heat on show.
+  import { confirmDialog } from './lib/confirm';
   import {
     CORRECTION_KINDS,
     correctionFromInput,
@@ -63,8 +64,8 @@
     send({ type: 'correct', lane: row, ...(heat === null ? {} : { heat }), correction });
   }
 
-  function revoke(id: number, of: number | null) {
-    if (!window.confirm(t('corrections.confirm_revoke'))) return;
+  async function revoke(id: number, of: number | null) {
+    if (!(await confirmDialog(t, t('corrections.confirm_revoke')))) return;
     send({ type: 'revoke_correction', id, ...(of === null ? {} : { heat: of }) });
   }
 </script>

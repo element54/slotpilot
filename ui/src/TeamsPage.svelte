@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
   import { type Api, type Driver, type Team, type TeamInput, failureText } from './lib/api';
@@ -142,8 +143,14 @@
     if (saved) onclose();
   }
 
-  function remove(existing: Team) {
-    if (!window.confirm(t('roster.confirm_delete', { name: existing.name }))) return;
+  async function remove(existing: Team) {
+    if (
+      !(await confirmDialog(t, t('roster.confirm_delete', { name: existing.name }), {
+        confirm: t('action.delete'),
+        danger: true,
+      }))
+    )
+      return;
     void change(() => api.deleteTeam(existing.id));
   }
 </script>

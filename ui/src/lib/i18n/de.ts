@@ -305,6 +305,8 @@ const de = {
   'controller.error.unreachable': 'Das Gerät ist unter dieser Adresse nicht erreichbar.',
   'controller.error.not_announced': 'Kein Gerät mit dieser uid meldet sich im Netzwerk.',
   'controller.error.wrong_device': 'Es hat ein anderes Gerät geantwortet.',
+  'action.ok': 'OK',
+  'action.delete': 'Löschen',
   'action.cancel': 'Abbrechen',
   'action.save': 'Speichern',
   'users.none': 'Noch keine Benutzer.',

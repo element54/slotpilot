@@ -1,6 +1,7 @@
 <script lang="ts">
   // The users of the service, for administrators: a table, and a form of its
   // own to create a user or set another user's password.
+  import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import {
     MIN_PASSWORD_CHARS,
@@ -132,8 +133,14 @@
     onclose();
   }
 
-  function deleteUser(other: User) {
-    if (!window.confirm(t('users.confirm_delete', { name: other.name }))) return;
+  async function deleteUser(other: User) {
+    if (
+      !(await confirmDialog(t, t('users.confirm_delete', { name: other.name }), {
+        confirm: t('action.delete'),
+        danger: true,
+      }))
+    )
+      return;
     void manage(() => api.deleteUser(other.id));
   }
 

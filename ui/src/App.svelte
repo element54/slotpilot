@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmDialog } from './lib/confirm';
   import { untrack } from 'svelte';
   import AboutPage from './AboutPage.svelte';
   import AccountPage from './AccountPage.svelte';
@@ -349,10 +350,17 @@
     restart: 'confirm.restart',
   };
 
-  function give(command: Command) {
+  async function give(command: Command) {
     const question = confirmations[command];
     const kind = t(`kind.noun.${snapshot?.kind ?? 'race'}`);
-    if (question && !window.confirm(t(question, { kind }))) return;
+    if (
+      question &&
+      !(await confirmDialog(t, t(question, { kind }), {
+        confirm: t(`action.${command}` as MessageKey),
+        danger: true,
+      }))
+    )
+      return;
     connection.send({ type: command });
   }
 
@@ -511,9 +519,12 @@
             <Play />{t('recovery.continue')}
           </button>
           <button
-            onclick={() => {
-              if (confirm(t('recovery.confirm_discard')))
-                connection.send({ type: 'discard_recovery' });
+            onclick={async () => {
+              const yes = await confirmDialog(t, t('recovery.confirm_discard'), {
+                confirm: t('recovery.discard'),
+                danger: true,
+              });
+              if (yes) connection.send({ type: 'discard_recovery' });
             }}
           >
             <Trash />{t('recovery.discard')}
