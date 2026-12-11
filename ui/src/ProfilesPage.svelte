@@ -27,6 +27,7 @@
     addChaosButton,
     addTimingPoint,
     laneRows,
+    RACE_TABS,
     removeTimingPoint,
     addLane,
     newRaceForm,
@@ -44,6 +45,8 @@
     trackTabs,
     type LaneForm,
     type TrackTab,
+    type RaceTab,
+    type ChangeRuleForm,
     type PinForm,
     type Problem,
     type Profile,
@@ -91,6 +94,7 @@
   let editingTrack = $state<string | null>(null);
   let track = $state<TrackForm>(newTrackForm());
   let trackTab = $state<TrackTab>('general');
+  let raceTab = $state<RaceTab>('general');
   const trackTabList = $derived(trackTabs(track.controller));
   // A tab the chosen controller does not have (chaos buttons, start
   // lights with the simulator) gives way to the first.
@@ -276,6 +280,7 @@
       race.name = t('profiles.copy_name', { name: existing.profile.name });
     }
     raceTried = false;
+    raceTab = 'general';
   }
 
   async function saveRace(event: SubmitEvent) {
@@ -702,6 +707,72 @@
   </div>
 {/snippet}
 
+{#snippet amountCell(
+  kind: string,
+  value: number | null,
+  set: (value: number | null) => void,
+  label: string,
+)}
+  <!-- How much of a time or lap penalty; other kinds have no amount. -->
+  {#if kind === 'time' || kind === 'laps'}
+    <td>
+      <span class="amount-cell">
+        <input
+          type="number"
+          min="0"
+          step={kind === 'time' ? 'any' : '1'}
+          aria-label={`${label}: ${t('profiles.penalty_amount')}`}
+          value={value ?? ''}
+          oninput={(e) => set(numberOf(e.currentTarget))}
+        />
+        <span class="muted">
+          {kind === 'time' ? t('penalties.unit_seconds') : t('penalties.unit_laps')}
+        </span>
+      </span>
+    </td>
+  {:else}
+    {@render notUsed()}
+  {/if}
+{/snippet}
+
+{#snippet changeRuleRow(rule: ChangeRuleForm, label: string, min: number, step: string)}
+  <tr>
+    <th scope="row">{label}</th>
+    <td>
+      <input
+        type="checkbox"
+        bind:checked={rule.on}
+        aria-label={`${label}: ${t('profiles.rule_on')}`}
+      />
+    </td>
+    {#if rule.on}
+      <td>
+        <input
+          type="number"
+          {min}
+          {step}
+          aria-label={`${label}: ${t('profiles.rule_limit')}`}
+          value={rule.limit ?? ''}
+          oninput={(e) => (rule.limit = numberOf(e.currentTarget))}
+        />
+      </td>
+      <td>
+        <select bind:value={rule.then} aria-label={`${label}: ${t('profiles.change_rule.then')}`}>
+          <option value="warn">{t('profiles.change_rule.warn')}</option>
+          {#each PENALTY_KINDS as kind (kind)}
+            <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+          {/each}
+        </select>
+      </td>
+      {@render amountCell(rule.then, rule.amount, (v) => (rule.amount = v), label)}
+    {:else}
+      {@render notUsed()}
+      {@render notUsed()}
+      {@render notUsed()}
+    {/if}
+  </tr>
+{/snippet}
+
 {#snippet pinCells(form: PinForm, label: string, level: MessageKey, max: number)}
   <!-- The same fields as `pin`, as two cells of a table row. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
@@ -1075,792 +1146,747 @@
       <h2>{editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}</h2>
     </div>
     <p class="hint">{t('profiles.applies_later')}</p>
-    <label>
-      <span>{t('profiles.name')}</span>
-      <input bind:value={race.name} autocomplete="off" />
-    </label>
-
-    <fieldset>
-      <legend>{t('kind.race')}</legend>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.mode')}</span>
-          <select bind:value={race.mode}>
-            <option value="laps">{t('profiles.mode.laps')}</option>
-            <option value="time">{t('profiles.mode.time')}</option>
-          </select>
-        </label>
-        {#if race.mode === 'laps'}
+    <Tabs
+      tabs={RACE_TABS.map((id) => ({ id, label: t(`profiles.race_tab.${id}`) }))}
+      bind:selected={raceTab}
+      label={t('profiles.race_tabs')}
+      id="race"
+    >
+      <div class="tab-body">
+        {#if raceTab === 'general'}
           <label>
-            <span>{t('profiles.laps')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={race.laps ?? ''}
-              oninput={(e) => (race.laps = numberOf(e.currentTarget))}
+            <span>{t('profiles.name')}</span>
+            <input bind:value={race.name} autocomplete="off" />
+          </label>
+          <label>
+            <span>{t('profiles.scale')}</span>
+            <ScaleInput
+              id="race-scale"
+              bind:value={race.scale}
+              placeholder={t('profiles.scale_hint')}
             />
           </label>
+        {:else if raceTab === 'race'}
+          <fieldset>
+            <legend>{t('kind.race')}</legend>
+            <div class="pair">
+              <label>
+                <span>{t('profiles.mode')}</span>
+                <select bind:value={race.mode}>
+                  <option value="laps">{t('profiles.mode.laps')}</option>
+                  <option value="time">{t('profiles.mode.time')}</option>
+                </select>
+              </label>
+              {#if race.mode === 'laps'}
+                <label>
+                  <span>{t('profiles.laps')}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={race.laps ?? ''}
+                    oninput={(e) => (race.laps = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {:else}
+                <label>
+                  <span>{t('profiles.duration_min')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={race.durationMin ?? ''}
+                    oninput={(e) => (race.durationMin = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {/if}
+            </div>
+            <label>
+              <span>{t('profiles.finish')}</span>
+              <select bind:value={race.finish}>
+                <option value="each_driver">{t('profiles.finish.each_driver')}</option>
+                <option value="after_leader">{t('profiles.finish.after_leader')}</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>{t('profiles.pause')}</legend>
+            <div class="pair">
+              <label>
+                <span>{t('profiles.running_lap')}</span>
+                <select bind:value={race.runningLap}>
+                  <option value="continue">{t('profiles.running_lap.continue')}</option>
+                  <option value="restart">{t('profiles.running_lap.restart')}</option>
+                </select>
+              </label>
+              <label>
+                <span>{t('profiles.race_clock')}</span>
+                <select bind:value={race.raceClock}>
+                  <option value="runs">{t('profiles.race_clock.runs')}</option>
+                  <option value="stops">{t('profiles.race_clock.stops')}</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+        {:else if raceTab === 'practice'}
+          <fieldset>
+            <legend>{t('kind.practice')}</legend>
+            <label>
+              <span>{t('profiles.practice_ranking')}</span>
+              <select bind:value={race.practiceRanking}>
+                <option value="best_lap">{t('profiles.ranking.best_lap')}</option>
+                <option value="laps">{t('profiles.ranking.laps')}</option>
+              </select>
+            </label>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.practiceLimited} />
+              <span>{t('profiles.practice_limited')}</span>
+            </label>
+            {#if race.practiceLimited}
+              <label>
+                <span>{t('profiles.practice_limit_min')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={race.practiceLimitMin ?? ''}
+                  oninput={(e) => (race.practiceLimitMin = numberOf(e.currentTarget))}
+                />
+              </label>
+            {/if}
+          </fieldset>
+          <fieldset>
+            <legend>{t('kind.qualifying')}</legend>
+            <div class="pair">
+              <label>
+                <span>{t('profiles.qualifying_length')}</span>
+                <select bind:value={race.qualifyingMode}>
+                  <option value="time">{t('profiles.duration_min')}</option>
+                  <option value="laps">{t('profiles.laps')}</option>
+                </select>
+              </label>
+              {#if race.qualifyingMode === 'laps'}
+                <label>
+                  <span>{t('profiles.laps')}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={race.qualifyingLaps ?? ''}
+                    oninput={(e) => (race.qualifyingLaps = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {:else}
+                <label>
+                  <span>{t('profiles.duration_min')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={race.qualifyingDurationMin ?? ''}
+                    oninput={(e) => (race.qualifyingDurationMin = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {/if}
+            </div>
+            <div class="pair">
+              <label>
+                <span>{t('profiles.qualifying_format')}</span>
+                <select bind:value={race.qualifyingFormat}>
+                  <option value="simultaneous">{t('profiles.format.simultaneous')}</option>
+                  <option value="one_at_a_time">{t('profiles.format.one_at_a_time')}</option>
+                </select>
+              </label>
+              {#if race.qualifyingFormat === 'one_at_a_time'}
+                <label>
+                  <span>{t('profiles.qualifying_lane')}</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max={MAX_LANES}
+                    step="1"
+                    value={race.qualifyingLane ?? ''}
+                    oninput={(e) => (race.qualifyingLane = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {/if}
+            </div>
+          </fieldset>
+        {:else if raceTab === 'meeting'}
+          <fieldset>
+            <legend>{t('profiles.meeting')}</legend>
+            <label>
+              <span>{t('profiles.meeting_format')}</span>
+              <select bind:value={race.meeting}>
+                <option value="none">{t('profiles.meeting.none')}</option>
+                <option value="rotation">{t('profiles.meeting.rotation')}</option>
+                <option value="heats_and_final">{t('profiles.meeting.heats_and_final')}</option>
+              </select>
+            </label>
+            {#if race.meeting === 'rotation'}
+              <label>
+                <span>{t('profiles.meeting_rotation')}</span>
+                <select bind:value={race.meetingRotation}>
+                  <option value="sequential">{t('profiles.rotation.sequential')}</option>
+                  <option value="alternating">{t('profiles.rotation.alternating')}</option>
+                </select>
+              </label>
+            {:else if race.meeting === 'heats_and_final'}
+              <div class="pair">
+                <label>
+                  <span>{t('profiles.meeting_seeding')}</span>
+                  <select bind:value={race.meetingSeeding}>
+                    <option value="consecutive">{t('profiles.seeding.consecutive')}</option>
+                    <option value="spread">{t('profiles.seeding.spread')}</option>
+                  </select>
+                </label>
+                <label>
+                  <span>{t('profiles.meeting_heat_rotation')}</span>
+                  <select bind:value={race.meetingHeatRotation}>
+                    <option value="none">{t('profiles.rotation.none')}</option>
+                    <option value="sequential">{t('profiles.rotation.sequential')}</option>
+                    <option value="alternating">{t('profiles.rotation.alternating')}</option>
+                  </select>
+                </label>
+              </div>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.meetingFinalistsLimited} />
+                <span>{t('profiles.meeting_finalists_limited')}</span>
+              </label>
+              <div class="pair">
+                {#if race.meetingFinalistsLimited}
+                  <label>
+                    <span>{t('profiles.meeting_finalists')}</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max={MAX_LANES}
+                      step="1"
+                      value={race.meetingFinalists ?? ''}
+                      oninput={(e) => (race.meetingFinalists = numberOf(e.currentTarget))}
+                    />
+                  </label>
+                {/if}
+                <label>
+                  <span>{t('profiles.meeting_final_rotation')}</span>
+                  <select bind:value={race.meetingFinalRotation}>
+                    <option value="none">{t('profiles.final_rotation.none')}</option>
+                    <option value="sequential">{t('profiles.rotation.sequential')}</option>
+                    <option value="alternating">{t('profiles.rotation.alternating')}</option>
+                  </select>
+                </label>
+              </div>
+            {/if}
+          </fieldset>
+        {:else if raceTab === 'fuel'}
+          <fieldset>
+            <legend>{t('profiles.fuel')}</legend>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.fuel} />
+              <span>{t('profiles.fuel_on')}</span>
+            </label>
+            {#if race.fuel}
+              <p class="hint">{t('profiles.fuel_hint')}</p>
+              <div class="pair">
+                <label>
+                  <span>{t('profiles.fuel_consumption')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={race.fuelConsumption ?? ''}
+                    oninput={(e) => (race.fuelConsumption = numberOf(e.currentTarget))}
+                  />
+                </label>
+                <label>
+                  <span>{t('profiles.fuel_low')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={race.fuelLow ?? ''}
+                    oninput={(e) => (race.fuelLow = numberOf(e.currentTarget))}
+                  />
+                </label>
+              </div>
+              <div class="pair">
+                <label>
+                  <span>{t('profiles.fuel_refuel')}</span>
+                  <select bind:value={race.fuelRefuel}>
+                    <option value="rate">{t('profiles.fuel_refuel.rate')}</option>
+                    <option value="amount">{t('profiles.fuel_refuel.amount')}</option>
+                    <option value="full">{t('profiles.fuel_refuel.full')}</option>
+                  </select>
+                </label>
+                {#if race.fuelRefuel === 'rate'}
+                  <label>
+                    <span>{t('profiles.fuel_rate')}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={race.fuelRate ?? ''}
+                      oninput={(e) => (race.fuelRate = numberOf(e.currentTarget))}
+                    />
+                  </label>
+                {:else if race.fuelRefuel === 'amount'}
+                  <label>
+                    <span>{t('profiles.fuel_amount')}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="any"
+                      value={race.fuelAmount ?? ''}
+                      oninput={(e) => (race.fuelAmount = numberOf(e.currentTarget))}
+                    />
+                  </label>
+                {/if}
+              </div>
+              <div class="pair">
+                <label>
+                  <span>{t('profiles.fuel_delay')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={race.fuelDelayS ?? ''}
+                    oninput={(e) => (race.fuelDelayS = numberOf(e.currentTarget))}
+                  />
+                </label>
+                <label>
+                  <span>{t('profiles.fuel_empty')}</span>
+                  <select bind:value={race.fuelEmpty}>
+                    <option value="laps_do_not_count">
+                      {t('profiles.fuel_empty.laps_do_not_count')}
+                    </option>
+                    <option value="penalty">{t('profiles.fuel_empty.penalty')}</option>
+                  </select>
+                </label>
+              </div>
+              {#if race.fuelEmpty === 'penalty'}
+                <div class="pair">
+                  <label>
+                    <span>{t('profiles.fuel_penalty')}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={race.fuelPenaltyS ?? ''}
+                      oninput={(e) => (race.fuelPenaltyS = numberOf(e.currentTarget))}
+                    />
+                  </label>
+                </div>
+              {/if}
+            {/if}
+          </fieldset>
+          <fieldset>
+            <legend>{t('profiles.pit_stops')}</legend>
+            <p class="hint">{t('profiles.pit_stops_hint')}</p>
+            <label>
+              <span>{t('profiles.pit_min_stand')}</span>
+              <input
+                type="number"
+                min="0.001"
+                step="any"
+                value={race.pitMinStandS ?? ''}
+                oninput={(e) => (race.pitMinStandS = numberOf(e.currentTarget))}
+              />
+            </label>
+            <div class="table-frame fit">
+              <table class="rule-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('profiles.rule')}</th>
+                    <th scope="col">{t('profiles.rule_on')}</th>
+                    <th scope="col">{t('profiles.pit_count')}</th>
+                    <th scope="col">{t('profiles.consequence')}</th>
+                    <th scope="col">{t('profiles.penalty_amount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">{t('profiles.pit_max_on')}</th>
+                    <td>
+                      <input
+                        type="checkbox"
+                        bind:checked={race.pitMaxOn}
+                        aria-label={`${t('profiles.pit_max_on')}: ${t('profiles.rule_on')}`}
+                      />
+                    </td>
+                    {#if race.pitMaxOn}
+                      <td>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          aria-label={`${t('profiles.pit_max_on')}: ${t('profiles.pit_max')}`}
+                          value={race.pitMax ?? ''}
+                          oninput={(e) => (race.pitMax = numberOf(e.currentTarget))}
+                        />
+                      </td>
+                      <td>
+                        <select
+                          bind:value={race.pitMaxThen}
+                          aria-label={`${t('profiles.pit_max_on')}: ${t('profiles.pit_max_then')}`}
+                        >
+                          <option value="no_refuel">{t('profiles.pit_no_refuel')}</option>
+                          {#each PENALTY_KINDS as kind (kind)}
+                            <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                          {/each}
+                        </select>
+                      </td>
+                      {@render amountCell(
+                        race.pitMaxThen,
+                        race.pitMaxAmount,
+                        (v) => (race.pitMaxAmount = v),
+                        t('profiles.pit_max_on'),
+                      )}
+                    {:else}
+                      {@render notUsed()}
+                      {@render notUsed()}
+                      {@render notUsed()}
+                    {/if}
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      {t('profiles.pit_min_on')}
+                      <small>{t('profiles.pit_min_penalty')}</small>
+                    </th>
+                    <td>
+                      <input
+                        type="checkbox"
+                        bind:checked={race.pitMinOn}
+                        aria-label={`${t('profiles.pit_min_on')}: ${t('profiles.rule_on')}`}
+                      />
+                    </td>
+                    {#if race.pitMinOn}
+                      <td>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          aria-label={`${t('profiles.pit_min_on')}: ${t('profiles.pit_min')}`}
+                          value={race.pitMin ?? ''}
+                          oninput={(e) => (race.pitMin = numberOf(e.currentTarget))}
+                        />
+                      </td>
+                      <td>
+                        <select
+                          bind:value={race.pitMinPenalty}
+                          aria-label={`${t('profiles.pit_min_on')}: ${t('profiles.pit_min_penalty')}`}
+                        >
+                          {#each PENALTY_KINDS as kind (kind)}
+                            <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                          {/each}
+                        </select>
+                      </td>
+                      {@render amountCell(
+                        race.pitMinPenalty,
+                        race.pitMinAmount,
+                        (v) => (race.pitMinAmount = v),
+                        t('profiles.pit_min_on'),
+                      )}
+                    {:else}
+                      {@render notUsed()}
+                      {@render notUsed()}
+                      {@render notUsed()}
+                    {/if}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
+        {:else if raceTab === 'lights'}
+          <fieldset>
+            <legend>{t('profiles.lights')}</legend>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.startLights} />
+              <span>{t('profiles.lights_on')}</span>
+            </label>
+            {#if race.startLights}
+              <p class="hint">{t('profiles.lights_hint')}</p>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.lightsRace} />
+                <span>{t('profiles.lights_race')}</span>
+              </label>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.lightsQualifying} />
+                <span>{t('profiles.lights_qualifying')}</span>
+              </label>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.lightsResume} />
+                <span>{t('profiles.lights_resume')}</span>
+              </label>
+              <label>
+                <span>{t('profiles.lights_false_start')}</span>
+                <select bind:value={race.lightsFalseStart}>
+                  <option value="abort">{t('profiles.lights_false_start.abort')}</option>
+                  <option value="report">{t('profiles.lights_false_start.report')}</option>
+                </select>
+              </label>
+            {/if}
+          </fieldset>
+        {:else if raceTab === 'penalties'}
+          <fieldset>
+            <legend>{t('penalties.title')}</legend>
+            <p class="hint">{t('profiles.penalties_hint')}</p>
+            <div class="pair">
+              <label>
+                <span>{t('profiles.penalty_stand')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={race.penaltyStandS ?? ''}
+                  oninput={(e) => (race.penaltyStandS = numberOf(e.currentTarget))}
+                />
+              </label>
+              <label>
+                <span>{t('profiles.penalty_within')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={race.penaltyWithinLaps ?? ''}
+                  oninput={(e) => (race.penaltyWithinLaps = numberOf(e.currentTarget))}
+                />
+              </label>
+              <label>
+                <span>{t('profiles.penalty_replacement')}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={race.penaltyReplacementS ?? ''}
+                  oninput={(e) => (race.penaltyReplacementS = numberOf(e.currentTarget))}
+                />
+              </label>
+            </div>
+
+            <h4>{t('penalties.catalog')}</h4>
+            {#if race.penaltyCatalog.length > 0}
+              <div class="table-frame">
+                <table class="rule-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('profiles.penalty_name')}</th>
+                      <th scope="col">{t('penalties.kind')}</th>
+                      <th scope="col">{t('profiles.penalty_amount')}</th>
+                      <th scope="col">
+                        <span class="visually-hidden">{t('profiles.penalty_remove')}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each race.penaltyCatalog as named, index (index)}
+                      {@const label = named.name || `${t('penalties.catalog')} ${index + 1}`}
+                      <tr>
+                        <td>
+                          <input
+                            type="text"
+                            maxlength="60"
+                            aria-label={`${t('penalties.catalog')} ${index + 1}: ${t('profiles.penalty_name')}`}
+                            bind:value={named.name}
+                          />
+                        </td>
+                        <td>
+                          <select
+                            bind:value={named.kind}
+                            aria-label={`${label}: ${t('penalties.kind')}`}
+                          >
+                            {#each PENALTY_KINDS as kind (kind)}
+                              <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                            {/each}
+                          </select>
+                        </td>
+                        {@render amountCell(
+                          named.kind,
+                          named.amount,
+                          (v) => (named.amount = v),
+                          label,
+                        )}
+                        <td>
+                          <div class="row-actions">
+                            <button
+                              type="button"
+                              onclick={() =>
+                                (race.penaltyCatalog = race.penaltyCatalog.filter(
+                                  (_, i) => i !== index,
+                                ))}
+                            >
+                              {t('profiles.penalty_remove')}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {/if}
+            <div>
+              <button
+                type="button"
+                onclick={() =>
+                  (race.penaltyCatalog = [
+                    ...race.penaltyCatalog,
+                    { name: '', kind: 'time', amount: 5 },
+                  ])}
+              >
+                <Plus />{t('profiles.penalty_add')}
+              </button>
+            </div>
+
+            <h4>{t('profiles.penalty_automatic')}</h4>
+            <p class="hint">{t('profiles.penalty_automatic_hint')}</p>
+            <div class="table-frame fit">
+              <table class="rule-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('profiles.penalty_occasion')}</th>
+                    <th scope="col">{t('penalties.kind')}</th>
+                    <th scope="col">{t('profiles.penalty_amount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">{t('profiles.penalty_false_start')}</th>
+                    <td>
+                      <select
+                        bind:value={race.penaltyFalseStart}
+                        aria-label={`${t('profiles.penalty_false_start')}: ${t('penalties.kind')}`}
+                      >
+                        <option value="none">{t('profiles.penalty_none')}</option>
+                        {#each PENALTY_KINDS as kind (kind)}
+                          <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                        {/each}
+                      </select>
+                    </td>
+                    {@render amountCell(
+                      race.penaltyFalseStart,
+                      race.penaltyFalseStartAmount,
+                      (v) => (race.penaltyFalseStartAmount = v),
+                      t('profiles.penalty_false_start'),
+                    )}
+                  </tr>
+                  <tr>
+                    <th scope="row">{t('profiles.penalty_chaos')}</th>
+                    <td>
+                      <select
+                        bind:value={race.penaltyChaos}
+                        aria-label={`${t('profiles.penalty_chaos')}: ${t('penalties.kind')}`}
+                      >
+                        <option value="none">{t('profiles.penalty_none')}</option>
+                        {#each PENALTY_KINDS as kind (kind)}
+                          <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
+                        {/each}
+                      </select>
+                    </td>
+                    {@render amountCell(
+                      race.penaltyChaos,
+                      race.penaltyChaosAmount,
+                      (v) => (race.penaltyChaosAmount = v),
+                      t('profiles.penalty_chaos'),
+                    )}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
         {:else}
-          <label>
-            <span>{t('profiles.duration_min')}</span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={race.durationMin ?? ''}
-              oninput={(e) => (race.durationMin = numberOf(e.currentTarget))}
-            />
-          </label>
+          <fieldset>
+            <legend>{t('profiles.driver_changes')}</legend>
+            <label class="check">
+              <input type="checkbox" bind:checked={race.changePlanOn} />
+              <span>{t('profiles.change_plan')}</span>
+            </label>
+            <p class="hint">{t('profiles.change_plan_hint')}</p>
+            {#if race.changePlanOn}
+              <div class="pair">
+                <label>
+                  <span>{t('profiles.change_every')}</span>
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="any"
+                    value={race.changeEveryMin ?? ''}
+                    oninput={(e) => (race.changeEveryMin = numberOf(e.currentTarget))}
+                  />
+                </label>
+                <label>
+                  <span>{t('profiles.change_warn')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={race.changeWarnS ?? ''}
+                    oninput={(e) => (race.changeWarnS = numberOf(e.currentTarget))}
+                  />
+                </label>
+              </div>
+            {/if}
+            <div class="pair">
+              <label>
+                <span>{t('profiles.change_procedure')}</span>
+                <select bind:value={race.changeProcedure}>
+                  {#each ['on_track', 'pit', 'power_off'] as const as kind (kind)}
+                    <option value={kind}>{t(`profiles.change_procedure.${kind}`)}</option>
+                  {/each}
+                </select>
+              </label>
+              {#if race.changeProcedure === 'power_off'}
+                <label>
+                  <span>{t('profiles.change_power_off_s')}</span>
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="any"
+                    value={race.changeOffS ?? ''}
+                    oninput={(e) => (race.changeOffS = numberOf(e.currentTarget))}
+                  />
+                </label>
+              {/if}
+            </div>
+            <div class="table-frame fit">
+              <table class="rule-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('profiles.rule')}</th>
+                    <th scope="col">{t('profiles.rule_on')}</th>
+                    <th scope="col">{t('profiles.rule_limit')}</th>
+                    <th scope="col">{t('profiles.change_rule.then')}</th>
+                    <th scope="col">{t('profiles.penalty_amount')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {@render changeRuleRow(
+                    race.changeMinChanges,
+                    t('profiles.change_rule.min_changes'),
+                    1,
+                    '1',
+                  )}
+                  {@render changeRuleRow(
+                    race.changeMaxStint,
+                    t('profiles.change_rule.max_stint'),
+                    0.1,
+                    'any',
+                  )}
+                  {@render changeRuleRow(
+                    race.changeMinShare,
+                    t('profiles.change_rule.min_share'),
+                    1,
+                    '1',
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
         {/if}
       </div>
-      <label>
-        <span>{t('profiles.finish')}</span>
-        <select bind:value={race.finish}>
-          <option value="each_driver">{t('profiles.finish.each_driver')}</option>
-          <option value="after_leader">{t('profiles.finish.after_leader')}</option>
-        </select>
-      </label>
-      <label>
-        <span>{t('profiles.scale')}</span>
-        <ScaleInput
-          id="race-scale"
-          bind:value={race.scale}
-          placeholder={t('profiles.scale_hint')}
-        />
-      </label>
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('profiles.pause')}</legend>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.running_lap')}</span>
-          <select bind:value={race.runningLap}>
-            <option value="continue">{t('profiles.running_lap.continue')}</option>
-            <option value="restart">{t('profiles.running_lap.restart')}</option>
-          </select>
-        </label>
-        <label>
-          <span>{t('profiles.race_clock')}</span>
-          <select bind:value={race.raceClock}>
-            <option value="runs">{t('profiles.race_clock.runs')}</option>
-            <option value="stops">{t('profiles.race_clock.stops')}</option>
-          </select>
-        </label>
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('kind.practice')}</legend>
-      <label>
-        <span>{t('profiles.practice_ranking')}</span>
-        <select bind:value={race.practiceRanking}>
-          <option value="best_lap">{t('profiles.ranking.best_lap')}</option>
-          <option value="laps">{t('profiles.ranking.laps')}</option>
-        </select>
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={race.practiceLimited} />
-        <span>{t('profiles.practice_limited')}</span>
-      </label>
-      {#if race.practiceLimited}
-        <label>
-          <span>{t('profiles.practice_limit_min')}</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={race.practiceLimitMin ?? ''}
-            oninput={(e) => (race.practiceLimitMin = numberOf(e.currentTarget))}
-          />
-        </label>
-      {/if}
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('kind.qualifying')}</legend>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.qualifying_length')}</span>
-          <select bind:value={race.qualifyingMode}>
-            <option value="time">{t('profiles.duration_min')}</option>
-            <option value="laps">{t('profiles.laps')}</option>
-          </select>
-        </label>
-        {#if race.qualifyingMode === 'laps'}
-          <label>
-            <span>{t('profiles.laps')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={race.qualifyingLaps ?? ''}
-              oninput={(e) => (race.qualifyingLaps = numberOf(e.currentTarget))}
-            />
-          </label>
-        {:else}
-          <label>
-            <span>{t('profiles.duration_min')}</span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={race.qualifyingDurationMin ?? ''}
-              oninput={(e) => (race.qualifyingDurationMin = numberOf(e.currentTarget))}
-            />
-          </label>
-        {/if}
-      </div>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.qualifying_format')}</span>
-          <select bind:value={race.qualifyingFormat}>
-            <option value="simultaneous">{t('profiles.format.simultaneous')}</option>
-            <option value="one_at_a_time">{t('profiles.format.one_at_a_time')}</option>
-          </select>
-        </label>
-        {#if race.qualifyingFormat === 'one_at_a_time'}
-          <label>
-            <span>{t('profiles.qualifying_lane')}</span>
-            <input
-              type="number"
-              min="1"
-              max={MAX_LANES}
-              step="1"
-              value={race.qualifyingLane ?? ''}
-              oninput={(e) => (race.qualifyingLane = numberOf(e.currentTarget))}
-            />
-          </label>
-        {/if}
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('profiles.meeting')}</legend>
-      <label>
-        <span>{t('profiles.meeting_format')}</span>
-        <select bind:value={race.meeting}>
-          <option value="none">{t('profiles.meeting.none')}</option>
-          <option value="rotation">{t('profiles.meeting.rotation')}</option>
-          <option value="heats_and_final">{t('profiles.meeting.heats_and_final')}</option>
-        </select>
-      </label>
-      {#if race.meeting === 'rotation'}
-        <label>
-          <span>{t('profiles.meeting_rotation')}</span>
-          <select bind:value={race.meetingRotation}>
-            <option value="sequential">{t('profiles.rotation.sequential')}</option>
-            <option value="alternating">{t('profiles.rotation.alternating')}</option>
-          </select>
-        </label>
-      {:else if race.meeting === 'heats_and_final'}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.meeting_seeding')}</span>
-            <select bind:value={race.meetingSeeding}>
-              <option value="consecutive">{t('profiles.seeding.consecutive')}</option>
-              <option value="spread">{t('profiles.seeding.spread')}</option>
-            </select>
-          </label>
-          <label>
-            <span>{t('profiles.meeting_heat_rotation')}</span>
-            <select bind:value={race.meetingHeatRotation}>
-              <option value="none">{t('profiles.rotation.none')}</option>
-              <option value="sequential">{t('profiles.rotation.sequential')}</option>
-              <option value="alternating">{t('profiles.rotation.alternating')}</option>
-            </select>
-          </label>
-        </div>
-        <label class="check">
-          <input type="checkbox" bind:checked={race.meetingFinalistsLimited} />
-          <span>{t('profiles.meeting_finalists_limited')}</span>
-        </label>
-        <div class="pair">
-          {#if race.meetingFinalistsLimited}
-            <label>
-              <span>{t('profiles.meeting_finalists')}</span>
-              <input
-                type="number"
-                min="1"
-                max={MAX_LANES}
-                step="1"
-                value={race.meetingFinalists ?? ''}
-                oninput={(e) => (race.meetingFinalists = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-          <label>
-            <span>{t('profiles.meeting_final_rotation')}</span>
-            <select bind:value={race.meetingFinalRotation}>
-              <option value="none">{t('profiles.final_rotation.none')}</option>
-              <option value="sequential">{t('profiles.rotation.sequential')}</option>
-              <option value="alternating">{t('profiles.rotation.alternating')}</option>
-            </select>
-          </label>
-        </div>
-      {/if}
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('profiles.fuel')}</legend>
-      <label class="check">
-        <input type="checkbox" bind:checked={race.fuel} />
-        <span>{t('profiles.fuel_on')}</span>
-      </label>
-      {#if race.fuel}
-        <p class="hint">{t('profiles.fuel_hint')}</p>
-        <div class="pair">
-          <label>
-            <span>{t('profiles.fuel_consumption')}</span>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="any"
-              value={race.fuelConsumption ?? ''}
-              oninput={(e) => (race.fuelConsumption = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.fuel_low')}</span>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="any"
-              value={race.fuelLow ?? ''}
-              oninput={(e) => (race.fuelLow = numberOf(e.currentTarget))}
-            />
-          </label>
-        </div>
-        <div class="pair">
-          <label>
-            <span>{t('profiles.fuel_refuel')}</span>
-            <select bind:value={race.fuelRefuel}>
-              <option value="rate">{t('profiles.fuel_refuel.rate')}</option>
-              <option value="amount">{t('profiles.fuel_refuel.amount')}</option>
-              <option value="full">{t('profiles.fuel_refuel.full')}</option>
-            </select>
-          </label>
-          {#if race.fuelRefuel === 'rate'}
-            <label>
-              <span>{t('profiles.fuel_rate')}</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={race.fuelRate ?? ''}
-                oninput={(e) => (race.fuelRate = numberOf(e.currentTarget))}
-              />
-            </label>
-          {:else if race.fuelRefuel === 'amount'}
-            <label>
-              <span>{t('profiles.fuel_amount')}</span>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="any"
-                value={race.fuelAmount ?? ''}
-                oninput={(e) => (race.fuelAmount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-        </div>
-        <div class="pair">
-          <label>
-            <span>{t('profiles.fuel_delay')}</span>
-            <input
-              type="number"
-              min="0"
-              step="0.1"
-              value={race.fuelDelayS ?? ''}
-              oninput={(e) => (race.fuelDelayS = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.fuel_empty')}</span>
-            <select bind:value={race.fuelEmpty}>
-              <option value="laps_do_not_count">
-                {t('profiles.fuel_empty.laps_do_not_count')}
-              </option>
-              <option value="penalty">{t('profiles.fuel_empty.penalty')}</option>
-            </select>
-          </label>
-        </div>
-        {#if race.fuelEmpty === 'penalty'}
-          <div class="pair">
-            <label>
-              <span>{t('profiles.fuel_penalty')}</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                value={race.fuelPenaltyS ?? ''}
-                oninput={(e) => (race.fuelPenaltyS = numberOf(e.currentTarget))}
-              />
-            </label>
-          </div>
-        {/if}
-      {/if}
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('profiles.lights')}</legend>
-      <label class="check">
-        <input type="checkbox" bind:checked={race.startLights} />
-        <span>{t('profiles.lights_on')}</span>
-      </label>
-      {#if race.startLights}
-        <p class="hint">{t('profiles.lights_hint')}</p>
-        <label class="check">
-          <input type="checkbox" bind:checked={race.lightsRace} />
-          <span>{t('profiles.lights_race')}</span>
-        </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={race.lightsQualifying} />
-          <span>{t('profiles.lights_qualifying')}</span>
-        </label>
-        <label class="check">
-          <input type="checkbox" bind:checked={race.lightsResume} />
-          <span>{t('profiles.lights_resume')}</span>
-        </label>
-        <label>
-          <span>{t('profiles.lights_false_start')}</span>
-          <select bind:value={race.lightsFalseStart}>
-            <option value="abort">{t('profiles.lights_false_start.abort')}</option>
-            <option value="report">{t('profiles.lights_false_start.report')}</option>
-          </select>
-        </label>
-      {/if}
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('penalties.title')}</legend>
-      <p class="hint">{t('profiles.penalties_hint')}</p>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.penalty_stand')}</span>
-          <input
-            type="number"
-            min="0"
-            step="0.1"
-            value={race.penaltyStandS ?? ''}
-            oninput={(e) => (race.penaltyStandS = numberOf(e.currentTarget))}
-          />
-        </label>
-        <label>
-          <span>{t('profiles.penalty_within')}</span>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            value={race.penaltyWithinLaps ?? ''}
-            oninput={(e) => (race.penaltyWithinLaps = numberOf(e.currentTarget))}
-          />
-        </label>
-        <label>
-          <span>{t('profiles.penalty_replacement')}</span>
-          <input
-            type="number"
-            min="0"
-            step="0.1"
-            value={race.penaltyReplacementS ?? ''}
-            oninput={(e) => (race.penaltyReplacementS = numberOf(e.currentTarget))}
-          />
-        </label>
-      </div>
-
-      <h4>{t('penalties.catalog')}</h4>
-      {#each race.penaltyCatalog as named, index (index)}
-        <div class="pair penalty-row">
-          <label>
-            <span>{t('profiles.penalty_name')}</span>
-            <input type="text" maxlength="60" bind:value={named.name} />
-          </label>
-          <label>
-            <span>{t('penalties.kind')}</span>
-            <select bind:value={named.kind}>
-              {#each PENALTY_KINDS as kind (kind)}
-                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          {#if named.kind === 'time' || named.kind === 'laps'}
-            <label>
-              <span>
-                {named.kind === 'time' ? t('profiles.penalty_seconds') : t('profiles.penalty_laps')}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step={named.kind === 'time' ? 'any' : '1'}
-                value={named.amount ?? ''}
-                oninput={(e) => (named.amount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-          <button
-            type="button"
-            onclick={() =>
-              (race.penaltyCatalog = race.penaltyCatalog.filter((_, i) => i !== index))}
-          >
-            {t('profiles.penalty_remove')}
-          </button>
-        </div>
-      {/each}
-      <div>
-        <button
-          type="button"
-          onclick={() =>
-            (race.penaltyCatalog = [...race.penaltyCatalog, { name: '', kind: 'time', amount: 5 }])}
-        >
-          {t('profiles.penalty_add')}
-        </button>
-      </div>
-
-      <h4>{t('profiles.penalty_automatic')}</h4>
-      <p class="hint">{t('profiles.penalty_automatic_hint')}</p>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.penalty_false_start')}</span>
-          <select bind:value={race.penaltyFalseStart}>
-            <option value="none">{t('profiles.penalty_none')}</option>
-            {#each PENALTY_KINDS as kind (kind)}
-              <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-            {/each}
-          </select>
-        </label>
-        {#if race.penaltyFalseStart === 'time' || race.penaltyFalseStart === 'laps'}
-          <label>
-            <span>
-              {race.penaltyFalseStart === 'time'
-                ? t('profiles.penalty_seconds')
-                : t('profiles.penalty_laps')}
-            </span>
-            <input
-              type="number"
-              min="0"
-              step={race.penaltyFalseStart === 'time' ? 'any' : '1'}
-              value={race.penaltyFalseStartAmount ?? ''}
-              oninput={(e) => (race.penaltyFalseStartAmount = numberOf(e.currentTarget))}
-            />
-          </label>
-        {/if}
-      </div>
-      <div class="pair">
-        <label>
-          <span>{t('profiles.penalty_chaos')}</span>
-          <select bind:value={race.penaltyChaos}>
-            <option value="none">{t('profiles.penalty_none')}</option>
-            {#each PENALTY_KINDS as kind (kind)}
-              <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-            {/each}
-          </select>
-        </label>
-        {#if race.penaltyChaos === 'time' || race.penaltyChaos === 'laps'}
-          <label>
-            <span>
-              {race.penaltyChaos === 'time'
-                ? t('profiles.penalty_seconds')
-                : t('profiles.penalty_laps')}
-            </span>
-            <input
-              type="number"
-              min="0"
-              step={race.penaltyChaos === 'time' ? 'any' : '1'}
-              value={race.penaltyChaosAmount ?? ''}
-              oninput={(e) => (race.penaltyChaosAmount = numberOf(e.currentTarget))}
-            />
-          </label>
-        {/if}
-      </div>
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('profiles.driver_changes')}</legend>
-      <label class="check">
-        <input type="checkbox" bind:checked={race.changePlanOn} />
-        <span>{t('profiles.change_plan')}</span>
-      </label>
-      <p class="hint">{t('profiles.change_plan_hint')}</p>
-      {#if race.changePlanOn}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.change_every')}</span>
-            <input
-              type="number"
-              min="0.1"
-              step="any"
-              value={race.changeEveryMin ?? ''}
-              oninput={(e) => (race.changeEveryMin = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.change_warn')}</span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={race.changeWarnS ?? ''}
-              oninput={(e) => (race.changeWarnS = numberOf(e.currentTarget))}
-            />
-          </label>
-        </div>
-      {/if}
-      <div class="pair">
-        <label>
-          <span>{t('profiles.change_procedure')}</span>
-          <select bind:value={race.changeProcedure}>
-            {#each ['on_track', 'pit', 'power_off'] as const as kind (kind)}
-              <option value={kind}>{t(`profiles.change_procedure.${kind}`)}</option>
-            {/each}
-          </select>
-        </label>
-        {#if race.changeProcedure === 'power_off'}
-          <label>
-            <span>{t('profiles.change_power_off_s')}</span>
-            <input
-              type="number"
-              min="0.1"
-              step="any"
-              value={race.changeOffS ?? ''}
-              oninput={(e) => (race.changeOffS = numberOf(e.currentTarget))}
-            />
-          </label>
-        {/if}
-      </div>
-      <label class="check">
-        <input type="checkbox" bind:checked={race.changeMinChanges.on} />
-        <span>{t('profiles.change_rule.min_changes')}</span>
-      </label>
-      {#if race.changeMinChanges.on}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.change_rule.min_changes')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={race.changeMinChanges.limit ?? ''}
-              oninput={(e) => (race.changeMinChanges.limit = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.change_rule.then')}</span>
-            <select bind:value={race.changeMinChanges.then}>
-              <option value="warn">{t('profiles.change_rule.warn')}</option>
-              {#each PENALTY_KINDS as kind (kind)}
-                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          {#if race.changeMinChanges.then === 'time' || race.changeMinChanges.then === 'laps'}
-            <label>
-              <span>
-                {race.changeMinChanges.then === 'time'
-                  ? t('profiles.penalty_seconds')
-                  : t('profiles.penalty_laps')}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step={race.changeMinChanges.then === 'time' ? 'any' : '1'}
-                value={race.changeMinChanges.amount ?? ''}
-                oninput={(e) => (race.changeMinChanges.amount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-        </div>
-      {/if}
-      <label class="check">
-        <input type="checkbox" bind:checked={race.changeMaxStint.on} />
-        <span>{t('profiles.change_rule.max_stint')}</span>
-      </label>
-      {#if race.changeMaxStint.on}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.change_rule.max_stint')}</span>
-            <input
-              type="number"
-              min="0.1"
-              step="any"
-              value={race.changeMaxStint.limit ?? ''}
-              oninput={(e) => (race.changeMaxStint.limit = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.change_rule.then')}</span>
-            <select bind:value={race.changeMaxStint.then}>
-              <option value="warn">{t('profiles.change_rule.warn')}</option>
-              {#each PENALTY_KINDS as kind (kind)}
-                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          {#if race.changeMaxStint.then === 'time' || race.changeMaxStint.then === 'laps'}
-            <label>
-              <span>
-                {race.changeMaxStint.then === 'time'
-                  ? t('profiles.penalty_seconds')
-                  : t('profiles.penalty_laps')}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step={race.changeMaxStint.then === 'time' ? 'any' : '1'}
-                value={race.changeMaxStint.amount ?? ''}
-                oninput={(e) => (race.changeMaxStint.amount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-        </div>
-      {/if}
-      <label class="check">
-        <input type="checkbox" bind:checked={race.changeMinShare.on} />
-        <span>{t('profiles.change_rule.min_share')}</span>
-      </label>
-      {#if race.changeMinShare.on}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.change_rule.min_share')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={race.changeMinShare.limit ?? ''}
-              oninput={(e) => (race.changeMinShare.limit = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.change_rule.then')}</span>
-            <select bind:value={race.changeMinShare.then}>
-              <option value="warn">{t('profiles.change_rule.warn')}</option>
-              {#each PENALTY_KINDS as kind (kind)}
-                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          {#if race.changeMinShare.then === 'time' || race.changeMinShare.then === 'laps'}
-            <label>
-              <span>
-                {race.changeMinShare.then === 'time'
-                  ? t('profiles.penalty_seconds')
-                  : t('profiles.penalty_laps')}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step={race.changeMinShare.then === 'time' ? 'any' : '1'}
-                value={race.changeMinShare.amount ?? ''}
-                oninput={(e) => (race.changeMinShare.amount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-        </div>
-      {/if}
-    </fieldset>
-
-    <fieldset>
-      <legend>{t('profiles.pit_stops')}</legend>
-      <p class="hint">{t('profiles.pit_stops_hint')}</p>
-      <label>
-        <span>{t('profiles.pit_min_stand')}</span>
-        <input
-          type="number"
-          min="0.001"
-          step="any"
-          value={race.pitMinStandS ?? ''}
-          oninput={(e) => (race.pitMinStandS = numberOf(e.currentTarget))}
-        />
-      </label>
-      <label class="check">
-        <input type="checkbox" bind:checked={race.pitMaxOn} />
-        <span>{t('profiles.pit_max_on')}</span>
-      </label>
-      {#if race.pitMaxOn}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.pit_max')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={race.pitMax ?? ''}
-              oninput={(e) => (race.pitMax = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.pit_max_then')}</span>
-            <select bind:value={race.pitMaxThen}>
-              <option value="no_refuel">{t('profiles.pit_no_refuel')}</option>
-              {#each PENALTY_KINDS as kind (kind)}
-                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          {#if race.pitMaxThen === 'time' || race.pitMaxThen === 'laps'}
-            <label>
-              <span>
-                {race.pitMaxThen === 'time'
-                  ? t('profiles.penalty_seconds')
-                  : t('profiles.penalty_laps')}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step={race.pitMaxThen === 'time' ? 'any' : '1'}
-                value={race.pitMaxAmount ?? ''}
-                oninput={(e) => (race.pitMaxAmount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-        </div>
-      {/if}
-      <label class="check">
-        <input type="checkbox" bind:checked={race.pitMinOn} />
-        <span>{t('profiles.pit_min_on')}</span>
-      </label>
-      {#if race.pitMinOn}
-        <div class="pair">
-          <label>
-            <span>{t('profiles.pit_min')}</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              value={race.pitMin ?? ''}
-              oninput={(e) => (race.pitMin = numberOf(e.currentTarget))}
-            />
-          </label>
-          <label>
-            <span>{t('profiles.pit_min_penalty')}</span>
-            <select bind:value={race.pitMinPenalty}>
-              {#each PENALTY_KINDS as kind (kind)}
-                <option value={kind}>{t(`penalties.kind.${kind}`)}</option>
-              {/each}
-            </select>
-          </label>
-          {#if race.pitMinPenalty === 'time' || race.pitMinPenalty === 'laps'}
-            <label>
-              <span>
-                {race.pitMinPenalty === 'time'
-                  ? t('profiles.penalty_seconds')
-                  : t('profiles.penalty_laps')}
-              </span>
-              <input
-                type="number"
-                min="0"
-                step={race.pitMinPenalty === 'time' ? 'any' : '1'}
-                value={race.pitMinAmount ?? ''}
-                oninput={(e) => (race.pitMinAmount = numberOf(e.currentTarget))}
-              />
-            </label>
-          {/if}
-        </div>
-      {/if}
-    </fieldset>
+    </Tabs>
 
     {#if raceTried && raceIssues.length > 0}
       <ul class="problems" role="alert">
@@ -2022,6 +2048,28 @@
     min-width: 1.5em;
     text-align: center;
     font-variant-numeric: tabular-nums;
+  }
+
+  .rule-table th[scope='row'] {
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  .rule-table th[scope='row'] small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: normal;
+  }
+
+  .form .rule-table input[type='number'] {
+    width: 8em;
+  }
+
+  .amount-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
   .pin-hint {

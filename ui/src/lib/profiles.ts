@@ -1688,3 +1688,18 @@ export function laneRows(lanes: readonly LaneForm[]): LaneRows {
     timingPoints: Math.max(0, ...lanes.map((lane) => lane.timingPoints.length)),
   };
 }
+
+/** The tabs of the race profile form: general (name, scale), the race
+ * with its pause, practice and qualifying, races in heats, fuel with pit
+ * stops, start lights, penalties and driver changes. */
+export const RACE_TABS = [
+  'general',
+  'race',
+  'practice',
+  'meeting',
+  'fuel',
+  'lights',
+  'penalties',
+  'changes',
+] as const;
+export type RaceTab = (typeof RACE_TABS)[number];
