@@ -1938,6 +1938,7 @@ dependencies = [
  "slotpilot-store",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
  "tower",
  "tower-http",

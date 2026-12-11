@@ -64,6 +64,8 @@ utoipa-axum = "0.3"
 # crates.io instead of downloading them from GitHub while building, so the
 # service builds offline.
 utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
+# A WebSocket client for tests of the service's WebSocket (the same crate axum serves it with).
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect"] }
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]

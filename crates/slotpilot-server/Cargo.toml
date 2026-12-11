@@ -48,6 +48,8 @@ slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
 slotpilot-cc-osrp = { workspace = true, features = ["fake"] }
 serialport.workspace = true
 zip.workspace = true
+tokio-tungstenite.workspace = true
+futures-util = { workspace = true, features = ["sink"] }
 
 [build-dependencies]
 serde_json.workspace = true
