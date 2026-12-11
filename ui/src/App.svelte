@@ -937,7 +937,7 @@
 
   .mode {
     color: var(--muted);
-    font-size: 18px;
+    font-size: var(--text-xl);
   }
 
   .status {
@@ -982,7 +982,7 @@
 
   .run {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--text-xl);
     font-weight: 600;
   }
 
@@ -1006,7 +1006,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-left: 4px solid var(--accent);
-    font-size: 18px;
+    font-size: var(--text-xl);
     font-weight: 600;
   }
 
@@ -1034,13 +1034,13 @@
     flex-direction: column;
     gap: 6px;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 
   .setup select {
     min-width: 220px;
-    font-size: 18px;
+    font-size: var(--text-xl);
   }
 
   .assign {
@@ -1051,7 +1051,7 @@
 
   .assign h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--muted);
   }
 
@@ -1069,7 +1069,7 @@
     object-fit: cover;
     display: grid;
     place-items: center;
-    font-size: 14px;
+    font-size: var(--text-md);
     font-weight: 700;
     background: var(--bg);
     border: 1px solid var(--border);
@@ -1077,7 +1077,7 @@
 
   .car,
   .team {
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--muted);
   }
 
@@ -1085,7 +1085,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 14px;
+    font-size: var(--text-md);
     margin-top: 4px;
   }
 
@@ -1113,13 +1113,13 @@
     width: 100%;
     border-collapse: separate;
     border-spacing: 0 8px;
-    font-size: 24px;
+    font-size: var(--text-3xl);
   }
 
   th {
     text-align: left;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
     padding: 0 16px;
   }
@@ -1169,7 +1169,7 @@
 
   .finished {
     margin-left: 12px;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--running-fg);
     background: var(--running-bg);
     padding: 4px 10px;
@@ -1198,7 +1198,7 @@
     gap: 4px;
     min-height: 64px;
     min-width: 140px;
-    font-size: 22px;
+    font-size: var(--text-2xl);
     font-weight: 700;
     padding: 12px 28px;
     border-radius: 14px;
@@ -1213,7 +1213,7 @@
   .keys {
     display: flex;
     gap: 4px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
   }
 
@@ -1230,7 +1230,7 @@
     min-height: 64px;
     min-width: 64px;
     margin-left: auto;
-    font-size: 24px;
+    font-size: var(--text-3xl);
     font-weight: 700;
     border-radius: 14px;
   }

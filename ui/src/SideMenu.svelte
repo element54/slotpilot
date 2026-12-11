@@ -277,7 +277,7 @@
     border-right: 1px solid var(--border);
     color: var(--fg);
     font-family: system-ui, sans-serif;
-    font-size: 16px;
+    font-size: var(--text-lg);
     text-align: left;
   }
 
@@ -337,7 +337,7 @@
   .menu h2,
   .menu h3 {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -406,7 +406,7 @@
   }
 
   .role {
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 400;
     color: var(--muted);
   }

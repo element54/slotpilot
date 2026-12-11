@@ -110,7 +110,7 @@
 
   h2 {
     margin: 8px 0 0;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--muted);
   }
 
@@ -168,7 +168,7 @@
   }
 
   .badge {
-    font-size: 13px;
+    font-size: var(--text-sm);
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--running-bg);

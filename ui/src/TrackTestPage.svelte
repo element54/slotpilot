@@ -505,12 +505,12 @@
   }
 
   .number {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--muted);
   }
 
   .label {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     color: var(--muted);
     max-width: 100%;
     overflow: hidden;
@@ -523,6 +523,6 @@
   }
 
   .legend {
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 </style>

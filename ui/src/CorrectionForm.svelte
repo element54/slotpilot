@@ -99,7 +99,7 @@
   }
 
   label > span {
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--muted);
   }
 

@@ -451,7 +451,7 @@
 
   h1 {
     margin: 0;
-    font-size: 22px;
+    font-size: var(--text-2xl);
   }
 
   .back {
@@ -492,7 +492,7 @@
     background: var(--lane-color);
     color: var(--on-lane);
     font-weight: 800;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .selects {
@@ -507,7 +507,7 @@
     flex-direction: column;
     gap: 6px;
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 
@@ -523,7 +523,7 @@
 
   .link input {
     font-family: var(--font-mono);
-    font-size: 15px;
+    font-size: var(--text-base);
   }
 
   .actions {
@@ -548,7 +548,7 @@
 
   .save label {
     color: var(--muted);
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 600;
   }
 
