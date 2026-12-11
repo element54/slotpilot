@@ -376,6 +376,13 @@ describe('Api', () => {
     expect((error as ApiError).retryAfterS).toBe(4);
   });
 
+  it('knows the codes of requests the service cannot take at all', async () => {
+    for (const code of ['too_large', 'not_found', 'method_not_allowed', 'bad_request']) {
+      const { api } = fakeApi(() => json(400, { error: code }));
+      expect(await api.me().catch((e: ApiError) => e.code)).toBe(code);
+    }
+  });
+
   it('reports unreadable refusals as internal and lost connections as network', async () => {
     const broken = fakeApi(() => new Response('oops', { status: 502 }));
     expect(await broken.api.me().catch((e: ApiError) => e.code)).toBe('internal');
