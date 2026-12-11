@@ -187,6 +187,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.add_chaos_button': 'Add chaos button',
   'profiles.remove_chaos_button': 'Remove',
   'profiles.chaos_button': 'Button {number}',
+  'profiles.chaos_button_heading': 'Button',
   'shortcuts.simulate_chaos_general': 'Simulated chaos button without a lane',
   'shortcuts.simulate_sector':
     'Simulated next timing point of lane 1 to {lanes} (keys of the top letter row from Q), with the speed trap',
@@ -449,6 +450,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.track_lights': 'Start lights on the controller',
   'profiles.track_lights_hint':
     'The outputs of the lamps, if start lights are connected; they light up like the start lights on screen. With fewer than five reds, the last stays on until the start. Empty: no lamp.',
+  'profiles.lamp': 'Lamp',
   'profiles.light_red': 'Red {number}',
   'profiles.light_green': 'Green',
   'profiles.light_yellow': 'Yellow',
