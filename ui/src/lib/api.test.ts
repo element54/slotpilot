@@ -84,6 +84,28 @@ describe('Api', () => {
     await expect(refusing.revokePenalty(4, 0)).rejects.toMatchObject({ code: 'run_under_way' });
   });
 
+  it('keeps certificate texts with a result and remembers the design', async () => {
+    const { api, calls } = fakeApi(() => json(200, { design: 'retro' }));
+    const texts = {
+      event: 'Club race',
+      location: 'Home',
+      date: 'today',
+      signature: 'Race control',
+    };
+    await api.setCertificate(4, texts);
+    await api.forgetCertificate(4);
+    expect(await api.certificateSettings()).toEqual({ design: 'retro' });
+    await api.setCertificateSettings({ design: 'kids' });
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'PUT /api/results/4/certificate',
+      'DELETE /api/results/4/certificate',
+      'GET /api/settings/certificates',
+      'PUT /api/settings/certificates',
+    ]);
+    expect(JSON.parse(String(calls[0].init.body))).toEqual(texts);
+    expect(JSON.parse(String(calls[3].init.body))).toEqual({ design: 'kids' });
+  });
+
   it('reads the run under way', async () => {
     const { api, calls } = fakeApi(() => json(404, { error: 'no_run' }));
     await expect(api.run()).rejects.toMatchObject({ code: 'no_run' });

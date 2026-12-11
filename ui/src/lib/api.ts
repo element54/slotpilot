@@ -295,6 +295,16 @@ export type LiveRun = Schemas['LiveRun'];
 export type ResultSummary = Schemas['ResultSummary'];
 export type SavedResult = Schemas['SavedResult'];
 
+/** The texts on a result's certificates: event, place, date and the line
+ * under the signature. */
+export type CertificateTexts = Schemas['CertificateTexts'];
+
+/** The look of a certificate. */
+export type CertificateDesign = Schemas['CertificateDesign'];
+
+/** How certificates are printed: the design printed last. */
+export type CertificateSettings = Schemas['CertificateSettings'];
+
 /** Where a result downloads as a file. */
 export function resultExportUrl(id: number, format: 'json' | 'csv'): string {
   return `/api/results/${id}/export.${format}`;
@@ -632,6 +642,28 @@ export class Api {
    * latest of its entry. */
   revokeCorrection(id: number, correction: number): Promise<SavedResult> {
     return this.#request('DELETE', `/api/results/${id}/corrections/${correction}`);
+  }
+
+  /** Keeps the texts of saved result `id`'s certificates with it, so a
+   * reprint looks the same. Race control and administrators only. */
+  setCertificate(id: number, texts: CertificateTexts): Promise<SavedResult> {
+    return this.#request('PUT', `/api/results/${id}/certificate`, texts);
+  }
+
+  /** Forgets the texts of saved result `id`'s certificates: they are filled
+   * in from the result again. */
+  forgetCertificate(id: number): Promise<SavedResult> {
+    return this.#request('DELETE', `/api/results/${id}/certificate`);
+  }
+
+  /** The design of certificates printed last; needs no login. */
+  certificateSettings(): Promise<CertificateSettings> {
+    return this.#request('GET', '/api/settings/certificates');
+  }
+
+  /** Remembers the design chosen (race control and administrators). */
+  setCertificateSettings(settings: CertificateSettings): Promise<CertificateSettings> {
+    return this.#request('PUT', '/api/settings/certificates', settings);
   }
 
   /** The service's version and source; needs no login. */

@@ -1208,6 +1208,60 @@
         ],
         "type": "object"
       },
+      "CertificateDesign": {
+        "description": "The look of a certificate.",
+        "enum": [
+          "classic",
+          "motorsport",
+          "minimal",
+          "retro",
+          "kids"
+        ],
+        "type": "string"
+      },
+      "CertificateSettings": {
+        "additionalProperties": false,
+        "description": "How certificates are printed.",
+        "properties": {
+          "design": {
+            "$ref": "#/components/schemas/CertificateDesign",
+            "description": "The design printed last, offered first."
+          }
+        },
+        "required": [
+          "design"
+        ],
+        "type": "object"
+      },
+      "CertificateTexts": {
+        "additionalProperties": false,
+        "description": "The texts on the certificates of a result, as race control set them.",
+        "properties": {
+          "date": {
+            "description": "The day as printed, e.g. \"11 December 2026\".",
+            "type": "string"
+          },
+          "event": {
+            "description": "The event, e.g. \"Club race December\".",
+            "type": "string"
+          },
+          "location": {
+            "description": "Where it was driven, e.g. the track's name.",
+            "type": "string"
+          },
+          "signature": {
+            "description": "Under the signature line, e.g. \"Race control\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event",
+          "location",
+          "date",
+          "signature"
+        ],
+        "type": "object"
+      },
       "ChangeRule": {
         "description": "A rule of driver changes in the race profile.",
         "enum": [
@@ -7604,6 +7658,17 @@
       "SavedResult": {
         "description": "One result with its id and run.",
         "properties": {
+          "certificate": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CertificateTexts",
+                "description": "The texts on its certificates, as race control set them; `null`\nuntil then, when the UI fills them in from the result."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "description": "The result's id.",
             "format": "int64",
@@ -7621,7 +7686,8 @@
         "required": [
           "id",
           "run",
-          "result"
+          "result",
+          "certificate"
         ],
         "type": "object"
       },
@@ -15455,6 +15521,275 @@
         "x-stability": "stable"
       }
     },
+    "/api/results/{id}/certificate": {
+      "delete": {
+        "description": "The certificates show the texts filled in from the result again.\n\nRole: race control.",
+        "operationId": "forgetResultCertificate",
+        "parameters": [
+          {
+            "description": "The result's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedResult"
+                }
+              }
+            },
+            "description": "The result without texts"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_result"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such result (`unknown_result`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Forget the texts on a result's certificates",
+        "tags": [
+          "results"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "Event, place, date and the line under the signature, kept with the\nresult so that certificates printed again look the same. Outer spaces\nare removed; each text may be empty and has at most 200 characters.\nAlso for the run under way: the texts are not part of the result's\ndocument.\n\nRole: race control.",
+        "operationId": "setResultCertificate",
+        "parameters": [
+          {
+            "description": "The result's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateTexts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedResult"
+                }
+              }
+            },
+            "description": "The result with the texts"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON, or a text over 200 characters (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_result"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such result (`unknown_result`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set the texts on a result's certificates",
+        "tags": [
+          "results"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/results/{id}/corrections": {
       "post": {
         "description": "Applies the corrections in force again and classifies the result\nagain. Not for the run still under way.\n\nRole: race control.",
@@ -16860,6 +17195,143 @@
           }
         ],
         "summary": "Change the browser settings",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/settings/certificates": {
+      "get": {
+        "description": "For everyone: anyone may print certificates.\n\nRole: none.",
+        "operationId": "getCertificateSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateSettings"
+                }
+              }
+            },
+            "description": "The settings"
+          }
+        },
+        "summary": "Read the certificate settings",
+        "tags": [
+          "settings"
+        ],
+        "x-stability": "experimental"
+      },
+      "put": {
+        "description": "The print view sends the design chosen, so it is offered first next\ntime.\n\nRole: race control.",
+        "operationId": "setCertificateSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CertificateSettings"
+                }
+              }
+            },
+            "description": "The settings now"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON, e.g. an unknown design (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Change the certificate settings",
         "tags": [
           "settings"
         ],
@@ -20771,7 +21243,7 @@
       "name": "backup"
     },
     {
-      "description": "Settings of the service: logins, the browser opened at the start, speech output",
+      "description": "Settings of the service: logins, the browser opened at the start, speech output, the design of certificates",
       "name": "settings"
     }
   ]

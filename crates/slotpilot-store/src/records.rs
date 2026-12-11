@@ -263,6 +263,7 @@ mod tests {
             id: ResultId(id),
             run: format!("run-{id}"),
             result,
+            certificate: None,
         }
     }
 
