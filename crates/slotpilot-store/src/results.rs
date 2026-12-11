@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use crate::certificates::{CertificateTexts, parse_texts};
 use crate::db::{Database, DbError};
 use crate::result_corrections::ResultCorrection;
 pub use crate::result_penalties::{
@@ -535,6 +536,8 @@ pub struct SavedResult {
     /// The run the result belongs to.
     pub run: String,
     pub result: RaceResult,
+    /// The texts on its certificates, if race control set them.
+    pub certificate: Option<CertificateTexts>,
 }
 
 impl Database {
@@ -552,9 +555,9 @@ impl Database {
         let row = self
             .conn()
             .query_row(
-                "SELECT id, run, document FROM results WHERE id = ?1",
+                "SELECT id, run, document, certificate FROM results WHERE id = ?1",
                 [id.0],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .optional()?;
         Ok(row.and_then(saved))
@@ -565,9 +568,11 @@ impl Database {
     pub fn results(&self) -> Result<Vec<SavedResult>, DbError> {
         let mut statement = self
             .conn()
-            .prepare("SELECT id, run, document FROM results ORDER BY id DESC")?;
+            .prepare("SELECT id, run, document, certificate FROM results ORDER BY id DESC")?;
         let rows = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows.into_iter().filter_map(saved).collect())
     }
@@ -583,9 +588,11 @@ impl Database {
         let existing = {
             let mut statement = self
                 .conn()
-                .prepare("SELECT id, run, document FROM results WHERE run = ?1")?;
+                .prepare("SELECT id, run, document, certificate FROM results WHERE run = ?1")?;
             let rows = statement
-                .query_map([run], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .query_map([run], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
             rows.into_iter()
                 .filter_map(saved)
@@ -627,12 +634,16 @@ impl Database {
     }
 }
 
-fn saved((id, run, document): (i64, String, String)) -> Option<SavedResult> {
+/// A row of the results table: id, run, document and certificate texts.
+type Row = (i64, String, String, Option<String>);
+
+fn saved((id, run, document, certificate): Row) -> Option<SavedResult> {
     let result = serde_json::from_str(&document).ok()?;
     Some(SavedResult {
         id: ResultId(id),
         run,
         result,
+        certificate: parse_texts(certificate),
     })
 }
 

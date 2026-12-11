@@ -21,6 +21,7 @@
 pub mod api_tokens;
 pub mod backup;
 pub mod cars;
+pub mod certificates;
 pub mod db;
 pub mod device_pins;
 pub mod drivers;
@@ -48,6 +49,7 @@ pub use backup::{
     stage_restore, write_backup,
 };
 pub use cars::{Car, CarDetails, CarId, CarInput};
+pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice};
 pub use drivers::{Driver, DriverId, DriverInput, suggest_short_name};

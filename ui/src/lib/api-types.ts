@@ -992,6 +992,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/results/{id}/certificate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set the texts on a result's certificates
+     * @description Event, place, date and the line under the signature, kept with the
+     *     result so that certificates printed again look the same. Outer spaces
+     *     are removed; each text may be empty and has at most 200 characters.
+     *     Also for the run under way: the texts are not part of the result's
+     *     document.
+     *
+     *     Role: race control.
+     */
+    put: operations['setResultCertificate'];
+    post?: never;
+    /**
+     * Forget the texts on a result's certificates
+     * @description The certificates show the texts filled in from the result again.
+     *
+     *     Role: race control.
+     */
+    delete: operations['forgetResultCertificate'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/results/{id}/corrections': {
     parameters: {
       query?: never;
@@ -1239,6 +1271,35 @@ export interface paths {
      *     Role: administrator.
      */
     put: operations['setBrowserSettings'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/settings/certificates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the certificate settings
+     * @description For everyone: anyone may print certificates.
+     *
+     *     Role: none.
+     */
+    get: operations['getCertificateSettings'];
+    /**
+     * Change the certificate settings
+     * @description The print view sends the design chosen, so it is offered first next
+     *     time.
+     *
+     *     Role: race control.
+     */
+    put: operations['setCertificateSettings'];
     post?: never;
     delete?: never;
     options?: never;
@@ -2194,6 +2255,27 @@ export interface components {
       size_bytes: number;
       /** Format: int64 */
       speakers: number;
+    };
+    /**
+     * @description The look of a certificate.
+     * @enum {string}
+     */
+    CertificateDesign: 'classic' | 'motorsport' | 'minimal' | 'retro' | 'kids';
+    /** @description How certificates are printed. */
+    CertificateSettings: {
+      /** @description The design printed last, offered first. */
+      design: components['schemas']['CertificateDesign'];
+    };
+    /** @description The texts on the certificates of a result, as race control set them. */
+    CertificateTexts: {
+      /** @description The day as printed, e.g. "11 December 2026". */
+      date: string;
+      /** @description The event, e.g. "Club race December". */
+      event: string;
+      /** @description Where it was driven, e.g. the track's name. */
+      location: string;
+      /** @description Under the signature line, e.g. "Race control". */
+      signature: string;
     };
     /**
      * @description A rule of driver changes in the race profile.
@@ -4410,6 +4492,7 @@ export interface components {
     };
     /** @description One result with its id and run. */
     SavedResult: {
+      certificate: components['schemas']['CertificateTexts'] | null;
       /**
        * Format: int64
        * @description The result's id.
@@ -8322,6 +8405,146 @@ export interface operations {
       };
     };
   };
+  setResultCertificate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The result's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CertificateTexts'];
+      };
+    };
+    responses: {
+      /** @description The result with the texts */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SavedResult'];
+        };
+      };
+      /** @description Not the expected JSON, or a text over 200 characters (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such result (`unknown_result`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_result';
+          };
+        };
+      };
+    };
+  };
+  forgetResultCertificate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The result's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The result without texts */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SavedResult'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No such result (`unknown_result`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_result';
+          };
+        };
+      };
+    };
+  };
   correctResult: {
     parameters: {
       query?: never;
@@ -9066,6 +9289,89 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'unknown_preset';
+          };
+        };
+      };
+    };
+  };
+  getCertificateSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The settings */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateSettings'];
+        };
+      };
+    };
+  };
+  setCertificateSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CertificateSettings'];
+      };
+    };
+    responses: {
+      /** @description The settings now */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CertificateSettings'];
+        };
+      };
+      /** @description Not the expected JSON, e.g. an unknown design (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
           };
         };
       };

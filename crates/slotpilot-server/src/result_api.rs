@@ -17,9 +17,10 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Database, PenaltyTarget, RaceResult, ResultCorrectionError, ResultCorrectionKind, ResultDriver,
-    ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind,
-    ResultProfile, SavedResult, TrackRecords, track_records,
+    CertificateDesign, CertificateTexts, Database, PenaltyTarget, RaceResult,
+    ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultHeat, ResultId, ResultKind,
+    ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, SavedResult, TrackRecords,
+    track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -58,6 +59,8 @@ pub(crate) fn routes() -> OpenApiRouter<ResultState> {
         .routes(routes!(revoke_penalty))
         .routes(routes!(correct))
         .routes(routes!(revoke_correction))
+        .routes(routes!(set_certificate, forget_certificate))
+        .routes(routes!(certificate_settings, set_certificate_settings))
 }
 
 /// A result as the list shows it.
@@ -126,6 +129,21 @@ struct Detail {
     /// The result, in the `slotpilot.result` format.
     #[schema(value_type = ResultFormat)]
     result: RaceResult,
+    /// The texts on its certificates, as race control set them; `null`
+    /// until then, when the UI fills them in from the result.
+    #[schema(required = true)]
+    certificate: Option<CertificateTexts>,
+}
+
+impl From<SavedResult> for Detail {
+    fn from(saved: SavedResult) -> Self {
+        Detail {
+            id: saved.id.0,
+            run: saved.run,
+            result: saved.result,
+            certificate: saved.certificate,
+        }
+    }
 }
 
 fn internal(error: impl std::fmt::Display) -> ApiError {
@@ -237,12 +255,7 @@ async fn result(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Detail>> {
     with_db(&state, &headers, false, move |db| {
-        let saved = find(db, id)?;
-        Ok(Json(Detail {
-            id: saved.id.0,
-            run: saved.run,
-            result: saved.result,
-        }))
+        Ok(Json(Detail::from(find(db, id)?)))
     })
     .await
 }
@@ -432,11 +445,7 @@ async fn change_result(
         change(&mut saved.result)?;
         db.update_result(saved.id, &saved.result)
             .map_err(internal)?;
-        Ok(Json(Detail {
-            id: saved.id.0,
-            run: saved.run,
-            result: saved.result,
-        }))
+        Ok(Json(Detail::from(saved)))
     })
     .await
 }
@@ -657,6 +666,164 @@ async fn revoke_correction(
             .map_err(correction_error)
     })
     .await
+}
+
+/// Set the texts on a result's certificates
+///
+/// Event, place, date and the line under the signature, kept with the
+/// result so that certificates printed again look the same. Outer spaces
+/// are removed; each text may be empty and has at most 200 characters.
+/// Also for the run under way: the texts are not part of the result's
+/// document.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/results/{id}/certificate",
+    tag = "results",
+    operation_id = "setResultCertificate",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The result's id")),
+    request_body = CertificateTexts,
+    responses(
+        (status = OK, description = "The result with the texts", body = Detail),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or a text over 200 \
+                                              characters (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_certificate(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<CertificateTexts>, JsonRejection>,
+) -> ApiResult<Json<Detail>> {
+    let Ok(Json(body)) = body else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    let texts = body.trimmed();
+    if !texts.fits() {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    }
+    with_db(&state, &headers, true, move |db| {
+        if !db
+            .set_result_certificate(ResultId(id), Some(&texts))
+            .map_err(internal)?
+        {
+            return Err(ApiError::Code(ErrorCode::UnknownResult));
+        }
+        Ok(Json(Detail::from(find(db, id)?)))
+    })
+    .await
+}
+
+/// Forget the texts on a result's certificates
+///
+/// The certificates show the texts filled in from the result again.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/results/{id}/certificate",
+    tag = "results",
+    operation_id = "forgetResultCertificate",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The result's id")),
+    responses(
+        (status = OK, description = "The result without texts", body = Detail),
+        (status = NOT_FOUND, description = "No such result (`unknown_result`)"),
+        NeedsLogin,
+    )
+)]
+async fn forget_certificate(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Json<Detail>> {
+    with_db(&state, &headers, true, move |db| {
+        if !db
+            .set_result_certificate(ResultId(id), None)
+            .map_err(internal)?
+        {
+            return Err(ApiError::Code(ErrorCode::UnknownResult));
+        }
+        Ok(Json(Detail::from(find(db, id)?)))
+    })
+    .await
+}
+
+/// How certificates are printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct CertificateSettings {
+    /// The design printed last, offered first.
+    design: CertificateDesign,
+}
+
+/// Read the certificate settings
+///
+/// For everyone: anyone may print certificates.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/settings/certificates",
+    tag = "settings",
+    operation_id = "getCertificateSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    responses((status = OK, description = "The settings", body = CertificateSettings))
+)]
+async fn certificate_settings(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<CertificateSettings>> {
+    with_db(&state, &headers, false, |db| {
+        let design = db.certificate_design().map_err(internal)?;
+        Ok(Json(CertificateSettings { design }))
+    })
+    .await
+}
+
+/// Change the certificate settings
+///
+/// The print view sends the design chosen, so it is offered first next
+/// time.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/settings/certificates",
+    tag = "settings",
+    operation_id = "setCertificateSettings",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = CertificateSettings,
+    responses(
+        (status = OK, description = "The settings now", body = CertificateSettings),
+        (status = BAD_REQUEST, description = "Not the expected JSON, e.g. an unknown design \
+                                              (`bad_request`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_certificate_settings(
+    State(state): State<ResultState>,
+    headers: HeaderMap,
+    body: Result<Json<CertificateSettings>, JsonRejection>,
+) -> ApiResult<Json<CertificateSettings>> {
+    let Ok(Json(body)) = body else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
+    let db = state.db.clone();
+    let auth = state.auth.clone();
+    let token = credential(&headers);
+    let result = tokio::task::spawn_blocking(move || {
+        auth.require(token.as_deref())?;
+        let mut db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        db.set_certificate_design(body.design).map_err(internal)?;
+        Ok(Json(body))
+    })
+    .await;
+    result.unwrap_or_else(|error| Err(internal(error)))
 }
 
 /// Delete a saved result
@@ -1159,5 +1326,108 @@ mod tests {
             .await;
         assert_eq!(reply.status, StatusCode::CONFLICT);
         assert_eq!(reply.json(), json!({"error": "run_under_way"}));
+    }
+    #[tokio::test]
+    async fn race_control_keeps_certificate_texts_with_a_result() {
+        let f = fixture();
+        let id = f.save("run");
+        let path = format!("/api/results/{id}/certificate");
+        let detail = f
+            .call(Method::GET, &format!("/api/results/{id}"), false)
+            .await
+            .json();
+        assert_eq!(detail["certificate"], Value::Null);
+
+        let texts = json!({
+            "event": "  Club race ", "location": "Home", "date": "11 December 2026",
+            "signature": "Race control",
+        });
+        let reply = f.send(Method::PUT, &path, false, Some(texts.clone())).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.send(Method::PUT, &path, true, Some(texts)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let answered = reply.json();
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/SavedResult"}),
+            &answered,
+        );
+        assert_eq!(answered["certificate"]["event"], "Club race");
+        // Saved, not only answered.
+        let saved = f
+            .call(Method::GET, &format!("/api/results/{id}"), false)
+            .await
+            .json();
+        assert_eq!(saved["certificate"], answered["certificate"]);
+        assert_eq!(saved["result"], answered["result"]);
+
+        let reply = f.call(Method::DELETE, &path, false).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.call(Method::DELETE, &path, true).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()["certificate"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn certificate_texts_need_a_result_and_short_texts() {
+        let f = fixture();
+        let id = f.save("live");
+        let texts =
+            |event: String| json!({"event": event, "location": "", "date": "", "signature": ""});
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/results/99/certificate",
+                true,
+                Some(texts("x".to_owned())),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({"error": "unknown_result"}));
+        let reply = f
+            .call(Method::DELETE, "/api/results/99/certificate", true)
+            .await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+
+        let path = format!("/api/results/{id}/certificate");
+        let reply = f
+            .send(Method::PUT, &path, true, Some(texts("x".repeat(201))))
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        let reply = f
+            .send(Method::PUT, &path, true, Some(json!({"event": "x"})))
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        // Also for the run under way: the texts are not in its document.
+        let reply = f
+            .send(Method::PUT, &path, true, Some(texts("x".repeat(200))))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn everyone_reads_the_certificate_design_and_race_control_changes_it() {
+        let f = fixture();
+        let path = "/api/settings/certificates";
+        let reply = f.call(Method::GET, path, false).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json(), json!({"design": "classic"}));
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/CertificateSettings"}),
+            &reply.json(),
+        );
+
+        let retro = json!({"design": "retro"});
+        let reply = f.send(Method::PUT, path, false, Some(retro.clone())).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = f.send(Method::PUT, path, true, Some(retro.clone())).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json(), retro);
+        assert_eq!(f.call(Method::GET, path, false).await.json(), retro);
+
+        let reply = f
+            .send(Method::PUT, path, true, Some(json!({"design": "baroque"})))
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(f.call(Method::GET, path, false).await.json(), retro);
     }
 }

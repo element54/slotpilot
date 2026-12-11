@@ -119,7 +119,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                                               by hand"),
         (name = "backup", description = "Backing up and restoring everything in one ZIP file"),
         (name = "settings", description = "Settings of the service: logins, the browser \
-                                           opened at the start, speech output"),
+                                           opened at the start, speech output, the design \
+                                           of certificates"),
     )
 )]
 struct ApiDoc;

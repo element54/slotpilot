@@ -6,6 +6,7 @@ use std::time::Duration;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use crate::certificates::CertificateDesign;
 use crate::db::{Database, DbError};
 
 /// How long a login lasts unless set otherwise: 12 hours.
@@ -16,6 +17,7 @@ const SETUP_CHOICES_KEY: &str = "setup_choices";
 const BROWSER_START_KEY: &str = "browser_start";
 const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
+const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +192,19 @@ impl Database {
         self.set_setting(CORS_ORIGINS_KEY, &json)
     }
 
+    /// The design of certificates printed last, offered first; classic
+    /// until one was printed or if the one kept is unknown.
+    pub fn certificate_design(&self) -> Result<CertificateDesign, DbError> {
+        Ok(self
+            .setting(CERTIFICATE_DESIGN_KEY)?
+            .and_then(|value| CertificateDesign::from_str(&value))
+            .unwrap_or_default())
+    }
+
+    pub fn set_certificate_design(&mut self, design: CertificateDesign) -> Result<(), DbError> {
+        self.set_setting(CERTIFICATE_DESIGN_KEY, design.as_str())
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>, DbError> {
         Ok(self
             .conn()
@@ -228,6 +243,16 @@ mod tests {
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
         db.set_setting(SESSION_LIFETIME_KEY, "0").unwrap();
         assert_eq!(db.session_lifetime().unwrap(), DEFAULT_SESSION_LIFETIME);
+    }
+
+    #[test]
+    fn the_certificate_design_is_classic_until_one_is_chosen() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
+        db.set_certificate_design(CertificateDesign::Retro).unwrap();
+        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Retro);
+        db.set_setting(CERTIFICATE_DESIGN_KEY, "baroque").unwrap();
+        assert_eq!(db.certificate_design().unwrap(), CertificateDesign::Classic);
     }
 
     #[test]
