@@ -2,10 +2,14 @@
 //! release builds carry it inside the binary (see `src/ui.rs`), and warns
 //! when a release build has no UI to carry. Also writes what the about page
 //! shows (see `src/about_api.rs`) to `OUT_DIR`: the commit the service is
-//! built from, if known, and the licences of every crate it is linked with.
+//! built from, if known, and the licences of every crate it is linked with,
+//! plus Swagger UI's (see `src/openapi.rs`), whose files the service carries
+//! without a crate of their own. Its licence and notice also go to
+//! `OUT_DIR/third-party/` for the release archives.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -25,7 +29,7 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     fs::write(out.join("commit.txt"), commit().unwrap_or_default()).expect("write commit");
     println!("cargo::rerun-if-changed=../../Cargo.lock");
-    let licenses = licenses().unwrap_or_else(|error| {
+    let licenses = licenses(&out).unwrap_or_else(|error| {
         println!("cargo::warning=no third-party licences for the about page: {error}");
         json!({ "packages": [], "texts": [] })
     });
@@ -105,7 +109,7 @@ fn license_files(dir: &Path, license_file: Option<&str>) -> BTreeMap<String, Str
 /// The crates the service is linked with on the target it is built for
 /// (normal dependencies only, without its own crates), each with its
 /// licence and licence files. Identical texts are kept once, in `texts`.
-fn licenses() -> Result<Value, String> {
+fn licenses(out: &Path) -> Result<Value, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let target = std::env::var("TARGET").map_err(|error| error.to_string())?;
     let output = Command::new(cargo)
@@ -168,16 +172,24 @@ fn licenses() -> Result<Value, String> {
         }
     }
 
+    let folder = |id: &str| {
+        packages
+            .get(id)
+            .and_then(|package| package["manifest_path"].as_str())
+            .and_then(|path| Path::new(path).parent())
+            .map(Path::to_path_buf)
+            .ok_or_else(|| format!("{id} has no folder"))
+    };
+
     let mut texts: Vec<String> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
     let mut list = Vec::new();
-    for id in linked.into_iter().filter(|id| !members.contains(id)) {
-        let package = packages[id];
-        let dir = package["manifest_path"]
-            .as_str()
-            .and_then(|path| Path::new(path).parent())
-            .ok_or("a crate without a folder")?;
-        let files: Vec<Value> = license_files(dir, package["license_file"].as_str())
+    let mut add = |name: &Value,
+                   version: &Value,
+                   license: &Value,
+                   repository: &Value,
+                   files: BTreeMap<String, String>| {
+        let files: Vec<Value> = files
             .into_iter()
             .map(|(name, text)| {
                 let at = *index.entry(text.clone()).or_insert_with(|| {
@@ -188,12 +200,54 @@ fn licenses() -> Result<Value, String> {
             })
             .collect();
         list.push(json!({
-            "name": package["name"],
-            "version": package["version"],
-            "license": package["license"],
-            "repository": package["repository"],
+            "name": name,
+            "version": version,
+            "license": license,
+            "repository": repository,
             "files": files,
         }));
+    };
+    for id in linked.iter().filter(|id| !members.contains(*id)) {
+        let package = packages[id];
+        let files = license_files(&folder(id)?, package["license_file"].as_str());
+        add(
+            &package["name"],
+            &package["version"],
+            &package["license"],
+            &package["repository"],
+            files,
+        );
+    }
+
+    // Swagger UI comes as a ZIP in a crate that `utoipa-swagger-ui` builds
+    // with, so it is no crate linked with the service: its licence is read
+    // from the ZIP.
+    let swagger_ui = linked
+        .iter()
+        .filter(|id| packages[*id]["name"] == "utoipa-swagger-ui")
+        .filter_map(|id| nodes.get(id)?["deps"].as_array())
+        .flatten()
+        .filter_map(|dep| dep["pkg"].as_str())
+        .find(|pkg| {
+            packages
+                .get(pkg)
+                .is_some_and(|p| p["name"] == "utoipa-swagger-ui-vendored")
+        });
+    if let Some(vendored) = swagger_ui {
+        let (version, files) = swagger_ui_license(&folder(vendored)?)?;
+        let third_party = out.join("third-party");
+        fs::create_dir_all(&third_party).map_err(|error| error.to_string())?;
+        for (name, text) in &files {
+            fs::write(third_party.join(format!("swagger-ui-{name}.txt")), text)
+                .map_err(|error| error.to_string())?;
+        }
+        add(
+            &json!("swagger-ui"),
+            &json!(version),
+            &json!("Apache-2.0"),
+            &json!("https://github.com/swagger-api/swagger-ui"),
+            files,
+        );
     }
     list.sort_by_key(|package| {
         (
@@ -202,4 +256,39 @@ fn licenses() -> Result<Value, String> {
         )
     });
     Ok(json!({ "packages": list, "texts": texts }))
+}
+
+/// Swagger UI's version and its licence and notice, from the ZIP of its
+/// sources in the folder of the crate that carries it (`swagger-ui-<version>/`
+/// at the top, `LICENSE` and `NOTICE` in there).
+fn swagger_ui_license(dir: &Path) -> Result<(String, BTreeMap<String, String>), String> {
+    let zip = [dir.join("res"), dir.to_path_buf()]
+        .iter()
+        .flat_map(|folder| fs::read_dir(folder).into_iter().flatten().flatten())
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "zip"))
+        .ok_or_else(|| format!("no Swagger UI ZIP in {}", dir.display()))?;
+    println!("cargo::rerun-if-changed={}", zip.display());
+    let file = fs::File::open(&zip).map_err(|error| error.to_string())?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
+    let top = archive
+        .file_names()
+        .find_map(|name| Some(name.ok()?.split_once('/')?.0.to_owned()))
+        .ok_or("an empty Swagger UI ZIP")?;
+    let version = top
+        .strip_prefix("swagger-ui-")
+        .ok_or_else(|| format!("unexpected folder {top} in the Swagger UI ZIP"))?
+        .to_owned();
+    let mut files = BTreeMap::new();
+    for name in ["LICENSE", "NOTICE"] {
+        let mut entry = archive
+            .by_name(&format!("{top}/{name}"))
+            .map_err(|error| format!("{name} of Swagger UI: {error}"))?;
+        let mut text = String::new();
+        entry
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
+        files.insert(name.to_owned(), text.replace("\r\n", "\n"));
+    }
+    Ok((version, files))
 }

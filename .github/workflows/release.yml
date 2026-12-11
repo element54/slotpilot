@@ -76,7 +76,18 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - name: Build the service
-        run: cargo build --release --locked -p slotpilot-server --target ${{ matrix.target }}
+        id: build
+        run: |
+          cargo build --release --locked -p slotpilot-server --target ${{ matrix.target }} \
+            --message-format=json-render-diagnostics > "$RUNNER_TEMP/build.json"
+          # The build script's folder holds licences of what the binary
+          # carries without a crate of its own (Swagger UI).
+          out_dir=$(jq -r 'select(.reason == "build-script-executed"
+                                   and (.package_id | test("/slotpilot-server#"))) | .out_dir' \
+                      "$RUNNER_TEMP/build.json" | tr -d '\r' | tail -n 1)
+          if command -v cygpath > /dev/null; then out_dir=$(cygpath -u "$out_dir"); fi
+          test -d "$out_dir/third-party"
+          echo "out_dir=$out_dir" >> "$GITHUB_OUTPUT"
 
       - name: Check that the binary serves its built-in UI
         if: matrix.smoke
@@ -109,6 +120,9 @@ jobs:
           cp ui/node_modules/libheif-js/LICENSE "dist/$name/third-party/libheif-js-LICENSE.txt"
           # The UI's icons are Lucide (ISC, some MIT); their notice travels too.
           cp ui/node_modules/@lucide/svelte/LICENSE "dist/$name/third-party/lucide-LICENSE.txt"
+          # Swagger UI (Apache-2.0), built in for the API docs: its licence
+          # and notice, taken from its sources by the build script.
+          cp "${{ steps.build.outputs.out_dir }}"/third-party/* "dist/$name/third-party/"
           cd dist
           case "${{ matrix.target }}" in
             *windows*)

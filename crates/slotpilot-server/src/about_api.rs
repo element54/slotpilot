@@ -171,6 +171,22 @@ mod tests {
             let text = file["text"].as_u64().unwrap() as usize;
             assert!(texts[text].as_str().unwrap().contains("Permission"));
         }
+        // The crates that describe the API, and Swagger UI, which comes
+        // without a crate of its own.
+        for name in ["utoipa", "utoipa-axum", "utoipa-swagger-ui"] {
+            assert!(named(name).is_some(), "{name}");
+        }
+        let swagger_ui = named("swagger-ui").expect("Swagger UI is listed");
+        assert_eq!(swagger_ui["license"], "Apache-2.0");
+        let files = swagger_ui["files"].as_array().unwrap();
+        let text = |name: &str| {
+            let file = files.iter().find(|file| file["name"] == name).unwrap();
+            texts[file["text"].as_u64().unwrap() as usize]
+                .as_str()
+                .unwrap()
+        };
+        assert!(text("LICENSE").contains("Apache License"));
+        assert!(text("NOTICE").contains("swagger-ui"));
         // Crates of the other SlotPilot crates too, but not those crates.
         assert!(named("rusqlite").is_some());
         assert!(named("slotpilot-core").is_none());

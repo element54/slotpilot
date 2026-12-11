@@ -60,6 +60,10 @@ md-5 = "0.11"
 # The OpenAPI specification of the HTTP API, made from the handlers and types.
 utoipa = "6"
 utoipa-axum = "0.3"
+# Swagger UI for the specification. `vendored` takes its files from a crate on
+# crates.io instead of downloading them from GitHub while building, so the
+# service builds offline.
+utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
 
 # Password hashing is slow without optimisation, also in tests.
 [profile.dev.package.argon2]
