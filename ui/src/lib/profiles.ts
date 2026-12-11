@@ -1657,3 +1657,34 @@ export function raceProblems(form: RaceForm): Problem[] {
     ...driverChangeProblems(form),
   ];
 }
+
+/** The tabs of the track profile form; chaos buttons without a lane and
+ * start lights at the controller only where there is hardware. */
+export type TrackTab = 'general' | 'controller' | 'lanes' | 'chaos' | 'lights';
+
+export function trackTabs(controller: ControllerFile['kind']): TrackTab[] {
+  return controller === 'simulator'
+    ? ['general', 'controller', 'lanes']
+    : ['general', 'controller', 'lanes', 'chaos', 'lights'];
+}
+
+/** Which of the rows that only some lanes need the lane table shows:
+ * each as soon as one lane needs it, and as many timing point rows as the
+ * lane with the most. */
+export interface LaneRows {
+  refuelSensor: boolean;
+  refuelZone: boolean;
+  trapSensors: boolean;
+  trapSector: boolean;
+  timingPoints: number;
+}
+
+export function laneRows(lanes: readonly LaneForm[]): LaneRows {
+  return {
+    refuelSensor: lanes.some((lane) => lane.refuel === 'sensor'),
+    refuelZone: lanes.some((lane) => lane.refuel === 'zone'),
+    trapSensors: lanes.some((lane) => lane.trap === 'sensors'),
+    trapSector: lanes.some((lane) => lane.trap === 'sector'),
+    timingPoints: Math.max(0, ...lanes.map((lane) => lane.timingPoints.length)),
+  };
+}
