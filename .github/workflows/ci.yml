@@ -3,8 +3,9 @@
 # and the build of the browser UI.
 #
 # No system packages are needed: the serial port crate is built without
-# libudev, SQLite is compiled from the bundled sources with the runner's C
-# compiler, and images are decoded in pure Rust.
+# libudev, SQLite and (for Bluetooth LE on Linux) libdbus are compiled from
+# bundled sources with the runner's C compiler, and images are decoded in
+# pure Rust.
 
 name: CI
 
