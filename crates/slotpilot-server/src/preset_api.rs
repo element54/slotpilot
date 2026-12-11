@@ -5,18 +5,22 @@
 
 use std::sync::{Arc, Mutex};
 
+use axum::Json;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
-use axum::routing::get;
-use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use slotpilot_store::{Database, Invalid, Preset, PresetInput, RecordError};
 
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
 use crate::auth::Auth;
+use crate::openapi::NeedsLogin;
 
 #[derive(Clone)]
 pub struct PresetState {
@@ -24,22 +28,30 @@ pub struct PresetState {
     pub db: Arc<Mutex<Database>>,
 }
 
-pub fn router(state: PresetState) -> Router {
-    Router::new()
-        .route("/api/presets", get(presets).post(create))
-        .route(
-            "/api/presets/{slug}",
-            get(preset).put(update).delete(delete),
-        )
+pub fn router(state: PresetState) -> OpenApiRouter {
+    routes()
         .layer(middleware::from_fn(same_origin_only))
         .with_state(state)
 }
 
-/// A preset, as the browsers see it. `settings` belong to the UI.
-#[derive(Debug, Serialize)]
+/// The routes, described, without their state.
+pub(crate) fn routes() -> OpenApiRouter<PresetState> {
+    OpenApiRouter::new()
+        .routes(routes!(presets, create))
+        .routes(routes!(preset, update, delete))
+}
+
+/// A preset of a race view, as the browsers see it.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = Preset)]
 struct PresetDto {
+    /// Made from the first name; stays when the preset is renamed, so
+    /// links and QR codes keep working.
     slug: String,
     name: String,
+    /// What the view shows (lanes, design, theme, language, sound, …), as
+    /// the browser UI keeps it; the service stores it as it is.
+    #[schema(value_type = Object)]
     settings: Map<String, Value>,
 }
 
@@ -53,10 +65,16 @@ impl From<Preset> for PresetDto {
     }
 }
 
-#[derive(Debug, Deserialize)]
+/// A preset to create, or a preset's new name and settings.
+#[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = PresetInput)]
 struct PresetBody {
+    /// Not empty, at most 60 characters.
     name: String,
+    /// What the view shows, as the browser UI keeps it; at most 8 KiB as
+    /// JSON.
+    #[schema(value_type = Object)]
     settings: Map<String, Value>,
 }
 
@@ -106,6 +124,16 @@ async fn with_db<T: Send + 'static>(
     result.unwrap_or_else(|error| Err(internal(error)))
 }
 
+/// List presets
+///
+/// Role: race control.
+#[utoipa::path(
+    get,
+    path = "/api/presets",
+    tag = "presets",
+    operation_id = "listPresets",
+    responses((status = OK, description = "Every preset", body = Vec<PresetDto>), NeedsLogin)
+)]
 async fn presets(
     State(state): State<PresetState>,
     headers: HeaderMap,
@@ -117,7 +145,22 @@ async fn presets(
     .await
 }
 
-/// One preset, for everyone: displays open presets without a login.
+/// Read a preset
+///
+/// For everyone: displays open presets by link or QR code without a login.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/presets/{slug}",
+    tag = "presets",
+    operation_id = "getPreset",
+    params(("slug" = String, Path, description = "The preset's slug")),
+    responses(
+        (status = OK, description = "The preset", body = PresetDto),
+        (status = NOT_FOUND, description = "No such preset (`unknown_preset`)"),
+    )
+)]
 async fn preset(
     State(state): State<PresetState>,
     headers: HeaderMap,
@@ -131,6 +174,25 @@ async fn preset(
     .await
 }
 
+/// Create a preset
+///
+/// Its slug is made from its name.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/presets",
+    tag = "presets",
+    operation_id = "createPreset",
+    request_body = PresetBody,
+    responses(
+        (status = CREATED, description = "The new preset", body = PresetDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON or settings too large \
+                                              (`bad_request`), an empty name (`empty_name`) or \
+                                              a name too long (`name_too_long`)"),
+        NeedsLogin,
+    )
+)]
 async fn create(
     State(state): State<PresetState>,
     headers: HeaderMap,
@@ -144,6 +206,27 @@ async fn create(
     .await
 }
 
+/// Change a preset
+///
+/// Its slug stays.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/presets/{slug}",
+    tag = "presets",
+    operation_id = "updatePreset",
+    params(("slug" = String, Path, description = "The preset's slug")),
+    request_body = PresetBody,
+    responses(
+        (status = OK, description = "The preset as changed", body = PresetDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON or settings too large \
+                                              (`bad_request`), an empty name (`empty_name`) or \
+                                              a name too long (`name_too_long`)"),
+        (status = NOT_FOUND, description = "No such preset (`unknown_preset`)"),
+        NeedsLogin,
+    )
+)]
 async fn update(
     State(state): State<PresetState>,
     headers: HeaderMap,
@@ -160,6 +243,21 @@ async fn update(
     .await
 }
 
+/// Delete a preset
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/presets/{slug}",
+    tag = "presets",
+    operation_id = "deletePreset",
+    params(("slug" = String, Path, description = "The preset's slug")),
+    responses(
+        (status = NO_CONTENT, description = "Deleted"),
+        (status = NOT_FOUND, description = "No such preset (`unknown_preset`)"),
+        NeedsLogin,
+    )
+)]
 async fn delete(
     State(state): State<PresetState>,
     headers: HeaderMap,
@@ -174,6 +272,7 @@ async fn delete(
 
 #[cfg(test)]
 mod tests {
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::{Method, header};
@@ -193,7 +292,7 @@ mod tests {
         let auth = Auth::shared(db.clone());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
         Fixture {
-            service: router(PresetState { auth, db }),
+            service: router(PresetState { auth, db }).split_for_parts().0,
             token,
         }
     }
@@ -237,6 +336,20 @@ mod tests {
 
     fn tv() -> Value {
         json!({"name": "TV", "settings": {"design": "tv", "lanes": null, "sound": true}})
+    }
+
+    #[tokio::test]
+    async fn answers_match_the_specification() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        assert_matches(json!({"$ref": "#/components/schemas/PresetInput"}), &tv());
+        let (_, created) = f.call(Method::POST, "/api/presets", true, Some(tv())).await;
+        assert_matches(json!({"$ref": "#/components/schemas/Preset"}), &created);
+        let (_, list) = f.call(Method::GET, "/api/presets", true, None).await;
+        assert_matches(
+            json!({"type": "array", "items": {"$ref": "#/components/schemas/Preset"}}),
+            &list,
+        );
     }
 
     #[tokio::test]
