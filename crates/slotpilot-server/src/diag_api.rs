@@ -5,7 +5,7 @@
 //! mirrors it.
 
 use axum::Json;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
@@ -151,17 +151,16 @@ struct LatencyBody {
     request_body = LatencyBody,
     responses(
         (status = NO_CONTENT, description = "Switched"),
-        (status = BAD_REQUEST, description = "Malformed JSON (plain text)"),
-        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JSON content type (plain text)"),
-        (status = UNPROCESSABLE_ENTITY, description = "Not the expected JSON (plain text)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
         NeedsLogin,
     )
 )]
 async fn switch_latency(
     State(state): State<DiagState>,
     headers: HeaderMap,
-    Json(body): Json<LatencyBody>,
+    body: Result<Json<LatencyBody>, JsonRejection>,
 ) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
     admin(&state, &headers, move |state| {
         state.app.set_latency(body.on);
         Ok(StatusCode::NO_CONTENT)
@@ -362,15 +361,18 @@ struct After {
     params(After),
     responses(
         (status = OK, description = "The test", body = TestStatus),
-        (status = BAD_REQUEST, description = "`after` is no number (plain text)"),
+        (status = BAD_REQUEST, description = "`after` is no number (`bad_request`)"),
         NeedsLogin,
     )
 )]
 async fn test_status(
     State(state): State<DiagState>,
     headers: HeaderMap,
-    Query(After { after }): Query<After>,
+    query: Result<Query<After>, QueryRejection>,
 ) -> ApiResult<Json<TestStatus>> {
+    let Ok(Query(After { after })) = query else {
+        return Err(ApiError::Code(ErrorCode::BadRequest));
+    };
     admin(&state, &headers, move |state| {
         Ok(Json(state.test.status(after)))
     })
@@ -966,6 +968,24 @@ mod tests {
             .send(Some(&f.admin), Method::GET, "/api/diagnostics/track", None)
             .await;
         assert_eq!(json["latency"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn wrong_requests_are_refused_with_the_error_body() {
+        let f = fixture();
+        for (method, path, body) in [
+            (
+                Method::PUT,
+                "/api/diagnostics/latency",
+                Some(json!({"on": "yes"})),
+            ),
+            (Method::PUT, "/api/diagnostics/latency", Some(json!([]))),
+            (Method::GET, "/api/diagnostics/connector?after=x", None),
+        ] {
+            let (status, json) = f.send(Some(&f.admin), method, path, body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
+            assert_eq!(json, json!({"error": "bad_request"}), "{path}");
+        }
     }
 
     #[tokio::test]
