@@ -13,6 +13,7 @@ describe('can', () => {
     expect(can(null, 'edit_race_profiles')).toBe(false);
     expect(can(null, 'edit_track_profiles')).toBe(false);
     expect(can(null, 'delete_results')).toBe(false);
+    expect(can(null, 'edit_certificates')).toBe(false);
     expect(can(null, 'call_chaos')).toBe(true);
   });
 
@@ -27,6 +28,7 @@ describe('can', () => {
     expect(can('race_control', 'edit_race_profiles')).toBe(true);
     expect(can('race_control', 'edit_track_profiles')).toBe(false);
     expect(can('race_control', 'delete_results')).toBe(true);
+    expect(can('race_control', 'edit_certificates')).toBe(true);
   });
 
   it('lets administrators do everything', () => {

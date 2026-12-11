@@ -1,0 +1,196 @@
+// Certificates of a saved result: one A4 page per driver or team, in one
+// of five designs. This module turns a result into what the designs
+// print; the designs are in `src/certificates/`, the print view is
+// `src/CertificatesPage.svelte`.
+
+import type {
+  CertificateDesign,
+  CertificateTexts,
+  RaceResult,
+  ResultEntry,
+  SavedResult,
+} from './api';
+import type { Language, MessageKey, Params } from './i18n';
+import { formatSeconds, raceProfileName, resultTitle } from './results';
+import { entryName } from './teams';
+
+type Translate = (key: MessageKey, params?: Params) => string;
+
+/** Every design, in the order the print view offers them. */
+export const designs: readonly CertificateDesign[] = [
+  'classic',
+  'motorsport',
+  'minimal',
+  'retro',
+  'kids',
+];
+
+/** A value printed on a certificate, e.g. the laps. */
+export interface Stat {
+  id: 'laps' | 'time' | 'best' | 'lane' | 'heats';
+  value: string;
+}
+
+/** What a certificate says about one entry. */
+export interface Certificate {
+  /** The entry's index in the result. */
+  index: number;
+  place: number;
+  /** The driver's or team's name; a placeholder for an empty lane. */
+  name: string;
+  /** For a team: the names of its drivers, else empty. */
+  drivers: string[];
+  team: boolean;
+  /** The car, with its scale if known, e.g. "Porsche 917K · 1:32". */
+  car: string | null;
+  /** The driver whose photo the design may show: never for a team. */
+  photoDriver: number | null;
+  stats: Stat[];
+}
+
+/** The place as written in `language`, e.g. "1." or "1st", split into
+ * the number and what follows it, so designs can set them apart. */
+export function ordinal(place: number, language: Language, t: Translate): [string, string] {
+  const category = new Intl.PluralRules(language, { type: 'ordinal' }).select(place);
+  const form = category === 'one' || category === 'two' || category === 'few' ? category : 'other';
+  const text = t(`certificate.ordinal.${form}`, { place });
+  const digits = String(place);
+  return text.startsWith(digits) ? [digits, text.slice(digits.length)] : [text, ''];
+}
+
+/** A time or number with the decimal separator of `language`. */
+function localDecimal(text: string, language: Language): string {
+  const separator =
+    new Intl.NumberFormat(language).formatToParts(1.5).find((part) => part.type === 'decimal')
+      ?.value ?? '.';
+  return text.replace('.', separator);
+}
+
+/** The values a certificate shows for `entry`, as fit the kind of run:
+ * races show laps, total time, best lap and lane (the overall result of a
+ * race in heats the heats driven instead of a lane); qualifying and
+ * practice their best lap, laps and lane. Values the entry lacks are left
+ * out. */
+export function statsOf(
+  entry: ResultEntry,
+  result: Pick<RaceResult, 'kind'>,
+  language: Language,
+): Stat[] {
+  const stats: Stat[] = [];
+  const laps: Stat = { id: 'laps', value: String(entry.laps) };
+  const best: Stat | null =
+    entry.best_lap_s === null
+      ? null
+      : { id: 'best', value: `${localDecimal(formatSeconds(entry.best_lap_s), language)} s` };
+  const lane: Stat | null = entry.lane === null ? null : { id: 'lane', value: String(entry.lane) };
+  if (result.kind === 'practice' || result.kind === 'qualifying') {
+    if (best) stats.push(best);
+    if (entry.laps > 0) stats.push(laps);
+    if (lane) stats.push(lane);
+    return stats;
+  }
+  stats.push(laps);
+  if (entry.time_s !== null) {
+    stats.push({ id: 'time', value: localDecimal(formatSeconds(entry.time_s), language) });
+  }
+  if (best) stats.push(best);
+  if (lane) stats.push(lane);
+  else if (entry.heats !== null && entry.heats !== undefined) {
+    stats.push({ id: 'heats', value: String(entry.heats) });
+  }
+  return stats;
+}
+
+/** The car of `entry` with its scale, if it had a car. */
+function carOf(entry: ResultEntry): string | null {
+  if (!entry.car) return null;
+  return entry.scale ? `${entry.car.name} · 1:${entry.scale}` : entry.car.name;
+}
+
+/** The certificates of every entry of `result`, best first. */
+export function certificatesOf(
+  result: RaceResult,
+  language: Language,
+  t: Translate,
+): Certificate[] {
+  return result.entries.map((entry, index) => {
+    const team = entry.team !== undefined && entry.team !== null;
+    return {
+      index,
+      place: entry.position,
+      name: entryName(entry) ?? (entry.lane === null ? '' : t('lane.name', { number: entry.lane })),
+      drivers: team ? (entry.drivers ?? []).map((driver) => driver.name) : [],
+      team,
+      car: carOf(entry),
+      photoDriver: team ? null : (entry.driver?.id ?? null),
+      stats: statsOf(entry, result, language),
+    };
+  });
+}
+
+/** The entries chosen when the print view opens: places 1 to 3, unless
+ * disqualified. */
+export function preselected(result: Pick<RaceResult, 'entries'>): Set<number> {
+  const chosen = new Set<number>();
+  result.entries.forEach((entry, index) => {
+    if (entry.position <= 3 && !entry.disqualified) chosen.add(index);
+  });
+  return chosen;
+}
+
+/** The day a run was driven, written out in `language`. */
+export function formatDay(when: string, language: Language): string {
+  return new Date(when).toLocaleDateString(language, { dateStyle: 'long' });
+}
+
+/** The texts filled in from the result: the race profile's name (or
+ * "Mini race") as the event, the track profile's name as the place, the
+ * day of the run, and race control under the signature. */
+export function defaultTexts(
+  result: RaceResult,
+  language: Language,
+  t: Translate,
+): CertificateTexts {
+  return {
+    event: raceProfileName(result, t),
+    location: result.track.name,
+    date: formatDay(result.started_at, language),
+    signature: t('certificate.signature'),
+  };
+}
+
+/** The texts to print: those race control kept with the result, else the
+ * ones filled in. */
+export function textsOf(saved: SavedResult, language: Language, t: Translate): CertificateTexts {
+  return saved.certificate ?? defaultTexts(saved.result, language, t);
+}
+
+/** What the run was, printed below the event; nothing if it would only
+ * repeat the event, as for a mini race. */
+export function subtitleOf(result: RaceResult, event: string, t: Translate): string {
+  const title = resultTitle(result, t);
+  return title === event ? '' : title;
+}
+
+/** Place and date in one line, e.g. "Home track, 11 December 2026";
+ * either may be empty. */
+export function placeAndDate(texts: CertificateTexts, t: Translate): string {
+  if (texts.location === '') return texts.date;
+  if (texts.date === '') return texts.location;
+  return t('certificate.place_date', { location: texts.location, date: texts.date });
+}
+
+/** How much to scale a big place number with `digits` digits so it keeps
+ * to the space made for one digit and its suffix. */
+export function digitScale(digits: number): number {
+  if (digits <= 1) return 1;
+  if (digits === 2) return 0.7;
+  return 0.5;
+}
+
+/** The font scale that makes a line of `natural` width fit `available`,
+ * at least `min`; 1 if it fits already. */
+export function fitScale(natural: number, available: number, min: number): number {
+  if (natural <= available || natural <= 0 || available <= 0) return 1;
+  return Math.max(min, available / natural);
+}

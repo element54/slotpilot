@@ -48,7 +48,9 @@
     resultCorrectionText,
     revocableResultCorrections,
   } from './lib/corrections';
+  import CertificatesPage from './CertificatesPage.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Award from '@lucide/svelte/icons/award';
   import ChartLine from '@lucide/svelte/icons/chart-line';
   import FileBraces from '@lucide/svelte/icons/file-braces';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
@@ -269,7 +271,7 @@
   }
 
   $effect(() => {
-    if (editor?.kind === 'view') void show(editor.id);
+    if (editor?.kind === 'view' || editor?.kind === 'certificates') void show(editor.id);
     else open = null;
   });
 
@@ -313,13 +315,34 @@
     <p class="error" role="alert">{error}</p>
   {/if}
 
-  {#if open}
+  {#if open && editor?.kind === 'certificates'}
+    <CertificatesPage
+      {api}
+      {t}
+      {language}
+      {role}
+      saved={open}
+      onsaved={(next) => (open = next)}
+      onback={() => onopen({ kind: 'view', id: String(open!.id) })}
+      onfailed={failed}
+    />
+  {:else if open}
     {@const result = open.result}
     {@const overall = result.kind === 'meeting'}
     {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
     <div class="actions no-print">
       <button onclick={onclose}><ArrowLeft />{t('results.back')}</button>
       <button onclick={() => window.print()}><Printer />{t('results.print')}</button>
+      <a
+        class="button"
+        href={pageUrl('results', { kind: 'certificates', id: String(open.id) })}
+        onclick={(event) => {
+          event.preventDefault();
+          onopen({ kind: 'certificates', id: String(open!.id) });
+        }}
+      >
+        <Award />{t('results.certificates')}
+      </a>
       <a class="button" href={resultExportUrl(open.id, 'json')} download>
         <FileBraces />{t('results.export_json')}
       </a>
@@ -643,13 +666,20 @@
             {result.winner?.name ?? ''}
           {:else if column.id === 'entries'}
             {result.entries}
-          {:else if column.id === 'actions' && mayDelete}
+          {:else if column.id === 'actions'}
             <div class="row-actions">
               <IconButton
-                icon={Trash}
-                label={t('results.delete')}
-                onclick={() => remove(result.id)}
+                icon={Award}
+                label={t('results.certificates')}
+                onclick={() => onopen({ kind: 'certificates', id: String(result.id) })}
               />
+              {#if mayDelete}
+                <IconButton
+                  icon={Trash}
+                  label={t('results.delete')}
+                  onclick={() => remove(result.id)}
+                />
+              {/if}
             </div>
           {/if}
         {/snippet}

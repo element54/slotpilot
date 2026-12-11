@@ -27,6 +27,9 @@ export type Action =
   | 'edit_track_profiles'
   /** Delete saved results; everyone may view and export them. */
   | 'delete_results'
+  /** Keep the texts of certificates with a saved result and remember the
+   * design printed; everyone may print certificates. */
+  | 'edit_certificates'
   /** Give and take back penalties, during a run and in saved results. */
   | 'give_penalties'
   /** Correct laps and lap times and take corrections back. */
@@ -55,6 +58,7 @@ const needs: Record<Action, Role | null> = {
   edit_race_profiles: 'race_control',
   edit_track_profiles: 'admin',
   delete_results: 'race_control',
+  edit_certificates: 'race_control',
   give_penalties: 'race_control',
   correct_laps: 'race_control',
   test_wiring: 'admin',

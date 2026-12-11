@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import type { RaceResult, ResultEntry, SavedResult } from './api';
+import { translate, type Language } from './i18n';
+import {
+  certificatesOf,
+  defaultTexts,
+  designs,
+  digitScale,
+  fitScale,
+  ordinal,
+  placeAndDate,
+  preselected,
+  statsOf,
+  subtitleOf,
+  textsOf,
+} from './certificates';
+
+const tIn =
+  (language: Language) =>
+  (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate(language, key, params);
+const t = tIn('en');
+const de = tIn('de');
+
+const entry = (patch: Partial<ResultEntry>): ResultEntry => ({
+  position: 1,
+  lane: 2,
+  driver: { id: 1, name: 'Anna', short_name: 'ANN' },
+  car: null,
+  laps: 42,
+  time_s: 754.567,
+  best_lap_s: 8.912,
+  penalty_s: 0,
+  finished: true,
+  heats: null,
+  lap_times_s: [],
+  ...patch,
+});
+
+const result = (patch: Partial<RaceResult>): RaceResult => ({
+  format: 'slotpilot.result',
+  version: 1,
+  kind: 'race',
+  heat: null,
+  started_at: '2026-12-11T14:00:00Z',
+  ended_at: '2026-12-11T14:20:00Z',
+  track: { id: 'home', name: 'Home track' },
+  race_profile: { id: 'long', name: 'Long lap race' },
+  length: { kind: 'laps', laps: 42 },
+  entries: [entry({})],
+  events: [],
+  ...patch,
+});
+
+describe('certificates', () => {
+  it('offers five designs', () => {
+    expect(designs).toEqual(['classic', 'motorsport', 'minimal', 'retro', 'kids']);
+  });
+
+  it('shows laps, total time, best lap and lane for races', () => {
+    expect(statsOf(entry({}), { kind: 'race' }, 'en')).toEqual([
+      { id: 'laps', value: '42' },
+      { id: 'time', value: '12:34.567' },
+      { id: 'best', value: '8.912 s' },
+      { id: 'lane', value: '2' },
+    ]);
+    expect(statsOf(entry({}), { kind: 'heat' }, 'de')).toEqual([
+      { id: 'laps', value: '42' },
+      { id: 'time', value: '12:34,567' },
+      { id: 'best', value: '8,912 s' },
+      { id: 'lane', value: '2' },
+    ]);
+  });
+
+  it('shows the heats driven instead of a lane in the overall result of heats', () => {
+    const overall = entry({ lane: null, heats: 4 });
+    expect(statsOf(overall, { kind: 'meeting' }, 'en').map((stat) => stat.id)).toEqual([
+      'laps',
+      'time',
+      'best',
+      'heats',
+    ]);
+  });
+
+  it('shows the best lap first in qualifying and practice, laps only if any', () => {
+    expect(statsOf(entry({}), { kind: 'qualifying' }, 'en')).toEqual([
+      { id: 'best', value: '8.912 s' },
+      { id: 'laps', value: '42' },
+      { id: 'lane', value: '2' },
+    ]);
+    const idle = entry({ laps: 0, best_lap_s: null, time_s: null });
+    expect(statsOf(idle, { kind: 'practice' }, 'en')).toEqual([{ id: 'lane', value: '2' }]);
+  });
+
+  it('leaves out values an entry lacks', () => {
+    const unfinished = entry({ time_s: null, best_lap_s: null, lane: null });
+    expect(statsOf(unfinished, { kind: 'race' }, 'en')).toEqual([{ id: 'laps', value: '42' }]);
+  });
+
+  it('names teams with their drivers and shows no photo for them', () => {
+    const team = entry({
+      position: 2,
+      team: { id: 4, name: 'Racers', short_name: 'RAC' },
+      drivers: [
+        { id: 1, name: 'Anna', short_name: 'ANN' },
+        { id: 2, name: 'Bea', short_name: 'BEA' },
+      ],
+    });
+    const [single, crew] = certificatesOf(result({ entries: [entry({}), team] }), 'en', t);
+    expect(single).toMatchObject({
+      index: 0,
+      place: 1,
+      name: 'Anna',
+      team: false,
+      drivers: [],
+      photoDriver: 1,
+    });
+    expect(crew).toMatchObject({
+      index: 1,
+      place: 2,
+      name: 'Racers',
+      team: true,
+      drivers: ['Anna', 'Bea'],
+      photoDriver: null,
+    });
+  });
+
+  it('shows the car with its scale, and an empty lane by its number', () => {
+    const [withCar, nobody] = certificatesOf(
+      result({
+        entries: [
+          entry({ car: { id: 3, name: 'Porsche 917K' }, scale: 32 }),
+          entry({ position: 2, driver: null, car: { id: 4, name: 'Mini' } }),
+        ],
+      }),
+      'en',
+      t,
+    );
+    expect(withCar.car).toBe('Porsche 917K · 1:32');
+    expect(nobody.car).toBe('Mini');
+    expect(nobody.name).toBe('Lane 2');
+    expect(nobody.photoDriver).toBeNull();
+  });
+
+  it('chooses places 1 to 3 unless disqualified', () => {
+    const entries = [1, 2, 3, 4, 5].map((position) => entry({ position }));
+    entries[2] = entry({ position: 3, disqualified: true });
+    expect([...preselected({ entries })]).toEqual([0, 1]);
+    const tied = [entry({ position: 1 }), entry({ position: 1 }), entry({ position: 3 })];
+    expect([...preselected({ entries: tied })]).toEqual([0, 1, 2]);
+  });
+
+  it('writes places as ordinals', () => {
+    expect(ordinal(1, 'de', de)).toEqual(['1', '.']);
+    expect(ordinal(12, 'de', de)).toEqual(['12', '.']);
+    expect(ordinal(1, 'en', t)).toEqual(['1', 'st']);
+    expect(ordinal(2, 'en', t)).toEqual(['2', 'nd']);
+    expect(ordinal(3, 'en', t)).toEqual(['3', 'rd']);
+    expect(ordinal(11, 'en', t)).toEqual(['11', 'th']);
+    expect(ordinal(22, 'en', t)).toEqual(['22', 'nd']);
+  });
+
+  it('fills in the texts from the result', () => {
+    expect(defaultTexts(result({}), 'en', t)).toEqual({
+      event: 'Long lap race',
+      location: 'Home track',
+      date: 'December 11, 2026',
+      signature: 'Race control',
+    });
+    const mini = result({ mini: true, race_profile: { id: '', name: '' } });
+    expect(defaultTexts(mini, 'de', de)).toEqual({
+      event: 'Mini-Rennen',
+      location: 'Home track',
+      date: '11. Dezember 2026',
+      signature: 'Rennleitung',
+    });
+  });
+
+  it('prints the texts kept with the result, else the ones filled in', () => {
+    const kept = { event: 'Club race', location: 'Cellar', date: 'today', signature: 'Board' };
+    const saved = (certificate: SavedResult['certificate']): SavedResult => ({
+      id: 1,
+      run: 'r',
+      result: result({}),
+      certificate,
+    });
+    expect(textsOf(saved(kept), 'en', t)).toEqual(kept);
+    expect(textsOf(saved(null), 'en', t).event).toBe('Long lap race');
+  });
+
+  it('names the run below the event unless it repeats it', () => {
+    expect(subtitleOf(result({}), 'Club race', t)).toBe('Race');
+    expect(subtitleOf(result({ kind: 'qualifying' }), 'Club race', t)).toBe('Qualifying');
+    const mini = result({ mini: true });
+    expect(subtitleOf(mini, 'Mini race', t)).toBe('');
+  });
+
+  it('joins place and date, either of which may be empty', () => {
+    const texts = { event: '', location: 'Home', date: '11. Dezember 2026', signature: '' };
+    expect(placeAndDate(texts, de)).toBe('Home, am 11. Dezember 2026');
+    expect(placeAndDate({ ...texts, location: '' }, de)).toBe('11. Dezember 2026');
+    expect(placeAndDate({ ...texts, date: '' }, de)).toBe('Home');
+  });
+
+  it('scales big place numbers and long lines to fit', () => {
+    expect(digitScale(1)).toBe(1);
+    expect(digitScale(2)).toBeLessThan(1);
+    expect(digitScale(3)).toBeLessThan(digitScale(2));
+    expect(fitScale(100, 200, 0.4)).toBe(1);
+    expect(fitScale(200, 100, 0.4)).toBe(0.5);
+    expect(fitScale(1000, 100, 0.4)).toBe(0.4);
+    expect(fitScale(0, 100, 0.4)).toBe(1);
+  });
+});
