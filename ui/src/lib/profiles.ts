@@ -1,15 +1,19 @@
 // Track and race profiles: their files, as schemas/ in the repository
-// describes them and crates/slotpilot-store/src/profile.rs reads them, and
-// the forms that edit them. Files hold times in seconds; the forms show
+// describes them and crates/slotpilot-store/src/profile.rs reads them (the
+// types come from the service's specification, `api-types.ts`), and the
+// forms that edit them. Files hold times in seconds; the forms show
 // lap times in seconds and durations in minutes.
 
+import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
 import { tcpTarget, validHost, validTcpPort, validUid } from './osrp';
 import { MAX_SCALE, validScale } from './scale';
 
 export const MAX_LANES = 8;
 
-export type Grid = 'before_line' | 'past_line';
+type Schemas = components['schemas'];
+
+export type Grid = TrackFile['grid'];
 
 /** The highest input and output numbers a track profile may name. */
 export const MAX_INPUT = 128;
@@ -34,59 +38,27 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
   }
 }
 
-export type Level = 'low' | 'high';
+export type Level = Schemas['TrackProfileLevel'];
 
 /** A controller input and the level at which it counts as active. */
-export interface InputFile {
-  input: number;
-  active: Level;
-}
+export type InputFile = Schemas['TrackProfileInput'];
 
 /** A chaos input: a button pressed to pause, or a switch that pauses
- * while it is on and resumes when switched off. */
-export interface ChaosInputFile extends InputFile {
-  /** Missing: a button. */
-  kind?: 'button' | 'switch';
-}
+ * while it is on and resumes when switched off (`kind` missing: a
+ * button). */
+export type ChaosInputFile = Schemas['TrackProfileChaosInput'];
 
 /** A controller output and the level that switches its load on. */
-export interface OutputFile {
-  output: number;
-  on: Level;
-}
+export type OutputFile = Schemas['TrackProfileOutput'];
 
-export interface LaneFile {
-  /** Missing: the lane is shown by its number. */
-  name?: string | null;
-  /** `#rrggbb` */
-  color: string;
-  min_lap_s: number;
-  /** The length of one lap in whole centimetres; missing: unknown. */
-  length_cm?: number;
-  /** The start/finish sensor; needed by the legacy controller. */
-  sensor?: InputFile;
-  /** The relay that switches the lane's track power. */
-  power?: OutputFile;
-  chaos_button?: ChaosInputFile;
-  /** Where the car refuels; missing: at start/finish. */
-  refuel?: LaneRefuelFile;
-  /** The timing points between start/finish and start/finish, in the
-   * direction of travel; timing point n ends sector n. Missing: none. */
-  timing_points?: TimingPointFile[];
-  /** How the lane's top speed is measured; missing: it is not. */
-  speed_trap?: SpeedTrapFile;
-}
+export type LaneFile = Schemas['TrackProfileLane'];
 
 /** A timing point; its sensor is needed by the legacy controller. */
-export interface TimingPointFile {
-  sensor?: InputFile;
-}
+export type TimingPointFile = Schemas['TrackProfileTimingPoint'];
 
 /** A speed trap: two sensors of its own `distance_cm` apart (needed by the
  * legacy controller), or one of the lane's sectors, `length_cm` long. */
-export type SpeedTrapFile =
-  | { kind: 'sensors'; entry?: InputFile; exit?: InputFile; distance_cm: number }
-  | { kind: 'sector'; sector: number; length_cm: number };
+export type SpeedTrapFile = Schemas['TrackProfileSpeedTrap'];
 
 /** The most timing points a lane may have, as the service allows. */
 export const MAX_TIMING_POINTS = 8;
@@ -94,33 +66,15 @@ export const MAX_TIMING_POINTS = 8;
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
  * sensor of its own, in a refuel zone between an entry and an exit sensor,
  * or nowhere. The inputs are needed by the legacy controller. */
-export type LaneRefuelFile =
-  | { kind: 'start_finish' }
-  | { kind: 'sensor'; sensor?: InputFile }
-  | { kind: 'zone'; entry?: InputFile; exit?: InputFile }
-  | { kind: 'none' };
+export type LaneRefuelFile = Schemas['TrackProfileRefuel'];
 
 export type RefuelKind = LaneRefuelFile['kind'];
 
 /** The kinds of refuel point, in the order the form offers them. */
 export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none'];
 
-/** Missing: the simulator, as an analog track. */
-export type ControllerFile =
-  /** `halts`: it stops all cars at once, as a digital system does,
-   * instead of switching a relay per lane; missing: false. */
-  | { kind: 'simulator'; halts?: boolean; own_start_lights?: boolean }
-  | { kind: 'legacy_arduino_due'; port: string }
-  /** `box` missing: the only USB box plugged in. */
-  | { kind: 'legacy_usb_box'; box?: number }
-  /** A device that speaks OSRP; inputs and outputs are its pin numbers.
-   * `watchdog_s`: how long it waits without a word before it cuts the
-   * power, 0.5–60 s; missing: 2. */
-  | { kind: 'osrp_serial'; port: string; watchdog_s?: number }
-  /** The same over TCP: at `host` (and `port`, default 7350), or found on
-   * the network by its `uid`. */
-  | { kind: 'osrp_tcp'; host: string; port?: number; watchdog_s?: number }
-  | { kind: 'osrp_tcp'; uid: string; watchdog_s?: number };
+/** The track controller; missing: the simulator, as an analog track. */
+export type ControllerFile = NonNullable<TrackFile['controller']>;
 
 /** An OSRP device's watchdog time unless the track profile says
  * otherwise, and the range it may have, in seconds. */
@@ -128,101 +82,35 @@ export const OSRP_WATCHDOG_S = 2;
 export const OSRP_WATCHDOG_MIN_S = 0.5;
 export const OSRP_WATCHDOG_MAX_S = 60;
 
-export interface TrackFile {
-  format: 'slotpilot.track';
-  version: 1;
-  name: string;
-  grid: Grid;
-  lanes: LaneFile[];
-  controller?: ControllerFile;
-  /** Chaos buttons that belong to no lane, e.g. a marshal's. */
-  chaos_buttons?: ChaosInputFile[];
-  /** Start lights on the controller's outputs; missing: on screen only. */
-  start_lights?: StartLightsWiringFile;
-}
+export type TrackFile = Schemas['TrackProfile'];
 
 /** The most red lights start lights have. */
 export const RED_LIGHTS = 5;
 
 /** Start lights wired to the controller; each lamp optional, at least one
  * needed. */
-export interface StartLightsWiringFile {
-  /** In the order they come on; at most five. */
-  red?: OutputFile[];
-  green?: OutputFile;
-  yellow?: OutputFile;
-  /** Missing: yellow flashes. */
-  yellow_blinks?: boolean;
-}
+export type StartLightsWiringFile = NonNullable<TrackFile['start_lights']>;
 
-export type LengthFile = { kind: 'laps'; laps: number } | { kind: 'time'; duration_s: number };
+export type LengthFile = Schemas['RaceProfileLength'];
 
-export type Finish = 'each_driver' | 'after_leader';
-export type RunningLap = 'continue' | 'restart';
-export type RaceClock = 'runs' | 'stops';
-export type PracticeRanking = 'best_lap' | 'laps';
-export type QualifyingFormat = 'simultaneous' | 'one_at_a_time';
-export type Rotation = 'sequential' | 'alternating';
-export type Seeding = 'consecutive' | 'spread';
+export type Finish = RaceFile['finish'];
+export type RunningLap = RaceFile['pause']['running_lap'];
+export type RaceClock = RaceFile['pause']['race_clock'];
+export type PracticeRanking = NonNullable<NonNullable<RaceFile['practice']>['ranking']>;
+export type QualifyingFormat = NonNullable<NonNullable<RaceFile['qualifying']>['format']>;
+export type Rotation = Schemas['RaceProfileRotation'];
+export type Seeding = Extract<MeetingFile, { format: 'heats_and_final' }>['seeding'];
 
 /** A race with more drivers than lanes, driven in heats. */
-export type MeetingFile =
-  | { format: 'rotation'; rotation: Rotation }
-  | {
-      format: 'heats_and_final';
-      seeding: Seeding;
-      heat_rotation?: Rotation | null;
-      /** Missing: one finalist per lane. */
-      finalists?: number | null;
-      final_rotation?: Rotation | null;
-    };
+export type MeetingFile = NonNullable<RaceFile['meeting']>;
 
-export interface RaceFile {
-  format: 'slotpilot.race';
-  version: 1;
-  name: string;
-  mode: LengthFile;
-  finish: Finish;
-  pause: { running_lap: RunningLap; race_clock: RaceClock };
-  practice?: { ranking?: PracticeRanking; time_limit_s?: number | null };
-  qualifying?: {
-    length?: LengthFile;
-    format?: QualifyingFormat;
-    /** One at a time: the lane, counting from 1. */
-    lane?: number | null;
-  };
-  /** Missing or `null`: one driver per lane. */
-  meeting?: MeetingFile | null;
-  /** Missing or `null`: races without fuel. */
-  fuel?: FuelFile | null;
-  /** Missing or `null`: no start lights, every start is at once. */
-  start_lights?: StartLightsFile | null;
-  /** Missing or `null`: no catalog, none given automatically, and a
-   * stop-and-go as by default. */
-  penalties?: PenaltiesFile | null;
-  /** The scale of every car as the denominator of 1:n; missing or `null`:
-   * each car's own. */
-  scale?: number | null;
-  /** Missing or `null`: stops count from 1 s on, without limits. */
-  pit_stops?: PitStopsFile | null;
-  /** Missing or `null`: no driver changes planned. */
-  driver_changes?: DriverChangesFile | null;
-}
+export type RaceFile = Schemas['RaceProfile'];
 
 /** How the drivers of a team take turns. */
-export interface DriverChangesFile {
-  /** A change every `every_s` on the race clock, warned `warn_s` before
-   * (missing: 60, 0: not); missing or `null`: none planned. */
-  plan?: { every_s: number; warn_s?: number } | null;
-  /** What happens on the track at a change; missing: `on_track`. */
-  procedure?: { kind: 'on_track' | 'pit' } | { kind: 'power_off'; off_s: number } | null;
-  min_changes?: { changes: number; then: BreachFile } | null;
-  max_stint?: { stint_s: number; then: BreachFile } | null;
-  min_share?: { percent: number; then: BreachFile } | null;
-}
+export type DriverChangesFile = NonNullable<RaceFile['driver_changes']>;
 
 /** What breaking a rule of driver changes brings. */
-export type BreachFile = { kind: 'warn' } | { kind: 'penalty'; penalty: PenaltyFile };
+export type BreachFile = Schemas['RaceProfileChangeBreach'];
 
 /** A rule of driver changes in the form: on, its limit, and what breaking
  * it brings (`warn` or a penalty with its amount). */
@@ -234,35 +122,12 @@ export interface ChangeRuleForm {
 }
 
 /** Pit stops: which count, and the limits of a race. */
-export interface PitStopsFile {
-  /** Shorter stops do not count; missing: 1. */
-  min_stand_s?: number;
-  /** The most stops allowed, and what any beyond bring. */
-  max?: {
-    stops: number;
-    then: { kind: 'no_refuel' } | { kind: 'penalty'; penalty: PenaltyFile };
-  } | null;
-  /** The stops required; the penalty for each one missing. */
-  min?: { stops: number; penalty: PenaltyFile } | null;
-}
+export type PitStopsFile = NonNullable<RaceFile['pit_stops']>;
 
 /** A penalty in a race profile; times in seconds. */
-export type PenaltyFile =
-  | { kind: 'time'; time_s: number }
-  | { kind: 'laps'; laps: number }
-  | { kind: 'stop_and_go' }
-  | { kind: 'disqualified' };
+export type PenaltyFile = Schemas['RaceProfilePenalty'];
 
-export interface PenaltiesFile {
-  /** How a stop-and-go is served; missing fields as by default. */
-  stop_and_go?: { stand_s?: number; within_laps?: number; replacement_s?: number };
-  /** Named penalties race control picks from. */
-  catalog?: { name: string; penalty: PenaltyFile }[];
-  /** Given for a false start; missing or `null`: none. */
-  false_start?: PenaltyFile | null;
-  /** Given for pressing the lane's chaos button; missing or `null`: none. */
-  chaos?: PenaltyFile | null;
-}
+export type PenaltiesFile = NonNullable<RaceFile['penalties']>;
 
 /** A penalty in the form: its kind and amount (seconds or laps). */
 export interface PenaltyForm {
@@ -272,29 +137,17 @@ export interface PenaltyForm {
 
 /** When the start lights count down; missing fields are on, a false start
  * aborts the countdown. */
-export interface StartLightsFile {
-  race?: boolean;
-  qualifying?: boolean;
-  resume?: boolean;
-  false_start?: FalseStart;
-}
+export type StartLightsFile = NonNullable<RaceFile['start_lights']>;
 
 /** What a car passing start/finish while the lights are red means. */
-export type FalseStart = 'abort' | 'report';
+export type FalseStart = NonNullable<StartLightsFile['false_start']>;
 
 /** Fuel for races; amounts in percent of a full tank. */
-export interface FuelFile {
-  consumption_per_lap: number;
-  low_level?: number;
-  refuel?: RefuelFile;
-  delay_s?: number;
-  empty_tank?: EmptyTankFile;
-}
+export type FuelFile = NonNullable<RaceFile['fuel']>;
 
-export type RefuelFile =
-  { mode: 'rate'; per_second: number } | { mode: 'amount'; amount: number } | { mode: 'full' };
+export type RefuelFile = NonNullable<FuelFile['refuel']>;
 
-export type EmptyTankFile = { mode: 'laps_do_not_count' } | { mode: 'penalty'; penalty_s: number };
+export type EmptyTankFile = NonNullable<FuelFile['empty_tank']>;
 
 /** A profile as the service lists it: its id and its file. */
 export interface Profile<File> {
