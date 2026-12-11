@@ -154,7 +154,7 @@
     {:else if download.state === 'done'}
       <p class="success">{t('voice_install.downloaded', { voice: download.id })}</p>
     {:else}
-      <p class="error">
+      <p class="error" role="alert">
         {t(`voice_install.failed.${download.error ?? 'network'}`, { voice: download.id })}
         {#if download.detail}<small class="muted">({download.detail})</small>{/if}
       </p>
@@ -163,7 +163,9 @@
 {/if}
 
 {#if message}
-  <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+  <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+    {message.text}
+  </p>
 {/if}
 
 <h3>{t('voice_install.installed')}</h3>
@@ -242,7 +244,7 @@
     aria-label={t('voice_install.upload')}
   />
   {#if files !== null && files.length > 0 && pair === null}
-    <p class="error">{t('voice_install.upload_pair')}</p>
+    <p class="error" role="alert">{t('voice_install.upload_pair')}</p>
   {/if}
   <div>
     <button type="button" onclick={upload} disabled={pair === null || uploading}>

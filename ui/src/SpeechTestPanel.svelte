@@ -215,7 +215,9 @@
 </div>
 
 {#if message}
-  <p class={message.ok ? 'success' : 'error'} role="status">{message.text}</p>
+  <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+    {message.text}
+  </p>
 {/if}
 
 <style>

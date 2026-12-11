@@ -274,7 +274,7 @@
       {/if}
     </fieldset>
     {#if kind !== 'simulator' && (sensorInputs === null || chaosInputs === null)}
-      <p class="alert">{t('connector_test.invalid_inputs')}</p>
+      <p class="error" role="alert">{t('connector_test.invalid_inputs')}</p>
     {/if}
     {#if (kind === 'legacy_arduino_due' || kind === 'osrp_serial') && !running}
       <p class="muted small">
