@@ -17,6 +17,7 @@ export const pages = [
   'cars',
   'race_profiles',
   'track_profiles',
+  'controller',
   'users',
   'api_tokens',
   'track_test',
@@ -62,6 +63,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   cars: 'manage_roster',
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
+  controller: 'view_controller',
   users: 'manage_users',
   api_tokens: 'manage_tokens',
   track_test: 'test_wiring',
@@ -87,6 +89,7 @@ const layout: MenuSection[] = [
     section: 'admin',
     items: [
       { page: 'track_profiles' },
+      { page: 'controller' },
       { page: 'users' },
       { page: 'api_tokens' },
       {
@@ -194,6 +197,7 @@ const paths: Record<Page, string> = {
   cars: '/cars',
   race_profiles: '/race-profiles',
   track_profiles: '/track-profiles',
+  controller: '/controller',
   users: '/users',
   api_tokens: '/api-tokens',
   track_test: '/track-test',

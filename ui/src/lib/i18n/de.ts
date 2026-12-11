@@ -1642,6 +1642,57 @@ const de = {
   'certificates.podium': 'Platz 1–3',
   'certificates.count': { one: '{count} Urkunde', other: '{count} Urkunden' },
   'certificates.empty': 'Keine Urkunde gewählt.',
+  'controller_page.title': 'Zentrale',
+  'controller_page.not_connected':
+    'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
+  'controller_page.no_osrp':
+    'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät. Diese Seite zeigt nur OSRP-Geräte.',
+  'controller_page.uid': 'uid',
+  'controller_page.name': 'Name',
+  'controller_page.board': 'Platine',
+  'controller_page.firmware': 'Firmware',
+  'controller_page.proto': 'Protokoll',
+  'controller_page.connection': 'Verbindung',
+  'controller_page.held': 'Gehalten',
+  'controller_page.safe': 'Sicherer Zustand',
+  'controller_page.cfg': 'Konfiguration',
+  'controller_page.cfg_none': 'keine',
+  'controller_page.conn': 'Begrüßungen seit dem Start',
+  'controller_page.capabilities': 'Fähigkeiten',
+  'controller_page.auth': 'Authentifizierung',
+  'controller_page.yes': 'ja',
+  'controller_page.no': 'nein',
+  'controller_page.during_run':
+    'Während eines Laufs oder des Startampel-Countdowns lässt sich nichts ändern.',
+  'controller_page.settings': 'Einstellungen',
+  'controller_page.settings_hint':
+    'Die Zentrale beschreibt ihre Einstellungen selbst; Namen und Erklärungen stammen von ihr (auf Englisch). Gespeichert wird alles zusammen.',
+  'controller_page.no_settings': 'Die Zentrale hat keine Einstellungen.',
+  'controller_page.pending':
+    'Einige gespeicherte Werte gelten erst nach einem Neustart der Zentrale.',
+  'controller_page.needs_restart': 'Gilt erst nach einem Neustart.',
+  'controller_page.secret_empty': 'nicht gesetzt',
+  'controller_page.secret_set': 'gesetzt (wird nie angezeigt)',
+  'controller_page.secret_keep': 'gesetzt – leer lassen, um es zu behalten',
+  'controller_page.locked.protected':
+    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel. SlotPilot kann sie noch nicht ändern; das kommt mit der Schlüsselverwaltung.',
+  'controller_page.locked.unknown':
+    'Eine Art von Einstellung, die SlotPilot nicht kennt: nur zur Ansicht.',
+  'controller_page.locked.insecure':
+    'Geheimnisse sendet SlotPilot nicht über das Netzwerk; über USB oder Bluetooth LE lässt es sich setzen.',
+  'controller_page.problem.number': 'Bitte eine ganze Zahl eingeben.',
+  'controller_page.problem.range': 'Der Wert liegt außerhalb des erlaubten Bereichs.',
+  'controller_page.problem.step': 'Der Wert passt nicht zur Schrittweite.',
+  'controller_page.problem.too_long': 'Der Text ist zu lang.',
+  'controller_page.problem.control': 'Steuerzeichen sind nicht erlaubt.',
+  'controller_page.saved': 'Gespeichert.',
+  'controller_page.saved_restart':
+    'Gespeichert. Einige Änderungen gelten erst nach einem Neustart der Zentrale.',
+  'controller_page.restart': 'Zentrale neu starten',
+  'controller_page.restart_hint':
+    'Die Zentrale schaltet die Ausgänge in den sicheren Zustand, startet neu und SlotPilot verbindet sich danach wieder. Nur außerhalb eines Laufs.',
+  'controller_page.restart_confirm': 'Die Zentrale jetzt neu starten?',
+  'controller_page.restarting': 'Die Zentrale startet neu; SlotPilot verbindet sich gleich wieder.',
 } as const satisfies Record<string, Message>;
 
 export default de;

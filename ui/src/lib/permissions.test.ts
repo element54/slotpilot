@@ -15,6 +15,7 @@ describe('can', () => {
     expect(can(null, 'delete_results')).toBe(false);
     expect(can(null, 'edit_certificates')).toBe(false);
     expect(can(null, 'call_chaos')).toBe(true);
+    expect(can(null, 'view_controller')).toBe(false);
   });
 
   it('lets race control run races but not manage users', () => {
@@ -29,6 +30,9 @@ describe('can', () => {
     expect(can('race_control', 'edit_track_profiles')).toBe(false);
     expect(can('race_control', 'delete_results')).toBe(true);
     expect(can('race_control', 'edit_certificates')).toBe(true);
+    expect(can('race_control', 'view_controller')).toBe(true);
+    expect(can('race_control', 'change_controller_settings')).toBe(true);
+    expect(can('race_control', 'restart_controller')).toBe(false);
   });
 
   it('lets administrators do everything', () => {
@@ -40,6 +44,7 @@ describe('can', () => {
     expect(can('admin', 'manage_settings')).toBe(true);
     expect(can('admin', 'edit_race_profiles')).toBe(true);
     expect(can('admin', 'edit_track_profiles')).toBe(true);
+    expect(can('admin', 'restart_controller')).toBe(true);
   });
 });
 

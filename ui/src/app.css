@@ -304,6 +304,24 @@ a.button.primary {
   margin-left: 0.5rem;
 }
 
+/* Facts about something, a name and its value per row, e.g. what a
+   device says about itself. */
+dl.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+dl.facts dt {
+  color: var(--muted);
+}
+
+dl.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Numbers in tables and lists: right-aligned, digits of equal width. */
 .num {
   text-align: right;

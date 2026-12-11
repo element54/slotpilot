@@ -1,0 +1,351 @@
+<script lang="ts">
+  // The OSRP device of the chosen track profile: what it says about
+  // itself, its settings as it describes them (grouped, changed together
+  // in one form), and restarting it. Parts show only for the capabilities
+  // the device reports. Race control and administrators; nothing changes
+  // while a run is under way or the start lights count down.
+  import {
+    type Api,
+    type ControllerPage,
+    type ControllerSetting,
+    type Role,
+    failureText,
+  } from './lib/api';
+  import { confirmDialog } from './lib/confirm';
+  import { controllerKindKey } from './lib/controller';
+  import {
+    changesOf,
+    chosen,
+    groupSettings,
+    lockedBecause,
+    refreshForm,
+    toggled,
+    valueProblem,
+    type Locked,
+  } from './lib/controllerPage';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { can } from './lib/permissions';
+  import { poll } from './lib/poll';
+  import Check from '@lucide/svelte/icons/check';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+
+  interface Props {
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    role: Role;
+    /** Called when the login may have changed, e.g. it expired. */
+    onloginchange: () => void;
+  }
+
+  let { api, t, role, onloginchange }: Props = $props();
+
+  /** How often the device is asked again. */
+  const POLL_MS = 3_000;
+
+  let page = $state<ControllerPage | null>(null);
+  let form = $state<Record<string, string>>({});
+  let error = $state<string | null>(null);
+  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let saving = $state(false);
+
+  const device = $derived(page?.device ?? null);
+  const settings = $derived(device?.settings ?? []);
+  const groups = $derived(groupSettings(settings));
+  const hasSettings = $derived(
+    device?.capabilities.some((cap) => cap.name === 'settings') ?? false,
+  );
+  const context = $derived({
+    role,
+    mayChange: page?.may_change ?? false,
+    transport: device?.transport ?? null,
+  });
+  const changes = $derived(changesOf(settings, form));
+  const problems = $derived(
+    settings.filter(
+      (setting) =>
+        changes[setting.key] !== undefined && valueProblem(setting, changes[setting.key]) !== null,
+    ),
+  );
+  const pending = $derived(settings.some((setting) => setting.pending));
+
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
+
+  async function ask() {
+    try {
+      const next = await api.controllerPage();
+      form = refreshForm(next.device?.settings ?? [], form, settings);
+      page = next;
+      error = null;
+    } catch (problem) {
+      error = failed(problem);
+    }
+  }
+
+  $effect(() => poll(ask, POLL_MS));
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (Object.keys(changes).length === 0 || problems.length > 0) return;
+    saving = true;
+    message = null;
+    try {
+      const restart = await api.changeControllerSettings(changes);
+      message = {
+        text: t(restart ? 'controller_page.saved_restart' : 'controller_page.saved'),
+        ok: true,
+      };
+      // Read afresh; what was saved is no longer an edit.
+      const next = await api.controllerPage();
+      form = refreshForm(next.device?.settings ?? [], {}, []);
+      page = next;
+    } catch (problem) {
+      message = { text: failed(problem), ok: false };
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function restart() {
+    if (!(await confirmDialog(t, t('controller_page.restart_confirm')))) return;
+    message = null;
+    try {
+      await api.restartController();
+      message = { text: t('controller_page.restarting'), ok: true };
+    } catch (problem) {
+      message = { text: failed(problem), ok: false };
+    }
+  }
+
+  const yesNo = (value: boolean) => t(value ? 'controller_page.yes' : 'controller_page.no');
+
+  /** What a locked setting says why; a run and the role say it elsewhere. */
+  const lockedText: Partial<Record<Locked, MessageKey>> = {
+    protected: 'controller_page.locked.protected',
+    unknown: 'controller_page.locked.unknown',
+    insecure: 'controller_page.locked.insecure',
+  };
+
+  function shown(setting: ControllerSetting): string {
+    if (setting.type === 'secret') {
+      return t(setting.empty ? 'controller_page.secret_empty' : 'controller_page.secret_set');
+    }
+    if (setting.type === 'bool') return yesNo(setting.value === '1');
+    const value = setting.value ?? '';
+    if (value === '') return '–';
+    return setting.unit ? `${value} ${setting.unit}` : value;
+  }
+</script>
+
+{#if error}
+  <p class="error" role="alert">{error}</p>
+{/if}
+
+{#if page === null}
+  {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
+{:else if device === null}
+  <section class="panel">
+    <h2>{t('controller_page.title')}</h2>
+    <p class="muted">
+      {page.kind.startsWith('osrp_')
+        ? t('controller_page.not_connected', { kind: t(controllerKindKey(page.kind)) })
+        : t('controller_page.no_osrp', { kind: t(controllerKindKey(page.kind)) })}
+    </p>
+  </section>
+{:else}
+  <section class="panel">
+    <h2>{device.name || t('controller_page.title')}</h2>
+    <dl class="facts">
+      <dt>{t('controller_page.uid')}</dt>
+      <dd class="mono">{device.uid}</dd>
+      <dt>{t('controller_page.name')}</dt>
+      <dd>{device.name || '–'}</dd>
+      <dt>{t('controller_page.board')}</dt>
+      <dd>{device.board}</dd>
+      <dt>{t('controller_page.firmware')}</dt>
+      <dd>{device.firmware}</dd>
+      <dt>{t('controller_page.proto')}</dt>
+      <dd>OSRP {device.proto}</dd>
+      <dt>{t('controller_page.connection')}</dt>
+      <dd>
+        {t(controllerKindKey(page.kind))}{#if device.port}
+          · <code>{device.port}</code>{/if}{#if device.address}
+          · <code>{device.address}</code>{/if}
+      </dd>
+      <dt>{t('controller_page.held')}</dt>
+      <dd>{yesNo(device.held)}</dd>
+      <dt>{t('controller_page.safe')}</dt>
+      <dd>{yesNo(device.safe)}</dd>
+      <dt>{t('controller_page.cfg')}</dt>
+      <dd class="mono">{device.cfg ?? t('controller_page.cfg_none')}</dd>
+      <dt>{t('controller_page.conn')}</dt>
+      <dd>{device.conn}</dd>
+      <dt>{t('controller_page.capabilities')}</dt>
+      <dd>
+        {device.capabilities.map((cap) => [cap.name, ...cap.fields].join(' ')).join(', ') || '–'}
+      </dd>
+      {#if device.auth}
+        <dt>{t('controller_page.auth')}</dt>
+        <dd>{device.auth}</dd>
+      {/if}
+    </dl>
+    {#if !page.may_change}
+      <p class="hint">{t('controller_page.during_run')}</p>
+    {/if}
+  </section>
+
+  {#if hasSettings}
+    <form class="panel form" onsubmit={save}>
+      <h2>{t('controller_page.settings')}</h2>
+      <p class="hint">{t('controller_page.settings_hint')}</p>
+      {#if device.settings_error}
+        <p class="error" role="alert">{device.settings_error}</p>
+      {:else if settings.length === 0}
+        <p class="muted">{t('controller_page.no_settings')}</p>
+      {/if}
+      {#if pending}
+        <p class="hint">{t('controller_page.pending')}</p>
+      {/if}
+      {#each groups as group (group.group)}
+        <fieldset class:plain={group.group === null}>
+          {#if group.group !== null}<legend>{group.group}</legend>{/if}
+          {#each group.settings as setting (setting.key)}
+            {@const locked = lockedBecause(setting, context)}
+            {@const problem =
+              changes[setting.key] === undefined
+                ? null
+                : valueProblem(setting, changes[setting.key])}
+            <div class="setting">
+              {#if locked !== null}
+                <span class="name">{setting.label}</span>
+                <span class="value">{shown(setting)}</span>
+                {@const why = lockedText[locked]}
+                {#if why}<p class="hint">{t(why)}</p>{/if}
+              {:else if setting.type === 'bool'}
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={form[setting.key] === '1'}
+                    onchange={(e) => (form[setting.key] = e.currentTarget.checked ? '1' : '0')}
+                  />
+                  {setting.label}
+                </label>
+              {:else if setting.type === 'set'}
+                <fieldset class="plain">
+                  <legend>{setting.label}</legend>
+                  {#each setting.values as choice (choice)}
+                    <label class="check">
+                      <input
+                        type="checkbox"
+                        checked={chosen(form[setting.key] ?? '').includes(choice)}
+                        onchange={(e) =>
+                          (form[setting.key] = toggled(
+                            setting,
+                            form[setting.key] ?? '',
+                            choice,
+                            e.currentTarget.checked,
+                          ))}
+                      />
+                      {choice}
+                    </label>
+                  {/each}
+                </fieldset>
+              {:else}
+                <label>
+                  <span>
+                    {setting.label}{#if setting.unit}&nbsp;({setting.unit}){/if}
+                  </span>
+                  {#if setting.type === 'enum'}
+                    <select bind:value={form[setting.key]}>
+                      {#each setting.values as choice (choice)}
+                        <option value={choice}>{choice}</option>
+                      {/each}
+                    </select>
+                  {:else if setting.type === 'int'}
+                    <input
+                      type="number"
+                      min={setting.min}
+                      max={setting.max}
+                      step={setting.step}
+                      bind:value={
+                        () => form[setting.key] ?? '', (value) => (form[setting.key] = `${value}`)
+                      }
+                    />
+                  {:else if setting.type === 'secret'}
+                    <input
+                      type="password"
+                      autocomplete="new-password"
+                      placeholder={t(
+                        setting.empty
+                          ? 'controller_page.secret_empty'
+                          : 'controller_page.secret_keep',
+                      )}
+                      bind:value={form[setting.key]}
+                    />
+                  {:else}
+                    <input type="text" bind:value={form[setting.key]} />
+                  {/if}
+                </label>
+              {/if}
+              {#if problem}
+                <p class="error" role="alert">{t(`controller_page.problem.${problem}`)}</p>
+              {/if}
+              {#if setting.help}<p class="hint">{setting.help}</p>{/if}
+              {#if setting.restart}<p class="hint">{t('controller_page.needs_restart')}</p>{/if}
+            </div>
+          {/each}
+        </fieldset>
+      {/each}
+      {#if message}
+        <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+          {message.text}
+        </p>
+      {/if}
+      {#if settings.some((setting) => lockedBecause(setting, context) === null)}
+        <div class="buttons">
+          <button
+            class="primary"
+            type="submit"
+            disabled={saving || Object.keys(changes).length === 0 || problems.length > 0}
+          >
+            <Check />{t('action.save')}
+          </button>
+        </div>
+      {/if}
+    </form>
+
+    {#if can(role, 'restart_controller')}
+      <section class="panel">
+        <h2>{t('controller_page.restart')}</h2>
+        <p class="hint">{t('controller_page.restart_hint')}</p>
+        <div class="buttons">
+          <button type="button" disabled={!page.may_change} onclick={restart}>
+            <RotateCcw />{t('controller_page.restart')}
+          </button>
+        </div>
+      </section>
+    {/if}
+  {/if}
+{/if}
+
+<style>
+  section + form,
+  form + section {
+    margin-top: 16px;
+  }
+
+  .setting {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .setting .name {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .mono,
+  code {
+    font-family: var(--font-mono);
+  }
+</style>

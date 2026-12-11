@@ -176,6 +176,13 @@ export type ConnectorTestStatus = Schemas['TestStatus'];
 /** What the page for testing the track profile shows. */
 export type TrackDiagnostics = Schemas['Diagnostics'];
 
+/** The controller of the chosen track profile and its OSRP device, as the
+ * controller page shows them. */
+export type ControllerPage = Schemas['ControllerPage'];
+export type ControllerDevice = Schemas['ControllerDevice'];
+/** A setting of an OSRP device, as the device describes it. */
+export type ControllerSetting = Schemas['ControllerSetting'];
+
 /** One pass shown on one display, all times in ms. */
 export type LatencyMeasurement = Schemas['Measurement'];
 
@@ -826,6 +833,28 @@ export class Api {
       lane,
       on,
     } satisfies Schemas['LanePower']);
+  }
+
+  /** The controller of the chosen track profile and its OSRP device, with
+   * its settings read afresh. Race control. */
+  controllerPage(): Promise<ControllerPage> {
+    return this.#request('GET', '/api/controller');
+  }
+
+  /** Changes settings of the OSRP device together; whether some wait for
+   * a restart. Race control, in setup only. */
+  async changeControllerSettings(changes: Record<string, string>): Promise<boolean> {
+    const changed: Schemas['SettingsChanged'] = await this.#request(
+      'PUT',
+      '/api/controller/settings',
+      { changes } satisfies Schemas['SettingChanges'],
+    );
+    return changed.restart;
+  }
+
+  /** Restarts the OSRP device. Administrators, in setup only. */
+  restartController(): Promise<void> {
+    return this.#request('POST', '/api/controller/restart');
   }
 
   /** The serial ports of the service machine. */

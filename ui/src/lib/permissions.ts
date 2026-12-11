@@ -4,8 +4,8 @@
 // user and login settings endpoints in api.rs, the API token endpoints in
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
-// diag_api.rs, backup_api.rs, browser.rs, speech_settings_api.rs and
-// voice_api.rs.
+// diag_api.rs, controller_api.rs, backup_api.rs, browser.rs,
+// speech_settings_api.rs and voice_api.rs.
 
 import type { Me, Role } from './api';
 
@@ -36,6 +36,13 @@ export type Action =
   | 'correct_laps'
   /** Test the wiring of the track and connectors to track controllers. */
   | 'test_wiring'
+  /** See the OSRP device of the chosen track profile and its settings. */
+  | 'view_controller'
+  /** Change the device's settings it does not protect with its key, in
+   * setup; protected ones need the key (not yet supported). */
+  | 'change_controller_settings'
+  /** Restart the device, in setup. */
+  | 'restart_controller'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
   /** Change the settings of browsers and of the speech output. */
@@ -62,6 +69,9 @@ const needs: Record<Action, Role | null> = {
   give_penalties: 'race_control',
   correct_laps: 'race_control',
   test_wiring: 'admin',
+  view_controller: 'race_control',
+  change_controller_settings: 'race_control',
+  restart_controller: 'admin',
   manage_backups: 'admin',
   manage_settings: 'admin',
   prepare_speech: 'race_control',

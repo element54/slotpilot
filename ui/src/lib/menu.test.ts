@@ -70,6 +70,9 @@ describe('menuFor', () => {
         ],
       ],
       ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
+      // The controller page: race control changes the settings the device
+      // does not protect.
+      ['admin', ['controller']],
     ]);
   });
 
@@ -95,6 +98,7 @@ describe('menuFor', () => {
         'admin',
         [
           'track_profiles',
+          'controller',
           'users',
           'api_tokens',
           ['settings', ['login_settings', 'browser_settings', 'speech_settings']],
@@ -174,6 +178,10 @@ describe('pageAllowed', () => {
     expect(pageAllowed('connector_test', 'admin')).toBe(true);
     expect(pageAllowed('backup', 'race_control')).toBe(false);
     expect(pageAllowed('backup', 'admin')).toBe(true);
+    expect(pageAllowed('controller', null)).toBe(false);
+    expect(pageAllowed('controller', 'race_control')).toBe(true);
+    expect(pageUrl('controller')).toBe('/controller');
+    expect(pageFromPath('/controller')).toBe('controller');
     for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {
       expect(pageAllowed(page, null)).toBe(false);
       expect(pageAllowed(page, 'race_control')).toBe(false);
@@ -200,6 +208,7 @@ describe('entriesOf', () => {
     const admin = menuFor('admin').find((section) => section.section === 'admin')!;
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
+      'controller',
       'users',
       'api_tokens',
       'login_settings',
