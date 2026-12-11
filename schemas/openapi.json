@@ -734,6 +734,60 @@
           }
         ]
       },
+      "ApiToken": {
+        "description": "An API token, without its secret.",
+        "properties": {
+          "created_at": {
+            "description": "When it was made, in UTC (RFC 3339).",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "The name of the administrator who made it.",
+            "type": "string"
+          },
+          "expired": {
+            "description": "Whether it has expired.",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "description": "From when on it no longer counts, in UTC (RFC 3339); `null` for\nnever.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last_used_at": {
+            "description": "When it was last used, in UTC (RFC 3339), to the minute; `null`\nif never.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What the token is for.",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "The role a request with the token has."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "created_at",
+          "created_by",
+          "last_used_at",
+          "expires_at",
+          "expired"
+        ],
+        "type": "object"
+      },
       "BackupRestored": {
         "description": "What a restore reports.",
         "properties": {
@@ -2775,7 +2829,7 @@
         "type": "object"
       },
       "ErrorCode": {
-        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): A user name must not be empty, too long or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG or WebP.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The connector under test cannot do this.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
+        "description": "Why a request was refused. Each code comes with one HTTP status:\n\n- `bad_request` (400): The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.\n- `unauthorized` (401): No valid login.\n- `forbidden` (403): The role may not do this, or the request comes from another site.\n- `setup_done` (409): The first administrator exists already.\n- `wrong_credentials` (401): Wrong user name or password.\n- `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.\n- `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.\n- `password_too_short` (400): The password is shorter than allowed.\n- `password_too_long` (400): The password is longer than allowed.\n- `name_taken` (409): A user of this name exists already.\n- `unknown_user` (404): No user with that id.\n- `last_admin` (409): The last administrator cannot be deleted or demoted.\n- `own_account` (409): Administrators cannot delete their own account.\n- `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.\n- `login_only` (403): Only a user's login may do this, not an API token.\n- `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.\n- `unknown_token` (404): No API token with that id.\n- `unknown_driver` (404): No driver with that id.\n- `unknown_car` (404): No car with that id.\n- `unknown_team` (404): No team with that id.\n- `driver_twice` (400): A driver is listed twice in a team or on a lane.\n- `empty_name` (400): A name must not be empty.\n- `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.\n- `invalid_scale` (400): A car's scale is 1:1 to 1:1000.\n- `unsupported_photo` (415): Photos must be JPEG, PNG or WebP.\n- `photo_too_large` (413): The photo is larger than the service accepts.\n- `unknown_profile` (404): No track or race profile with that id.\n- `invalid_profile` (400): The profile breaks a rule of its file format.\n- `profile_in_use` (409): The chosen profile cannot be deleted.\n- `last_profile` (409): The last track or race profile cannot be deleted.\n- `name_too_long` (400): A name is longer than allowed.\n- `unknown_preset` (404): No view preset with that slug.\n- `unknown_voice` (404): A voice that cannot speak the language it was chosen for.\n- `unknown_result` (404): No saved result with that id.\n- `no_run` (404): Nothing runs: no live result.\n- `text_too_long` (400): The text to speak is longer than the service accepts.\n- `speech_unavailable` (503): No speech engine is installed.\n- `speech_busy` (503): Too many announcements wait to be spoken; try again later.\n- `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.\n- `not_connected` (409): The track controller is not connected.\n- `not_allowed` (409): The command does not fit the state of the race now.\n- `no_profiles` (409): The profile folder has no usable track or race profile.\n- `no_entrants` (409): A race in heats needs at least one driver.\n- `not_simulated` (409): The simulator is not the track's controller.\n- `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.\n- `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.\n- `websocket_only` (400): The command is taken over the WebSocket only.\n- `unknown_lane` (404): The track has no such lane.\n- `no_relay` (409): The lane has no relay in the track profile.\n- `test_running` (409): A connector test runs already.\n- `test_not_running` (409): No connector test runs.\n- `unsupported` (409): The connector under test cannot do this.\n- `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.\n- `backup_too_new` (409): The backup was made by a newer SlotPilot.\n- `backup_too_large` (413): The backup is larger than the service accepts.\n- `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.\n- `profile_exists` (409): A profile with this id exists already.\n- `unknown_entry` (404): The result has no such entry to penalise.\n- `unknown_penalty` (404): The result has no such penalty.\n- `penalty_revoked` (409): The penalty was already taken back.\n- `penalty_not_allowed` (409): This kind of penalty does not exist in this kind of result.\n- `unknown_correction` (404): The result has no such correction.\n- `correction_not_allowed` (409): This kind of result takes no corrections: practice and the overall result of a race in heats.\n- `no_such_lap` (409): The entry has no such lap to correct.\n- `invalid_lap_time` (409): The lap time must be above 0 and end before the next lap does.\n- `invalid_laps` (409): Laps to add or take off must not be 0 nor leave fewer than none.\n- `not_latest_correction` (409): Only the latest correction of an entry still in force can be taken back.\n- `run_under_way` (409): The result belongs to the run under way; race control changes it.\n- `catalog_unavailable` (502): The Piper voice catalogue on the internet cannot be read.\n- `voice_exists` (409): A voice of this name is installed already.\n- `download_running` (409): A voice download runs already.\n- `invalid_voice` (400): The uploaded files are no Piper voice (a `.onnx` model and its config).\n- `voice_too_large` (413): The voice is larger than the service accepts.\n- `too_large` (413): The request body is larger than the service accepts.\n- `not_found` (404): No such endpoint.\n- `method_not_allowed` (405): The endpoint does not take this method; `Allow` lists those it takes.\n- `internal` (500): Something went wrong in the service; its log says what.",
         "enum": [
           "bad_request",
           "unauthorized",
@@ -2791,6 +2845,9 @@
           "last_admin",
           "own_account",
           "invalid_lifetime",
+          "login_only",
+          "invalid_expiry",
+          "unknown_token",
           "unknown_driver",
           "unknown_car",
           "unknown_team",
@@ -3886,6 +3943,25 @@
               "state"
             ],
             "type": "object"
+          },
+          {
+            "description": "A program sent an API token.",
+            "properties": {
+              "state": {
+                "enum": [
+                  "token"
+                ],
+                "type": "string"
+              },
+              "token": {
+                "$ref": "#/components/schemas/TokenIdentity"
+              }
+            },
+            "required": [
+              "token",
+              "state"
+            ],
+            "type": "object"
           }
         ]
       },
@@ -4237,6 +4313,51 @@
         "required": [
           "name",
           "penalty"
+        ],
+        "type": "object"
+      },
+      "NewApiToken": {
+        "description": "A new token with its secret.",
+        "properties": {
+          "secret": {
+            "description": "The token to send as `Authorization: Bearer <secret>`. Shown only\nnow: the service keeps only its hash.",
+            "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/ApiToken"
+          }
+        },
+        "required": [
+          "token",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "NewTokenInput": {
+        "additionalProperties": false,
+        "description": "A token to make.",
+        "properties": {
+          "expires_in_days": {
+            "description": "After how many days it expires: 1 to 3650; never if left out.",
+            "format": "int32",
+            "maximum": 3650,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "What the token is for: 1 to 40 characters.",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "name",
+          "role"
         ],
         "type": "object"
       },
@@ -8385,6 +8506,27 @@
           "raw",
           "entries",
           "next"
+        ],
+        "type": "object"
+      },
+      "TokenIdentity": {
+        "description": "The API token a program sent, as `GET /api/me` names it.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
         ],
         "type": "object"
       },
@@ -12882,7 +13024,7 @@
     },
     "/api/logout": {
       "post": {
-        "description": "Ends the session of the cookie sent, if any.\n\nRole: none.",
+        "description": "Ends the session of the cookie sent, if any. An API token is not\nended by it; administrators revoke it.\n\nRole: none.",
         "operationId": "logOut",
         "responses": {
           "204": {
@@ -12931,7 +13073,7 @@
     },
     "/api/me": {
       "get": {
-        "description": "Whether the first administrator must still be created, nobody is logged\nin, or who is.\n\nRole: none.",
+        "description": "Whether the first administrator must still be created, nobody is logged\nin, or who is; with an API token, the token's name and role.\n\nRole: none.",
         "operationId": "getMe",
         "responses": {
           "200": {
@@ -12954,7 +13096,7 @@
     },
     "/api/me/password": {
       "put": {
-        "description": "Needs the current password.\n\nRole: any login.",
+        "description": "Needs the current password; an API token has none (`login_only`).\n\nRole: any login.",
         "operationId": "changeOwnPassword",
         "requestBody": {
           "content": {
@@ -13035,7 +13177,8 @@
                       "properties": {
                         "error": {
                           "enum": [
-                            "forbidden"
+                            "forbidden",
+                            "login_only"
                           ],
                           "type": "string"
                         }
@@ -13046,7 +13189,7 @@
                 }
               }
             },
-            "description": "The request came from a page of another site (`forbidden`)"
+            "description": "The request came from a page of another site (`forbidden`), or with an API token (`login_only`)"
           },
           "429": {
             "content": {
@@ -17674,6 +17817,296 @@
         "x-stability": "experimental"
       }
     },
+    "/api/tokens": {
+      "get": {
+        "description": "Every token, the newest first, without secrets; expired ones too, until\nthey are revoked. Not with an API token (`login_only`).\n\nRole: administrator.",
+        "operationId": "listApiTokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Every token"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden",
+                            "login_only"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not an administrator (`forbidden`), or an API token (`login_only`)"
+          }
+        },
+        "summary": "List API tokens",
+        "tags": [
+          "tokens"
+        ],
+        "x-stability": "experimental"
+      },
+      "post": {
+        "description": "Answers the token's secret, which is shown only this once. Not with an\nAPI token (`login_only`), so that a token cannot make others.\n\nRole: administrator.",
+        "operationId": "createApiToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTokenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewApiToken"
+                }
+              }
+            },
+            "description": "The new token with its secret"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request",
+                            "invalid_name",
+                            "invalid_expiry"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`), a name that is not allowed (`invalid_name`) or an expiry out of range (`invalid_expiry`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden",
+                            "login_only"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not an administrator, or the request came from a page of another site (`forbidden`); an API token (`login_only`)"
+          }
+        },
+        "summary": "Make an API token",
+        "tags": [
+          "tokens"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/tokens/{id}": {
+      "delete": {
+        "description": "The token no longer counts from the next request on, also for commands\nover a WebSocket opened with it. Not with an API token (`login_only`).\n\nRole: administrator.",
+        "operationId": "revokeApiToken",
+        "parameters": [
+          {
+            "description": "The token's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden",
+                            "login_only"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not an administrator, or the request came from a page of another site (`forbidden`); an API token (`login_only`)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unknown_token"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such token (`unknown_token`)"
+          }
+        },
+        "summary": "Revoke an API token",
+        "tags": [
+          "tokens"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/tracks": {
       "get": {
         "description": "Every usable track profile, sorted by name; files that cannot be read are left\nout.\n\nRole: race control.",
@@ -19068,6 +19501,10 @@
     {
       "description": "User accounts and their roles",
       "name": "users"
+    },
+    {
+      "description": "API tokens: logins for programs, each with a role, sent as `Authorization: Bearer`",
+      "name": "tokens"
     },
     {
       "description": "Saved results of finished runs, their exports, penalties and lap corrections after the run",

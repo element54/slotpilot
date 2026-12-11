@@ -58,6 +58,7 @@ mod speech;
 mod speech_api;
 mod speech_prepare;
 mod speech_settings_api;
+mod token_api;
 mod ui;
 mod voice_api;
 mod voice_install;
@@ -78,7 +79,7 @@ use slotpilot_store::profile::MAX_LANES;
 use slotpilot_store::{Database, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
-use crate::api::{same_origin, session_token};
+use crate::api::websocket_credential;
 use crate::app::{App, error_json, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
@@ -329,6 +330,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     let described = OpenApiRouter::new()
         .merge(about_api::router())
         .merge(api::router(auth.clone()))
+        .merge(token_api::router(auth.clone()))
         .merge(result_api::router(ResultState {
             auth: auth.clone(),
             db: db.clone(),
@@ -427,16 +429,16 @@ async fn websocket(
     State(service): State<Service>,
 ) -> Response {
     // Every browser gets the snapshots. Changes need the login that came
-    // with the upgrade, and only from pages of this service.
-    let token = same_origin(&headers)
-        .then(|| session_token(&headers))
-        .flatten();
+    // with the upgrade: an API token from any program, the login cookie
+    // only from pages of this service.
+    let token = websocket_credential(&headers);
     upgrade.on_upgrade(move |socket| client(socket, service, token))
 }
 
 /// Serves one browser: sends it the status, every snapshot and the other
 /// messages for all browsers, and handles its messages.
-/// `token` is the browser's session, checked again for every message.
+/// `token` is the browser's session or the program's API token, checked
+/// again for every message (so a revoked token counts no more).
 async fn client(mut socket: WebSocket, service: Service, token: Option<String>) {
     let Service { app, auth } = service;
     tracing::debug!("a browser connected");
@@ -458,8 +460,8 @@ async fn serve_client(socket: &mut WebSocket, app: &App, auth: &Auth, token: Opt
             },
             message = socket.recv() => match message {
                 Some(Ok(Message::Text(text))) => {
-                    let role = match auth.user(token) {
-                        Ok(user) => user.map(|user| user.role),
+                    let role = match auth.caller(token) {
+                        Ok(caller) => caller.map(|caller| caller.role()),
                         Err(error) => {
                             tracing::error!("cannot check the login: {error:?}");
                             None

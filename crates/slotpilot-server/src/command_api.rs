@@ -14,7 +14,7 @@ use slotpilot_store::Role;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only, session_token};
+use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::protocol::{self, ClientMessage};
@@ -36,11 +36,11 @@ pub(crate) fn routes() -> OpenApiRouter<CommandState> {
     OpenApiRouter::new().routes(routes!(run_command))
 }
 
-/// The role of whoever sent the request: the user of its session cookie,
-/// `None` without a valid login.
+/// The role of whoever sent the request: the user of its session cookie or
+/// its API token, `None` without a valid login.
 fn caller_role(auth: &Auth, headers: &HeaderMap) -> ApiResult<Option<Role>> {
-    let token = session_token(headers);
-    Ok(auth.user(token.as_deref())?.map(|user| user.role))
+    let token = credential(headers);
+    Ok(auth.caller(token.as_deref())?.map(|caller| caller.role()))
 }
 
 /// The API's error code for a command the WebSocket would refuse with
@@ -164,6 +164,8 @@ mod tests {
         service: Router,
         /// An administrator's login.
         token: String,
+        /// An API token of race control.
+        bot: String,
         _folder: TempDir,
     }
 
@@ -173,6 +175,10 @@ mod tests {
         let (app, _events) = app_on(&folder, db.clone());
         let auth = Auth::shared(db);
         let token = auth.setup("Anna", "anna-password").unwrap().token;
+        let bot = auth
+            .create_token(Some(&token), "Bot", Role::RaceControl, None)
+            .unwrap()
+            .secret;
         Fixture {
             service: router(CommandState {
                 auth,
@@ -182,6 +188,7 @@ mod tests {
             .0,
             app,
             token,
+            bot,
             _folder: folder,
         }
     }
@@ -231,6 +238,30 @@ mod tests {
     }
 
     const DONE: (StatusCode, Value) = (StatusCode::NO_CONTENT, Value::Null);
+
+    #[tokio::test]
+    async fn a_program_runs_commands_with_an_api_token_from_anywhere() {
+        let f = fixture();
+        let send = |token: &str| {
+            let request = Request::builder()
+                .method(Method::POST)
+                .uri("/api/commands")
+                .header(header::HOST, "track.local:8080")
+                .header(header::ORIGIN, "http://overlay.example")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"type": "start"}"#))
+                .unwrap();
+            f.service.clone().oneshot(request)
+        };
+        assert_eq!(send(&f.bot).await.unwrap().status(), StatusCode::NO_CONTENT);
+        assert_eq!(f.state(), "running");
+        let unknown = format!("sp_{}", "0".repeat(64));
+        assert_eq!(
+            send(&unknown).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
 
     fn refused(status: StatusCode, code: &str) -> (StatusCode, Value) {
         (status, json!({"error": code}))

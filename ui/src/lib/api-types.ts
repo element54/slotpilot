@@ -663,7 +663,8 @@ export interface paths {
     put?: never;
     /**
      * Log out
-     * @description Ends the session of the cookie sent, if any.
+     * @description Ends the session of the cookie sent, if any. An API token is not
+     *     ended by it; administrators revoke it.
      *
      *     Role: none.
      */
@@ -684,7 +685,7 @@ export interface paths {
     /**
      * Who is logged in
      * @description Whether the first administrator must still be created, nobody is logged
-     *     in, or who is.
+     *     in, or who is; with an API token, the token's name and role.
      *
      *     Role: none.
      */
@@ -707,7 +708,7 @@ export interface paths {
     get?: never;
     /**
      * Change one's own password
-     * @description Needs the current password.
+     * @description Needs the current password; an API token has none (`login_only`).
      *
      *     Role: any login.
      */
@@ -1523,6 +1524,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tokens': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List API tokens
+     * @description Every token, the newest first, without secrets; expired ones too, until
+     *     they are revoked. Not with an API token (`login_only`).
+     *
+     *     Role: administrator.
+     */
+    get: operations['listApiTokens'];
+    put?: never;
+    /**
+     * Make an API token
+     * @description Answers the token's secret, which is shown only this once. Not with an
+     *     API token (`login_only`), so that a token cannot make others.
+     *
+     *     Role: administrator.
+     */
+    post: operations['createApiToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tokens/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Revoke an API token
+     * @description The token no longer counts from the next request on, also for commands
+     *     over a WebSocket opened with it. Not with an API token (`login_only`).
+     *
+     *     Role: administrator.
+     */
+    delete: operations['revokeApiToken'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/tracks': {
     parameters: {
       query?: never;
@@ -1904,6 +1958,31 @@ export interface components {
           lane: number;
           position: number;
         };
+    /** @description An API token, without its secret. */
+    ApiToken: {
+      /** @description When it was made, in UTC (RFC 3339). */
+      created_at: string;
+      /** @description The name of the administrator who made it. */
+      created_by: string;
+      /** @description Whether it has expired. */
+      expired: boolean;
+      /**
+       * @description From when on it no longer counts, in UTC (RFC 3339); `null` for
+       *     never.
+       */
+      expires_at: string | null;
+      /** Format: int64 */
+      id: number;
+      /**
+       * @description When it was last used, in UTC (RFC 3339), to the minute; `null`
+       *     if never.
+       */
+      last_used_at: string | null;
+      /** @description What the token is for. */
+      name: string;
+      /** @description The role a request with the token has. */
+      role: components['schemas']['Role'];
+    };
     /** @description What a restore reports. */
     BackupRestored: {
       app_version: string;
@@ -2555,7 +2634,7 @@ export interface components {
      *     - `setup_done` (409): The first administrator exists already.
      *     - `wrong_credentials` (401): Wrong user name or password.
      *     - `too_many_attempts` (429): Too many failed logins; `retry_after_s` says when to try again.
-     *     - `invalid_name` (400): A user name must not be empty, too long or hold control characters.
+     *     - `invalid_name` (400): The name of a user or API token must not be empty, longer than 40 characters or hold control characters.
      *     - `password_too_short` (400): The password is shorter than allowed.
      *     - `password_too_long` (400): The password is longer than allowed.
      *     - `name_taken` (409): A user of this name exists already.
@@ -2563,6 +2642,9 @@ export interface components {
      *     - `last_admin` (409): The last administrator cannot be deleted or demoted.
      *     - `own_account` (409): Administrators cannot delete their own account.
      *     - `invalid_lifetime` (400): A login must last from 1 hour to 30 days, in whole hours.
+     *     - `login_only` (403): Only a user's login may do this, not an API token.
+     *     - `invalid_expiry` (400): An API token expires after 1 to 3650 days, or never.
+     *     - `unknown_token` (404): No API token with that id.
      *     - `unknown_driver` (404): No driver with that id.
      *     - `unknown_car` (404): No car with that id.
      *     - `unknown_team` (404): No team with that id.
@@ -2640,6 +2722,9 @@ export interface components {
       | 'last_admin'
       | 'own_account'
       | 'invalid_lifetime'
+      | 'login_only'
+      | 'invalid_expiry'
+      | 'unknown_token'
       | 'unknown_driver'
       | 'unknown_car'
       | 'unknown_team'
@@ -3025,6 +3110,11 @@ export interface components {
           /** @enum {string} */
           state: 'logged_in';
           user: components['schemas']['User'];
+        }
+      | {
+          /** @enum {string} */
+          state: 'token';
+          token: components['schemas']['TokenIdentity'];
         };
     /** @description One pass shown on one display; all times in ms. */
     Measurement: {
@@ -3162,6 +3252,26 @@ export interface components {
     NamedPenalty: {
       name: string;
       penalty: components['schemas']['Penalty'];
+    };
+    /** @description A new token with its secret. */
+    NewApiToken: {
+      /**
+       * @description The token to send as `Authorization: Bearer <secret>`. Shown only
+       *     now: the service keeps only its hash.
+       */
+      secret: string;
+      token: components['schemas']['ApiToken'];
+    };
+    /** @description A token to make. */
+    NewTokenInput: {
+      /**
+       * Format: int32
+       * @description After how many days it expires: 1 to 3650; never if left out.
+       */
+      expires_in_days?: number | null;
+      /** @description What the token is for: 1 to 40 characters. */
+      name: string;
+      role: components['schemas']['Role'];
     };
     /** @description A user to create. */
     NewUser: {
@@ -4558,6 +4668,13 @@ export interface components {
       /** @description Whether raw bytes are logged. */
       raw: boolean;
       state: components['schemas']['TestState'];
+    };
+    /** @description The API token a program sent, as `GET /api/me` names it. */
+    TokenIdentity: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+      role: components['schemas']['Role'];
     };
     Track: {
       /**
@@ -7070,7 +7187,7 @@ export interface operations {
           };
         };
       };
-      /** @description The request came from a page of another site (`forbidden`) */
+      /** @description The request came from a page of another site (`forbidden`), or with an API token (`login_only`) */
       403: {
         headers: {
           [name: string]: unknown;
@@ -7078,7 +7195,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'forbidden';
+            error?: 'forbidden' | 'login_only';
           };
         };
       };
@@ -9724,6 +9841,167 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'unknown_team';
+          };
+        };
+      };
+    };
+  };
+  listApiTokens: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Every token */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ApiToken'][];
+        };
+      };
+      /** @description No valid login (`unauthorized`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /** @description Not an administrator (`forbidden`), or an API token (`login_only`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden' | 'login_only';
+          };
+        };
+      };
+    };
+  };
+  createApiToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewTokenInput'];
+      };
+    };
+    responses: {
+      /** @description The new token with its secret */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NewApiToken'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), a name that is not allowed (`invalid_name`) or an expiry out of range (`invalid_expiry`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_name' | 'invalid_expiry';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /** @description Not an administrator, or the request came from a page of another site (`forbidden`); an API token (`login_only`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden' | 'login_only';
+          };
+        };
+      };
+    };
+  };
+  revokeApiToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The token's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Revoked */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /** @description Not an administrator, or the request came from a page of another site (`forbidden`); an API token (`login_only`) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden' | 'login_only';
+          };
+        };
+      };
+      /** @description No such token (`unknown_token`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unknown_token';
           };
         };
       };
