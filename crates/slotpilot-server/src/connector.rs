@@ -285,7 +285,7 @@ fn output(pin: OutputPin) -> Output {
 }
 
 /// Why a controller is not connected.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Failure {
     pub error: ControllerError,
     /// The system's own words, for finding the cause.
@@ -294,6 +294,16 @@ pub struct Failure {
     /// keep and resume next time.
     pub kept: Option<osrp::PriorSession>,
 }
+
+/// The same failure, for telling it apart from the one before (so a
+/// failure tried again is logged once): the session kept does not count.
+impl PartialEq for Failure {
+    fn eq(&self, other: &Failure) -> bool {
+        self.error == other.error && self.detail == other.detail
+    }
+}
+
+impl Eq for Failure {}
 
 impl From<due::OpenError> for Failure {
     fn from(error: due::OpenError) -> Failure {
