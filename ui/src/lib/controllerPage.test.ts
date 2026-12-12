@@ -7,6 +7,7 @@ import {
   groupSettings,
   lockedBecause,
   refreshForm,
+  stillCleared,
   toggled,
   valueProblem,
 } from './controllerPage';
@@ -147,6 +148,15 @@ describe('clearing a secret', () => {
       wifi_password: '',
     });
     expect(changesOf([password], { wifi_password: '' }, ['wifi_password'])).toEqual({});
+  });
+});
+
+describe('stillCleared', () => {
+  it('forgets a secret that is no longer stored', () => {
+    const stored = setting({ ...password, empty: false });
+    expect(stillCleared([stored], ['wifi_password'])).toEqual(['wifi_password']);
+    expect(stillCleared([password], ['wifi_password'])).toEqual([]);
+    expect(stillCleared([], ['wifi_password'])).toEqual([]);
   });
 });
 

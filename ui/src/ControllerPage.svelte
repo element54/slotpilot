@@ -19,6 +19,7 @@
     groupSettings,
     lockedBecause,
     refreshForm,
+    stillCleared,
     toggled,
     valueProblem,
     type Locked,
@@ -76,6 +77,7 @@
     try {
       const next = await api.controllerPage();
       form = refreshForm(next.device?.settings ?? [], form, settings);
+      cleared = stillCleared(next.device?.settings ?? [], cleared);
       page = next;
       error = null;
     } catch (problem) {
