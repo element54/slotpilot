@@ -1769,6 +1769,14 @@ const de = {
   'controller_page.key.title': 'Schlüssel',
   'controller_page.key.stored': 'SlotPilot kennt den Schlüssel dieser Zentrale.',
   'controller_page.key.none': 'SlotPilot kennt keinen Schlüssel dieser Zentrale.',
+  'controller_page.key.both':
+    'Die Zentrale hat einen Schlüssel, und SlotPilot kennt einen. Ob es derselbe ist, zeigt sich bei der nächsten geschützten Aktion.',
+  'controller_page.key.device_only':
+    'Die Zentrale hat einen Schlüssel, den SlotPilot nicht kennt: hier eingeben oder an der Zentrale löschen.',
+  'controller_page.key.stored_only':
+    'SlotPilot kennt einen Schlüssel, die Zentrale hat aber keinen (z. B. an der Zentrale gelöscht). Neu setzen, um geschützte Einstellungen und Updates zu nutzen.',
+  'controller_page.key.none_anywhere':
+    'Die Zentrale hat keinen Schlüssel. Ohne ihn lassen sich geschützte Einstellungen und die Firmware nicht ändern.',
   'controller_page.key.hint':
     'Mit dem Schlüssel beweist SlotPilot geschützte Aktionen: Firmware-Updates, den Bootloader und geschützte Einstellungen. Er liegt in der Datenbank und damit in jeder Datensicherung.',
   'controller_page.key.needs_cable':

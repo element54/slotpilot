@@ -2837,6 +2837,12 @@ export interface components {
       /** @description Whether a host holds it now (this service, while connected). */
       held: boolean;
       /**
+       * @description Whether the device has a key, as it says when asked (`AUTH`); `null`
+       *     if it offers no proofs, or while nothing is asked of it (a run, the
+       *     start lights). It does not say whether the key kept is the same.
+       */
+      key_on_device: boolean | null;
+      /**
        * @description Whether the service keeps a key of the device, to prove protected
        *     actions with.
        */

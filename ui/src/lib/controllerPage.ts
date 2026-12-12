@@ -208,3 +208,20 @@ export function deviceNameProblem(name: string): 'too_long' | 'bad_chars' | null
   if (new TextEncoder().encode(trimmed).length > MAX_DEVICE_NAME_BYTES) return 'too_long';
   return null;
 }
+
+/** What the page says about the key: what the device has (as it says when
+ * asked) beside what the service keeps; only the latter while the device
+ * is not asked or offers no proofs. */
+export function keyState(
+  device: Pick<ControllerDevice, 'key_stored' | 'key_on_device'>,
+): 'both' | 'device_only' | 'stored_only' | 'none' | 'stored' | 'not_stored' {
+  const stored = device.key_stored;
+  switch (device.key_on_device) {
+    case true:
+      return stored ? 'both' : 'device_only';
+    case false:
+      return stored ? 'stored_only' : 'none';
+    default:
+      return stored ? 'stored' : 'not_stored';
+  }
+}

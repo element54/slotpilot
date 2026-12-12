@@ -1745,6 +1745,14 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.key.title': 'Key',
   'controller_page.key.stored': 'SlotPilot keeps the key of this controller.',
   'controller_page.key.none': 'SlotPilot keeps no key of this controller.',
+  'controller_page.key.both':
+    'The controller has a key, and SlotPilot keeps one. Whether they are the same shows at the next protected action.',
+  'controller_page.key.device_only':
+    'The controller has a key SlotPilot does not know: enter it here or clear it at the controller.',
+  'controller_page.key.stored_only':
+    'SlotPilot keeps a key, but the controller has none (e.g. cleared at the controller). Set one anew to use protected settings and updates.',
+  'controller_page.key.none_anywhere':
+    'The controller has no key. Without one, protected settings and the firmware cannot be changed.',
   'controller_page.key.hint':
     'With the key SlotPilot proves protected actions: firmware updates, the bootloader and protected settings. It is kept in the database and so in every backup.',
   'controller_page.key.needs_cable':
