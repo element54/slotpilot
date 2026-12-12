@@ -4366,6 +4366,7 @@
             "type": "object"
           },
           {
+            "description": "A car of `lane` (counting from 0) reached the sensor of the\nsimulator.",
             "properties": {
               "at_ms": {
                 "format": "int64",
@@ -4391,6 +4392,7 @@
             "type": "object"
           },
           {
+            "description": "It left the sensor again.",
             "properties": {
               "at_ms": {
                 "format": "int64",
@@ -4416,19 +4418,12 @@
             "type": "object"
           },
           {
-            "description": "Chaos button `button` (counting from 0 in the settings) pressed;\n`lane` for the simulator's buttons.",
+            "description": "The chaos button of `lane` (counting from 0) pressed on the\nsimulator.",
             "properties": {
               "at_ms": {
                 "format": "int64",
                 "minimum": 0,
                 "type": "integer"
-              },
-              "button": {
-                "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
               },
               "kind": {
                 "enum": [
@@ -4438,40 +4433,11 @@
               },
               "lane": {
                 "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": "integer"
               }
             },
             "required": [
-              "button",
               "lane",
-              "at_ms",
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "at_ms": {
-                "format": "int64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "button": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "kind": {
-                "enum": [
-                  "chaos_released"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "button",
               "at_ms",
               "kind"
             ],

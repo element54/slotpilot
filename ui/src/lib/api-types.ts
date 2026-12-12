@@ -3813,17 +3813,9 @@ export interface components {
       | {
           /** Format: int64 */
           at_ms: number;
-          button: number | null;
           /** @enum {string} */
           kind: 'chaos';
-          lane: number | null;
-        }
-      | {
-          /** Format: int64 */
-          at_ms: number;
-          button: number;
-          /** @enum {string} */
-          kind: 'chaos_released';
+          lane: number;
         }
       | {
           /** Format: int64 */
