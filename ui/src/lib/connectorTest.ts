@@ -12,6 +12,16 @@ export const LOG_LIMIT = 5_000;
 /** The highest input number a board may have. */
 const MAX_INPUT = 128;
 
+/** Whether the test can switch output `number` by hand: every output of
+ * a controller that names no pins (the legacy ones), else only a pin that
+ * can be nothing but an output, as the service sets up only those (one
+ * that may be an input might have something wired to it). */
+export function switchable(pins: PinName[], number: number): boolean {
+  if (pins.length === 0) return true;
+  const pin = pins.find((pin) => pin.number === number);
+  return pin !== undefined && pin.output && !pin.input;
+}
+
 /** Input numbers typed as `1, 2 5`; `null` if one is no input number or
  * comes twice. */
 export function parseInputs(text: string): number[] | null {

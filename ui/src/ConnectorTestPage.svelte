@@ -11,7 +11,7 @@
     type ConnectorTestStatus,
     failureText,
   } from './lib/api';
-  import { appendLog, logLine, logText, parseInputs } from './lib/connectorTest';
+  import { appendLog, logLine, logText, parseInputs, switchable } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
   import { tcpTarget, tcpTargetValid, validUid } from './lib/osrp';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
@@ -87,6 +87,10 @@
   const lines = $derived(log.map((entry) => logLine(entry, t, pins)));
   const inputCells = $derived(pinCells(status?.io?.inputs ?? [], status?.pins ?? [], 'input'));
   const outputCells = $derived(pinCells(status?.io?.outputs ?? [], status?.pins ?? [], 'output'));
+  /** Whether some outputs are only shown, not switched (`switchable`). */
+  const someFixed = $derived(
+    outputCells.some((cell) => !switchable(status?.pins ?? [], cell.number)),
+  );
 
   function failed(problem: unknown) {
     error = failureText(problem, t, onloginchange);
@@ -374,20 +378,31 @@
         <h3>{t('wiring.outputs')}</h3>
         <div class="pins">
           {#each outputCells as cell (cell.number)}
-            <button
-              class="pin-cell"
-              class:high={cell.high}
-              class:used={status.direct_outputs}
-              onclick={() => switchOutput(cell.number - 1)}
-            >
-              <span class="number">{cell.number}</span>
-              {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
-              <span class="level">{cell.high ? 'H' : 'L'}</span>
-            </button>
+            {#if switchable(status.pins, cell.number)}
+              <button
+                class="pin-cell"
+                class:high={cell.high}
+                class:used={status.direct_outputs}
+                onclick={() => switchOutput(cell.number - 1)}
+              >
+                <span class="number">{cell.number}</span>
+                {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+                <span class="level">{cell.high ? 'H' : 'L'}</span>
+              </button>
+            {:else}
+              <div class="pin-cell" class:high={cell.high}>
+                <span class="number">{cell.number}</span>
+                {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+                <span class="level">{cell.high ? 'H' : 'L'}</span>
+              </div>
+            {/if}
           {/each}
         </div>
         <div class="actions">
           <p class="muted small">{t('connector_test.outputs_hint')}</p>
+          {#if someFixed}
+            <p class="muted small">{t('connector_test.outputs_fixed')}</p>
+          {/if}
           {#if status.direct_outputs}
             <button onclick={() => act(() => api.connectorTestOutputs(null))}>
               {t('connector_test.outputs_release')}

@@ -160,6 +160,12 @@ pub struct WiringConfig {
     /// Length of one controller clock tick. Only the Arduino Due's clock is
     /// set by it; the USB box's clock runs at a rate of its own.
     pub tick: Duration,
+    /// Whether a controller whose outputs are configured (OSRP) also sets
+    /// up every output-only pin the wiring leaves unused, low, so that it
+    /// can be set directly, as a connector test does. Pins that can also
+    /// be inputs are left alone: something wired to one might be driven.
+    /// The legacy controllers can set every output anyway.
+    pub spare_outputs: bool,
 }
 
 /// The nominal length of one controller clock tick.
@@ -193,6 +199,7 @@ impl WiringConfig {
             chaos_buttons: Vec::new(),
             start_lights: StartLightOutputs::default(),
             tick: DEFAULT_TICK,
+            spare_outputs: false,
         }
     }
 
