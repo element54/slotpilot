@@ -1773,6 +1773,8 @@ const de = {
     'Die Zentrale meldet dieselbe Firmware wie vorher. Bitte prüfen, ob das Abbild neu war.',
   'controller_page.firmware.warning.other_version':
     'Die Zentrale meldet eine andere Firmware als die des Abbilds ({version}).',
+  'controller_page.firmware.error.interrupted':
+    'SlotPilot wurde beendet, während es das Abbild sendete; die Zentrale läuft mit ihrer bisherigen Firmware. Bitte das Update erneut starten.',
   'controller_page.firmware.error.busy':
     'Die Zentrale war beschäftigt; bitte gleich noch einmal versuchen.',
   'controller_page.bootloader.hint':

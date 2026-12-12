@@ -18,6 +18,7 @@ const BROWSER_START_KEY: &str = "browser_start";
 const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
+const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -205,6 +206,16 @@ impl Database {
         self.set_setting(CERTIFICATE_DESIGN_KEY, design.as_str())
     }
 
+    /// The firmware update last begun, as the service keeps it (JSON), so
+    /// that it survives a restart of the service.
+    pub fn firmware_update(&self) -> Result<Option<String>, DbError> {
+        self.setting(FIRMWARE_UPDATE_KEY)
+    }
+
+    pub fn set_firmware_update(&mut self, json: &str) -> Result<(), DbError> {
+        self.set_setting(FIRMWARE_UPDATE_KEY, json)
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>, DbError> {
         Ok(self
             .conn()
@@ -275,6 +286,18 @@ mod tests {
         assert_eq!(
             db.setup_choices().unwrap().as_deref(),
             Some(r#"{"kind":"practice"}"#)
+        );
+    }
+
+    #[test]
+    fn the_firmware_update_is_kept_as_written() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.firmware_update().unwrap(), None);
+        db.set_firmware_update(r#"{"state":"running"}"#).unwrap();
+        db.set_firmware_update(r#"{"state":"confirming"}"#).unwrap();
+        assert_eq!(
+            db.firmware_update().unwrap().as_deref(),
+            Some(r#"{"state":"confirming"}"#)
         );
     }
 

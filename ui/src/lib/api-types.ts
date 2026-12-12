@@ -295,8 +295,10 @@ export interface paths {
     };
     /**
      * How the firmware update stands
-     * @description The last update since the service started: running with its progress,
-     *     done with the firmware the device reports now, or failed and why.
+     * @description The last update, also from before a restart of the service: running
+     *     with its progress, on trial, done with the firmware the device reports
+     *     now, or failed and why (`interrupted` if the service stopped while it
+     *     sent the image).
      *
      *     Role: administrator.
      */
@@ -3452,7 +3454,8 @@ export interface components {
        *     or restarted while it ran the new one on trial, so it went back to
        *     the old one), `device_has_key` (it has another key),
        *     `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
-       *     (it did not come back), `device_refused`.
+       *     (it did not come back), `device_refused`, `interrupted` (the
+       *     service stopped while it sent the image).
        */
       error: string | null;
       /** @description The firmware the device reports after its restart. */
