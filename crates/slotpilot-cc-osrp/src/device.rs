@@ -744,25 +744,51 @@ impl std::fmt::Display for RequestError {
 
 impl std::error::Error for RequestError {}
 
-/// The data lines of a response so far. A command is sent again only once
-/// no line came for it for a while (section 2); the device then answers it
-/// afresh from its first line, so the lines before are forgotten.
+/// The data lines of a response so far. A command is sent again once no
+/// line came for it for a while (section 2). If the device was still
+/// answering (e.g. paused on a slow link), it drops the command sent again
+/// and goes on; if it had finished (its final line lost), it answers
+/// afresh. So after sending again a line already kept is not kept twice,
+/// and any other is added; at the end, if the lines since the last sending
+/// again hold every line kept, they were a whole answer afresh and give the
+/// order, else the order of arrival does.
 #[derive(Default)]
 struct DataLines {
+    /// Every line, once, in the order it first came.
     lines: Vec<Vec<String>>,
+    /// The lines since the command was last sent again, if it was.
+    since_resent: Option<Vec<Vec<String>>>,
 }
 
 impl DataLines {
     fn sent_again(&mut self) {
-        self.lines.clear();
+        self.since_resent = Some(Vec::new());
     }
 
     fn push(&mut self, words: Vec<String>) {
+        if let Some(pass) = &mut self.since_resent {
+            pass.push(words.clone());
+            if self.lines.contains(&words) {
+                return;
+            }
+        }
         self.lines.push(words);
     }
 
     fn take(&mut self) -> Vec<Vec<String>> {
-        std::mem::take(&mut self.lines)
+        let lines = std::mem::take(&mut self.lines);
+        match self.since_resent.take() {
+            Some(pass) if lines.iter().all(|line| pass.contains(line)) => {
+                let mut afresh: Vec<Vec<String>> = Vec::new();
+                for line in pass {
+                    if !afresh.contains(&line) {
+                        afresh.push(line);
+                    }
+                }
+                afresh
+            }
+            _ => lines,
+        }
     }
 }
 
@@ -3015,20 +3041,69 @@ mod tests {
         assert!(fake.settings[2].contains(&"value=60".to_owned()));
     }
 
-    #[test]
-    fn data_lines_of_an_answer_sent_again_count_once() {
-        let words = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
-        // The first answer's lines, some lost, then the answer afresh.
+    fn lines_of(texts: &[&str]) -> Vec<Vec<String>> {
+        texts
+            .iter()
+            .map(|text| text.split(' ').map(str::to_owned).collect())
+            .collect()
+    }
+
+    fn received(first: &[&str], afterwards: &[&str]) -> Vec<Vec<String>> {
         let mut lines = DataLines::default();
-        lines.push(words("PIN 2"));
-        lines.sent_again();
-        for pin in ["PIN 1", "PIN 2", "PIN 3"] {
-            lines.push(words(pin));
+        for line in lines_of(first) {
+            lines.push(line);
         }
+        lines.sent_again();
+        for line in lines_of(afterwards) {
+            lines.push(line);
+        }
+        lines.take()
+    }
+
+    #[test]
+    fn an_answer_that_pauses_goes_on_when_the_command_sent_again_is_dropped() {
         assert_eq!(
-            lines.take(),
-            [words("PIN 1"), words("PIN 2"), words("PIN 3")]
+            received(&["SETTING a", "SETTING b"], &["SETTING c", "SETTING d"]),
+            lines_of(&["SETTING a", "SETTING b", "SETTING c", "SETTING d"])
         );
+    }
+
+    #[test]
+    fn an_answer_given_afresh_counts_once_in_its_own_order() {
+        assert_eq!(
+            received(
+                &["SETTING a", "SETTING b"],
+                &["SETTING a", "SETTING b", "SETTING c"]
+            ),
+            lines_of(&["SETTING a", "SETTING b", "SETTING c"])
+        );
+    }
+
+    #[test]
+    fn lines_lost_from_the_first_answer_come_with_the_answer_afresh() {
+        // The first and third line came corrupt and were dropped.
+        assert_eq!(
+            received(&["PIN 2"], &["PIN 1", "PIN 2", "PIN 3"]),
+            lines_of(&["PIN 1", "PIN 2", "PIN 3"])
+        );
+        // Two corrupt in a row, the first kept one is not the first line.
+        assert_eq!(
+            received(&["PIN 3", "PIN 4"], &["PIN 1", "PIN 2", "PIN 3", "PIN 4"]),
+            lines_of(&["PIN 1", "PIN 2", "PIN 3", "PIN 4"])
+        );
+    }
+
+    #[test]
+    fn an_answer_sent_again_twice_still_counts_each_line_once() {
+        let mut lines = DataLines::default();
+        lines.push(lines_of(&["LEVEL 4 H"]).remove(0));
+        lines.sent_again();
+        lines.push(lines_of(&["LEVEL 5 H"]).remove(0));
+        lines.sent_again();
+        for line in lines_of(&["LEVEL 4 H", "LEVEL 5 H"]) {
+            lines.push(line);
+        }
+        assert_eq!(lines.take(), lines_of(&["LEVEL 4 H", "LEVEL 5 H"]));
     }
 
     #[test]
