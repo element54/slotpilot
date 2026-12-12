@@ -31,7 +31,7 @@ pub use ble::{BleError, BleStream, Bluetooth, Search};
 pub use device::{
     OpenError, Osrp, OsrpController, PinProblem, Reopen, RequestError, Response, SerialPort,
     SettingsError, Timing, Transport, identify, manage, open, open_port, start, start_expecting,
-    start_resuming,
+    start_resuming, start_resuming_session,
 };
 pub use message::{Hello, Info};
 pub use settings::Setting;
