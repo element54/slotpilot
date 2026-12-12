@@ -2706,6 +2706,8 @@ impl<P: Read + Write> Worker<P> {
         };
         let id = self.wire.take_id();
         let line = command.line(id);
+        // Before it goes out: the device cannot take it earlier.
+        let first_sent = Instant::now();
         self.wire.send(&line)?;
         *last_sent = Instant::now();
         if outputs.is_some() {
@@ -2715,7 +2717,7 @@ impl<P: Read + Write> Worker<P> {
             id,
             line,
             sent_at: Instant::now(),
-            first_sent: Instant::now(),
+            first_sent,
             tries: 1,
             outputs,
             releases,
@@ -2744,13 +2746,14 @@ impl<P: Read + Write> Worker<P> {
             };
             let id = self.wire.take_id();
             let line = job.command.line(id);
+            let first_sent = Instant::now();
             self.wire.send(&line)?;
             *last_sent = Instant::now();
             self.in_flight.push(Pending {
                 id,
                 line,
                 sent_at: Instant::now(),
-                first_sent: Instant::now(),
+                first_sent,
                 tries: 1,
                 outputs: None,
                 releases: Vec::new(),

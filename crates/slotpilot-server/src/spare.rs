@@ -331,7 +331,16 @@ impl Spares {
             .clone()
             .filter(|(lost, _)| lost == target)
             .map(|(_, id)| id);
-        let (device, address) = self.inner.reach.manage(target, lost.as_ref())?;
+        let (device, address) = match self.inner.reach.manage(target, lost.as_ref()) {
+            Ok(opened) => opened,
+            // Resumed, then cut short: the session goes on under its new
+            // id, to go on with next time.
+            Err(OpenError::Unfinished { session, error }) => {
+                *lock(&self.inner.lost) = Some((target.clone(), session));
+                return Err(*error);
+            }
+            Err(error) => return Err(error),
+        };
         *lock(&self.inner.lost) = None;
         let hello = device.controller.hello();
         tracing::info!(
@@ -578,13 +587,20 @@ pub(crate) mod tests {
             assert!(Instant::now() < until, "still open");
             thread::sleep(Duration::from_millis(10));
         }
+        // The resume is accepted, then the device falls silent: the new
+        // id is kept for the next try.
+        fake.lock().unwrap().mute.push("CAPS".into());
+        assert!(spares.open(&target).is_err());
+        let newer = fake.lock().unwrap().session.clone().unwrap();
+        assert_ne!(newer, id);
+        fake.lock().unwrap().mute.clear();
         let again = spares.open(&target).unwrap();
         assert!(again.controller.session().is_some());
         let fake = fake.lock().unwrap();
-        assert_eq!(
-            fake.received_starting(&format!("HELLO 1 resume={id}"))
-                .len(),
-            1
-        );
+        for resumed in [&id, &newer] {
+            let line = format!("HELLO 1 resume={resumed}");
+            assert_eq!(fake.received_starting(&line).len(), 1, "{line}");
+        }
+        assert!(fake.received_starting("BYE").is_empty());
     }
 }

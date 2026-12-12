@@ -176,8 +176,10 @@ fn is_profile_uid(app: &App, uid: &str) -> bool {
 fn same_port(a: &str, b: &str) -> bool {
     fn plain(name: &str) -> String {
         let name = name.strip_prefix(r"\\.\").unwrap_or(name);
-        let is_com = name.len() > 3
-            && name[..3].eq_ignore_ascii_case("COM")
+        let is_com = name
+            .get(..3)
+            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
+            && name.len() > 3
             && name[3..].chars().all(|c| c.is_ascii_digit());
         if is_com {
             return name.to_ascii_uppercase();
@@ -719,12 +721,16 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let managed = state.spares.current();
     // Serial ports are not touched while a connector test has one.
     // Serial ports are asked only in setup with the service's own
-    // controller connected: not while a connector test has one, nor while
-    // the service connects to its device or tries again after a failure,
-    // so its port is never touched meanwhile.
-    let connected = app.link().status().state == crate::protocol::ControllerState::Connected;
+    // controller connected or failed (e.g. unplugged, when a spare is
+    // wanted most): not while a connector test has one, nor while the
+    // service connects to its device. The track profile's port is never
+    // asked (`is_profile_device`).
+    let settled = matches!(
+        app.link().status().state,
+        crate::protocol::ControllerState::Connected | crate::protocol::ControllerState::Failed
+    );
     let mut targets: Vec<(SpareTarget, Option<String>)> = Vec::new();
-    if app.waits_in_setup() && connected {
+    if app.waits_in_setup() && settled {
         targets.extend(
             reach
                 .ports()
@@ -2330,6 +2336,7 @@ mod tests {
         assert!(same_port(r"\\.\COM10", "COM10"));
         assert!(!same_port("COM3", "COM4"));
         assert!(!same_port("COM1", "COM10"));
+        assert!(!same_port("Cö1", "COM1"), "no panic on other characters");
         assert!(same_port("/dev/tty.usbmodem1101", "/dev/cu.usbmodem1101"));
         assert!(!same_port("/dev/tty.usbmodem1101", "/dev/cu.usbmodem1102"));
         let folder = tempfile::tempdir().unwrap();
@@ -2345,42 +2352,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn serial_ports_are_not_asked_while_the_service_connects_or_failed() {
+    async fn serial_ports_are_asked_but_not_while_the_service_connects() {
         let f = fixture();
-        f.reach
-            .ports
-            .lock()
-            .unwrap()
-            .insert("COM7".into(), crate::spare::tests::spare("5BA2"));
+        let spare = crate::spare::tests::spare("5BA2");
+        let own = crate::spare::tests::spare("F00D");
+        {
+            let mut ports = f.reach.ports.lock().unwrap();
+            ports.insert("COM7".into(), spare.clone());
+            ports.insert("COM3".into(), own.clone());
+        }
+        let infos =
+            |fake: &Arc<Mutex<FakeState>>| fake.lock().unwrap().received_starting("INFO").len();
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
-        assert_eq!(found.as_array().unwrap().len(), 1, "asked while connected");
-        // The service tries its device again after a failure.
-        f.app.link().held_by_another();
-        let (_, found) = f
-            .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
-            .await;
-        assert_eq!(found, json!([]));
-        // It connects to another device.
-        let config = WiringConfig::new(Vec::new());
+        assert_eq!(found.as_array().unwrap().len(), 2, "asked while connected");
+        // The service connects to its device on COM3: nothing is asked.
         f.app.link().want(crate::connector::Wanted::Legacy {
             device: Device::Osrp("COM3".into()),
-            config,
+            config: WiringConfig::new(Vec::new()),
             watchdog: None,
         });
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
         assert_eq!(found, json!([]));
-        assert!(
-            f.reach.ports.lock().unwrap()["COM7"]
-                .lock()
-                .unwrap()
-                .received_starting("INFO")
-                .len()
-                == 1
-        );
+        let own_before = infos(&own);
+        // It failed (e.g. unplugged): the other ports are asked, never its
+        // own.
+        f.app.link().held_by_another();
+        let (_, found) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
+            .await;
+        let links: Vec<&str> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|device| device["link"].as_str().unwrap())
+            .collect();
+        assert!(links.contains(&"serial:COM7"), "{found}");
+        assert_eq!(infos(&spare), 2);
+        assert_eq!(infos(&own), own_before, "the profile's port is never asked");
     }
 
     #[tokio::test]
