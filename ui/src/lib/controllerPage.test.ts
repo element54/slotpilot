@@ -5,8 +5,12 @@ import {
   chosen,
   formValue,
   groupSettings,
+  isKey,
   lockedBecause,
   refreshForm,
+  showsFirmware,
+  showsKeys,
+  versionFromFileName,
   stillCleared,
   toggled,
   valueProblem,
@@ -82,10 +86,20 @@ describe('groupSettings', () => {
 });
 
 describe('lockedBecause', () => {
-  const free = { role: 'race_control' as const, mayChange: true, transport: 'serial' };
+  const free = {
+    role: 'race_control' as const,
+    mayChange: true,
+    transport: 'serial',
+    keyStored: false,
+  };
 
-  it('locks protected settings and types it does not know for everyone', () => {
-    expect(lockedBecause(radios, { ...free, role: 'admin' })).toBe('protected');
+  it('lets only administrators change protected settings, with a kept key', () => {
+    expect(lockedBecause(radios, free)).toBe('protected');
+    expect(lockedBecause(radios, { ...free, role: 'admin' })).toBe('no_key');
+    expect(lockedBecause(radios, { ...free, role: 'admin', keyStored: true })).toBeNull();
+  });
+
+  it('locks types it does not know for everyone', () => {
     expect(lockedBecause(setting({ type: 'unknown', type_name: 'rgb' }), free)).toBe('unknown');
   });
 
@@ -167,5 +181,36 @@ describe('refreshForm', () => {
       brightness: '90',
       mode: 'b',
     });
+  });
+});
+
+describe('keys and firmware', () => {
+  const device = {
+    update_max: null,
+    bootloader: false,
+    settings: [brightness],
+  } as unknown as Parameters<typeof showsKeys>[0];
+
+  it('shows keys and firmware only for what the device reports', () => {
+    expect(showsKeys(device)).toBe(false);
+    expect(showsFirmware(device)).toBe(false);
+    expect(showsKeys({ ...device, settings: [radios] })).toBe(true);
+    expect(showsFirmware({ ...device, settings: [radios] })).toBe(false);
+    expect(showsKeys({ ...device, update_max: 4096 })).toBe(true);
+    expect(showsFirmware({ ...device, update_max: 4096 })).toBe(true);
+    expect(showsFirmware({ ...device, bootloader: true })).toBe(true);
+  });
+
+  it('reads a version from a file name', () => {
+    expect(versionFromFileName('osc-esp32s3-0.3.1.bin')).toBe('0.3.1');
+    expect(versionFromFileName('firmware-1.2.bin')).toBe('1.2');
+    expect(versionFromFileName('firmware.bin')).toBeNull();
+  });
+
+  it('takes keys of 64 hex digits', () => {
+    expect(isKey('ab'.repeat(32))).toBe(true);
+    expect(isKey('AB'.repeat(32))).toBe(true);
+    expect(isKey('ab'.repeat(31))).toBe(false);
+    expect(isKey('zz'.repeat(32))).toBe(false);
   });
 });

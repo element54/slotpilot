@@ -2,7 +2,7 @@
 // settings shown as the device describes them, grouped, and changed in a
 // form. The service checks the same on its side (controller_api.rs).
 
-import type { ControllerSetting, Role } from './api';
+import type { ControllerDevice, ControllerSetting, Role } from './api';
 import { can } from './permissions';
 
 /** Settings under one heading; `group` `null` for those without one. */
@@ -26,8 +26,10 @@ export function groupSettings(settings: ControllerSetting[]): SettingGroup[] {
 
 /** Why a setting cannot be changed here, if it cannot. */
 export type Locked =
-  /** Changing it needs the device's key, which SlotPilot cannot use yet. */
+  /** The device protects it with its key: only administrators change it. */
   | 'protected'
+  /** Protected, and SlotPilot keeps no key of the device yet. */
+  | 'no_key'
   /** A type SlotPilot does not know: shown as text. */
   | 'unknown'
   /** A secret, and the device is reached over the network (TCP). */
@@ -40,9 +42,15 @@ export type Locked =
 /** Why `setting` cannot be changed now, or `null` if it can. */
 export function lockedBecause(
   setting: ControllerSetting,
-  context: { role: Role | null; mayChange: boolean; transport: string | null },
+  context: {
+    role: Role | null;
+    mayChange: boolean;
+    transport: string | null;
+    keyStored: boolean;
+  },
 ): Locked | null {
-  if (setting.auth) return 'protected';
+  if (setting.auth && !can(context.role, 'manage_controller_keys')) return 'protected';
+  if (setting.auth && !context.keyStored) return 'no_key';
   if (setting.type === 'unknown') return 'unknown';
   if (setting.type === 'secret' && context.transport !== 'serial' && context.transport !== 'ble')
     return 'insecure';
@@ -147,4 +155,30 @@ export function stillCleared(settings: ControllerSetting[], cleared: readonly st
   return cleared.filter((key) =>
     settings.some((setting) => setting.key === key && setting.empty === false),
   );
+}
+
+/** Whether the page shows the device's key: it has something a key
+ * protects (an update, the bootloader, a protected setting). */
+export function showsKeys(device: ControllerDevice): boolean {
+  return (
+    device.update_max !== null ||
+    device.bootloader ||
+    device.settings.some((setting) => setting.auth)
+  );
+}
+
+/** Whether the page shows the firmware part: the device can be updated
+ * over the connection or restarted into its bootloader. */
+export function showsFirmware(device: ControllerDevice): boolean {
+  return device.update_max !== null || device.bootloader;
+}
+
+/** A version in a file's name, e.g. `osc-esp32s3-0.3.1.bin` → `0.3.1`. */
+export function versionFromFileName(name: string): string | null {
+  return /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.]+)?/.exec(name.replace(/\.bin$/i, ''))?.[0] ?? null;
+}
+
+/** Whether a key typed is one: 64 hex digits. */
+export function isKey(text: string): boolean {
+  return /^[0-9a-fA-F]{64}$/.test(text.trim());
 }

@@ -27,6 +27,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
   import { poll } from './lib/poll';
+  import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
   import Check from '@lucide/svelte/icons/check';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
@@ -61,6 +62,7 @@
     role,
     mayChange: page?.may_change ?? false,
     transport: device?.transport ?? null,
+    keyStored: device?.key_stored ?? false,
   });
   const changes = $derived(changesOf(settings, form, cleared));
   const problems = $derived(
@@ -126,6 +128,7 @@
   /** What a locked setting says why; a run and the role say it elsewhere. */
   const lockedText: Partial<Record<Locked, MessageKey>> = {
     protected: 'controller_page.locked.protected',
+    no_key: 'controller_page.locked.no_key',
     unknown: 'controller_page.locked.unknown',
     insecure: 'controller_page.locked.insecure',
   };
@@ -343,6 +346,16 @@
         </div>
       </section>
     {/if}
+  {/if}
+  {#if can(role, 'manage_controller_keys')}
+    <ControllerKeyFirmware
+      {api}
+      {t}
+      {device}
+      mayChange={page.may_change}
+      onchanged={() => void ask()}
+      {onloginchange}
+    />
   {/if}
 {/if}
 

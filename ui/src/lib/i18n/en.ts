@@ -1663,7 +1663,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.secret_clear': 'Clear the stored one',
   'controller_page.secret_keep': 'set – leave empty to keep it',
   'controller_page.locked.protected':
-    'The controller protects this setting with its key. SlotPilot cannot change it yet; that comes with managing keys.',
+    'The controller protects this setting with its key; only administrators change it.',
   'controller_page.locked.unknown': 'A kind of setting SlotPilot does not know: shown only.',
   'controller_page.locked.insecure':
     'SlotPilot does not send secrets over the network; set it over USB or Bluetooth LE.',
@@ -1680,6 +1680,67 @@ const en: Record<keyof typeof de, Message> = {
     'The controller puts its outputs in the safe state, starts anew, and SlotPilot connects to it again. Only outside a run.',
   'controller_page.restart_confirm': 'Restart the controller now?',
   'controller_page.restarting': 'The controller restarts; SlotPilot connects again in a moment.',
+  'controller_page.locked.no_key':
+    'The controller protects this setting with its key; SlotPilot does not keep it yet (see Key below).',
+  'controller_page.key.title': 'Key',
+  'controller_page.key.stored': 'SlotPilot keeps the key of this controller.',
+  'controller_page.key.none': 'SlotPilot keeps no key of this controller.',
+  'controller_page.key.hint':
+    'With the key SlotPilot proves protected actions: firmware updates, the bootloader and protected settings. It is kept in the database and so in every backup.',
+  'controller_page.key.needs_cable':
+    'Setting or clearing a key needs a USB cable (a serial link), not the network or Bluetooth.',
+  'controller_page.key.set': 'Set key',
+  'controller_page.key.set_confirm': 'Make a new random key and set it on the controller?',
+  'controller_page.key.replace_confirm':
+    "Replace the controller's key with a new random one? The one before no longer counts.",
+  'controller_page.key.set_done': 'The key is set and kept.',
+  'controller_page.key.show': 'Show key',
+  'controller_page.key.copy': 'Copy',
+  'controller_page.key.secret_hint':
+    "Keep it secret: whoever knows the key can change the controller's firmware.",
+  'controller_page.key.clear': 'Clear key',
+  'controller_page.key.clear_confirm':
+    'Clear the key on the controller and forget it? Protected actions then need a new key first.',
+  'controller_page.key.cleared': 'The key is cleared on the controller.',
+  'controller_page.key.forget': 'Forget the kept key',
+  'controller_page.key.forget_confirm':
+    'Forget the kept key? The controller keeps it; without it SlotPilot can prove no protected action.',
+  'controller_page.key.forgotten': 'The kept key is forgotten.',
+  'controller_page.key.enter': 'Enter a key it has',
+  'controller_page.key.enter_placeholder': '64 hex digits',
+  'controller_page.key.keep': 'Keep',
+  'controller_page.key.kept': 'The key is kept.',
+  'controller_page.firmware.title': 'Firmware',
+  'controller_page.firmware.hint':
+    'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded; the controller checks it, restarts with it and goes back to the old firmware if it fails.',
+  'controller_page.firmware.needs_key': "An update needs the controller's key (see Key).",
+  'controller_page.firmware.file': 'Firmware image',
+  'controller_page.firmware.size': 'Size',
+  'controller_page.firmware.versions': 'Version',
+  'controller_page.firmware.project': 'Project',
+  'controller_page.firmware.chip': 'Chip (board)',
+  'controller_page.firmware.other_board':
+    'The image is for {chip}; the controller reports the board {board}. Check that it fits.',
+  'controller_page.firmware.board_unknown':
+    'Whether the image fits the board cannot be told from it.',
+  'controller_page.firmware.update': 'Update firmware',
+  'controller_page.firmware.confirm':
+    'Update the firmware from {from} to {to}? The controller restarts afterwards.',
+  'controller_page.firmware.started': 'The update runs.',
+  'controller_page.firmware.progress': '{sent} of {total} sent (attempt {attempt})',
+  'controller_page.firmware.done': 'Done: firmware {before} → {after}.',
+  'controller_page.firmware.error.update_failed':
+    'The controller found the image broken; the old firmware stays.',
+  'controller_page.firmware.error.not_connected':
+    'The controller cannot be reached again. Is it running? Race control shows how it stands.',
+  'controller_page.firmware.error.busy': 'The controller was busy; try again in a moment.',
+  'controller_page.bootloader.hint':
+    "The controller can restart into its maker's bootloader, e.g. to be flashed over USB.",
+  'controller_page.bootloader.button': 'Restart into the bootloader',
+  'controller_page.bootloader.confirm':
+    'Restart the controller into its bootloader? It speaks no OSRP until its firmware runs again.',
+  'controller_page.bootloader.done':
+    'The controller is in its bootloader. Flash its firmware as its guide says (e.g. over USB); then it starts again and SlotPilot connects.',
 };
 
 export default en;
