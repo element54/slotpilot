@@ -40,11 +40,6 @@ pub struct FakeState {
     /// Another host has a session: `INFO` says `held=1`, a `HELLO` that
     /// begins a session is answered `ERR held`.
     pub held_elsewhere: bool,
-    /// Lines from the host reach the device only from then on, all at
-    /// once, as when they are stuck on the way (ticks still come).
-    pub hold_lines_until: Option<Instant>,
-    /// Lines from the host held up meanwhile, by connection.
-    held_lines: VecDeque<(u32, String)>,
     /// How long after the host's last line that counts the session ends
     /// (section 4.1; 60 s).
     pub expire_after: Duration,
@@ -127,6 +122,12 @@ pub struct FakeState {
     pub image_firmware: Option<String>,
     /// The firmware before an image the device runs on trial.
     on_trial_from: Option<String>,
+    /// The fake's rule to keep a firmware on trial: once a session went
+    /// on this long without a break (`None`: it never keeps one, as a
+    /// device breaking the rule of section 8).
+    pub keep_after: Option<Duration>,
+    /// Since when a session holds the firmware on trial.
+    trial_held_since: Option<Instant>,
     /// No answers, ticks or events at all, like an unplugged device.
     pub silent: bool,
     /// Device clock in µs.
@@ -189,6 +190,28 @@ impl FakeState {
         self.buffers.clear();
         self.active = None;
         self.started = false;
+        // A break begins the time to keep a firmware on trial again.
+        self.trial_held_since = None;
+    }
+
+    /// Whether the firmware running is on trial (section 8).
+    pub fn on_trial(&self) -> bool {
+        self.on_trial_from.is_some()
+    }
+
+    /// The device keeps the firmware on trial now, as its rule would.
+    pub fn keep(&mut self) {
+        self.on_trial_from = None;
+        self.trial_held_since = None;
+    }
+
+    /// `trial` as `HELLO` and `INFO` report it, for a device that can be
+    /// updated.
+    fn trial_field(&self) -> Option<String> {
+        self.caps
+            .iter()
+            .any(|cap| cap.starts_with("update"))
+            .then(|| format!("trial={}", u8::from(self.on_trial())))
     }
 
     /// Ends one connection, as the device does when a resume on another
@@ -368,6 +391,15 @@ impl FakeState {
         let counts = self.active == Some(self.current)
             && !(line.kind == Kind::Command && word == "INFO")
             && (word != "HELLO" || hello_ok || line.kind != Kind::Command);
+        if counts && self.on_trial() && self.session.is_some() {
+            let since = *self.trial_held_since.get_or_insert_with(Instant::now);
+            if self
+                .keep_after
+                .is_some_and(|after| since.elapsed() >= after)
+            {
+                self.keep();
+            }
+        }
         if counts {
             self.last_line = Some(std::time::Instant::now());
             if !hello_ok {
@@ -466,6 +498,8 @@ impl FakeState {
             return self.err(id, "unsupported");
         }
         match words.get(1).map(String::as_str) {
+            // Its other slot still holds the firmware before (section 8).
+            Some("BEGIN") if self.on_trial() => self.err(id, "busy"),
             Some("BEGIN") => {
                 let size = field(words, "size").and_then(|size| size.parse().ok());
                 let sha256 = field(words, "sha256").map(str::to_ascii_uppercase);
@@ -625,6 +659,7 @@ impl FakeState {
 
     /// The session is over: nobody holds the device.
     fn end_session(&mut self) {
+        self.trial_held_since = None;
         self.session = None;
         self.kept_session = None;
         self.last_hello = None;
@@ -673,6 +708,8 @@ impl FakeState {
                     format!("safe={}", u8::from(self.safe)),
                     format!("held={}", u8::from(self.held())),
                 ];
+                let mut fields = fields;
+                fields.extend(self.trial_field());
                 self.ok(id, &fields);
             }
             "HELLO" => {
@@ -725,6 +762,7 @@ impl FakeState {
                     format!("safe={}", u8::from(self.safe)),
                 ];
                 let mut fields = fields;
+                fields.extend(self.trial_field());
                 if self.offers_auth() {
                     fields.push("auth=hmac".into());
                 }
@@ -930,6 +968,7 @@ impl FakeState {
         self.nonce = None;
         self.update = None;
         self.working = None;
+        self.trial_held_since = None;
         self.boot = format!("{}1", self.boot);
         self.events.clear();
         self.acked = 0;
@@ -1122,8 +1161,6 @@ impl FakeDevice {
             ignore_hellos: 0,
             held_elsewhere: false,
             expire_after: Duration::from_secs(60),
-            hold_lines_until: None,
-            held_lines: VecDeque::new(),
             kept_session: None,
             last_hello: None,
             active: None,
@@ -1160,6 +1197,8 @@ impl FakeDevice {
             roll_back: false,
             image_firmware: None,
             on_trial_from: None,
+            keep_after: Some(Duration::from_millis(300)),
+            trial_held_since: None,
             silent: false,
             now: 1_000_000,
             cfg: None,
@@ -1232,16 +1271,8 @@ impl Write for FakeDevice {
             let received = &mut state.buffers.get_mut(&connection).expect("open").0;
             let line: Vec<u8> = received.drain(..=end).collect();
             let text = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
-            let text = text.trim_end_matches('\r').to_owned();
-            if state
-                .hold_lines_until
-                .is_some_and(|until| Instant::now() < until)
-            {
-                state.held_lines.push_back((connection, text));
-                continue;
-            }
             state.current = connection;
-            state.handle(&text);
+            state.handle(text.trim_end_matches('\r'));
         }
         Ok(bytes.len())
     }
@@ -1256,17 +1287,6 @@ impl Read for FakeDevice {
         let mut state = self.0.lock().unwrap();
         if !state.open.contains(&self.1) {
             return Err(broken());
-        }
-        // Lines held up on the way arrive once their time is over.
-        if state
-            .hold_lines_until
-            .is_some_and(|until| Instant::now() >= until)
-        {
-            state.hold_lines_until = None;
-            while let Some((connection, text)) = state.held_lines.pop_front() {
-                state.current = connection;
-                state.handle(&text);
-            }
         }
         state.current = self.1;
         if state.sending().is_empty() && state.restarting {

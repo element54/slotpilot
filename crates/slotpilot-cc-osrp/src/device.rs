@@ -55,10 +55,6 @@ pub const MAX_WATCHDOG_MS: u32 = 60_000;
 /// How long the host waits after the device entered the safe state before
 /// it sets the outputs again, so the race can stop first.
 const SAFE_SETTLE: Duration = Duration::from_millis(500);
-/// The longest the device may go without a line that counts before
-/// [`OsrpController::stalls`] says so: a little under the 2 s after which
-/// a device on trial begins its time to keep a new firmware again.
-pub const STALL: Duration = Duration::from_millis(1_800);
 /// How long a sign asking for an event again counts before the host asks
 /// once more (section 4.4).
 const NACK_AGAIN: Duration = Duration::from_secs(1);
@@ -611,9 +607,6 @@ where
             jobs: VecDeque::new(),
             settings_changed: 0,
             resumes: 0,
-            watchdog_strikes: 0,
-            stalls: 0,
-            last_answer: None,
             left: false,
             closing: false,
             next_job: 0,
@@ -680,7 +673,6 @@ where
         link_levels,
         held: BTreeMap::new(),
         taken,
-        answered_sent: None,
     };
     forward(first, &worker.config, &passes, &inputs);
     thread::Builder::new()
@@ -1273,13 +1265,6 @@ struct State {
     settings_changed: u64,
     /// Counts the breaks bridged by resuming the session.
     resumes: u64,
-    /// Counts the times the device's watchdog struck (`SAFE … watchdog`).
-    watchdog_strikes: u64,
-    /// Counts the times the device may have gone without a line that
-    /// counts for longer than [`STALL`].
-    stalls: u64,
-    /// When a command was answered last.
-    last_answer: Option<Instant>,
     /// The session was left with `BYE`.
     left: bool,
     /// The controller was closed: the session ends with `BYE`.
@@ -1474,29 +1459,6 @@ impl OsrpController {
     /// must be held before it is kept.
     pub fn resumes(&self) -> u64 {
         self.shared.lock().resumes
-    }
-
-    /// How many times the device may have gone without a line that counts
-    /// for [`STALL`] or longer: a command had to be sent again, or the
-    /// time from one answered command going out to the next answer reached
-    /// it. A device on trial then begins its time to keep a new firmware
-    /// again; this side cannot tell for sure, so it counts every time it
-    /// may have.
-    pub fn stalls(&self) -> u64 {
-        self.shared.lock().stalls
-    }
-
-    /// When the device last answered a command: up to then, a stall would
-    /// have been counted ([`stalls`](Self::stalls)).
-    pub fn last_answer(&self) -> Option<Instant> {
-        self.shared.lock().last_answer
-    }
-
-    /// How many times the device reported that its watchdog struck: the
-    /// device begins anew the time a new firmware must be held before it
-    /// is kept, as after a break.
-    pub fn watchdog_strikes(&self) -> u64 {
-        self.shared.lock().watchdog_strikes
     }
 
     /// Ends the session with `BYE` (the device's outputs go to their safe
@@ -2019,8 +1981,6 @@ struct Pending {
     id: u16,
     line: Line,
     sent_at: Instant,
-    /// When it first went out.
-    first_sent: Instant,
     tries: u32,
     /// The outputs it sets, if it is an `OUT`.
     outputs: Option<BTreeMap<u8, Level>>,
@@ -2081,10 +2041,6 @@ struct Worker<P> {
     held: BTreeMap<u8, Hold>,
     /// Hears the number of every event taken in, for tests.
     taken: Option<Sender<u32>>,
-    /// When the command answered last first went out: the device took it
-    /// no earlier, so the gap between the lines that count it took is at
-    /// most the time from then to the next answer.
-    answered_sent: Option<Instant>,
 }
 
 /// An output held by a link.
@@ -2327,7 +2283,6 @@ impl<P: Read + Write> Worker<P> {
         // and whoever keeps the id hears of the new one at once.
         self.session = hello.session.clone();
         self.shared.lock().hello.session = hello.session.clone();
-        self.answered_sent = None;
         // A session that cannot go on is left with BYE, so the device
         // makes its outputs safe at once.
         let give_up = |wire: &mut Wire<P>, why: String| {
@@ -2436,7 +2391,6 @@ impl<P: Read + Write> Worker<P> {
                     }
                     Reply::Ok(fields) => {
                         let pending = self.pending.take()?;
-                        self.answered(&pending);
                         if let Some(outputs) = &pending.outputs {
                             let mut state = self.shared.lock();
                             // The first OUT answered OK ends the safe state.
@@ -2460,7 +2414,6 @@ impl<P: Read + Write> Worker<P> {
                     }
                     Reply::Err { code, text } => {
                         let pending = self.pending.take()?;
-                        self.answered(&pending);
                         match pending.reply {
                             Some(reply) => {
                                 let _ = reply.send(Err(RequestError::Refused(code, text)));
@@ -2482,26 +2435,6 @@ impl<P: Read + Write> Worker<P> {
             },
         }
         None
-    }
-
-    /// Notes that `pending` was answered: if it had to be sent again, or
-    /// the time from when the command answered before it went out to this
-    /// answer reaches [`STALL`], the device may have gone that long without
-    /// a line that counts (a device on trial then begins its time to keep
-    /// a new firmware again).
-    fn answered(&mut self, pending: &Pending) {
-        let now = Instant::now();
-        let stalled = pending.tries > 1
-            || self
-                .answered_sent
-                .is_some_and(|before| now.duration_since(before) >= STALL);
-        self.answered_sent = Some(pending.first_sent);
-        let mut state = self.shared.lock();
-        state.last_answer = Some(now);
-        if stalled {
-            tracing::debug!("{NAME}: the device may have gone without a line for a while");
-            state.stalls += 1;
-        }
     }
 
     /// Notes the device time `at` (µs) as now, unless it is older.
@@ -2580,13 +2513,7 @@ impl<P: Read + Write> Worker<P> {
                 // the race has heard of it.
                 self.sent = None;
                 self.safe_at = Some(Instant::now());
-                {
-                    let mut state = self.shared.lock();
-                    state.safe = true;
-                    if reason == "watchdog" {
-                        state.watchdog_strikes += 1;
-                    }
-                }
+                self.shared.lock().safe = true;
                 let at = self.tracker.timestamp(at as u32);
                 (passes.send(TrackEvent::PowerCut { at }).is_err()).then_some(Stop::Closed)
             }
@@ -2706,10 +2633,12 @@ impl<P: Read + Write> Worker<P> {
         };
         let id = self.wire.take_id();
         let line = command.line(id);
-        // Before it goes out: the device cannot take it earlier.
-        let first_sent = Instant::now();
         self.wire.send(&line)?;
-        *last_sent = Instant::now();
+        // INFO is no line that counts (section 2): the keepalive goes on
+        // as if it had not been sent, so the session stays held.
+        if !matches!(command, Command::Info) {
+            *last_sent = Instant::now();
+        }
         if outputs.is_some() {
             self.sent = Some(wanted);
         }
@@ -2717,7 +2646,6 @@ impl<P: Read + Write> Worker<P> {
             id,
             line,
             sent_at: Instant::now(),
-            first_sent,
             tries: 1,
             outputs,
             releases,
@@ -2746,14 +2674,12 @@ impl<P: Read + Write> Worker<P> {
             };
             let id = self.wire.take_id();
             let line = job.command.line(id);
-            let first_sent = Instant::now();
             self.wire.send(&line)?;
             *last_sent = Instant::now();
             self.in_flight.push(Pending {
                 id,
                 line,
                 sent_at: Instant::now(),
-                first_sent,
                 tries: 1,
                 outputs: None,
                 releases: Vec::new(),
@@ -3588,20 +3514,6 @@ mod tests {
     }
 
     #[test]
-    fn lines_held_up_for_long_count_as_a_stall_and_steady_pings_do_not() {
-        let (device, fake) = FakeDevice::new();
-        let osrp = start(device, config(), Timing::default()).unwrap();
-        // Steady keepalive: no stall.
-        std::thread::sleep(Duration::from_millis(2_500));
-        assert_eq!(osrp.controller.stalls(), 0);
-        // The host's lines are stuck for 2.5 s while ticks still come.
-        state(&fake).hold_lines_until = Some(Instant::now() + Duration::from_millis(2_500));
-        std::thread::sleep(Duration::from_millis(3_000));
-        assert!(osrp.controller.stalls() > 0);
-        assert!(osrp.controller.ended().is_none(), "no break");
-    }
-
-    #[test]
     fn a_resume_cut_short_keeps_its_new_id_and_no_bye() {
         let (device, fake) = FakeDevice::new();
         let first = start(device, config(), timing()).unwrap();
@@ -3623,6 +3535,25 @@ mod tests {
         let fake = state(&fake);
         assert_eq!(Some(session.session), fake.session, "the new id, kept");
         assert!(fake.received_starting("BYE").is_empty());
+    }
+
+    #[test]
+    fn info_asked_often_keeps_no_ping_back() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, config(), Timing::default()).unwrap();
+        let pings = |fake: &Arc<Mutex<FakeState>>| state(fake).received_starting("PING").len();
+        let before = pings(&fake);
+        let until = Instant::now() + Duration::from_millis(1_600);
+        while Instant::now() < until {
+            osrp.controller
+                .request(Command::Info, Duration::from_secs(1))
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
+            pings(&fake) - before >= 2,
+            "PING kept the session meanwhile"
+        );
     }
 
     #[test]

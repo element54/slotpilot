@@ -1456,6 +1456,8 @@ const de = {
     'Ein anderer Rechner hält dieses Gerät (oder eine verlorene Sitzung, die nach 60 s endet).',
   'api_error.profile_device':
     'Das ist die Zentrale des gewählten Bahnprofils; sie wird oben als diese verwaltet.',
+  'api_error.firmware_on_trial':
+    'Die Zentrale läuft noch zur Probe mit der zuletzt aufgespielten Firmware; ein weiteres Update nimmt sie erst, wenn sie diese behalten hat.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
   'api_error.not_update_image':
     'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',
@@ -1692,6 +1694,7 @@ const de = {
   'controller_page.connection': 'Verbindung',
   'controller_page.held': 'Gehalten',
   'controller_page.safe': 'Sicherer Zustand',
+  'controller_page.trial': 'läuft zur Probe (noch nicht behalten)',
   'controller_page.cfg': 'Konfiguration',
   'controller_page.cfg_none': 'keine',
   'controller_page.conn': 'Begrüßungen seit dem Start',
@@ -1794,7 +1797,7 @@ const de = {
   'controller_page.firmware.started': 'Das Update läuft.',
   'controller_page.firmware.progress': '{sent} von {total} gesendet (Versuch {attempt})',
   'controller_page.firmware.confirming':
-    'Die Zentrale läuft mit Firmware {after} zur Probe und behält sie nach 30 s Verbindung. Bis dahin startet nichts.',
+    'Die Zentrale läuft mit Firmware {after} zur Probe; SlotPilot hält die Verbindung, bis sie sie behält. Bis dahin startet nichts.',
   'controller_page.firmware.done': 'Fertig: Firmware {before} → {after}.',
   'controller_page.firmware.error.update_failed':
     'Die Zentrale hat das Abbild als fehlerhaft erkannt; die alte Firmware bleibt.',
@@ -1808,8 +1811,8 @@ const de = {
     'Die Zentrale meldet eine andere Firmware als die des Abbilds ({version}).',
   'controller_page.firmware.error.interrupted':
     'SlotPilot wurde beendet, während es das Abbild sendete; die Zentrale läuft mit ihrer bisherigen Firmware. Bitte das Update erneut starten.',
-  'controller_page.firmware.error.busy':
-    'Die Zentrale war beschäftigt; bitte gleich noch einmal versuchen.',
+  'controller_page.firmware.error.not_kept':
+    'Die Zentrale hat Firmware {after} nach 60 s guter Verbindung noch nicht behalten, wie OSRP es verlangt; sie läuft weiter zur Probe, ein Neustart brächte die Firmware davor zurück.',
   'controller_page.bootloader.hint':
     'Die Zentrale kann in den Bootloader ihres Herstellers neu starten, etwa um sie per USB zu flashen.',
   'controller_page.bootloader.button': 'In den Bootloader starten',

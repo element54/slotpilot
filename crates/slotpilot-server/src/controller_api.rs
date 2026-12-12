@@ -324,6 +324,9 @@ pub struct OsrpDeviceDto {
     pub held: bool,
     /// Whether it is in the safe state (outputs at their safe level).
     pub safe: bool,
+    /// Whether the firmware it runs was applied by an update and is on
+    /// trial, not kept yet: a restart now brings back the firmware before.
+    pub trial: bool,
     /// The id of its configuration in force; `null` for none.
     #[schema(required = true)]
     pub cfg: Option<String>,
@@ -524,6 +527,7 @@ fn device_of(
         conn: info.as_ref().map_or(hello.conn, |info| info.conn),
         held: info.as_ref().is_none_or(|info| info.held),
         safe: info.as_ref().map_or(osrp.safe(), |info| info.safe),
+        trial: info.as_ref().map_or(hello.trial, |info| info.trial),
         cfg: hello.cfg.clone(),
         auth: hello.auth.clone(),
         capabilities: osrp
@@ -1596,7 +1600,8 @@ struct UpdateQuery {
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated \
             over the connection (`unsupported`), no key of it is kept (`no_device_key`), an \
             update or another upload runs (`update_running`), the image's board mark names \
-            another board (`wrong_board`), or the image cannot be sent as an update, as an \
+            another board (`wrong_board`), the firmware it runs is still on trial \
+            (`firmware_on_trial`), or the image cannot be sent as an update, as an \
             Arduino Due image linked to be flashed by cable (`not_update_image`). \
             For a device found (`device`): another computer holds it (`device_held`), or it is \
             the track profile's device (`profile_device`)"),
@@ -1626,6 +1631,15 @@ async fn update_firmware(
         }
         if checked.image.update_image == Some(false) {
             return Err(ApiError::Code(ErrorCode::NotUpdateImage));
+        }
+        // A firmware still on trial takes no update (section 8).
+        let on_trial = osrp
+            .request(message::Command::Info, INFO_WAIT)
+            .ok()
+            .and_then(|answer| message::Info::from_fields(&answer.fields).ok())
+            .map_or(osrp.hello().trial, |info| info.trial);
+        if on_trial {
+            return Err(ApiError::Code(ErrorCode::FirmwareOnTrial));
         }
         let uid = osrp.hello().uid;
         let keys = keys_of(state, &uid)?;
@@ -2777,7 +2791,10 @@ mod tests {
     #[tokio::test]
     async fn a_new_firmware_counts_only_once_kept_and_nothing_starts_meanwhile() {
         let f = fixture();
-        let (_osrp, fake) = f.connect_with(updatable);
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.keep_after = None;
+        });
         f.keep_key(&key1());
         f.send_bytes("/api/controller/firmware", versioned_image())
             .await;
@@ -2803,18 +2820,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_break_bridged_on_trial_begins_the_time_to_hold_again() {
+    async fn a_device_that_does_not_keep_the_firmware_is_reported_after_a_good_session() {
         let f = fixture();
-        let (_osrp, fake) = f.connect_with(updatable);
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            // It breaks the rule of section 8: it never keeps one.
+            fake.keep_after = None;
+        });
         f.keep_key(&key1());
         f.send_bytes("/api/controller/firmware", versioned_image())
             .await;
         until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
         let again = f.reconnect_resuming(&fake);
         update_in(&f, "confirming").await;
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        // The cable is pulled for a moment: the connection goes on, but
-        // the device begins its time to keep the image again.
+        tokio::time::sleep(Duration::from_millis(1_000)).await;
+        // The cable is pulled for a moment: the connection goes on, and the
+        // time of a good session begins again.
         fake.lock().unwrap().cut();
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while again.controller.resumes() == 0 {
@@ -2823,74 +2844,40 @@ mod tests {
         }
         let resumed = std::time::Instant::now();
         let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "not_kept");
         assert!(
-            resumed.elapsed() >= Duration::from_millis(900),
-            "kept {:?} after the break",
+            resumed.elapsed() >= Duration::from_millis(1_300),
+            "gave up {:?} after the break",
             resumed.elapsed()
         );
+        // On trial still: no other update is taken.
+        let (_, page) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller", None)
+            .await;
+        assert_eq!(page["device"]["trial"], true);
+        let (status, json) = f
+            .send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("firmware_on_trial"))
+        );
     }
 
     #[tokio::test]
-    async fn a_watchdog_strike_on_trial_begins_the_time_to_hold_again() {
+    async fn a_device_that_kept_the_firmware_at_once_is_done_at_once() {
         let f = fixture();
         let (_osrp, fake) = f.connect_with(updatable);
         f.keep_key(&key1());
         f.send_bytes("/api/controller/firmware", versioned_image())
             .await;
         until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        let again = f.reconnect_resuming(&fake);
-        update_in(&f, "confirming").await;
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        // The device's watchdog strikes: it begins its time again.
-        {
-            let mut fake = fake.lock().unwrap();
-            let at = fake.now.to_string();
-            fake.push_event(vec!["SAFE".into(), at, "watchdog".into()]);
-        }
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while again.controller.watchdog_strikes() == 0 {
-            assert!(std::time::Instant::now() < deadline, "not heard");
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        let struck = std::time::Instant::now();
+        fake.lock().unwrap().keep();
+        let _again = f.reconnect(&fake);
         let status = update_ended(&f).await;
         assert_eq!(status["state"], "done", "{status}");
-        assert!(
-            struck.elapsed() >= Duration::from_millis(900),
-            "kept {:?} after the strike",
-            struck.elapsed()
-        );
-    }
-
-    #[tokio::test]
-    async fn a_stall_on_trial_without_a_break_begins_the_time_to_hold_again() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(updatable);
-        f.keep_key(&key1());
-        f.send_bytes("/api/controller/firmware", versioned_image())
-            .await;
-        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
-        let again = f.reconnect_resuming(&fake);
-        update_in(&f, "confirming").await;
-        // The host's lines are stuck for 2.5 s; ticks keep coming, so the
-        // connection does not break.
-        fake.lock().unwrap().hold_lines_until =
-            Some(std::time::Instant::now() + Duration::from_millis(2_500));
-        let deadline = std::time::Instant::now() + Duration::from_secs(6);
-        while again.controller.stalls() == 0 {
-            assert!(std::time::Instant::now() < deadline, "no stall seen");
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        let stalled = std::time::Instant::now();
-        let status = update_ended(&f).await;
-        assert_eq!(status["state"], "done", "{status}");
-        assert!(
-            stalled.elapsed() >= Duration::from_millis(900),
-            "kept {:?} after the stall",
-            stalled.elapsed()
-        );
-        assert_eq!(again.controller.resumes(), 0, "no break");
+        assert_eq!(status["firmware_after"], "0.2.0");
     }
 
     /// An update kept in the database as `phase`, of the device `F00D`

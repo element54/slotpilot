@@ -1439,6 +1439,8 @@ const en: Record<keyof typeof de, Message> = {
     'Another computer holds this device (or a lost session, which ends after 60 s).',
   'api_error.profile_device':
     'This is the controller of the chosen track profile; it is managed above as that one.',
+  'api_error.firmware_on_trial':
+    'The controller still runs the firmware of its last update on trial; it takes another update only once it kept that one.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
   'api_error.not_update_image':
     'This image cannot be sent as an update, only flashed by cable (for the Arduino Due choose the “due_update” image).',
@@ -1671,6 +1673,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.connection': 'Connection',
   'controller_page.held': 'Held',
   'controller_page.safe': 'Safe state',
+  'controller_page.trial': 'on trial (not kept yet)',
   'controller_page.cfg': 'Configuration',
   'controller_page.cfg_none': 'none',
   'controller_page.conn': 'Greetings since its start',
@@ -1768,7 +1771,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.firmware.started': 'The update runs.',
   'controller_page.firmware.progress': '{sent} of {total} sent (attempt {attempt})',
   'controller_page.firmware.confirming':
-    'The controller runs firmware {after} on trial; it keeps it once connected for 30 s. Nothing starts meanwhile.',
+    'The controller runs firmware {after} on trial; SlotPilot holds the connection until it keeps it. Nothing starts meanwhile.',
   'controller_page.firmware.done': 'Done: firmware {before} → {after}.',
   'controller_page.firmware.error.update_failed':
     'The controller found the image broken; the old firmware stays.',
@@ -1782,7 +1785,8 @@ const en: Record<keyof typeof de, Message> = {
     'The controller reports another firmware than the image ({version}).',
   'controller_page.firmware.error.interrupted':
     'SlotPilot stopped while it sent the image; the controller runs its firmware before. Please start the update again.',
-  'controller_page.firmware.error.busy': 'The controller was busy; try again in a moment.',
+  'controller_page.firmware.error.not_kept':
+    'The controller has not kept firmware {after} after 60 s of a good connection, as OSRP asks; it still runs it on trial, and a restart would bring back the firmware before.',
   'controller_page.bootloader.hint':
     "The controller can restart into its maker's bootloader, e.g. to be flashed over USB.",
   'controller_page.bootloader.button': 'Restart into the bootloader',

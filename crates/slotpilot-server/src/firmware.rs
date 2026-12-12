@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::device::Guard;
-use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, UpdateProgress};
+use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, UpdateProgress, message};
 use slotpilot_store::Database;
 use utoipa::ToSchema;
 
@@ -34,14 +34,21 @@ const ATTEMPTS: usize = 3;
 const RECONNECT_WAIT: Duration = Duration::from_secs(90);
 #[cfg(test)]
 const RECONNECT_WAIT: Duration = Duration::from_secs(5);
-/// How long the device must be held, after it came back with a new image,
-/// before it keeps the image (the OSC firmware keeps one only after a
-/// host held its session 30 s without a break; any restart before goes
-/// back to the old one); a little more, to be sure.
+/// How long a device may run a new firmware on trial in a good session
+/// before it must have kept it (section 8: at the latest after 60 s of a
+/// session with lines that count every second); a device still on trial
+/// then does not keep it as it should, and the service stops waiting.
 #[cfg(not(test))]
-const HOLD_TO_KEEP: Duration = Duration::from_secs(32);
+const TRIAL_LIMIT: Duration = Duration::from_secs(60);
 #[cfg(test)]
-const HOLD_TO_KEEP: Duration = Duration::from_millis(1000);
+const TRIAL_LIMIT: Duration = Duration::from_millis(1_500);
+/// How often the device is asked (`INFO`) whether it kept the firmware.
+#[cfg(not(test))]
+const TRIAL_POLL: Duration = Duration::from_secs(1);
+#[cfg(test)]
+const TRIAL_POLL: Duration = Duration::from_millis(50);
+/// How long `INFO` may take.
+const INFO_WAIT: Duration = Duration::from_secs(2);
 
 /// What an image file says about itself, where it can be read: an ESP-IDF
 /// application image names its chip, its version and its project; an image
@@ -233,7 +240,11 @@ pub struct UpdateStatus {
     /// the old one), `device_has_key` (it has another key),
     /// `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
     /// (it did not come back), `device_refused`, `interrupted` (the
-    /// service stopped while it sent the image).
+    /// service stopped while it sent the image), `not_kept` (still on
+    /// trial after 60 s of a good session: the device does not keep it as
+    /// it should; a restart now would bring back the firmware before),
+    /// `on_trial` (the device refused the update while the firmware it
+    /// runs is still on trial).
     #[schema(required = true)]
     pub error: Option<String>,
     /// Done, but worth a look: `firmware_unchanged` (it reports the same
@@ -664,7 +675,10 @@ impl FirmwareUpdates {
                     let (code, detail) = match &e {
                         SettingsError::Request(RequestError::Refused(code, text)) => {
                             let code = match code.as_str() {
-                                "update_failed" | "too_long" | "busy" => code.as_str(),
+                                "update_failed" | "too_long" => code.as_str(),
+                                // UPDATE BEGIN refused while the firmware
+                                // runs on trial (section 8).
+                                "busy" => "on_trial",
                                 _ => "device_refused",
                             };
                             (code.to_owned(), text.clone().or(Some(e.to_string())))
@@ -707,6 +721,10 @@ impl FirmwareUpdates {
             .is_some_and(|version| *version != firmware && firmware == before)
         {
             return self.fail("rolled_back", None);
+        }
+        // Kept at once (the device has no trial, or kept it already).
+        if !device.hello().trial {
+            return self.judge(before, versions, firmware);
         }
         self.lock().state = UpdateState::Confirming;
         let trial = device.hello().boot;
@@ -768,12 +786,13 @@ impl FirmwareUpdates {
         }
     }
 
-    /// Holds the session with the device back on the new image until it
-    /// keeps it (`HOLD_TO_KEEP` without a break: every break begins the
-    /// time again, as it does on the device, also one the connection
-    /// bridged by resuming the session), and gives the firmware it reports
-    /// then. A restart meanwhile (another `boot`) means the new firmware
-    /// failed and the old one runs again: `rolled_back`.
+    /// Holds the session with the device on trial (the connection keeps it
+    /// with `PING`) and asks `INFO` until it reports `trial=0`: kept, with
+    /// the firmware it reports then (section 8). Another `boot` meanwhile
+    /// means it restarted and runs the firmware before: `rolled_back`.
+    /// Still on trial after `TRIAL_LIMIT` of a session without a break (a
+    /// break or a resume begins that time again): `not_kept`, the device
+    /// does not keep a firmware as it should.
     fn hold(
         &self,
         source: &Source,
@@ -783,43 +802,49 @@ impl FirmwareUpdates {
         let boot = device.hello().boot;
         let mut device = device;
         let mut since = Instant::now();
-        // Breaks bridged, watchdog strikes and times the device may have gone
-        // 2 s without a line that counts: after each it begins its time
-        // again.
-        let marks = |device: &OsrpController| {
-            (device.resumes(), device.watchdog_strikes(), device.stalls())
+        let mut resumes = device.resumes();
+        let restarted = |updates: &FirmwareUpdates, firmware: String| {
+            tracing::warn!("OSRP device {uid}: restarted on trial; the old firmware runs");
+            updates.lock().firmware_after = Some(firmware);
+            Err("rolled_back")
         };
-        let mut seen = marks(&device);
         loop {
-            if marks(&device) != seen {
-                tracing::info!(
-                    "OSRP device {uid}: a break or a watchdog strike on trial; the time begins again"
-                );
-                seen = marks(&device);
-                since = Instant::now();
-            }
             if device.ended().is_some() {
-                // Broken: the device's time begins again once it is back.
+                // Broken: the device's time may begin again once it is back.
                 drop(device);
                 device = reconnected(source, uid, None).ok_or("not_connected")?;
                 if device.hello().boot != boot {
-                    tracing::warn!("OSRP device {uid}: restarted on trial; the old firmware runs");
-                    self.lock().firmware_after = Some(device.hello().firmware);
-                    return Err("rolled_back");
+                    return restarted(self, device.hello().firmware);
                 }
-                seen = marks(&device);
+                resumes = device.resumes();
                 since = Instant::now();
             }
-            // Kept only once an answer shows that no stall happened up to
-            // the end of the time: a stall is seen only when the answer
-            // after it comes.
-            let confirmed = device
-                .last_answer()
-                .is_some_and(|answer| answer >= since + HOLD_TO_KEEP);
-            if since.elapsed() >= HOLD_TO_KEEP && confirmed {
-                return Ok(device.hello().firmware);
+            if device.resumes() != resumes {
+                resumes = device.resumes();
+                since = Instant::now();
             }
-            thread::sleep(Duration::from_millis(50));
+            let info = device
+                .request(message::Command::Info, INFO_WAIT)
+                .ok()
+                .and_then(|answer| message::Info::from_fields(&answer.fields).ok());
+            if let Some(info) = info {
+                if info.boot != boot {
+                    return restarted(self, info.firmware);
+                }
+                if !info.trial {
+                    tracing::info!("OSRP device {uid}: kept firmware {}", info.firmware);
+                    return Ok(info.firmware);
+                }
+            }
+            if since.elapsed() >= TRIAL_LIMIT {
+                tracing::warn!(
+                    "OSRP device {uid}: still runs the new firmware on trial after {} s of a \
+                     good session; it does not keep it as it should",
+                    TRIAL_LIMIT.as_secs()
+                );
+                return Err("not_kept");
+            }
+            thread::sleep(TRIAL_POLL);
         }
     }
 
