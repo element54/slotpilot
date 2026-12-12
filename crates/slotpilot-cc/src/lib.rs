@@ -370,13 +370,16 @@ pub struct ControllerInfo {
 
 /// A pin a controller offers: the number a track profile uses, the name
 /// people know it by (as printed on the board, e.g. `DI1`), and whether it
-/// can be an input or an output.
+/// can be an input or an output, and how it can be pulled as an input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinName {
     pub number: u8,
     pub label: String,
     pub input: bool,
     pub output: bool,
+    /// As an input, it can be pulled up or down.
+    pub pull_up: bool,
+    pub pull_down: bool,
 }
 
 /// What a controller can switch and report with the wiring it has.

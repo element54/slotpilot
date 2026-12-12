@@ -1,5 +1,6 @@
 //! Which controller inputs and outputs belong to which lane.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use slotpilot_cc::{Features, Lights};
@@ -160,12 +161,42 @@ pub struct WiringConfig {
     /// Length of one controller clock tick. Only the Arduino Due's clock is
     /// set by it; the USB box's clock runs at a rate of its own.
     pub tick: Duration,
-    /// Whether a controller whose outputs are configured (OSRP) also sets
-    /// up every output-only pin the wiring leaves unused, low, so that it
-    /// can be set directly, as a connector test does. Pins that can also
-    /// be inputs are left alone: something wired to one might be driven.
-    /// The legacy controllers can set every output anyway.
-    pub spare_outputs: bool,
+    /// The pins set up beside the lanes, for a controller whose pins are
+    /// configured (OSRP), as a connector test asks; the legacy
+    /// controllers' pins are what they are.
+    pub pin_setup: PinSetup,
+}
+
+/// A pull resistor on an input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pull {
+    None,
+    Up,
+    Down,
+}
+
+/// What a pin is set up as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PinMode {
+    /// Not set up: left as the controller leaves it.
+    Off,
+    Input(Pull),
+    /// An output, low unless set directly.
+    Output,
+}
+
+/// The pins a controller sets up beside the lanes' wiring.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum PinSetup {
+    /// Only what the wiring uses: a race.
+    #[default]
+    Wiring,
+    /// Every pin as what it can be: an input if it can be one, pulled up
+    /// if it can be, else an output. An input drives nothing, so whatever
+    /// is wired to a pin comes to no harm.
+    Every,
+    /// Each pin as given; one not given is off.
+    Chosen(BTreeMap<u8, PinMode>),
 }
 
 /// The nominal length of one controller clock tick.
@@ -199,7 +230,7 @@ impl WiringConfig {
             chaos_buttons: Vec::new(),
             start_lights: StartLightOutputs::default(),
             tick: DEFAULT_TICK,
-            spare_outputs: false,
+            pin_setup: PinSetup::Wiring,
         }
     }
 

@@ -10,12 +10,7 @@ pub const MAJOR: u32 = 1;
 pub const MAX_PIN: u8 = 128;
 
 /// A pull resistor on an input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pull {
-    None,
-    Up,
-    Down,
-}
+pub use slotpilot_cc_wiring::Pull;
 
 /// A command of the host.
 #[derive(Debug, Clone, PartialEq, Eq)]

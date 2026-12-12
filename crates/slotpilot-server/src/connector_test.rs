@@ -142,8 +142,8 @@ impl TestSpec {
                 switch: false,
             })
             .collect();
-        // So that an OSRP device's relays can be switched by hand.
-        config.spare_outputs = true;
+        // An OSRP device shows every pin and switches its outputs.
+        config.pin_setup = slotpilot_cc_wiring::PinSetup::Every;
         Some(config)
     }
 }
@@ -383,7 +383,12 @@ impl Hardware {
                     device.set_outputs(None);
                     return Ok(());
                 };
-                let configured = device.configured_outputs();
+                let configured: Vec<u8> = device
+                    .setup()
+                    .iter()
+                    .filter(|(_, mode)| **mode == slotpilot_cc_wiring::PinMode::Output)
+                    .map(|(&pin, _)| pin)
+                    .collect();
                 let unknown = outputs.iter().enumerate().any(|(index, high)| {
                     *high && !configured.iter().any(|&pin| usize::from(pin) == index + 1)
                 });

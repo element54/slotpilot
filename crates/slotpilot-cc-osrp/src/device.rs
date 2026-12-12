@@ -28,7 +28,9 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::tracker::{Sample, Tracker};
-use slotpilot_cc_wiring::{Ended, Input, InputEvent, Inputs, Level, WiringConfig, track_event};
+use slotpilot_cc_wiring::{
+    Ended, Input, InputEvent, Inputs, Level, PinMode, PinSetup, WiringConfig, track_event,
+};
 use slotpilot_core::Timestamp;
 
 use crate::auth::{self, Action, Key};
@@ -111,6 +113,8 @@ pub enum PinProblem {
     NotOutput,
     /// The wiring uses the pin as an input and an output.
     Twice,
+    /// The pin cannot be pulled as asked.
+    NoPull,
 }
 
 /// A session this host had with a device and may go on with, e.g. after
@@ -197,6 +201,7 @@ impl std::fmt::Display for OpenError {
                     PinProblem::NotInput => "cannot be an input",
                     PinProblem::NotOutput => "cannot be an output",
                     PinProblem::Twice => "is wired as an input and an output",
+                    PinProblem::NoPull => "cannot be pulled so",
                 };
                 write!(f, "pin {pin} {why}")
             }
@@ -551,9 +556,9 @@ where
                 set_bit(&mut mask, pin, level);
             }
         }
-        Ok((caps, pins, link_levels, cfg, now, mask))
+        Ok((caps, pins, link_levels, cfg, now, mask, plan.setup()))
     };
-    let (caps, pins, link_levels, cfg, now, mask) = match set_up(&mut wire) {
+    let (caps, pins, link_levels, cfg, now, mask, setup) = match set_up(&mut wire) {
         Ok(done) => done,
         // After a resume, a break or silence may pass: the session goes on
         // under its new id, kept for the next try.
@@ -589,7 +594,11 @@ where
         event: false,
         lost: 0,
     });
-    let spare = spare_outputs(&config, &pins);
+    let set_outputs: Vec<u8> = setup
+        .iter()
+        .filter(|(_, mode)| **mode == PinMode::Output)
+        .map(|(&pin, _)| pin)
+        .collect();
     let shared = Arc::new(Shared {
         state: Mutex::new(State {
             power: vec![true; config.lanes.len()],
@@ -637,6 +646,8 @@ where
                     label: pin.label.clone(),
                     input: pin.input,
                     output: pin.output,
+                    pull_up: pin.pull_up,
+                    pull_down: pin.pull_down,
                 })
                 .collect(),
         },
@@ -646,6 +657,7 @@ where
         proving: Mutex::new(()),
         pins,
         config: config.clone(),
+        setup,
     });
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
@@ -661,7 +673,7 @@ where
         catch_up_to: None,
         safe_at: None,
         tracker,
-        spare,
+        set_outputs,
         config,
         shared,
         latest: now,
@@ -706,21 +718,52 @@ fn set_bit(mask: &mut Inputs, pin: u8, level: Level) {
     }
 }
 
-/// The output-only pins the wiring leaves unused, if it asks for them
-/// (`WiringConfig::spare_outputs`): configured low, to be set directly.
-fn spare_outputs(config: &WiringConfig, pins: &[Pin]) -> Vec<u8> {
-    if !config.spare_outputs {
-        return Vec::new();
+/// The pins set up beside the wiring, as it asks (`WiringConfig::pin_setup`),
+/// leaving out those the wiring uses itself.
+fn extra_pins(
+    config: &WiringConfig,
+    pins: &[Pin],
+    used: &BTreeMap<u8, PinMode>,
+) -> Result<BTreeMap<u8, PinMode>, OpenError> {
+    let free = |pin: &u8| !used.contains_key(pin);
+    match &config.pin_setup {
+        PinSetup::Wiring => Ok(BTreeMap::new()),
+        PinSetup::Every => Ok(pins
+            .iter()
+            .filter(|pin| free(&pin.id))
+            .filter_map(|pin| {
+                let mode = if pin.input {
+                    PinMode::Input(if pin.pull_up { Pull::Up } else { Pull::None })
+                } else if pin.output {
+                    PinMode::Output
+                } else {
+                    return None;
+                };
+                Some((pin.id, mode))
+            })
+            .collect()),
+        PinSetup::Chosen(chosen) => {
+            let mut extra = BTreeMap::new();
+            for (&number, &mode) in chosen.iter().filter(|(number, _)| free(number)) {
+                let problem = |problem| Err(OpenError::Pin(number, problem));
+                let Some(pin) = pins.iter().find(|pin| pin.id == number) else {
+                    return problem(PinProblem::NoSuchPin);
+                };
+                match mode {
+                    PinMode::Off => continue,
+                    PinMode::Input(_) if !pin.input => return problem(PinProblem::NotInput),
+                    PinMode::Input(Pull::Up) if !pin.pull_up => return problem(PinProblem::NoPull),
+                    PinMode::Input(Pull::Down) if !pin.pull_down => {
+                        return problem(PinProblem::NoPull);
+                    }
+                    PinMode::Output if !pin.output => return problem(PinProblem::NotOutput),
+                    PinMode::Input(_) | PinMode::Output => {}
+                }
+                extra.insert(number, mode);
+            }
+            Ok(extra)
+        }
     }
-    let used: Vec<u8> = config
-        .switched_outputs(&[], Lights::default())
-        .into_iter()
-        .map(|(output, _)| output.number)
-        .collect();
-    pins.iter()
-        .filter(|pin| pin.output && !pin.input && !used.contains(&pin.id))
-        .map(|pin| pin.id)
-        .collect()
 }
 
 /// The configuration the wiring asks of the device.
@@ -781,8 +824,21 @@ impl Plan {
             }
             outputs.insert(number, (level, safe[&number]));
         }
-        for number in spare_outputs(config, pins) {
-            outputs.insert(number, (Level::Low, Level::Low));
+        let used: BTreeMap<u8, PinMode> = inputs
+            .iter()
+            .map(|(&pin, &(pull, _))| (pin, PinMode::Input(pull)))
+            .chain(outputs.keys().map(|&pin| (pin, PinMode::Output)))
+            .collect();
+        for (number, mode) in extra_pins(config, pins, &used)? {
+            match mode {
+                PinMode::Input(pull) => {
+                    inputs.insert(number, (pull, SENSOR_DEBOUNCE_US));
+                }
+                PinMode::Output => {
+                    outputs.insert(number, (Level::Low, Level::Low));
+                }
+                PinMode::Off => {}
+            }
         }
         // Every chaos input holds every relay off: a button until the race
         // releases it, a switch while it is on. A link sets its output's
@@ -815,6 +871,15 @@ impl Plan {
             links,
             watchdog_ms,
         })
+    }
+
+    /// What each pin set up is.
+    fn setup(&self) -> BTreeMap<u8, PinMode> {
+        self.inputs
+            .iter()
+            .map(|(&pin, &(pull, _))| (pin, PinMode::Input(pull)))
+            .chain(self.outputs.keys().map(|&pin| (pin, PinMode::Output)))
+            .collect()
     }
 
     /// The configuration lines between `CFG BEGIN` and `CFG END`.
@@ -1397,6 +1462,8 @@ pub struct OsrpController {
     proving: Mutex<()>,
     pins: Vec<Pin>,
     config: WiringConfig,
+    /// What each pin set up is (`setup`).
+    setup: BTreeMap<u8, PinMode>,
 }
 
 impl Controller for OsrpController {
@@ -1970,19 +2037,11 @@ impl OsrpController {
         &self.pins
     }
 
-    /// The outputs configured on the device, by pin: those the wiring
-    /// switches and its spare ones (`WiringConfig::spare_outputs`).
-    pub fn configured_outputs(&self) -> Vec<u8> {
-        let mut pins: Vec<u8> = self
-            .config
-            .switched_outputs(&[], Lights::default())
-            .into_iter()
-            .map(|(output, _)| output.number)
-            .chain(spare_outputs(&self.config, &self.pins))
-            .collect();
-        pins.sort_unstable();
-        pins.dedup();
-        pins
+    /// What each pin set up on the device is: those the wiring uses and
+    /// the extra ones it asks for (`WiringConfig::pin_setup`); a pin not
+    /// listed is not set up. Empty in a session to manage the device.
+    pub fn setup(&self) -> &BTreeMap<u8, PinMode> {
+        &self.setup
     }
 
     /// Sets outputs directly (`pin`, high), e.g. to find out where a relay
@@ -2052,9 +2111,9 @@ struct Worker<P> {
     safe_at: Option<Instant>,
     tracker: Tracker,
     config: WiringConfig,
-    /// The spare outputs configured (`spare_outputs`), low unless set
-    /// directly.
-    spare: Vec<u8>,
+    /// Every output set up, the wiring's and the extra ones
+    /// (`WiringConfig::pin_setup`), which are low unless set directly.
+    set_outputs: Vec<u8>,
     shared: Arc<Shared>,
     /// The next event number expected.
     expected: u32,
@@ -2809,7 +2868,9 @@ impl<P: Read + Write> Worker<P> {
             .into_iter()
             .map(|(output, on)| (output.number, output_level(output.on, on)))
             .collect();
-        levels.extend(self.spare.iter().map(|&pin| (pin, Level::Low)));
+        for &pin in &self.set_outputs {
+            levels.entry(pin).or_insert(Level::Low);
+        }
         if let Some(direct) = &state.direct {
             for (pin, level) in direct {
                 if let Some(slot) = levels.get_mut(pin) {
@@ -2967,6 +3028,8 @@ mod tests {
                 label: "P3".into(),
                 input: true,
                 output: true,
+                pull_up: true,
+                pull_down: true,
             }
         );
     }
@@ -3117,15 +3180,39 @@ mod tests {
         (device, fake)
     }
 
-    #[test]
-    fn spare_outputs_are_configured_low_and_set_directly() {
+    fn configured(fake: &Arc<Mutex<FakeState>>) -> (Vec<u8>, Vec<u8>) {
+        let fake = state(fake);
+        let cfg = &fake.cfg.as_ref().unwrap().0;
+        let pins = |kind: &str| {
+            cfg.iter()
+                .filter_map(|line| {
+                    let words: Vec<&str> = line.split_whitespace().collect();
+                    (words.first() == Some(&kind)).then(|| words[1].parse().unwrap())
+                })
+                .collect()
+        };
+        (pins("IN"), pins("OUT"))
+    }
+
+    fn start_with(setup: PinSetup) -> Result<(Osrp, Arc<Mutex<FakeState>>), OpenError> {
         let (device, fake) = device_with_relays();
         let mut config = config();
-        config.spare_outputs = true;
-        let osrp = start(device, config, timing()).unwrap();
-        // Only the output-only pins: 1–8 might have something wired.
-        let configured: Vec<u8> = state(&fake).outputs.keys().copied().collect();
-        assert_eq!(configured, [3, 4, 9, 10]);
+        config.pin_setup = setup;
+        start(device, config, timing()).map(|osrp| (osrp, fake))
+    }
+
+    #[test]
+    fn every_pin_is_set_up_as_what_it_can_be() {
+        let (osrp, fake) = start_with(PinSetup::Every).unwrap();
+        // Pins that can be inputs become inputs, pulled up where they can
+        // be; the relays outputs; the wiring keeps its own.
+        assert_eq!(
+            configured(&fake),
+            (vec![1, 2, 5, 6, 7, 8, 11], vec![3, 4, 9, 10])
+        );
+        let setup = osrp.controller.setup();
+        assert_eq!(setup[&6], PinMode::Input(Pull::Up));
+        assert_eq!(setup[&9], PinMode::Output);
         let first = vec![
             (3, Level::High),
             (4, Level::High),
@@ -3148,14 +3235,57 @@ mod tests {
         wait_until("confirmed", || osrp.controller.io().unwrap().outputs[9]);
         osrp.controller.set_outputs(None);
         wait_until("handed back", || state(&fake).outs.last() == Some(&first));
+        // An extra input reports its changes.
+        state(&fake).set_input(11, Level::High);
+        wait_until("input high", || osrp.controller.io().unwrap().inputs[10]);
+        state(&fake).set_input(11, Level::Low);
+        wait_until("input low", || !osrp.controller.io().unwrap().inputs[10]);
     }
 
     #[test]
-    fn spare_outputs_are_left_alone_unless_asked_for() {
-        let (device, fake) = device_with_relays();
-        let _osrp = start(device, config(), timing()).unwrap();
-        let configured: Vec<u8> = state(&fake).outputs.keys().copied().collect();
-        assert_eq!(configured, [3, 4]);
+    fn chosen_pins_are_set_up_as_chosen() {
+        let chosen = BTreeMap::from([
+            (6, PinMode::Output),
+            (7, PinMode::Input(Pull::Down)),
+            (9, PinMode::Off),
+            // The wiring's own pins stay as it has them.
+            (3, PinMode::Input(Pull::None)),
+        ]);
+        let (osrp, fake) = start_with(PinSetup::Chosen(chosen)).unwrap();
+        assert_eq!(configured(&fake), (vec![1, 2, 5, 7], vec![3, 4, 6]));
+        assert_eq!(osrp.controller.setup()[&7], PinMode::Input(Pull::Down));
+        assert!(!osrp.controller.setup().contains_key(&9));
+    }
+
+    #[test]
+    fn a_pin_cannot_be_chosen_as_what_it_cannot_be() {
+        let refused =
+            |number, mode| match start_with(PinSetup::Chosen(BTreeMap::from([(number, mode)]))) {
+                Err(OpenError::Pin(pin, problem)) => Some((pin, problem)),
+                _ => None,
+            };
+        assert_eq!(
+            refused(9, PinMode::Input(Pull::None)),
+            Some((9, PinProblem::NotInput))
+        );
+        assert_eq!(
+            refused(11, PinMode::Output),
+            Some((11, PinProblem::NotOutput))
+        );
+        assert_eq!(
+            refused(11, PinMode::Input(Pull::Down)),
+            Some((11, PinProblem::NoPull))
+        );
+        assert_eq!(
+            refused(40, PinMode::Output),
+            Some((40, PinProblem::NoSuchPin))
+        );
+    }
+
+    #[test]
+    fn only_the_wiring_is_set_up_for_a_race() {
+        let (_osrp, fake) = start_with(PinSetup::Wiring).unwrap();
+        assert_eq!(configured(&fake), (vec![1, 2, 5], vec![3, 4]));
     }
 
     fn button_config() -> WiringConfig {
