@@ -183,7 +183,7 @@
 </script>
 
 {#if showsKeys(device)}
-  <section class="panel">
+  <section class="panel wide">
     <h2>{t('controller_page.key.title')}</h2>
     <p>
       {t(device.key_stored ? 'controller_page.key.stored' : 'controller_page.key.none')}
@@ -237,7 +237,7 @@
 {/if}
 
 {#if showsFirmware(device)}
-  <section class="panel">
+  <section class="panel wide">
     <h2>{t('controller_page.firmware.title')}</h2>
     {#if device.update_max !== null}
       <p class="hint">

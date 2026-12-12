@@ -181,7 +181,7 @@
 {/if}
 
 {#if selected !== null}
-  <section class="panel">
+  <section class="panel wide">
     <h2>{t('controller_page.found.device')} <code>{selected}</code></h2>
     <p class="hint">{t('controller_page.found.chosen')}</p>
     {#if selectedHeld}
@@ -205,7 +205,7 @@
 {:else if page === null}
   {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
 {:else if device === null}
-  <section class="panel">
+  <section class="panel wide">
     <h2>{t('controller_page.title')}</h2>
     {#if page.held_elsewhere}
       <p>{t('controller_page.held_elsewhere', { kind: t(controllerKindKey(page.kind)) })}</p>
@@ -223,7 +223,7 @@
     {/if}
   </section>
 {:else}
-  <section class="panel">
+  <section class="panel wide">
     <h2>{device.name || t('controller_page.title')}</h2>
     <dl class="facts">
       <dt>{t('controller_page.uid')}</dt>
@@ -268,7 +268,7 @@
   </section>
 
   {#if hasSettings}
-    <form class="panel form" onsubmit={save}>
+    <form class="panel wide form" onsubmit={save}>
       <h2>{t('controller_page.settings')}</h2>
       <p class="hint">{t('controller_page.settings_hint')}</p>
       {#if device.settings_error}
@@ -401,7 +401,7 @@
       {/if}
     </form>
 
-    <section class="panel">
+    <section class="panel wide">
       <h2>{t('controller_page.restart')}</h2>
       <p class="hint">{t('controller_page.restart_hint')}</p>
       <div class="buttons">

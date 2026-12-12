@@ -239,6 +239,12 @@ a.button.primary {
   background: var(--surface);
 }
 
+/* A panel as wide as the page's content, for pages with tables and
+   long values (the controller page, the connector test). */
+.panel.wide {
+  max-width: none;
+}
+
 .panel h2 {
   margin: 0;
 }
