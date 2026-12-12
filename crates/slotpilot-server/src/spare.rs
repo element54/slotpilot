@@ -94,10 +94,15 @@ pub trait Reach: Send + Sync {
     fn nearby(&self) -> Vec<BleDeviceDto>;
     /// Asks the device `INFO`, which disturbs no race, and nothing else.
     fn info(&self, target: &SpareTarget) -> Result<Info, OpenError>;
-    /// Opens a session to manage the device (`osrp::manage`); never with
-    /// one another host holds (`OpenError::Held`). The network address
-    /// connected to, if any.
-    fn manage(&self, target: &SpareTarget) -> Result<(osrp::Osrp, Option<String>), OpenError>;
+    /// Opens a session to manage the device (`osrp::manage`), going on
+    /// with `session` first if given (one of this service's lost without
+    /// `BYE`); never with one another host holds (`OpenError::Held`). The
+    /// network address connected to, if any.
+    fn manage(
+        &self,
+        target: &SpareTarget,
+        session: Option<&str>,
+    ) -> Result<(osrp::Osrp, Option<String>), OpenError>;
 }
 
 /// The serial ports, the network and the Bluetooth LE radio of the service
@@ -162,22 +167,26 @@ impl Reach for HardwareReach {
         }
     }
 
-    fn manage(&self, target: &SpareTarget) -> Result<(osrp::Osrp, Option<String>), OpenError> {
+    fn manage(
+        &self,
+        target: &SpareTarget,
+        session: Option<&str>,
+    ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
         let timing = osrp::Timing::default();
         let (device, address) = match target {
             SpareTarget::Serial(port) => {
                 let port = osrp::open_port(port)?;
-                (osrp::manage(port, timing, None)?, None)
+                (osrp::manage(port, timing, None, session)?, None)
             }
             SpareTarget::Tcp(uid) => {
                 let connected = self.network.connect(&OsrpTarget::Uid(uid.clone()))?;
                 let address = connected.address();
-                let device = osrp::manage(connected.stream, timing, Some(uid))?;
+                let device = osrp::manage(connected.stream, timing, Some(uid), session)?;
                 (device, address)
             }
             SpareTarget::Ble(uid) => {
                 let stream = self.bluetooth.connect(uid, osrp::Search::Everywhere)?;
-                (osrp::manage(stream, timing, Some(uid))?, None)
+                (osrp::manage(stream, timing, Some(uid), session)?, None)
             }
         };
         device.controller.set_transport(target.transport());
@@ -229,6 +238,9 @@ struct Inner {
     /// Whether the session must stay open whatever else: a firmware
     /// update of the device runs.
     busy: Mutex<Check>,
+    /// A session whose connection broke without `BYE`: the device keeps
+    /// it for 60 s, so the next session with that device goes on with it.
+    lost: Mutex<Option<(SpareTarget, String)>>,
 }
 
 struct Session {
@@ -261,6 +273,7 @@ impl Spares {
             session: Mutex::new(None),
             allowed: Mutex::new(Arc::new(|| true)),
             busy: Mutex::new(Arc::new(|| false)),
+            lost: Mutex::new(None),
         });
         let weak = Arc::downgrade(&inner);
         let _ = thread::Builder::new()
@@ -312,9 +325,14 @@ impl Spares {
             });
         }
         if let Some(old) = session.take() {
-            old.device.controller.close();
+            end(&self.inner, old);
         }
-        let (device, address) = self.inner.reach.manage(target)?;
+        let lost = lock(&self.inner.lost)
+            .clone()
+            .filter(|(lost, _)| lost == target)
+            .map(|(_, id)| id);
+        let (device, address) = self.inner.reach.manage(target, lost.as_deref())?;
+        *lock(&self.inner.lost) = None;
         let hello = device.controller.hello();
         tracing::info!(
             "OSRP device {} ({}) on {}: a session to manage it",
@@ -354,8 +372,21 @@ fn reap(inner: &Weak<Inner>) {
         });
         if over && let Some(session) = session.take() {
             tracing::debug!("the session with {} ends", session.target.link());
-            session.device.controller.close();
+            end(&inner, session);
         }
+    }
+}
+
+/// Ends `session` with `BYE`, so the device is free at once; one whose
+/// connection broke without it is remembered, to go on with.
+fn end(inner: &Inner, session: Session) {
+    let controller = &session.device.controller;
+    if controller.ended().is_some() {
+        if let Some(id) = controller.session() {
+            *lock(&inner.lost) = Some((session.target.clone(), id));
+        }
+    } else {
+        controller.close();
     }
 }
 
@@ -413,9 +444,13 @@ pub(crate) mod tests {
             osrp::identify(stream, Duration::from_secs(1)).map(|(info, _)| info)
         }
 
-        fn manage(&self, target: &SpareTarget) -> Result<(osrp::Osrp, Option<String>), OpenError> {
+        fn manage(
+            &self,
+            target: &SpareTarget,
+            session: Option<&str>,
+        ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
             let stream = FakeDevice::connect(&self.find(target)?).map_err(OpenError::Connect)?;
-            let device = osrp::manage(stream, osrp::Timing::default(), None)?;
+            let device = osrp::manage(stream, osrp::Timing::default(), None, session)?;
             device.controller.set_transport(target.transport());
             Ok((device, None))
         }
@@ -521,5 +556,31 @@ pub(crate) mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(fake.lock().unwrap().received_starting("BYE").len(), 2);
+    }
+
+    #[test]
+    fn a_session_whose_connection_broke_goes_on_rather_than_being_held() {
+        let reach = FakeReach::default();
+        let fake = spare("5BA2");
+        lock(&reach.ports).insert("COM7".into(), fake.clone());
+        let spares = Spares::new(Arc::new(reach));
+        let target = SpareTarget::Serial("COM7".into());
+        let first = spares.open(&target).unwrap();
+        let id = first.controller.session().unwrap();
+        // The cable is pulled: no BYE, the device keeps the session.
+        fake.lock().unwrap().cut();
+        let until = Instant::now() + Duration::from_secs(5);
+        while spares.current().is_some() {
+            assert!(Instant::now() < until, "still open");
+            thread::sleep(Duration::from_millis(10));
+        }
+        let again = spares.open(&target).unwrap();
+        assert!(again.controller.session().is_some());
+        let fake = fake.lock().unwrap();
+        assert_eq!(
+            fake.received_starting(&format!("HELLO 1 resume={id}"))
+                .len(),
+            1
+        );
     }
 }

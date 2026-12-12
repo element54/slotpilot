@@ -311,14 +311,21 @@ where
 /// of a race. The device is not configured (its configuration stays as
 /// it is), no events are started and no output is set, so a spare device
 /// set up this way keeps what its own track needs; it stays in the safe
-/// state it is in without a session. A break ends the session.
-pub fn manage<P>(port: P, timing: Timing, uid: Option<&str>) -> Result<Osrp, OpenError>
+/// state it is in without a session. A break ends the connection; with
+/// `session`, the id of such a session lost without `BYE`, it goes on with
+/// that one first, so the device does not refuse it as held.
+pub fn manage<P>(
+    port: P,
+    timing: Timing,
+    uid: Option<&str>,
+    session: Option<&str>,
+) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
     let mode = Mode {
         manage: true,
-        session: None,
+        session: session.map(str::to_owned),
     };
     begin_in(
         port,
@@ -3363,7 +3370,7 @@ mod tests {
     #[test]
     fn bye_whose_answer_is_lost_is_confirmed_with_info() {
         let (device, fake) = FakeDevice::new();
-        let osrp = manage(device, timing(), None).unwrap();
+        let osrp = manage(device, timing(), None, None).unwrap();
         state(&fake).mute.push("BYE".into());
         osrp.controller.close();
         wait_until("the session ends", || osrp.controller.ended().is_some());
@@ -3381,7 +3388,7 @@ mod tests {
         let (device, fake) = FakeDevice::new();
         with_settings(&fake);
         state(&fake).caps.retain(|cap| cap != "io");
-        let osrp = manage(device, timing(), None).unwrap();
+        let osrp = manage(device, timing(), None, None).unwrap();
         let settings = osrp.controller.settings().unwrap();
         assert_eq!(settings.len(), 3);
         osrp.controller
@@ -3400,7 +3407,7 @@ mod tests {
         let (device, fake) = FakeDevice::new();
         state(&fake).held_elsewhere = true;
         assert!(matches!(
-            manage(device, timing(), None),
+            manage(device, timing(), None, None),
             Err(OpenError::Held)
         ));
         assert!(state(&fake).received_starting("HELLO").is_empty());
