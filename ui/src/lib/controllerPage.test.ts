@@ -17,6 +17,7 @@ import {
   toggled,
   valueProblem,
   deviceNameProblem,
+  keyState,
 } from './controllerPage';
 
 function setting(fields: Partial<ControllerSetting>): ControllerSetting {
@@ -274,5 +275,22 @@ describe('deviceNameProblem', () => {
 
   it('judges the name as sent, without outer spaces', () => {
     expect(deviceNameProblem(`  ${'x'.repeat(32)}  `)).toBeNull();
+  });
+});
+
+describe('keyState', () => {
+  const state = (key_stored: boolean, key_on_device: boolean | null) =>
+    keyState({ key_stored, key_on_device });
+
+  it('says what the device and the service each have', () => {
+    expect(state(true, true)).toBe('both');
+    expect(state(false, true)).toBe('device_only');
+    expect(state(true, false)).toBe('stored_only');
+    expect(state(false, false)).toBe('none');
+  });
+
+  it('says only what the service keeps while the device is not asked', () => {
+    expect(state(true, null)).toBe('stored');
+    expect(state(false, null)).toBe('not_stored');
   });
 });

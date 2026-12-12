@@ -348,6 +348,11 @@ pub struct OsrpDeviceDto {
     /// Whether the service keeps a key of the device, to prove protected
     /// actions with.
     pub key_stored: bool,
+    /// Whether the device has a key, as it says when asked (`AUTH`); `null`
+    /// if it offers no proofs, or while nothing is asked of it (a run, the
+    /// start lights). It does not say whether the key kept is the same.
+    #[schema(required = true)]
+    pub key_on_device: Option<bool>,
     /// The largest firmware image it takes; `null` if it cannot be updated
     /// over the connection (capability `update`).
     #[schema(required = true)]
@@ -544,6 +549,11 @@ fn device_of(
         settings_error,
         settings_changed: osrp.settings_changed(),
         key_stored,
+        key_on_device: if quiet {
+            None
+        } else {
+            osrp.has_key(None).ok().flatten()
+        },
         update_max: osrp
             .has("update")
             .then(|| osrp.update_max().map(|max| max as u64))
@@ -2587,6 +2597,9 @@ mod tests {
         let f = fixture();
         let (osrp, fake) = f.connect_device();
         let admin = Some(f.admin.as_str());
+        // The device says it has no key yet.
+        let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
+        assert_eq!(page["device"]["key_on_device"], false);
         let (status, _) = f
             .send(
                 Some(&f.race_control),
@@ -2614,6 +2627,7 @@ mod tests {
         assert_eq!(fake.lock().unwrap().key, Some(kept.clone()));
         let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
         assert_eq!(page["device"]["key_stored"], true);
+        assert_eq!(page["device"]["key_on_device"], true);
         // A new one is proved with the kept one.
         let (status, _) = f
             .send(

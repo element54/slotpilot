@@ -11,7 +11,13 @@
     failureText,
   } from './lib/api';
   import { confirmDialog } from './lib/confirm';
-  import { isKey, showsFirmware, showsKeys, versionFromFileName } from './lib/controllerPage';
+  import {
+    isKey,
+    keyState,
+    showsFirmware,
+    showsKeys,
+    versionFromFileName,
+  } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
   import Copy from '@lucide/svelte/icons/copy';
@@ -36,6 +42,16 @@
 
   /** How often a running update is asked about. */
   const POLL_MS = 500;
+
+  /** What the key panel says for each `keyState`. */
+  const keyText: Record<ReturnType<typeof keyState>, MessageKey> = {
+    both: 'controller_page.key.both',
+    device_only: 'controller_page.key.device_only',
+    stored_only: 'controller_page.key.stored_only',
+    none: 'controller_page.key.none_anywhere',
+    stored: 'controller_page.key.stored',
+    not_stored: 'controller_page.key.none',
+  };
 
   let message = $state<{ text: string; ok: boolean } | null>(null);
   let entered = $state('');
@@ -185,9 +201,7 @@
 {#if showsKeys(device)}
   <section class="panel wide">
     <h2>{t('controller_page.key.title')}</h2>
-    <p>
-      {t(device.key_stored ? 'controller_page.key.stored' : 'controller_page.key.none')}
-    </p>
+    <p>{t(keyText[keyState(device)])}</p>
     <p class="hint">{t('controller_page.key.hint')}</p>
     {#if !serial}
       <p class="hint">{t('controller_page.key.needs_cable')}</p>

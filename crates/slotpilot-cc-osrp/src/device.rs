@@ -1726,6 +1726,31 @@ impl OsrpController {
         }
     }
 
+    /// Whether the device has a key (section 7.2): `None` if it offers
+    /// no proofs at all (no `auth=hmac` in `HELLO`). Asked with `AUTH
+    /// hmac`, which a device without a key answers `auth_required`; the
+    /// nonce it gives otherwise goes unused, and nothing else changes. Not
+    /// while a proof is under way, whose nonce it would drop. `guard`, if
+    /// given, is asked right before `AUTH` goes out.
+    pub fn has_key(&self, guard: Option<Guard>) -> Result<Option<bool>, SettingsError> {
+        if self.hello().auth.as_deref() != Some("hmac") {
+            return Ok(None);
+        }
+        let _one_by_one = self
+            .proving
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match self.nonce(guard) {
+            Ok(_) => Ok(Some(true)),
+            Err(SettingsError::Request(RequestError::Refused(code, _)))
+                if code == "auth_required" =>
+            {
+                Ok(Some(false))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn proof(&self, key: &Key, nonce: &[u8], action: &Action) -> String {
         auth::proof(key, nonce, &self.hello().uid, action)
     }
@@ -4014,6 +4039,19 @@ mod tests {
         state(&fake).push_event(vec!["SETTING".into(), "brightness".into(), "5".into()]);
         wait_until("the event", || osrp.controller.settings_changed() == 1);
         assert!(osrp.controller.ended().is_none());
+    }
+
+    #[test]
+    fn the_device_says_whether_it_has_a_key() {
+        // Without proofs at all, there is nothing to ask.
+        let (osrp, _fake) = connect();
+        assert_eq!(osrp.controller.has_key(None), Ok(None));
+        let (device, fake) = FakeDevice::new();
+        state(&fake).caps.push("update".into());
+        let osrp = start(device, config(), timing()).unwrap();
+        assert_eq!(osrp.controller.has_key(None), Ok(Some(false)));
+        state(&fake).key = Some(Key::from_hex(&"ab".repeat(32)).unwrap());
+        assert_eq!(osrp.controller.has_key(None), Ok(Some(true)));
     }
 
     #[test]

@@ -2168,6 +2168,13 @@
             "description": "Whether a host holds it now (this service, while connected).",
             "type": "boolean"
           },
+          "key_on_device": {
+            "description": "Whether the device has a key, as it says when asked (`AUTH`); `null`\nif it offers no proofs, or while nothing is asked of it (a run, the\nstart lights). It does not say whether the key kept is the same.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "key_stored": {
             "description": "Whether the service keeps a key of the device, to prove protected\nactions with.",
             "type": "boolean"
@@ -2259,6 +2266,7 @@
           "settings_error",
           "settings_changed",
           "key_stored",
+          "key_on_device",
           "update_max",
           "bootloader"
         ],
