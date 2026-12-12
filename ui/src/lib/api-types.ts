@@ -262,6 +262,156 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/controller/bootloader': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Restart the OSRP device into its bootloader
+     * @description `BOOTLOADER`, proved with the kept key: the device restarts into its
+     *     maker's bootloader, e.g. to be flashed over USB, and speaks no OSRP
+     *     until its firmware starts again. Only in setup.
+     *
+     *     Role: administrator.
+     */
+    post: operations['restartControllerIntoBootloader'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/controller/firmware': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * How the firmware update stands
+     * @description The last update since the service started: running with its progress,
+     *     done with the firmware the device reports now, or failed and why.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getControllerFirmwareUpdate'];
+    put?: never;
+    /**
+     * Update the OSRP device's firmware
+     * @description Begins updating the connected device with the image: `UPDATE BEGIN`
+     *     proved with the kept key over the image's SHA-256, the image in blocks,
+     *     `END`, `APPLY`; the device then restarts with it and the service
+     *     connects again. If the connection breaks meanwhile, the update begins
+     *     again. `GET` follows it. Only in setup; each command checks that again.
+     *
+     *     Role: administrator.
+     */
+    post: operations['updateControllerFirmware'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/controller/firmware/check': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check a firmware image
+     * @description Says what the image file is (size, and where the image says so, its
+     *     version, project and chip) and whether it fits the connected device;
+     *     nothing goes to the device.
+     *
+     *     Role: administrator.
+     */
+    post: operations['checkControllerFirmware'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/controller/key': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Show the OSRP device's key
+     * @description The key kept for the connected device, e.g. to keep it elsewhere or to
+     *     give it to another service.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getControllerKey'];
+    put?: never;
+    /**
+     * Set the OSRP device's key
+     * @description Sets a new key on the device with `KEY set` (a random one, or the one
+     *     given) and keeps it for the device's uid; while the device has a key,
+     *     the kept one proves the change. Only over a serial link (USB), only in
+     *     setup. A device whose key is not kept must have it cleared at the device
+     *     first (`device_has_key`).
+     *
+     *     Role: administrator.
+     */
+    post: operations['setControllerKey'];
+    /**
+     * Clear the OSRP device's key
+     * @description Clears the key on the device with `KEY clear`, proved with the kept
+     *     key, and forgets it. Only over a serial link (USB), only in setup.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['clearControllerKey'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/controller/key/stored': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Keep a key the OSRP device has
+     * @description Keeps the key given for the connected device, which has it already
+     *     (e.g. set by another service); nothing goes to the device.
+     *
+     *     Role: administrator.
+     */
+    put: operations['storeControllerKey'];
+    post?: never;
+    /**
+     * Forget the kept key of the OSRP device
+     * @description Forgets the key kept for the connected device; the device keeps it.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['forgetControllerKey'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/controller/restart': {
     parameters: {
       query?: never;
@@ -297,8 +447,10 @@ export interface paths {
      * Change settings of the OSRP device
      * @description Changes them together, as the device takes them: all or none. Each
      *     value is checked against the settings read afresh first. Settings the
-     *     device protects with a key (`auth`) cannot be changed yet; secrets are
-     *     never sent over TCP. Only in setup.
+     *     device protects with its key (`auth`) only administrators change
+     *     (`forbidden` for race control), proved with the key kept for the device
+     *     (`setting_protected` without one); secrets are never sent over TCP. Only
+     *     in setup.
      *
      *     Role: race control.
      */
@@ -2612,6 +2764,8 @@ export interface components {
       board: string;
       /** @description The id of this start of the device. */
       boot: string;
+      /** @description Whether it can restart into its maker's bootloader. */
+      bootloader: boolean;
       /** @description Its capabilities, as it reports them. */
       capabilities: components['schemas']['ControllerCapability'][];
       /** @description The id of its configuration in force; `null` for none. */
@@ -2624,6 +2778,11 @@ export interface components {
       firmware: string;
       /** @description Whether a host holds it now (this service, while connected). */
       held: boolean;
+      /**
+       * @description Whether the service keeps a key of the device, to prove protected
+       *     actions with.
+       */
+      key_stored: boolean;
       /** @description The name people gave it; empty for none. */
       name: string;
       /** @description The serial port, for a device on one. */
@@ -2647,6 +2806,12 @@ export interface components {
       settings_error: string | null;
       transport: components['schemas']['TransportDto'] | null;
       uid: string;
+      /**
+       * Format: int64
+       * @description The largest firmware image it takes; `null` if it cannot be updated
+       *     over the connection (capability `update`).
+       */
+      update_max: number | null;
     };
     /** @description The track controller and how the connection to it stands. */
     ControllerDto: {
@@ -2827,6 +2992,15 @@ export interface components {
     Credentials: {
       name: string;
       password: string;
+    };
+    /** @description A device's key. */
+    DeviceKey: {
+      /** @description 64 hex digits. */
+      key: string;
+    };
+    /** @description A key to set: given as 64 hex digits, or a new random one if left out. */
+    DeviceKeyChoice: {
+      key?: string | null;
     };
     /** @description What the page for testing the track profile shows. */
     Diagnostics: {
@@ -3073,8 +3247,13 @@ export interface components {
      *     - `unknown_setting` (404): The OSRP device has no setting with that key.
      *     - `invalid_setting_value` (400): A value the device's setting does not take.
      *     - `setting_protected` (409): Changing this setting needs a proof with the device's key, which the service cannot give yet.
-     *     - `insecure_link` (409): A secret is never sent over this connection (TCP).
+     *     - `insecure_link` (409): Not over this connection: a secret never over TCP, a key only over a serial link (USB).
      *     - `device_refused` (502): The device refused or did not answer.
+     *     - `no_device_key` (409): No key of the OSRP device is kept: set or enter one first.
+     *     - `device_has_key` (409): The OSRP device has a key the service does not keep: enter it, or clear it at the device.
+     *     - `invalid_key` (400): A key is 64 hex digits.
+     *     - `update_running` (409): A firmware update runs already.
+     *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
      *     - `backup_too_new` (409): The backup was made by a newer SlotPilot.
      *     - `backup_too_large` (413): The backup is larger than the service accepts.
@@ -3161,6 +3340,11 @@ export interface components {
       | 'setting_protected'
       | 'insecure_link'
       | 'device_refused'
+      | 'no_device_key'
+      | 'device_has_key'
+      | 'invalid_key'
+      | 'update_running'
+      | 'image_too_large'
       | 'invalid_backup'
       | 'backup_too_new'
       | 'backup_too_large'
@@ -3196,6 +3380,75 @@ export interface components {
       sectors: boolean;
       speed_trap: boolean;
       start_lights: boolean;
+    };
+    /** @description What a firmware image is, held against the connected device. */
+    FirmwareCheck: {
+      /** @description The device's board and firmware now. */
+      board: string;
+      /** @description Whether the image's chip fits the board; `null` if it cannot be told. */
+      board_matches: boolean | null;
+      firmware: string;
+      /** @description Whether the device takes an image of this size. */
+      fits: boolean;
+      /** @description What the image says about itself. */
+      image: components['schemas']['FirmwareImage'];
+      /**
+       * Format: int64
+       * @description The largest image the device takes.
+       */
+      max: number | null;
+      /** @description The SHA-256 of the image, upper-case hex. */
+      sha256: string;
+      /**
+       * Format: int64
+       * @description The image's size in bytes.
+       */
+      size: number;
+    };
+    /**
+     * @description What an image file says about itself, where it can be read: an ESP-IDF
+     *     application image names its chip, its version and its project.
+     */
+    FirmwareImage: {
+      /** @description The chip it is built for, e.g. `esp32s3`, if the image says. */
+      chip: string | null;
+      /** @description The name of the firmware's project, if the image says. */
+      project: string | null;
+      /** @description The image's firmware version, if the image says. */
+      version: string | null;
+    };
+    /** @description A firmware update, as the controller page follows it. */
+    FirmwareUpdate: {
+      /**
+       * Format: int32
+       * @description The attempt under way, from 1; one begins again from the start
+       *     after the connection broke.
+       */
+      attempt: number;
+      /** @description The device's own words, if any. */
+      detail: string | null;
+      /**
+       * @description Why it failed: `update_failed` (the device found the image broken),
+       *     `device_has_key` (it has another key), `not_in_setup`, `too_large`,
+       *     `not_connected` (it did not come back), `device_refused`.
+       */
+      error: string | null;
+      /** @description The firmware the device reports after its restart. */
+      firmware_after: string | null;
+      /** @description The firmware before, as the device said. */
+      firmware_before: string | null;
+      /**
+       * Format: int64
+       * @description Bytes sent of the image in this attempt, and in all.
+       */
+      sent: number;
+      state: components['schemas']['UpdateState'];
+      /** Format: int64 */
+      total: number;
+      /** @description The device updated. */
+      uid: string | null;
+      /** @description The version of the image, as given. */
+      version: string | null;
     };
     /** @description A tank as the race views show it. */
     Fuel: {
@@ -5322,6 +5575,11 @@ export interface components {
      * @enum {string}
      */
     TransportDto: 'serial' | 'tcp' | 'ble';
+    /**
+     * @description How a firmware update stands.
+     * @enum {string}
+     */
+    UpdateState: 'idle' | 'running' | 'done' | 'failed';
     /** @description A user account. */
     User: {
       /** Format: int64 */
@@ -6114,6 +6372,660 @@ export interface operations {
       };
     };
   };
+  restartControllerIntoBootloader: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The device restarts into its bootloader */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'not_in_setup'
+              | 'update_running'
+              | 'not_connected'
+              | 'unsupported'
+              | 'no_device_key'
+              | 'device_has_key';
+          };
+        };
+      };
+      /** @description The device refused or did not answer (`device_refused`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'device_refused';
+          };
+        };
+      };
+    };
+  };
+  getControllerFirmwareUpdate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The update */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FirmwareUpdate'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  updateControllerFirmware: {
+    parameters: {
+      query?: {
+        /** @description The image's version, for people (from the image or the file's name). */
+        version?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The image file */
+    requestBody?: {
+      content: {
+        'application/octet-stream': unknown;
+      };
+    };
+    responses: {
+      /** @description The update has begun */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No image (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), or an update runs (`update_running`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              'not_in_setup' | 'update_running' | 'not_connected' | 'unsupported' | 'no_device_key';
+          };
+        };
+      };
+      /** @description Larger than 16 MiB or than the device takes (`image_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'image_too_large';
+          };
+        };
+      };
+    };
+  };
+  checkControllerFirmware: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The image file */
+    requestBody?: {
+      content: {
+        'application/octet-stream': unknown;
+      };
+    };
+    responses: {
+      /** @description What the image is */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FirmwareCheck'];
+        };
+      };
+      /** @description No image (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No OSRP device is connected (`not_connected`), or it cannot be updated over the connection (`unsupported`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_connected' | 'unsupported';
+          };
+        };
+      };
+      /** @description Larger than 16 MiB (`image_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'image_too_large';
+          };
+        };
+      };
+    };
+  };
+  getControllerKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The key */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeviceKey'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No OSRP device is connected (`not_connected`), or no key of it is kept (`no_device_key`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_connected' | 'no_device_key';
+          };
+        };
+      };
+    };
+  };
+  setControllerKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeviceKeyChoice'];
+      };
+    };
+    responses: {
+      /** @description Set and kept */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not the expected JSON (`bad_request`), or no key of 64 hex digits (`invalid_key`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_key';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), or the device has a key that is not kept (`device_has_key`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'not_in_setup'
+              | 'update_running'
+              | 'not_connected'
+              | 'insecure_link'
+              | 'device_has_key';
+          };
+        };
+      };
+      /** @description The device refused or did not answer (`device_refused`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'device_refused';
+          };
+        };
+      };
+    };
+  };
+  clearControllerKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cleared and forgotten */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has another key (`device_has_key`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'not_in_setup'
+              | 'update_running'
+              | 'not_connected'
+              | 'insecure_link'
+              | 'no_device_key'
+              | 'device_has_key';
+          };
+        };
+      };
+      /** @description The device refused or did not answer (`device_refused`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'device_refused';
+          };
+        };
+      };
+    };
+  };
+  storeControllerKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeviceKey'];
+      };
+    };
+    responses: {
+      /** @description Kept */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not the expected JSON (`bad_request`), or no key of 64 hex digits (`invalid_key`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_key';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No OSRP device is connected (`not_connected`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_connected';
+          };
+        };
+      };
+    };
+  };
+  forgetControllerKey: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Forgotten, or none was kept */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No OSRP device is connected (`not_connected`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_connected';
+          };
+        };
+      };
+    };
+  };
   restartController: {
     parameters: {
       query?: never;
@@ -6157,7 +7069,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6165,7 +7077,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'not_connected' | 'unsupported';
+            error?: 'not_in_setup' | 'update_running' | 'not_connected' | 'unsupported';
           };
         };
       };
@@ -6256,7 +7168,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key (`setting_protected`), or a secret over TCP (`insecure_link`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`), or a secret over TCP (`insecure_link`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6266,9 +7178,11 @@ export interface operations {
             /** @enum {string} */
             error?:
               | 'not_in_setup'
+              | 'update_running'
               | 'not_connected'
               | 'unsupported'
               | 'setting_protected'
+              | 'device_has_key'
               | 'insecure_link';
           };
         };
