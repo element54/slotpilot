@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { ControllerSetting } from './api';
+import type { ControllerSetting, FoundDevice } from './api';
 import {
   changesOf,
   chosen,
   formValue,
   groupSettings,
   isKey,
+  foundDeviceName,
   lockedBecause,
+  sortFoundDevices,
   refreshForm,
   showsFirmware,
   showsKeys,
@@ -209,5 +211,45 @@ describe('keys and firmware', () => {
     expect(isKey('AB'.repeat(32))).toBe(true);
     expect(isKey('ab'.repeat(31))).toBe(false);
     expect(isKey('zz'.repeat(32))).toBe(false);
+  });
+});
+
+describe('devices found', () => {
+  const found = (fields: Partial<FoundDevice>): FoundDevice => ({
+    link: 'serial:COM7',
+    transport: 'serial',
+    port: 'COM7',
+    address: null,
+    uid: null,
+    name: null,
+    board: null,
+    firmware: null,
+    held: null,
+    safe: null,
+    profile: false,
+    managed: false,
+    error: null,
+    ...fields,
+  });
+
+  it('names a device by its name, its uid or its link', () => {
+    expect(foundDeviceName(found({ name: 'Spare', uid: '5BA2' }))).toBe('Spare');
+    expect(foundDeviceName(found({ uid: '5BA2' }))).toBe('5BA2');
+    expect(foundDeviceName(found({}))).toBe('serial:COM7');
+  });
+
+  it('lists the track profile device first, then USB, network and Bluetooth', () => {
+    const sorted = sortFoundDevices([
+      found({ link: 'ble:A1', transport: 'ble', uid: 'A1' }),
+      found({ link: 'tcp:B2', transport: 'tcp', uid: 'B2' }),
+      found({ link: 'serial:COM9', uid: 'C3' }),
+      found({ link: 'tcp:F00D', transport: 'tcp', uid: 'F00D', profile: true }),
+    ]);
+    expect(sorted.map((device) => device.link)).toEqual([
+      'tcp:F00D',
+      'serial:COM9',
+      'tcp:B2',
+      'ble:A1',
+    ]);
   });
 });

@@ -57,6 +57,7 @@ mod roster_api;
 mod run_api;
 mod run_log;
 mod session;
+mod spare;
 mod speech;
 mod speech_api;
 mod speech_prepare;
@@ -391,7 +392,15 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             app.clone(),
         )))
         .merge(controller_api::router(
-            controller_api::ControllerState::new(auth.clone(), app.clone(), db.clone()),
+            controller_api::ControllerState::new(
+                auth.clone(),
+                app.clone(),
+                db.clone(),
+                std::sync::Arc::new(spare::HardwareReach {
+                    network: osrp_network.clone(),
+                    bluetooth: osrp_bluetooth.clone(),
+                }),
+            ),
         ))
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),

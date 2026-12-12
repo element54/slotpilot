@@ -446,6 +446,11 @@ impl Link {
         self.inner.1.notify_all();
     }
 
+    /// The device the chosen track profile names, if it names one.
+    pub fn wanted_device(&self) -> Option<Device> {
+        self.lock().wanted.device().cloned()
+    }
+
     /// Whether the wanted OSRP device cannot be connected because another
     /// host holds it.
     pub fn held_elsewhere(&self) -> bool {

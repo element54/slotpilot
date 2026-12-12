@@ -2,7 +2,7 @@
 // settings shown as the device describes them, grouped, and changed in a
 // form. The service checks the same on its side (controller_api.rs).
 
-import type { ControllerDevice, ControllerSetting } from './api';
+import type { ControllerDevice, ControllerSetting, FoundDevice } from './api';
 
 /** Settings under one heading; `group` `null` for those without one. */
 export interface SettingGroup {
@@ -175,4 +175,22 @@ export function versionFromFileName(name: string): string | null {
 /** Whether a key typed is one: 64 hex digits. */
 export function isKey(text: string): boolean {
   return /^[0-9a-fA-F]{64}$/.test(text.trim());
+}
+
+/** How a device found is named: its name, else its uid, else its link. */
+export function foundDeviceName(device: FoundDevice): string {
+  return device.name ?? device.uid ?? device.link;
+}
+
+/** The devices found in the order people look for them: the track
+ * profile's first, then by name, devices on USB before those on the
+ * network and over Bluetooth LE. */
+export function sortFoundDevices(devices: readonly FoundDevice[]): FoundDevice[] {
+  const order = { serial: 0, tcp: 1, ble: 2 } as const;
+  return [...devices].sort(
+    (a, b) =>
+      Number(b.profile) - Number(a.profile) ||
+      order[a.transport] - order[b.transport] ||
+      foundDeviceName(a).localeCompare(foundDeviceName(b)),
+  );
 }

@@ -124,6 +124,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_key: true,
   update_running: true,
   not_held: true,
+  device_held: true,
   wrong_board: true,
   not_update_image: true,
   image_too_large: true,
@@ -189,6 +190,7 @@ export type TrackDiagnostics = Schemas['Diagnostics'];
  * controller page shows them. */
 export type ControllerPage = Schemas['ControllerPage'];
 export type ControllerDevice = Schemas['ControllerDevice'];
+export type FoundDevice = Schemas['FoundDevice'];
 /** A setting of an OSRP device, as the device describes it. */
 export type ControllerSetting = Schemas['ControllerSetting'];
 /** What a firmware image is, held against the connected device. */
@@ -360,6 +362,12 @@ export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): strin
 
 /** How a roster import went. */
 export type ImportCounts = Schemas['ImportCounts'];
+
+/** `path` about the found device `device` (its `link`), or about the
+ * track profile's device for `null`. */
+export function withDevice(path: string, device: string | null): string {
+  return device ? `${path}?${new URLSearchParams({ device })}` : path;
+}
 
 /** A refused request; `network` if the service could not be reached. */
 export class ApiError extends Error {
@@ -849,17 +857,27 @@ export class Api {
   }
 
   /** The controller of the chosen track profile and its OSRP device, with
-   * its settings read afresh. Administrators. */
-  controllerPage(): Promise<ControllerPage> {
-    return this.#request('GET', '/api/controller');
+   * its settings read afresh; or, with `device` (a found device's `link`),
+   * that device through a session of its own. Administrators. */
+  controllerPage(device: string | null = null): Promise<ControllerPage> {
+    return this.#request('GET', withDevice('/api/controller', device));
+  }
+
+  /** The OSRP devices found (serial ports, network, the last Bluetooth LE
+   * search), each asked `INFO` only. Administrators. */
+  foundControllers(): Promise<FoundDevice[]> {
+    return this.#request('GET', '/api/controller/devices');
   }
 
   /** Changes settings of the OSRP device together; whether some wait for
    * a restart. Administrators, in setup only. */
-  async changeControllerSettings(changes: Record<string, string>): Promise<boolean> {
+  async changeControllerSettings(
+    changes: Record<string, string>,
+    device: string | null = null,
+  ): Promise<boolean> {
     const changed: Schemas['SettingsChanged'] = await this.#request(
       'PUT',
-      '/api/controller/settings',
+      withDevice('/api/controller/settings', device),
       { changes } satisfies Schemas['SettingChanges'],
     );
     return changed.restart;
@@ -867,38 +885,41 @@ export class Api {
 
   /** Sets a new key on the OSRP device (random unless given) over USB and
    * keeps it. Administrators, in setup only. */
-  setControllerKey(key?: string): Promise<void> {
-    return this.#request('POST', '/api/controller/key', {
-      key: key ?? null,
+  setControllerKey(key: string | null = null, device: string | null = null): Promise<void> {
+    return this.#request('POST', withDevice('/api/controller/key', device), {
+      key,
     } satisfies Schemas['DeviceKeyChoice']);
   }
 
   /** The key kept for the OSRP device. Administrators. */
-  async controllerKey(): Promise<string> {
-    const kept: Schemas['DeviceKey'] = await this.#request('GET', '/api/controller/key');
+  async controllerKey(device: string | null = null): Promise<string> {
+    const kept: Schemas['DeviceKey'] = await this.#request(
+      'GET',
+      withDevice('/api/controller/key', device),
+    );
     return kept.key;
   }
 
   /** Clears the key on the OSRP device over USB and forgets it. */
-  clearControllerKey(): Promise<void> {
-    return this.#request('DELETE', '/api/controller/key');
+  clearControllerKey(device: string | null = null): Promise<void> {
+    return this.#request('DELETE', withDevice('/api/controller/key', device));
   }
 
   /** Keeps a key the OSRP device has already. */
-  storeControllerKey(key: string): Promise<void> {
-    return this.#request('PUT', '/api/controller/key/stored', {
+  storeControllerKey(key: string, device: string | null = null): Promise<void> {
+    return this.#request('PUT', withDevice('/api/controller/key/stored', device), {
       key,
     } satisfies Schemas['DeviceKey']);
   }
 
   /** Forgets the kept key; the device keeps it. */
-  forgetControllerKey(): Promise<void> {
-    return this.#request('DELETE', '/api/controller/key/stored');
+  forgetControllerKey(device: string | null = null): Promise<void> {
+    return this.#request('DELETE', withDevice('/api/controller/key/stored', device));
   }
 
   /** What a firmware image is, held against the OSRP device. */
-  checkFirmware(image: Blob): Promise<FirmwareCheck> {
-    return this.#send('POST', '/api/controller/firmware/check', {
+  checkFirmware(image: Blob, device: string | null = null): Promise<FirmwareCheck> {
+    return this.#send('POST', withDevice('/api/controller/firmware/check', device), {
       headers: { 'Content-Type': 'application/octet-stream' },
       body: image,
     });
@@ -906,9 +927,12 @@ export class Api {
 
   /** Begins updating the OSRP device with `image`; `firmwareUpdate`
    * follows it. Administrators, in setup only. */
-  updateFirmware(image: Blob, version: string | null): Promise<void> {
-    const query = version ? `?${new URLSearchParams({ version })}` : '';
-    return this.#send('POST', `/api/controller/firmware${query}`, {
+  updateFirmware(image: Blob, version: string | null, device: string | null = null): Promise<void> {
+    const query = new URLSearchParams();
+    if (version) query.set('version', version);
+    if (device) query.set('device', device);
+    const text = query.toString();
+    return this.#send('POST', `/api/controller/firmware${text ? `?${text}` : ''}`, {
       headers: { 'Content-Type': 'application/octet-stream' },
       body: image,
     });
@@ -920,19 +944,19 @@ export class Api {
   }
 
   /** Restarts the OSRP device into its bootloader. Administrators. */
-  controllerBootloader(): Promise<void> {
-    return this.#request('POST', '/api/controller/bootloader');
+  controllerBootloader(device: string | null = null): Promise<void> {
+    return this.#request('POST', withDevice('/api/controller/bootloader', device));
   }
 
-  /** Takes the OSRP device of the chosen track profile over from the
-   * computer that holds it. Administrators, in setup only. */
-  takeOverController(): Promise<void> {
-    return this.#request('POST', '/api/controller/take-over');
+  /** Takes the OSRP device over from the computer that holds it: the
+   * track profile's, or a found one. Administrators, in setup only. */
+  takeOverController(device: string | null = null): Promise<void> {
+    return this.#request('POST', withDevice('/api/controller/take-over', device));
   }
 
   /** Restarts the OSRP device. Administrators, in setup only. */
-  restartController(): Promise<void> {
-    return this.#request('POST', '/api/controller/restart');
+  restartController(device: string | null = null): Promise<void> {
+    return this.#request('POST', withDevice('/api/controller/restart', device));
   }
 
   /** The serial ports of the service machine. */

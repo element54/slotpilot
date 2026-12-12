@@ -286,6 +286,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/controller/devices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * OSRP devices found
+     * @description The OSRP devices found on the serial ports, on the network (mDNS) and
+     *     in the last search over Bluetooth LE (`POST /api/diagnostics/ble`
+     *     starts one), each asked with `INFO` only, which disturbs no race; the
+     *     device the chosen track profile uses is marked and not asked again.
+     *     Each one's `link` names it in the other requests of the controller
+     *     page (`device`), e.g. to set up a spare.
+     *
+     *     Role: administrator.
+     */
+    get: operations['listFoundControllers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/controller/firmware': {
     parameters: {
       query?: never;
@@ -475,11 +502,12 @@ export interface paths {
     /**
      * Take the OSRP device over from another computer
      * @description For the device the chosen track profile names, while another computer
-     *     holds it (`held_elsewhere`): the service greets it once all the same,
-     *     which ends the other computer's session and makes the device's outputs
-     *     safe; the service holds it from then on. Its later connections never
-     *     take a device over on their own. Only in setup; `GET` shows how it
-     *     went.
+     *     holds it (`held_elsewhere`), or a device found (`device`) that another
+     *     computer holds (`device_held`): the service greets it once all the
+     *     same, which ends the other computer's session and makes the device's
+     *     outputs safe; the service holds it from then on. Its later connections
+     *     never take a device over on their own. Only in setup; `GET` shows how
+     *     it went.
      *
      *     Role: administrator.
      */
@@ -2906,6 +2934,11 @@ export interface components {
      *     one is connected.
      */
     ControllerPage: {
+      /**
+       * @description The device found that is shown (its `link`), `null` for the device
+       *     of the chosen track profile.
+       */
+      chosen: string | null;
       device: components['schemas']['ControllerDevice'] | null;
       /**
        * @description Another computer holds the OSRP device the track profile names
@@ -3289,6 +3322,7 @@ export interface components {
      *     - `invalid_key` (400): A key is 64 hex digits.
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
      *     - `not_held` (409): No other computer holds the OSRP device: nothing to take over.
+     *     - `device_held` (409): Another computer holds the OSRP device found: take it over first.
      *     - `wrong_board` (409): The firmware image is made for another board.
      *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
@@ -3384,6 +3418,7 @@ export interface components {
       | 'invalid_key'
       | 'update_running'
       | 'not_held'
+      | 'device_held'
       | 'wrong_board'
       | 'not_update_image'
       | 'image_too_large'
@@ -3518,6 +3553,40 @@ export interface components {
        *     `other_version` (it reports another than the image's).
        */
       warning: string | null;
+    };
+    /** @description An OSRP device found besides, or as, the track profile's. */
+    FoundDevice: {
+      /** @description The network address, for a device on the network. */
+      address: string | null;
+      board: string | null;
+      /** @description Why it could not be asked, if so. */
+      error: string | null;
+      firmware: string | null;
+      /** @description Whether a host holds it now (`INFO`'s `held`). */
+      held: boolean | null;
+      /**
+       * @description How it is reached, to name it in the other requests (`device`):
+       *     `serial:<port>`, `tcp:<uid>` or `ble:<uid>`.
+       */
+      link: string;
+      /** @description This page manages it now, through a session of its own. */
+      managed: boolean;
+      name: string | null;
+      /** @description The serial port, for a device on one. */
+      port: string | null;
+      /**
+       * @description It is the device the chosen track profile uses: managed as that,
+       *     never through a session of its own.
+       */
+      profile: boolean;
+      /** @description Whether it is in the safe state. */
+      safe: boolean | null;
+      transport: components['schemas']['TransportDto'];
+      /**
+       * @description What `INFO` (or, over Bluetooth LE, the last search) said; `null`
+       *     where it was not asked or did not answer.
+       */
+      uid: string | null;
     };
     /** @description A tank as the race views show it. */
     Fuel: {
@@ -6398,7 +6467,14 @@ export interface operations {
   };
   getController: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6414,6 +6490,18 @@ export interface operations {
           'application/json': components['schemas']['ControllerPage'];
         };
       };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
       /** @description No valid login (`unauthorized`). */
       401: {
         headers: {
@@ -6441,11 +6529,30 @@ export interface operations {
           };
         };
       };
+      /** @description A device found (`device`) needs a session of its own: not while a run is under way (`not_in_setup`), not while another computer holds it (`device_held`), not while it cannot be reached (`not_connected`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup' | 'device_held' | 'not_connected';
+          };
+        };
+      };
     };
   };
   restartControllerIntoBootloader: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6459,6 +6566,18 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
       /** @description No valid login (`unauthorized`). */
       401: {
         headers: {
@@ -6486,7 +6605,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) or none (`device_has_no_key`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) or none (`device_has_no_key`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6501,7 +6620,8 @@ export interface operations {
               | 'unsupported'
               | 'no_device_key'
               | 'device_has_key'
-              | 'device_has_no_key';
+              | 'device_has_no_key'
+              | 'device_held';
           };
         };
       };
@@ -6514,6 +6634,53 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'device_refused';
+          };
+        };
+      };
+    };
+  };
+  listFoundControllers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The devices found */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FoundDevice'][];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
           };
         };
       };
@@ -6574,6 +6741,11 @@ export interface operations {
          *     it has one, counts instead.
          */
         version?: string;
+        /**
+         * @description A device found, by its `link`; the device of the chosen track
+         *     profile if left out.
+         */
+        device?: string;
       };
       header?: never;
       path?: never;
@@ -6632,7 +6804,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6647,7 +6819,8 @@ export interface operations {
               | 'unsupported'
               | 'no_device_key'
               | 'wrong_board'
-              | 'not_update_image';
+              | 'not_update_image'
+              | 'device_held';
           };
         };
       };
@@ -6667,7 +6840,14 @@ export interface operations {
   };
   checkControllerFirmware: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6727,7 +6907,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), or another upload runs (`update_running`) */
+      /** @description No OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6735,7 +6915,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'unsupported' | 'update_running';
+            error?: 'not_connected' | 'unsupported' | 'update_running' | 'device_held';
           };
         };
       };
@@ -6755,7 +6935,14 @@ export interface operations {
   };
   getControllerKey: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6769,6 +6956,18 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DeviceKey'];
+        };
+      };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
         };
       };
       /** @description No valid login (`unauthorized`). */
@@ -6798,7 +6997,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), or no key of it is kept (`no_device_key`) */
+      /** @description No OSRP device is connected (`not_connected`), or no key of it is kept (`no_device_key`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6806,7 +7005,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'no_device_key';
+            error?: 'not_connected' | 'no_device_key' | 'device_held';
           };
         };
       };
@@ -6814,7 +7013,14 @@ export interface operations {
   };
   setControllerKey: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6871,7 +7077,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), or the device has a key that is not kept (`device_has_key`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), or the device has a key that is not kept (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6884,7 +7090,8 @@ export interface operations {
               | 'update_running'
               | 'not_connected'
               | 'insecure_link'
-              | 'device_has_key';
+              | 'device_has_key'
+              | 'device_held';
           };
         };
       };
@@ -6904,7 +7111,14 @@ export interface operations {
   };
   clearControllerKey: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -6917,6 +7131,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
       };
       /** @description No valid login (`unauthorized`). */
       401: {
@@ -6945,7 +7171,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has another key (`device_has_key`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has another key (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6959,7 +7185,8 @@ export interface operations {
               | 'not_connected'
               | 'insecure_link'
               | 'no_device_key'
-              | 'device_has_key';
+              | 'device_has_key'
+              | 'device_held';
           };
         };
       };
@@ -6979,7 +7206,14 @@ export interface operations {
   };
   storeControllerKey: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -7036,7 +7270,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`) */
+      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7044,7 +7278,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected';
+            error?: 'not_connected' | 'device_held';
           };
         };
       };
@@ -7052,7 +7286,14 @@ export interface operations {
   };
   forgetControllerKey: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -7066,6 +7307,18 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
       /** @description No valid login (`unauthorized`). */
       401: {
         headers: {
@@ -7093,7 +7346,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`) */
+      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7101,7 +7354,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected';
+            error?: 'not_connected' | 'device_held';
           };
         };
       };
@@ -7109,7 +7362,14 @@ export interface operations {
   };
   restartController: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -7123,6 +7383,18 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
       /** @description No valid login (`unauthorized`). */
       401: {
         headers: {
@@ -7150,7 +7422,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7158,7 +7430,8 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'update_running' | 'not_connected' | 'unsupported';
+            error?:
+              'not_in_setup' | 'update_running' | 'not_connected' | 'unsupported' | 'device_held';
           };
         };
       };
@@ -7178,7 +7451,14 @@ export interface operations {
   };
   changeControllerSettings: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -7249,7 +7529,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret over TCP (`insecure_link`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret over TCP (`insecure_link`). For a device found (`device`): another computer holds it (`device_held`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7265,7 +7545,8 @@ export interface operations {
               | 'setting_protected'
               | 'device_has_key'
               | 'device_has_no_key'
-              | 'insecure_link';
+              | 'insecure_link'
+              | 'device_held';
           };
         };
       };
@@ -7285,7 +7566,14 @@ export interface operations {
   };
   takeOverController: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -7298,6 +7586,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Not a device's link (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
       };
       /** @description No valid login (`unauthorized`). */
       401: {
@@ -7326,7 +7626,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), or no other computer holds the device (`not_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no other computer holds the device (`not_held`), or a device found cannot be reached (`not_connected`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7334,7 +7634,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'update_running' | 'not_held';
+            error?: 'not_in_setup' | 'update_running' | 'not_held' | 'not_connected';
           };
         };
       };

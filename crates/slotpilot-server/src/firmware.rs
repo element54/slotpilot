@@ -16,6 +16,15 @@ use utoipa::ToSchema;
 
 use crate::connector::Link;
 
+/// Where the device updated is found again, after a break or its restart:
+/// the service's connection, or a session with a device found.
+pub type Source = Arc<dyn Fn() -> Option<Arc<OsrpController>> + Send + Sync>;
+
+/// The device of the chosen track profile, while it is connected.
+pub fn link_source(link: Link) -> Source {
+    Arc::new(move || link.osrp())
+}
+
 /// The largest image the service takes.
 pub const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 /// How often an update is begun again after the connection broke.
@@ -296,6 +305,10 @@ struct Kept {
     /// trial (trial).
     boot: Option<String>,
     versions: Versions,
+    /// The device found that is updated (its link), `None` for the track
+    /// profile's.
+    #[serde(default)]
+    target: Option<String>,
 }
 
 /// Where an update stands beyond what the page sees.
@@ -304,6 +317,7 @@ struct Progress {
     phase: Phase,
     boot: Option<String>,
     versions: Versions,
+    target: Option<String>,
 }
 
 impl Default for Progress {
@@ -312,6 +326,7 @@ impl Default for Progress {
             phase: Phase::Over,
             boot: None,
             versions: Versions::default(),
+            target: None,
         }
     }
 }
@@ -428,6 +443,7 @@ impl FirmwareUpdates {
             phase: kept.phase,
             boot: kept.boot,
             versions: kept.versions,
+            target: kept.target,
         };
         match kept.phase {
             Phase::Sending => {
@@ -454,6 +470,7 @@ impl FirmwareUpdates {
             phase: progress.phase,
             boot: progress.boot,
             versions: progress.versions,
+            target: progress.target,
         };
         let json = match serde_json::to_string(&kept) {
             Ok(json) => json,
@@ -476,18 +493,21 @@ impl FirmwareUpdates {
     }
 
     /// Goes on with an update whose image a device took before the
-    /// service restarted: waits for the device to come back on `link` and
-    /// holds it on trial until it keeps the image. Nothing happens if
-    /// there is none.
-    pub fn resume(&self, link: Link) {
-        let (phase, boot, versions) = {
+    /// service restarted: waits for the device to come back (where
+    /// `source_of` finds the device the update was for, by its link if it
+    /// was a device found) and holds it on trial until it keeps the image.
+    /// Nothing happens if there is none.
+    pub fn resume(&self, source_of: impl FnOnce(Option<&str>) -> Source) {
+        let (phase, boot, versions, target) = {
             let progress = self.progress();
             (
                 progress.phase,
                 progress.boot.clone(),
                 progress.versions.clone(),
+                progress.target.clone(),
             )
         };
+        let source = source_of(target.as_deref());
         if !matches!(phase, Phase::Applied | Phase::Trial) || !self.running() {
             return;
         }
@@ -507,9 +527,9 @@ impl FirmwareUpdates {
                 let _ending = Ending(&updates);
                 match phase {
                     Phase::Applied => {
-                        updates.after_apply(&link, &uid, &before, &versions, boot.as_deref());
+                        updates.after_apply(&source, &uid, &before, &versions, boot.as_deref());
                     }
-                    _ => updates.on_trial(&link, &uid, &before, &versions, boot.as_deref()),
+                    _ => updates.on_trial(&source, &uid, &before, &versions, boot.as_deref()),
                 }
             });
         if spawned.is_err() {
@@ -520,7 +540,15 @@ impl FirmwareUpdates {
     /// Begins updating `device` on a thread of its own; `false` if one runs
     /// already. If the connection breaks, the update begins again from the
     /// start on the device connected anew, up to three times.
-    pub fn start(&self, link: Link, device: Arc<OsrpController>, job: UpdateJob) -> bool {
+    /// `target` is the link of a device found, `None` for the track
+    /// profile's; kept so that a restart of the service finds it again.
+    pub fn start(
+        &self,
+        source: Source,
+        target: Option<String>,
+        device: Arc<OsrpController>,
+        job: UpdateJob,
+    ) -> bool {
         {
             let mut status = self.lock();
             if matches!(status.state, UpdateState::Running | UpdateState::Confirming) {
@@ -536,7 +564,11 @@ impl FirmwareUpdates {
                 ..UpdateStatus::default()
             };
         }
-        self.progress().versions = job.versions();
+        {
+            let mut progress = self.progress();
+            progress.versions = job.versions();
+            progress.target = target;
+        }
         self.reach(Phase::Sending, None);
         self.running.store(true, Ordering::SeqCst);
         let updates = self.clone();
@@ -544,7 +576,7 @@ impl FirmwareUpdates {
             .name("osrp-update".into())
             .spawn(move || {
                 let _ending = Ending(&updates);
-                updates.run(&link, device, &job);
+                updates.run(&source, device, &job);
             });
         if spawned.is_err() {
             // Nothing runs: no update counts as running.
@@ -579,7 +611,7 @@ impl FirmwareUpdates {
         result
     }
 
-    fn run(&self, link: &Link, mut device: Arc<OsrpController>, job: &UpdateJob) {
+    fn run(&self, source: &Source, mut device: Arc<OsrpController>, job: &UpdateJob) {
         let uid = device.hello().uid;
         let before = device.hello().firmware;
         for attempt in 1..=ATTEMPTS {
@@ -599,14 +631,14 @@ impl FirmwareUpdates {
                     self.reach(Phase::Applied, Some(boot.clone()));
                     // Gone with the restart; the service connects again.
                     drop(device);
-                    return self.after_apply(link, &uid, &before, &job.versions(), Some(&boot));
+                    return self.after_apply(source, &uid, &before, &job.versions(), Some(&boot));
                 }
                 Err(SettingsError::Request(RequestError::Closed | RequestError::NoAnswer))
                     if attempt < ATTEMPTS =>
                 {
                     tracing::warn!("OSRP device {uid}: connection lost during the update; again");
                     drop(device);
-                    match reconnected(link, &uid, None) {
+                    match reconnected(source, &uid, None) {
                         Some(again) => device = again,
                         None => return self.fail("not_connected", None),
                     }
@@ -640,13 +672,13 @@ impl FirmwareUpdates {
     /// `boot` than `boot`, if known) and holds it on trial.
     fn after_apply(
         &self,
-        link: &Link,
+        source: &Source,
         uid: &str,
         before: &str,
         versions: &Versions,
         boot: Option<&str>,
     ) {
-        let Some(device) = reconnected(link, uid, boot) else {
+        let Some(device) = reconnected(source, uid, boot) else {
             return self.fail("not_connected", None);
         };
         let firmware = device.hello().firmware;
@@ -663,7 +695,7 @@ impl FirmwareUpdates {
         self.lock().state = UpdateState::Confirming;
         let trial = device.hello().boot;
         self.reach(Phase::Trial, Some(trial.clone()));
-        match self.hold(link, uid, device) {
+        match self.hold(source, uid, device) {
             Ok(firmware) => self.judge(before, versions, firmware),
             Err(code) => self.fail(code, None),
         }
@@ -675,13 +707,13 @@ impl FirmwareUpdates {
     /// image.
     fn on_trial(
         &self,
-        link: &Link,
+        source: &Source,
         uid: &str,
         before: &str,
         versions: &Versions,
         trial: Option<&str>,
     ) {
-        let Some(device) = reconnected(link, uid, None) else {
+        let Some(device) = reconnected(source, uid, None) else {
             return self.fail("not_connected", None);
         };
         let hello = device.hello();
@@ -691,7 +723,7 @@ impl FirmwareUpdates {
         }
         self.lock().state = UpdateState::Confirming;
         self.keep();
-        match self.hold(link, uid, device) {
+        match self.hold(source, uid, device) {
             Ok(firmware) => self.judge(before, versions, firmware),
             Err(code) => self.fail(code, None),
         }
@@ -705,7 +737,7 @@ impl FirmwareUpdates {
     /// failed and the old one runs again: `rolled_back`.
     fn hold(
         &self,
-        link: &Link,
+        source: &Source,
         uid: &str,
         device: Arc<OsrpController>,
     ) -> Result<String, &'static str> {
@@ -723,7 +755,7 @@ impl FirmwareUpdates {
             if device.ended().is_some() {
                 // Broken: the device's time begins again once it is back.
                 drop(device);
-                device = reconnected(link, uid, None).ok_or("not_connected")?;
+                device = reconnected(source, uid, None).ok_or("not_connected")?;
                 if device.hello().boot != boot {
                     tracing::warn!("OSRP device {uid}: restarted on trial; the old firmware runs");
                     self.lock().firmware_after = Some(device.hello().firmware);
@@ -781,10 +813,10 @@ impl FirmwareUpdates {
 
 /// The device `uid` once connected again, with another `boot` than
 /// `before` if given; `None` if it does not come back in time.
-fn reconnected(link: &Link, uid: &str, before: Option<&str>) -> Option<Arc<OsrpController>> {
+fn reconnected(source: &Source, uid: &str, before: Option<&str>) -> Option<Arc<OsrpController>> {
     let until = Instant::now() + RECONNECT_WAIT;
     while Instant::now() < until {
-        if let Some(device) = link.osrp() {
+        if let Some(device) = source() {
             let hello = device.hello();
             let restarted = before.is_none_or(|before| hello.boot != before);
             if hello.uid.eq_ignore_ascii_case(uid) && restarted && device.ended().is_none() {
