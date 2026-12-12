@@ -169,18 +169,32 @@ fn is_profile_uid(app: &App, uid: &str) -> bool {
     named || connected || kept
 }
 
-/// Whether two serial port names name the same port: the same name (COM
-/// ports in any case), or the same device once links such as
-/// `/dev/serial/by-id/…` are resolved.
+/// Whether two serial port names name the same port: the same name, a
+/// COM port in any case and with or without `\\.\` before it (never
+/// opened to tell), macOS's `/dev/tty.X` and `/dev/cu.X`, or the same
+/// device once links such as `/dev/serial/by-id/…` are resolved.
 fn same_port(a: &str, b: &str) -> bool {
-    let com = |name: &str| {
-        name.get(..3)
-            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
-    };
-    if a == b || (com(a) && com(b) && a.eq_ignore_ascii_case(b)) {
+    fn plain(name: &str) -> String {
+        let name = name.strip_prefix(r"\\.\").unwrap_or(name);
+        let is_com = name.len() > 3
+            && name[..3].eq_ignore_ascii_case("COM")
+            && name[3..].chars().all(|c| c.is_ascii_digit());
+        if is_com {
+            return name.to_ascii_uppercase();
+        }
+        match name.strip_prefix("/dev/tty.") {
+            Some(rest) => format!("/dev/cu.{rest}"),
+            None => name.to_owned(),
+        }
+    }
+    let (a, b) = (plain(a), plain(b));
+    if a == b {
         return true;
     }
-    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+    if !a.starts_with('/') || !b.starts_with('/') {
+        return false;
+    }
+    match (std::fs::canonicalize(&a), std::fs::canonicalize(&b)) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
@@ -704,15 +718,13 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let profile = app.link().osrp();
     let managed = state.spares.current();
     // Serial ports are not touched while a connector test has one.
-    // Serial ports are asked only in setup, and not while a connector
-    // test has one or the service connects to its device.
-    let link_state = app.link().status().state;
-    let quiet = matches!(
-        link_state,
-        crate::protocol::ControllerState::Testing | crate::protocol::ControllerState::Connecting
-    );
+    // Serial ports are asked only in setup with the service's own
+    // controller connected: not while a connector test has one, nor while
+    // the service connects to its device or tries again after a failure,
+    // so its port is never touched meanwhile.
+    let connected = app.link().status().state == crate::protocol::ControllerState::Connected;
     let mut targets: Vec<(SpareTarget, Option<String>)> = Vec::new();
-    if app.waits_in_setup() && !quiet {
+    if app.waits_in_setup() && connected {
         targets.extend(
             reach
                 .ports()
@@ -2315,7 +2327,11 @@ mod tests {
     #[test]
     fn ports_are_the_same_through_links_and_com_ports_in_any_case() {
         assert!(same_port("COM3", "com3"));
+        assert!(same_port(r"\\.\COM10", "COM10"));
         assert!(!same_port("COM3", "COM4"));
+        assert!(!same_port("COM1", "COM10"));
+        assert!(same_port("/dev/tty.usbmodem1101", "/dev/cu.usbmodem1101"));
+        assert!(!same_port("/dev/tty.usbmodem1101", "/dev/cu.usbmodem1102"));
         let folder = tempfile::tempdir().unwrap();
         let port = folder.path().join("ttyACM0");
         std::fs::write(&port, b"").unwrap();
@@ -2326,6 +2342,45 @@ mod tests {
             assert!(same_port(link.to_str().unwrap(), port.to_str().unwrap()));
         }
         assert!(!same_port("/dev/ttyACM0", "/dev/ttyACM1"));
+    }
+
+    #[tokio::test]
+    async fn serial_ports_are_not_asked_while_the_service_connects_or_failed() {
+        let f = fixture();
+        f.reach
+            .ports
+            .lock()
+            .unwrap()
+            .insert("COM7".into(), crate::spare::tests::spare("5BA2"));
+        let (_, found) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
+            .await;
+        assert_eq!(found.as_array().unwrap().len(), 1, "asked while connected");
+        // The service tries its device again after a failure.
+        f.app.link().held_by_another();
+        let (_, found) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
+            .await;
+        assert_eq!(found, json!([]));
+        // It connects to another device.
+        let config = WiringConfig::new(Vec::new());
+        f.app.link().want(crate::connector::Wanted::Legacy {
+            device: Device::Osrp("COM3".into()),
+            config,
+            watchdog: None,
+        });
+        let (_, found) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
+            .await;
+        assert_eq!(found, json!([]));
+        assert!(
+            f.reach.ports.lock().unwrap()["COM7"]
+                .lock()
+                .unwrap()
+                .received_starting("INFO")
+                .len()
+                == 1
+        );
     }
 
     #[tokio::test]
@@ -2882,6 +2937,51 @@ mod tests {
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["firmware_after"], "0.2.0");
         assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn the_phase_applying_is_kept_before_apply_goes_out() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(updatable);
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let updates = FirmwareUpdates::new(
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            db.clone(),
+        );
+        // The guard is asked right before each command goes out; the last
+        // one is APPLY's.
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let (guard_db, guard_seen) = (db.clone(), seen.clone());
+        let job = UpdateJob {
+            image: test_image(),
+            image_version: None,
+            named_version: Some("0.2.0".into()),
+            keys: vec![key1()],
+            key_found: Box::new(|_| {}),
+            guard: Arc::new(move || {
+                let kept = guard_db.lock().unwrap().firmware_update().unwrap();
+                let phase = kept
+                    .and_then(|kept| serde_json::from_str::<Value>(&kept).ok())
+                    .map(|kept| kept["phase"].as_str().unwrap_or("").to_owned())
+                    .unwrap_or_default();
+                guard_seen.lock().unwrap().push(phase);
+                true
+            }),
+        };
+        let device = f.app.link().osrp().unwrap();
+        assert!(updates.start(link_source(f.app.link().clone()), None, device, job));
+        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+        let seen = seen.lock().unwrap();
+        assert_eq!(
+            seen.last().map(String::as_str),
+            Some("applying"),
+            "{seen:?}"
+        );
+        assert!(
+            seen[..seen.len() - 1]
+                .iter()
+                .all(|phase| phase == "sending")
+        );
     }
 
     #[tokio::test]

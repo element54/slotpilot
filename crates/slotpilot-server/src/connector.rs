@@ -290,6 +290,9 @@ pub struct Failure {
     pub error: ControllerError,
     /// The system's own words, for finding the cause.
     pub detail: Option<String>,
+    /// The OSRP session that goes on although setting up broke off, to
+    /// keep and resume next time.
+    pub kept: Option<osrp::PriorSession>,
 }
 
 impl From<due::OpenError> for Failure {
@@ -305,6 +308,7 @@ impl From<due::OpenError> for Failure {
         Failure {
             error: code,
             detail: Some(error.to_string()),
+            kept: None,
         }
     }
 }
@@ -325,6 +329,7 @@ impl From<usbbox::OpenError> for Failure {
         Failure {
             error: code,
             detail: Some(error.to_string()),
+            kept: None,
         }
     }
 }
@@ -333,6 +338,12 @@ impl From<osrp::OpenError> for Failure {
     fn from(error: osrp::OpenError) -> Failure {
         use osrp::{BleError, OpenError};
         use std::io::ErrorKind;
+        if let OpenError::Unfinished { session, error } = error {
+            return Failure {
+                kept: Some(session),
+                ..Failure::from(*error)
+            };
+        }
         let code = match &error {
             OpenError::Port(_) => ControllerError::Port,
             OpenError::Connect(_) => ControllerError::Unreachable,
@@ -353,10 +364,12 @@ impl From<osrp::OpenError> for Failure {
             OpenError::Held => ControllerError::Held,
             OpenError::Incompatible(_) => ControllerError::UnknownBoard,
             OpenError::Missing(_) | OpenError::Pin(..) => ControllerError::Wiring,
+            OpenError::Unfinished { .. } => unreachable!("taken apart above"),
         };
         Failure {
             error: code,
             detail: Some(error.to_string()),
+            kept: None,
         }
     }
 }
@@ -586,6 +599,7 @@ impl Link {
         inner.state = State::Failed(Failure {
             error: ControllerError::Held,
             detail: None,
+            kept: None,
         });
     }
 
@@ -1043,6 +1057,7 @@ pub fn run(
                 let failure = Failure {
                     error,
                     detail: Some(detail),
+                    kept: None,
                 };
                 link.set_state(generation, State::Failed(failure));
                 target.changed();
@@ -1113,6 +1128,7 @@ pub fn run(
                         let failure = Failure {
                             error: ControllerError::Lost,
                             detail,
+                            kept: None,
                         };
                         last_failure = Some((device, failure.clone()));
                         link.set_state(generation, State::Failed(failure));
@@ -1127,6 +1143,15 @@ pub fn run(
                     }
                 }
                 Err(error) => {
+                    // A session resumed but not set up goes on: kept with
+                    // its new id, to resume next time.
+                    if let (Some(kept), Some(link)) = (&error.kept, device.link()) {
+                        target.keep_session(Some(&KeptSession {
+                            device: link,
+                            uid: kept.uid.clone(),
+                            session: kept.session.clone(),
+                        }));
+                    }
                     let again = (device.clone(), error.clone());
                     if last_failure.as_ref() == Some(&again) {
                         tracing::debug!("controller still not connected: {device:?}");
