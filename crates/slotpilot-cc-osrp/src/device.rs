@@ -49,8 +49,8 @@ pub const SENSOR_DEBOUNCE_US: u32 = 500;
 pub const BUTTON_DEBOUNCE_US: u32 = 20_000;
 /// The shortest watchdog time a device takes, in ms.
 pub const MIN_WATCHDOG_MS: u32 = 1_500;
-/// The longest watchdog time this connector asks for, in ms (a device
-/// takes up to 600 s).
+/// The longest watchdog time, in ms: a device takes no longer one, so
+/// its watchdog strikes before its session expires (section 4.6).
 pub const MAX_WATCHDOG_MS: u32 = 60_000;
 /// How long the host waits after the device entered the safe state before
 /// it sets the outputs again, so the race can stop first.
@@ -136,8 +136,10 @@ pub enum OpenError {
     Missing(&'static str),
     /// A pin of the wiring does not fit the device.
     Pin(u8, PinProblem),
-    /// Another host holds the device (`INFO` says `held=1`): it is not
-    /// taken over without a person asking.
+    /// The device has a session of another host (`ERR held` to `HELLO`,
+    /// or `INFO` says `held=1`): another computer, or a session this
+    /// host lost, which the device ends 60 s after its last line that
+    /// counts. Never forced; tried again later.
     Held,
     /// The device refused a command: its error code and text.
     Refused(String, Option<String>),
@@ -353,7 +355,8 @@ where
     P: Read + Write + Send + 'static,
 {
     let mut wire = Wire::new(port, timing);
-    // INFO right before HELLO, which takes the device over (section 3).
+    // INFO first, to know the device and whether it has a session; the
+    // device's answer to HELLO decides (`ERR held`, section 4.1).
     let info = wire.info_until(Instant::now() + timing.startup_timeout)?;
     let wrong = |found: &str| match uid {
         Some(expected) if !found.eq_ignore_ascii_case(expected) => Some(OpenError::WrongDevice {
@@ -1071,6 +1074,9 @@ impl<P: Read + Write> Wire<P> {
             Err(OpenError::Refused(code, _)) if code == "unsupported" => {
                 return Err(OpenError::Incompatible("of another major version".into()));
             }
+            // Another session exists (section 4.1): the device decides, never
+            // this side; the host tries again later.
+            Err(OpenError::Refused(code, _)) if code == "held" => return Err(OpenError::Held),
             Err(e) => return Err(e),
         };
         let hello = Hello::from_fields(&fields).map_err(|e| OpenError::Malformed(e.0))?;
@@ -1910,10 +1916,42 @@ impl From<Ended> for Stop {
     }
 }
 
-/// Says `BYE` on `wire`, best effort: the device enters the safe state.
-fn bye<P: Read + Write>(wire: &mut Wire<P>) {
+/// Says `BYE` on `wire`, best effort: the session ends, the device enters
+/// the safe state and is free for the next session at once. `BYE` goes
+/// out once: sent again after its answer was lost, a device that took it
+/// drops it unanswered (the connection is no longer active), so a lost
+/// answer is confirmed with `INFO` saying `held=0` instead (section 4.7).
+/// Whether the device is known to be free.
+fn bye<P: Read + Write>(wire: &mut Wire<P>) -> bool {
     let id = wire.take_id();
-    let _ = wire.send(&Command::Bye.line(id));
+    if wire.send(&Command::Bye.line(id)).is_err() {
+        return false;
+    }
+    let deadline = Instant::now() + wire.timing.response_timeout;
+    while Instant::now() < deadline {
+        let Ok(lines) = wire.read() else {
+            return false;
+        };
+        let answered = lines.into_iter().any(|read| {
+            matches!(&read, Ok(line)
+                if line.kind == Kind::Response && line.number == Some(u32::from(id)))
+        });
+        if answered {
+            return true;
+        }
+    }
+    let until = Instant::now() + wire.timing.response_timeout;
+    match wire.info_until(until) {
+        Ok(info) if !info.held => true,
+        Ok(_) => {
+            tracing::warn!(
+                "{NAME}: the device still has a session after BYE; it ends 60 s after its last \
+                 line"
+            );
+            false
+        }
+        Err(_) => false,
+    }
 }
 
 /// Why going on after a break failed.
@@ -1963,8 +2001,7 @@ impl<P: Read + Write> Worker<P> {
         if closed_or_over {
             // Best effort, so the device's outputs go to their safe level
             // now rather than when its watchdog strikes.
-            let id = self.wire.take_id();
-            let _ = self.wire.send(&Command::Bye.line(id));
+            bye(&mut self.wire);
         }
         match &ended {
             Ended::Closed => tracing::debug!("{NAME}: connection closed"),
@@ -3207,6 +3244,44 @@ mod tests {
     }
 
     #[test]
+    fn a_session_lost_without_bye_holds_the_device_until_it_expires() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = start(device, config(), timing()).unwrap();
+        // The host goes away without BYE (e.g. it crashed).
+        state(&fake).expire_after = Duration::from_millis(300);
+        state(&fake).cut();
+        drop(osrp);
+        let again = FakeDevice::connect(&fake).unwrap();
+        let refused = start(again, config(), timing());
+        assert!(
+            matches!(refused, Err(OpenError::Held)),
+            "{:?}",
+            refused.err()
+        );
+        // INFO keeps nothing alive: 60 s (here 300 ms) after the last
+        // line that counts the session is over.
+        std::thread::sleep(Duration::from_millis(400));
+        let again = FakeDevice::connect(&fake).unwrap();
+        assert!(start(again, config(), timing()).is_ok());
+    }
+
+    #[test]
+    fn bye_whose_answer_is_lost_is_confirmed_with_info() {
+        let (device, fake) = FakeDevice::new();
+        let osrp = manage(device, timing(), None).unwrap();
+        state(&fake).mute.push("BYE".into());
+        osrp.controller.close();
+        wait_until("the session ends", || osrp.controller.ended().is_some());
+        wait_until("INFO after BYE", || {
+            let fake = state(&fake);
+            let words: Vec<&str> = fake.received.iter().map(|line| words_of(line)).collect();
+            words.ends_with(&["BYE", "INFO"])
+        });
+        // BYE went out once: sent again it would be dropped unanswered.
+        assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+    }
+
+    #[test]
     fn a_session_to_manage_a_device_leaves_its_configuration_and_outputs() {
         let (device, fake) = FakeDevice::new();
         with_settings(&fake);
@@ -3418,11 +3493,7 @@ mod tests {
     #[test]
     fn a_device_that_restarted_ends_the_connection() {
         let (osrp, fake) = connect_resuming();
-        {
-            let mut fake = state(&fake);
-            fake.cut();
-            fake.boot = "AB12".into();
-        }
+        state(&fake).crash();
         assert!(ended(&osrp));
         let why = osrp.controller.ended().unwrap().to_string();
         assert!(why.contains("restarted"), "{why}");

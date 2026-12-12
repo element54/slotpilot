@@ -2752,7 +2752,9 @@ mod tests {
             for cut in 1..=breaks {
                 until_fake(&fake, move |fake| fake.cut_updates == breaks - cut).await;
                 if cut < 3 {
-                    // The cable back in: the service connects anew.
+                    // The cable back in once the session expired: the
+                    // service connects anew.
+                    fake.lock().unwrap().expire_now();
                     kept.push(f.reconnect(&fake));
                 }
             }
@@ -2827,6 +2829,7 @@ mod tests {
                 let mut fake = fake.lock().unwrap();
                 fake.cut();
                 fake.silent = false;
+                fake.expire_now();
             }
             kept.push(f.reconnect(&fake));
         }
