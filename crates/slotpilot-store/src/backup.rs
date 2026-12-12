@@ -267,9 +267,10 @@ pub struct StagedRestore {
 }
 
 /// Unpacks the backup `archive` into a hidden folder in `data_dir` and
-/// checks it, changing nothing else. The database is brought up to date
-/// and its journal cleared: a run under way when the backup was made is
-/// not offered to continue.
+/// checks it, changing nothing else. The database is brought up to date,
+/// its journal cleared (a run under way when the backup was made is not
+/// offered to continue) and the firmware update kept in it forgotten (one
+/// running when the backup was made is not taken up again).
 pub fn stage_restore<R: Read + Seek>(
     data_dir: &Path,
     archive: R,
@@ -316,8 +317,9 @@ pub fn stage_restore<R: Read + Seek>(
     if !db_path.is_file() {
         return Err(BackupError::NoDatabase);
     }
-    let db = Database::open(&db_path).map_err(BackupError::Database)?;
+    let mut db = Database::open(&db_path).map_err(BackupError::Database)?;
     db.clear_journal().map_err(BackupError::Database)?;
+    db.forget_firmware_update().map_err(BackupError::Database)?;
     drop(db);
     fs::remove_file(dir.path().join(MANIFEST_FILE))?;
     let profiles = ProfileDir::new(dir.path()).load();
@@ -684,6 +686,20 @@ mod tests {
             .unwrap();
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
         assert!(db.journal().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_firmware_update_kept_in_the_backup_is_not_restored() {
+        let (source, mut db) = data_folder("Anna");
+        db.set_firmware_update(r#"{"phase":"trial"}"#).unwrap();
+        let zip = backup_of(source.path(), &db);
+        let target = tempfile::tempdir().unwrap();
+        stage(target.path(), &zip)
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        assert_eq!(db.firmware_update().unwrap(), None);
     }
 
     #[test]
