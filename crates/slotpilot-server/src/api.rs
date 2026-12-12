@@ -423,6 +423,9 @@ error_codes! {
     ProfileDevice = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
+    /// The OSRP device still runs the firmware of its last update on
+    /// trial: it takes another only once it kept that one (or restarted).
+    FirmwareOnTrial = CONFLICT,
     /// The firmware image cannot be sent as an update, e.g. an image of
     /// the Arduino Due linked to be flashed by cable.
     NotUpdateImage = CONFLICT,

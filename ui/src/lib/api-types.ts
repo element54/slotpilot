@@ -2833,6 +2833,11 @@ export interface components {
       /** @description Why the settings could not be read, if so. */
       settings_error: string | null;
       transport: components['schemas']['TransportDto'] | null;
+      /**
+       * @description Whether the firmware it runs was applied by an update and is on
+       *     trial, not kept yet: a restart now brings back the firmware before.
+       */
+      trial: boolean;
       uid: string;
       /**
        * Format: int64
@@ -3298,6 +3303,7 @@ export interface components {
      *     - `device_held` (409): Another host holds the OSRP device found (it has a session): another computer, or a session of this service's it lost, which the device ends 60 s after its last line.
      *     - `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.
      *     - `wrong_board` (409): The firmware image is made for another board.
+     *     - `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).
      *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
@@ -3394,6 +3400,7 @@ export interface components {
       | 'device_held'
       | 'profile_device'
       | 'wrong_board'
+      | 'firmware_on_trial'
       | 'not_update_image'
       | 'image_too_large'
       | 'invalid_backup'
@@ -3499,7 +3506,11 @@ export interface components {
        *     the old one), `device_has_key` (it has another key),
        *     `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
        *     (it did not come back), `device_refused`, `interrupted` (the
-       *     service stopped while it sent the image).
+       *     service stopped while it sent the image), `not_kept` (still on
+       *     trial after 60 s of a good session: the device does not keep it as
+       *     it should; a restart now would bring back the firmware before),
+       *     `on_trial` (the device refused the update while the firmware it
+       *     runs is still on trial).
        */
       error: string | null;
       /** @description The firmware the device reports after its restart. */
@@ -6779,7 +6790,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), the firmware it runs is still on trial (`firmware_on_trial`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6794,6 +6805,7 @@ export interface operations {
               | 'unsupported'
               | 'no_device_key'
               | 'wrong_board'
+              | 'firmware_on_trial'
               | 'not_update_image'
               | 'device_held'
               | 'profile_device';

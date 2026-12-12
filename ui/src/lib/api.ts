@@ -125,6 +125,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   update_running: true,
   device_held: true,
   profile_device: true,
+  firmware_on_trial: true,
   wrong_board: true,
   not_update_image: true,
   image_too_large: true,

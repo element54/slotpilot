@@ -442,6 +442,10 @@ pub struct Hello {
     pub session: String,
     /// Whether the device is in the safe state.
     pub safe: bool,
+    /// Whether the firmware running was applied by an update and is on
+    /// trial, not kept yet (section 8; a device without the capability
+    /// `update` sends none: `false`).
+    pub trial: bool,
     /// The authentication methods it offers, e.g. `hmac`.
     pub auth: Option<String>,
 }
@@ -477,6 +481,7 @@ impl Hello {
                 .ok_or_else(|| bad("conn"))?,
             session,
             safe: field(fields, "safe") == Some("1"),
+            trial: field(fields, "trial") == Some("1"),
             auth: field(fields, "auth")
                 .filter(|auth| !auth.is_empty())
                 .map(str::to_owned),
@@ -499,6 +504,9 @@ pub struct Info {
     pub safe: bool,
     /// Whether a host holds the device now.
     pub held: bool,
+    /// Whether the firmware running is on trial, not kept yet (section 8;
+    /// `false` if the device does not say).
+    pub trial: bool,
 }
 
 impl Info {
@@ -519,6 +527,7 @@ impl Info {
             conn: field(fields, "conn").and_then(number).unwrap_or(0),
             safe: field(fields, "safe") == Some("1"),
             held: field(fields, "held") == Some("1"),
+            trial: field(fields, "trial") == Some("1"),
         })
     }
 }
@@ -800,7 +809,7 @@ mod tests {
     #[test]
     fn hello_answers_are_read() {
         let fields = ok_fields(
-            r#"R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D21A7F0 cfg=024A23FEB0AF9C01 last=12 conn=3 session=3B9F0C21D4E87A65 safe=1 auth=hmac"#,
+            r#"R1 OK proto=1.0 fw=0.1.0 board=esp32-s3 uid=7C1F0A93D2E4 name="Basement" boot=5D21A7F0 cfg=024A23FEB0AF9C01 last=12 conn=3 session=3B9F0C21D4E87A65 safe=1 trial=1 auth=hmac"#,
         );
         assert_eq!(
             Hello::from_fields(&fields),
@@ -816,6 +825,7 @@ mod tests {
                 conn: 3,
                 session: "3B9F0C21D4E87A65".into(),
                 safe: true,
+                trial: true,
                 auth: Some("hmac".into()),
             })
         );
@@ -857,9 +867,12 @@ mod tests {
                 conn: 1,
                 safe: false,
                 held: true,
+                trial: false,
             })
         );
         assert!(Info::from_fields(&words("proto=1.0 held=0")).is_err());
+        let on_trial = Info::from_fields(&words("proto=1.0 uid=AB held=1 trial=1")).unwrap();
+        assert!(on_trial.trial);
     }
 
     #[test]

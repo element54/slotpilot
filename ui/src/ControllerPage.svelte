@@ -233,7 +233,10 @@
       <dt>{t('controller_page.board')}</dt>
       <dd>{device.board}</dd>
       <dt>{t('controller_page.firmware')}</dt>
-      <dd>{device.firmware}</dd>
+      <dd>
+        {device.firmware}{#if device.trial}
+          · {t('controller_page.trial')}{/if}
+      </dd>
       <dt>{t('controller_page.proto')}</dt>
       <dd>OSRP {device.proto}</dd>
       <dt>{t('controller_page.connection')}</dt>
