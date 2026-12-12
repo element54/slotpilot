@@ -31,6 +31,7 @@ use slotpilot_cc_wiring::tracker::{Sample, Tracker};
 use slotpilot_cc_wiring::{Ended, Input, InputEvent, Inputs, Level, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
+use crate::auth::{self, Action, Key};
 use crate::cfg::cfg_id;
 use crate::line::{Kind, Line, LineError, MAX_LINE};
 use crate::message::{
@@ -680,6 +681,17 @@ pub enum SettingsError {
     InsecureLink(String),
     /// The value is not one the setting takes.
     Value(String, ValueError),
+    /// The action needs a proof with the device's key, which is not known.
+    NoKey,
+    /// The device has a key this host does not know: it must be cleared
+    /// at the device first (section 7.2).
+    DeviceHasKey,
+    /// Only over a serial link, not over TCP or Bluetooth LE (`KEY`).
+    NotSerial,
+    /// The device lacks the capability for this (`update`, `bootloader`).
+    Missing(&'static str),
+    /// The firmware image is larger than the device takes.
+    TooLarge { size: usize, max: usize },
     /// The device refused, or did not answer.
     Request(RequestError),
 }
@@ -696,6 +708,15 @@ impl std::fmt::Display for SettingsError {
                 write!(f, "the secret {key} is not sent over this connection")
             }
             SettingsError::Value(key, e) => write!(f, "{key}: {e}"),
+            SettingsError::NoKey => write!(f, "no key of the device is known"),
+            SettingsError::DeviceHasKey => {
+                write!(f, "the device has a key this host does not know")
+            }
+            SettingsError::NotSerial => write!(f, "only over a serial link"),
+            SettingsError::Missing(cap) => write!(f, "the device lacks the capability {cap}"),
+            SettingsError::TooLarge { size, max } => {
+                write!(f, "the image has {size} bytes; the device takes {max}")
+            }
             SettingsError::Request(e) => e.fmt(f),
         }
     }
@@ -711,6 +732,22 @@ impl From<RequestError> for SettingsError {
 
 /// How long closing waits for the session to end.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
+
+/// How long the device is busy after a failed proof, and a little more.
+const BUSY_WAIT: Duration = Duration::from_millis(1_100);
+
+/// A proof the device found wrong means its key is another one.
+fn proof_refused(e: RequestError) -> SettingsError {
+    match e {
+        RequestError::Refused(code, _) if code == "auth_failed" || code == "auth_required" => {
+            SettingsError::DeviceHasKey
+        }
+        e => e.into(),
+    }
+}
+
+/// How long the device may take to check an image (`UPDATE END`, `APPLY`).
+const UPDATE_PATIENCE: Duration = Duration::from_secs(120);
 
 /// How long a command about settings may take.
 const SETTINGS_WAIT: Duration = Duration::from_secs(5);
@@ -1047,6 +1084,8 @@ struct Job {
     reply: Sender<Result<Response, RequestError>>,
     /// Checked right before it is sent; if it says no, it is not.
     guard: Option<Guard>,
+    /// How long the device may take to answer, sent again each second.
+    patience: Option<Duration>,
 }
 
 const QUEUED: u8 = 0;
@@ -1202,38 +1241,294 @@ impl OsrpController {
         changes: &[(String, String)],
         guard: Option<Guard>,
     ) -> Result<bool, SettingsError> {
+        self.change_settings_with(changes, guard, None)
+    }
+
+    /// As [`change_settings`](Self::change_settings), with the device's
+    /// `key` to prove changes of settings marked `auth=1` (section 7.1);
+    /// without it those are refused (`Protected`).
+    pub fn change_settings_with(
+        &self,
+        changes: &[(String, String)],
+        guard: Option<Guard>,
+        key: Option<&Key>,
+    ) -> Result<bool, SettingsError> {
         let settings = self.settings()?;
+        let mut protected = false;
         let secure = matches!(self.transport(), Some(Transport::Serial | Transport::Ble));
         let mut checked = Vec::new();
-        for (key, value) in changes {
+        for (name, value) in changes {
             let setting = settings
                 .iter()
-                .find(|setting| setting.key == *key)
-                .ok_or_else(|| SettingsError::NoSuchSetting(key.clone()))?;
-            if setting.auth {
-                return Err(SettingsError::Protected(key.clone()));
+                .find(|setting| setting.key == *name)
+                .ok_or_else(|| SettingsError::NoSuchSetting(name.clone()))?;
+            if setting.auth && key.is_none() {
+                return Err(SettingsError::Protected(name.clone()));
             }
+            protected |= setting.auth;
             if setting.is_secret() && !secure {
-                return Err(SettingsError::InsecureLink(key.clone()));
+                return Err(SettingsError::InsecureLink(name.clone()));
             }
             let value = setting
                 .check(value)
-                .map_err(|e| SettingsError::Value(key.clone(), e))?;
-            checked.push((key.clone(), value));
+                .map_err(|e| SettingsError::Value(name.clone(), e))?;
+            checked.push((name.clone(), value));
         }
         if checked.is_empty() {
             return Ok(settings.iter().any(|setting| setting.pending));
         }
         let send = |command| self.request_guarded(command, SETTINGS_WAIT, guard.clone());
+        // The nonce first: it is good for the next proof on the connection.
+        let nonce = match (protected, key) {
+            (true, Some(_)) => Some(self.nonce(guard.clone())?),
+            _ => None,
+        };
         send(Command::SetBegin)?;
-        for (key, value) in checked {
+        for (name, value) in &checked {
             // After a refused line nothing is committed: no SET END, and the
             // next SET BEGIN (or HELLO, BYE, the end of the connection)
             // drops what was collected (section 4.8).
-            send(Command::Set { key, value })?;
+            send(Command::Set {
+                key: name.clone(),
+                value: value.clone(),
+            })?;
         }
-        let done = send(Command::SetEnd)?;
+        // The proof covers every change collected, by key.
+        let proof = match (nonce, key) {
+            (Some(nonce), Some(key)) => Some(self.proof(key, &nonce, &Action::Set(checked))),
+            _ => None,
+        };
+        let done = self
+            .request_guarded(Command::SetEnd { proof }, SETTINGS_WAIT, guard.clone())
+            .map_err(|e| {
+                if protected {
+                    proof_refused(e)
+                } else {
+                    e.into()
+                }
+            })?;
         Ok(field(&done.fields, "restart") == Some("1"))
+    }
+
+    /// The value of `key=` on the device's `CAP <name>` line, if any.
+    pub fn cap_field(&self, name: &str, key: &str) -> Option<String> {
+        self.caps
+            .iter()
+            .find(|words| {
+                words.first().is_some_and(|w| w == "CAP") && words.get(1).is_some_and(|c| c == name)
+            })
+            .and_then(|words| field(&words[2..], key).map(str::to_owned))
+    }
+
+    /// Whether the device offers proofs (`auth=hmac` in `HELLO`).
+    pub fn offers_hmac(&self) -> bool {
+        self.hello()
+            .auth
+            .is_some_and(|auth| auth.split(',').any(|method| method == "hmac"))
+    }
+
+    /// A fresh nonce (`AUTH hmac`); right after a failed proof the device
+    /// is busy for a second, so it asks once more after that.
+    fn nonce(&self, guard: Option<Guard>) -> Result<Vec<u8>, SettingsError> {
+        let mut busy_once = false;
+        loop {
+            match self.request_guarded(Command::Auth, SETTINGS_WAIT, guard.clone()) {
+                Ok(answer) => {
+                    return field(&answer.fields, "nonce")
+                        .and_then(auth::from_hex)
+                        .filter(|nonce| nonce.len() == auth::NONCE_LEN)
+                        .ok_or(SettingsError::Request(RequestError::Refused(
+                            "internal".into(),
+                            Some("AUTH answered without a nonce".into()),
+                        )));
+                }
+                Err(RequestError::Refused(code, _)) if code == "busy" && !busy_once => {
+                    busy_once = true;
+                    thread::sleep(BUSY_WAIT);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    fn proof(&self, key: &Key, nonce: &[u8], action: &Action) -> String {
+        auth::proof(key, nonce, &self.hello().uid, action)
+    }
+
+    /// Sets the device's key to `new` with `KEY set`, only over a serial
+    /// link (section 7.2). While the device has a key, `current` proves
+    /// it; a device whose key is not known answers `DeviceHasKey`, and its
+    /// key has to be cleared at the device.
+    pub fn set_key(&self, new: &Key, current: Option<&Key>) -> Result<(), SettingsError> {
+        if self.transport() != Some(Transport::Serial) {
+            return Err(SettingsError::NotSerial);
+        }
+        let proof = match current {
+            Some(current) => match self.nonce(None) {
+                Ok(nonce) => Some(self.proof(current, &nonce, &Action::KeySet(new.clone()))),
+                // No key on the device: none to prove.
+                Err(SettingsError::Request(RequestError::Refused(code, _)))
+                    if code == "auth_required" =>
+                {
+                    None
+                }
+                Err(e) => return Err(e),
+            },
+            None => None,
+        };
+        let command = Command::KeySet {
+            key: new.to_hex(),
+            proof,
+        };
+        match self.request(command, SETTINGS_WAIT) {
+            Ok(_) => Ok(()),
+            Err(RequestError::Refused(code, _)) if code == "auth_required" => {
+                Err(SettingsError::DeviceHasKey)
+            }
+            Err(RequestError::Refused(code, _)) if code == "auth_failed" => {
+                Err(SettingsError::DeviceHasKey)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Clears the device's key with `KEY clear`, proved with `key`, only
+    /// over a serial link. A device without a key is fine as it is.
+    pub fn clear_key(&self, key: &Key) -> Result<(), SettingsError> {
+        if self.transport() != Some(Transport::Serial) {
+            return Err(SettingsError::NotSerial);
+        }
+        let nonce = match self.nonce(None) {
+            Ok(nonce) => nonce,
+            Err(SettingsError::Request(RequestError::Refused(code, _)))
+                if code == "auth_required" =>
+            {
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        };
+        let proof = self.proof(key, &nonce, &Action::KeyClear);
+        match self.request(Command::KeyClear { proof: Some(proof) }, SETTINGS_WAIT) {
+            Ok(_) => Ok(()),
+            Err(RequestError::Refused(code, _)) if code == "auth_failed" => {
+                Err(SettingsError::DeviceHasKey)
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// The most bytes of a firmware image the device takes (`CAP update
+    /// max=`), if it can be updated.
+    pub fn update_max(&self) -> Option<usize> {
+        self.cap_field("update", "max")
+            .and_then(|max| max.parse().ok())
+    }
+
+    /// Updates the device's firmware with `image` (section 8): `UPDATE
+    /// BEGIN` proved with `key` over the image's SHA-256, the blocks of
+    /// the size the device asks for, `END` and `APPLY`, after which the
+    /// device restarts with it and the connection ends. `progress` hears
+    /// the bytes sent so far and in all; `guard` is asked before each
+    /// command. On any failure the update is over; a new one begins with
+    /// `BEGIN` again.
+    pub fn update(
+        &self,
+        image: &[u8],
+        version: Option<&str>,
+        key: &Key,
+        guard: Option<Guard>,
+        progress: &mut dyn FnMut(usize, usize),
+    ) -> Result<(), SettingsError> {
+        use base64::Engine;
+        use base64::engine::general_purpose::STANDARD as BASE64;
+
+        if !self.has("update") {
+            return Err(SettingsError::Missing("update"));
+        }
+        if let Some(max) = self.update_max()
+            && image.len() > max
+        {
+            return Err(SettingsError::TooLarge {
+                size: image.len(),
+                max,
+            });
+        }
+        let sha256 = auth::sha256_hex(image);
+        let nonce = self.nonce(guard.clone())?;
+        let proof = self.proof(
+            key,
+            &nonce,
+            &Action::Update {
+                sha256: sha256.clone(),
+            },
+        );
+        // A version that is no plain token is left out; it is for people.
+        let version = version
+            .filter(|v| {
+                !v.is_empty()
+                    && v.len() <= 32
+                    && v.bytes()
+                        .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'*')
+            })
+            .map(str::to_owned);
+        let begun = self
+            .request_guarded(
+                Command::UpdateBegin {
+                    size: image.len(),
+                    sha256,
+                    version,
+                    proof,
+                },
+                SETTINGS_WAIT,
+                guard.clone(),
+            )
+            .map_err(proof_refused)?;
+        let chunk: usize = field(&begun.fields, "chunk")
+            .and_then(|chunk| chunk.parse().ok())
+            .filter(|&chunk| chunk > 0)
+            .ok_or(SettingsError::Request(RequestError::Refused(
+                "internal".into(),
+                Some("UPDATE BEGIN answered without a chunk size".into()),
+            )))?;
+        progress(0, image.len());
+        for (index, block) in image.chunks(chunk).enumerate() {
+            let offset = index * chunk;
+            self.request_guarded(
+                Command::UpdateData {
+                    offset,
+                    data: BASE64.encode(block),
+                },
+                SETTINGS_WAIT,
+                guard.clone(),
+            )?;
+            progress(offset + block.len(), image.len());
+        }
+        // The device checks the image, which may take a while; it drops
+        // the command sent again meanwhile.
+        let slow = |command| {
+            self.request_patient(
+                command,
+                UPDATE_PATIENCE,
+                guard.clone(),
+                Some(UPDATE_PATIENCE),
+            )
+        };
+        slow(Command::UpdateEnd)?;
+        slow(Command::UpdateApply)?;
+        Ok(())
+    }
+
+    /// Restarts the device into its maker's bootloader (`BOOTLOADER`,
+    /// capability `bootloader`), proved with `key`; the connection ends.
+    pub fn bootloader(&self, key: &Key, guard: Option<Guard>) -> Result<(), SettingsError> {
+        if !self.has("bootloader") {
+            return Err(SettingsError::Missing("bootloader"));
+        }
+        let nonce = self.nonce(guard.clone())?;
+        let proof = self.proof(key, &nonce, &Action::Bootloader);
+        self.request_guarded(Command::Bootloader { proof }, SETTINGS_WAIT, guard)
+            .map_err(proof_refused)?;
+        Ok(())
     }
 
     /// Restarts the device (`RESTART`): it enters the safe state, starts
@@ -1263,6 +1558,19 @@ impl OsrpController {
         wait: Duration,
         guard: Option<Guard>,
     ) -> Result<Response, RequestError> {
+        self.request_patient(command, wait, guard, None)
+    }
+
+    /// As [`request_guarded`](Self::request_guarded); with `patience` the
+    /// device may take that long to answer (sent again each second, which
+    /// it drops while it works) before the connection counts as broken.
+    pub fn request_patient(
+        &self,
+        command: Command,
+        wait: Duration,
+        guard: Option<Guard>,
+        patience: Option<Duration>,
+    ) -> Result<Response, RequestError> {
         let (reply, answer) = mpsc::channel();
         let fate = Arc::new(AtomicU8::new(QUEUED));
         let id = {
@@ -1278,6 +1586,7 @@ impl OsrpController {
                 command,
                 reply,
                 guard,
+                patience,
             });
             id
         };
@@ -1350,6 +1659,10 @@ struct Pending {
     reply: Option<Sender<Result<Response, RequestError>>>,
     /// Its data lines so far.
     data: DataLines,
+    /// For a command the device may work on for long (`UPDATE END`,
+    /// `APPLY`): sent again each second until then, not given up after
+    /// `tries`.
+    patient_until: Option<Instant>,
 }
 
 /// The reader thread's state.
@@ -1842,7 +2155,10 @@ impl<P: Read + Write> Worker<P> {
             if pending.sent_at.elapsed() < timing.response_timeout {
                 return Ok(());
             }
-            if pending.tries >= timing.tries {
+            let patient = pending
+                .patient_until
+                .is_some_and(|until| Instant::now() < until);
+            if pending.tries >= timing.tries && !patient {
                 return Err(Ended::NoAnswer {
                     missed: pending.tries,
                 });
@@ -1871,6 +2187,7 @@ impl<P: Read + Write> Worker<P> {
         // Outputs and releases go before commands given through the
         // controller; a job is taken from the queue only to be sent now.
         let outputs_due = may_set && changed && !wanted.is_empty();
+        let mut patient_until = None;
         let job = if outputs_due || !releases.is_empty() {
             None
         } else {
@@ -1884,7 +2201,14 @@ impl<P: Read + Write> Worker<P> {
             )
         } else if !releases.is_empty() {
             (Command::Release(releases.clone()), None, None)
-        } else if let Some(Job { command, reply, .. }) = job {
+        } else if let Some(Job {
+            command,
+            reply,
+            patience,
+            ..
+        }) = job
+        {
+            patient_until = patience.map(|patience| Instant::now() + patience);
             (command, None, Some(reply))
         } else if last_sent.elapsed() >= timing.keepalive {
             (Command::Ping, None, None)
@@ -1911,6 +2235,7 @@ impl<P: Read + Write> Worker<P> {
             releases,
             reply,
             data: DataLines::default(),
+            patient_until,
         });
         Ok(())
     }
@@ -2668,7 +2993,9 @@ mod tests {
         let (osrp, _fake) = connect();
         let answer = osrp.controller.request(Command::Info, WAIT).unwrap();
         assert!(answer.fields.iter().any(|f| f == "uid=F00D"));
-        let refused = osrp.controller.request(Command::SetEnd, WAIT);
+        let refused = osrp
+            .controller
+            .request(Command::SetEnd { proof: None }, WAIT);
         assert_eq!(
             refused,
             Err(RequestError::Refused("not_configured".into(), None))
@@ -3114,5 +3441,162 @@ mod tests {
         assert!(kept.ended().is_some());
         assert_eq!(state(&fake).received_starting("BYE").len(), 1);
         assert!(state(&fake).safe);
+    }
+
+    fn key1() -> Key {
+        Key::new(std::array::from_fn(|i| i as u8))
+    }
+
+    /// A device on a serial link with settings, the capabilities `update`
+    /// and `bootloader`, and `key` if given.
+    fn device_with_key(key: Option<Key>) -> (Osrp, Arc<Mutex<FakeState>>) {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        {
+            let mut fake = state(&fake);
+            fake.caps.push("update max=4096".into());
+            fake.caps.push("bootloader".into());
+            fake.key = key;
+        }
+        let osrp = start(device, config(), timing()).unwrap();
+        osrp.controller.set_transport(Transport::Serial);
+        (osrp, fake)
+    }
+
+    fn test_image() -> Vec<u8> {
+        "OSRP test image, version 0.2.0. "
+            .bytes()
+            .cycle()
+            .take(300)
+            .collect()
+    }
+
+    #[test]
+    fn protected_settings_change_with_a_proof_of_the_key() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        assert!(osrp.controller.offers_hmac());
+        let changed = osrp.controller.change_settings_with(
+            &[
+                ("radios".into(), "ble".into()),
+                ("brightness".into(), "80".into()),
+            ],
+            None,
+            Some(&key1()),
+        );
+        assert_eq!(changed, Ok(true));
+        let fake = state(&fake);
+        assert!(fake.settings[0].contains(&"value=ble".to_owned()));
+        assert!(
+            fake.received
+                .iter()
+                .any(|line| line.contains("SET END proof="))
+        );
+    }
+
+    #[test]
+    fn a_wrong_key_is_found_and_the_right_one_works_after_a_busy_second() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        let change = [("radios".into(), "ble".into())];
+        let wrong = Key::new([7; 32]);
+        assert_eq!(
+            osrp.controller
+                .change_settings_with(&change, None, Some(&wrong)),
+            Err(SettingsError::DeviceHasKey)
+        );
+        // AUTH is busy for a second now; the next change waits for it.
+        assert_eq!(
+            osrp.controller
+                .change_settings_with(&change, None, Some(&key1())),
+            Ok(true)
+        );
+        assert!(state(&fake).settings[0].contains(&"value=ble".to_owned()));
+    }
+
+    #[test]
+    fn keys_are_set_and_cleared_only_over_a_serial_link() {
+        let (osrp, fake) = device_with_key(None);
+        osrp.controller.set_transport(Transport::Tcp);
+        assert_eq!(
+            osrp.controller.set_key(&key1(), None),
+            Err(SettingsError::NotSerial)
+        );
+        osrp.controller.set_transport(Transport::Serial);
+        assert_eq!(osrp.controller.set_key(&key1(), None), Ok(()));
+        assert_eq!(state(&fake).key, Some(key1()));
+        // A new key while it has one: proved with the one it has.
+        let second = Key::new([9; 32]);
+        assert_eq!(osrp.controller.set_key(&second, Some(&key1())), Ok(()));
+        assert_eq!(state(&fake).key, Some(second.clone()));
+        // Without knowing it, nothing to do but clear it at the device.
+        assert_eq!(
+            osrp.controller.set_key(&key1(), None),
+            Err(SettingsError::DeviceHasKey)
+        );
+        assert_eq!(osrp.controller.clear_key(&second), Ok(()));
+        assert_eq!(state(&fake).key, None);
+        // A key thought stored while the device has none: set plainly.
+        assert_eq!(osrp.controller.set_key(&key1(), Some(&second)), Ok(()));
+        assert_eq!(state(&fake).key, Some(key1()));
+    }
+
+    #[test]
+    fn the_firmware_is_updated_block_by_block_and_the_device_restarts() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        state(&fake).update_work = Duration::from_millis(1_500);
+        let mut seen = Vec::new();
+        let updated = osrp.controller.update(
+            &test_image(),
+            Some("0.2.0"),
+            &key1(),
+            None,
+            &mut |sent, total| seen.push((sent, total)),
+        );
+        assert_eq!(updated, Ok(()));
+        assert_eq!(seen, [(0, 300), (128, 300), (256, 300), (300, 300)]);
+        assert!(ended(&osrp));
+        assert_eq!(state(&fake).firmware, "0.2.0");
+        let fake = state(&fake);
+        let begin = fake.received_starting("UPDATE BEGIN");
+        assert!(begin[0].contains("size=300 sha256=00B8E9EBB25905A34F5EE6C2658750E4C7B59B7B2CEA7DB452B8C3D044843F96 version=0.2.0 proof="));
+        assert_eq!(fake.received_starting("UPDATE DATA").len(), 3);
+    }
+
+    #[test]
+    fn an_update_that_does_not_fit_or_lacks_the_key_is_refused() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        let big = vec![0u8; 5000];
+        assert_eq!(
+            osrp.controller
+                .update(&big, None, &key1(), None, &mut |_, _| {}),
+            Err(SettingsError::TooLarge {
+                size: 5000,
+                max: 4096
+            })
+        );
+        assert!(state(&fake).received_starting("UPDATE").is_empty());
+        assert_eq!(
+            osrp.controller.update(
+                &test_image(),
+                None,
+                &Key::new([7; 32]),
+                None,
+                &mut |_, _| {}
+            ),
+            Err(SettingsError::DeviceHasKey)
+        );
+        let no: Guard = Arc::new(|| false);
+        assert_eq!(
+            osrp.controller
+                .update(&test_image(), None, &key1(), Some(no), &mut |_, _| {}),
+            Err(SettingsError::Request(RequestError::NotNow))
+        );
+    }
+
+    #[test]
+    fn the_bootloader_is_reached_with_a_proof() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        assert_eq!(osrp.controller.bootloader(&key1(), None), Ok(()));
+        assert!(ended(&osrp));
+        assert_eq!(state(&fake).bootloaders, 1);
     }
 }

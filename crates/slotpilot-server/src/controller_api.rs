@@ -403,6 +403,10 @@ fn settings_error(error: SettingsError) -> ApiError {
         SettingsError::Protected(_) => ErrorCode::SettingProtected,
         SettingsError::InsecureLink(_) => ErrorCode::InsecureLink,
         SettingsError::Value(..) => ErrorCode::InvalidSettingValue,
+        SettingsError::NoKey => ErrorCode::SettingProtected,
+        SettingsError::NotSerial => ErrorCode::InsecureLink,
+        SettingsError::Missing(_) => ErrorCode::Unsupported,
+        SettingsError::DeviceHasKey | SettingsError::TooLarge { .. } => ErrorCode::DeviceRefused,
         SettingsError::Request(RequestError::Closed) => ErrorCode::NotConnected,
         SettingsError::Request(RequestError::NotNow) => ErrorCode::NotInSetup,
         SettingsError::Request(e) => {

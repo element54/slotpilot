@@ -2201,9 +2201,11 @@ dependencies = [
 name = "slotpilot-cc-osrp"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "btleplug",
  "dbus",
  "futures-util",
+ "getrandom 0.4.3",
  "mdns-sd",
  "serialport",
  "sha2",

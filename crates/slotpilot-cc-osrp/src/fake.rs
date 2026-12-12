@@ -7,10 +7,14 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use slotpilot_cc_wiring::Level;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+
+use crate::auth::{Action, Key};
 use crate::cfg::cfg_id;
 use crate::line::{Kind, Line};
 use crate::message::field;
@@ -60,6 +64,30 @@ pub struct FakeState {
     collecting_set: Option<Vec<(String, String)>>,
     /// `RESTART` was answered: the device restarts once that is sent.
     restarting: bool,
+    /// Its key, if set (section 7.2).
+    pub key: Option<Key>,
+    /// Whether the connections are serial links, where `KEY` is taken.
+    pub serial: bool,
+    /// The nonce given last and when.
+    nonce: Option<(Vec<u8>, Instant)>,
+    /// `AUTH` is busy until then, after a wrong proof.
+    busy_until: Option<Instant>,
+    /// Images up to this size are taken (`CAP update max=`; add `update` to
+    /// `caps` too) in blocks of `update_chunk`.
+    pub update_max: usize,
+    pub update_chunk: usize,
+    /// The update under way.
+    update: Option<FakeUpdate>,
+    /// How long `UPDATE END` and `APPLY` take, as hashing on a device does;
+    /// the same command again meanwhile is dropped.
+    pub update_work: Duration,
+    /// An answer worked on: the command's number, when it is due, and its
+    /// fields after `OK`, or `None` for `ERR update_failed`.
+    working: Option<(u32, Instant, Option<Vec<String>>)>,
+    /// The firmware after `UPDATE APPLY`, once it restarts.
+    applied: Option<String>,
+    /// Restarts into the bootloader so far.
+    pub bootloaders: usize,
     /// No answers, ticks or events at all, like an unplugged device.
     pub silent: bool,
     /// Device clock in µs.
@@ -285,6 +313,187 @@ impl FakeState {
         }
     }
 
+    /// Whether it offers proofs: with a protected setting or an action
+    /// that needs one.
+    fn offers_auth(&self) -> bool {
+        self.settings
+            .iter()
+            .any(|setting| setting.iter().any(|w| w == "auth=1"))
+            || self
+                .caps
+                .iter()
+                .any(|cap| cap.starts_with("update") || cap == "bootloader")
+    }
+
+    /// `AUTH hmac`: a nonce for one proof.
+    fn auth(&mut self, id: u32) {
+        if self.key.is_none() {
+            return self.err(id, "auth_required");
+        }
+        if self.busy_until.is_some_and(|until| Instant::now() < until) {
+            return self.err(id, "busy");
+        }
+        let mut nonce = vec![0u8; crate::auth::NONCE_LEN];
+        getrandom::fill(&mut nonce).expect("random");
+        let text = crate::auth::hex(&nonce);
+        self.nonce = Some((nonce, Instant::now()));
+        self.ok(id, &[format!("nonce={text}")]);
+    }
+
+    /// Checks the `proof=` of a protected action; uses up the nonce.
+    fn check_proof(&mut self, words: &[String], action: &Action) -> Result<(), &'static str> {
+        let Some(key) = self.key.clone() else {
+            return Err("auth_required");
+        };
+        let Some(proof) = field(words, "proof") else {
+            return Err("auth_required");
+        };
+        let fresh = self
+            .nonce
+            .take()
+            .filter(|(_, at)| at.elapsed() < Duration::from_secs(60));
+        let right = fresh.is_some_and(|(nonce, _)| {
+            crate::auth::proof(&key, &nonce, &self.uid, action).eq_ignore_ascii_case(proof)
+        });
+        if right {
+            Ok(())
+        } else {
+            self.busy_until = Some(Instant::now() + Duration::from_secs(1));
+            Err("auth_failed")
+        }
+    }
+
+    fn key_command(&mut self, id: u32, words: &[String]) {
+        if !self.serial {
+            return self.err(id, "insecure_link");
+        }
+        match words.get(1).map(String::as_str) {
+            Some("set") => {
+                let Some(new) = words.get(2).and_then(|hex| Key::from_hex(hex)) else {
+                    return self.err(id, "bad_args");
+                };
+                if self.key.is_some()
+                    && let Err(code) = self.check_proof(words, &Action::KeySet(new.clone()))
+                {
+                    return self.err(id, code);
+                }
+                self.key = Some(new);
+                self.ok(id, &[]);
+            }
+            Some("clear") => {
+                if let Err(code) = self.check_proof(words, &Action::KeyClear) {
+                    return self.err(id, code);
+                }
+                self.key = None;
+                self.ok(id, &[]);
+            }
+            _ => self.err(id, "bad_args"),
+        }
+    }
+
+    fn update_command(&mut self, id: u32, words: &[String]) {
+        if !self.caps.iter().any(|cap| cap.starts_with("update")) {
+            return self.err(id, "unsupported");
+        }
+        match words.get(1).map(String::as_str) {
+            Some("BEGIN") => {
+                let size = field(words, "size").and_then(|size| size.parse().ok());
+                let sha256 = field(words, "sha256").map(str::to_ascii_uppercase);
+                let (Some(size), Some(sha256)) = (size, sha256) else {
+                    return self.err(id, "bad_args");
+                };
+                let action = Action::Update {
+                    sha256: sha256.clone(),
+                };
+                if let Err(code) = self.check_proof(words, &action) {
+                    return self.err(id, code);
+                }
+                if size > self.update_max {
+                    return self.err(id, "too_long");
+                }
+                self.update = Some(FakeUpdate {
+                    size,
+                    sha256,
+                    version: field(words, "version").map(str::to_owned),
+                    blocks: BTreeMap::new(),
+                    sealed: false,
+                });
+                let chunk = self.update_chunk.to_string();
+                self.ok(id, &[format!("chunk={chunk}")]);
+            }
+            Some("DATA") => {
+                let chunk = self.update_chunk;
+                let Some(update) = self.update.as_mut().filter(|update| !update.sealed) else {
+                    return self.err(id, "not_configured");
+                };
+                let offset: Option<usize> = words.get(2).and_then(|offset| offset.parse().ok());
+                let bytes = words.get(3).and_then(|data| BASE64.decode(data).ok());
+                let (Some(offset), Some(bytes)) = (offset, bytes) else {
+                    return self.err(id, "bad_args");
+                };
+                let length = chunk.min(update.size.saturating_sub(offset));
+                if !offset.is_multiple_of(chunk) || offset >= update.size || bytes.len() != length {
+                    return self.err(id, "bad_args");
+                }
+                update.blocks.insert(offset, bytes);
+                self.ok(id, &[]);
+            }
+            Some("END") => {
+                let Some(update) = self.update.as_mut() else {
+                    return self.err(id, "not_configured");
+                };
+                let image: Vec<u8> = update.blocks.values().flatten().copied().collect();
+                let whole =
+                    image.len() == update.size && crate::auth::sha256_hex(&image) == update.sha256;
+                if whole {
+                    update.sealed = true;
+                } else {
+                    self.update = None;
+                }
+                self.work(id, whole.then(Vec::new));
+            }
+            Some("APPLY") => {
+                let Some(update) = self.update.as_ref().filter(|update| update.sealed) else {
+                    return self.err(id, "not_configured");
+                };
+                self.applied = Some(update.version.clone().unwrap_or_else(|| "new".into()));
+                self.work(id, Some(Vec::new()));
+            }
+            _ => self.err(id, "bad_args"),
+        }
+    }
+
+    /// Answers `id` once the work time has passed: `OK` with `fields`, or
+    /// `ERR update_failed` for `None`.
+    fn work(&mut self, id: u32, fields: Option<Vec<String>>) {
+        self.working = Some((id, Instant::now() + self.update_work, fields));
+        self.finish_work();
+    }
+
+    /// Sends the answer worked on once it is due.
+    fn finish_work(&mut self) {
+        let due = self
+            .working
+            .as_ref()
+            .is_some_and(|(_, at, _)| Instant::now() >= *at);
+        if !due {
+            return;
+        }
+        let Some((id, _, fields)) = self.working.take() else {
+            return;
+        };
+        match fields {
+            Some(fields) => {
+                self.ok(id, &fields);
+                // After APPLY answered, the device restarts.
+                if self.applied.is_some() {
+                    self.restarting = true;
+                }
+            }
+            None => self.err(id, "update_failed"),
+        }
+    }
+
     /// Whether a host holds the device: another one, or the one on the
     /// active connection, whose last line came less than 2 s ago.
     fn held(&self) -> bool {
@@ -300,7 +509,29 @@ impl FakeState {
         if self.mute.iter().any(|muted| muted == word(0)) {
             return;
         }
+        // While it works on a command, the same command again is dropped.
+        if self
+            .working
+            .as_ref()
+            .is_some_and(|(working, ..)| *working == id)
+        {
+            return;
+        }
         match word(0) {
+            "AUTH" => self.auth(id),
+            "KEY" => self.key_command(id, words),
+            "BOOTLOADER" => {
+                if !self.caps.iter().any(|cap| cap == "bootloader") {
+                    return self.err(id, "unsupported");
+                }
+                if let Err(code) = self.check_proof(words, &Action::Bootloader) {
+                    return self.err(id, code);
+                }
+                self.ok(id, &[]);
+                self.bootloaders += 1;
+                self.restarting = true;
+            }
+            "UPDATE" => self.update_command(id, words),
             "INFO" | "HELLO" if self.ignore_hellos > 0 => self.ignore_hellos -= 1,
             "INFO" => {
                 let fields = vec![
@@ -354,11 +585,20 @@ impl FakeState {
                     format!("session={}", self.session.clone().unwrap_or_default()),
                     format!("safe={}", u8::from(self.safe)),
                 ];
+                let mut fields = fields;
+                if self.offers_auth() {
+                    fields.push("auth=hmac".into());
+                }
+                // A valid HELLO drops the nonce and an update under way.
+                self.nonce = None;
+                self.update = None;
                 self.ok(id, &fields);
             }
             "CAPS" => {
                 for cap in self.caps.clone() {
-                    self.reply(id, vec!["CAP".into(), cap]);
+                    let mut words = vec!["CAP".to_owned()];
+                    words.extend(cap.split(' ').map(str::to_owned));
+                    self.reply(id, words);
                 }
                 self.ok(id, &[]);
             }
@@ -468,6 +708,16 @@ impl FakeState {
                 let Some(changes) = self.collecting_set.take() else {
                     return self.err(id, "not_configured");
                 };
+                let protected = changes.iter().any(|(key, _)| {
+                    self.settings
+                        .iter()
+                        .any(|s| s[1] == *key && s.iter().any(|w| w == "auth=1"))
+                });
+                if protected
+                    && let Err(code) = self.check_proof(words, &Action::Set(changes.clone()))
+                {
+                    return self.err(id, code);
+                }
                 let mut restart = false;
                 for (key, value) in changes {
                     let Some(setting) = self.settings.iter_mut().find(|s| s[1] == key) else {
@@ -509,8 +759,8 @@ impl FakeState {
                 let Some(setting) = self.settings.iter().find(|s| s[1] == key) else {
                     return self.err(id, "no_such_setting");
                 };
-                // The fake has no key: protected settings cannot change.
-                if setting.iter().any(|w| w == "auth=1") {
+                // Protected settings need a key to prove with.
+                if setting.iter().any(|w| w == "auth=1") && self.key.is_none() {
                     return self.err(id, "auth_required");
                 }
                 let change = (key.to_owned(), value.to_owned());
@@ -525,6 +775,12 @@ impl FakeState {
     /// no session; settings waiting for it take effect.
     fn restart(&mut self) {
         self.restarting = false;
+        if let Some(firmware) = self.applied.take() {
+            self.firmware = firmware;
+        }
+        self.nonce = None;
+        self.update = None;
+        self.working = None;
         self.boot = format!("{}1", self.boot);
         self.events.clear();
         self.acked = 0;
@@ -620,6 +876,10 @@ impl FakeState {
         if self.silent {
             return;
         }
+        self.finish_work();
+        if !self.sending().is_empty() {
+            return;
+        }
         if self.started && self.cursor as usize <= self.events.len() {
             let (seq, words) = self.events[self.cursor as usize - 1].clone();
             self.cursor += 1;
@@ -678,6 +938,16 @@ fn words_of(line: &str) -> &str {
     line.split_once(' ').map_or("", |(_, rest)| rest)
 }
 
+/// A firmware update under way at the fake device.
+struct FakeUpdate {
+    size: usize,
+    sha256: String,
+    version: Option<String>,
+    blocks: BTreeMap<usize, Vec<u8>>,
+    /// `UPDATE END` found the image whole.
+    sealed: bool,
+}
+
 /// The byte stream end of a [`FakeState`], for one connection.
 pub struct FakeDevice(pub Arc<Mutex<FakeState>>, u32);
 
@@ -708,6 +978,17 @@ impl FakeDevice {
             settings: Vec::new(),
             collecting_set: None,
             restarting: false,
+            key: None,
+            serial: true,
+            nonce: None,
+            busy_until: None,
+            update_max: 4096,
+            update_chunk: 128,
+            update: None,
+            update_work: Duration::ZERO,
+            working: None,
+            applied: None,
+            bootloaders: 0,
             silent: false,
             now: 1_000_000,
             cfg: None,

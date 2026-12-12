@@ -77,8 +77,39 @@ pub enum Command {
         key: String,
         value: String,
     },
-    SetEnd,
+    /// Ends the collection; `proof` for a setting marked `auth=1`.
+    SetEnd {
+        proof: Option<String>,
+    },
     Restart,
+    /// Asks for a nonce for one proof (section 7.1).
+    Auth,
+    /// Sets the device's key (64 hex digits); with `proof` while it has
+    /// one. Only over a serial link.
+    KeySet {
+        key: String,
+        proof: Option<String>,
+    },
+    KeyClear {
+        proof: Option<String>,
+    },
+    Bootloader {
+        proof: String,
+    },
+    /// Begins a firmware update of `size` bytes whose SHA-256 is `sha256`.
+    UpdateBegin {
+        size: usize,
+        sha256: String,
+        version: Option<String>,
+        proof: String,
+    },
+    /// The bytes from `offset` on, in Base64.
+    UpdateData {
+        offset: usize,
+        data: String,
+    },
+    UpdateEnd,
+    UpdateApply,
 }
 
 fn level(level: Level) -> &'static str {
@@ -171,8 +202,50 @@ impl Command {
                 .collect(),
             Command::SetBegin => vec!["SET".into(), "BEGIN".into()],
             Command::Set { key, value } => vec!["SET".into(), format!("{key}={value}")],
-            Command::SetEnd => vec!["SET".into(), "END".into()],
+            Command::SetEnd { proof } => {
+                let mut words = vec!["SET".to_owned(), "END".to_owned()];
+                words.extend(proof.iter().map(|proof| format!("proof={proof}")));
+                words
+            }
             Command::Restart => vec!["RESTART".into()],
+            Command::Auth => vec!["AUTH".into(), "hmac".into()],
+            Command::KeySet { key, proof } => {
+                let mut words = vec!["KEY".to_owned(), "set".to_owned(), key.clone()];
+                words.extend(proof.iter().map(|proof| format!("proof={proof}")));
+                words
+            }
+            Command::KeyClear { proof } => {
+                let mut words = vec!["KEY".to_owned(), "clear".to_owned()];
+                words.extend(proof.iter().map(|proof| format!("proof={proof}")));
+                words
+            }
+            Command::Bootloader { proof } => vec!["BOOTLOADER".into(), format!("proof={proof}")],
+            Command::UpdateBegin {
+                size,
+                sha256,
+                version,
+                proof,
+            } => {
+                let mut words = vec![
+                    "UPDATE".to_owned(),
+                    "BEGIN".to_owned(),
+                    format!("size={size}"),
+                    format!("sha256={sha256}"),
+                ];
+                words.extend(version.iter().map(|version| format!("version={version}")));
+                words.push(format!("proof={proof}"));
+                words
+            }
+            Command::UpdateData { offset, data } => {
+                vec![
+                    "UPDATE".into(),
+                    "DATA".into(),
+                    offset.to_string(),
+                    data.clone(),
+                ]
+            }
+            Command::UpdateEnd => vec!["UPDATE".into(), "END".into()],
+            Command::UpdateApply => vec!["UPDATE".into(), "APPLY".into()],
         };
         words
     }
@@ -537,7 +610,49 @@ mod tests {
                 },
                 "SET radios=wifi,ble",
             ),
-            (Command::SetEnd, "SET END"),
+            (Command::SetEnd { proof: None }, "SET END"),
+            (
+                Command::SetEnd {
+                    proof: Some("AB".into()),
+                },
+                "SET END proof=AB",
+            ),
+            (Command::Auth, "AUTH hmac"),
+            (
+                Command::KeySet {
+                    key: "00FF".into(),
+                    proof: None,
+                },
+                "KEY set 00FF",
+            ),
+            (
+                Command::KeyClear {
+                    proof: Some("CD".into()),
+                },
+                "KEY clear proof=CD",
+            ),
+            (
+                Command::Bootloader { proof: "EF".into() },
+                "BOOTLOADER proof=EF",
+            ),
+            (
+                Command::UpdateBegin {
+                    size: 300,
+                    sha256: "00B8".into(),
+                    version: Some("0.2.0".into()),
+                    proof: "12".into(),
+                },
+                "UPDATE BEGIN size=300 sha256=00B8 version=0.2.0 proof=12",
+            ),
+            (
+                Command::UpdateData {
+                    offset: 128,
+                    data: "T1NS".into(),
+                },
+                "UPDATE DATA 128 T1NS",
+            ),
+            (Command::UpdateEnd, "UPDATE END"),
+            (Command::UpdateApply, "UPDATE APPLY"),
             (Command::Restart, "RESTART"),
             (Command::CfgBegin, "CFG BEGIN"),
             (
