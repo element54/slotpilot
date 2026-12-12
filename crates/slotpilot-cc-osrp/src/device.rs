@@ -282,6 +282,30 @@ where
     begin(port, Some(reopen), config, timing, uid, None)
 }
 
+/// As [`start_resuming`], but first tries to go on with the session
+/// `session` this host had with the device before (e.g. before the
+/// service restarted, its id kept with [`OsrpController::session`]):
+/// `HELLO 1 resume=<session>`, so a session lost without `BYE` does not
+/// lock this host out until it expires. If the device no longer has it
+/// (`no_session`), the session begins anew.
+pub fn start_resuming_session<P>(
+    port: P,
+    reopen: Reopen<P>,
+    config: WiringConfig,
+    timing: Timing,
+    uid: Option<&str>,
+    session: Option<&str>,
+) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    let mode = Mode {
+        manage: false,
+        session: session.map(str::to_owned),
+    };
+    begin_in(port, Some(reopen), config, timing, uid, None, mode)
+}
+
 /// Opens a session with the device on `port` only to manage it: its
 /// settings, key, firmware and restarts through the controller, nothing
 /// of a race. The device is not configured (its configuration stays as
@@ -292,7 +316,10 @@ pub fn manage<P>(port: P, timing: Timing, uid: Option<&str>) -> Result<Osrp, Ope
 where
     P: Read + Write + Send + 'static,
 {
-    let mode = Mode { manage: true };
+    let mode = Mode {
+        manage: true,
+        session: None,
+    };
     begin_in(
         port,
         None,
@@ -305,8 +332,10 @@ where
 }
 
 /// How a session begins.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 struct Mode {
+    /// A session this host had, to go on with first.
+    session: Option<String>,
     /// Only to manage the device: no configuration, no events, no
     /// outputs.
     manage: bool,
@@ -368,10 +397,26 @@ where
     if let Some(wrong) = wrong(&info.uid) {
         return Err(wrong);
     }
-    if info.held {
-        return Err(OpenError::Held);
-    }
-    let hello = wire.hello(None)?;
+    let resumed = match &mode.session {
+        Some(session) => match wire.hello(Some(session)) {
+            Ok(hello) => {
+                tracing::info!("{NAME}: went on with the session it had before");
+                Some(hello)
+            }
+            Err(OpenError::Refused(code, _)) if code == "no_session" => {
+                tracing::info!("{NAME}: the session it had before is over");
+                None
+            }
+            Err(e) => return Err(e),
+        },
+        None => None,
+    };
+    let hello = match resumed {
+        Some(hello) => hello,
+        // Another session exists: the device would answer `ERR held`.
+        None if info.held => return Err(OpenError::Held),
+        None => wire.hello(None)?,
+    };
     if let Some(wrong) = wrong(&hello.uid) {
         return Err(wrong);
     }
@@ -472,6 +517,7 @@ where
             jobs: VecDeque::new(),
             settings_changed: 0,
             resumes: 0,
+            left: false,
             closing: false,
             next_job: 0,
             settings: None,
@@ -1129,6 +1175,8 @@ struct State {
     settings_changed: u64,
     /// Counts the breaks bridged by resuming the session.
     resumes: u64,
+    /// The session was left with `BYE`.
+    left: bool,
     /// The controller was closed: the session ends with `BYE`.
     closing: bool,
     /// Numbers the jobs.
@@ -1273,6 +1321,15 @@ impl Controller for OsrpController {
 }
 
 impl OsrpController {
+    /// The session this host has with the device, to go on with after a
+    /// restart of the host ([`start_resuming_session`]): the id of the
+    /// last `HELLO` or resume answered; `None` once the session was left
+    /// with `BYE`.
+    pub fn session(&self) -> Option<String> {
+        let state = self.shared.lock();
+        (!state.left).then(|| state.hello.session.clone())
+    }
+
     /// Why the connection ended, once it has; `None` while it runs.
     pub fn ended(&self) -> Option<Ended> {
         self.shared.lock().ended.clone()
@@ -2000,8 +2057,9 @@ impl<P: Read + Write> Worker<P> {
         };
         if closed_or_over {
             // Best effort, so the device's outputs go to their safe level
-            // now rather than when its watchdog strikes.
+            // now rather than when its watchdog strikes, and it is free.
             bye(&mut self.wire);
+            self.shared.lock().left = true;
         }
         match &ended {
             Ended::Closed => tracing::debug!("{NAME}: connection closed"),
@@ -3263,6 +3321,43 @@ mod tests {
         std::thread::sleep(Duration::from_millis(400));
         let again = FakeDevice::connect(&fake).unwrap();
         assert!(start(again, config(), timing()).is_ok());
+    }
+
+    /// Opens `fake` again, going on with `session` if given.
+    fn reopen_with(fake: &Arc<Mutex<FakeState>>, session: Option<&str>) -> Result<Osrp, OpenError> {
+        let again = fake.clone();
+        let reopen: Reopen<FakeDevice> =
+            Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
+        let stream = FakeDevice::connect(fake).map_err(OpenError::Connect)?;
+        start_resuming_session(stream, reopen, config(), timing(), None, session)
+    }
+
+    #[test]
+    fn a_host_that_restarted_goes_on_with_the_session_it_kept() {
+        let (device, fake) = FakeDevice::new();
+        let first = start(device, config(), timing()).unwrap();
+        let session = first.controller.session().unwrap();
+        // The host goes away without BYE, e.g. it crashed.
+        state(&fake).cut();
+        drop(first);
+        let again = reopen_with(&fake, Some(&session)).unwrap();
+        assert_eq!(
+            state(&fake)
+                .received_starting(&format!("HELLO 1 resume={session}"))
+                .len(),
+            1
+        );
+        let now = again.controller.session().unwrap();
+        assert_ne!(now, session, "a resume gives a new id");
+        // Left with BYE: nothing to go on with.
+        again.controller.close();
+        wait_until("BYE", || again.controller.ended().is_some());
+        assert_eq!(again.controller.session(), None);
+        // A stale id: the session begins anew.
+        let fresh = reopen_with(&fake, Some(&session)).unwrap();
+        assert!(fresh.controller.session().is_some());
+        let fake = state(&fake);
+        assert_eq!(fake.received_starting("HELLO 1").len(), 4);
     }
 
     #[test]

@@ -19,6 +19,7 @@ const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
 const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
+const OSRP_SESSION_KEY: &str = "osrp_session";
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +217,25 @@ impl Database {
         self.set_setting(FIRMWARE_UPDATE_KEY, json)
     }
 
+    /// The session the service has with its OSRP device, as the service
+    /// keeps it (JSON: the device, its uid and the session id), so that
+    /// after a restart it goes on with it instead of being locked out
+    /// until the device ends it.
+    pub fn osrp_session(&self) -> Result<Option<String>, DbError> {
+        self.setting(OSRP_SESSION_KEY)
+    }
+
+    pub fn set_osrp_session(&mut self, json: &str) -> Result<(), DbError> {
+        self.set_setting(OSRP_SESSION_KEY, json)
+    }
+
+    /// Forgets the OSRP session kept.
+    pub fn forget_osrp_session(&mut self) -> Result<(), DbError> {
+        self.conn()
+            .execute("DELETE FROM settings WHERE key = ?1", [OSRP_SESSION_KEY])?;
+        Ok(())
+    }
+
     /// Forgets the firmware update kept, e.g. one from a backup restored.
     pub fn forget_firmware_update(&mut self) -> Result<(), DbError> {
         self.conn()
@@ -308,6 +328,19 @@ mod tests {
         );
         db.forget_firmware_update().unwrap();
         assert_eq!(db.firmware_update().unwrap(), None);
+    }
+
+    #[test]
+    fn the_osrp_session_is_kept_until_forgotten() {
+        let mut db = Database::open_in_memory().unwrap();
+        assert_eq!(db.osrp_session().unwrap(), None);
+        db.set_osrp_session(r#"{"session":"1"}"#).unwrap();
+        assert_eq!(
+            db.osrp_session().unwrap().as_deref(),
+            Some(r#"{"session":"1"}"#)
+        );
+        db.forget_osrp_session().unwrap();
+        assert_eq!(db.osrp_session().unwrap(), None);
     }
 
     #[test]

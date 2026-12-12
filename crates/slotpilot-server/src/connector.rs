@@ -10,7 +10,8 @@
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{due, usbbox};
@@ -76,6 +77,21 @@ impl Device {
         match self {
             Device::OsrpTcp(OsrpTarget::Address { host, port }) => Some(format!("{host}:{port}")),
             _ => None,
+        }
+    }
+
+    /// How the device is named, to keep a session with it: `serial:<port>`,
+    /// `tcp:<uid>` or `tcp:<host>:<port>`, `ble:<uid>`; `None` for a legacy
+    /// controller, which has no session.
+    pub fn link(&self) -> Option<String> {
+        match self {
+            Device::Osrp(port) => Some(format!("serial:{port}")),
+            Device::OsrpTcp(OsrpTarget::Uid(uid)) => Some(format!("tcp:{uid}")),
+            Device::OsrpTcp(OsrpTarget::Address { host, port }) => {
+                Some(format!("tcp:{host}:{port}"))
+            }
+            Device::OsrpBle(uid) => Some(format!("ble:{uid}")),
+            Device::Serial(_) | Device::UsbBox(_) => None,
         }
     }
 
@@ -596,6 +612,27 @@ pub trait Target: Send + 'static {
     fn lost(&self);
     /// The state of the connection changed.
     fn changed(&self);
+    /// The session with an OSRP device kept from before, e.g. before the
+    /// service restarted.
+    fn kept_session(&self) -> Option<KeptSession> {
+        None
+    }
+    /// Keeps the session with the OSRP device now, or forgets it.
+    fn keep_session(&self, _session: Option<&KeptSession>) {}
+}
+
+/// The session the service has with its OSRP device, kept (in the
+/// database) so that after a restart of the service it goes on with it
+/// rather than being locked out until the device ends it, 60 s after the
+/// last line.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct KeptSession {
+    /// The device as the track profile names it (`Device::link`).
+    pub device: String,
+    /// The uid the device gave.
+    pub uid: String,
+    /// The session's id now.
+    pub session: String,
 }
 
 /// What was found on connecting that the profile may leave out.
@@ -661,9 +698,11 @@ impl From<osrp::Osrp> for Opened {
 }
 
 /// Opens a wired controller with its wiring and, for an OSRP device, its
-/// watchdog time.
-pub type Opener =
-    Box<dyn FnMut(&Device, WiringConfig, Option<Duration>) -> Result<Opened, Failure> + Send>;
+/// watchdog time and the id of a session to go on with.
+pub type Opener = Box<
+    dyn FnMut(&Device, WiringConfig, Option<Duration>, Option<String>) -> Result<Opened, Failure>
+        + Send,
+>;
 
 /// How the service talks to an OSRP device whose watchdog time is
 /// `watchdog`: it goes on after a break at least as long, since a longer
@@ -706,6 +745,7 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     target: &OsrpTarget,
     config: WiringConfig,
     timing: osrp::Timing,
+    session: Option<String>,
     mut tap: impl FnMut(std::net::TcpStream) -> P + Send + 'static,
 ) -> Result<(osrp::Osrp, Option<String>), Failure> {
     let connected = network.connect(target)?;
@@ -717,7 +757,14 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
         let connected = network.connect(&target)?;
         Ok(tap(connected.stream))
     });
-    let device = osrp::start_resuming(port, reopen, config, timing, uid.as_deref())?;
+    let device = osrp::start_resuming_session(
+        port,
+        reopen,
+        config,
+        timing,
+        uid.as_deref(),
+        session.as_deref(),
+    )?;
     device.controller.set_transport(osrp::Transport::Tcp);
     Ok((device, address))
 }
@@ -743,6 +790,7 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     uid: &str,
     config: WiringConfig,
     timing: osrp::Timing,
+    session: Option<String>,
     mut wrap: impl FnMut(osrp::BleStream) -> P + Send + 'static,
 ) -> Result<osrp::Osrp, Failure> {
     let stream = wrap(bluetooth.connect(uid, osrp::Search::Everywhere)?);
@@ -752,7 +800,14 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
             .connect(&again, osrp::Search::Remembered)
             .map(&mut wrap)
     });
-    let device = osrp::start_resuming(stream, reopen, config, timing, Some(uid))?;
+    let device = osrp::start_resuming_session(
+        stream,
+        reopen,
+        config,
+        timing,
+        Some(uid),
+        session.as_deref(),
+    )?;
     device.controller.set_transport(osrp::Transport::Ble);
     Ok(device)
 }
@@ -763,12 +818,14 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
     path: &str,
     config: WiringConfig,
     timing: osrp::Timing,
+    session: Option<String>,
     mut wrap: impl FnMut(osrp::SerialPort) -> P + Send + 'static,
 ) -> Result<osrp::Osrp, osrp::OpenError> {
     let port = wrap(osrp::open_port(path)?);
     let path = path.to_owned();
     let reopen: osrp::Reopen<P> = Box::new(move || osrp::open_port(&path).map(&mut wrap));
-    let device = osrp::start_resuming(port, reopen, config, timing, None)?;
+    let device =
+        osrp::start_resuming_session(port, reopen, config, timing, None, session.as_deref())?;
     device.controller.set_transport(osrp::Transport::Serial);
     Ok(device)
 }
@@ -781,14 +838,15 @@ pub fn hardware_opener(
     bluetooth: OsrpBluetooth,
 ) -> Opener {
     let Some(log) = log else {
-        return Box::new(move |device, config, watchdog| match device {
+        return Box::new(move |device, config, watchdog, session| match device {
             Device::OsrpBle(uid) => {
                 let timing = osrp_timing(watchdog);
-                open_osrp_ble_resuming(&bluetooth, uid, config, timing, |s| s).map(Opened::from)
+                open_osrp_ble_resuming(&bluetooth, uid, config, timing, session, |s| s)
+                    .map(Opened::from)
             }
             Device::OsrpTcp(target) => {
                 let timing = osrp_timing(watchdog);
-                open_osrp_tcp_resuming(&network, target, config, timing, |s| s).map(
+                open_osrp_tcp_resuming(&network, target, config, timing, session, |s| s).map(
                     |(device, address)| Opened {
                         address,
                         ..Opened::from(device)
@@ -802,13 +860,13 @@ pub fn hardware_opener(
                 .map(Opened::from)
                 .map_err(Failure::from),
             Device::Osrp(port) => {
-                open_osrp_serial(port, config, osrp_timing(watchdog), |port| port)
+                open_osrp_serial(port, config, osrp_timing(watchdog), session, |port| port)
                     .map(Opened::from)
                     .map_err(Failure::from)
             }
         });
     };
-    Box::new(move |device, config, watchdog| {
+    Box::new(move |device, config, watchdog, session| {
         log.note(&format!("opening {device:?}"));
         let opened = match device {
             Device::Serial(port) => due::open_port(port)
@@ -825,7 +883,7 @@ pub fn hardware_opener(
             Device::Osrp(port) => {
                 let again = log.clone();
                 let timing = osrp_timing(watchdog);
-                open_osrp_serial(port, config, timing, move |port| {
+                open_osrp_serial(port, config, timing, session, move |port| {
                     again.note("serial port opened");
                     Tap::new(port, crate::controller_log::redact_osrp_sets(again.sink()))
                 })
@@ -835,7 +893,7 @@ pub fn hardware_opener(
             Device::OsrpBle(uid) => {
                 let again = log.clone();
                 let timing = osrp_timing(watchdog);
-                open_osrp_ble_resuming(&bluetooth, uid, config, timing, move |s| {
+                open_osrp_ble_resuming(&bluetooth, uid, config, timing, session, move |s| {
                     again.note("Bluetooth LE link subscribed");
                     Tap::new(s, crate::controller_log::redact_osrp_sets(again.sink()))
                 })
@@ -844,7 +902,7 @@ pub fn hardware_opener(
             Device::OsrpTcp(target) => {
                 let again = log.clone();
                 let timing = osrp_timing(watchdog);
-                open_osrp_tcp_resuming(&network, target, config, timing, move |stream| {
+                open_osrp_tcp_resuming(&network, target, config, timing, session, move |stream| {
                     Tap::new(
                         stream,
                         crate::controller_log::redact_osrp_sets(again.sink()),
@@ -976,7 +1034,7 @@ pub fn run(
                 target.attach(simulator.controller.clone());
                 link.set_state(generation, State::Connected);
                 target.changed();
-                read(link, generation, &simulator.events, target);
+                read(link, generation, &simulator.events, target, &mut || {});
             }
             Wanted::Unusable(kind, error, detail) => {
                 tracing::warn!(
@@ -995,7 +1053,7 @@ pub fn run(
                 device,
                 config,
                 watchdog,
-            } => match open(&device, config, watchdog) {
+            } => match open(&device, config, watchdog, session_for(&device, target)) {
                 Ok(Opened {
                     connection,
                     box_number,
@@ -1024,12 +1082,28 @@ pub fn run(
                     let device_session = osrp.clone();
                     link.set_osrp(generation, osrp);
                     target.changed();
-                    let how = read(link, generation, &connection.events, target);
-                    if let Some(osrp) = device_session {
+                    // The session is kept as it goes on (each resume gives
+                    // it a new id), so a restart of the service finds it.
+                    let mut kept: Option<KeptSession> = None;
+                    let mut keep = || {
+                        if let Some(osrp) = &device_session {
+                            keep_session(target, &device, osrp, &mut kept);
+                        }
+                    };
+                    keep();
+                    let how = read(link, generation, &connection.events, target, &mut keep);
+                    if let Some(osrp) = &device_session {
                         // Another controller is wanted, or this one is gone:
                         // BYE, so the device is safe and free to be greeted
-                        // again at once (else `INFO` says it is held).
+                        // again at once (else `INFO` says it is held). A
+                        // session lost without BYE stays kept, to go on
+                        // with.
                         osrp.close();
+                        let until = Instant::now() + Duration::from_secs(3);
+                        while osrp.ended().is_none() && Instant::now() < until {
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        keep_session(target, &device, osrp, &mut kept);
                     }
                     if how == Read::Lost {
                         let detail = ended();
@@ -1075,6 +1149,41 @@ pub fn run(
     }
 }
 
+/// The id of the session kept with `device`, to go on with; a session kept
+/// with another device is forgotten (the track profile changed).
+fn session_for(device: &Device, target: &impl Target) -> Option<String> {
+    let kept = target.kept_session()?;
+    if device.link().as_deref() == Some(kept.device.as_str()) {
+        Some(kept.session)
+    } else {
+        target.keep_session(None);
+        None
+    }
+}
+
+/// Keeps the session with the OSRP device `osrp` as it stands now, or
+/// forgets it once left with `BYE`; `kept` is what was kept last, so that
+/// only a change is written.
+fn keep_session(
+    target: &impl Target,
+    device: &Device,
+    osrp: &osrp::OsrpController,
+    kept: &mut Option<KeptSession>,
+) {
+    let now = device
+        .link()
+        .zip(osrp.session())
+        .map(|(link, session)| KeptSession {
+            device: link,
+            uid: osrp.hello().uid,
+            session,
+        });
+    if now != *kept {
+        target.keep_session(now.as_ref());
+        *kept = now;
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum Read {
     /// Another controller is wanted.
@@ -1085,8 +1194,15 @@ enum Read {
 
 /// Hands the events over until another controller is wanted or the
 /// connection ends.
-fn read(link: &Link, generation: u64, events: &Receiver<TrackEvent>, target: &impl Target) -> Read {
+fn read(
+    link: &Link,
+    generation: u64,
+    events: &Receiver<TrackEvent>,
+    target: &impl Target,
+    meanwhile: &mut dyn FnMut(),
+) -> Read {
     loop {
+        meanwhile();
         match events.recv_timeout(CHECK_EVERY) {
             Ok(event) => {
                 tracing::debug!("track event: {event:?}");
@@ -1133,6 +1249,8 @@ pub(crate) mod tests {
     struct Recorder(
         Mutex<mpsc::Sender<Report>>,
         Mutex<Option<Arc<dyn Controller>>>,
+        /// The OSRP session kept, as the database keeps it.
+        Arc<Mutex<Option<KeptSession>>>,
     );
 
     impl Target for Recorder {
@@ -1148,6 +1266,12 @@ pub(crate) mod tests {
         }
         fn changed(&self) {
             let _ = self.0.lock().unwrap().send(Report::Changed);
+        }
+        fn kept_session(&self) -> Option<KeptSession> {
+            self.2.lock().unwrap().clone()
+        }
+        fn keep_session(&self, session: Option<&KeptSession>) {
+            *self.2.lock().unwrap() = session.cloned();
         }
     }
 
@@ -1398,7 +1522,7 @@ pub(crate) mod tests {
     /// USB boxes are only there with [`fake_box_opener`].
     pub(crate) fn fake_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
         let (sender, boards) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config, _watchdog| {
+        let opener: Opener = Box::new(move |device, config, _watchdog, _session| {
             let Device::Serial(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
@@ -1418,7 +1542,7 @@ pub(crate) mod tests {
     /// without one; there is no other box.
     pub(crate) fn fake_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
         let (sender, boxes) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config, _watchdog| {
+        let opener: Opener = Box::new(move |device, config, _watchdog, _session| {
             let Device::UsbBox(None | Some(1)) = device else {
                 return Err(usbbox::OpenError::NoSuchBox(2).into());
             };
@@ -1439,7 +1563,7 @@ pub(crate) mod tests {
     /// device lacks pin 6.
     fn fake_osrp_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>) {
         let (sender, devices) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config, watchdog| {
+        let opener: Opener = Box::new(move |device, config, watchdog, _session| {
             let Device::Osrp(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
@@ -1787,6 +1911,8 @@ pub(crate) mod tests {
         boards: mpsc::Receiver<Arc<Mutex<FakeState>>>,
         sim: Simulator,
         thread: Option<thread::JoinHandle<()>>,
+        /// The OSRP session kept.
+        kept: Arc<Mutex<Option<KeptSession>>>,
     }
 
     impl Harness {
@@ -1796,13 +1922,24 @@ pub(crate) mod tests {
         }
 
         fn with(opener: Opener, boards: mpsc::Receiver<Arc<Mutex<FakeState>>>) -> Harness {
+            Harness::keeping(opener, boards, None)
+        }
+
+        /// As `with`, with `kept` the OSRP session kept from before.
+        fn keeping(
+            opener: Opener,
+            boards: mpsc::Receiver<Arc<Mutex<FakeState>>>,
+            kept: Option<KeptSession>,
+        ) -> Harness {
+            let kept = Arc::new(Mutex::new(kept));
+            let thread_kept = kept.clone();
             let link = Link::default();
             let (sender, reports) = mpsc::channel();
             let (sim, connection) = Simulator::new(8);
             let thread_link = link.clone();
             let thread_sim = sim.clone();
             let thread = thread::spawn(move || {
-                let target = Recorder(Mutex::new(sender), Mutex::new(None));
+                let target = Recorder(Mutex::new(sender), Mutex::new(None), thread_kept);
                 run(
                     &thread_link,
                     &target,
@@ -1818,6 +1955,7 @@ pub(crate) mod tests {
                 boards,
                 sim,
                 thread: Some(thread),
+                kept,
             }
         }
 
@@ -2070,9 +2208,13 @@ pub(crate) mod tests {
     /// Opens one fake OSRP device, the same each time, over a connection of
     /// its own beside any still open, as TCP and Bluetooth LE do.
     fn same_osrp_device_opener(fake: Arc<Mutex<osrp::fake::FakeState>>) -> Opener {
-        Box::new(move |_device, config, watchdog| {
+        Box::new(move |_device, config, watchdog, session| {
             let stream =
                 osrp::fake::FakeDevice::connect(&fake).map_err(osrp::OpenError::Connect)?;
+            let again = fake.clone();
+            let reopen: osrp::Reopen<osrp::fake::FakeDevice> = Box::new(move || {
+                osrp::fake::FakeDevice::connect(&again).map_err(osrp::OpenError::Connect)
+            });
             let timing = osrp::Timing {
                 response_timeout: Duration::from_millis(50),
                 startup_timeout: Duration::from_millis(200),
@@ -2080,10 +2222,103 @@ pub(crate) mod tests {
                 keepalive: Duration::from_millis(30),
                 ..osrp_timing(watchdog)
             };
-            osrp::start(stream, config, timing)
+            osrp::start_resuming_session(stream, reopen, config, timing, None, session.as_deref())
                 .map(Opened::from)
                 .map_err(Failure::from)
         })
+    }
+
+    fn osrp_track(port: &str) -> TrackProfile {
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpSerial {
+            port: port.into(),
+            watchdog_ms: 3_000,
+        };
+        track
+    }
+
+    #[test]
+    fn after_a_restart_the_service_goes_on_with_the_session_it_kept() {
+        let (_, fake) = osrp::fake::FakeDevice::new();
+        // The service had a session and stopped without BYE (a crash).
+        let before = {
+            let stream = osrp::fake::FakeDevice::connect(&fake).unwrap();
+            let Wanted::Legacy { config, .. } = wanted(&osrp_track("/dev/ttyACM1")) else {
+                panic!("an OSRP track");
+            };
+            let device = osrp::start(stream, config, osrp::Timing::default()).unwrap();
+            let session = device.controller.session().unwrap();
+            fake.lock().unwrap().cut();
+            session
+        };
+        let kept = KeptSession {
+            device: "serial:/dev/ttyACM1".into(),
+            uid: "F00D".into(),
+            session: before.clone(),
+        };
+        let harness = Harness::keeping(
+            same_osrp_device_opener(fake.clone()),
+            mpsc::channel().1,
+            Some(kept),
+        );
+        harness.until(|report| matches!(report, Report::Changed));
+        harness.link.want(wanted(&osrp_track("/dev/ttyACM1")));
+        harness.wait_for(Link::connected);
+        assert_eq!(
+            fake.lock()
+                .unwrap()
+                .received_starting(&format!("HELLO 1 resume={before}"))
+                .len(),
+            1,
+            "not locked out: the kept session goes on"
+        );
+        // Kept as it goes on: a resume gives a new id.
+        let now = harness.link.osrp().unwrap().session().unwrap();
+        assert_ne!(now, before);
+        let kept = harness.kept.lock().unwrap().clone().unwrap();
+        assert_eq!(
+            (kept.device.as_str(), kept.session),
+            ("serial:/dev/ttyACM1", now)
+        );
+        // Another device wanted: the session is left with BYE and forgotten.
+        harness.link.want(wanted(&osrp_track("/dev/ttyACM2")));
+        let until = Instant::now() + WAIT;
+        while harness
+            .kept
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|kept| kept.device == "serial:/dev/ttyACM1")
+        {
+            assert!(Instant::now() < until, "still kept");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_session_kept_with_another_device_is_forgotten() {
+        let (_, fake) = osrp::fake::FakeDevice::new();
+        let kept = KeptSession {
+            device: "serial:/dev/ttyUSB9".into(),
+            uid: "F00D".into(),
+            session: "5E55000000000001".into(),
+        };
+        let harness = Harness::keeping(
+            same_osrp_device_opener(fake.clone()),
+            mpsc::channel().1,
+            Some(kept),
+        );
+        harness.until(|report| matches!(report, Report::Changed));
+        harness.link.want(wanted(&osrp_track("/dev/ttyACM1")));
+        harness.wait_for(Link::connected);
+        assert!(
+            fake.lock()
+                .unwrap()
+                .received_starting("HELLO 1 resume")
+                .is_empty()
+        );
+        let kept = harness.kept.lock().unwrap().clone().unwrap();
+        assert_eq!(kept.device, "serial:/dev/ttyACM1");
     }
 
     #[test]

@@ -1282,6 +1282,30 @@ impl Target for App {
     fn changed(&self) {
         self.publish();
     }
+
+    fn kept_session(&self) -> Option<crate::connector::KeptSession> {
+        let json = self.roster.db().osrp_session().unwrap_or_else(|error| {
+            tracing::error!("{error}");
+            None
+        })?;
+        serde_json::from_str(&json)
+            .inspect_err(|error| tracing::warn!("the OSRP session kept cannot be read: {error}"))
+            .ok()
+    }
+
+    fn keep_session(&self, session: Option<&crate::connector::KeptSession>) {
+        let mut db = self.roster.db();
+        let kept = match session {
+            Some(session) => match serde_json::to_string(session) {
+                Ok(json) => db.set_osrp_session(&json),
+                Err(error) => return tracing::error!("{error}"),
+            },
+            None => db.forget_osrp_session(),
+        };
+        if let Err(error) = kept {
+            tracing::error!("cannot keep the OSRP session: {error}");
+        }
+    }
 }
 
 /// Writes a backup of `data_dir`, whose database is open as `db`.
@@ -1545,6 +1569,21 @@ pub(crate) mod tests {
                 ..slotpilot_cc::ControllerInfo::default()
             }
         }
+    }
+
+    #[test]
+    fn the_osrp_session_is_kept_in_the_database() {
+        let (app, _events, _folder) = app();
+        assert_eq!(app.kept_session(), None);
+        let session = crate::connector::KeptSession {
+            device: "serial:/dev/ttyACM0".into(),
+            uid: "F00D".into(),
+            session: "5E55000000000001".into(),
+        };
+        app.keep_session(Some(&session));
+        assert_eq!(app.kept_session(), Some(session));
+        app.keep_session(None);
+        assert_eq!(app.kept_session(), None);
     }
 
     #[test]
