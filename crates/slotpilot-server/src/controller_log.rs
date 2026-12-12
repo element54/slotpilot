@@ -198,10 +198,14 @@ pub fn redact_osrp_sets(
 }
 
 /// `line` (a host's line with its line end) with the value of a `SET
-/// <key>=<value>` replaced, and its checksum, which no longer fits, left
-/// out.
+/// <key>=<value>` or the key of `KEY set` replaced, and its checksum, which
+/// no longer fits, left out.
 fn redact_set(line: &[u8]) -> Vec<u8> {
     let text = String::from_utf8_lossy(line);
+    // A key set is a secret too.
+    if let [number, "KEY", "set", ..] = text.trim_end().split(' ').collect::<Vec<_>>()[..] {
+        return format!("{number} KEY set <redacted>\n").into_bytes();
+    }
     let mut words = text.trim_end().splitn(3, ' ');
     let (Some(number), Some("SET"), Some(rest)) = (words.next(), words.next(), words.next()) else {
         return line.to_vec();
@@ -446,6 +450,7 @@ mod tests {
         sink(Traffic::Sent(
             b"secret\" *1234\nC8 SET END *ABCD\n".to_vec(),
         ));
+        sink(Traffic::Sent(b"C9 KEY set 00FF *1234\n".to_vec()));
         sink(Traffic::Received(b"R7 OK *0000\n".to_vec()));
         let seen = seen.lock().unwrap();
         assert_eq!(
@@ -453,6 +458,7 @@ mod tests {
             [
                 Traffic::Sent(b"C7 SET wifi_password=<redacted>\n".to_vec()),
                 Traffic::Sent(b"C8 SET END *ABCD\n".to_vec()),
+                Traffic::Sent(b"C9 KEY set <redacted>\n".to_vec()),
                 Traffic::Received(b"R7 OK *0000\n".to_vec()),
             ]
         );

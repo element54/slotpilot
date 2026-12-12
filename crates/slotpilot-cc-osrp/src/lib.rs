@@ -13,6 +13,7 @@
 //! found on the local network by mDNS if wanted ([`discovery`]), or over
 //! Bluetooth LE ([`ble`]), found by its uid among the devices nearby.
 
+pub mod auth;
 pub mod ble;
 pub mod cfg;
 pub mod device;
