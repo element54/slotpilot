@@ -3597,7 +3597,7 @@ export interface components {
       held: boolean | null;
       /**
        * @description How it is reached, to name it in the other requests (`device`):
-       *     `serial:<port>`, `tcp:<uid>` or `ble:<uid>`.
+       *     `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or `ble:<uid>`.
        */
       link: string;
       /** @description This page manages it now, through a session of its own. */
@@ -6544,7 +6544,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -6622,7 +6623,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -6920,7 +6922,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7016,7 +7019,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7094,7 +7098,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7193,7 +7198,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7289,7 +7295,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7369,7 +7376,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7445,7 +7453,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7543,7 +7552,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;
@@ -7637,7 +7647,8 @@ export interface operations {
       query?: {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
          *     chosen track profile if left out, or if the link names it.
          */
         device?: string;

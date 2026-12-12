@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::settings::{Kind, Setting};
 use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, Transport, message};
-use slotpilot_store::{Database, Role};
+use slotpilot_store::{Database, OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -104,7 +104,8 @@ fn spare_source(spares: &Spares, target: SpareTarget) -> Source {
 #[into_params(parameter_in = Query)]
 struct Chosen {
     /// A device found, by its `link` from `GET /api/controller/devices`
-    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+    /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
     /// chosen track profile if left out, or if the link names it.
     device: Option<String>,
 }
@@ -144,7 +145,13 @@ fn is_profile_device(app: &App, target: &SpareTarget) -> bool {
             .as_ref()
             .and_then(Device::port)
             .is_some_and(|wanted| same_port(wanted, port)),
-        SpareTarget::Tcp(uid) | SpareTarget::Ble(uid) => is_profile_uid(app, uid),
+        SpareTarget::Tcp(OsrpTarget::Uid(uid)) | SpareTarget::Ble(uid) => is_profile_uid(app, uid),
+        SpareTarget::Tcp(OsrpTarget::Address { host, port }) => app
+            .link()
+            .wanted_device()
+            .as_ref()
+            .and_then(Device::address)
+            .is_some_and(|wanted| wanted.eq_ignore_ascii_case(&format!("{host}:{port}"))),
     }
 }
 
@@ -644,7 +651,7 @@ async fn get_controller(
 #[schema(as = FoundDevice)]
 pub struct FoundDeviceDto {
     /// How it is reached, to name it in the other requests (`device`):
-    /// `serial:<port>`, `tcp:<uid>` or `ble:<uid>`.
+    /// `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or `ble:<uid>`.
     pub link: String,
     pub transport: TransportDto,
     /// The serial port, for a device on one.
@@ -757,7 +764,7 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
         reach
             .announced()
             .into_iter()
-            .map(|found| (SpareTarget::Tcp(found.uid), found.address)),
+            .map(|found| (SpareTarget::Tcp(OsrpTarget::Uid(found.uid)), found.address)),
     );
     let describe = |target: &SpareTarget, address: Option<String>| {
         let mut found = FoundDeviceDto::new(target);
@@ -2416,6 +2423,50 @@ mod tests {
         assert!(held.lock().unwrap().received_starting("HELLO").is_empty());
         let (status, _) = f
             .send(admin, Method::GET, "/api/controller?device=usb:1", None)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_device_on_the_network_is_managed_by_its_address() {
+        let f = fixture();
+        let (_osrp, _profile) = f.connect_device();
+        let spare = crate::spare::tests::spare("5BA2");
+        f.reach
+            .network
+            .lock()
+            .unwrap()
+            .insert("192.0.2.9:7350".into(), spare.clone());
+        let admin = Some(f.admin.as_str());
+        let (status, page) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=tcp:192.0.2.9:7350",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["chosen"], "tcp:192.0.2.9:7350");
+        assert_eq!(page["kind"], "osrp_tcp");
+        assert_eq!(page["device"]["uid"], "5BA2");
+        let (status, _) = f
+            .send(
+                admin,
+                Method::PUT,
+                "/api/controller/settings?device=tcp:192.0.2.9:7350",
+                Some(json!({"changes": {"brightness": "80"}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(spare.lock().unwrap().settings[0].contains(&"value=80".to_owned()));
+        let (status, _) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=tcp:192.0.2.9:0",
+                None,
+            )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
     }

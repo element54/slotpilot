@@ -24,12 +24,13 @@ const IDLE: Duration = Duration::from_millis(500);
 /// How long a device may take to answer `INFO` when the list is made.
 const INFO_WAIT: Duration = Duration::from_millis(1_500);
 
-/// A device found, by how it is reached: `serial:<port>`, `tcp:<uid>` or
+/// A device found or named, by how it is reached: `serial:<port>`,
+/// `tcp:<uid>`, `tcp:<host>:<port>` (an IPv6 address in brackets) or
 /// `ble:<uid>` as text (its `link`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpareTarget {
     Serial(String),
-    Tcp(String),
+    Tcp(OsrpTarget),
     Ble(String),
 }
 
@@ -42,7 +43,7 @@ impl SpareTarget {
         }
         Some(match kind {
             "serial" => SpareTarget::Serial(rest.to_owned()),
-            "tcp" => SpareTarget::Tcp(rest.to_ascii_uppercase()),
+            "tcp" => SpareTarget::Tcp(tcp_target(rest)?),
             "ble" => SpareTarget::Ble(rest.to_ascii_uppercase()),
             _ => return None,
         })
@@ -52,7 +53,11 @@ impl SpareTarget {
     pub fn link(&self) -> String {
         match self {
             SpareTarget::Serial(port) => format!("serial:{port}"),
-            SpareTarget::Tcp(uid) => format!("tcp:{uid}"),
+            SpareTarget::Tcp(OsrpTarget::Uid(uid)) => format!("tcp:{uid}"),
+            SpareTarget::Tcp(OsrpTarget::Address { host, port }) if host.contains(':') => {
+                format!("tcp:[{host}]:{port}")
+            }
+            SpareTarget::Tcp(OsrpTarget::Address { host, port }) => format!("tcp:{host}:{port}"),
             SpareTarget::Ble(uid) => format!("ble:{uid}"),
         }
     }
@@ -68,10 +73,27 @@ impl SpareTarget {
     /// The uid it names, if it is reached by one.
     pub fn uid(&self) -> Option<&str> {
         match self {
-            SpareTarget::Serial(_) => None,
-            SpareTarget::Tcp(uid) | SpareTarget::Ble(uid) => Some(uid),
+            SpareTarget::Serial(_) | SpareTarget::Tcp(OsrpTarget::Address { .. }) => None,
+            SpareTarget::Tcp(OsrpTarget::Uid(uid)) | SpareTarget::Ble(uid) => Some(uid),
         }
     }
+}
+
+/// The network device `rest` of a `tcp:` link names: a uid (upper case),
+/// or a host and port, the host of an IPv6 address in brackets.
+fn tcp_target(rest: &str) -> Option<OsrpTarget> {
+    let Some((host, port)) = rest.rsplit_once(':') else {
+        return Some(OsrpTarget::Uid(rest.to_ascii_uppercase()));
+    };
+    let port: u16 = port.parse().ok().filter(|port| *port != 0)?;
+    let host = host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host);
+    (!host.is_empty() && !host.contains(char::is_whitespace)).then(|| OsrpTarget::Address {
+        host: host.to_owned(),
+        port,
+    })
 }
 
 /// A device announced on the network.
@@ -156,8 +178,8 @@ impl Reach for HardwareReach {
             SpareTarget::Serial(port) => {
                 osrp::identify(osrp::open_port(port)?, INFO_WAIT).map(|(info, _)| info)
             }
-            SpareTarget::Tcp(uid) => {
-                let connected = self.network.connect(&OsrpTarget::Uid(uid.clone()))?;
+            SpareTarget::Tcp(network) => {
+                let connected = self.network.connect(network)?;
                 osrp::identify(connected.stream, INFO_WAIT).map(|(info, _)| info)
             }
             SpareTarget::Ble(uid) => {
@@ -178,10 +200,11 @@ impl Reach for HardwareReach {
                 let port = osrp::open_port(port)?;
                 (osrp::manage(port, timing, None, session)?, None)
             }
-            SpareTarget::Tcp(uid) => {
-                let connected = self.network.connect(&OsrpTarget::Uid(uid.clone()))?;
+            SpareTarget::Tcp(network) => {
+                let connected = self.network.connect(network)?;
                 let address = connected.address();
-                let device = osrp::manage(connected.stream, timing, Some(uid), session)?;
+                let uid = connected.uid.clone();
+                let device = osrp::manage(connected.stream, timing, uid.as_deref(), session)?;
                 (device, address)
             }
             SpareTarget::Ble(uid) => {
@@ -423,7 +446,10 @@ pub(crate) mod tests {
         fn find(&self, target: &SpareTarget) -> Result<Arc<Mutex<FakeState>>, OpenError> {
             let found = match target {
                 SpareTarget::Serial(port) => lock(&self.ports).get(port).cloned(),
-                SpareTarget::Tcp(uid) => lock(&self.network).get(uid).cloned(),
+                SpareTarget::Tcp(OsrpTarget::Uid(uid)) => lock(&self.network).get(uid).cloned(),
+                SpareTarget::Tcp(OsrpTarget::Address { host, port }) => {
+                    lock(&self.network).get(&format!("{host}:{port}")).cloned()
+                }
                 SpareTarget::Ble(_) => None,
             };
             found.ok_or(OpenError::NoAnswer)
@@ -524,14 +550,44 @@ pub(crate) mod tests {
 
     #[test]
     fn links_name_how_a_device_is_reached() {
-        for link in ["serial:/dev/ttyACM0", "serial:COM3", "tcp:7C1F", "ble:7C1F"] {
+        for link in [
+            "serial:/dev/ttyACM0",
+            "serial:COM3",
+            "tcp:7C1F",
+            "tcp:192.168.1.20:7350",
+            "tcp:osc.local:9000",
+            "tcp:[fe80::1]:7350",
+            "ble:7C1F",
+        ] {
             assert_eq!(SpareTarget::parse(link).unwrap().link(), link);
         }
         assert_eq!(
             SpareTarget::parse("tcp:7c1f"),
-            Some(SpareTarget::Tcp("7C1F".into()))
+            Some(SpareTarget::Tcp(OsrpTarget::Uid("7C1F".into())))
         );
-        for bad in ["", "serial:", "usb:1", "COM3"] {
+        assert_eq!(
+            SpareTarget::parse("tcp:Osc.local:7350"),
+            Some(SpareTarget::Tcp(OsrpTarget::Address {
+                host: "Osc.local".into(),
+                port: 7350
+            }))
+        );
+        assert_eq!(
+            SpareTarget::parse("tcp:osc.local:9000").unwrap().uid(),
+            None
+        );
+        for bad in [
+            "",
+            "serial:",
+            "usb:1",
+            "COM3",
+            "tcp:osc.local:0",
+            "tcp:osc.local:70000",
+            "tcp::7350",
+            "tcp:[]:7350",
+            "tcp:osc.local:",
+            "tcp:a b:7350",
+        ] {
             assert_eq!(SpareTarget::parse(bad), None, "{bad}");
         }
     }
