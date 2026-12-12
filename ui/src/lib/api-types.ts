@@ -3254,6 +3254,7 @@ export interface components {
      *     - `invalid_key` (400): A key is 64 hex digits.
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
      *     - `wrong_board` (409): The firmware image is made for another board.
+     *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
      *     - `backup_too_new` (409): The backup was made by a newer SlotPilot.
@@ -3347,6 +3348,7 @@ export interface components {
       | 'invalid_key'
       | 'update_running'
       | 'wrong_board'
+      | 'not_update_image'
       | 'image_too_large'
       | 'invalid_backup'
       | 'backup_too_new'
@@ -3410,7 +3412,9 @@ export interface components {
     };
     /**
      * @description What an image file says about itself, where it can be read: an ESP-IDF
-     *     application image names its chip, its version and its project.
+     *     application image names its chip, its version and its project; an image
+     *     of the OSC firmware for the Raspberry Pi Pico 2 or the Arduino Due
+     *     carries a mark with its board and version.
      */
     FirmwareImage: {
       /**
@@ -3422,6 +3426,13 @@ export interface components {
       chip: string | null;
       /** @description The name of the firmware's project, if the image says. */
       project: string | null;
+      /**
+       * @description For an image of the Arduino Due: whether it can be sent as an
+       *     update (linked for the update, its reset vector below the second
+       *     flash bank) rather than flashed by cable only; `null` for other
+       *     boards.
+       */
+      update_image: boolean | null;
       /** @description The image's firmware version, if the image says. */
       version: string | null;
     };
@@ -6583,7 +6594,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), or the image's board mark names another board (`wrong_board`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6597,7 +6608,8 @@ export interface operations {
               | 'not_connected'
               | 'unsupported'
               | 'no_device_key'
-              | 'wrong_board';
+              | 'wrong_board'
+              | 'not_update_image';
           };
         };
       };

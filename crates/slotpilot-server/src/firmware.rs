@@ -34,7 +34,9 @@ const HOLD_TO_KEEP: Duration = Duration::from_secs(32);
 const HOLD_TO_KEEP: Duration = Duration::from_millis(1000);
 
 /// What an image file says about itself, where it can be read: an ESP-IDF
-/// application image names its chip, its version and its project.
+/// application image names its chip, its version and its project; an image
+/// of the OSC firmware for the Raspberry Pi Pico 2 or the Arduino Due
+/// carries a mark with its board and version.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = FirmwareImage)]
 pub struct ImageInfo {
@@ -51,14 +53,27 @@ pub struct ImageInfo {
     /// image carries the OSC firmware's board mark.
     #[schema(required = true)]
     pub board: Option<String>,
+    /// For an image of the Arduino Due: whether it can be sent as an
+    /// update (linked for the update, its reset vector below the second
+    /// flash bank) rather than flashed by cable only; `null` for other
+    /// boards.
+    #[schema(required = true)]
+    pub update_image: Option<bool>,
 }
 
 /// The OSC firmware's board mark in an ESP-IDF image: `OSCB` and the
 /// board's name (44 bytes) right after the application description.
 const ESP_BOARD_MARK_AT: usize = 24 + 8 + 256;
-/// The OSC firmware's board mark in a Raspberry Pi Pico 2 image: these 16
-/// bytes, then the board's name (16 bytes), anywhere in the image.
-const PICO_BOARD_MARK: &[u8; 16] = b"\x7fOSC image mark\x01";
+/// The OSC firmware's image mark in an image for the Raspberry Pi Pico 2
+/// or the Arduino Due, anywhere in it (once): these 16 bytes, then the
+/// board as `HELLO` names it and the firmware version, 16 bytes each,
+/// zero-padded.
+const IMAGE_MARK: &[u8; 16] = b"\x7fOSC image mark\x02";
+/// The board the Arduino Due names itself.
+const DUE_BOARD: &str = "arduino-due";
+/// Where the Arduino Due's second flash bank begins: an image for an
+/// update is linked below it (at 0), one for the cable at it.
+const DUE_SECOND_BANK: u32 = 0x8_0000;
 
 /// A text field of `len` bytes at `at`, cut at its first zero byte.
 fn text_at(bytes: &[u8], at: usize, len: usize) -> Option<String> {
@@ -68,18 +83,43 @@ fn text_at(bytes: &[u8], at: usize, len: usize) -> Option<String> {
     (!text.is_empty() && text.chars().all(|c| !c.is_control())).then(|| text.to_owned())
 }
 
+/// The board and the version the image mark in `bytes` names, if the
+/// image holds the mark exactly once (several cannot be told apart).
+fn image_mark(bytes: &[u8]) -> Option<(Option<String>, Option<String>)> {
+    let mut found = bytes
+        .windows(IMAGE_MARK.len())
+        .enumerate()
+        .filter(|(_, window)| *window == IMAGE_MARK)
+        .map(|(at, _)| at);
+    let at = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    let field = |n: usize| text_at(bytes, at + IMAGE_MARK.len() * n, IMAGE_MARK.len());
+    Some((field(1), field(2)))
+}
+
 /// What `bytes` say about themselves.
 pub fn inspect(bytes: &[u8]) -> ImageInfo {
     // ESP-IDF: image header (magic 0xE9, chip id at 12), the first
     // segment's header, then the application description (magic
     // 0xABCD5432) with the version at 48 and the project at 80.
     if bytes.first() != Some(&0xE9) || bytes.len() < 112 {
-        let board = bytes
-            .windows(PICO_BOARD_MARK.len())
-            .position(|window| window == PICO_BOARD_MARK)
-            .and_then(|at| text_at(bytes, at + PICO_BOARD_MARK.len(), 16));
+        let Some((board, version)) = image_mark(bytes) else {
+            return ImageInfo::default();
+        };
+        // The Due starts at its reset vector, the second word of the
+        // vector table the image begins with.
+        let update_image = (board.as_deref() == Some(DUE_BOARD)).then(|| {
+            bytes
+                .get(4..8)
+                .and_then(|word| <[u8; 4]>::try_from(word).ok())
+                .is_some_and(|word| u32::from_le_bytes(word) < DUE_SECOND_BANK)
+        });
         return ImageInfo {
             board,
+            version,
+            update_image,
             ..ImageInfo::default()
         };
     }
@@ -102,6 +142,7 @@ pub fn inspect(bytes: &[u8]) -> ImageInfo {
         board: (bytes.get(ESP_BOARD_MARK_AT..ESP_BOARD_MARK_AT + 4) == Some(b"OSCB"))
             .then(|| text_at(bytes, ESP_BOARD_MARK_AT + 4, 44))
             .flatten(),
+        update_image: None,
     }
 }
 
@@ -531,6 +572,7 @@ pub(crate) mod tests {
                 project: Some("osc".into()),
                 chip: Some("esp32s3".into()),
                 board: None,
+                update_image: None,
             }
         );
         assert_eq!(
@@ -583,12 +625,53 @@ pub(crate) mod tests {
             Some(true)
         );
         assert_eq!(fits_board(&info, "esp32-s3"), Some(false));
-        let mut pico = vec![0u8; 64];
-        pico.extend_from_slice(PICO_BOARD_MARK);
-        let board = *b"pico2w\0\0\0\0\0\0\0\0\0\0";
-        pico.extend_from_slice(&board);
-        assert_eq!(inspect(&pico).board.as_deref(), Some("pico2w"));
-        assert_eq!(fits_board(&inspect(&pico), "pico2"), Some(false));
-        assert_eq!(fits_board(&inspect(&pico), "pico2w"), Some(true));
+    }
+
+    /// An image with the OSC firmware's image mark for `board` and
+    /// `version`, whose vector table names `reset` as the reset vector.
+    pub(crate) fn marked_image(board: &str, version: &str, reset: u32) -> Vec<u8> {
+        let mut image = vec![0u8; 64];
+        image[0..4].copy_from_slice(&0x2008_8000u32.to_le_bytes());
+        image[4..8].copy_from_slice(&reset.to_le_bytes());
+        image.extend_from_slice(IMAGE_MARK);
+        for text in [board, version] {
+            let mut field = [0u8; 16];
+            field[..text.len()].copy_from_slice(text.as_bytes());
+            image.extend_from_slice(&field);
+        }
+        image.resize(256, 0x5A);
+        image
+    }
+
+    #[test]
+    fn the_image_mark_names_the_board_and_the_version() {
+        let pico = marked_image("pico2w", "0.4.0", 0x1000_0101);
+        let info = inspect(&pico);
+        assert_eq!(info.board.as_deref(), Some("pico2w"));
+        assert_eq!(info.version.as_deref(), Some("0.4.0"));
+        assert_eq!(info.update_image, None);
+        assert_eq!(fits_board(&info, "pico2"), Some(false));
+        assert_eq!(fits_board(&info, "pico2w"), Some(true));
+        // Texts of all 16 bytes have no zero at the end.
+        let long = inspect(&marked_image("abcdefghijklmnop", "0.4.0-rc.1+abcde", 0));
+        assert_eq!(long.board.as_deref(), Some("abcdefghijklmnop"));
+        assert_eq!(long.version.as_deref(), Some("0.4.0-rc.1+abcde"));
+        // The mark of version 1 is no mark any more.
+        let mut old = vec![0u8; 64];
+        old.extend_from_slice(b"\x7fOSC image mark\x01pico2w\0\0\0\0\0\0\0\0\0\0");
+        assert_eq!(inspect(&old), ImageInfo::default());
+        // Twice: which one counts cannot be told.
+        let mut twice = marked_image("pico2", "0.4.0", 0);
+        twice.extend(marked_image("pico2w", "0.4.0", 0));
+        assert_eq!(inspect(&twice), ImageInfo::default());
+    }
+
+    #[test]
+    fn only_a_due_image_linked_for_the_update_can_be_sent_as_one() {
+        let update = inspect(&marked_image("arduino-due", "0.4.0", 0x0000_0151));
+        assert_eq!(update.board.as_deref(), Some("arduino-due"));
+        assert_eq!(update.update_image, Some(true));
+        let cable = inspect(&marked_image("arduino-due", "0.4.0", 0x0008_0151));
+        assert_eq!(cable.update_image, Some(false));
     }
 }
