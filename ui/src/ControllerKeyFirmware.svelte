@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The parts of the controller page for administrators that need the
-  // device's key: the key itself (set over USB, entered, shown, cleared),
-  // firmware updates and the bootloader. Shown only for what the device
-  // reports; nothing changes while a run is under way.
+  // The parts of an OSRP device's page that need the device's key, each a
+  // tab of its own (`part`): the key itself (set over USB, entered, shown,
+  // cleared), or firmware updates and the bootloader. Shown only for what
+  // the device reports; nothing changes while a run is under way.
   import {
     type Api,
     type ControllerDevice,
@@ -29,6 +29,8 @@
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     device: ControllerDevice;
+    /** Which part to show. */
+    part: 'key' | 'firmware';
     /** The device found shown (its link); `null`: the track profile's. */
     chosen?: string | null;
     /** Whether anything may change now: no run, no countdown. */
@@ -38,7 +40,16 @@
     onloginchange: () => void;
   }
 
-  let { api, t, device, chosen = null, mayChange, onchanged, onloginchange }: Props = $props();
+  let {
+    api,
+    t,
+    device,
+    part,
+    chosen = null,
+    mayChange,
+    onchanged,
+    onloginchange,
+  }: Props = $props();
 
   /** How often a running update is asked about. */
   const POLL_MS = 500;
@@ -168,7 +179,9 @@
     }
   }
 
-  $effect(() => poll(follow, POLL_MS));
+  $effect(() => {
+    if (part === 'firmware') return poll(follow, POLL_MS);
+  });
 
   async function bootloader() {
     if (!(await confirmDialog(t, t('controller_page.bootloader.confirm'), { danger: true }))) {
@@ -198,9 +211,8 @@
   const kib = (bytes: number) => `${Math.ceil(bytes / 1024)} KiB`;
 </script>
 
-{#if showsKeys(device)}
-  <section class="panel wide">
-    <h2>{t('controller_page.key.title')}</h2>
+{#if part === 'key' && showsKeys(device)}
+  <section>
     <p>{t(keyText[keyState(device)])}</p>
     <p class="hint">{t('controller_page.key.hint')}</p>
     {#if !serial}
@@ -250,9 +262,8 @@
   </section>
 {/if}
 
-{#if showsFirmware(device)}
-  <section class="panel wide">
-    <h2>{t('controller_page.firmware.title')}</h2>
+{#if part === 'firmware' && showsFirmware(device)}
+  <section>
     {#if device.update_max !== null}
       <p class="hint">
         {t('controller_page.firmware.hint', { now: device.firmware, max: kib(device.update_max) })}
@@ -390,7 +401,9 @@
 
 <style>
   section {
-    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
   .key {

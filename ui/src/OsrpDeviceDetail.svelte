@@ -1,0 +1,569 @@
+<script lang="ts">
+  // One OSRP device, opened from the list of the OSRP devices page: the
+  // chosen track profile's (`profile`) or another, by its link, through a
+  // session of its own. In tabs: what it says about itself (renaming and
+  // restarting it), its settings as it describes them (grouped, changed
+  // together in one form), its key and its firmware. Tabs show only for
+  // the capabilities the device reports. Administrators only; nothing
+  // changes while a run is under way or the start lights count down.
+  import {
+    type Api,
+    ApiError,
+    type ControllerPage,
+    type ControllerSetting,
+    failureText,
+  } from './lib/api';
+  import { confirmDialog } from './lib/confirm';
+  import { controllerKindKey } from './lib/controller';
+  import {
+    changesOf,
+    chosen,
+    deviceNameProblem,
+    groupSettings,
+    lockedBecause,
+    refreshForm,
+    stillCleared,
+    toggled,
+    valueProblem,
+    type Locked,
+  } from './lib/controllerPage';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
+  import { linkOf } from './lib/osrpDevices';
+  import { poll } from './lib/poll';
+  import { showsFirmware, showsKeys } from './lib/controllerPage';
+  import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
+  import Tabs from './Tabs.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import Check from '@lucide/svelte/icons/check';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+
+  interface Props {
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    /** The device: `profile` for the track profile's, else its link. */
+    id: string;
+    /** Back to the list. */
+    onclose: () => void;
+    /** Called when the login may have changed, e.g. it expired. */
+    onloginchange: () => void;
+  }
+
+  let { api, t, id, onclose, onloginchange }: Props = $props();
+
+  /** How often the device is asked again. */
+  const POLL_MS = 3_000;
+
+  let page = $state<ControllerPage | null>(null);
+  let form = $state<Record<string, string>>({});
+  let error = $state<string | null>(null);
+  let message = $state<{ text: string; ok: boolean } | null>(null);
+  let saving = $state(false);
+  /** Stored secrets to clear on saving. */
+  let cleared = $state<string[]>([]);
+  /** The device shown (its link); `null`: the track profile's. The page
+   * shows another device with a new one of these. */
+  // svelte-ignore state_referenced_locally
+  const selected = linkOf(id);
+  /** Another computer holds the device shown, not the track profile's. */
+  let selectedHeld = $state(false);
+
+  const device = $derived(page?.device ?? null);
+  const settings = $derived(device?.settings ?? []);
+  /** Where the device is: its port or network address. */
+  const where = $derived(device?.port ?? device?.address ?? null);
+  const groups = $derived(groupSettings(settings));
+  const hasSettings = $derived(
+    device?.capabilities.some((cap) => cap.name === 'settings') ?? false,
+  );
+  const context = $derived({
+    mayChange: page?.may_change ?? false,
+    transport: device?.transport ?? null,
+    keyStored: device?.key_stored ?? false,
+  });
+  const changes = $derived(changesOf(settings, form, cleared));
+  const problems = $derived(
+    settings.filter(
+      (setting) =>
+        changes[setting.key] !== undefined && valueProblem(setting, changes[setting.key]) !== null,
+    ),
+  );
+  const pending = $derived(settings.some((setting) => setting.pending));
+
+  const failed = (problem: unknown) => failureText(problem, t, onloginchange);
+
+  // The device's name: shown, or being changed.
+  let naming = $state(false);
+  let nameDraft = $state('');
+  let nameBusy = $state(false);
+  let nameMessage = $state<{ text: string; ok: boolean } | null>(null);
+  const canName = $derived(device?.capabilities.some((cap) => cap.name === 'persist') ?? false);
+  const nameProblem = $derived(naming ? deviceNameProblem(nameDraft) : null);
+
+  function startNaming() {
+    nameDraft = device?.name ?? '';
+    nameMessage = null;
+    naming = true;
+  }
+
+  async function saveName(event: SubmitEvent) {
+    event.preventDefault();
+    if (nameProblem !== null) return;
+    nameBusy = true;
+    nameMessage = null;
+    try {
+      await api.nameController(nameDraft.trim(), selected);
+      naming = false;
+      nameMessage = { text: t('controller_page.name_saved'), ok: true };
+      page = await api.controllerPage(selected);
+    } catch (problem) {
+      nameMessage = { text: failed(problem), ok: false };
+    } finally {
+      nameBusy = false;
+    }
+  }
+
+  async function ask() {
+    const asked = selected;
+    try {
+      const next = await api.controllerPage(asked);
+      if (asked !== selected) return;
+      form = refreshForm(next.device?.settings ?? [], form, settings);
+      cleared = stillCleared(next.device?.settings ?? [], cleared);
+      page = next;
+      error = null;
+      selectedHeld = false;
+    } catch (problem) {
+      if (asked !== selected) return;
+      if (asked !== null && problem instanceof ApiError && problem.code === 'device_held') {
+        selectedHeld = true;
+        error = null;
+      } else {
+        error = failed(problem);
+      }
+    }
+  }
+
+  $effect(() => poll(ask, POLL_MS));
+
+  async function save(event: SubmitEvent) {
+    event.preventDefault();
+    if (Object.keys(changes).length === 0 || problems.length > 0) return;
+    saving = true;
+    message = null;
+    try {
+      const restart = await api.changeControllerSettings(changes, selected);
+      message = {
+        text: t(restart ? 'controller_page.saved_restart' : 'controller_page.saved'),
+        ok: true,
+      };
+      // Read afresh; what was saved is no longer an edit.
+      const next = await api.controllerPage(selected);
+      form = refreshForm(next.device?.settings ?? [], {}, []);
+      cleared = [];
+      page = next;
+    } catch (problem) {
+      message = { text: failed(problem), ok: false };
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function restart() {
+    if (!(await confirmDialog(t, t('controller_page.restart_confirm')))) return;
+    message = null;
+    try {
+      await api.restartController(selected);
+      message = { text: t('controller_page.restarting'), ok: true };
+    } catch (problem) {
+      message = { text: failed(problem), ok: false };
+    }
+  }
+
+  const yesNo = (value: boolean) => t(value ? 'controller_page.yes' : 'controller_page.no');
+
+  type Tab = 'overview' | 'settings' | 'key' | 'firmware';
+  let tab = $state<Tab>('overview');
+  const tabs = $derived(
+    device === null
+      ? []
+      : (['overview', 'settings', 'key', 'firmware'] as const).filter(
+          (each) =>
+            each === 'overview' ||
+            (each === 'settings' && hasSettings) ||
+            (each === 'key' && showsKeys(device)) ||
+            (each === 'firmware' && showsFirmware(device)),
+        ),
+  );
+  // A tab the device no longer offers: back to the overview.
+  $effect(() => {
+    if (tabs.length > 0 && !tabs.includes(tab)) tab = 'overview';
+  });
+  const title = $derived(
+    device?.name || device?.uid || (selected ?? t('osrp_devices.badge.profile')),
+  );
+
+  /** What a locked setting says why; a run and the role say it elsewhere. */
+  const lockedText: Partial<Record<Locked, MessageKey>> = {
+    no_key: 'controller_page.locked.no_key',
+    unknown: 'controller_page.locked.unknown',
+    insecure: 'controller_page.locked.insecure',
+  };
+
+  function shown(setting: ControllerSetting): string {
+    if (setting.type === 'secret') {
+      return t(setting.empty ? 'controller_page.secret_empty' : 'controller_page.secret_set');
+    }
+    if (setting.type === 'bool') return yesNo(setting.value === '1');
+    const value = setting.value ?? '';
+    if (value === '') return '–';
+    if (setting.type === 'enum' || setting.type === 'set') {
+      return chosen(value)
+        .map((choice) => choiceLabel(setting, choice, t))
+        .join(', ');
+    }
+    return setting.unit ? `${value} ${setting.unit}` : value;
+  }
+</script>
+
+{#if error}
+  <p class="error" role="alert">{error}</p>
+{/if}
+
+<section class="panel editor">
+  <div class="editor-head">
+    <button type="button" onclick={onclose}><ArrowLeft />{t('table.back')}</button>
+    <h2>{title}</h2>
+  </div>
+  <p class="hint">
+    {selected === null ? t('osrp_devices.profile_hint') : t('controller_page.found.chosen')}
+  </p>
+  {#if selectedHeld}
+    <p>{t('controller_page.found.held_hint')}</p>
+    <div class="buttons">
+      <button type="button" onclick={() => void ask()}>
+        <RefreshCw />{t('controller_page.try_again')}
+      </button>
+    </div>
+  {:else if page === null}
+    {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
+  {:else if device === null}
+    {#if page.held_elsewhere}
+      <p>{t('controller_page.held_elsewhere', { kind: t(controllerKindKey(page.kind)) })}</p>
+    {:else}
+      <p class="muted">
+        {page.kind.startsWith('osrp_')
+          ? t('controller_page.not_connected', { kind: t(controllerKindKey(page.kind)) })
+          : t('controller_page.no_osrp', { kind: t(controllerKindKey(page.kind)) })}
+      </p>
+    {/if}
+  {:else}
+    {#if !page.may_change}
+      <p class="hint">{t('controller_page.during_run')}</p>
+    {/if}
+    <Tabs
+      tabs={tabs.map((each) => ({ id: each, label: t(`osrp_devices.tab.${each}`) }))}
+      bind:selected={tab}
+      label={t('osrp_devices.tabs')}
+      id="osrp-device"
+    >
+      <div class="tab-body">
+        {#if tab === 'overview'}
+          <dl class="facts">
+            <dt>{t('controller_page.uid')}</dt>
+            <dd class="mono">{device.uid}</dd>
+            <dt>{t('controller_page.name')}</dt>
+            <dd class="name-field">
+              {#if naming}
+                <form class="rename" onsubmit={saveName}>
+                  <input
+                    bind:value={nameDraft}
+                    aria-label={t('controller_page.name')}
+                    aria-invalid={nameProblem !== null}
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button
+                    type="submit"
+                    class="primary"
+                    disabled={nameProblem !== null || nameBusy || !page.may_change}
+                  >
+                    {t('controller_page.name_save')}
+                  </button>
+                  <button type="button" onclick={() => (naming = false)}>
+                    {t('controller_page.name_cancel')}
+                  </button>
+                </form>
+                {#if nameProblem !== null}
+                  <span class="error" role="alert">{t(`controller_page.name_${nameProblem}`)}</span>
+                {/if}
+                <span class="hint">{t('controller_page.name_hint')}</span>
+              {:else}
+                <span class="rename">
+                  {device.name || '–'}
+                  {#if canName}
+                    <button type="button" disabled={!page.may_change} onclick={startNaming}>
+                      {t('controller_page.rename')}
+                    </button>
+                  {/if}
+                </span>
+              {/if}
+              {#if nameMessage}
+                <span
+                  class={nameMessage.ok ? 'success' : 'error'}
+                  role={nameMessage.ok ? 'status' : 'alert'}
+                >
+                  {nameMessage.text}
+                </span>
+              {/if}
+            </dd>
+            <dt>{t('controller_page.board')}</dt>
+            <dd>{device.board}</dd>
+            <dt>{t('controller_page.firmware')}</dt>
+            <dd>
+              {device.firmware}{#if device.trial}{' · '}{t('controller_page.trial')}{/if}
+            </dd>
+            <dt>{t('controller_page.proto')}</dt>
+            <dd>OSRP {device.proto}</dd>
+            <dt>{t('controller_page.connection')}</dt>
+            <dd>
+              {t(controllerKindKey(page.kind))}{#if where}{' · '}<code>{where}</code>{/if}
+            </dd>
+            <dt>{t('controller_page.held')}</dt>
+            <dd>{yesNo(device.held)}</dd>
+            <dt>{t('controller_page.safe')}</dt>
+            <dd>{yesNo(device.safe)}</dd>
+            <dt>{t('controller_page.cfg')}</dt>
+            <dd class="mono">{device.cfg ?? t('controller_page.cfg_none')}</dd>
+            <dt>{t('controller_page.conn')}</dt>
+            <dd>{device.conn}</dd>
+            <dt>{t('controller_page.capabilities')}</dt>
+            <dd>
+              {device.capabilities.map((cap) => [cap.name, ...cap.fields].join(' ')).join(', ') ||
+                '–'}
+            </dd>
+            {#if device.auth}
+              <dt>{t('controller_page.auth')}</dt>
+              <dd>{device.auth}</dd>
+            {/if}
+          </dl>
+          {#if hasSettings}
+            <h3>{t('controller_page.restart')}</h3>
+            <p class="hint">{t('controller_page.restart_hint')}</p>
+            <div class="buttons">
+              <button type="button" disabled={!page.may_change} onclick={restart}>
+                <RotateCcw />{t('controller_page.restart')}
+              </button>
+            </div>
+            {#if message}
+              <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+                {message.text}
+              </p>
+            {/if}
+          {/if}
+        {:else if tab === 'settings'}
+          <form class="form" onsubmit={save}>
+            <p class="hint">{t('controller_page.settings_hint')}</p>
+            {#if device.settings_error}
+              <p class="error" role="alert">{device.settings_error}</p>
+            {:else if settings.length === 0}
+              <p class="muted">{t('controller_page.no_settings')}</p>
+            {/if}
+            {#if pending}
+              <p class="hint">{t('controller_page.pending')}</p>
+            {/if}
+            {#each groups as group (group.group)}
+              <fieldset class:plain={group.group === null}>
+                {#if group.group !== null}<legend>{groupLabel(group.group, t)}</legend>{/if}
+                {#each group.settings as setting (setting.key)}
+                  {@const locked = lockedBecause(setting, context)}
+                  {@const problem =
+                    changes[setting.key] === undefined
+                      ? null
+                      : valueProblem(setting, changes[setting.key])}
+                  <div class="setting">
+                    {#if locked !== null}
+                      <span class="name">{settingLabel(setting, t)}</span>
+                      <span class="value">{shown(setting)}</span>
+                      {@const why = lockedText[locked]}
+                      {#if why}<p class="hint">{t(why)}</p>{/if}
+                    {:else if setting.type === 'bool'}
+                      <label class="check">
+                        <input
+                          type="checkbox"
+                          checked={form[setting.key] === '1'}
+                          onchange={(e) =>
+                            (form[setting.key] = e.currentTarget.checked ? '1' : '0')}
+                        />
+                        {settingLabel(setting, t)}
+                      </label>
+                    {:else if setting.type === 'set'}
+                      <fieldset class="plain">
+                        <legend>{settingLabel(setting, t)}</legend>
+                        {#each setting.values as choice (choice)}
+                          <label class="check">
+                            <input
+                              type="checkbox"
+                              checked={chosen(form[setting.key] ?? '').includes(choice)}
+                              onchange={(e) =>
+                                (form[setting.key] = toggled(
+                                  setting,
+                                  form[setting.key] ?? '',
+                                  choice,
+                                  e.currentTarget.checked,
+                                ))}
+                            />
+                            {choiceLabel(setting, choice, t)}
+                          </label>
+                        {/each}
+                      </fieldset>
+                    {:else}
+                      <label>
+                        <span>
+                          {settingLabel(setting, t)}{#if setting.unit}&nbsp;({setting.unit}){/if}
+                        </span>
+                        {#if setting.type === 'enum'}
+                          <select bind:value={form[setting.key]}>
+                            {#each setting.values as choice (choice)}
+                              <option value={choice}>{choiceLabel(setting, choice, t)}</option>
+                            {/each}
+                          </select>
+                        {:else if setting.type === 'int'}
+                          <input
+                            type="number"
+                            min={setting.min}
+                            max={setting.max}
+                            step={setting.step}
+                            bind:value={
+                              () => form[setting.key] ?? '',
+                              (value) => (form[setting.key] = `${value}`)
+                            }
+                          />
+                        {:else if setting.type === 'secret'}
+                          <input
+                            type="password"
+                            autocomplete="new-password"
+                            disabled={cleared.includes(setting.key)}
+                            placeholder={t(
+                              setting.empty
+                                ? 'controller_page.secret_empty'
+                                : 'controller_page.secret_keep',
+                            )}
+                            bind:value={form[setting.key]}
+                          />
+                        {:else}
+                          <input type="text" bind:value={form[setting.key]} />
+                        {/if}
+                      </label>
+                    {/if}
+                    {#if locked === null && setting.type === 'secret' && setting.empty === false}
+                      <label class="check">
+                        <input
+                          type="checkbox"
+                          checked={cleared.includes(setting.key)}
+                          onchange={(e) =>
+                            (cleared = e.currentTarget.checked
+                              ? [...cleared, setting.key]
+                              : cleared.filter((key) => key !== setting.key))}
+                        />
+                        {t('controller_page.secret_clear')}
+                      </label>
+                    {/if}
+                    {#if problem}
+                      <p class="error" role="alert">{t(`controller_page.problem.${problem}`)}</p>
+                    {/if}
+                    {#if settingHelp(setting, t)}<p class="hint">{settingHelp(setting, t)}</p>{/if}
+                    {#if setting.restart}<p class="hint">
+                        {t('controller_page.needs_restart')}
+                      </p>{/if}
+                  </div>
+                {/each}
+              </fieldset>
+            {/each}
+            {#if message}
+              <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+                {message.text}
+              </p>
+            {/if}
+            {#if settings.some((setting) => lockedBecause(setting, context) === null)}
+              <div class="buttons">
+                <button
+                  class="primary"
+                  type="submit"
+                  disabled={saving || Object.keys(changes).length === 0 || problems.length > 0}
+                >
+                  <Check />{t('action.save')}
+                </button>
+              </div>
+            {/if}
+          </form>
+        {:else}
+          <ControllerKeyFirmware
+            {api}
+            {t}
+            {device}
+            part={tab}
+            chosen={selected}
+            mayChange={page.may_change}
+            onchanged={() => void ask()}
+            {onloginchange}
+          />
+        {/if}
+      </div>
+    </Tabs>
+  {/if}
+</section>
+
+<style>
+  .name-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rename {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .rename input {
+    flex: 1;
+    min-width: 12rem;
+    max-width: 24rem;
+  }
+
+  .rename input[aria-invalid='true'] {
+    border-color: var(--fuel-empty);
+  }
+
+  .tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  h3 {
+    margin: 8px 0 0;
+    font-size: 1rem;
+  }
+
+  .setting {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .setting .name {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .mono,
+  code {
+    font-family: var(--font-mono);
+  }
+</style>

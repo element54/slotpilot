@@ -230,6 +230,7 @@ const widePages: readonly Page[] = [
   'users',
   'api_tokens',
   'speech_settings',
+  'osrp_devices',
 ];
 
 /** Whether `page` uses the whole width of the window. */
@@ -240,7 +241,7 @@ export function isWidePage(page: Page): boolean {
 /** What a list page shows instead of its table: a form for a new entry,
  * or an action on an existing one, named by its id. */
 export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
-export type EditorAction = 'edit' | 'copy' | 'password' | 'view' | 'certificates';
+export type EditorAction = 'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage';
 
 /** Where the app is: a page, and on a list page the form it shows, if any. */
 export interface Place {
@@ -260,10 +261,11 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   users: ['password'],
   api_tokens: [],
   results: ['view', 'certificates'],
+  osrp_devices: ['manage'],
 };
 
 /** List pages without a form for a new entry. */
-const withoutNew: readonly Page[] = ['results'];
+const withoutNew: readonly Page[] = ['results', 'osrp_devices'];
 
 /** The address of a page of race control, with the form it shows, if any. */
 export function pageUrl(page: Page, editor: Editor | null = null): string {

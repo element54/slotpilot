@@ -1675,25 +1675,43 @@ const de = {
   'certificates.podium': 'Platz 1–3',
   'certificates.count': { one: '{count} Urkunde', other: '{count} Urkunden' },
   'certificates.empty': 'Keine Urkunde gewählt.',
-  'controller_page.title': 'Zentrale',
   'osrp_devices.title': 'OSRP-Geräte',
+  'osrp_devices.intro':
+    'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',
+  'osrp_devices.none': 'Keine OSRP-Geräte gefunden.',
+  'osrp_devices.manual': 'Manuell verbinden …',
+  'osrp_devices.manual_title': 'Gerät von Hand angeben',
+  'osrp_devices.manual_hint':
+    'Für ein Gerät, das die Suche nicht findet, z. B. an einem Anschluss, der nicht als USB gilt, oder in einem anderen Netz. Dieser Browser merkt es sich in der Liste.',
+  'osrp_devices.manual_kind': 'Verbindung',
+  'osrp_devices.open': 'Öffnen',
+  'osrp_devices.forget': 'Aus der Liste entfernen',
+  'osrp_devices.badge.profile': 'Gerät des Bahnprofils',
+  'osrp_devices.badge.manual': 'von Hand angegeben',
+  'osrp_devices.col.device': 'Gerät',
+  'osrp_devices.col.board': 'Board',
+  'osrp_devices.col.firmware': 'Firmware',
+  'osrp_devices.col.connection': 'Verbindung',
+  'osrp_devices.col.held': 'Gehalten',
+  'osrp_devices.transport.serial': 'USB / seriell',
+  'osrp_devices.transport.tcp': 'Netzwerk',
+  'osrp_devices.transport.ble': 'Bluetooth LE',
+  'osrp_devices.tabs': 'Bereiche des Geräts',
+  'osrp_devices.tab.overview': 'Übersicht',
+  'osrp_devices.tab.settings': 'Einstellungen',
+  'osrp_devices.tab.key': 'Schlüssel',
+  'osrp_devices.tab.firmware': 'Firmware',
+  'osrp_devices.profile_hint':
+    'Das Gerät des gewählten Bahnprofils, über die Verbindung des Rennens.',
+  'osrp_devices.profile_none': 'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät.',
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
   'controller_page.held_elsewhere':
     'Die Zentrale des gewählten Bahnprofils ({kind}) hat eine Sitzung eines anderen Rechners – oder eine Sitzung von SlotPilot, die verloren ging (z. B. nach einem Absturz); die Zentrale beendet sie 60 s nach der letzten Zeile. SlotPilot versucht es alle paar Sekunden erneut. Sonst: das Programm auf dem anderen Rechner beenden oder die Zentrale neu starten.',
-  'controller_page.found.title': 'Gefundene Geräte',
-  'controller_page.found.hint':
-    'OSRP-Geräte an USB, im Netzwerk (mDNS) und aus der letzten Bluetooth-Suche, nur mit INFO gefragt. Ein anderes Gerät lässt sich hier verwalten, z. B. um ein Ersatzgerät einzurichten: SlotPilot öffnet dafür eine eigene Sitzung, nie während eines Laufs.',
-  'controller_page.found.none': 'Keine weiteren Geräte gefunden.',
   'controller_page.found.search': 'Neu suchen',
   'controller_page.found.ble': 'Bluetooth-Suche',
-  'controller_page.found.manage': 'Verwalten',
-  'controller_page.found.profile': 'Gerät des Bahnprofils',
-  'controller_page.found.shown': 'wird angezeigt',
-  'controller_page.found.device': 'Gerät',
-  'controller_page.found.back': 'Zurück zum Gerät des Bahnprofils',
   'controller_page.found.chosen':
-    'Ein gefundenes Gerät, nicht das des Bahnprofils. SlotPilot hält es über eine eigene Sitzung, solange diese Seite es zeigt.',
+    'Nicht das Gerät des Bahnprofils: SlotPilot hält es über eine eigene Sitzung, solange diese Seite es zeigt.',
   'controller_page.found.held_hint':
     'Dieses Gerät hat eine Sitzung eines anderen Rechners oder eine verlorene von SlotPilot; sie endet 60 s nach ihrer letzten Zeile. Später erneut versuchen, oder das Gerät neu starten.',
   'controller_page.try_again': 'Erneut versuchen',
@@ -1725,7 +1743,6 @@ const de = {
   'controller_page.no': 'nein',
   'controller_page.during_run':
     'Während eines Laufs oder des Startampel-Countdowns lässt sich nichts ändern.',
-  'controller_page.settings': 'Einstellungen',
   'controller_page.settings_hint':
     'Die Zentrale beschreibt ihre Einstellungen selbst. Bekannte Einstellungen der Firmware OSC zeigt SlotPilot übersetzt, alle anderen mit den Namen und Erklärungen der Zentrale (auf Englisch). Gespeichert wird alles zusammen.',
   'controller_page.no_settings': 'Die Zentrale hat keine Einstellungen.',
@@ -1754,7 +1771,7 @@ const de = {
   'controller_page.restart_confirm': 'Die Zentrale jetzt neu starten?',
   'controller_page.restarting': 'Die Zentrale startet neu; SlotPilot verbindet sich gleich wieder.',
   'controller_page.locked.no_key':
-    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; SlotPilot kennt ihn noch nicht (siehe Schlüssel unten).',
+    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; SlotPilot kennt ihn noch nicht (siehe Reiter „Schlüssel“).',
   // The settings the OSC firmware offers (oscSettings.ts).
   'osc_group.radio': 'Funk',
   'osc_setting.radios': 'Funkwege',
@@ -1766,7 +1783,6 @@ const de = {
     'Leer: Die Zentrale öffnet einen eigenen Zugangspunkt zum Einrichten.',
   'osc_setting.wifi_password': 'WLAN-Passwort',
   'osc_setting.wifi_password.help': 'Leer für ein offenes WLAN, sonst 8 bis 63 Bytes.',
-  'controller_page.key.title': 'Schlüssel',
   'controller_page.key.stored': 'SlotPilot kennt den Schlüssel dieser Zentrale.',
   'controller_page.key.none': 'SlotPilot kennt keinen Schlüssel dieser Zentrale.',
   'controller_page.key.both':
@@ -1803,7 +1819,6 @@ const de = {
   'controller_page.key.enter_placeholder': '64 Hex-Ziffern',
   'controller_page.key.keep': 'Speichern',
   'controller_page.key.kept': 'Der Schlüssel ist gespeichert.',
-  'controller_page.firmware.title': 'Firmware',
   'controller_page.firmware.hint':
     'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich hochladen; die Zentrale prüft es, startet damit neu und fällt bei einem Fehler auf die alte Firmware zurück.',
   'controller_page.firmware.needs_key':

@@ -23,7 +23,7 @@
   import LaneAssign from './LaneAssign.svelte';
   import SideMenu from './SideMenu.svelte';
   import TrackTestPage from './TrackTestPage.svelte';
-  import ControllerPage from './ControllerPage.svelte';
+  import OsrpDevicesPage from './OsrpDevicesPage.svelte';
   import BackupPage from './BackupPage.svelte';
   import ConnectorTestPage from './ConnectorTestPage.svelte';
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
@@ -590,7 +590,14 @@
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
       <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
     {:else if page === 'osrp_devices' && me?.state === 'logged_in'}
-      <ControllerPage {api} {t} onloginchange={recheckLogin} />
+      <OsrpDevicesPage
+        {api}
+        {t}
+        {editor}
+        onopen={openEditor}
+        onclose={closeEditor}
+        onloginchange={recheckLogin}
+      />
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}

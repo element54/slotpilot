@@ -183,6 +183,20 @@ describe('pageAllowed', () => {
     expect(pageFromPath('/osrp-devices')).toBe('osrp_devices');
     // The page's old address still opens it.
     expect(pageFromPath('/controller')).toBe('osrp_devices');
+    expect(isWidePage('osrp_devices')).toBe(true);
+    // A device is opened by its link, which may hold slashes and colons.
+    const manage = { kind: 'manage', id: 'serial:/dev/ttyACM0' } as const;
+    expect(pageUrl('osrp_devices', manage)).toBe('/osrp-devices/serial%3A%2Fdev%2FttyACM0/manage');
+    expect(placeFromPath('/osrp-devices/serial%3A%2Fdev%2FttyACM0/manage')).toEqual({
+      page: 'osrp_devices',
+      editor: manage,
+    });
+    expect(placeFromPath('/osrp-devices/tcp%3Aosc.local%3A9000/manage').editor).toEqual({
+      kind: 'manage',
+      id: 'tcp:osc.local:9000',
+    });
+    // No form for a new device: one is entered by hand on the list.
+    expect(placeFromPath('/osrp-devices/new').editor).toBeNull();
     for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {
       expect(pageAllowed(page, null)).toBe(false);
       expect(pageAllowed(page, 'race_control')).toBe(false);

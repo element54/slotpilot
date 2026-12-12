@@ -1654,25 +1654,42 @@ const en: Record<keyof typeof de, Message> = {
   'certificates.podium': 'Places 1–3',
   'certificates.count': { one: '{count} certificate', other: '{count} certificates' },
   'certificates.empty': 'No certificate chosen.',
-  'controller_page.title': 'Controller',
   'osrp_devices.title': 'OSRP devices',
+  'osrp_devices.intro':
+    'Every OSRP device: the chosen track profile’s, those found (USB, network, the last Bluetooth search) and those entered by hand. Open a device to set it up, e.g. a spare.',
+  'osrp_devices.none': 'No OSRP devices found.',
+  'osrp_devices.manual': 'Connect by hand …',
+  'osrp_devices.manual_title': 'Enter a device by hand',
+  'osrp_devices.manual_hint':
+    'For a device the search does not find, e.g. on a port that does not count as USB or in another network. This browser keeps it in the list.',
+  'osrp_devices.manual_kind': 'Connection',
+  'osrp_devices.open': 'Open',
+  'osrp_devices.forget': 'Remove from the list',
+  'osrp_devices.badge.profile': 'track profile’s device',
+  'osrp_devices.badge.manual': 'entered by hand',
+  'osrp_devices.col.device': 'Device',
+  'osrp_devices.col.board': 'Board',
+  'osrp_devices.col.firmware': 'Firmware',
+  'osrp_devices.col.connection': 'Connection',
+  'osrp_devices.col.held': 'Held',
+  'osrp_devices.transport.serial': 'USB / serial',
+  'osrp_devices.transport.tcp': 'Network',
+  'osrp_devices.transport.ble': 'Bluetooth LE',
+  'osrp_devices.tabs': 'Parts of the device',
+  'osrp_devices.tab.overview': 'Overview',
+  'osrp_devices.tab.settings': 'Settings',
+  'osrp_devices.tab.key': 'Key',
+  'osrp_devices.tab.firmware': 'Firmware',
+  'osrp_devices.profile_hint': 'The chosen track profile’s device, through the race’s connection.',
+  'osrp_devices.profile_none': 'The chosen track profile uses {kind}, no OSRP device.',
   'controller_page.not_connected':
     'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',
   'controller_page.held_elsewhere':
     'The controller of the chosen track profile ({kind}) has a session of another computer, or one of SlotPilot that was lost (e.g. in a crash); the controller ends it 60 s after its last line. SlotPilot tries again every few seconds. Otherwise: end the program on the other computer or restart the controller.',
-  'controller_page.found.title': 'Devices found',
-  'controller_page.found.hint':
-    'OSRP devices on USB, on the network (mDNS) and from the last Bluetooth search, asked with INFO only. Another device can be managed here, e.g. to set up a spare: SlotPilot opens a session of its own for it, never during a run.',
-  'controller_page.found.none': 'No other devices found.',
   'controller_page.found.search': 'Search again',
   'controller_page.found.ble': 'Bluetooth search',
-  'controller_page.found.manage': 'Manage',
-  'controller_page.found.profile': 'Device of the track profile',
-  'controller_page.found.shown': 'shown',
-  'controller_page.found.device': 'Device',
-  'controller_page.found.back': 'Back to the device of the track profile',
   'controller_page.found.chosen':
-    'A device found, not the one of the track profile. SlotPilot holds it through a session of its own while this page shows it.',
+    'Not the track profile’s device: SlotPilot holds it through a session of its own while this page shows it.',
   'controller_page.found.held_hint':
     'This device has a session of another computer, or a lost one of SlotPilot; it ends 60 s after its last line. Try again later, or restart the device.',
   'controller_page.try_again': 'Try again',
@@ -1704,7 +1721,6 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.no': 'no',
   'controller_page.during_run':
     'Nothing can be changed during a run or the start lights countdown.',
-  'controller_page.settings': 'Settings',
   'controller_page.settings_hint':
     'The controller describes its settings itself. Settings of the OSC firmware SlotPilot knows are shown in your language, all others with the names and explanations of the controller (in English). Everything is saved together.',
   'controller_page.no_settings': 'The controller has no settings.',
@@ -1731,7 +1747,7 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.restart_confirm': 'Restart the controller now?',
   'controller_page.restarting': 'The controller restarts; SlotPilot connects again in a moment.',
   'controller_page.locked.no_key':
-    'The controller protects this setting with its key; SlotPilot does not keep it yet (see Key below).',
+    'The controller protects this setting with its key; SlotPilot does not keep it yet (see the Key tab).',
   // The settings the OSC firmware offers (oscSettings.ts).
   'osc_group.radio': 'Radio',
   'osc_setting.radios': 'Radios',
@@ -1742,7 +1758,6 @@ const en: Record<keyof typeof de, Message> = {
   'osc_setting.wifi_ssid.help': 'Empty: the controller opens a setup access point of its own.',
   'osc_setting.wifi_password': 'Wi-Fi password',
   'osc_setting.wifi_password.help': 'Empty for an open network, else 8 to 63 bytes.',
-  'controller_page.key.title': 'Key',
   'controller_page.key.stored': 'SlotPilot keeps the key of this controller.',
   'controller_page.key.none': 'SlotPilot keeps no key of this controller.',
   'controller_page.key.both':
@@ -1778,7 +1793,6 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.key.enter_placeholder': '64 hex digits',
   'controller_page.key.keep': 'Keep',
   'controller_page.key.kept': 'The key is kept.',
-  'controller_page.firmware.title': 'Firmware',
   'controller_page.firmware.hint':
     'Now: firmware {now}. An image (.bin) of up to {max} can be uploaded; the controller checks it, restarts with it and goes back to the old firmware if it fails.',
   'controller_page.firmware.needs_key': "An update needs the controller's key (see Key).",

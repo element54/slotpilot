@@ -178,9 +178,7 @@ export function isKey(text: string): boolean {
 }
 
 /** How a device found is named: its name, else its uid, else its link. */
-export function foundDeviceName(device: FoundDevice): string {
-  return device.name ?? device.uid ?? device.link;
-}
+const name = (device: FoundDevice) => device.name ?? device.uid ?? device.link;
 
 /** The devices found in the order people look for them: the track
  * profile's first, then by name, devices on USB before those on the
@@ -191,7 +189,7 @@ export function sortFoundDevices(devices: readonly FoundDevice[]): FoundDevice[]
     (a, b) =>
       Number(b.profile) - Number(a.profile) ||
       order[a.transport] - order[b.transport] ||
-      foundDeviceName(a).localeCompare(foundDeviceName(b)),
+      name(a).localeCompare(name(b)),
   );
 }
 

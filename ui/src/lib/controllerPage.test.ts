@@ -6,7 +6,6 @@ import {
   formValue,
   groupSettings,
   isKey,
-  foundDeviceName,
   lockedBecause,
   sortFoundDevices,
   refreshForm,
@@ -232,12 +231,6 @@ describe('devices found', () => {
     managed: false,
     error: null,
     ...fields,
-  });
-
-  it('names a device by its name, its uid or its link', () => {
-    expect(foundDeviceName(found({ name: 'Spare', uid: '5BA2' }))).toBe('Spare');
-    expect(foundDeviceName(found({ uid: '5BA2' }))).toBe('5BA2');
-    expect(foundDeviceName(found({}))).toBe('serial:COM7');
   });
 
   it('lists the track profile device first, then USB, network and Bluetooth', () => {
