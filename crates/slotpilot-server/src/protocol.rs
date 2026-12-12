@@ -446,6 +446,9 @@ pub enum ErrorCode {
     ChaosSwitchOn,
     /// The settings do not make a valid race, e.g. a mini race of 0 laps.
     Invalid,
+    /// A firmware update of the controller runs: nothing starts or resumes
+    /// until it is over.
+    UpdateRunning,
 }
 
 /// Everything a race view needs to show the race.

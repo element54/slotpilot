@@ -273,6 +273,8 @@ const en: Record<keyof typeof de, Message> = {
   'chaos_switch.on': 'Chaos switch on: {names}. The race goes on once it is off.',
   'chaos_switch.general': 'without a lane',
   'error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
+  'error.update_running':
+    "The controller's firmware is being updated: nothing starts until it is done.",
   'error.invalid': 'These settings do not make a valid race.',
   'controller.testing':
     'An administrator is testing a connector. The track is connected again when the test ends.',
@@ -1430,8 +1432,10 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.no_device_key': 'SlotPilot keeps no key of this controller. Set or enter one first.',
   'api_error.device_has_key':
     'The controller has a key SlotPilot does not keep. Enter it, or clear it at the controller (hold its button for 5 s).',
+  'api_error.device_has_no_key': 'The controller has no key. Set one first (over USB).',
   'api_error.invalid_key': 'A key is 64 hex digits.',
-  'api_error.update_running': 'A firmware update runs already.',
+  'api_error.update_running': 'A firmware update or upload runs already.',
+  'api_error.wrong_board': 'The firmware image is made for another board.',
   'api_error.image_too_large':
     'The firmware image is larger than SlotPilot or the controller takes.',
   'api_error.speech_busy': 'Speech output is busy right now.',
@@ -1719,6 +1723,9 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.firmware.versions': 'Version',
   'controller_page.firmware.project': 'Project',
   'controller_page.firmware.chip': 'Chip (board)',
+  'controller_page.firmware.board': 'Made for board',
+  'controller_page.firmware.wrong_board':
+    'The image is made for the board {image}; the controller is a {board}. It cannot be installed.',
   'controller_page.firmware.other_board':
     'The image is for {chip}; the controller reports the board {board}. Check that it fits.',
   'controller_page.firmware.board_unknown':
@@ -1728,11 +1735,19 @@ const en: Record<keyof typeof de, Message> = {
     'Update the firmware from {from} to {to}? The controller restarts afterwards.',
   'controller_page.firmware.started': 'The update runs.',
   'controller_page.firmware.progress': '{sent} of {total} sent (attempt {attempt})',
+  'controller_page.firmware.confirming':
+    'The controller runs firmware {after} on trial; it keeps it once connected for 30 s. Nothing starts meanwhile.',
   'controller_page.firmware.done': 'Done: firmware {before} → {after}.',
   'controller_page.firmware.error.update_failed':
     'The controller found the image broken; the old firmware stays.',
   'controller_page.firmware.error.not_connected':
     'The controller cannot be reached again. Is it running? Race control shows how it stands.',
+  'controller_page.firmware.error.rolled_back':
+    'The controller came back with firmware {before}: the new firmware did not start, so it went back to the old one.',
+  'controller_page.firmware.warning.unchanged':
+    'The controller reports the same firmware as before. Check that the image was a new one.',
+  'controller_page.firmware.warning.other_version':
+    'The controller reports another firmware than the image ({version}).',
   'controller_page.firmware.error.busy': 'The controller was busy; try again in a moment.',
   'controller_page.bootloader.hint':
     "The controller can restart into its maker's bootloader, e.g. to be flashed over USB.",

@@ -10,9 +10,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
+use axum::body::Body;
 use axum::body::Bytes;
-use axum::extract::rejection::{BytesRejection, JsonRejection};
-use axum::extract::{DefaultBodyLimit, Query, State};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,6 @@ use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, Transport, 
 use slotpilot_store::{Database, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
-use utoipa_axum::router::UtoipaMethodRouterExt;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
@@ -44,6 +44,20 @@ pub struct ControllerState {
     /// Where the devices' keys are kept.
     pub db: Arc<Mutex<Database>>,
     pub firmware: FirmwareUpdates,
+    /// One firmware image taken in at a time.
+    pub uploads: Arc<tokio::sync::Semaphore>,
+}
+
+impl ControllerState {
+    pub fn new(auth: Auth, app: App, db: Arc<Mutex<Database>>) -> ControllerState {
+        ControllerState {
+            firmware: FirmwareUpdates::with_flag(app.firmware_updating()),
+            auth,
+            app,
+            db,
+            uploads: Arc::new(tokio::sync::Semaphore::new(1)),
+        }
+    }
 }
 
 pub fn router(state: ControllerState) -> OpenApiRouter {
@@ -60,11 +74,8 @@ pub(crate) fn routes() -> OpenApiRouter<ControllerState> {
         .routes(routes!(restart))
         .routes(routes!(set_key, export_key, clear_key))
         .routes(routes!(store_key, forget_key))
-        .routes(routes!(check_firmware).layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES + 1)))
-        .routes(
-            routes!(update_firmware, firmware_status)
-                .layer(DefaultBodyLimit::max(MAX_IMAGE_BYTES + 1)),
-        )
+        .routes(routes!(check_firmware))
+        .routes(routes!(update_firmware, firmware_status))
         .routes(routes!(bootloader))
 }
 
@@ -450,6 +461,8 @@ fn settings_error(error: SettingsError) -> ApiError {
         SettingsError::NotSerial => ErrorCode::InsecureLink,
         SettingsError::Missing(_) => ErrorCode::Unsupported,
         SettingsError::DeviceHasKey => ErrorCode::DeviceHasKey,
+        SettingsError::DeviceHasNoKey => ErrorCode::DeviceHasNoKey,
+        SettingsError::ApplyUnanswered => ErrorCode::DeviceRefused,
         SettingsError::TooLarge { .. } => ErrorCode::ImageTooLarge,
         SettingsError::Request(RequestError::Closed) => ErrorCode::NotConnected,
         SettingsError::Request(RequestError::NotNow) => ErrorCode::NotInSetup,
@@ -485,7 +498,7 @@ fn settings_error(error: SettingsError) -> ApiError {
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no \
             settings (`unsupported`), the setting needs the device's key and none is kept \
-            (`setting_protected`), the device has another key (`device_has_key`), or a secret \
+            (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret \
             over TCP (`insecure_link`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
@@ -501,20 +514,24 @@ async fn change_settings(
     with_role(&state, &headers, Role::RaceControl, move |state, role| {
         let osrp = device_to_change(state)?;
         let changes: Vec<(String, String)> = body.changes.into_iter().collect();
-        // Settings the device protects with its key: administrators only,
-        // proved with the key kept for it.
-        let protected = osrp
-            .known_settings()
-            .unwrap_or_default()
+        // Settings the device protects with its key, as it says now:
+        // administrators only, proved with the key kept for it.
+        let settings = osrp.settings().map_err(settings_error)?;
+        let protected = settings
             .iter()
             .any(|setting| setting.auth && changes.iter().any(|(key, _)| *key == setting.key));
         if protected && role < Role::Admin {
             return Err(ApiError::Code(ErrorCode::Forbidden));
         }
-        let key = stored_key(state, &osrp.hello().uid)?;
-        let restart = osrp
-            .change_settings_with(&changes, Some(in_setup(&state.app)), key.as_ref())
-            .map_err(settings_error)?;
+        let guard = Some(in_setup(&state.app));
+        let restart = if role >= Role::Admin {
+            with_keys(state, &osrp.hello().uid, |key| {
+                osrp.change_settings_with(&changes, guard.clone(), key)
+            })?
+        } else {
+            osrp.change_settings_with(&changes, guard, None)
+                .map_err(settings_error)?
+        };
         tracing::info!(
             "OSRP device {}: settings changed: {:?}",
             osrp.hello().uid,
@@ -572,6 +589,75 @@ fn stored_key(state: &ControllerState, uid: &str) -> Result<Option<Key>, ApiErro
         ApiError::Code(ErrorCode::Internal)
     })?;
     Ok(kept.and_then(|hex| Key::from_hex(&hex)))
+}
+
+/// The keys the device `uid` may have: the kept one, then one on its way
+/// whose `KEY set` went unanswered.
+fn keys_of(state: &ControllerState, uid: &str) -> Result<Vec<Key>, ApiError> {
+    let db = state
+        .db
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let internal = |error: slotpilot_store::DbError| {
+        tracing::error!("{error}");
+        ApiError::Code(ErrorCode::Internal)
+    };
+    let kept = db.device_key(uid).map_err(internal)?;
+    let pending = db.pending_device_keys(uid).map_err(internal)?;
+    Ok(kept
+        .into_iter()
+        .chain(pending)
+        .filter_map(|hex| Key::from_hex(&hex))
+        .collect())
+}
+
+/// A key on its way that a command proved with it and answered `OK`
+/// showed to be the device's becomes the kept one.
+fn key_found(db: &Mutex<Database>, uid: &str, key: &Key) {
+    let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let pending = db.pending_device_keys(uid).unwrap_or_default();
+    if pending
+        .iter()
+        .any(|pending| Key::from_hex(pending).as_ref() == Some(key))
+    {
+        if let Err(error) = db.confirm_device_key(uid, &key.to_hex(), now_s()) {
+            tracing::error!("{error}");
+        } else {
+            tracing::info!("OSRP device {uid}: the key on its way is the one it has");
+        }
+    }
+}
+
+fn now_s() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
+}
+
+/// Runs `action` with each key the device may have until one is the
+/// device's (any answer but `DeviceHasKey`); without a key kept, with
+/// none (an action needing one then says so).
+fn with_keys<T>(
+    state: &ControllerState,
+    uid: &str,
+    action: impl Fn(Option<&Key>) -> Result<T, SettingsError>,
+) -> Result<T, ApiError> {
+    let keys = keys_of(state, uid)?;
+    if keys.is_empty() {
+        return action(None).map_err(settings_error);
+    }
+    let mut result = Err(SettingsError::DeviceHasKey);
+    for key in &keys {
+        result = action(Some(key));
+        if !matches!(result, Err(SettingsError::DeviceHasKey)) {
+            // Only an answer `OK` to the proved command shows the key.
+            if result.is_ok() {
+                key_found(&state.db, uid, key);
+            }
+            break;
+        }
+    }
+    result.map_err(settings_error)
 }
 
 fn keep_key(state: &ControllerState, uid: &str, key: &Key) -> Result<(), ApiError> {
@@ -659,10 +745,52 @@ async fn set_key(
         };
         let osrp = device_to_change(state)?;
         let uid = osrp.hello().uid;
-        let current = stored_key(state, &uid)?;
-        osrp.set_key(&new, current.as_ref())
-            .map_err(settings_error)?;
-        keep_key(state, &uid, &new)?;
+        let candidates = keys_of(state, &uid)?;
+        // Kept as on its way first, beside any older one still unresolved:
+        // if the answer is lost, the device may have any of them, and the
+        // next proof finds out which.
+        {
+            let db = state
+                .db
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            db.add_pending_device_key(&uid, &new.to_hex(), now_s())
+                .map_err(|error| {
+                    tracing::error!("{error}");
+                    ApiError::Code(ErrorCode::Internal)
+                })?;
+        }
+        let mut result = if candidates.is_empty() {
+            osrp.set_key(&new, None)
+        } else {
+            Err(SettingsError::DeviceHasKey)
+        };
+        for current in &candidates {
+            result = osrp.set_key(&new, Some(current));
+            if !matches!(result, Err(SettingsError::DeviceHasKey)) {
+                break;
+            }
+        }
+        let db = state
+            .db
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let stored = match &result {
+            Ok(()) => db.confirm_device_key(&uid, &new.to_hex(), now_s()),
+            // Unknown whether it took it: both stay known.
+            Err(SettingsError::Request(RequestError::NoAnswer | RequestError::Closed)) => {
+                tracing::warn!(
+                    "OSRP device {uid}: no answer to KEY set; the new key is kept as pending"
+                );
+                Ok(())
+            }
+            Err(_) => db.forget_pending_device_key(&uid, &new.to_hex()),
+        };
+        stored.map_err(|error| {
+            tracing::error!("{error}");
+            ApiError::Code(ErrorCode::Internal)
+        })?;
+        result.map_err(settings_error)?;
         tracing::info!("OSRP device {uid}: key set and kept");
         Ok(StatusCode::NO_CONTENT)
     })
@@ -731,8 +859,13 @@ async fn clear_key(
     with_role(&state, &headers, Role::Admin, |state, _| {
         let osrp = device_to_change(state)?;
         let uid = osrp.hello().uid;
-        let key = stored_key(state, &uid)?.ok_or(ApiError::Code(ErrorCode::NoDeviceKey))?;
-        osrp.clear_key(&key).map_err(settings_error)?;
+        if keys_of(state, &uid)?.is_empty() {
+            return Err(ApiError::Code(ErrorCode::NoDeviceKey));
+        }
+        with_keys(state, &uid, |key| match key {
+            Some(key) => osrp.clear_key(key),
+            None => Err(SettingsError::NoKey),
+        })?;
         forget(state, &uid)?;
         tracing::info!("OSRP device {uid}: key cleared");
         Ok(StatusCode::NO_CONTENT)
@@ -745,10 +878,12 @@ fn forget(state: &ControllerState, uid: &str) -> Result<(), ApiError> {
         .db
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    db.forget_device_key(uid).map_err(|error| {
-        tracing::error!("{error}");
-        ApiError::Code(ErrorCode::Internal)
-    })?;
+    db.forget_device_key(uid)
+        .and_then(|_| db.forget_pending_device_keys(uid))
+        .map_err(|error| {
+            tracing::error!("{error}");
+            ApiError::Code(ErrorCode::Internal)
+        })?;
     Ok(())
 }
 
@@ -840,14 +975,44 @@ pub struct FirmwareCheck {
     pub sha256: String,
 }
 
-fn image_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
-    body.map_err(|rejection| {
-        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ErrorCode::ImageTooLarge
-        } else {
-            ErrorCode::BadRequest
-        })
-    })
+/// The image of an upload, read only once an administrator is logged in
+/// and no other image is being taken in (`update_running`), so that
+/// nobody else can make the service hold large bodies.
+/// How long an upload of an image may take.
+const UPLOAD_TIME: Duration = Duration::from_secs(300);
+
+async fn image_body(
+    state: &ControllerState,
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<(Bytes, tokio::sync::OwnedSemaphorePermit), ApiError> {
+    with_role(state, headers, Role::Admin, |_, _| Ok(())).await?;
+    let permit = state
+        .uploads
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| ApiError::Code(ErrorCode::UpdateRunning))?;
+    // A stalled upload must not hold the permit for ever.
+    let read = tokio::time::timeout(UPLOAD_TIME, axum::body::to_bytes(body, MAX_IMAGE_BYTES));
+    let bytes = match read.await {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(error)) => {
+            let too_large = std::error::Error::source(&error)
+                .is_some_and(|source| source.is::<http_body_util::LengthLimitError>())
+                || error.into_inner().is::<http_body_util::LengthLimitError>();
+            return Err(ApiError::Code(if too_large {
+                ErrorCode::ImageTooLarge
+            } else {
+                tracing::debug!("firmware image not taken in whole");
+                ErrorCode::BadRequest
+            }));
+        }
+        Err(_) => {
+            tracing::debug!("firmware image upload stalled");
+            return Err(ApiError::Code(ErrorCode::BadRequest));
+        }
+    };
+    Ok((bytes, permit))
 }
 
 /// Check a firmware image
@@ -866,9 +1031,11 @@ fn image_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
     request_body(description = "The image file", content(("application/octet-stream"))),
     responses(
         (status = OK, description = "What the image is", body = FirmwareCheck),
-        (status = BAD_REQUEST, description = "No image (`bad_request`)"),
-        (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), or it \
-            cannot be updated over the connection (`unsupported`)"),
+        (status = BAD_REQUEST, description = "No image, or the upload broke off or took longer \
+            than five minutes (`bad_request`)"),
+        (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), it \
+            cannot be updated over the connection (`unsupported`), or another upload runs \
+            (`update_running`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`image_too_large`)"),
         NeedsLogin,
     )
@@ -876,9 +1043,9 @@ fn image_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
 async fn check_firmware(
     State(state): State<ControllerState>,
     headers: HeaderMap,
-    body: Result<Bytes, BytesRejection>,
+    body: Body,
 ) -> ApiResult<Json<FirmwareCheck>> {
-    let body = image_body(body)?;
+    let (body, _upload) = image_body(&state, &headers, body).await?;
     with_role(&state, &headers, Role::Admin, move |state, _| {
         let osrp = connected_device(&state.app)?;
         Ok(Json(check(&osrp, &body)?))
@@ -900,7 +1067,7 @@ fn check(osrp: &OsrpController, image: &[u8]) -> Result<FirmwareCheck, ApiError>
         size: image.len() as u64,
         max,
         fits: max.is_none_or(|max| image.len() as u64 <= max),
-        board_matches: fits_board(info.chip.as_deref(), &hello.board),
+        board_matches: fits_board(&info, &hello.board),
         image: info,
         board: hello.board,
         firmware: hello.firmware,
@@ -911,7 +1078,8 @@ fn check(osrp: &OsrpController, image: &[u8]) -> Result<FirmwareCheck, ApiError>
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct UpdateQuery {
-    /// The image's version, for people (from the image or the file's name).
+    /// The image's version as the file's name says; the image's own, where
+    /// it has one, counts instead.
     version: Option<String>,
 }
 
@@ -934,11 +1102,13 @@ struct UpdateQuery {
     request_body(description = "The image file", content(("application/octet-stream"))),
     responses(
         (status = ACCEPTED, description = "The update has begun"),
-        (status = BAD_REQUEST, description = "No image (`bad_request`)"),
+        (status = BAD_REQUEST, description = "No image, or the upload broke off or took longer \
+            than five minutes (`bad_request`)"),
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated \
-            over the connection (`unsupported`), no key of it is kept (`no_device_key`), or an \
-            update runs (`update_running`)"),
+            over the connection (`unsupported`), no key of it is kept (`no_device_key`), an \
+            update or another upload runs (`update_running`), or the image's board mark names \
+            another board (`wrong_board`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB or than the device takes \
             (`image_too_large`)"),
         NeedsLogin,
@@ -948,21 +1118,32 @@ async fn update_firmware(
     State(state): State<ControllerState>,
     headers: HeaderMap,
     Query(query): Query<UpdateQuery>,
-    body: Result<Bytes, BytesRejection>,
+    body: Body,
 ) -> ApiResult<StatusCode> {
-    let body = image_body(body)?;
+    let (body, _upload) = image_body(&state, &headers, body).await?;
     with_role(&state, &headers, Role::Admin, move |state, _| {
         let osrp = device_to_change(state)?;
         let checked = check(&osrp, &body)?;
         if !checked.fits {
             return Err(ApiError::Code(ErrorCode::ImageTooLarge));
         }
-        let key =
-            stored_key(state, &osrp.hello().uid)?.ok_or(ApiError::Code(ErrorCode::NoDeviceKey))?;
+        // An image whose board mark names another board is refused; one
+        // of another chip only warned of.
+        if checked.image.board.is_some() && checked.board_matches == Some(false) {
+            return Err(ApiError::Code(ErrorCode::WrongBoard));
+        }
+        let uid = osrp.hello().uid;
+        let keys = keys_of(state, &uid)?;
+        if keys.is_empty() {
+            return Err(ApiError::Code(ErrorCode::NoDeviceKey));
+        }
+        let db = state.db.clone();
         let job = UpdateJob {
             image: body.to_vec(),
-            version: query.version.or(checked.image.version),
-            key,
+            image_version: checked.image.version,
+            named_version: query.version,
+            keys,
+            key_found: Box::new(move |key| key_found(&db, &uid, key)),
             guard: in_setup(&state.app),
         };
         if !state.firmware.start(state.app.link().clone(), osrp, job) {
@@ -1015,7 +1196,7 @@ async fn firmware_status(
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader \
             to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has \
-            another key (`device_has_key`)"),
+            another key (`device_has_key`) or none (`device_has_no_key`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1030,10 +1211,15 @@ async fn bootloader(
         if !osrp.has("bootloader") {
             return Err(ApiError::Code(ErrorCode::Unsupported));
         }
-        let key =
-            stored_key(state, &osrp.hello().uid)?.ok_or(ApiError::Code(ErrorCode::NoDeviceKey))?;
-        osrp.bootloader(&key, Some(in_setup(&state.app)))
-            .map_err(settings_error)?;
+        let uid = osrp.hello().uid;
+        if keys_of(state, &uid)?.is_empty() {
+            return Err(ApiError::Code(ErrorCode::NoDeviceKey));
+        }
+        let guard = in_setup(&state.app);
+        with_keys(state, &uid, |key| match key {
+            Some(key) => osrp.bootloader(key, Some(guard.clone())),
+            None => Err(SettingsError::NoKey),
+        })?;
         tracing::info!(
             "OSRP device {}: restarted into its bootloader",
             osrp.hello().uid
@@ -1087,14 +1273,9 @@ mod tests {
             .token;
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         Fixture {
-            service: router(ControllerState {
-                auth,
-                app: app.clone(),
-                db: db.clone(),
-                firmware: FirmwareUpdates::default(),
-            })
-            .split_for_parts()
-            .0,
+            service: router(ControllerState::new(auth, app.clone(), db.clone()))
+                .split_for_parts()
+                .0,
             app,
             admin,
             race_control,
@@ -1545,21 +1726,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         let _again = f.reconnect(&fake);
-        let status = loop {
-            let (_, status) = f
-                .send(
-                    Some(&f.admin),
-                    Method::GET,
-                    "/api/controller/firmware",
-                    None,
-                )
-                .await;
-            if status["state"] != "running" {
-                break status;
-            }
-            assert!(std::time::Instant::now() < deadline, "still running");
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        };
+        let status = update_ended(&f).await;
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["firmware_before"], "0.1.0");
         assert_eq!(status["firmware_after"], "0.2.0");
@@ -1591,5 +1758,402 @@ mod tests {
         let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
         assert_eq!(page["device"]["update_max"], Value::Null);
         assert_eq!(page["device"]["bootloader"], false);
+    }
+
+    /// A fake device that can be updated, with `key1` set.
+    fn updatable(fake: &mut FakeState) {
+        fake.caps.push("update max=4096".into());
+        fake.key = Some(key1());
+    }
+
+    fn test_image() -> Vec<u8> {
+        "OSRP test image, version 0.2.0. "
+            .bytes()
+            .cycle()
+            .take(300)
+            .collect()
+    }
+
+    /// The update once it is no longer running.
+    async fn update_ended(f: &Fixture) -> Value {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            let (_, status) = f
+                .send(
+                    Some(&f.admin),
+                    Method::GET,
+                    "/api/controller/firmware",
+                    None,
+                )
+                .await;
+            if status["state"] != "running" && status["state"] != "confirming" {
+                return status;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "still running: {status}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// Waits until `check` holds for the fake device.
+    async fn until_fake(fake: &Arc<Mutex<FakeState>>, check: impl Fn(&FakeState) -> bool) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !check(&fake.lock().unwrap()) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the device never got there"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn race_control_cannot_change_protected_settings_before_the_page_read_them() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| fake.key = Some(key1()));
+        f.keep_key(&key1());
+        let (status, _) = f
+            .send(
+                Some(&f.race_control),
+                Method::PUT,
+                "/api/controller/settings",
+                Some(json!({"changes": {"radios": "ble"}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(fake.lock().unwrap().settings[0].contains(&"value=wifi,ble".to_owned()));
+    }
+
+    /// An ESP-IDF image of the version `0.2.0`.
+    fn versioned_image() -> Vec<u8> {
+        let mut image = crate::firmware::tests::esp_image(9, "0.2.0", "osc");
+        image.resize(600, 0x5A);
+        image
+    }
+
+    /// Waits until the update stands as `state`.
+    async fn update_in(f: &Fixture, state: &str) -> Value {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            let (_, status) = f
+                .send(
+                    Some(&f.admin),
+                    Method::GET,
+                    "/api/controller/firmware",
+                    None,
+                )
+                .await;
+            if status["state"] == state {
+                return status;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "never {state}: {status}"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn an_image_that_does_not_start_is_rolled_back_and_said_so() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.roll_back = true;
+        });
+        f.keep_key(&key1());
+        let (status, _) = f
+            .send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        until_fake(&fake, |fake| fake.boot != "B007").await;
+        let _again = f.reconnect(&fake);
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "rolled_back");
+        assert_eq!(status["firmware_after"], "0.1.0");
+    }
+
+    #[tokio::test]
+    async fn a_new_firmware_counts_only_once_kept_and_nothing_starts_meanwhile() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(updatable);
+        f.keep_key(&key1());
+        f.send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+        let _again = f.reconnect(&fake);
+        update_in(&f, "confirming").await;
+        let staff = Some(Role::RaceControl);
+        f.app
+            .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
+            .unwrap();
+        assert_eq!(
+            f.app.handle(r#"{"type":"start"}"#, staff),
+            Err(crate::protocol::ErrorCode::UpdateRunning)
+        );
+        // It crashes on trial: back on the old firmware.
+        fake.lock().unwrap().crash();
+        let _after = f.reconnect(&fake);
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "rolled_back");
+        assert_eq!(status["firmware_after"], "0.1.0");
+        assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_version_from_the_file_name_alone_never_makes_a_rollback() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.image_firmware = Some("0.2.0-pico".into());
+        });
+        f.keep_key(&key1());
+        // No version in the image; the name says another than it is.
+        f.send_bytes("/api/controller/firmware?version=9.9.9", test_image())
+            .await;
+        until_fake(&fake, |fake| fake.firmware != "0.1.0").await;
+        let _again = f.reconnect(&fake);
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["warning"], "other_version");
+    }
+
+    #[tokio::test]
+    async fn an_apply_whose_answer_is_lost_is_not_flashed_again() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.lose_apply_answer = true;
+        });
+        f.keep_key(&key1());
+        f.send_bytes("/api/controller/firmware?version=0.2.0", test_image())
+            .await;
+        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+        let _again = f.reconnect(&fake);
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["attempt"], 1);
+        assert_eq!(
+            fake.lock().unwrap().received_starting("UPDATE BEGIN").len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_broken_connection_begins_the_update_again_three_times_at_most() {
+        for breaks in [1, 3] {
+            let f = fixture();
+            let (_osrp, fake) = f.connect_with(|fake| {
+                updatable(fake);
+                fake.cut_updates = breaks;
+            });
+            f.keep_key(&key1());
+            f.send_bytes("/api/controller/firmware?version=0.2.0", test_image())
+                .await;
+            let mut kept = Vec::new();
+            for cut in 1..=breaks {
+                until_fake(&fake, move |fake| fake.cut_updates == breaks - cut).await;
+                if cut < 3 {
+                    // The cable back in: the service connects anew.
+                    kept.push(f.reconnect(&fake));
+                }
+            }
+            if breaks == 1 {
+                // The device restarts with the image: connected anew.
+                until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+                kept.push(f.reconnect(&fake));
+            }
+            let status = update_ended(&f).await;
+            if breaks == 1 {
+                assert_eq!(status["state"], "done", "{status}");
+                assert_eq!(status["attempt"], 2);
+            } else {
+                assert_eq!(status["state"], "failed", "{status}");
+                assert_eq!(status["attempt"], 3);
+                assert_eq!(status["error"], "not_connected");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn nothing_starts_while_an_update_runs() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.update_work = Duration::from_secs(2);
+        });
+        f.keep_key(&key1());
+        f.send_bytes("/api/controller/firmware?version=0.2.0", test_image())
+            .await;
+        until_fake(&fake, |fake| {
+            !fake.received_starting("UPDATE END").is_empty()
+        })
+        .await;
+        let staff = Some(Role::RaceControl);
+        f.app
+            .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
+            .unwrap();
+        assert_eq!(
+            f.app.handle(r#"{"type":"start"}"#, staff),
+            Err(crate::protocol::ErrorCode::UpdateRunning)
+        );
+    }
+
+    #[tokio::test]
+    async fn keys_whose_answers_were_lost_are_found_by_the_next_proof() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| fake.key = Some(key1()));
+        f.keep_key(&key1());
+        let admin = Some(f.admin.as_str());
+        let mut sent: Vec<String> = Vec::new();
+        let mut kept = Vec::new();
+        // Twice the answer is lost: every key sent stays known.
+        for _ in 0..2 {
+            fake.lock().unwrap().lose_key_answer = true;
+            let (status, _) = f
+                .send(admin, Method::POST, "/api/controller/key", Some(json!({})))
+                .await;
+            assert!(
+                status.is_client_error() || status.is_server_error(),
+                "{status}"
+            );
+            let new = fake.lock().unwrap().key.clone().unwrap();
+            assert!(new != key1() && !sent.contains(&new.to_hex()));
+            sent.insert(0, new.to_hex());
+            assert_eq!(
+                f.db.lock().unwrap().pending_device_keys("F00D").unwrap(),
+                sent
+            );
+            // The cable back in: the device answers again.
+            {
+                let mut fake = fake.lock().unwrap();
+                fake.cut();
+                fake.silent = false;
+            }
+            kept.push(f.reconnect(&fake));
+        }
+        // The next protected action finds the key the device has.
+        let (status, _) = f
+            .send(
+                admin,
+                Method::PUT,
+                "/api/controller/settings",
+                Some(json!({"changes": {"radios": "ble"}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let db = f.db.lock().unwrap();
+        assert_eq!(db.device_key("F00D").unwrap(), Some(sent[0].clone()));
+        assert!(db.pending_device_keys("F00D").unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_image_marked_for_another_board_is_refused() {
+        let f = fixture();
+        let (_osrp, _fake) = f.connect_with(updatable);
+        f.keep_key(&key1());
+        let mut image = vec![0u8; 64];
+        image.extend_from_slice(b"\x7fOSC image mark\x01pico2w\0\0\0\0\0\0\0\0\0\0");
+        let (_, check) = f
+            .send_bytes("/api/controller/firmware/check", image.clone())
+            .await;
+        assert_eq!(check["image"]["board"], "pico2w");
+        assert_eq!(check["board_matches"], false);
+        let (status, json) = f.send_bytes("/api/controller/firmware", image).await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("wrong_board"))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_upload_needs_a_login_before_it_is_read() {
+        let f = fixture();
+        let (_osrp, _fake) = f.connect_with(updatable);
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/controller/firmware/check")
+            .header(header::HOST, "track.local:8080")
+            .header(header::CONTENT_TYPE, "application/octet-stream");
+        let response = f
+            .service
+            .clone()
+            .oneshot(request.body(Body::from(test_image())).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn an_update_stops_when_the_guard_says_no_more() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.update_work = Duration::from_secs(2);
+        });
+        let allowed = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let guard_allows = allowed.clone();
+        let updates = FirmwareUpdates::default();
+        let job = UpdateJob {
+            image: (0..4_000).map(|i| (i % 251) as u8).collect(),
+            image_version: None,
+            named_version: Some("0.2.0".into()),
+            keys: vec![key1()],
+            key_found: Box::new(|_| {}),
+            guard: Arc::new(move || guard_allows.load(std::sync::atomic::Ordering::SeqCst)),
+        };
+        let device = f.app.link().osrp().unwrap();
+        assert!(updates.start(f.app.link().clone(), device, job));
+        // A run about to begin while the device checks the image: APPLY
+        // must not go out.
+        until_fake(&fake, |fake| {
+            !fake.received_starting("UPDATE END").is_empty()
+        })
+        .await;
+        allowed.store(false, std::sync::atomic::Ordering::SeqCst);
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while updates.running() {
+            assert!(std::time::Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let status = updates.status();
+        assert_eq!(status.state, crate::firmware::UpdateState::Failed);
+        assert_eq!(status.error.as_deref(), Some("not_in_setup"));
+        let fake = fake.lock().unwrap();
+        assert!(fake.received_starting("UPDATE APPLY").is_empty());
+        assert_eq!(fake.firmware, "0.1.0");
+    }
+
+    #[tokio::test]
+    async fn an_upload_that_breaks_off_is_no_image_too_large() {
+        let f = fixture();
+        let (_osrp, _fake) = f.connect_with(updatable);
+        let parts: Vec<Result<Bytes, std::io::Error>> = vec![
+            Ok(Bytes::from_static(b"OSRP test image")),
+            Err(std::io::Error::other("the browser went away")),
+        ];
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/api/controller/firmware/check")
+            .header(header::HOST, "track.local:8080")
+            .header(header::COOKIE, format!("slotpilot_session={}", f.admin))
+            .header(header::CONTENT_TYPE, "application/octet-stream");
+        let body = Body::from_stream(futures_util::stream::iter(parts));
+        let response = f
+            .service
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        // The permit is back: the next upload is taken.
+        let (status, _) = f
+            .send_bytes("/api/controller/firmware/check", b"OSRP".to_vec())
+            .await;
+        assert_eq!(status, StatusCode::OK);
     }
 }

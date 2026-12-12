@@ -449,6 +449,7 @@ where
         input_pins: max_pin(|pin| pin.input),
         output_pins: max_pin(|pin| pin.output),
         caps,
+        proving: Mutex::new(()),
         pins,
         config: config.clone(),
     });
@@ -471,6 +472,7 @@ where
         latest: now,
         mask,
         pending: None,
+        in_flight: Vec::new(),
         sent: None,
         nacked: None,
         want_nack: false,
@@ -688,6 +690,11 @@ pub enum SettingsError {
     DeviceHasKey,
     /// Only over a serial link, not over TCP or Bluetooth LE (`KEY`).
     NotSerial,
+    /// The device has no key: a protected action needs one set first.
+    DeviceHasNoKey,
+    /// `UPDATE APPLY` went out but its answer did not come: the device may
+    /// be restarting with the new image already.
+    ApplyUnanswered,
     /// The device lacks the capability for this (`update`, `bootloader`).
     Missing(&'static str),
     /// The firmware image is larger than the device takes.
@@ -713,6 +720,10 @@ impl std::fmt::Display for SettingsError {
                 write!(f, "the device has a key this host does not know")
             }
             SettingsError::NotSerial => write!(f, "only over a serial link"),
+            SettingsError::DeviceHasNoKey => write!(f, "the device has no key"),
+            SettingsError::ApplyUnanswered => {
+                write!(f, "UPDATE APPLY went out without an answer")
+            }
             SettingsError::Missing(cap) => write!(f, "the device lacks the capability {cap}"),
             SettingsError::TooLarge { size, max } => {
                 write!(f, "the image has {size} bytes; the device takes {max}")
@@ -736,18 +747,11 @@ const CLOSE_WAIT: Duration = Duration::from_secs(1);
 /// How long the device is busy after a failed proof, and a little more.
 const BUSY_WAIT: Duration = Duration::from_millis(1_100);
 
-/// A proof the device found wrong means its key is another one.
-fn proof_refused(e: RequestError) -> SettingsError {
-    match e {
-        RequestError::Refused(code, _) if code == "auth_failed" || code == "auth_required" => {
-            SettingsError::DeviceHasKey
-        }
-        e => e.into(),
-    }
-}
-
 /// How long the device may take to check an image (`UPDATE END`, `APPLY`).
 const UPDATE_PATIENCE: Duration = Duration::from_secs(120);
+
+/// How many blocks of an update may be in flight at once (section 8).
+pub const DATA_WINDOW: usize = 8;
 
 /// How long a command about settings may take.
 const SETTINGS_WAIT: Duration = Duration::from_secs(5);
@@ -1092,6 +1096,58 @@ const QUEUED: u8 = 0;
 const SENT: u8 = 1;
 const CANCELLED: u8 = 2;
 
+/// What waits for the answer to a command given through the controller.
+struct Ticket {
+    id: u64,
+    fate: Arc<AtomicU8>,
+    answer: Receiver<Result<Response, RequestError>>,
+    shared: Arc<Shared>,
+}
+
+impl Ticket {
+    /// The answer, waiting up to `wait`; a command not sent by then is
+    /// never sent.
+    fn wait(self, wait: Duration) -> Result<Response, RequestError> {
+        let answered = |result| match result {
+            Ok(result) => result,
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(RequestError::NoAnswer),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Err(RequestError::Closed),
+        };
+        match self.answer.recv_timeout(wait) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if self
+                    .fate
+                    .compare_exchange(QUEUED, CANCELLED, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+                {
+                    // Given up before it went: never sent, e.g. after a break.
+                    let id = self.id;
+                    self.shared.lock().jobs.retain(|job| job.id != id);
+                    return Err(RequestError::NoAnswer);
+                }
+                // It went out meanwhile: its answer decides.
+                answered(self.answer.recv_timeout(wait))
+            }
+            result => answered(result),
+        }
+    }
+}
+
+/// A command whose answer nobody waits for any more is not sent, e.g. the
+/// blocks still queued when an update ends early.
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        if self
+            .fate
+            .compare_exchange(QUEUED, CANCELLED, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+        {
+            let id = self.id;
+            self.shared.lock().jobs.retain(|job| job.id != id);
+        }
+    }
+}
+
 /// Says whether a command may go to the device now, e.g. only while no run
 /// is under way.
 pub type Guard = Arc<dyn Fn() -> bool + Send + Sync>;
@@ -1113,6 +1169,10 @@ pub struct OsrpController {
     output_pins: u8,
     /// The words of each `CAP` line.
     caps: Vec<Vec<String>>,
+    /// Held from `AUTH` until the command with the proof is answered: the
+    /// device keeps one nonce at a time, so protected actions go one by
+    /// one.
+    proving: Mutex<()>,
     pins: Vec<Pin>,
     config: WiringConfig,
 }
@@ -1278,35 +1338,28 @@ impl OsrpController {
             return Ok(settings.iter().any(|setting| setting.pending));
         }
         let send = |command| self.request_guarded(command, SETTINGS_WAIT, guard.clone());
-        // The nonce first: it is good for the next proof on the connection.
-        let nonce = match (protected, key) {
-            (true, Some(_)) => Some(self.nonce(guard.clone())?),
-            _ => None,
+        // The whole collection each time: a refused SET END ends it.
+        let mut collect = |proof: Option<String>| {
+            send(Command::SetBegin)?;
+            for (name, value) in &checked {
+                // After a refused line nothing is committed: no SET END, and
+                // the next SET BEGIN (or HELLO, BYE, the end of the
+                // connection) drops what was collected (section 4.8).
+                send(Command::Set {
+                    key: name.clone(),
+                    value: value.clone(),
+                })?;
+            }
+            send(Command::SetEnd { proof })
         };
-        send(Command::SetBegin)?;
-        for (name, value) in &checked {
-            // After a refused line nothing is committed: no SET END, and the
-            // next SET BEGIN (or HELLO, BYE, the end of the connection)
-            // drops what was collected (section 4.8).
-            send(Command::Set {
-                key: name.clone(),
-                value: value.clone(),
-            })?;
-        }
-        // The proof covers every change collected, by key.
-        let proof = match (nonce, key) {
-            (Some(nonce), Some(key)) => Some(self.proof(key, &nonce, &Action::Set(checked))),
-            _ => None,
+        let done = match (protected, key) {
+            // The proof covers every change collected, by key.
+            (true, Some(key)) => {
+                let action = Action::Set(checked.clone());
+                self.proved(key, &action, guard.clone(), &mut collect)?
+            }
+            _ => collect(None)?,
         };
-        let done = self
-            .request_guarded(Command::SetEnd { proof }, SETTINGS_WAIT, guard.clone())
-            .map_err(|e| {
-                if protected {
-                    proof_refused(e)
-                } else {
-                    e.into()
-                }
-            })?;
         Ok(field(&done.fields, "restart") == Some("1"))
     }
 
@@ -1355,40 +1408,84 @@ impl OsrpController {
         auth::proof(key, nonce, &self.hello().uid, action)
     }
 
+    /// Carries out a protected action: a nonce (`AUTH hmac`), then `send`
+    /// with the proof of `action`, one protected action at a time. A proof
+    /// refused (`auth_failed`) is tried once more with a fresh nonce, since
+    /// the nonce may have been used up or run out meanwhile; refused again,
+    /// the device has another key. A device without a key gives
+    /// `DeviceHasNoKey`.
+    fn proved(
+        &self,
+        key: &Key,
+        action: &Action,
+        guard: Option<Guard>,
+        send: &mut dyn FnMut(Option<String>) -> Result<Response, RequestError>,
+    ) -> Result<Response, SettingsError> {
+        let _one_by_one = self
+            .proving
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut again = true;
+        loop {
+            let nonce = match self.nonce(guard.clone()) {
+                Err(SettingsError::Request(RequestError::Refused(code, _)))
+                    if code == "auth_required" =>
+                {
+                    return Err(SettingsError::DeviceHasNoKey);
+                }
+                nonce => nonce?,
+            };
+            match send(Some(self.proof(key, &nonce, action))) {
+                Err(RequestError::Refused(code, _)) if code == "auth_failed" && again => {
+                    again = false;
+                }
+                Err(RequestError::Refused(code, _)) if code == "auth_failed" => {
+                    return Err(SettingsError::DeviceHasKey);
+                }
+                answer => return answer.map_err(SettingsError::from),
+            }
+        }
+    }
+
     /// Sets the device's key to `new` with `KEY set`, only over a serial
     /// link (section 7.2). While the device has a key, `current` proves
     /// it; a device whose key is not known answers `DeviceHasKey`, and its
-    /// key has to be cleared at the device.
+    /// key has to be cleared at the device or entered.
     pub fn set_key(&self, new: &Key, current: Option<&Key>) -> Result<(), SettingsError> {
         if self.transport() != Some(Transport::Serial) {
             return Err(SettingsError::NotSerial);
         }
-        let proof = match current {
-            Some(current) => match self.nonce(None) {
-                Ok(nonce) => Some(self.proof(current, &nonce, &Action::KeySet(new.clone()))),
-                // No key on the device: none to prove.
-                Err(SettingsError::Request(RequestError::Refused(code, _)))
-                    if code == "auth_required" =>
-                {
-                    None
-                }
-                Err(e) => return Err(e),
+        let plain = || match self.request(
+            Command::KeySet {
+                key: new.to_hex(),
+                proof: None,
             },
-            None => None,
-        };
-        let command = Command::KeySet {
-            key: new.to_hex(),
-            proof,
-        };
-        match self.request(command, SETTINGS_WAIT) {
+            SETTINGS_WAIT,
+        ) {
             Ok(_) => Ok(()),
+            // It has a key, which proves the change.
             Err(RequestError::Refused(code, _)) if code == "auth_required" => {
                 Err(SettingsError::DeviceHasKey)
             }
-            Err(RequestError::Refused(code, _)) if code == "auth_failed" => {
-                Err(SettingsError::DeviceHasKey)
-            }
             Err(e) => Err(e.into()),
+        };
+        let Some(current) = current else {
+            return plain();
+        };
+        let mut send = |proof| {
+            self.request(
+                Command::KeySet {
+                    key: new.to_hex(),
+                    proof,
+                },
+                SETTINGS_WAIT,
+            )
+        };
+        match self.proved(current, &Action::KeySet(new.clone()), None, &mut send) {
+            Ok(_) => Ok(()),
+            // No key on the device: none to prove.
+            Err(SettingsError::DeviceHasNoKey) => plain(),
+            Err(e) => Err(e),
         }
     }
 
@@ -1398,22 +1495,10 @@ impl OsrpController {
         if self.transport() != Some(Transport::Serial) {
             return Err(SettingsError::NotSerial);
         }
-        let nonce = match self.nonce(None) {
-            Ok(nonce) => nonce,
-            Err(SettingsError::Request(RequestError::Refused(code, _)))
-                if code == "auth_required" =>
-            {
-                return Ok(());
-            }
-            Err(e) => return Err(e),
-        };
-        let proof = self.proof(key, &nonce, &Action::KeyClear);
-        match self.request(Command::KeyClear { proof: Some(proof) }, SETTINGS_WAIT) {
-            Ok(_) => Ok(()),
-            Err(RequestError::Refused(code, _)) if code == "auth_failed" => {
-                Err(SettingsError::DeviceHasKey)
-            }
-            Err(e) => Err(e.into()),
+        let mut send = |proof| self.request(Command::KeyClear { proof }, SETTINGS_WAIT);
+        match self.proved(key, &Action::KeyClear, None, &mut send) {
+            Ok(_) | Err(SettingsError::DeviceHasNoKey) => Ok(()),
+            Err(e) => Err(e),
         }
     }
 
@@ -1454,14 +1539,6 @@ impl OsrpController {
             });
         }
         let sha256 = auth::sha256_hex(image);
-        let nonce = self.nonce(guard.clone())?;
-        let proof = self.proof(
-            key,
-            &nonce,
-            &Action::Update {
-                sha256: sha256.clone(),
-            },
-        );
         // A version that is no plain token is left out; it is for people.
         let version = version
             .filter(|v| {
@@ -1471,18 +1548,22 @@ impl OsrpController {
                         .all(|b| b.is_ascii_graphic() && b != b'"' && b != b'*')
             })
             .map(str::to_owned);
-        let begun = self
-            .request_guarded(
+        let action = Action::Update {
+            sha256: sha256.clone(),
+        };
+        let mut begin = |proof: Option<String>| {
+            self.request_guarded(
                 Command::UpdateBegin {
                     size: image.len(),
-                    sha256,
-                    version,
-                    proof,
+                    sha256: sha256.clone(),
+                    version: version.clone(),
+                    proof: proof.unwrap_or_default(),
                 },
                 SETTINGS_WAIT,
                 guard.clone(),
             )
-            .map_err(proof_refused)?;
+        };
+        let begun = self.proved(key, &action, guard.clone(), &mut begin)?;
         let chunk: usize = field(&begun.fields, "chunk")
             .and_then(|chunk| chunk.parse().ok())
             .filter(|&chunk| chunk > 0)
@@ -1491,17 +1572,29 @@ impl OsrpController {
                 Some("UPDATE BEGIN answered without a chunk size".into()),
             )))?;
         progress(0, image.len());
-        for (index, block) in image.chunks(chunk).enumerate() {
-            let offset = index * chunk;
-            self.request_guarded(
-                Command::UpdateData {
+        // Up to DATA_WINDOW blocks in flight; each answer waited for in
+        // order, then the next block queued.
+        let mut waiting: VecDeque<(usize, Ticket)> = VecDeque::new();
+        let mut sent = 0;
+        let mut blocks = image.chunks(chunk).enumerate();
+        loop {
+            while waiting.len() < DATA_WINDOW {
+                let Some((index, block)) = blocks.next() else {
+                    break;
+                };
+                let offset = index * chunk;
+                let command = Command::UpdateData {
                     offset,
                     data: BASE64.encode(block),
-                },
-                SETTINGS_WAIT,
-                guard.clone(),
-            )?;
-            progress(offset + block.len(), image.len());
+                };
+                waiting.push_back((block.len(), self.submit(command, guard.clone(), None)?));
+            }
+            let Some((length, ticket)) = waiting.pop_front() else {
+                break;
+            };
+            ticket.wait(SETTINGS_WAIT)?;
+            sent += length;
+            progress(sent, image.len());
         }
         // The device checks the image, which may take a while; it drops
         // the command sent again meanwhile.
@@ -1513,9 +1606,20 @@ impl OsrpController {
                 Some(UPDATE_PATIENCE),
             )
         };
+        drop(waiting);
         slow(Command::UpdateEnd)?;
-        slow(Command::UpdateApply)?;
-        Ok(())
+        let apply = self.submit(Command::UpdateApply, guard.clone(), Some(UPDATE_PATIENCE))?;
+        let fate = apply.fate.clone();
+        let answer = apply.wait(UPDATE_PATIENCE);
+        let went_out = fate.load(Ordering::SeqCst) == SENT;
+        match answer {
+            // Gone out: the device may be restarting with the image. One
+            // that never went out is lost like any other command.
+            Err(RequestError::NoAnswer | RequestError::Closed) if went_out => {
+                Err(SettingsError::ApplyUnanswered)
+            }
+            answer => answer.map(|_| ()).map_err(SettingsError::from),
+        }
     }
 
     /// Restarts the device into its maker's bootloader (`BOOTLOADER`,
@@ -1524,10 +1628,16 @@ impl OsrpController {
         if !self.has("bootloader") {
             return Err(SettingsError::Missing("bootloader"));
         }
-        let nonce = self.nonce(guard.clone())?;
-        let proof = self.proof(key, &nonce, &Action::Bootloader);
-        self.request_guarded(Command::Bootloader { proof }, SETTINGS_WAIT, guard)
-            .map_err(proof_refused)?;
+        let mut send = |proof: Option<String>| {
+            self.request_guarded(
+                Command::Bootloader {
+                    proof: proof.unwrap_or_default(),
+                },
+                SETTINGS_WAIT,
+                guard.clone(),
+            )
+        };
+        self.proved(key, &Action::Bootloader, guard.clone(), &mut send)?;
         Ok(())
     }
 
@@ -1571,6 +1681,17 @@ impl OsrpController {
         guard: Option<Guard>,
         patience: Option<Duration>,
     ) -> Result<Response, RequestError> {
+        self.submit(command, guard, patience)?.wait(wait)
+    }
+
+    /// Queues `command` and hands back what waits for its answer, so that
+    /// several can be on their way (blocks of an update).
+    fn submit(
+        &self,
+        command: Command,
+        guard: Option<Guard>,
+        patience: Option<Duration>,
+    ) -> Result<Ticket, RequestError> {
         let (reply, answer) = mpsc::channel();
         let fate = Arc::new(AtomicU8::new(QUEUED));
         let id = {
@@ -1590,26 +1711,12 @@ impl OsrpController {
             });
             id
         };
-        let answered = |result| match result {
-            Ok(result) => result,
-            Err(mpsc::RecvTimeoutError::Timeout) => Err(RequestError::NoAnswer),
-            Err(mpsc::RecvTimeoutError::Disconnected) => Err(RequestError::Closed),
-        };
-        match answer.recv_timeout(wait) {
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                if fate
-                    .compare_exchange(QUEUED, CANCELLED, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_ok()
-                {
-                    // Given up before it went: never sent, e.g. after a break.
-                    self.shared.lock().jobs.retain(|job| job.id != id);
-                    return Err(RequestError::NoAnswer);
-                }
-                // It went out meanwhile: its answer decides.
-                answered(answer.recv_timeout(wait))
-            }
-            result => answered(result),
-        }
+        Ok(Ticket {
+            id,
+            fate,
+            answer,
+            shared: self.shared.clone(),
+        })
     }
 
     /// The pins the device offers.
@@ -1693,6 +1800,9 @@ struct Worker<P> {
     latest: u64,
     mask: Inputs,
     pending: Option<Pending>,
+    /// `UPDATE DATA` sent and not answered yet, up to [`DATA_WINDOW`] at
+    /// once (section 8); no other command goes out meanwhile.
+    in_flight: Vec<Pending>,
     /// The outputs sent last.
     sent: Option<BTreeMap<u8, Level>>,
     /// The event last asked for with `N`, and when.
@@ -1777,6 +1887,7 @@ impl<P: Read + Write> Worker<P> {
                     // Commands given through the controller are not sent
                     // on the new connection: their askers hear it ended.
                     self.pending = None;
+                    self.in_flight.clear();
                     self.shared.lock().jobs.clear();
                     match self.resume() {
                         Ok(()) => tracing::info!("{NAME}: connection back, nothing lost"),
@@ -1955,6 +2066,7 @@ impl<P: Read + Write> Worker<P> {
         self.acked = self.expected.wrapping_sub(1);
         self.catch_up_to = (hello.last >= self.expected).then_some(hello.last);
         self.pending = None;
+        self.in_flight.clear();
         self.sent = None;
         self.nacked = None;
         self.want_nack = false;
@@ -1992,6 +2104,22 @@ impl<P: Read + Write> Worker<P> {
                 }
             }
             FromDevice::Reply { id, reply } => {
+                // A block of an update: answered on its own.
+                if let Some(at) = self.in_flight.iter().position(|p| p.id == id) {
+                    let answer = match reply {
+                        Reply::Data(_) => return None,
+                        Reply::Ok(fields) => Ok(Response {
+                            data: Vec::new(),
+                            fields,
+                        }),
+                        Reply::Err { code, text } => Err(RequestError::Refused(code, text)),
+                    };
+                    let done = self.in_flight.remove(at);
+                    if let Some(reply) = done.reply {
+                        let _ = reply.send(answer);
+                    }
+                    return None;
+                }
                 // A late answer to a command given up meanwhile.
                 let pending = self.pending.as_mut().filter(|p| p.id == id)?;
                 match reply {
@@ -2172,6 +2300,29 @@ impl<P: Read + Write> Worker<P> {
             *last_sent = Instant::now();
             return Ok(());
         }
+        // Blocks of an update in flight: each sent again on its own after
+        // a second without an answer; nothing else goes out meanwhile but
+        // more blocks.
+        if !self.in_flight.is_empty() {
+            for block in &mut self.in_flight {
+                if block.sent_at.elapsed() < timing.response_timeout {
+                    continue;
+                }
+                if block.tries >= timing.tries {
+                    return Err(Ended::NoAnswer {
+                        missed: block.tries,
+                    });
+                }
+                block.tries += 1;
+                block.sent_at = Instant::now();
+                self.wire.send(&block.line)?;
+                *last_sent = Instant::now();
+            }
+            return self.send_blocks(last_sent);
+        }
+        if self.next_is_block() {
+            return self.send_blocks(last_sent);
+        }
         // Outputs only once every event up to the device's last is in
         // after resuming, and a moment after the safe state, so the race
         // has heard of it first.
@@ -2237,6 +2388,41 @@ impl<P: Read + Write> Worker<P> {
             data: DataLines::default(),
             patient_until,
         });
+        Ok(())
+    }
+
+    /// Whether the next command given through the controller is a block of
+    /// an update.
+    fn next_is_block(&self) -> bool {
+        self.shared
+            .lock()
+            .jobs
+            .front()
+            .is_some_and(|job| matches!(job.command, Command::UpdateData { .. }))
+    }
+
+    /// Sends the blocks waiting, up to [`DATA_WINDOW`] in flight.
+    fn send_blocks(&mut self, last_sent: &mut Instant) -> Result<(), Ended> {
+        while self.in_flight.len() < DATA_WINDOW && self.next_is_block() {
+            let Some(job) = self.next_job() else {
+                break;
+            };
+            let id = self.wire.take_id();
+            let line = job.command.line(id);
+            self.wire.send(&line)?;
+            *last_sent = Instant::now();
+            self.in_flight.push(Pending {
+                id,
+                line,
+                sent_at: Instant::now(),
+                tries: 1,
+                outputs: None,
+                releases: Vec::new(),
+                reply: Some(job.reply),
+                data: DataLines::default(),
+                patient_until: None,
+            });
+        }
         Ok(())
     }
 
@@ -3598,5 +3784,97 @@ mod tests {
         assert_eq!(osrp.controller.bootloader(&key1(), None), Ok(()));
         assert!(ended(&osrp));
         assert_eq!(state(&fake).bootloaders, 1);
+    }
+
+    fn image_of(size: usize) -> Vec<u8> {
+        (0..size).map(|i| (i * 7 % 251) as u8).collect()
+    }
+
+    #[test]
+    fn blocks_of_an_update_go_up_to_eight_at_once() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        state(&fake).delay_data = true;
+        let image = image_of(2_000);
+        let updated = osrp
+            .controller
+            .update(&image, None, &key1(), None, &mut |_, _| {});
+        assert_eq!(updated, Ok(()));
+        let most = state(&fake).most_data_waiting;
+        assert!((2..=DATA_WINDOW).contains(&most), "{most} blocks at once");
+    }
+
+    #[test]
+    fn an_image_the_device_finds_broken_ends_the_update() {
+        for (end, apply) in [(true, false), (false, true)] {
+            let (osrp, fake) = device_with_key(Some(key1()));
+            {
+                let mut fake = state(&fake);
+                fake.fail_end = end;
+                fake.fail_apply = apply;
+            }
+            let updated =
+                osrp.controller
+                    .update(&test_image(), None, &key1(), None, &mut |_, _| {});
+            assert_eq!(
+                updated,
+                Err(SettingsError::Request(RequestError::Refused(
+                    "update_failed".into(),
+                    None
+                ))),
+                "END {end}, APPLY {apply}"
+            );
+            assert!(osrp.controller.ended().is_none());
+        }
+    }
+
+    #[test]
+    fn an_apply_whose_answer_is_lost_says_so() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        state(&fake).lose_apply_answer = true;
+        let updated =
+            osrp.controller
+                .update(&test_image(), Some("0.2.0"), &key1(), None, &mut |_, _| {});
+        assert_eq!(updated, Err(SettingsError::ApplyUnanswered));
+        assert_eq!(state(&fake).firmware, "0.2.0");
+    }
+
+    #[test]
+    fn protected_actions_at_once_wait_for_each_other() {
+        let (osrp, fake) = device_with_key(Some(key1()));
+        let controllers = [osrp.controller.clone(), osrp.controller.clone()];
+        let changes = [("radios", "ble"), ("radios", "wifi")];
+        let results: Vec<_> = controllers
+            .into_iter()
+            .zip(changes)
+            .map(|(controller, (key, value))| {
+                thread::spawn(move || {
+                    controller.change_settings_with(
+                        &[(key.into(), value.into())],
+                        None,
+                        Some(&key1()),
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|done| done.join().unwrap())
+            .collect();
+        assert_eq!(results, [Ok(true), Ok(true)]);
+        // One after the other: one nonce each, no proof failed.
+        assert_eq!(state(&fake).received_starting("AUTH").len(), 2);
+    }
+
+    #[test]
+    fn a_device_without_a_key_says_so() {
+        let (osrp, _fake) = device_with_key(None);
+        assert_eq!(
+            osrp.controller.bootloader(&key1(), None),
+            Err(SettingsError::DeviceHasNoKey)
+        );
+        assert_eq!(
+            osrp.controller
+                .update(&test_image(), None, &key1(), None, &mut |_, _| {}),
+            Err(SettingsError::DeviceHasNoKey)
+        );
     }
 }

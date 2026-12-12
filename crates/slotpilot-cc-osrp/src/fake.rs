@@ -88,6 +88,31 @@ pub struct FakeState {
     applied: Option<String>,
     /// Restarts into the bootloader so far.
     pub bootloaders: usize,
+    /// `UPDATE END` finds the image broken.
+    pub fail_end: bool,
+    /// `UPDATE APPLY` finds the image broken.
+    pub fail_apply: bool,
+    /// `UPDATE APPLY` is carried out but its answer lost.
+    pub lose_apply_answer: bool,
+    /// The next `KEY set` is carried out but its answer lost, and the
+    /// device falls silent, as when a cable is pulled.
+    pub lose_key_answer: bool,
+    /// Blocks are answered one per read, so several wait at once.
+    pub delay_data: bool,
+    /// So many updates are cut at their second block, as when a cable is
+    /// pulled in the middle; counted down.
+    pub cut_updates: u32,
+    data_answers: VecDeque<u32>,
+    /// The most blocks that waited for their answer at once.
+    pub most_data_waiting: usize,
+    /// Images the fake took after APPLY, to restart with (a firmware that
+    /// fails to start rolls back: `applied` is not taken).
+    pub roll_back: bool,
+    /// The firmware an image applied reports, whatever `UPDATE BEGIN`
+    /// said its version is.
+    pub image_firmware: Option<String>,
+    /// The firmware before an image the device runs on trial.
+    on_trial_from: Option<String>,
     /// No answers, ticks or events at all, like an unplugged device.
     pub silent: bool,
     /// Device clock in µs.
@@ -378,6 +403,12 @@ impl FakeState {
                     return self.err(id, code);
                 }
                 self.key = Some(new);
+                if self.lose_key_answer {
+                    // Taken, but the answer is lost.
+                    self.lose_key_answer = false;
+                    self.silent = true;
+                    return;
+                }
                 self.ok(id, &[]);
             }
             Some("clear") => {
@@ -436,15 +467,28 @@ impl FakeState {
                     return self.err(id, "bad_args");
                 }
                 update.blocks.insert(offset, bytes);
-                self.ok(id, &[]);
+                if self.cut_updates > 0 && update.blocks.len() == 2 {
+                    self.cut_updates -= 1;
+                    self.update = None;
+                    self.data_answers.clear();
+                    return self.cut();
+                }
+                if self.delay_data {
+                    // Answered later, one at a time, as a slow link would.
+                    self.data_answers.push_back(id);
+                    self.most_data_waiting = self.most_data_waiting.max(self.data_answers.len());
+                } else {
+                    self.ok(id, &[]);
+                }
             }
             Some("END") => {
                 let Some(update) = self.update.as_mut() else {
                     return self.err(id, "not_configured");
                 };
                 let image: Vec<u8> = update.blocks.values().flatten().copied().collect();
-                let whole =
-                    image.len() == update.size && crate::auth::sha256_hex(&image) == update.sha256;
+                let whole = image.len() == update.size
+                    && crate::auth::sha256_hex(&image) == update.sha256
+                    && !self.fail_end;
                 if whole {
                     update.sealed = true;
                 } else {
@@ -456,7 +500,21 @@ impl FakeState {
                 let Some(update) = self.update.as_ref().filter(|update| update.sealed) else {
                     return self.err(id, "not_configured");
                 };
-                self.applied = Some(update.version.clone().unwrap_or_else(|| "new".into()));
+                if self.fail_apply {
+                    self.update = None;
+                    return self.err(id, "update_failed");
+                }
+                self.applied = Some(
+                    self.image_firmware
+                        .clone()
+                        .or_else(|| update.version.clone())
+                        .unwrap_or_else(|| "new".into()),
+                );
+                if self.lose_apply_answer {
+                    // It restarts with the image; the answer is lost.
+                    self.restarting = true;
+                    return;
+                }
                 self.work(id, Some(Vec::new()));
             }
             _ => self.err(id, "bad_args"),
@@ -771,12 +829,23 @@ impl FakeState {
         }
     }
 
+    /// The firmware crashes: the device restarts, and with an image on
+    /// trial goes back to the firmware before it.
+    pub fn crash(&mut self) {
+        if let Some(firmware) = self.on_trial_from.take() {
+            self.firmware = firmware;
+        }
+        self.restart();
+    }
+
     /// The device restarts as after power-up: a new boot, an empty buffer,
     /// no session; settings waiting for it take effect.
     fn restart(&mut self) {
         self.restarting = false;
-        if let Some(firmware) = self.applied.take() {
-            self.firmware = firmware;
+        if let Some(firmware) = self.applied.take()
+            && !self.roll_back
+        {
+            self.on_trial_from = Some(std::mem::replace(&mut self.firmware, firmware));
         }
         self.nonce = None;
         self.update = None;
@@ -877,6 +946,9 @@ impl FakeState {
             return;
         }
         self.finish_work();
+        if let Some(id) = self.data_answers.pop_front() {
+            self.ok(id, &[]);
+        }
         if !self.sending().is_empty() {
             return;
         }
@@ -989,6 +1061,17 @@ impl FakeDevice {
             working: None,
             applied: None,
             bootloaders: 0,
+            fail_end: false,
+            fail_apply: false,
+            lose_apply_answer: false,
+            lose_key_answer: false,
+            delay_data: false,
+            cut_updates: 0,
+            data_answers: VecDeque::new(),
+            most_data_waiting: 0,
+            roll_back: false,
+            image_firmware: None,
+            on_trial_from: None,
             silent: false,
             now: 1_000_000,
             cfg: None,

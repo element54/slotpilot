@@ -43,6 +43,8 @@ pub struct App {
     /// Whether profile files changed while something ran; the session gets
     /// them at the next return to setup.
     profiles_changed: Arc<AtomicBool>,
+    /// A firmware update of the OSRP device runs: nothing starts meanwhile.
+    firmware_updating: Arc<AtomicBool>,
     /// When the race clock was last written to the journal.
     clock_written: Arc<Mutex<Option<Instant>>>,
     /// The setup choices last written to the database.
@@ -283,6 +285,7 @@ impl App {
             roster,
             updates,
             profiles_changed: Arc::default(),
+            firmware_updating: Arc::default(),
             clock_written: Arc::default(),
             choices_written: Arc::default(),
             power_switched: Arc::default(),
@@ -647,6 +650,12 @@ impl App {
     }
 
     /// The link to the track controller, for the thread that keeps it.
+    /// Set while a firmware update of the OSRP device runs; nothing starts
+    /// or resumes meanwhile.
+    pub fn firmware_updating(&self) -> Arc<AtomicBool> {
+        self.firmware_updating.clone()
+    }
+
     pub fn link(&self) -> &Link {
         &self.link
     }
@@ -1045,6 +1054,12 @@ impl App {
         );
         if simulated && !self.link.simulated() {
             return Err(ErrorCode::NotSimulated);
+        }
+        // The device answers nothing else while it checks a new image.
+        if matches!(message, ClientMessage::Start | ClientMessage::Resume)
+            && self.firmware_updating.load(Ordering::SeqCst)
+        {
+            return Err(ErrorCode::UpdateRunning);
         }
         if matches!(message, ClientMessage::Start | ClientMessage::Resume) && !self.link.connected()
         {
