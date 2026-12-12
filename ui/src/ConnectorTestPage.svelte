@@ -27,6 +27,7 @@
   import { tcpTarget, tcpTargetValid, validUid } from './lib/osrp';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
   import OsrpBleFields from './OsrpBleFields.svelte';
+  import SerialPortInput from './SerialPortInput.svelte';
   import { formatRaceClock } from './lib/format';
   import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
@@ -61,7 +62,6 @@
   let simLanes = $state(2);
   let raw = $state(false);
 
-  let ports = $state<string[]>([]);
   let status = $state<ConnectorTestStatus | null>(null);
   let log = $state<ConnectorLogEntry[]>([]);
   let next = 0;
@@ -118,14 +118,6 @@
   // Goes on in a hidden tab: the service ends a test no page asks about.
   $effect(() => poll(ask, POLL_MS, { immediately: false, whileHidden: true }));
 
-  async function loadPorts() {
-    try {
-      ports = await api.serialPorts();
-    } catch (reason) {
-      failed(reason);
-    }
-  }
-
   void (async () => {
     await ask();
     // Settings of a test under way, so that they show what runs.
@@ -138,7 +130,6 @@
       if (status.kind === 'simulator') simLanes = status.lanes;
       raw = status.raw;
     }
-    await loadPorts();
   })();
 
   /** Runs a request, showing why it failed, and fetches the news. */
@@ -262,20 +253,14 @@
         {:else if kind === 'osrp_ble'}
           <OsrpBleFields {api} {t} bind:uid disabled={running} {onloginchange} />
         {:else}
-          <label>
-            {t('connector_test.port')}
-            <input
-              bind:value={port}
-              list="connector-test-ports"
-              spellcheck="false"
-              placeholder={ports[0] ?? '/dev/ttyACM0, COM3'}
-            />
-            <datalist id="connector-test-ports">
-              {#each ports as found (found)}
-                <option value={found}></option>
-              {/each}
-            </datalist>
-          </label>
+          <SerialPortInput
+            {api}
+            {t}
+            bind:value={port}
+            label={t('connector_test.port')}
+            placeholder={t('profiles.port_hint')}
+            disabled={running}
+          />
         {/if}
       {:else}
         <label>
@@ -284,13 +269,6 @@
         </label>
       {/if}
     </fieldset>
-    {#if (kind === 'legacy_arduino_due' || kind === 'osrp_serial') && !running}
-      <p class="muted small">
-        {ports.length > 0
-          ? `${t('connector_test.ports_found')}: ${ports.join(', ')}`
-          : t('connector_test.ports_none')}
-      </p>
-    {/if}
     <div class="actions">
       <label class="check">
         <input type="checkbox" bind:checked={raw} onchange={toggleRaw} />
