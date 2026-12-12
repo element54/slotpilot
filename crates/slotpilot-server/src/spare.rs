@@ -94,14 +94,10 @@ pub trait Reach: Send + Sync {
     fn nearby(&self) -> Vec<BleDeviceDto>;
     /// Asks the device `INFO`, which disturbs no race, and nothing else.
     fn info(&self, target: &SpareTarget) -> Result<Info, OpenError>;
-    /// Opens a session to manage the device (`osrp::manage`); with
-    /// `take_over` also one another host holds. The network address
+    /// Opens a session to manage the device (`osrp::manage`); never with
+    /// one another host holds (`OpenError::Held`). The network address
     /// connected to, if any.
-    fn manage(
-        &self,
-        target: &SpareTarget,
-        take_over: bool,
-    ) -> Result<(osrp::Osrp, Option<String>), OpenError>;
+    fn manage(&self, target: &SpareTarget) -> Result<(osrp::Osrp, Option<String>), OpenError>;
 }
 
 /// The serial ports, the network and the Bluetooth LE radio of the service
@@ -166,26 +162,22 @@ impl Reach for HardwareReach {
         }
     }
 
-    fn manage(
-        &self,
-        target: &SpareTarget,
-        take_over: bool,
-    ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
+    fn manage(&self, target: &SpareTarget) -> Result<(osrp::Osrp, Option<String>), OpenError> {
         let timing = osrp::Timing::default();
         let (device, address) = match target {
             SpareTarget::Serial(port) => {
                 let port = osrp::open_port(port)?;
-                (osrp::manage(port, timing, None, take_over)?, None)
+                (osrp::manage(port, timing, None)?, None)
             }
             SpareTarget::Tcp(uid) => {
                 let connected = self.network.connect(&OsrpTarget::Uid(uid.clone()))?;
                 let address = connected.address();
-                let device = osrp::manage(connected.stream, timing, Some(uid), take_over)?;
+                let device = osrp::manage(connected.stream, timing, Some(uid))?;
                 (device, address)
             }
             SpareTarget::Ble(uid) => {
                 let stream = self.bluetooth.connect(uid, osrp::Search::Everywhere)?;
-                (osrp::manage(stream, timing, Some(uid), take_over)?, None)
+                (osrp::manage(stream, timing, Some(uid))?, None)
             }
         };
         device.controller.set_transport(target.transport());
@@ -305,14 +297,12 @@ impl Spares {
     }
 
     /// The session with `target`: the one open, or a new one (which ends
-    /// any other); with `take_over` a new one also with a device another
-    /// host holds.
-    pub fn open(&self, target: &SpareTarget, take_over: bool) -> Result<Managed, OpenError> {
+    /// any other with `BYE`, so that device is free at once).
+    pub fn open(&self, target: &SpareTarget) -> Result<Managed, OpenError> {
         let mut session = lock(&self.inner.session);
         if let Some(open) = session.as_mut()
             && open.target == *target
             && open.device.controller.ended().is_none()
-            && !take_over
         {
             open.used = Instant::now();
             return Ok(Managed {
@@ -324,7 +314,7 @@ impl Spares {
         if let Some(old) = session.take() {
             old.device.controller.close();
         }
-        let (device, address) = self.inner.reach.manage(target, take_over)?;
+        let (device, address) = self.inner.reach.manage(target)?;
         let hello = device.controller.hello();
         tracing::info!(
             "OSRP device {} ({}) on {}: a session to manage it",
@@ -423,13 +413,9 @@ pub(crate) mod tests {
             osrp::identify(stream, Duration::from_secs(1)).map(|(info, _)| info)
         }
 
-        fn manage(
-            &self,
-            target: &SpareTarget,
-            take_over: bool,
-        ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
+        fn manage(&self, target: &SpareTarget) -> Result<(osrp::Osrp, Option<String>), OpenError> {
             let stream = FakeDevice::connect(&self.find(target)?).map_err(OpenError::Connect)?;
-            let device = osrp::manage(stream, osrp::Timing::default(), None, take_over)?;
+            let device = osrp::manage(stream, osrp::Timing::default(), None)?;
             device.controller.set_transport(target.transport());
             Ok((device, None))
         }
@@ -515,8 +501,8 @@ pub(crate) mod tests {
             Arc::new(|| false),
         );
         let target = SpareTarget::Serial("COM7".into());
-        let first = spares.open(&target, false).unwrap();
-        let again = spares.open(&target, false).unwrap();
+        let first = spares.open(&target).unwrap();
+        let again = spares.open(&target).unwrap();
         assert!(Arc::ptr_eq(&first.controller, &again.controller));
         assert_eq!(fake.lock().unwrap().received_starting("HELLO").len(), 1);
         // A run begins: the session ends with BYE.
@@ -527,7 +513,7 @@ pub(crate) mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         in_setup.store(true, Ordering::SeqCst);
-        spares.open(&target, false).unwrap();
+        spares.open(&target).unwrap();
         // Nobody uses it: it ends by itself.
         let until = Instant::now() + Duration::from_secs(3);
         while spares.current().is_some() {

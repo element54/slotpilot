@@ -123,7 +123,6 @@ const knownCodes: Record<ApiErrorCode, true> = {
   device_has_no_key: true,
   invalid_key: true,
   update_running: true,
-  not_held: true,
   device_held: true,
   wrong_board: true,
   not_update_image: true,
@@ -946,12 +945,6 @@ export class Api {
   /** Restarts the OSRP device into its bootloader. Administrators. */
   controllerBootloader(device: string | null = null): Promise<void> {
     return this.#request('POST', withDevice('/api/controller/bootloader', device));
-  }
-
-  /** Takes the OSRP device over from the computer that holds it: the
-   * track profile's, or a found one. Administrators, in setup only. */
-  takeOverController(device: string | null = null): Promise<void> {
-    return this.#request('POST', withDevice('/api/controller/take-over', device));
   }
 
   /** Restarts the OSRP device. Administrators, in setup only. */
