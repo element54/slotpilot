@@ -1435,6 +1435,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.device_has_no_key': 'The controller has no key. Set one first (over USB).',
   'api_error.invalid_key': 'A key is 64 hex digits.',
   'api_error.update_running': 'A firmware update or upload runs already.',
+  'api_error.not_held': 'No other computer holds the controller; there is nothing to take over.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
   'api_error.not_update_image':
     'This image cannot be sent as an update, only flashed by cable (for the Arduino Due choose the “due_update” image).',
@@ -1639,6 +1640,12 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.title': 'Controller',
   'controller_page.not_connected':
     'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',
+  'controller_page.held_elsewhere':
+    'Another computer holds the controller of the chosen track profile ({kind}), so SlotPilot does not connect to it.',
+  'controller_page.take_over': 'Take the device over',
+  'controller_page.take_over_confirm':
+    'Take the controller over now? The other computer is disconnected from it and its outputs go to the safe state (track power off): a race there stops.',
+  'controller_page.taking_over': 'SlotPilot takes the controller over.',
   'controller_page.no_osrp':
     'The chosen track profile uses {kind}, not an OSRP device. This page shows OSRP devices only.',
   'controller_page.uid': 'uid',

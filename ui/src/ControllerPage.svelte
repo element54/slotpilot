@@ -23,6 +23,7 @@
   import { poll } from './lib/poll';
   import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
   import Check from '@lucide/svelte/icons/check';
+  import HandGrab from '@lucide/svelte/icons/hand-grab';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 
   interface Props {
@@ -115,6 +116,19 @@
     }
   }
 
+  async function takeOver() {
+    const sure = await confirmDialog(t, t('controller_page.take_over_confirm'), { danger: true });
+    if (!sure) return;
+    message = null;
+    try {
+      await api.takeOverController();
+      message = { text: t('controller_page.taking_over'), ok: true };
+      await ask();
+    } catch (problem) {
+      message = { text: failed(problem), ok: false };
+    }
+  }
+
   const yesNo = (value: boolean) => t(value ? 'controller_page.yes' : 'controller_page.no');
 
   /** What a locked setting says why; a run and the role say it elsewhere. */
@@ -149,11 +163,28 @@
 {:else if device === null}
   <section class="panel">
     <h2>{t('controller_page.title')}</h2>
-    <p class="muted">
-      {page.kind.startsWith('osrp_')
-        ? t('controller_page.not_connected', { kind: t(controllerKindKey(page.kind)) })
-        : t('controller_page.no_osrp', { kind: t(controllerKindKey(page.kind)) })}
-    </p>
+    {#if page.held_elsewhere}
+      <p>{t('controller_page.held_elsewhere', { kind: t(controllerKindKey(page.kind)) })}</p>
+      <div class="buttons">
+        <button type="button" disabled={!page.may_change} onclick={takeOver}>
+          <HandGrab />{t('controller_page.take_over')}
+        </button>
+      </div>
+      {#if !page.may_change}
+        <p class="hint">{t('controller_page.during_run')}</p>
+      {/if}
+    {:else}
+      <p class="muted">
+        {page.kind.startsWith('osrp_')
+          ? t('controller_page.not_connected', { kind: t(controllerKindKey(page.kind)) })
+          : t('controller_page.no_osrp', { kind: t(controllerKindKey(page.kind)) })}
+      </p>
+    {/if}
+    {#if message}
+      <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+        {message.text}
+      </p>
+    {/if}
   </section>
 {:else}
   <section class="panel">

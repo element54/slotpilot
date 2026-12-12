@@ -463,6 +463,33 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/controller/take-over': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Take the OSRP device over from another computer
+     * @description For the device the chosen track profile names, while another computer
+     *     holds it (`held_elsewhere`): the service greets it once all the same,
+     *     which ends the other computer's session and makes the device's outputs
+     *     safe; the service holds it from then on. Its later connections never
+     *     take a device over on their own. Only in setup; `GET` shows how it
+     *     went.
+     *
+     *     Role: administrator.
+     */
+    post: operations['takeOverController'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/ble': {
     parameters: {
       query?: never;
@@ -2880,6 +2907,12 @@ export interface components {
      */
     ControllerPage: {
       device: components['schemas']['ControllerDevice'] | null;
+      /**
+       * @description Another computer holds the OSRP device the track profile names
+       *     (`INFO` says `held=1`), so the service does not connect to it; an
+       *     administrator may take it over (`POST /api/controller/take-over`).
+       */
+      held_elsewhere: boolean;
       kind: components['schemas']['ControllerKind'];
       /**
        * @description Whether settings may change and the device may restart now: only in
@@ -3255,6 +3288,7 @@ export interface components {
      *     - `device_has_no_key` (409): The OSRP device has no key: set one first (over USB).
      *     - `invalid_key` (400): A key is 64 hex digits.
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
+     *     - `not_held` (409): No other computer holds the OSRP device: nothing to take over.
      *     - `wrong_board` (409): The firmware image is made for another board.
      *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
@@ -3349,6 +3383,7 @@ export interface components {
       | 'device_has_no_key'
       | 'invalid_key'
       | 'update_running'
+      | 'not_held'
       | 'wrong_board'
       | 'not_update_image'
       | 'image_too_large'
@@ -7243,6 +7278,63 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'device_refused';
+          };
+        };
+      };
+    };
+  };
+  takeOverController: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The service takes the device over */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), or no other computer holds the device (`not_held`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup' | 'update_running' | 'not_held';
           };
         };
       };

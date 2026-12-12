@@ -1452,6 +1452,7 @@ const de = {
     'Die Zentrale hat keinen Schlüssel. Zuerst einen setzen (über USB).',
   'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
+  'api_error.not_held': 'Kein anderer Rechner hält die Zentrale; es gibt nichts zu übernehmen.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
   'api_error.not_update_image':
     'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',
@@ -1660,6 +1661,12 @@ const de = {
   'controller_page.title': 'Zentrale',
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
+  'controller_page.held_elsewhere':
+    'Ein anderer Rechner hält die Zentrale des gewählten Bahnprofils ({kind}); SlotPilot verbindet sich deshalb nicht mit ihr.',
+  'controller_page.take_over': 'Gerät übernehmen',
+  'controller_page.take_over_confirm':
+    'Die Zentrale jetzt übernehmen? Der andere Rechner wird von ihr getrennt, und ihre Ausgänge gehen in den sicheren Zustand (Bahnstrom aus) – ein Rennen dort stoppt.',
+  'controller_page.taking_over': 'SlotPilot übernimmt die Zentrale.',
   'controller_page.no_osrp':
     'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät. Diese Seite zeigt nur OSRP-Geräte.',
   'controller_page.uid': 'uid',
