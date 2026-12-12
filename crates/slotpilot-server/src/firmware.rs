@@ -650,6 +650,9 @@ impl FirmwareUpdates {
                     if attempt < ATTEMPTS =>
                 {
                     tracing::warn!("OSRP device {uid}: connection lost during the update; again");
+                    // APPLY never went out: the image is sent anew, and a
+                    // restart of the device now is no sign of it.
+                    self.reach(Phase::Sending, None);
                     drop(device);
                     match reconnected(source, &uid, None) {
                         Some(again) => device = again,

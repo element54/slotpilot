@@ -167,6 +167,14 @@ pub enum OpenError {
     Held,
     /// The device refused a command: its error code and text.
     Refused(String, Option<String>),
+    /// Setting up broke off for a reason that may pass (no answer, the
+    /// connection broke) after a resume the device accepted: the session
+    /// goes on under `session`, which the host keeps to resume next time
+    /// rather than being refused as held.
+    Unfinished {
+        session: PriorSession,
+        error: Box<OpenError>,
+    },
     /// An answer made no sense.
     Malformed(String),
 }
@@ -197,6 +205,7 @@ impl std::fmt::Display for OpenError {
                 write!(f, "pin {pin} {why}")
             }
             OpenError::Held => write!(f, "another host holds the device"),
+            OpenError::Unfinished { error, .. } => error.fmt(f),
             OpenError::Refused(code, text) => match text {
                 Some(text) => write!(f, "the device refused: {code} ({text})"),
                 None => write!(f, "the device refused: {code}"),
@@ -472,6 +481,7 @@ where
         },
         None => None,
     };
+    let resumed_session = resumed.is_some();
     let hello = match resumed {
         Some(hello) => hello,
         // Another session exists: the device would answer `ERR held`.
@@ -549,6 +559,17 @@ where
     };
     let (caps, pins, link_levels, cfg, now, mask) = match set_up(&mut wire) {
         Ok(done) => done,
+        // After a resume, a break or silence may pass: the session goes on
+        // under its new id, kept for the next try.
+        Err(e @ (OpenError::NoAnswer | OpenError::Io(_))) if resumed_session => {
+            return Err(OpenError::Unfinished {
+                session: PriorSession {
+                    uid: hello.uid.clone(),
+                    session: hello.session.clone(),
+                },
+                error: Box::new(e),
+            });
+        }
         Err(e) => {
             bye(&mut wire);
             return Err(e);
@@ -3575,6 +3596,30 @@ mod tests {
         std::thread::sleep(Duration::from_millis(3_000));
         assert!(osrp.controller.stalls() > 0);
         assert!(osrp.controller.ended().is_none(), "no break");
+    }
+
+    #[test]
+    fn a_resume_cut_short_keeps_its_new_id_and_no_bye() {
+        let (device, fake) = FakeDevice::new();
+        let first = start(device, config(), timing()).unwrap();
+        let before = first.controller.session().unwrap();
+        state(&fake).cut();
+        drop(first);
+        // The resume is accepted, then the device falls silent.
+        state(&fake).mute.push("CAPS".into());
+        let prior = PriorSession {
+            uid: "F00D".into(),
+            session: before,
+        };
+        let stream = FakeDevice::connect(&fake).unwrap();
+        let cut = start_session(stream, config(), timing(), None, Some(&prior));
+        let Err(OpenError::Unfinished { session, error }) = cut else {
+            panic!("{:?}", cut.err());
+        };
+        assert!(matches!(*error, OpenError::NoAnswer));
+        let fake = state(&fake);
+        assert_eq!(Some(session.session), fake.session, "the new id, kept");
+        assert!(fake.received_starting("BYE").is_empty());
     }
 
     #[test]
