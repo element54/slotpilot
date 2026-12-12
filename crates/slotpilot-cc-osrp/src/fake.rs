@@ -37,13 +37,22 @@ pub struct FakeState {
     /// `INFO`s and `HELLO`s ignored before answering, like a device
     /// starting up.
     pub ignore_hellos: usize,
-    /// Another host holds the device: `INFO` says `held=1`.
+    /// Another host has a session: `INFO` says `held=1`, a `HELLO` that
+    /// begins a session is answered `ERR held`.
     pub held_elsewhere: bool,
+    /// How long after the host's last line that counts the session ends
+    /// (section 4.1; 60 s).
+    pub expire_after: Duration,
+    /// The session id kept after a resume (section 4.1).
+    kept_session: Option<String>,
+    /// The last valid `HELLO` (connection and text) and its answer, to
+    /// answer it again when it is sent again.
+    last_hello: Option<(u32, String, Vec<String>)>,
     /// The active connection: a valid `HELLO` made it so, and no `BYE`,
     /// break or takeover ended it (section 3).
     active: Option<u32>,
-    /// When the last valid line came on the active connection, for `held`
-    /// (section 4.1).
+    /// When the host's last line that counts came (section 2), for the
+    /// session's expiry.
     last_line: Option<std::time::Instant>,
     /// Commands (by their first word) taken but never answered.
     pub mute: Vec<String>,
@@ -317,9 +326,23 @@ impl FakeState {
         if self.silent {
             return;
         }
+        self.expire();
         let id = line.number.unwrap_or(0);
         let words = line.fields;
         let on_active = self.active == Some(self.current);
+        let word = words.first().map(String::as_str).unwrap_or("");
+        // A HELLO sent again: answered again, changing nothing (section 4.1).
+        if line.kind == Kind::Command
+            && word == "HELLO"
+            && on_active
+            && let Some((connection, before, answer)) = self.last_hello.clone()
+            && connection == self.current
+            && before == words.join(" ")
+        {
+            self.ok(id, &answer);
+            return;
+        }
+        let sessions_before = self.sessions;
         let anywhere = line.kind == Kind::Command
             && matches!(words.first().map(String::as_str), Some("HELLO" | "INFO"));
         // A connection not active gets only HELLO and INFO answered.
@@ -332,9 +355,19 @@ impl FakeState {
             Kind::Command => self.command(id, &words),
             _ => {}
         }
-        // Only valid lines on the active connection hold the device.
-        if self.active == Some(self.current) {
+        // Lines that count (section 2): valid lines on the active
+        // connection but INFO and a HELLO not answered OK; they keep the
+        // session alive, and any but a resume forgets the kept id.
+        let hello_ok = word == "HELLO" && self.sessions != sessions_before;
+        let counts = self.active == Some(self.current)
+            && !(line.kind == Kind::Command && word == "INFO")
+            && (word != "HELLO" || hello_ok || line.kind != Kind::Command);
+        if counts {
             self.last_line = Some(std::time::Instant::now());
+            if !hello_ok {
+                self.kept_session = None;
+                self.last_hello = None;
+            }
         }
     }
 
@@ -552,14 +585,45 @@ impl FakeState {
         }
     }
 
-    /// Whether a host holds the device: another one, or the one on the
-    /// active connection, whose last line came less than 2 s ago.
+    /// Whether a session exists (section 4.1): another host's, or one
+    /// begun here that has not ended or expired.
     fn held(&self) -> bool {
-        self.held_elsewhere
-            || (self.active.is_some()
-                && self
-                    .last_line
-                    .is_some_and(|at| at.elapsed() < Duration::from_secs(2)))
+        self.held_elsewhere || self.session.is_some()
+    }
+
+    /// Ends the session if the host's last line that counts is
+    /// `expire_after` ago: the device makes itself safe as on `BYE`, and
+    /// the session cannot be resumed (section 4.1).
+    fn expire(&mut self) {
+        let due = self
+            .last_line
+            .is_some_and(|at| at.elapsed() >= self.expire_after);
+        if self.session.is_some() && due {
+            self.end_session();
+            if !self.safe {
+                self.enter_safe("watchdog", false);
+            }
+        }
+    }
+
+    /// The session expires now, as 60 s after the host's last line that
+    /// counts (section 4.1), e.g. after a cable was pulled for long.
+    pub fn expire_now(&mut self) {
+        if self.session.is_some() {
+            self.end_session();
+            if !self.safe {
+                self.enter_safe("watchdog", false);
+            }
+        }
+    }
+
+    /// The session is over: nobody holds the device.
+    fn end_session(&mut self) {
+        self.session = None;
+        self.kept_session = None;
+        self.last_hello = None;
+        self.active = None;
+        self.started = false;
     }
 
     fn command(&mut self, id: u32, words: &[String]) {
@@ -606,15 +670,26 @@ impl FakeState {
                 self.ok(id, &fields);
             }
             "HELLO" => {
-                let resume = field(words, "resume");
-                if let Some(resume) = resume
-                    && self.session.as_deref() != Some(resume)
-                {
-                    return self.err(id, "no_session");
+                let resume = field(words, "resume").map(str::to_ascii_uppercase);
+                match &resume {
+                    // Its own session, or the one it kept after a resume.
+                    Some(resume)
+                        if self.session.as_deref() == Some(resume.as_str())
+                            && !self.held_elsewhere =>
+                    {
+                        self.kept_session = Some(resume.clone());
+                    }
+                    Some(resume)
+                        if self.kept_session.as_deref() == Some(resume.as_str())
+                            && !self.held_elsewhere => {}
+                    Some(_) => return self.err(id, "no_session"),
+                    // One session at a time: no host takes another's over.
+                    None if self.held() => return self.err(id, "held"),
+                    None => {}
                 }
                 self.conn += 1;
                 self.sessions += 1;
-                // The connection active before ends (section 3).
+                // Of two resumes the last accepted holds the session.
                 if let Some(before) = self.active
                     && before != self.current
                 {
@@ -622,10 +697,10 @@ impl FakeState {
                 }
                 self.active = Some(self.current);
                 self.session = Some(format!("{:016X}", 0x5E55_0000_0000_0000 + self.sessions));
-                self.started = false;
                 if resume.is_none() {
-                    self.enter_safe("hello", false);
+                    self.kept_session = None;
                 }
+                self.started = false;
                 let cfg = self
                     .cfg
                     .as_ref()
@@ -650,6 +725,7 @@ impl FakeState {
                 // A valid HELLO drops the nonce and an update under way.
                 self.nonce = None;
                 self.update = None;
+                self.last_hello = Some((self.current, words.join(" "), fields.clone()));
                 self.ok(id, &fields);
             }
             "CAPS" => {
@@ -746,10 +822,8 @@ impl FakeState {
                 self.restarting = true;
             }
             "BYE" => {
-                self.started = false;
-                self.active = None;
                 self.enter_safe("bye", false);
-                self.session = None;
+                self.end_session();
                 self.ok(id, &[]);
             }
             _ => self.err(id, "unknown_command"),
@@ -857,7 +931,9 @@ impl FakeState {
         self.forgotten = 0;
         self.session = None;
         self.conn = 0;
-        self.safe = self.cfg.is_some();
+        self.kept_session = None;
+        self.last_hello = None;
+        self.safe = true;
         for setting in &mut self.settings {
             setting.retain(|w| w != "pending=1");
         }
@@ -1039,6 +1115,9 @@ impl FakeDevice {
                 .collect(),
             ignore_hellos: 0,
             held_elsewhere: false,
+            expire_after: Duration::from_secs(60),
+            kept_session: None,
+            last_hello: None,
             active: None,
             last_line: None,
             mute: Vec::new(),
@@ -1046,7 +1125,8 @@ impl FakeDevice {
             conn: 0,
             session: None,
             sessions: 0,
-            safe: false,
+            // Every device is safe from power-up (section 4.6).
+            safe: true,
             settings: Vec::new(),
             collecting_set: None,
             restarting: false,

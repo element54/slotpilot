@@ -1,7 +1,7 @@
 //! The host's side of the OSRP session vectors: every conversation in the
 //! specification's `test-vectors/sessions` that is meant for hosts is
 //! played to the connector, which plays the device, as the README there
-//! says.
+//! says (as of the specification's commit `c01d1ec`).
 
 use std::collections::{HashMap, VecDeque};
 use std::fs;
@@ -228,6 +228,10 @@ struct Player {
     device: Vec<String>,
     /// The fields `INFO` is answered with, but `held`.
     info: Vec<String>,
+    /// Whether a session exists, for `held` in `INFO`.
+    held: bool,
+    /// The clock at the host's last line that counts.
+    last_counting: u64,
     /// Whether the file's configuration block is being matched.
     expects_cfg: bool,
     osrp: Option<Osrp>,
@@ -315,27 +319,27 @@ impl Player {
                 return;
             }
         }
-        // INFO right before a HELLO that is no resume (section 3).
-        // A HELLO sent again with its number (section 2) needs none.
-        let previous = std::mem::replace(&mut self.last_command, word(&line).to_owned());
+        // A HELLO sent again with its number (section 2) is answered again.
+        self.last_command = word(&line).to_owned();
         let repeated = self.last_hello.as_ref() == Some(&line);
         if word(&line) == "HELLO" {
             self.last_hello = Some(line.clone());
         }
-        if word(&line) == "HELLO"
-            && !line.fields.iter().any(|f| f.starts_with("resume="))
-            && previous != "INFO"
-            && !repeated
-        {
-            self.fail(
-                at,
-                format!("the host greeted without INFO first: {}", show(&line)),
-            );
+        // Lines that count (section 2): all but INFO and a HELLO, which
+        // counts once answered OK.
+        if !matches!(word(&line), "INFO" | "HELLO") {
+            self.last_counting = self.clock;
+        }
+        if word(&line) == "BYE" {
+            self.held = false;
         }
         if word(&line) == "INFO" && !self.expects_info {
+            // Held while a session exists: from a HELLO answered OK until
+            // BYE, a restart or 60 s past the host's last line that counts.
+            let held = self.held && self.clock < self.last_counting + 60_000_000;
             let mut fields = vec!["OK".to_owned()];
             fields.extend(self.info.iter().cloned());
-            fields.push("held=0".into());
+            fields.push(format!("held={}", u8::from(held)));
             self.answer(id, fields);
             return;
         }
@@ -478,6 +482,8 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
         last_hello: None,
         device: Vec::new(),
         info: Vec::new(),
+        held: false,
+        last_counting: 0,
         expects_cfg: false,
         osrp: None,
         starting: None,
@@ -505,7 +511,10 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
                         .collect();
                     player.info = info_before_hello(&player.device);
                 }
-                "power-on" => player.info = info_before_hello(&player.device),
+                "power-on" => {
+                    player.info = info_before_hello(&player.device);
+                    player.held = false;
+                }
                 "at" => player.clock = words[1].parse().unwrap(),
                 "edge" => player.clock = words[3].parse().unwrap(),
                 "restart" => {
@@ -520,6 +529,7 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
                         }
                     }
                     player.info = info_before_hello(&player.device);
+                    player.held = false;
                 }
                 // The host gets a working connection, whatever the
                 // transport; one connection at a time.
@@ -568,6 +578,8 @@ fn play(path: &Path, steps: &[(usize, Step)]) {
                         && line.fields.first().is_some_and(|w| w == "OK")
                     {
                         player.info = info_after_hello(&line.fields[1..]);
+                        player.held = true;
+                        player.last_counting = player.clock;
                     }
                     if let Some(word) = words_of.get(&n)
                         && matches!(word.as_str(), "CAPS" | "PINS")
@@ -657,7 +669,8 @@ fn info_before_hello(device: &[String]) -> Vec<String> {
         "name=".into(),
         get("boot"),
         "conn=0".into(),
-        "safe=0".into(),
+        // Every device is safe from power-up (section 4.6).
+        "safe=1".into(),
     ]
 }
 
