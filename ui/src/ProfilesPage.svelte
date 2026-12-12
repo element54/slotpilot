@@ -9,6 +9,7 @@
   import { pinHint, pinsQuery } from './lib/wiring';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
   import OsrpBleFields from './OsrpBleFields.svelte';
+  import SerialPortInput from './SerialPortInput.svelte';
   import { isOsrp } from './lib/osrp';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
@@ -983,14 +984,13 @@
           {:else if track.controller === 'osrp_ble'}
             <OsrpBleFields {api} {t} bind:uid={track.uid} {onloginchange} />
           {:else if hasPort(track.controller)}
-            <label>
-              <span>{t('profiles.port')}</span>
-              <input
-                bind:value={track.port}
-                placeholder={t('profiles.port_hint')}
-                autocomplete="off"
-              />
-            </label>
+            <SerialPortInput
+              {api}
+              {t}
+              bind:value={track.port}
+              label={t('profiles.port')}
+              placeholder={t('profiles.port_hint')}
+            />
           {:else if track.controller === 'legacy_usb_box'}
             <label class="narrow">
               <span>{t('profiles.box_number')}</span>
