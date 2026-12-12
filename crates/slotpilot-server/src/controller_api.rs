@@ -137,20 +137,52 @@ fn choose(app: &App, device: Option<&str>) -> Result<Choice, ApiError> {
 /// Whether `target` is the device the chosen track profile uses: its port,
 /// or its uid as the profile names it or as the device connected says.
 fn is_profile_device(app: &App, target: &SpareTarget) -> bool {
-    let wanted = app.link().wanted_device();
     match target {
-        SpareTarget::Serial(port) => wanted.as_ref().and_then(Device::port) == Some(port.as_str()),
-        SpareTarget::Tcp(uid) | SpareTarget::Ble(uid) => {
-            let named = wanted
-                .as_ref()
-                .and_then(Device::uid)
-                .is_some_and(|wanted| wanted.eq_ignore_ascii_case(uid));
-            let connected = app
-                .link()
-                .osrp()
-                .is_some_and(|osrp| osrp.hello().uid.eq_ignore_ascii_case(uid));
-            named || connected
-        }
+        SpareTarget::Serial(port) => app
+            .link()
+            .wanted_device()
+            .as_ref()
+            .and_then(Device::port)
+            .is_some_and(|wanted| same_port(wanted, port)),
+        SpareTarget::Tcp(uid) | SpareTarget::Ble(uid) => is_profile_uid(app, uid),
+    }
+}
+
+/// Whether `uid` is the uid of the device the track profile uses: as the
+/// profile names it, as the device connected says, or as the session kept
+/// with it says.
+fn is_profile_uid(app: &App, uid: &str) -> bool {
+    let named = app
+        .link()
+        .wanted_device()
+        .as_ref()
+        .and_then(Device::uid)
+        .is_some_and(|wanted| wanted.eq_ignore_ascii_case(uid));
+    let connected = app
+        .link()
+        .osrp()
+        .is_some_and(|osrp| osrp.hello().uid.eq_ignore_ascii_case(uid));
+    let kept = crate::connector::Target::kept_session(app).is_some_and(|kept| {
+        let wanted = app.link().wanted_device().and_then(|device| device.link());
+        wanted.as_deref() == Some(kept.device.as_str()) && kept.uid.eq_ignore_ascii_case(uid)
+    });
+    named || connected || kept
+}
+
+/// Whether two serial port names name the same port: the same name (COM
+/// ports in any case), or the same device once links such as
+/// `/dev/serial/by-id/…` are resolved.
+fn same_port(a: &str, b: &str) -> bool {
+    let com = |name: &str| {
+        name.get(..3)
+            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
+    };
+    if a == b || (com(a) && com(b) && a.eq_ignore_ascii_case(b)) {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
     }
 }
 
@@ -519,7 +551,8 @@ fn device_of(
         (status = OK, description = "The controller", body = ControllerPageDto),
         (status = CONFLICT, description = "A device found (`device`) needs a session of its \
             own: not while a run is under way (`not_in_setup`), not while another computer \
-            holds it (`device_held`), not while it cannot be reached (`not_connected`)"),
+            holds it (`device_held`), not while it cannot be reached (`not_connected`), never \
+            the track profile's device (`profile_device`)"),
         NeedsLogin,
     )
 )]
@@ -671,9 +704,15 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let profile = app.link().osrp();
     let managed = state.spares.current();
     // Serial ports are not touched while a connector test has one.
-    let testing = app.link().status().state == crate::protocol::ControllerState::Testing;
+    // Serial ports are asked only in setup, and not while a connector
+    // test has one or the service connects to its device.
+    let link_state = app.link().status().state;
+    let quiet = matches!(
+        link_state,
+        crate::protocol::ControllerState::Testing | crate::protocol::ControllerState::Connecting
+    );
     let mut targets: Vec<(SpareTarget, Option<String>)> = Vec::new();
-    if !testing {
+    if app.waits_in_setup() && !quiet {
         targets.extend(
             reach
                 .ports()
@@ -828,6 +867,18 @@ fn spare_to_change(
     if state.firmware.running() {
         return Err(ApiError::Code(ErrorCode::UpdateRunning));
     }
+    // Never a session of its own with the race's device, however it is
+    // reached: asked INFO first, before any session is opened.
+    let open = state
+        .spares
+        .current()
+        .is_some_and(|managed| managed.target == *target);
+    if !open
+        && let Ok(info) = state.spares.reach().info(target)
+        && is_profile_uid(&state.app, &info.uid)
+    {
+        return Err(ApiError::Code(ErrorCode::ProfileDevice));
+    }
     state.spares.open(target).map_err(open_error)
 }
 
@@ -888,7 +939,8 @@ fn settings_error(error: SettingsError) -> ApiError {
             settings (`unsupported`), the setting needs the device's key and none is kept \
             (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret \
             over TCP (`insecure_link`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -937,7 +989,8 @@ async fn change_settings(
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot \
             restart on request (`unsupported`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1115,7 +1168,8 @@ fn key_of(text: &str) -> Result<Key, ApiError> {
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial \
             link (`insecure_link`), or the device has a key that is not kept \
             (`device_has_key`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1205,7 +1259,8 @@ async fn set_key(
         (status = OK, description = "The key", body = KeyDto),
         (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), or no \
             key of it is kept (`no_device_key`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         NeedsLogin,
     )
 )]
@@ -1243,7 +1298,8 @@ async fn export_key(
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial \
             link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has \
             another key (`device_has_key`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1304,7 +1360,8 @@ fn forget(state: &ControllerState, uid: &str) -> Result<(), ApiError> {
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or no key \
             of 64 hex digits (`invalid_key`)"),
         (status = CONFLICT, description = "No OSRP device is connected (`not_connected`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         NeedsLogin,
     )
 )]
@@ -1340,7 +1397,8 @@ async fn store_key(
         (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
         (status = NO_CONTENT, description = "Forgotten, or none was kept"),
         (status = CONFLICT, description = "No OSRP device is connected (`not_connected`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         NeedsLogin,
     )
 )]
@@ -1442,7 +1500,8 @@ async fn image_body(
         (status = CONFLICT, description = "No OSRP device is connected (`not_connected`), it \
             cannot be updated over the connection (`unsupported`), or another upload runs \
             (`update_running`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB (`image_too_large`)"),
         NeedsLogin,
     )
@@ -1521,7 +1580,8 @@ struct UpdateQuery {
             update or another upload runs (`update_running`), the image's board mark names \
             another board (`wrong_board`), or the image cannot be sent as an update, as an \
             Arduino Due image linked to be flashed by cable (`not_update_image`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB or than the device takes \
             (`image_too_large`)"),
         NeedsLogin,
@@ -1625,7 +1685,8 @@ async fn firmware_status(
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader \
             to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has \
             another key (`device_has_key`) or none (`device_has_no_key`). \
-            For a device found (`device`): another computer holds it (`device_held`)"),
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
         (status = BAD_GATEWAY, description = "The device refused or did not answer \
             (`device_refused`)"),
         NeedsLogin,
@@ -1807,7 +1868,15 @@ mod tests {
         /// It goes on with the session the device still has, as the
         /// service does with the id it kept.
         fn reconnect(&self, fake: &Arc<Mutex<FakeState>>) -> slotpilot_cc_osrp::Osrp {
-            let kept = fake.lock().unwrap().session.clone();
+            let kept = {
+                let fake = fake.lock().unwrap();
+                fake.session
+                    .clone()
+                    .map(|session| slotpilot_cc_osrp::PriorSession {
+                        uid: fake.uid.clone(),
+                        session,
+                    })
+            };
             let stream = FakeDevice::connect(fake).unwrap();
             let config = WiringConfig::new(vec![LaneConfig::new(
                 Input {
@@ -1821,7 +1890,7 @@ mod tests {
                 config,
                 slotpilot_cc_osrp::Timing::default(),
                 None,
-                kept.as_deref(),
+                kept.as_ref(),
             )
             .unwrap();
             osrp.controller.set_transport(Transport::Serial);
@@ -2205,6 +2274,61 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_track_profile_device_gets_no_session_of_its_own_however_it_is_named() {
+        let f = fixture();
+        let (_osrp, profile) = f.connect_device();
+        // The same device on another name, e.g. a link to its port.
+        f.reach
+            .ports
+            .lock()
+            .unwrap()
+            .insert("COM9".into(), profile.clone());
+        let hellos = profile.lock().unwrap().received_starting("HELLO").len();
+        let (status, json) = f
+            .send(
+                Some(&f.admin),
+                Method::GET,
+                "/api/controller?device=serial:COM9",
+                None,
+            )
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("profile_device"))
+        );
+        assert_eq!(
+            profile.lock().unwrap().received_starting("HELLO").len(),
+            hellos
+        );
+        // Named by its port in another case, as Windows allows.
+        let (_, page) = f
+            .send(
+                Some(&f.admin),
+                Method::GET,
+                "/api/controller?device=serial:com3",
+                None,
+            )
+            .await;
+        assert_eq!(page["chosen"], Value::Null);
+    }
+
+    #[test]
+    fn ports_are_the_same_through_links_and_com_ports_in_any_case() {
+        assert!(same_port("COM3", "com3"));
+        assert!(!same_port("COM3", "COM4"));
+        let folder = tempfile::tempdir().unwrap();
+        let port = folder.path().join("ttyACM0");
+        std::fs::write(&port, b"").unwrap();
+        #[cfg(unix)]
+        {
+            let link = folder.path().join("usb-OSC_F00D-if00");
+            std::os::unix::fs::symlink(&port, &link).unwrap();
+            assert!(same_port(link.to_str().unwrap(), port.to_str().unwrap()));
+        }
+        assert!(!same_port("/dev/ttyACM0", "/dev/ttyACM1"));
+    }
+
+    #[tokio::test]
     async fn no_session_with_a_device_found_while_a_run_is_under_way() {
         let f = fixture();
         f.reach
@@ -2229,6 +2353,11 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("not_in_setup"))
         );
+        // Nor are serial ports asked meanwhile.
+        let (_, found) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
+            .await;
+        assert_eq!(found, json!([]));
     }
 
     #[tokio::test]

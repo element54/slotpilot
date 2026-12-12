@@ -3296,6 +3296,7 @@ export interface components {
      *     - `invalid_key` (400): A key is 64 hex digits.
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
      *     - `device_held` (409): Another host holds the OSRP device found (it has a session): another computer, or a session of this service's it lost, which the device ends 60 s after its last line.
+     *     - `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.
      *     - `wrong_board` (409): The firmware image is made for another board.
      *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
@@ -3391,6 +3392,7 @@ export interface components {
       | 'invalid_key'
       | 'update_running'
       | 'device_held'
+      | 'profile_device'
       | 'wrong_board'
       | 'not_update_image'
       | 'image_too_large'
@@ -6501,7 +6503,7 @@ export interface operations {
           };
         };
       };
-      /** @description A device found (`device`) needs a session of its own: not while a run is under way (`not_in_setup`), not while another computer holds it (`device_held`), not while it cannot be reached (`not_connected`) */
+      /** @description A device found (`device`) needs a session of its own: not while a run is under way (`not_in_setup`), not while another computer holds it (`device_held`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6509,7 +6511,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'device_held' | 'not_connected';
+            error?: 'not_in_setup' | 'device_held' | 'not_connected' | 'profile_device';
           };
         };
       };
@@ -6577,7 +6579,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) or none (`device_has_no_key`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) or none (`device_has_no_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6593,7 +6595,8 @@ export interface operations {
               | 'no_device_key'
               | 'device_has_key'
               | 'device_has_no_key'
-              | 'device_held';
+              | 'device_held'
+              | 'profile_device';
           };
         };
       };
@@ -6776,7 +6779,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6792,7 +6795,8 @@ export interface operations {
               | 'no_device_key'
               | 'wrong_board'
               | 'not_update_image'
-              | 'device_held';
+              | 'device_held'
+              | 'profile_device';
           };
         };
       };
@@ -6879,7 +6883,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description No OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), or another upload runs (`update_running`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6887,7 +6891,8 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'unsupported' | 'update_running' | 'device_held';
+            error?:
+              'not_connected' | 'unsupported' | 'update_running' | 'device_held' | 'profile_device';
           };
         };
       };
@@ -6969,7 +6974,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), or no key of it is kept (`no_device_key`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description No OSRP device is connected (`not_connected`), or no key of it is kept (`no_device_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6977,7 +6982,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'no_device_key' | 'device_held';
+            error?: 'not_connected' | 'no_device_key' | 'device_held' | 'profile_device';
           };
         };
       };
@@ -7049,7 +7054,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), or the device has a key that is not kept (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), or the device has a key that is not kept (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7063,7 +7068,8 @@ export interface operations {
               | 'not_connected'
               | 'insecure_link'
               | 'device_has_key'
-              | 'device_held';
+              | 'device_held'
+              | 'profile_device';
           };
         };
       };
@@ -7143,7 +7149,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has another key (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), not over a serial link (`insecure_link`), no key of it is kept (`no_device_key`), or the device has another key (`device_has_key`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7158,7 +7164,8 @@ export interface operations {
               | 'insecure_link'
               | 'no_device_key'
               | 'device_has_key'
-              | 'device_held';
+              | 'device_held'
+              | 'profile_device';
           };
         };
       };
@@ -7242,7 +7249,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7250,7 +7257,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'device_held';
+            error?: 'not_connected' | 'device_held' | 'profile_device';
           };
         };
       };
@@ -7318,7 +7325,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description No OSRP device is connected (`not_connected`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7326,7 +7333,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'device_held';
+            error?: 'not_connected' | 'device_held' | 'profile_device';
           };
         };
       };
@@ -7394,7 +7401,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it cannot restart on request (`unsupported`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7403,7 +7410,12 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?:
-              'not_in_setup' | 'update_running' | 'not_connected' | 'unsupported' | 'device_held';
+              | 'not_in_setup'
+              | 'update_running'
+              | 'not_connected'
+              | 'unsupported'
+              | 'device_held'
+              | 'profile_device';
           };
         };
       };
@@ -7501,7 +7513,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret over TCP (`insecure_link`). For a device found (`device`): another computer holds it (`device_held`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret over TCP (`insecure_link`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7518,7 +7530,8 @@ export interface operations {
               | 'device_has_key'
               | 'device_has_no_key'
               | 'insecure_link'
-              | 'device_held';
+              | 'device_held'
+              | 'profile_device';
           };
         };
       };

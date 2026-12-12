@@ -418,6 +418,9 @@ error_codes! {
     /// computer, or a session of this service's it lost, which the device
     /// ends 60 s after its last line.
     DeviceHeld = CONFLICT,
+    /// The OSRP device found is the one the chosen track profile uses:
+    /// manage it as that one, never through a session of its own.
+    ProfileDevice = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
     /// The firmware image cannot be sent as an update, e.g. an image of

@@ -124,6 +124,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_key: true,
   update_running: true,
   device_held: true,
+  profile_device: true,
   wrong_board: true,
   not_update_image: true,
   image_too_large: true,

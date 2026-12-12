@@ -101,7 +101,7 @@ pub trait Reach: Send + Sync {
     fn manage(
         &self,
         target: &SpareTarget,
-        session: Option<&str>,
+        session: Option<&osrp::PriorSession>,
     ) -> Result<(osrp::Osrp, Option<String>), OpenError>;
 }
 
@@ -170,7 +170,7 @@ impl Reach for HardwareReach {
     fn manage(
         &self,
         target: &SpareTarget,
-        session: Option<&str>,
+        session: Option<&osrp::PriorSession>,
     ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
         let timing = osrp::Timing::default();
         let (device, address) = match target {
@@ -240,7 +240,7 @@ struct Inner {
     busy: Mutex<Check>,
     /// A session whose connection broke without `BYE`: the device keeps
     /// it for 60 s, so the next session with that device goes on with it.
-    lost: Mutex<Option<(SpareTarget, String)>>,
+    lost: Mutex<Option<(SpareTarget, osrp::PriorSession)>>,
 }
 
 struct Session {
@@ -331,7 +331,7 @@ impl Spares {
             .clone()
             .filter(|(lost, _)| lost == target)
             .map(|(_, id)| id);
-        let (device, address) = self.inner.reach.manage(target, lost.as_deref())?;
+        let (device, address) = self.inner.reach.manage(target, lost.as_ref())?;
         *lock(&self.inner.lost) = None;
         let hello = device.controller.hello();
         tracing::info!(
@@ -383,7 +383,11 @@ fn end(inner: &Inner, session: Session) {
     let controller = &session.device.controller;
     if controller.ended().is_some() {
         if let Some(id) = controller.session() {
-            *lock(&inner.lost) = Some((session.target.clone(), id));
+            let prior = osrp::PriorSession {
+                uid: controller.hello().uid,
+                session: id,
+            };
+            *lock(&inner.lost) = Some((session.target.clone(), prior));
         }
     } else {
         controller.close();
@@ -447,7 +451,7 @@ pub(crate) mod tests {
         fn manage(
             &self,
             target: &SpareTarget,
-            session: Option<&str>,
+            session: Option<&osrp::PriorSession>,
         ) -> Result<(osrp::Osrp, Option<String>), OpenError> {
             let stream = FakeDevice::connect(&self.find(target)?).map_err(OpenError::Connect)?;
             let device = osrp::manage(stream, osrp::Timing::default(), None, session)?;

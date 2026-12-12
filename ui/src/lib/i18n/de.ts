@@ -1454,6 +1454,8 @@ const de = {
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
   'api_error.device_held':
     'Ein anderer Rechner hält dieses Gerät (oder eine verlorene Sitzung, die nach 60 s endet).',
+  'api_error.profile_device':
+    'Das ist die Zentrale des gewählten Bahnprofils; sie wird oben als diese verwaltet.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
   'api_error.not_update_image':
     'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',

@@ -700,7 +700,12 @@ impl From<osrp::Osrp> for Opened {
 /// Opens a wired controller with its wiring and, for an OSRP device, its
 /// watchdog time and the id of a session to go on with.
 pub type Opener = Box<
-    dyn FnMut(&Device, WiringConfig, Option<Duration>, Option<String>) -> Result<Opened, Failure>
+    dyn FnMut(
+            &Device,
+            WiringConfig,
+            Option<Duration>,
+            Option<osrp::PriorSession>,
+        ) -> Result<Opened, Failure>
         + Send,
 >;
 
@@ -745,7 +750,7 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     target: &OsrpTarget,
     config: WiringConfig,
     timing: osrp::Timing,
-    session: Option<String>,
+    session: Option<osrp::PriorSession>,
     mut tap: impl FnMut(std::net::TcpStream) -> P + Send + 'static,
 ) -> Result<(osrp::Osrp, Option<String>), Failure> {
     let connected = network.connect(target)?;
@@ -763,7 +768,7 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
         config,
         timing,
         uid.as_deref(),
-        session.as_deref(),
+        session.as_ref(),
     )?;
     device.controller.set_transport(osrp::Transport::Tcp);
     Ok((device, address))
@@ -790,7 +795,7 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     uid: &str,
     config: WiringConfig,
     timing: osrp::Timing,
-    session: Option<String>,
+    session: Option<osrp::PriorSession>,
     mut wrap: impl FnMut(osrp::BleStream) -> P + Send + 'static,
 ) -> Result<osrp::Osrp, Failure> {
     let stream = wrap(bluetooth.connect(uid, osrp::Search::Everywhere)?);
@@ -800,14 +805,8 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
             .connect(&again, osrp::Search::Remembered)
             .map(&mut wrap)
     });
-    let device = osrp::start_resuming_session(
-        stream,
-        reopen,
-        config,
-        timing,
-        Some(uid),
-        session.as_deref(),
-    )?;
+    let device =
+        osrp::start_resuming_session(stream, reopen, config, timing, Some(uid), session.as_ref())?;
     device.controller.set_transport(osrp::Transport::Ble);
     Ok(device)
 }
@@ -818,14 +817,14 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
     path: &str,
     config: WiringConfig,
     timing: osrp::Timing,
-    session: Option<String>,
+    session: Option<osrp::PriorSession>,
     mut wrap: impl FnMut(osrp::SerialPort) -> P + Send + 'static,
 ) -> Result<osrp::Osrp, osrp::OpenError> {
     let port = wrap(osrp::open_port(path)?);
     let path = path.to_owned();
     let reopen: osrp::Reopen<P> = Box::new(move || osrp::open_port(&path).map(&mut wrap));
     let device =
-        osrp::start_resuming_session(port, reopen, config, timing, None, session.as_deref())?;
+        osrp::start_resuming_session(port, reopen, config, timing, None, session.as_ref())?;
     device.controller.set_transport(osrp::Transport::Serial);
     Ok(device)
 }
@@ -1149,12 +1148,16 @@ pub fn run(
     }
 }
 
-/// The id of the session kept with `device`, to go on with; a session kept
-/// with another device is forgotten (the track profile changed).
-fn session_for(device: &Device, target: &impl Target) -> Option<String> {
+/// The session kept with `device`, to go on with (only if the device has
+/// the uid it had then); a session kept with another device is forgotten
+/// (the track profile changed).
+fn session_for(device: &Device, target: &impl Target) -> Option<osrp::PriorSession> {
     let kept = target.kept_session()?;
     if device.link().as_deref() == Some(kept.device.as_str()) {
-        Some(kept.session)
+        Some(osrp::PriorSession {
+            uid: kept.uid,
+            session: kept.session,
+        })
     } else {
         target.keep_session(None);
         None
@@ -2222,7 +2225,7 @@ pub(crate) mod tests {
                 keepalive: Duration::from_millis(30),
                 ..osrp_timing(watchdog)
             };
-            osrp::start_resuming_session(stream, reopen, config, timing, None, session.as_deref())
+            osrp::start_resuming_session(stream, reopen, config, timing, None, session.as_ref())
                 .map(Opened::from)
                 .map_err(Failure::from)
         })
