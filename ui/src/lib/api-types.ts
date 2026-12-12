@@ -3251,8 +3251,10 @@ export interface components {
      *     - `device_refused` (502): The device refused or did not answer.
      *     - `no_device_key` (409): No key of the OSRP device is kept: set or enter one first.
      *     - `device_has_key` (409): The OSRP device has a key the service does not keep: enter it, or clear it at the device.
+     *     - `device_has_no_key` (409): The OSRP device has no key: set one first (over USB).
      *     - `invalid_key` (400): A key is 64 hex digits.
-     *     - `update_running` (409): A firmware update runs already.
+     *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
+     *     - `wrong_board` (409): The firmware image is made for another board.
      *     - `image_too_large` (413): The firmware image is larger than the service or the device takes.
      *     - `invalid_backup` (400): The file is not a SlotPilot backup, or a broken one.
      *     - `backup_too_new` (409): The backup was made by a newer SlotPilot.
@@ -3342,8 +3344,10 @@ export interface components {
       | 'device_refused'
       | 'no_device_key'
       | 'device_has_key'
+      | 'device_has_no_key'
       | 'invalid_key'
       | 'update_running'
+      | 'wrong_board'
       | 'image_too_large'
       | 'invalid_backup'
       | 'backup_too_new'
@@ -3410,6 +3414,11 @@ export interface components {
      *     application image names its chip, its version and its project.
      */
     FirmwareImage: {
+      /**
+       * @description The board it is built for, as the device names its board, if the
+       *     image carries the OSC firmware's board mark.
+       */
+      board: string | null;
       /** @description The chip it is built for, e.g. `esp32s3`, if the image says. */
       chip: string | null;
       /** @description The name of the firmware's project, if the image says. */
@@ -3429,8 +3438,11 @@ export interface components {
       detail: string | null;
       /**
        * @description Why it failed: `update_failed` (the device found the image broken),
-       *     `device_has_key` (it has another key), `not_in_setup`, `too_large`,
-       *     `not_connected` (it did not come back), `device_refused`.
+       *     `rolled_back` (it came back with the firmware before the image's,
+       *     or restarted while it ran the new one on trial, so it went back to
+       *     the old one), `device_has_key` (it has another key),
+       *     `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
+       *     (it did not come back), `device_refused`.
        */
       error: string | null;
       /** @description The firmware the device reports after its restart. */
@@ -3447,8 +3459,17 @@ export interface components {
       total: number;
       /** @description The device updated. */
       uid: string | null;
-      /** @description The version of the image, as given. */
+      /**
+       * @description The version of the image: its own where it says, else as the
+       *     file's name says.
+       */
       version: string | null;
+      /**
+       * @description Done, but worth a look: `firmware_unchanged` (it reports the same
+       *     firmware as before, as after an image of the same version), or
+       *     `other_version` (it reports another than the image's).
+       */
+      warning: string | null;
     };
     /** @description A tank as the race views show it. */
     Fuel: {
@@ -5579,7 +5600,7 @@ export interface components {
      * @description How a firmware update stands.
      * @enum {string}
      */
-    UpdateState: 'idle' | 'running' | 'done' | 'failed';
+    UpdateState: 'idle' | 'running' | 'confirming' | 'done' | 'failed';
     /** @description A user account. */
     User: {
       /** Format: int64 */
@@ -5636,7 +5657,8 @@ export interface components {
       | 'not_connected'
       | 'not_simulated'
       | 'chaos_switch_on'
-      | 'invalid';
+      | 'invalid'
+      | 'update_running';
   };
   responses: never;
   parameters: never;
@@ -6305,7 +6327,7 @@ export interface operations {
           };
         };
       };
-      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`) */
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6317,6 +6339,7 @@ export interface operations {
               | 'not_allowed'
               | 'not_connected'
               | 'chaos_switch_on'
+              | 'update_running'
               | 'not_simulated'
               | 'no_entrants'
               | 'no_profiles';
@@ -6415,7 +6438,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no bootloader to restart into (`unsupported`), no key of it is kept (`no_device_key`), or it has another key (`device_has_key`) or none (`device_has_no_key`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6429,7 +6452,8 @@ export interface operations {
               | 'not_connected'
               | 'unsupported'
               | 'no_device_key'
-              | 'device_has_key';
+              | 'device_has_key'
+              | 'device_has_no_key';
           };
         };
       };
@@ -6497,7 +6521,10 @@ export interface operations {
   updateControllerFirmware: {
     parameters: {
       query?: {
-        /** @description The image's version, for people (from the image or the file's name). */
+        /**
+         * @description The image's version as the file's name says; the image's own, where
+         *     it has one, counts instead.
+         */
         version?: string;
       };
       header?: never;
@@ -6518,7 +6545,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description No image (`bad_request`) */
+      /** @description No image, or the upload broke off or took longer than five minutes (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -6557,7 +6584,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), or an update runs (`update_running`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), or the image's board mark names another board (`wrong_board`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6566,7 +6593,12 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?:
-              'not_in_setup' | 'update_running' | 'not_connected' | 'unsupported' | 'no_device_key';
+              | 'not_in_setup'
+              | 'update_running'
+              | 'not_connected'
+              | 'unsupported'
+              | 'no_device_key'
+              | 'wrong_board';
           };
         };
       };
@@ -6607,7 +6639,7 @@ export interface operations {
           'application/json': components['schemas']['FirmwareCheck'];
         };
       };
-      /** @description No image (`bad_request`) */
+      /** @description No image, or the upload broke off or took longer than five minutes (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -6646,7 +6678,7 @@ export interface operations {
           };
         };
       };
-      /** @description No OSRP device is connected (`not_connected`), or it cannot be updated over the connection (`unsupported`) */
+      /** @description No OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), or another upload runs (`update_running`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6654,7 +6686,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_connected' | 'unsupported';
+            error?: 'not_connected' | 'unsupported' | 'update_running';
           };
         };
       };
@@ -7168,7 +7200,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`), or a secret over TCP (`insecure_link`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it has no settings (`unsupported`), the setting needs the device's key and none is kept (`setting_protected`), the device has another key (`device_has_key`) or none (`device_has_no_key`), or a secret over TCP (`insecure_link`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -7183,6 +7215,7 @@ export interface operations {
               | 'unsupported'
               | 'setting_protected'
               | 'device_has_key'
+              | 'device_has_no_key'
               | 'insecure_link';
           };
         };

@@ -408,10 +408,14 @@ error_codes! {
     /// The OSRP device has a key the service does not keep: enter it, or
     /// clear it at the device.
     DeviceHasKey = CONFLICT,
+    /// The OSRP device has no key: set one first (over USB).
+    DeviceHasNoKey = CONFLICT,
     /// A key is 64 hex digits.
     InvalidKey = BAD_REQUEST,
-    /// A firmware update runs already.
+    /// A firmware update, or the upload of an image, runs already.
     UpdateRunning = CONFLICT,
+    /// The firmware image is made for another board.
+    WrongBoard = CONFLICT,
     /// The firmware image is larger than the service or the device takes.
     ImageTooLarge = PAYLOAD_TOO_LARGE,
     /// The file is not a SlotPilot backup, or a broken one.

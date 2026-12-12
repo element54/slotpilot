@@ -2,6 +2,7 @@
 //! image file says about itself, and the update as a job of its own that
 //! the controller page follows.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,6 +24,14 @@ const ATTEMPTS: usize = 3;
 const RECONNECT_WAIT: Duration = Duration::from_secs(90);
 #[cfg(test)]
 const RECONNECT_WAIT: Duration = Duration::from_secs(5);
+/// How long the device must be held, after it came back with a new image,
+/// before it keeps the image (the OSC firmware keeps one only after a
+/// host held its session 30 s without a break; any restart before goes
+/// back to the old one); a little more, to be sure.
+#[cfg(not(test))]
+const HOLD_TO_KEEP: Duration = Duration::from_secs(32);
+#[cfg(test)]
+const HOLD_TO_KEEP: Duration = Duration::from_millis(1000);
 
 /// What an image file says about itself, where it can be read: an ESP-IDF
 /// application image names its chip, its version and its project.
@@ -38,7 +47,18 @@ pub struct ImageInfo {
     /// The chip it is built for, e.g. `esp32s3`, if the image says.
     #[schema(required = true)]
     pub chip: Option<String>,
+    /// The board it is built for, as the device names its board, if the
+    /// image carries the OSC firmware's board mark.
+    #[schema(required = true)]
+    pub board: Option<String>,
 }
+
+/// The OSC firmware's board mark in an ESP-IDF image: `OSCB` and the
+/// board's name (44 bytes) right after the application description.
+const ESP_BOARD_MARK_AT: usize = 24 + 8 + 256;
+/// The OSC firmware's board mark in a Raspberry Pi Pico 2 image: these 16
+/// bytes, then the board's name (16 bytes), anywhere in the image.
+const PICO_BOARD_MARK: &[u8; 16] = b"\x7fOSC image mark\x01";
 
 /// A text field of `len` bytes at `at`, cut at its first zero byte.
 fn text_at(bytes: &[u8], at: usize, len: usize) -> Option<String> {
@@ -54,7 +74,14 @@ pub fn inspect(bytes: &[u8]) -> ImageInfo {
     // segment's header, then the application description (magic
     // 0xABCD5432) with the version at 48 and the project at 80.
     if bytes.first() != Some(&0xE9) || bytes.len() < 112 {
-        return ImageInfo::default();
+        let board = bytes
+            .windows(PICO_BOARD_MARK.len())
+            .position(|window| window == PICO_BOARD_MARK)
+            .and_then(|at| text_at(bytes, at + PICO_BOARD_MARK.len(), 16));
+        return ImageInfo {
+            board,
+            ..ImageInfo::default()
+        };
     }
     let chip = match u16::from_le_bytes([bytes[12], bytes[13]]) {
         0 => Some("esp32"),
@@ -72,27 +99,41 @@ pub fn inspect(bytes: &[u8]) -> ImageInfo {
         version: described.then(|| text_at(bytes, 48, 32)).flatten(),
         project: described.then(|| text_at(bytes, 80, 32)).flatten(),
         chip,
+        board: (bytes.get(ESP_BOARD_MARK_AT..ESP_BOARD_MARK_AT + 4) == Some(b"OSCB"))
+            .then(|| text_at(bytes, ESP_BOARD_MARK_AT + 4, 44))
+            .flatten(),
     }
 }
 
-/// Whether an image for `chip` looks made for a device on `board`; `None`
-/// if it cannot be told.
-pub fn fits_board(chip: Option<&str>, board: &str) -> Option<bool> {
-    let simple = |text: &str| {
-        text.to_ascii_lowercase()
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .collect::<String>()
-    };
-    let chip = simple(chip?);
-    let board = simple(board);
-    if !board.contains("esp32") {
-        return Some(false);
+/// The variant of an ESP32 named in `text` (`s3` in `esp32-s3`,
+/// `waveshare-esp32-s3-eth`), empty for the plain ESP32; `None` if no
+/// ESP32 is named.
+fn esp32_variant(text: &str) -> Option<String> {
+    let simple: String = text
+        .to_ascii_lowercase()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    let at = simple.find("esp32")? + "esp32".len();
+    let rest = &simple[at..];
+    let variant: String = rest.chars().take(2).collect();
+    let known = ["s2", "s3", "c2", "c3", "c5", "c6", "h2", "p4"];
+    Some(if known.contains(&variant.as_str()) {
+        variant
+    } else {
+        String::new()
+    })
+}
+
+/// Whether `image` is made for a device on `board`: its board mark must
+/// name the board; without one, an ESP-IDF image's chip must be the
+/// board's. `None` if it cannot be told.
+pub fn fits_board(image: &ImageInfo, board: &str) -> Option<bool> {
+    if let Some(marked) = &image.board {
+        return Some(marked == board);
     }
-    // A board named after its chip family only (`esp32`) fits nothing
-    // finer for sure; one naming the variant must name the image's.
-    let variant = chip.trim_start_matches("esp32");
-    Some(board.contains(&chip) || (variant.is_empty() && board == "esp32"))
+    let chip = esp32_variant(image.chip.as_deref()?)?;
+    Some(esp32_variant(board).is_some_and(|variant| variant == chip))
 }
 
 /// How a firmware update stands.
@@ -102,7 +143,11 @@ pub enum UpdateState {
     /// None ran since the service started.
     Idle,
     Running,
-    /// The device took the image and came back.
+    /// The device came back with the new image and runs it on trial: it
+    /// keeps it once held for 30 s without a break; nothing starts
+    /// meanwhile.
+    Confirming,
+    /// The device took the image, came back and kept it.
     Done,
     Failed,
 }
@@ -124,17 +169,26 @@ pub struct UpdateStatus {
     /// The firmware before, as the device said.
     #[schema(required = true)]
     pub firmware_before: Option<String>,
-    /// The version of the image, as given.
+    /// The version of the image: its own where it says, else as the
+    /// file's name says.
     #[schema(required = true)]
     pub version: Option<String>,
     /// The firmware the device reports after its restart.
     #[schema(required = true)]
     pub firmware_after: Option<String>,
     /// Why it failed: `update_failed` (the device found the image broken),
-    /// `device_has_key` (it has another key), `not_in_setup`, `too_large`,
-    /// `not_connected` (it did not come back), `device_refused`.
+    /// `rolled_back` (it came back with the firmware before the image's,
+    /// or restarted while it ran the new one on trial, so it went back to
+    /// the old one), `device_has_key` (it has another key),
+    /// `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
+    /// (it did not come back), `device_refused`.
     #[schema(required = true)]
     pub error: Option<String>,
+    /// Done, but worth a look: `firmware_unchanged` (it reports the same
+    /// firmware as before, as after an image of the same version), or
+    /// `other_version` (it reports another than the image's).
+    #[schema(required = true)]
+    pub warning: Option<String>,
     /// The device's own words, if any.
     #[schema(required = true)]
     pub detail: Option<String>,
@@ -152,6 +206,7 @@ impl Default for UpdateStatus {
             version: None,
             firmware_after: None,
             error: None,
+            warning: None,
             detail: None,
         }
     }
@@ -161,15 +216,49 @@ impl Default for UpdateStatus {
 #[derive(Clone, Default)]
 pub struct FirmwareUpdates {
     status: Arc<Mutex<UpdateStatus>>,
+    /// Set while one runs, for the race, which starts nothing meanwhile.
+    running: Arc<AtomicBool>,
 }
 
 /// What an update needs.
 pub struct UpdateJob {
     pub image: Vec<u8>,
-    pub version: Option<String>,
-    pub key: Key,
+    /// The version the image itself says.
+    pub image_version: Option<String>,
+    /// The version the file's name says, used only without one in the
+    /// image: never enough to call an update rolled back.
+    pub named_version: Option<String>,
+    /// The keys the device may have: the kept one, then one on its way.
+    pub keys: Vec<Key>,
+    /// Hears the key the device turned out to have.
+    pub key_found: Box<dyn Fn(&Key) + Send>,
     /// Asked right before each command goes out: in setup.
     pub guard: Guard,
+}
+
+/// Marks the update over as failed unless it ended otherwise, also when
+/// its thread panics.
+struct Ending<'a>(&'a FirmwareUpdates);
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        let mut status = self.0.lock();
+        if matches!(status.state, UpdateState::Running | UpdateState::Confirming) {
+            status.state = UpdateState::Failed;
+            status.error = Some("device_refused".into());
+            status.detail = Some("the update stopped".into());
+        }
+        self.0.running.store(false, Ordering::SeqCst);
+    }
+}
+
+impl UpdateJob {
+    /// The version the update goes by: the image's own, else the name's.
+    fn version(&self) -> Option<&str> {
+        self.image_version
+            .as_deref()
+            .or(self.named_version.as_deref())
+    }
 }
 
 impl FirmwareUpdates {
@@ -184,7 +273,19 @@ impl FirmwareUpdates {
     }
 
     pub fn running(&self) -> bool {
-        self.lock().state == UpdateState::Running
+        matches!(
+            self.lock().state,
+            UpdateState::Running | UpdateState::Confirming
+        )
+    }
+
+    /// Shares the flag that says whether an update runs, e.g. with the
+    /// race (`App::firmware_updating`).
+    pub fn with_flag(running: Arc<AtomicBool>) -> FirmwareUpdates {
+        FirmwareUpdates {
+            status: Arc::default(),
+            running,
+        }
     }
 
     /// Begins updating `device` on a thread of its own; `false` if one runs
@@ -193,7 +294,7 @@ impl FirmwareUpdates {
     pub fn start(&self, link: Link, device: Arc<OsrpController>, job: UpdateJob) -> bool {
         {
             let mut status = self.lock();
-            if status.state == UpdateState::Running {
+            if matches!(status.state, UpdateState::Running | UpdateState::Confirming) {
                 return false;
             }
             let hello = device.hello();
@@ -202,19 +303,54 @@ impl FirmwareUpdates {
                 uid: Some(hello.uid.clone()),
                 total: job.image.len() as u64,
                 firmware_before: Some(hello.firmware.clone()),
-                version: job.version.clone(),
+                version: job.version().map(str::to_owned),
                 ..UpdateStatus::default()
             };
         }
+        self.running.store(true, Ordering::SeqCst);
         let updates = self.clone();
-        thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("osrp-update".into())
-            .spawn(move || updates.run(&link, device, &job))
-            .is_ok()
+            .spawn(move || {
+                let _ending = Ending(&updates);
+                updates.run(&link, device, &job);
+            });
+        if spawned.is_err() {
+            // Nothing runs: no update counts as running.
+            drop(Ending(self));
+        }
+        spawned.is_ok()
+    }
+
+    /// The update with the first of the keys the device has.
+    fn update_with_keys(
+        &self,
+        device: &OsrpController,
+        job: &UpdateJob,
+    ) -> Result<(), SettingsError> {
+        let mut result = Err(SettingsError::NoKey);
+        for key in &job.keys {
+            result = device.update(
+                &job.image,
+                job.version(),
+                key,
+                Some(job.guard.clone()),
+                &mut |sent, _| self.lock().sent = sent as u64,
+            );
+            if !matches!(result, Err(SettingsError::DeviceHasKey)) {
+                // `UPDATE BEGIN` proved with it was answered `OK`.
+                if matches!(result, Ok(()) | Err(SettingsError::ApplyUnanswered)) {
+                    (job.key_found)(key);
+                }
+                break;
+            }
+        }
+        result
     }
 
     fn run(&self, link: &Link, mut device: Arc<OsrpController>, job: &UpdateJob) {
         let uid = device.hello().uid;
+        let before = device.hello().firmware;
         for attempt in 1..=ATTEMPTS {
             {
                 let mut status = self.lock();
@@ -222,15 +358,11 @@ impl FirmwareUpdates {
                 status.sent = 0;
             }
             let boot = device.hello().boot;
-            let result = device.update(
-                &job.image,
-                job.version.as_deref(),
-                &job.key,
-                Some(job.guard.clone()),
-                &mut |sent, _| self.lock().sent = sent as u64,
-            );
+            let result = self.update_with_keys(&device, job);
             match result {
-                Ok(()) => {
+                // Applied, or APPLY went out and its answer was lost: the
+                // device restarts, so wait for it rather than begin again.
+                Ok(()) | Err(SettingsError::ApplyUnanswered) => {
                     tracing::info!("OSRP device {uid}: firmware image applied; it restarts");
                     // Gone with the restart; the service connects again.
                     drop(device);
@@ -238,9 +370,21 @@ impl FirmwareUpdates {
                         Some(device) => {
                             let firmware = device.hello().firmware;
                             tracing::info!("OSRP device {uid}: back with firmware {firmware}");
-                            let mut status = self.lock();
-                            status.state = UpdateState::Done;
-                            status.firmware_after = Some(firmware);
+                            self.lock().firmware_after = Some(firmware.clone());
+                            // Back with the old firmware at once: the image
+                            // did not start.
+                            if job
+                                .image_version
+                                .as_ref()
+                                .is_some_and(|version| *version != firmware && firmware == before)
+                            {
+                                return self.fail("rolled_back", None);
+                            }
+                            self.lock().state = UpdateState::Confirming;
+                            match self.hold(link, &uid, device) {
+                                Ok(firmware) => self.judge(&before, job, firmware),
+                                Err(code) => self.fail(code, None),
+                            }
                         }
                         None => self.fail("not_connected", None),
                     };
@@ -270,12 +414,70 @@ impl FirmwareUpdates {
                         }
                         SettingsError::Request(_) => ("not_connected".to_owned(), None),
                         SettingsError::DeviceHasKey => ("device_has_key".to_owned(), None),
+                        SettingsError::DeviceHasNoKey => ("device_has_no_key".to_owned(), None),
                         SettingsError::TooLarge { .. } => ("too_large".to_owned(), None),
                         _ => ("device_refused".to_owned(), Some(e.to_string())),
                     };
                     return self.fail(&code, detail);
                 }
             }
+        }
+    }
+
+    /// Holds the session with the device back on the new image until it
+    /// keeps it (`HOLD_TO_KEEP` without a break: a break begins the time
+    /// again), and gives the firmware it reports then. A restart meanwhile
+    /// (another `boot`) means the new firmware failed and the old one runs
+    /// again: `rolled_back`.
+    fn hold(
+        &self,
+        link: &Link,
+        uid: &str,
+        device: Arc<OsrpController>,
+    ) -> Result<String, &'static str> {
+        let boot = device.hello().boot;
+        let mut device = device;
+        let mut since = Instant::now();
+        loop {
+            if device.ended().is_some() {
+                // Broken: the device's time begins again once it is back.
+                drop(device);
+                device = reconnected(link, uid, None).ok_or("not_connected")?;
+                if device.hello().boot != boot {
+                    tracing::warn!("OSRP device {uid}: restarted on trial; the old firmware runs");
+                    self.lock().firmware_after = Some(device.hello().firmware);
+                    return Err("rolled_back");
+                }
+                since = Instant::now();
+            }
+            if since.elapsed() >= HOLD_TO_KEEP {
+                return Ok(device.hello().firmware);
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// What the firmware the device kept says about the update: with the
+    /// image's own version, the firmware before means it did not start
+    /// (`rolled_back`) and another one is worth a warning; a version only
+    /// from the file's name gives warnings at most, since the name may be
+    /// wrong.
+    fn judge(&self, before: &str, job: &UpdateJob, after: String) {
+        let mut status = self.lock();
+        status.firmware_after = Some(after.clone());
+        status.state = UpdateState::Done;
+        match (&job.image_version, &job.named_version) {
+            (Some(version), _) if after == *version => {}
+            (Some(_), _) if after == before => {
+                status.state = UpdateState::Failed;
+                status.error = Some("rolled_back".into());
+            }
+            (Some(_), _) => status.warning = Some("other_version".into()),
+            (None, _) if after == before => status.warning = Some("firmware_unchanged".into()),
+            (None, Some(named)) if after != *named => {
+                status.warning = Some("other_version".into());
+            }
+            (None, _) => {}
         }
     }
 
@@ -305,7 +507,7 @@ fn reconnected(link: &Link, uid: &str, before: Option<&str>) -> Option<Arc<OsrpC
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// An ESP-IDF image head for `chip_id` with an application
@@ -328,6 +530,7 @@ mod tests {
                 version: Some("0.3.1".into()),
                 project: Some("osc".into()),
                 chip: Some("esp32s3".into()),
+                board: None,
             }
         );
         assert_eq!(
@@ -342,11 +545,50 @@ mod tests {
         assert_eq!(inspect(&plain).version, None);
     }
 
+    fn chip(chip: &str) -> ImageInfo {
+        ImageInfo {
+            chip: Some(chip.into()),
+            ..ImageInfo::default()
+        }
+    }
+
     #[test]
-    fn the_chip_is_held_against_the_board() {
-        assert_eq!(fits_board(Some("esp32s3"), "esp32-s3"), Some(true));
-        assert_eq!(fits_board(Some("esp32c3"), "esp32-s3"), Some(false));
-        assert_eq!(fits_board(Some("esp32s3"), "rp2350"), Some(false));
-        assert_eq!(fits_board(None, "esp32-s3"), None);
+    fn the_chip_is_held_against_the_board_exactly() {
+        assert_eq!(fits_board(&chip("esp32s3"), "esp32-s3"), Some(true));
+        assert_eq!(
+            fits_board(&chip("esp32s3"), "waveshare-esp32-s3-eth-8di-8ro"),
+            Some(true)
+        );
+        assert_eq!(fits_board(&chip("esp32c3"), "esp32-s3"), Some(false));
+        assert_eq!(fits_board(&chip("esp32"), "esp32-s3"), Some(false));
+        assert_eq!(fits_board(&chip("esp32"), "esp32"), Some(true));
+        assert_eq!(fits_board(&chip("esp32s3"), "pico2"), Some(false));
+        assert_eq!(fits_board(&ImageInfo::default(), "esp32-s3"), None);
+    }
+
+    #[test]
+    fn the_board_mark_of_the_firmware_names_the_board() {
+        let mut esp = esp_image(9, "0.3.1", "osc");
+        esp.resize(400, 0);
+        esp[ESP_BOARD_MARK_AT..ESP_BOARD_MARK_AT + 4].copy_from_slice(b"OSCB");
+        let name = b"waveshare-esp32-s3-eth-8di-8ro";
+        esp[ESP_BOARD_MARK_AT + 4..ESP_BOARD_MARK_AT + 4 + name.len()].copy_from_slice(name);
+        let info = inspect(&esp);
+        assert_eq!(
+            info.board.as_deref(),
+            Some("waveshare-esp32-s3-eth-8di-8ro")
+        );
+        assert_eq!(
+            fits_board(&info, "waveshare-esp32-s3-eth-8di-8ro"),
+            Some(true)
+        );
+        assert_eq!(fits_board(&info, "esp32-s3"), Some(false));
+        let mut pico = vec![0u8; 64];
+        pico.extend_from_slice(PICO_BOARD_MARK);
+        let board = *b"pico2w\0\0\0\0\0\0\0\0\0\0";
+        pico.extend_from_slice(&board);
+        assert_eq!(inspect(&pico).board.as_deref(), Some("pico2w"));
+        assert_eq!(fits_board(&inspect(&pico), "pico2"), Some(false));
+        assert_eq!(fits_board(&inspect(&pico), "pico2w"), Some(true));
     }
 }

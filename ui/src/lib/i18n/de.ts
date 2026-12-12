@@ -280,6 +280,8 @@ const de = {
   'chaos_switch.on': 'Chaos-Schalter an: {names}. Es geht weiter, sobald er aus ist.',
   'chaos_switch.general': 'ohne Spur',
   'error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
+  'error.update_running':
+    'Die Firmware der Zentrale wird gerade aktualisiert: Bis dahin startet nichts.',
   'error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
   'controller.testing':
     'Connector-Test läuft: Ein Administrator testet einen Connector. Die Bahn wird danach wieder verbunden.',
@@ -1446,8 +1448,11 @@ const de = {
     'SlotPilot kennt den Schlüssel dieser Zentrale nicht. Erst einen setzen oder eintragen.',
   'api_error.device_has_key':
     'Die Zentrale hat einen Schlüssel, den SlotPilot nicht kennt. Ihn eintragen oder an der Zentrale löschen (Taste 5 s halten).',
+  'api_error.device_has_no_key':
+    'Die Zentrale hat keinen Schlüssel. Zuerst einen setzen (über USB).',
   'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
-  'api_error.update_running': 'Es läuft bereits ein Firmware-Update.',
+  'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
+  'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
   'api_error.image_too_large':
     'Das Firmware-Abbild ist größer, als SlotPilot oder die Zentrale annimmt.',
   'api_error.speech_busy': 'Die Sprachausgabe ist gerade ausgelastet.',
@@ -1743,6 +1748,9 @@ const de = {
   'controller_page.firmware.versions': 'Version',
   'controller_page.firmware.project': 'Projekt',
   'controller_page.firmware.chip': 'Chip (Platine)',
+  'controller_page.firmware.board': 'Gebaut für Platine',
+  'controller_page.firmware.wrong_board':
+    'Das Abbild ist für die Platine {image}, die Zentrale ist eine {board}. Es lässt sich nicht aufspielen.',
   'controller_page.firmware.other_board':
     'Das Abbild ist für {chip}, die Zentrale meldet die Platine {board}. Bitte prüfen, ob es passt.',
   'controller_page.firmware.board_unknown':
@@ -1752,11 +1760,19 @@ const de = {
     'Die Firmware von {from} auf {to} aktualisieren? Die Zentrale startet danach neu.',
   'controller_page.firmware.started': 'Das Update läuft.',
   'controller_page.firmware.progress': '{sent} von {total} gesendet (Versuch {attempt})',
+  'controller_page.firmware.confirming':
+    'Die Zentrale läuft mit Firmware {after} zur Probe und behält sie nach 30 s Verbindung. Bis dahin startet nichts.',
   'controller_page.firmware.done': 'Fertig: Firmware {before} → {after}.',
   'controller_page.firmware.error.update_failed':
     'Die Zentrale hat das Abbild als fehlerhaft erkannt; die alte Firmware bleibt.',
   'controller_page.firmware.error.not_connected':
     'Die Zentrale ist nicht wieder erreichbar. Läuft sie? Den Zustand zeigt die Rennleitung.',
+  'controller_page.firmware.error.rolled_back':
+    'Die Zentrale meldet sich mit Firmware {before} zurück: Die neue Firmware startete nicht, sie ist zur alten zurückgekehrt.',
+  'controller_page.firmware.warning.unchanged':
+    'Die Zentrale meldet dieselbe Firmware wie vorher. Bitte prüfen, ob das Abbild neu war.',
+  'controller_page.firmware.warning.other_version':
+    'Die Zentrale meldet eine andere Firmware als die des Abbilds ({version}).',
   'controller_page.firmware.error.busy':
     'Die Zentrale war beschäftigt; bitte gleich noch einmal versuchen.',
   'controller_page.bootloader.hint':

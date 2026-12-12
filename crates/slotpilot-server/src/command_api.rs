@@ -66,6 +66,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::NotSimulated => ErrorCode::NotSimulated,
         Ws::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
         Ws::Invalid => ErrorCode::Invalid,
+        Ws::UpdateRunning => ErrorCode::UpdateRunning,
     }
 }
 
@@ -109,7 +110,9 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                            (`not_allowed`), e.g. chaos while nothing runs; \
                                            nothing starts or resumes while the controller is \
                                            not connected (`not_connected`) or a chaos switch \
-                                           is on (`chaos_switch_on`); simulated passes and \
+                                           is on (`chaos_switch_on`) or a firmware update \
+                                           of the controller runs (`update_running`); \
+                                           simulated passes and \
                                            buttons need the simulator as the controller \
                                            (`not_simulated`); a race in heats needs drivers \
                                            (`no_entrants`); the profile folder has no usable \
@@ -415,6 +418,7 @@ mod tests {
             Ws::NotSimulated,
             Ws::ChaosSwitchOn,
             Ws::Invalid,
+            Ws::UpdateRunning,
         ];
         for code in &all {
             match code {
@@ -432,7 +436,8 @@ mod tests {
                 | Ws::NotConnected
                 | Ws::NotSimulated
                 | Ws::ChaosSwitchOn
-                | Ws::Invalid => {}
+                | Ws::Invalid
+                | Ws::UpdateRunning => {}
             }
         }
         all

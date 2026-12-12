@@ -47,7 +47,8 @@
   const version = $derived(
     check?.image.version ?? (image ? versionFromFileName(image.name) : null),
   );
-  const running = $derived(update?.state === 'running');
+  const going = (state: string | undefined) => state === 'running' || state === 'confirming';
+  const running = $derived(going(update?.state));
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -138,7 +139,7 @@
   async function follow() {
     try {
       const next = await api.firmwareUpdate();
-      const ended = update?.state === 'running' && next.state !== 'running';
+      const ended = going(update?.state) && !going(next.state);
       update = next;
       if (ended) onchanged();
     } catch (problem) {
@@ -158,7 +159,11 @@
   const updateError = (code: string): string =>
     ({
       update_failed: t('controller_page.firmware.error.update_failed'),
+      rolled_back: t('controller_page.firmware.error.rolled_back', {
+        before: update?.firmware_before ?? '–',
+      }),
       device_has_key: t('api_error.device_has_key'),
+      device_has_no_key: t('api_error.device_has_no_key'),
       not_in_setup: t('api_error.not_in_setup'),
       too_large: t('api_error.image_too_large'),
       not_connected: t('controller_page.firmware.error.not_connected'),
@@ -252,11 +257,22 @@
             <dt>{t('controller_page.firmware.chip')}</dt>
             <dd>{check.image.chip} ({check.board})</dd>
           {/if}
+          {#if check.image.board}
+            <dt>{t('controller_page.firmware.board')}</dt>
+            <dd>{check.image.board}</dd>
+          {/if}
         </dl>
         {#if !check.fits}
           <p class="error" role="alert">{t('api_error.image_too_large')}</p>
         {/if}
-        {#if check.board_matches === false}
+        {#if check.board_matches === false && check.image.board}
+          <p class="error" role="alert">
+            {t('controller_page.firmware.wrong_board', {
+              image: check.image.board,
+              board: check.board,
+            })}
+          </p>
+        {:else if check.board_matches === false}
           <p class="error" role="alert">
             {t('controller_page.firmware.other_board', {
               chip: check.image.chip ?? '',
@@ -270,7 +286,12 @@
           <button
             type="button"
             class="primary"
-            disabled={busy || running || !mayChange || !check.fits || !device.key_stored}
+            disabled={busy ||
+              running ||
+              !mayChange ||
+              !check.fits ||
+              !device.key_stored ||
+              (check.board_matches === false && check.image.board !== null)}
             onclick={startUpdate}
           >
             <Upload />{t('controller_page.firmware.update')}
@@ -279,7 +300,11 @@
       {/if}
       {#if update && update.state !== 'idle'}
         <div role="status">
-          {#if update.state === 'running'}
+          {#if update.state === 'confirming'}
+            <p class="hint">
+              {t('controller_page.firmware.confirming', { after: update.firmware_after ?? '–' })}
+            </p>
+          {:else if update.state === 'running'}
             <progress max={update.total} value={update.sent}></progress>
             <p class="hint">
               {t('controller_page.firmware.progress', {
@@ -295,6 +320,16 @@
                 after: update.firmware_after ?? '–',
               })}
             </p>
+            {#if update.warning}
+              <p class="hint">
+                {t(
+                  update.warning === 'firmware_unchanged'
+                    ? 'controller_page.firmware.warning.unchanged'
+                    : 'controller_page.firmware.warning.other_version',
+                  { version: update.version ?? '–' },
+                )}
+              </p>
+            {/if}
           {:else}
             <p class="error">
               {updateError(update.error ?? '')}{#if update.detail}<br /><code>

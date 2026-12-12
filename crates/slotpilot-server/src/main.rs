@@ -390,12 +390,9 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
             auth.clone(),
             app.clone(),
         )))
-        .merge(controller_api::router(controller_api::ControllerState {
-            auth: auth.clone(),
-            app: app.clone(),
-            db: db.clone(),
-            firmware: firmware::FirmwareUpdates::default(),
-        }))
+        .merge(controller_api::router(
+            controller_api::ControllerState::new(auth.clone(), app.clone(), db.clone()),
+        ))
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),
             app: app.clone(),
