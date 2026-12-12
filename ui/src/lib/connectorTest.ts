@@ -192,16 +192,7 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
     case 'leave':
       return line(t('connector_test.log.leave', { lane: lane(entry.lane) }), 'event');
     case 'chaos':
-      return line(
-        entry.button !== null
-          ? t('connector_test.log.chaos_button', { number: entry.button + 1 })
-          : entry.lane !== null
-            ? t('connector_test.log.chaos_lane', { lane: lane(entry.lane) })
-            : t('connector_test.log.chaos'),
-        'event',
-      );
-    case 'chaos_released':
-      return line(t('connector_test.log.chaos_released', { number: entry.button + 1 }), 'event');
+      return line(t('connector_test.log.chaos_lane', { lane: lane(entry.lane) }), 'event');
     case 'inputs': {
       const changed = entry.changed
         .map((pin) => `${pinText(pins, pin.input)}→${pin.high ? 'H' : 'L'}`)

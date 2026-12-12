@@ -204,25 +204,21 @@ pub enum LogItem {
     Stopped {
         idle: bool,
     },
+    /// A car of `lane` (counting from 0) reached the sensor of the
+    /// simulator.
     Pass {
         lane: usize,
         at_ms: u64,
     },
+    /// It left the sensor again.
     Leave {
         lane: usize,
         at_ms: u64,
     },
-    /// Chaos button `button` (counting from 0 in the settings) pressed;
-    /// `lane` for the simulator's buttons.
+    /// The chaos button of `lane` (counting from 0) pressed on the
+    /// simulator.
     Chaos {
-        #[schema(required = true)]
-        button: Option<usize>,
-        #[schema(required = true)]
-        lane: Option<usize>,
-        at_ms: u64,
-    },
-    ChaosReleased {
-        button: usize,
+        lane: usize,
         at_ms: u64,
     },
     Inputs {
@@ -1080,19 +1076,17 @@ impl ConnectorTest {
             let mut lost = false;
             loop {
                 match events.try_recv() {
+                    // An OSRP device cut the power on its own (its
+                    // watchdog).
+                    Ok(TrackEvent::PowerCut { at }) => self.log(LogItem::PowerCut {
+                        at_ms: clock_ms(at),
+                    }),
+                    // The test wires no lanes and no chaos buttons, so none
+                    // of these come.
                     Ok(
-                        event @ (TrackEvent::Pass { .. }
+                        TrackEvent::Pass { .. }
                         | TrackEvent::Leave { .. }
-                        | TrackEvent::PowerCut { .. }),
-                    ) => {
-                        if let Some(item) = track_item(event) {
-                            self.log(item);
-                        }
-                    }
-                    // Chaos comes with its button on the extra stream; the
-                    // test wires no refuel points and no timing points.
-                    Ok(
-                        TrackEvent::Chaos { .. }
+                        | TrackEvent::Chaos { .. }
                         | TrackEvent::ChaosSwitch { .. }
                         | TrackEvent::Sector { .. }
                         | TrackEvent::SpeedTrap { .. }
@@ -1158,9 +1152,9 @@ pub enum SimAction {
     Chaos,
 }
 
-/// The log entry for a track event; none for refuel points, timing
-/// points, speed traps and start lights of the controller's own, which the test
-/// neither wires nor simulates.
+/// The log entry for a track event of the simulator under test; none for
+/// refuel points, timing points, speed traps, start lights of its own and
+/// chaos without a lane, which the test does not simulate.
 fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
         TrackEvent::Pass { lane, at } => LogItem::Pass {
@@ -1171,8 +1165,10 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             lane,
             at_ms: clock_ms(at),
         },
-        TrackEvent::Chaos { lane, at } => LogItem::Chaos {
-            button: None,
+        TrackEvent::Chaos {
+            lane: Some(lane),
+            at,
+        } => LogItem::Chaos {
             lane,
             at_ms: clock_ms(at),
         },
@@ -1186,6 +1182,7 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
         | TrackEvent::FalseStart { .. }
         | TrackEvent::RefuelEnter { .. }
         | TrackEvent::RefuelExit { .. }
+        | TrackEvent::Chaos { lane: None, .. }
         | TrackEvent::ChaosSwitch { .. } => return None,
     })
 }
@@ -1194,15 +1191,6 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
 /// `inputs` is the input state before, kept up to date.
 fn legacy_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogItem> {
     match event {
-        InputEvent::ChaosPressed { button, at } => Some(LogItem::Chaos {
-            button: Some(button),
-            lane: None,
-            at_ms: clock_ms(at),
-        }),
-        InputEvent::ChaosReleased { button, at } => Some(LogItem::ChaosReleased {
-            button,
-            at_ms: clock_ms(at),
-        }),
         InputEvent::InputsChanged { inputs: now, at } => {
             let changed = (0..count)
                 .filter(|bit| (*inputs ^ now) >> bit & 1 == 1)
@@ -1218,9 +1206,11 @@ fn legacy_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogI
             })
         }
         InputEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
-        // Passes and freed sensors come on the connection; the test wires
-        // no refuel points, timing points or speed traps.
+        // The test wires no lanes and no chaos buttons, so none of these
+        // come.
         InputEvent::Pass { .. }
+        | InputEvent::ChaosPressed { .. }
+        | InputEvent::ChaosReleased { .. }
         | InputEvent::SensorFree { .. }
         | InputEvent::TimingPoint { .. }
         | InputEvent::SpeedTrap { .. }
@@ -1758,9 +1748,7 @@ mod tests {
         test.simulate(SimAction::Chaos, 0).unwrap();
         assert_eq!(test.simulate(SimAction::Pass, 5), Err(TestError::Invalid));
         let status = wait_for(&test, |s| {
-            has(s, |item| {
-                matches!(item, LogItem::Chaos { lane: Some(0), .. })
-            })
+            has(s, |item| matches!(item, LogItem::Chaos { lane: 0, .. }))
         });
         assert!(has(&status, |item| matches!(
             item,

@@ -167,11 +167,8 @@ describe('logLine', () => {
     expect(logLine(entry(4, { kind: 'received', hex: '49 0f' }), t).text).toBe('← 49 0f');
   });
 
-  it('names chaos buttons from 1', () => {
-    expect(logLine(entry(1, { kind: 'chaos', button: 0, lane: null, at_ms: 0 }), t).text).toBe(
-      'Chaos button 1 pressed',
-    );
-    expect(logLine(entry(1, { kind: 'chaos', button: null, lane: 1, at_ms: 0 }), t).text).toBe(
+  it("names the simulator's chaos buttons by their lane", () => {
+    expect(logLine(entry(1, { kind: 'chaos', lane: 1, at_ms: 0 }), t).text).toBe(
       'Lane 2: chaos button pressed',
     );
   });
