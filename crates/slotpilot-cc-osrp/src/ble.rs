@@ -691,7 +691,7 @@ mod tests {
     }
 
     #[test]
-    fn another_host_takes_the_device_over() {
+    fn another_host_is_refused_while_one_holds_the_device() {
         let (air, _ble, fake) = one_device(MIN_MTU);
         let ours = start(
             BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
@@ -699,18 +699,28 @@ mod tests {
             Timing::default(),
         )
         .unwrap();
-        // Another host connects and subscribes: the device is its now.
+        // Another host on a second link asks INFO, hears held=1 and leaves
+        // the device alone.
+        let theirs = start(
+            BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
+            config(),
+            Timing::default(),
+        );
+        assert!(matches!(theirs, Err(OpenError::Held)));
+        state(&fake).set_input(1, Level::Low);
+        assert!(matches!(next(&ours), TrackEvent::Pass { lane: 0, .. }));
+        assert!(ours.controller.ended().is_none());
+        // Once ours says BYE, the other host may greet it.
+        drop(ours);
+        wait_until("BYE", || !state(&fake).received_starting("BYE").is_empty());
         let theirs = start(
             BleStream::open(air.connect("dev-1").unwrap()).unwrap(),
             config(),
             Timing::default(),
         )
         .unwrap();
-        wait_until("our connection to end", || {
-            ours.controller.ended().is_some()
-        });
-        state(&fake).set_input(1, Level::Low);
-        assert!(matches!(next(&theirs), TrackEvent::Pass { lane: 0, .. }));
+        state(&fake).set_input(1, Level::High);
+        assert!(matches!(next(&theirs), TrackEvent::Leave { lane: 0, .. }));
     }
 
     #[test]

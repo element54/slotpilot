@@ -19,6 +19,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, ErrorKind, Read, Write};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
@@ -413,6 +414,7 @@ where
             safe: hello.safe,
             jobs: VecDeque::new(),
             settings_changed: 0,
+            closing: false,
             next_job: 0,
             settings: None,
             transport: None,
@@ -707,6 +709,9 @@ impl From<RequestError> for SettingsError {
     }
 }
 
+/// How long closing waits for the session to end.
+const CLOSE_WAIT: Duration = Duration::from_secs(1);
+
 /// How long a command about settings may take.
 const SETTINGS_WAIT: Duration = Duration::from_secs(5);
 
@@ -739,26 +744,20 @@ impl std::fmt::Display for RequestError {
 
 impl std::error::Error for RequestError {}
 
-/// The data lines of a response so far. A command sent again may be
-/// answered afresh from its first line on, or the first answer may go on
-/// (section 2): after sending again, the first line coming again starts the
-/// lines afresh, so none is lost and none counted twice.
+/// The data lines of a response so far. A command is sent again only once
+/// no line came for it for a while (section 2); the device then answers it
+/// afresh from its first line, so the lines before are forgotten.
 #[derive(Default)]
 struct DataLines {
     lines: Vec<Vec<String>>,
-    resent: bool,
 }
 
 impl DataLines {
     fn sent_again(&mut self) {
-        self.resent = true;
+        self.lines.clear();
     }
 
     fn push(&mut self, words: Vec<String>) {
-        if self.resent && self.lines.first() == Some(&words) {
-            self.lines.clear();
-            self.resent = false;
-        }
         self.lines.push(words);
     }
 
@@ -1001,6 +1000,8 @@ struct State {
     jobs: VecDeque<Job>,
     /// Counts the `SETTING` events taken in.
     settings_changed: u64,
+    /// The controller was closed: the session ends with `BYE`.
+    closing: bool,
     /// Numbers the jobs.
     next_job: u64,
     /// The settings read last, for when they may not be read now.
@@ -1013,11 +1014,18 @@ struct State {
 struct Job {
     /// To take it out of the queue when its asker gives up.
     id: u64,
+    /// `QUEUED`, then `SENT` by the worker or `CANCELLED` by the asker,
+    /// whichever comes first: a command given up on is never sent.
+    fate: Arc<AtomicU8>,
     command: Command,
     reply: Sender<Result<Response, RequestError>>,
     /// Checked right before it is sent; if it says no, it is not.
     guard: Option<Guard>,
 }
+
+const QUEUED: u8 = 0;
+const SENT: u8 = 1;
+const CANCELLED: u8 = 2;
 
 /// Says whether a command may go to the device now, e.g. only while no run
 /// is under way.
@@ -1109,6 +1117,18 @@ impl OsrpController {
     /// How many `SETTING` events the device reported in this connection.
     pub fn settings_changed(&self) -> u64 {
         self.shared.lock().settings_changed
+    }
+
+    /// Ends the session with `BYE` (the device's outputs go to their safe
+    /// level) and the connection, also while others still hold this
+    /// controller, e.g. a race that has not got its next one yet; waits a
+    /// moment for it, so that the device is free for the next connection.
+    pub fn close(&self) {
+        self.shared.lock().closing = true;
+        let until = Instant::now() + CLOSE_WAIT;
+        while self.shared.lock().ended.is_none() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(2));
+        }
     }
 
     /// Notes which way the bytes go, which decides whether secrets may be
@@ -1218,6 +1238,7 @@ impl OsrpController {
         guard: Option<Guard>,
     ) -> Result<Response, RequestError> {
         let (reply, answer) = mpsc::channel();
+        let fate = Arc::new(AtomicU8::new(QUEUED));
         let id = {
             let mut state = self.shared.lock();
             if state.ended.is_some() {
@@ -1227,20 +1248,32 @@ impl OsrpController {
             let id = state.next_job;
             state.jobs.push_back(Job {
                 id,
+                fate: fate.clone(),
                 command,
                 reply,
                 guard,
             });
             id
         };
-        match answer.recv_timeout(wait) {
+        let answered = |result| match result {
             Ok(result) => result,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                // Given up: not sent later, e.g. after a break.
-                self.shared.lock().jobs.retain(|job| job.id != id);
-                Err(RequestError::NoAnswer)
-            }
+            Err(mpsc::RecvTimeoutError::Timeout) => Err(RequestError::NoAnswer),
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(RequestError::Closed),
+        };
+        match answer.recv_timeout(wait) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if fate
+                    .compare_exchange(QUEUED, CANCELLED, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+                {
+                    // Given up before it went: never sent, e.g. after a break.
+                    self.shared.lock().jobs.retain(|job| job.id != id);
+                    return Err(RequestError::NoAnswer);
+                }
+                // It went out meanwhile: its answer decides.
+                answered(answer.recv_timeout(wait))
+            }
+            result => answered(result),
         }
     }
 
@@ -1379,6 +1412,12 @@ enum Refused {
 }
 
 impl<P: Read + Write> Worker<P> {
+    /// Whether nobody wants the connection any more: the controller was
+    /// dropped (the worker holds the only other reference) or closed.
+    fn let_go(&self) -> bool {
+        Arc::strong_count(&self.shared) <= 1 || self.shared.lock().closing
+    }
+
     fn run(mut self, passes: &Sender<TrackEvent>, inputs: &Sender<InputEvent>) {
         // Whether the session is given up on a working connection, so the
         // device hears BYE.
@@ -1427,7 +1466,7 @@ impl<P: Read + Write> Worker<P> {
         let mut heard = Instant::now();
         let mut last_sent = Instant::now();
         // The worker holds one reference; the controller handle the other.
-        while Arc::strong_count(&self.shared) > 1 {
+        while !self.let_go() {
             let mut lines: Vec<_> = self.wire.backlog.drain(..).collect();
             match self.wire.read() {
                 Ok(read) => lines.extend(read),
@@ -1471,7 +1510,7 @@ impl<P: Read + Write> Worker<P> {
         let until = Instant::now() + timing.resume_within;
         let mut why = String::from("not tried");
         loop {
-            if Arc::strong_count(&self.shared) <= 1 {
+            if self.let_go() {
                 return Err(Ended::Closed);
             }
             if Instant::now() >= until {
@@ -1803,21 +1842,21 @@ impl<P: Read + Write> Worker<P> {
             Vec::new()
         };
         let changed = self.sent.as_ref() != Some(&wanted);
-        let job = if may_set && changed && !wanted.is_empty() {
+        // Outputs and releases go before commands given through the
+        // controller; a job is taken from the queue only to be sent now.
+        let outputs_due = may_set && changed && !wanted.is_empty();
+        let job = if outputs_due || !releases.is_empty() {
             None
         } else {
             self.next_job()
         };
-        let (command, outputs, reply) = if may_set && changed && !wanted.is_empty() {
+        let (command, outputs, reply) = if outputs_due {
             (
                 Command::Out(wanted.iter().map(|(&pin, &level)| (pin, level)).collect()),
                 Some(wanted.clone()),
                 None,
             )
         } else if !releases.is_empty() {
-            if let Some(job) = job {
-                self.shared.lock().jobs.push_front(job);
-            }
             (Command::Release(releases.clone()), None, None)
         } else if let Some(Job { command, reply, .. }) = job {
             (command, None, Some(reply))
@@ -1859,7 +1898,15 @@ impl<P: Read + Write> Worker<P> {
                 Some(guard) if !guard() => {
                     let _ = job.reply.send(Err(RequestError::NotNow));
                 }
-                _ => return Some(job),
+                // Sent only if its asker has not given up on it.
+                _ if job
+                    .fate
+                    .compare_exchange(QUEUED, SENT, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok() =>
+                {
+                    return Some(job);
+                }
+                _ => {}
             }
         }
     }
@@ -2971,18 +3018,26 @@ mod tests {
     #[test]
     fn data_lines_of_an_answer_sent_again_count_once() {
         let words = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
-        // The first answer goes on after the command was sent again.
-        let mut going_on = DataLines::default();
-        going_on.push(words("PIN 1"));
-        going_on.sent_again();
-        going_on.push(words("PIN 2"));
-        assert_eq!(going_on.take(), [words("PIN 1"), words("PIN 2")]);
-        // The command is answered afresh from its first line.
-        let mut afresh = DataLines::default();
-        afresh.push(words("PIN 1"));
-        afresh.sent_again();
-        afresh.push(words("PIN 1"));
-        afresh.push(words("PIN 2"));
-        assert_eq!(afresh.take(), [words("PIN 1"), words("PIN 2")]);
+        // The first answer's lines, some lost, then the answer afresh.
+        let mut lines = DataLines::default();
+        lines.push(words("PIN 2"));
+        lines.sent_again();
+        for pin in ["PIN 1", "PIN 2", "PIN 3"] {
+            lines.push(words(pin));
+        }
+        assert_eq!(
+            lines.take(),
+            [words("PIN 1"), words("PIN 2"), words("PIN 3")]
+        );
+    }
+
+    #[test]
+    fn a_closed_controller_says_bye_although_others_hold_it() {
+        let (osrp, fake) = connect();
+        let kept = osrp.controller.clone();
+        osrp.controller.close();
+        assert!(kept.ended().is_some());
+        assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+        assert!(state(&fake).safe);
     }
 }
