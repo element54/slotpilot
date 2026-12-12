@@ -580,6 +580,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/diagnostics/connector/pins': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Set up the pins of the device under test
+     * @description Each pin as an input (with its pull resistor), an output or off; a pin
+     *     not listed is off. The connection to the device opens again with them,
+     *     which `GET` shows as connecting. Only for OSRP devices: the legacy
+     *     controllers' pins are what they are.
+     *
+     *     Role: administrator.
+     */
+    put: operations['setConnectorTestPins'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/connector/raw': {
     parameters: {
       query?: never;
@@ -2148,11 +2173,6 @@ export interface components {
       version: string;
     };
     /**
-     * @description The level at which inputs are active.
-     * @enum {string}
-     */
-    ActiveLevel: 'low' | 'high';
-    /**
      * @description An event in a race worth announcing. `lane` counts from 0; times are
      *     milliseconds.
      */
@@ -2714,9 +2734,9 @@ export interface components {
           type: 'revoke_correction';
         };
     /**
-     * @description The connector to test, as a page sends it: its settings, the inputs of
-     *     the lanes' sensors and of chaos buttons, and whether raw bytes are
-     *     logged.
+     * @description The connector to test, as a page sends it: its settings, and whether
+     *     raw bytes are logged. An OSRP device's pins are set up at first as what
+     *     each can be, then as chosen (`PUT /api/diagnostics/connector/pins`).
      */
     ConnectorTestStart:
       | {
@@ -2726,56 +2746,41 @@ export interface components {
           raw?: boolean;
         }
       | {
-          active: components['schemas']['ActiveLevel'];
-          chaos?: number[];
           /** @enum {string} */
           kind: 'legacy_arduino_due';
           port: string;
           raw?: boolean;
-          sensors?: number[];
         }
       | {
-          active: components['schemas']['ActiveLevel'];
-          chaos?: number[];
           host?: string | null;
           /** @enum {string} */
           kind: 'osrp_tcp';
           /** Format: int32 */
           port?: number | null;
           raw?: boolean;
-          sensors?: number[];
           uid?: string | null;
         }
       | {
-          active: components['schemas']['ActiveLevel'];
-          chaos?: number[];
           /** @enum {string} */
           kind: 'osrp_ble';
           raw?: boolean;
-          sensors?: number[];
           uid: string;
         }
       | {
-          active: components['schemas']['ActiveLevel'];
-          chaos?: number[];
           /** @enum {string} */
           kind: 'osrp_serial';
           port: string;
           raw?: boolean;
-          sensors?: number[];
         }
       | {
-          active: components['schemas']['ActiveLevel'];
           /**
            * Format: int32
            * @description Missing: the only box plugged in.
            */
           box_number?: number | null;
-          chaos?: number[];
           /** @enum {string} */
           kind: 'legacy_usb_box';
           raw?: boolean;
-          sensors?: number[];
         };
     /** @description A capability of the device. */
     ControllerCapability: {
@@ -3853,6 +3858,10 @@ export interface components {
           /** @enum {string} */
           kind: 'outputs';
           outputs: boolean[] | null;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'pins_changed';
         };
     /** @description Service settings for administrators: `GET` and `PUT /api/settings`. */
     LoginSettings: {
@@ -5435,6 +5444,47 @@ export interface components {
       /** @description Every output's level, `true` high; `null` hands them back. */
       outputs?: boolean[] | null;
     };
+    /**
+     * @description A pin of the device under test: what it can be and what it is set up
+     *     as.
+     */
+    TestPin: {
+      /** @description It can be an input, or an output. */
+      input: boolean;
+      label: string;
+      mode: components['schemas']['TestPinMode'];
+      /** Format: int32 */
+      number: number;
+      output: boolean;
+      /** @description `none` unless it is an input. */
+      pull: components['schemas']['TestPinPull'];
+      pull_down: boolean;
+      /** @description As an input, it can be pulled up, or down. */
+      pull_up: boolean;
+    };
+    /** @description How a pin is to be set up. */
+    TestPinChoice: {
+      mode: components['schemas']['TestPinMode'];
+      /** Format: int32 */
+      number: number;
+      /** @description For an input; `none` if left out. */
+      pull?: components['schemas']['TestPinPull'];
+    };
+    /**
+     * @description What a pin is set up as.
+     * @enum {string}
+     */
+    TestPinMode: 'off' | 'input' | 'output';
+    /**
+     * @description The pull resistor of an input.
+     * @enum {string}
+     */
+    TestPinPull: 'none' | 'up' | 'down';
+    /** @description How the pins of the device under test are to be set up. */
+    TestPins: {
+      /** @description Each pin to set up; a pin not listed is off. */
+      pins: components['schemas']['TestPinChoice'][];
+    };
     /** @description What to press on the simulator under test, on which lane. */
     TestSimAction: {
       action: components['schemas']['SimAction'];
@@ -5454,13 +5504,19 @@ export interface components {
       entries: components['schemas']['LogEntry'][];
       io: components['schemas']['IoDto'] | null;
       kind: components['schemas']['TestKind'] | null;
-      /** @description Lanes: sensors of the legacy test, or the simulator's lanes. */
+      /** @description The simulator's lanes; 0 for a controller. */
       lanes: number;
       /**
        * Format: int64
        * @description The `seq` to ask for next.
        */
       next: number;
+      /**
+       * @description Every pin of a device whose pins the test sets up (OSRP), once
+       *     connected; empty for the legacy controllers, whose pins are what
+       *     they are, and the simulator.
+       */
+      pin_setup: components['schemas']['TestPin'][];
       /**
        * @description The pins the controller names, once connected; empty if it names
        *     none.
@@ -7917,6 +7973,79 @@ export interface operations {
         };
       };
       /** @description No test runs (`test_not_running`), or the controller cannot do this or has another number of outputs (`unsupported`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'test_not_running' | 'unsupported';
+          };
+        };
+      };
+    };
+  };
+  setConnectorTestPins: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TestPins'];
+      };
+    };
+    responses: {
+      /** @description Set up; the connection opens again */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not the expected JSON, a pin the device lacks, one given twice or one it cannot set up so (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description No test runs (`test_not_running`), or its controller's pins cannot be set up (`unsupported`) */
       409: {
         headers: {
           [name: string]: unknown;

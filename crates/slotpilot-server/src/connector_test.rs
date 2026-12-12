@@ -1,22 +1,23 @@
 //! Testing a connector by hand: an administrator chooses a connector and
 //! its settings, connects, and follows a log of what it reports:
-//! recognised events, input changes and, if wanted, the raw bytes on the
-//! wire. The outputs of
-//! a legacy controller (the Arduino Due or the USB box) can be set
-//! directly; the simulator's passes and chaos buttons can be pressed.
+//! input changes and, if wanted, the raw bytes on the wire. A controller's
+//! outputs can be set directly; an OSRP device's pins are set up as the
+//! administrator chooses (at first each as what it can be), and the
+//! connection is opened again for each change. The simulator's passes and
+//! chaos buttons can be pressed.
 //!
 //! A test of a legacy controller takes the device: the service's own
 //! connection is suspended ([`Link::suspend`]) until the test ends.
 //! A test nobody looks at any more ends by itself.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
 use slotpilot_cc_legacy::{
     due::{Legacy, LegacyController},
@@ -24,9 +25,7 @@ use slotpilot_cc_legacy::{
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::Simulator;
-use slotpilot_cc_wiring::{
-    ChaosButton, Input, InputEvent, Inputs, LaneConfig, Level, Traffic, WiringConfig,
-};
+use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
 use slotpilot_core::Timestamp;
 
 use crate::app::{IoDto, PinNameDto};
@@ -52,14 +51,9 @@ pub enum TestSpec {
     Simulator {
         lanes: usize,
     },
+    /// A controller: a legacy one or an OSRP device.
     Legacy {
         device: Device,
-        /// The start/finish sensor of each lane, by input number.
-        sensors: Vec<u8>,
-        /// Chaos buttons, by input number.
-        chaos: Vec<u8>,
-        /// The level at which sensors and buttons are active.
-        active: Level,
     },
 }
 
@@ -114,36 +108,14 @@ impl TestSpec {
         }
     }
 
-    fn config(&self) -> Option<WiringConfig> {
-        let TestSpec::Legacy {
-            sensors,
-            chaos,
-            active,
-            ..
-        } = self
-        else {
+    /// The wiring a test of a controller asks for: no lanes, its pins set
+    /// up as `pins` says.
+    fn config(&self, pins: &PinSetup) -> Option<WiringConfig> {
+        let TestSpec::Legacy { .. } = self else {
             return None;
         };
-        let input = |number| Input {
-            number,
-            active: *active,
-        };
-        let lanes = sensors
-            .iter()
-            .map(|sensor| LaneConfig::new(input(*sensor), None))
-            .collect();
-        let mut config = WiringConfig::new(lanes);
-        config.chaos_buttons = chaos
-            .iter()
-            .map(|number| ChaosButton {
-                input: input(*number),
-                lane: None,
-                // The log shows a switch's changes as presses and releases.
-                switch: false,
-            })
-            .collect();
-        // An OSRP device shows every pin and switches its outputs.
-        config.pin_setup = slotpilot_cc_wiring::PinSetup::Every;
+        let mut config = WiringConfig::new(Vec::new());
+        config.pin_setup = pins.clone();
         Some(config)
     }
 }
@@ -276,6 +248,100 @@ pub enum LogItem {
         #[schema(required = true)]
         outputs: Option<Vec<bool>>,
     },
+    /// The pins were set up anew; the connection opens again.
+    PinsChanged,
+}
+
+/// What a pin is set up as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TestPinMode)]
+pub enum PinModeDto {
+    /// Not set up.
+    Off,
+    Input,
+    Output,
+}
+
+/// The pull resistor of an input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TestPinPull)]
+pub enum PullDto {
+    None,
+    Up,
+    Down,
+}
+
+/// A pin of the device under test: what it can be and what it is set up
+/// as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct TestPin {
+    pub number: u8,
+    pub label: String,
+    /// It can be an input, or an output.
+    pub input: bool,
+    pub output: bool,
+    /// As an input, it can be pulled up, or down.
+    pub pull_up: bool,
+    pub pull_down: bool,
+    pub mode: PinModeDto,
+    /// `none` unless it is an input.
+    pub pull: PullDto,
+}
+
+/// How a pin is to be set up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = TestPinChoice)]
+pub struct PinChoice {
+    pub number: u8,
+    pub mode: PinModeDto,
+    /// For an input; `none` if left out.
+    #[serde(default = "no_pull")]
+    pub pull: PullDto,
+}
+
+fn no_pull() -> PullDto {
+    PullDto::None
+}
+
+impl From<PullDto> for Pull {
+    fn from(pull: PullDto) -> Pull {
+        match pull {
+            PullDto::None => Pull::None,
+            PullDto::Up => Pull::Up,
+            PullDto::Down => Pull::Down,
+        }
+    }
+}
+
+impl From<Pull> for PullDto {
+    fn from(pull: Pull) -> PullDto {
+        match pull {
+            Pull::None => PullDto::None,
+            Pull::Up => PullDto::Up,
+            Pull::Down => PullDto::Down,
+        }
+    }
+}
+
+impl PinChoice {
+    /// The pin's mode, if `pin` can be set up so.
+    fn mode_for(self, pin: &slotpilot_cc::PinName) -> Option<PinMode> {
+        match (self.mode, self.pull) {
+            (PinModeDto::Off, _) => Some(PinMode::Off),
+            (PinModeDto::Output, _) => pin.output.then_some(PinMode::Output),
+            (PinModeDto::Input, pull) => {
+                let pulled = match pull {
+                    PullDto::None => true,
+                    PullDto::Up => pin.pull_up,
+                    PullDto::Down => pin.pull_down,
+                };
+                (pin.input && pulled).then_some(PinMode::Input(pull.into()))
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
@@ -299,13 +365,17 @@ pub struct TestStatus {
     #[schema(required = true)]
     pub box_number: Option<u8>,
     pub state: TestState,
-    /// Lanes: sensors of the legacy test, or the simulator's lanes.
+    /// The simulator's lanes; 0 for a controller.
     pub lanes: usize,
     #[schema(required = true)]
     pub io: Option<IoDto>,
     /// The pins the controller names, once connected; empty if it names
     /// none.
     pub pins: Vec<PinNameDto>,
+    /// Every pin of a device whose pins the test sets up (OSRP), once
+    /// connected; empty for the legacy controllers, whose pins are what
+    /// they are, and the simulator.
+    pub pin_setup: Vec<TestPin>,
     /// Whether the outputs are set directly.
     pub direct_outputs: bool,
     #[schema(required = true)]
@@ -403,6 +473,37 @@ impl Hardware {
             }
         }
         Ok(())
+    }
+
+    /// Each pin with what it can be and is set up as; empty for the legacy
+    /// controllers.
+    fn pin_setup(&self) -> Vec<TestPin> {
+        let Hardware::Osrp(device) = self else {
+            return Vec::new();
+        };
+        let setup = device.setup();
+        device
+            .info()
+            .pins
+            .into_iter()
+            .map(|pin| {
+                let (mode, pull) = match setup.get(&pin.number) {
+                    Some(PinMode::Input(pull)) => (PinModeDto::Input, (*pull).into()),
+                    Some(PinMode::Output) => (PinModeDto::Output, PullDto::None),
+                    Some(PinMode::Off) | None => (PinModeDto::Off, PullDto::None),
+                };
+                TestPin {
+                    number: pin.number,
+                    label: pin.label,
+                    input: pin.input,
+                    output: pin.output,
+                    pull_up: pin.pull_up,
+                    pull_down: pin.pull_down,
+                    mode,
+                    pull,
+                }
+            })
+            .collect()
     }
 
     /// The box number of a USB box; 1 if its firmware does not know it.
@@ -540,6 +641,10 @@ struct Inner {
     stop: bool,
     legacy: Option<Hardware>,
     direct_outputs: bool,
+    /// How an OSRP device's pins are set up.
+    pin_setup: PinSetup,
+    /// The pins were chosen anew: the connection opens again.
+    reconfigure: bool,
     sim: Option<Simulator>,
     sim_controller: Option<Arc<dyn Controller>>,
 }
@@ -588,6 +693,8 @@ impl ConnectorTest {
                 stop: false,
                 legacy: None,
                 direct_outputs: false,
+                pin_setup: PinSetup::Every,
+                reconfigure: false,
                 sim: None,
                 sim_controller: None,
             })),
@@ -615,17 +722,12 @@ impl ConnectorTest {
     pub fn start(&self, spec: TestSpec, raw: bool) -> Result<(), TestError> {
         let valid = match &spec {
             TestSpec::Simulator { lanes } => (1..=MAX_SIM_LANES).contains(lanes),
-            TestSpec::Legacy {
-                device, sensors, ..
-            } => {
-                let found = match device {
-                    Device::Serial(port) | Device::Osrp(port) => !port.trim().is_empty(),
-                    Device::OsrpTcp(_) => true,
-                    Device::OsrpBle(uid) => !uid.trim().is_empty(),
-                    Device::UsbBox(number) => *number != Some(0),
-                };
-                found && sensors.len() <= MAX_SIM_LANES
-            }
+            TestSpec::Legacy { device } => match device {
+                Device::Serial(port) | Device::Osrp(port) => !port.trim().is_empty(),
+                Device::OsrpTcp(_) => true,
+                Device::OsrpBle(uid) => !uid.trim().is_empty(),
+                Device::UsbBox(number) => *number != Some(0),
+            },
         };
         if !valid {
             return Err(TestError::Invalid);
@@ -643,6 +745,8 @@ impl ConnectorTest {
             inner.last_seen = now;
             inner.stop = false;
             inner.direct_outputs = false;
+            inner.pin_setup = PinSetup::Every;
+            inner.reconfigure = false;
             let (port, box_number) = spec.place();
             inner.push(LogItem::Connecting {
                 controller: spec.kind(),
@@ -716,6 +820,38 @@ impl ConnectorTest {
         Ok(())
     }
 
+    /// Sets up the pins of the OSRP device under test as chosen (a pin not
+    /// given is off) and opens the connection again with them. `Invalid`
+    /// for a pin the device lacks or one it cannot set up so; `Unsupported`
+    /// for a controller whose pins are what they are.
+    pub fn set_pins(&self, choices: &[PinChoice]) -> Result<(), TestError> {
+        let mut inner = self.lock();
+        let Some(Hardware::Osrp(device)) = inner.legacy.clone() else {
+            return Err(if inner.state.active() {
+                TestError::Unsupported
+            } else {
+                TestError::NotRunning
+            });
+        };
+        let pins = device.info().pins;
+        let mut chosen = BTreeMap::new();
+        for choice in choices {
+            let pin = pins
+                .iter()
+                .find(|pin| pin.number == choice.number)
+                .ok_or(TestError::Invalid)?;
+            let mode = choice.mode_for(pin).ok_or(TestError::Invalid)?;
+            if chosen.insert(choice.number, mode).is_some() {
+                return Err(TestError::Invalid);
+            }
+        }
+        chosen.retain(|_, mode| *mode != PinMode::Off);
+        inner.pin_setup = PinSetup::Chosen(chosen);
+        inner.reconfigure = true;
+        inner.push(LogItem::PinsChanged);
+        Ok(())
+    }
+
     /// Presses something on the simulator under test: a pass, a car
     /// leaving the sensor, or a chaos button.
     pub fn simulate(&self, action: SimAction, lane: usize) -> Result<(), TestError> {
@@ -752,9 +888,7 @@ impl ConnectorTest {
         let (kind, (port, box_number), lanes) = match &inner.spec {
             None => (None, (None, None), 0),
             Some(spec @ TestSpec::Simulator { lanes }) => (Some(spec.kind()), spec.place(), *lanes),
-            Some(spec @ TestSpec::Legacy { sensors, .. }) => {
-                (Some(spec.kind()), spec.place(), sensors.len())
-            }
+            Some(spec @ TestSpec::Legacy { .. }) => (Some(spec.kind()), spec.place(), 0),
         };
         let controller: Option<Arc<dyn Controller>> = match &inner.legacy {
             Some(legacy) => Some(legacy.controller()),
@@ -792,6 +926,12 @@ impl ConnectorTest {
                         .map(PinNameDto::from)
                         .collect()
                 })
+                .unwrap_or_default(),
+            pin_setup: inner
+                .legacy
+                .as_ref()
+                .filter(|_| connected)
+                .map(Hardware::pin_setup)
                 .unwrap_or_default(),
             direct_outputs: inner.direct_outputs,
             clock_ms: controller
@@ -848,15 +988,31 @@ impl ConnectorTest {
     /// Tests a legacy controller, with the service's own connection
     /// suspended meanwhile.
     fn run_legacy(&self, spec: &TestSpec) {
-        let (Some(config), TestSpec::Legacy { device, .. }) = (spec.config(), spec) else {
+        let TestSpec::Legacy { device } = spec else {
             return;
         };
         self.link.suspend(true);
-        self.legacy_on(device, config);
+        loop {
+            let pins = self.lock().pin_setup.clone();
+            let Some(config) = spec.config(&pins) else {
+                break;
+            };
+            if !self.legacy_on(device, config) {
+                break;
+            }
+            let (port, box_number) = spec.place();
+            self.lock().push(LogItem::Connecting {
+                controller: spec.kind(),
+                port,
+                box_number,
+            });
+        }
         self.link.suspend(false);
     }
 
-    fn legacy_on(&self, device: &Device, config: WiringConfig) {
+    /// Tests the controller until the test ends (`false`) or its pins are
+    /// chosen anew (`true`: open it again).
+    fn legacy_on(&self, device: &Device, config: WiringConfig) -> bool {
         let deadline = Instant::now() + self.timing.port_retry;
         let legacy = loop {
             let test = self.clone();
@@ -890,7 +1046,7 @@ impl ConnectorTest {
                             detail: failure.detail,
                         },
                     );
-                    return;
+                    return false;
                 }
             }
         };
@@ -914,9 +1070,12 @@ impl ConnectorTest {
             hardware: legacy,
             inputs: extra,
         } = legacy;
-        let (state, item) = loop {
+        let ended = loop {
             if let Some(idle) = self.should_stop() {
-                break (TestState::Stopped, LogItem::Stopped { idle });
+                break Some((TestState::Stopped, LogItem::Stopped { idle }));
+            }
+            if self.lock().reconfigure {
+                break None;
             }
             let mut lost = false;
             loop {
@@ -957,11 +1116,24 @@ impl ConnectorTest {
             }
             if lost {
                 let detail = legacy.ended();
-                break (TestState::Lost, LogItem::Lost { detail });
+                break Some((TestState::Lost, LogItem::Lost { detail }));
             }
             thread::sleep(POLL);
         };
-        self.end(state, item);
+        let again = match ended {
+            Some((state, item)) => {
+                self.end(state, item);
+                false
+            }
+            None => {
+                let mut inner = self.lock();
+                inner.reconfigure = false;
+                inner.legacy = None;
+                inner.direct_outputs = false;
+                inner.state = TestState::Connecting;
+                true
+            }
+        };
         // Without a controller handle left, the connection closes the
         // port and then its event stream; only then may the service open
         // the port again.
@@ -973,6 +1145,7 @@ impl ConnectorTest {
                 Ok(_) | Err(RecvTimeoutError::Timeout) => {}
             }
         }
+        again
     }
 }
 
@@ -1209,9 +1382,6 @@ mod tests {
         }));
         let spec = TestSpec::Legacy {
             device: Device::Osrp("/dev/ttyACM1".into()),
-            sensors: vec![1, 2],
-            chaos: vec![5],
-            active: Level::Low,
         };
         test.start(spec, true).unwrap();
         let fake = devices.recv_timeout(WAIT).unwrap();
@@ -1229,10 +1399,19 @@ mod tests {
             .unwrap()
             .set_input(2, slotpilot_cc_wiring::Level::Low);
         wait_for(&test, |s| {
-            has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
+            has(s, |item| {
+                matches!(item, LogItem::Inputs { changed, .. }
+                        if changed.contains(&PinLevel { input: 2, high: false }))
+            })
         });
-        // The relays are set up as spare outputs and switched by hand; a
-        // pin that might also be an input is not.
+        // Every pin as what it can be: inputs pulled up, the relays outputs.
+        let status = test.status(0);
+        assert_eq!(status.pin_setup.len(), 10);
+        let first = &status.pin_setup[0];
+        assert_eq!((first.mode, first.pull), (PinModeDto::Input, PullDto::Up));
+        assert!(first.input && first.output && first.pull_up && first.pull_down);
+        assert_eq!(status.pin_setup[8].mode, PinModeDto::Output);
+        // Only outputs are switched.
         let mut outputs = vec![false; 10];
         outputs[0] = true;
         assert_eq!(test.set_outputs(Some(outputs)), Err(TestError::Unsupported));
@@ -1251,6 +1430,50 @@ mod tests {
         );
         test.set_outputs(None).unwrap();
         wait_for(&test, |s| s.io.as_ref().is_some_and(|io| !io.outputs[9]));
+
+        // Pins chosen anew: what the device cannot do is refused.
+        let choose = |number, mode, pull| PinChoice { number, mode, pull };
+        let refused = [
+            vec![choose(11, PinModeDto::Output, PullDto::None)],
+            vec![choose(9, PinModeDto::Input, PullDto::None)],
+            vec![
+                choose(1, PinModeDto::Output, PullDto::None),
+                choose(1, PinModeDto::Off, PullDto::None),
+            ],
+        ];
+        for choices in refused {
+            assert_eq!(test.set_pins(&choices), Err(TestError::Invalid));
+        }
+        // Else the connection opens again with them.
+        test.set_pins(&[
+            choose(1, PinModeDto::Output, PullDto::None),
+            choose(2, PinModeDto::Input, PullDto::Down),
+            choose(10, PinModeDto::Output, PullDto::None),
+        ])
+        .unwrap();
+        let fake = devices.recv_timeout(WAIT).unwrap();
+        let status = wait_for(&test, |s| {
+            s.state == TestState::Connected
+                && s.pin_setup
+                    .first()
+                    .is_some_and(|pin| pin.mode == PinModeDto::Output)
+        });
+        assert!(has(&status, |item| *item == LogItem::PinsChanged));
+        let second = &status.pin_setup[1];
+        assert_eq!(
+            (second.mode, second.pull),
+            (PinModeDto::Input, PullDto::Down)
+        );
+        assert_eq!(status.pin_setup[2].mode, PinModeDto::Off);
+        assert_eq!(status.pin_setup[8].mode, PinModeDto::Off);
+        let mut outputs = vec![false; 10];
+        outputs[0] = true;
+        test.set_outputs(Some(outputs)).unwrap();
+        wait_for(&test, |s| s.io.as_ref().is_some_and(|io| io.outputs[0]));
+        assert_eq!(
+            fake.lock().unwrap().outputs.get(&1),
+            Some(&slotpilot_cc_wiring::Level::High)
+        );
         test.stop().unwrap();
         wait_for(&test, |s| s.state == TestState::Stopped);
     }
@@ -1258,9 +1481,6 @@ mod tests {
     fn legacy(port: &str) -> TestSpec {
         TestSpec::Legacy {
             device: Device::Serial(port.into()),
-            sensors: vec![1, 2],
-            chaos: vec![5],
-            active: Level::Low,
         }
     }
 
@@ -1304,7 +1524,7 @@ mod tests {
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
         assert_eq!(status.kind, Some(TestKind::LegacyArduinoDue));
-        assert_eq!(status.lanes, 2);
+        assert_eq!(status.lanes, 0);
         let io = status.io.unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
         assert!(status.clock_ms.is_some());
@@ -1329,10 +1549,9 @@ mod tests {
 
         {
             let mut board = board.lock().unwrap();
-            board.event(IDLE & !0b10); // lane 2 passes
+            board.event(IDLE & !0b10); // input 2
             board.event(IDLE);
-            board.event(IDLE & !0b1_0000); // the chaos button
-            board.event(IDLE & !0b1000_0000); // input 8, not in the settings
+            board.event(IDLE & !0b1000_0000); // input 8
         }
         let status = wait_for(&test, |s| {
             has(s, |item| {
@@ -1340,21 +1559,8 @@ mod tests {
                         if changed.contains(&PinLevel { input: 8, high: false }))
             })
         });
-        assert!(has(&status, |item| matches!(
-            item,
-            LogItem::Pass { lane: 1, .. }
-        )));
-        assert!(has(&status, |item| matches!(
-            item,
-            LogItem::Leave { lane: 1, .. }
-        )));
-        assert!(has(&status, |item| matches!(
-            item,
-            LogItem::Chaos {
-                button: Some(0),
-                ..
-            }
-        )));
+        // Only the changes of the inputs: no roles, no passes.
+        assert!(!has(&status, |item| matches!(item, LogItem::Pass { .. })));
         assert!(has(&status, |item| matches!(
             item,
             LogItem::Inputs { changed, .. }
@@ -1384,9 +1590,6 @@ mod tests {
         let (test, link, _boards, boxes, _devices) = fixture_with_boxes(WAIT);
         let spec = |number| TestSpec::Legacy {
             device: Device::UsbBox(number),
-            sensors: vec![1, 2],
-            chaos: vec![5],
-            active: Level::Low,
         };
         assert_eq!(test.start(spec(Some(0)), false), Err(TestError::Invalid));
         test.start(spec(Some(1)), true).unwrap();
@@ -1416,8 +1619,14 @@ mod tests {
             .unwrap()
             .event(slotpilot_cc_legacy::usbbox::fake::IDLE & !0b10);
         wait_for(&test, |s| {
-            has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
+            has(s, |item| {
+                matches!(item, LogItem::Inputs { changed, .. }
+                        if changed.contains(&PinLevel { input: 2, high: false }))
+            })
         });
+        // Its pins are what they are.
+        assert!(test.status(0).pin_setup.is_empty());
+        assert_eq!(test.set_pins(&[]), Err(TestError::Unsupported));
         let mut outputs = vec![false; 8];
         outputs[2] = true;
         test.set_outputs(Some(outputs)).unwrap();

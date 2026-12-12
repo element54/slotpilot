@@ -29,14 +29,6 @@
         ],
         "type": "object"
       },
-      "ActiveLevel": {
-        "description": "The level at which inputs are active.",
-        "enum": [
-          "low",
-          "high"
-        ],
-        "type": "string"
-      },
       "Announcement": {
         "description": "An event in a race worth announcing. `lane` counts from 0; times are\nmilliseconds.",
         "oneOf": [
@@ -1947,7 +1939,7 @@
         ]
       },
       "ConnectorTestStart": {
-        "description": "The connector to test, as a page sends it: its settings, the inputs of\nthe lanes' sensors and of chaos buttons, and whether raw bytes are\nlogged.",
+        "description": "The connector to test, as a page sends it: its settings, and whether\nraw bytes are logged. An OSRP device's pins are set up at first as what\neach can be, then as chosen (`PUT /api/diagnostics/connector/pins`).",
         "oneOf": [
           {
             "properties": {
@@ -1973,17 +1965,6 @@
           },
           {
             "properties": {
-              "active": {
-                "$ref": "#/components/schemas/ActiveLevel"
-              },
-              "chaos": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "kind": {
                 "enum": [
                   "legacy_arduino_due"
@@ -1995,19 +1976,10 @@
               },
               "raw": {
                 "type": "boolean"
-              },
-              "sensors": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
               }
             },
             "required": [
               "port",
-              "active",
               "kind"
             ],
             "type": "object"
@@ -2015,17 +1987,6 @@
           {
             "description": "At `host` (with `port`, default 7350) or found by its `uid`.",
             "properties": {
-              "active": {
-                "$ref": "#/components/schemas/ActiveLevel"
-              },
-              "chaos": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "host": {
                 "type": [
                   "string",
@@ -2049,14 +2010,6 @@
               "raw": {
                 "type": "boolean"
               },
-              "sensors": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "uid": {
                 "type": [
                   "string",
@@ -2065,7 +2018,6 @@
               }
             },
             "required": [
-              "active",
               "kind"
             ],
             "type": "object"
@@ -2073,17 +2025,6 @@
           {
             "description": "Over Bluetooth LE, found by its `uid`.",
             "properties": {
-              "active": {
-                "$ref": "#/components/schemas/ActiveLevel"
-              },
-              "chaos": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "kind": {
                 "enum": [
                   "osrp_ble"
@@ -2093,38 +2034,18 @@
               "raw": {
                 "type": "boolean"
               },
-              "sensors": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "uid": {
                 "type": "string"
               }
             },
             "required": [
               "uid",
-              "active",
               "kind"
             ],
             "type": "object"
           },
           {
             "properties": {
-              "active": {
-                "$ref": "#/components/schemas/ActiveLevel"
-              },
-              "chaos": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "kind": {
                 "enum": [
                   "osrp_serial"
@@ -2136,28 +2057,16 @@
               },
               "raw": {
                 "type": "boolean"
-              },
-              "sensors": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
               }
             },
             "required": [
               "port",
-              "active",
               "kind"
             ],
             "type": "object"
           },
           {
             "properties": {
-              "active": {
-                "$ref": "#/components/schemas/ActiveLevel"
-              },
               "box_number": {
                 "description": "Missing: the only box plugged in.",
                 "format": "int32",
@@ -2167,14 +2076,6 @@
                   "null"
                 ]
               },
-              "chaos": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
-              },
               "kind": {
                 "enum": [
                   "legacy_usb_box"
@@ -2183,18 +2084,9 @@
               },
               "raw": {
                 "type": "boolean"
-              },
-              "sensors": {
-                "items": {
-                  "format": "int32",
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "type": "array"
               }
             },
             "required": [
-              "active",
               "kind"
             ],
             "type": "object"
@@ -4711,6 +4603,21 @@
             },
             "required": [
               "outputs",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The pins were set up anew; the connection opens again.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "pins_changed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
               "kind"
             ],
             "type": "object"
@@ -9309,6 +9216,109 @@
         },
         "type": "object"
       },
+      "TestPin": {
+        "description": "A pin of the device under test: what it can be and what it is set up\nas.",
+        "properties": {
+          "input": {
+            "description": "It can be an input, or an output.",
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/TestPinMode"
+          },
+          "number": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "output": {
+            "type": "boolean"
+          },
+          "pull": {
+            "$ref": "#/components/schemas/TestPinPull",
+            "description": "`none` unless it is an input."
+          },
+          "pull_down": {
+            "type": "boolean"
+          },
+          "pull_up": {
+            "description": "As an input, it can be pulled up, or down.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "number",
+          "label",
+          "input",
+          "output",
+          "pull_up",
+          "pull_down",
+          "mode",
+          "pull"
+        ],
+        "type": "object"
+      },
+      "TestPinChoice": {
+        "additionalProperties": false,
+        "description": "How a pin is to be set up.",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/TestPinMode"
+          },
+          "number": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pull": {
+            "$ref": "#/components/schemas/TestPinPull",
+            "description": "For an input; `none` if left out."
+          }
+        },
+        "required": [
+          "number",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "TestPinMode": {
+        "description": "What a pin is set up as.",
+        "enum": [
+          "off",
+          "input",
+          "output"
+        ],
+        "type": "string"
+      },
+      "TestPinPull": {
+        "description": "The pull resistor of an input.",
+        "enum": [
+          "none",
+          "up",
+          "down"
+        ],
+        "type": "string"
+      },
+      "TestPins": {
+        "additionalProperties": false,
+        "description": "How the pins of the device under test are to be set up.",
+        "properties": {
+          "pins": {
+            "description": "Each pin to set up; a pin not listed is off.",
+            "items": {
+              "$ref": "#/components/schemas/TestPinChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pins"
+        ],
+        "type": "object"
+      },
       "TestSimAction": {
         "additionalProperties": false,
         "description": "What to press on the simulator under test, on which lane.",
@@ -9389,7 +9399,7 @@
             ]
           },
           "lanes": {
-            "description": "Lanes: sensors of the legacy test, or the simulator's lanes.",
+            "description": "The simulator's lanes; 0 for a controller.",
             "minimum": 0,
             "type": "integer"
           },
@@ -9398,6 +9408,13 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "pin_setup": {
+            "description": "Every pin of a device whose pins the test sets up (OSRP), once\nconnected; empty for the legacy controllers, whose pins are what\nthey are, and the simulator.",
+            "items": {
+              "$ref": "#/components/schemas/TestPin"
+            },
+            "type": "array"
           },
           "pins": {
             "description": "The pins the controller names, once connected; empty if it names\nnone.",
@@ -9429,6 +9446,7 @@
           "lanes",
           "io",
           "pins",
+          "pin_setup",
           "direct_outputs",
           "clock_ms",
           "raw",
@@ -14209,6 +14227,141 @@
           }
         ],
         "summary": "Set the outputs of the controller under test",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/diagnostics/connector/pins": {
+      "put": {
+        "description": "Each pin as an input (with its pull resistor), an output or off; a pin\nnot listed is off. The connection to the device opens again with them,\nwhich `GET` shows as connecting. Only for OSRP devices: the legacy\ncontrollers' pins are what they are.\n\nRole: administrator.",
+        "operationId": "setConnectorTestPins",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestPins"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Set up; the connection opens again"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON, a pin the device lacks, one given twice or one it cannot set up so (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "test_not_running",
+                            "unsupported"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No test runs (`test_not_running`), or its controller's pins cannot be set up (`unsupported`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set up the pins of the device under test",
         "tags": [
           "diagnostics"
         ],
