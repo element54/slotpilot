@@ -11447,7 +11447,7 @@
     },
     "/api/controller": {
       "get": {
-        "description": "The kind of controller the chosen track profile names and, while an\nOSRP device is connected for it, what the device says about itself\n(asked afresh with `INFO`), its capabilities and its settings (read\nafresh). Reading disturbs no race.\n\nRole: race control.",
+        "description": "The kind of controller the chosen track profile names and, while an\nOSRP device is connected for it, what the device says about itself\n(asked afresh with `INFO`), its capabilities and its settings (read\nafresh). Reading disturbs no race.\n\nRole: administrator.",
         "operationId": "getController",
         "responses": {
           "200": {
@@ -12827,7 +12827,7 @@
     },
     "/api/controller/settings": {
       "put": {
-        "description": "Changes them together, as the device takes them: all or none. Each\nvalue is checked against the settings read afresh first. Settings the\ndevice protects with its key (`auth`) only administrators change\n(`forbidden` for race control), proved with the key kept for the device\n(`setting_protected` without one); secrets are never sent over TCP. Only\nin setup.\n\nRole: race control.",
+        "description": "Changes them together, as the device takes them: all or none. Each\nvalue is checked against the settings read afresh first. Settings the\ndevice protects with its key (`auth`) are proved with the key kept for\nthe device (`setting_protected` without one); secrets are never sent\nover TCP. Only in setup.\n\nRole: administrator.",
         "operationId": "changeControllerSettings",
         "requestBody": {
           "content": {

@@ -376,7 +376,7 @@ fn device_of(app: &App, osrp: &OsrpController, quiet: bool, key_stored: bool) ->
 /// (asked afresh with `INFO`), its capabilities and its settings (read
 /// afresh). Reading disturbs no race.
 ///
-/// Role: race control.
+/// Role: administrator.
 #[utoipa::path(
     get,
     path = "/api/controller",
@@ -392,7 +392,7 @@ async fn get_controller(
     State(state): State<ControllerState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<ControllerPageDto>> {
-    with_role(&state, &headers, Role::RaceControl, |state, _| {
+    with_role(&state, &headers, Role::Admin, |state, _| {
         let app = &state.app;
         Ok(Json(ControllerPageDto {
             kind: app.link().status().kind,
@@ -477,12 +477,11 @@ fn settings_error(error: SettingsError) -> ApiError {
 ///
 /// Changes them together, as the device takes them: all or none. Each
 /// value is checked against the settings read afresh first. Settings the
-/// device protects with its key (`auth`) only administrators change
-/// (`forbidden` for race control), proved with the key kept for the device
-/// (`setting_protected` without one); secrets are never sent over TCP. Only
-/// in setup.
+/// device protects with its key (`auth`) are proved with the key kept for
+/// the device (`setting_protected` without one); secrets are never sent
+/// over TCP. Only in setup.
 ///
-/// Role: race control.
+/// Role: administrator.
 #[utoipa::path(
     put,
     path = "/api/controller/settings",
@@ -511,27 +510,13 @@ async fn change_settings(
     body: Result<Json<SettingChanges>, JsonRejection>,
 ) -> ApiResult<Json<SettingsChanged>> {
     let Json(body) = body?;
-    with_role(&state, &headers, Role::RaceControl, move |state, role| {
+    with_role(&state, &headers, Role::Admin, move |state, _| {
         let osrp = device_to_change(state)?;
         let changes: Vec<(String, String)> = body.changes.into_iter().collect();
-        // Settings the device protects with its key, as it says now:
-        // administrators only, proved with the key kept for it.
-        let settings = osrp.settings().map_err(settings_error)?;
-        let protected = settings
-            .iter()
-            .any(|setting| setting.auth && changes.iter().any(|(key, _)| *key == setting.key));
-        if protected && role < Role::Admin {
-            return Err(ApiError::Code(ErrorCode::Forbidden));
-        }
         let guard = Some(in_setup(&state.app));
-        let restart = if role >= Role::Admin {
-            with_keys(state, &osrp.hello().uid, |key| {
-                osrp.change_settings_with(&changes, guard.clone(), key)
-            })?
-        } else {
-            osrp.change_settings_with(&changes, guard, None)
-                .map_err(settings_error)?
-        };
+        let restart = with_keys(state, &osrp.hello().uid, |key| {
+            osrp.change_settings_with(&changes, guard.clone(), key)
+        })?;
         tracing::info!(
             "OSRP device {}: settings changed: {:?}",
             osrp.hello().uid,
@@ -1413,12 +1398,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn race_control_sees_the_device_and_its_settings() {
+    async fn only_administrators_see_the_device_and_its_settings() {
         let f = fixture();
         let (status, _) = f.send(None, Method::GET, "/api/controller", None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        let (status, json) = f
+        let (status, _) = f
             .send(Some(&f.race_control), Method::GET, "/api/controller", None)
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, json) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller", None)
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
@@ -1427,7 +1416,7 @@ mod tests {
         );
         let (_osrp, _fake) = f.connect_device();
         let (status, json) = f
-            .send(Some(&f.race_control), Method::GET, "/api/controller", None)
+            .send(Some(&f.admin), Method::GET, "/api/controller", None)
             .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(json["kind"], "osrp_serial");
@@ -1456,19 +1445,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn race_control_changes_settings_the_device_does_not_protect() {
+    async fn administrators_change_settings_and_race_control_changes_none() {
         let f = fixture();
         let (_osrp, fake) = f.connect_device();
-        let token = Some(f.race_control.as_str());
         let path = "/api/controller/settings";
         let change = |key: &str, value: &str| Some(json!({"changes": {key: value}}));
+        // Race control changes nothing there, not even what the device
+        // does not protect.
+        let (status, _) = f
+            .send(
+                Some(&f.race_control),
+                Method::PUT,
+                path,
+                change("brightness", "80"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(fake.lock().unwrap().settings[1].contains(&"value=60".to_owned()));
+        let token = Some(f.admin.as_str());
         let (status, json) = f
             .send(token, Method::PUT, path, change("brightness", "80"))
             .await;
         assert_eq!((status, json), (StatusCode::OK, json!({"restart": false})));
         assert!(fake.lock().unwrap().settings[1].contains(&"value=80".to_owned()));
         for (key, value, status, code) in [
-            ("radios", "ble", StatusCode::FORBIDDEN, "forbidden"),
+            ("radios", "ble", StatusCode::CONFLICT, "setting_protected"),
             (
                 "brightness",
                 "85",
@@ -1497,7 +1498,7 @@ mod tests {
             .unwrap();
         f.app.handle(r#"{"type":"start"}"#, staff).unwrap();
         let (_osrp, fake) = f.connect_device();
-        let token = Some(f.race_control.as_str());
+        let token = Some(f.admin.as_str());
         let change = Some(json!({"changes": {"brightness": "90"}}));
         let (status, json) = f
             .send(token, Method::PUT, "/api/controller/settings", change)
@@ -1807,23 +1808,6 @@ mod tests {
             );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-    }
-
-    #[tokio::test]
-    async fn race_control_cannot_change_protected_settings_before_the_page_read_them() {
-        let f = fixture();
-        let (_osrp, fake) = f.connect_with(|fake| fake.key = Some(key1()));
-        f.keep_key(&key1());
-        let (status, _) = f
-            .send(
-                Some(&f.race_control),
-                Method::PUT,
-                "/api/controller/settings",
-                Some(json!({"changes": {"radios": "ble"}})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::FORBIDDEN);
-        assert!(fake.lock().unwrap().settings[0].contains(&"value=wifi,ble".to_owned()));
     }
 
     /// An ESP-IDF image of the version `0.2.0`.

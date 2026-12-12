@@ -87,19 +87,17 @@ describe('groupSettings', () => {
 
 describe('lockedBecause', () => {
   const free = {
-    role: 'race_control' as const,
     mayChange: true,
     transport: 'serial',
     keyStored: false,
   };
 
-  it('lets only administrators change protected settings, with a kept key', () => {
-    expect(lockedBecause(radios, free)).toBe('protected');
-    expect(lockedBecause(radios, { ...free, role: 'admin' })).toBe('no_key');
-    expect(lockedBecause(radios, { ...free, role: 'admin', keyStored: true })).toBeNull();
+  it('lets protected settings change only with a kept key', () => {
+    expect(lockedBecause(radios, free)).toBe('no_key');
+    expect(lockedBecause(radios, { ...free, keyStored: true })).toBeNull();
   });
 
-  it('locks types it does not know for everyone', () => {
+  it('locks types it does not know', () => {
     expect(lockedBecause(setting({ type: 'unknown', type_name: 'rgb' }), free)).toBe('unknown');
   });
 
@@ -109,9 +107,8 @@ describe('lockedBecause', () => {
     expect(lockedBecause(password, { ...free, transport: 'tcp' })).toBe('insecure');
   });
 
-  it('lets race control and administrators change settings outside a run', () => {
+  it('changes nothing during a run', () => {
     expect(lockedBecause(brightness, free)).toBeNull();
-    expect(lockedBecause(brightness, { ...free, role: null })).toBe('role');
     expect(lockedBecause(brightness, { ...free, mayChange: false })).toBe('run');
   });
 });

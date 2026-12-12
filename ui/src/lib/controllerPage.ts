@@ -2,8 +2,7 @@
 // settings shown as the device describes them, grouped, and changed in a
 // form. The service checks the same on its side (controller_api.rs).
 
-import type { ControllerDevice, ControllerSetting, Role } from './api';
-import { can } from './permissions';
+import type { ControllerDevice, ControllerSetting } from './api';
 
 /** Settings under one heading; `group` `null` for those without one. */
 export interface SettingGroup {
@@ -26,35 +25,30 @@ export function groupSettings(settings: ControllerSetting[]): SettingGroup[] {
 
 /** Why a setting cannot be changed here, if it cannot. */
 export type Locked =
-  /** The device protects it with its key: only administrators change it. */
-  | 'protected'
-  /** Protected, and SlotPilot keeps no key of the device yet. */
+  /** The device protects it with its key, and SlotPilot keeps none of the
+   * device yet. */
   | 'no_key'
   /** A type SlotPilot does not know: shown as text. */
   | 'unknown'
   /** A secret, and the device is reached over the network (TCP). */
   | 'insecure'
   /** A run is under way or the start lights count down. */
-  | 'run'
-  /** The role may not change settings. */
-  | 'role';
+  | 'run';
 
-/** Why `setting` cannot be changed now, or `null` if it can. */
+/** Why `setting` cannot be changed now, or `null` if it can. Only
+ * administrators see the page at all. */
 export function lockedBecause(
   setting: ControllerSetting,
   context: {
-    role: Role | null;
     mayChange: boolean;
     transport: string | null;
     keyStored: boolean;
   },
 ): Locked | null {
-  if (setting.auth && !can(context.role, 'manage_controller_keys')) return 'protected';
   if (setting.auth && !context.keyStored) return 'no_key';
   if (setting.type === 'unknown') return 'unknown';
   if (setting.type === 'secret' && context.transport !== 'serial' && context.transport !== 'ble')
     return 'insecure';
-  if (!can(context.role, 'change_controller_settings')) return 'role';
   if (!context.mayChange) return 'run';
   return null;
 }

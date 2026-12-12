@@ -1666,8 +1666,6 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.secret_set': 'set (never shown)',
   'controller_page.secret_clear': 'Clear the stored one',
   'controller_page.secret_keep': 'set – leave empty to keep it',
-  'controller_page.locked.protected':
-    'The controller protects this setting with its key; only administrators change it.',
   'controller_page.locked.unknown': 'A kind of setting SlotPilot does not know: shown only.',
   'controller_page.locked.insecure':
     'SlotPilot does not send secrets over the network; set it over USB or Bluetooth LE.',

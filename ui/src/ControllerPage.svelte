@@ -2,15 +2,9 @@
   // The OSRP device of the chosen track profile: what it says about
   // itself, its settings as it describes them (grouped, changed together
   // in one form), and restarting it. Parts show only for the capabilities
-  // the device reports. Race control and administrators; nothing changes
-  // while a run is under way or the start lights count down.
-  import {
-    type Api,
-    type ControllerPage,
-    type ControllerSetting,
-    type Role,
-    failureText,
-  } from './lib/api';
+  // the device reports. Administrators only; nothing changes while a run
+  // is under way or the start lights count down.
+  import { type Api, type ControllerPage, type ControllerSetting, failureText } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { controllerKindKey } from './lib/controller';
   import {
@@ -25,7 +19,6 @@
     type Locked,
   } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
-  import { can } from './lib/permissions';
   import { poll } from './lib/poll';
   import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
   import Check from '@lucide/svelte/icons/check';
@@ -34,12 +27,11 @@
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
-    role: Role;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
   }
 
-  let { api, t, role, onloginchange }: Props = $props();
+  let { api, t, onloginchange }: Props = $props();
 
   /** How often the device is asked again. */
   const POLL_MS = 3_000;
@@ -59,7 +51,6 @@
     device?.capabilities.some((cap) => cap.name === 'settings') ?? false,
   );
   const context = $derived({
-    role,
     mayChange: page?.may_change ?? false,
     transport: device?.transport ?? null,
     keyStored: device?.key_stored ?? false,
@@ -127,7 +118,6 @@
 
   /** What a locked setting says why; a run and the role say it elsewhere. */
   const lockedText: Partial<Record<Locked, MessageKey>> = {
-    protected: 'controller_page.locked.protected',
     no_key: 'controller_page.locked.no_key',
     unknown: 'controller_page.locked.unknown',
     insecure: 'controller_page.locked.insecure',
@@ -335,28 +325,24 @@
       {/if}
     </form>
 
-    {#if can(role, 'restart_controller')}
-      <section class="panel">
-        <h2>{t('controller_page.restart')}</h2>
-        <p class="hint">{t('controller_page.restart_hint')}</p>
-        <div class="buttons">
-          <button type="button" disabled={!page.may_change} onclick={restart}>
-            <RotateCcw />{t('controller_page.restart')}
-          </button>
-        </div>
-      </section>
-    {/if}
+    <section class="panel">
+      <h2>{t('controller_page.restart')}</h2>
+      <p class="hint">{t('controller_page.restart_hint')}</p>
+      <div class="buttons">
+        <button type="button" disabled={!page.may_change} onclick={restart}>
+          <RotateCcw />{t('controller_page.restart')}
+        </button>
+      </div>
+    </section>
   {/if}
-  {#if can(role, 'manage_controller_keys')}
-    <ControllerKeyFirmware
-      {api}
-      {t}
-      {device}
-      mayChange={page.may_change}
-      onchanged={() => void ask()}
-      {onloginchange}
-    />
-  {/if}
+  <ControllerKeyFirmware
+    {api}
+    {t}
+    {device}
+    mayChange={page.may_change}
+    onchanged={() => void ask()}
+    {onloginchange}
+  />
 {/if}
 
 <style>
