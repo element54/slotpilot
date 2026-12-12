@@ -39,8 +39,7 @@ export type Action =
   /** The controller page: see the OSRP devices (of the chosen track
    * profile and others found), change their settings, restart them, set,
    * show and clear their keys, update their firmware, restart them into
-   * their bootloader and take one over from another computer; changes in
-   * setup only. */
+   * their bootloader; changes in setup only. */
   | 'manage_controller'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
