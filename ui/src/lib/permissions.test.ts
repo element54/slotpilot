@@ -33,6 +33,7 @@ describe('can', () => {
     expect(can('race_control', 'view_controller')).toBe(true);
     expect(can('race_control', 'change_controller_settings')).toBe(true);
     expect(can('race_control', 'restart_controller')).toBe(false);
+    expect(can('race_control', 'manage_controller_keys')).toBe(false);
   });
 
   it('lets administrators do everything', () => {
@@ -45,6 +46,7 @@ describe('can', () => {
     expect(can('admin', 'edit_race_profiles')).toBe(true);
     expect(can('admin', 'edit_track_profiles')).toBe(true);
     expect(can('admin', 'restart_controller')).toBe(true);
+    expect(can('admin', 'manage_controller_keys')).toBe(true);
   });
 });
 

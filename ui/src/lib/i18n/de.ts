@@ -1684,7 +1684,7 @@ const de = {
   'controller_page.secret_clear': 'Gespeichertes löschen',
   'controller_page.secret_keep': 'gesetzt – leer lassen, um es zu behalten',
   'controller_page.locked.protected':
-    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel. SlotPilot kann sie noch nicht ändern; das kommt mit der Schlüsselverwaltung.',
+    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; ändern dürfen sie nur Administratoren.',
   'controller_page.locked.unknown':
     'Eine Art von Einstellung, die SlotPilot nicht kennt: nur zur Ansicht.',
   'controller_page.locked.insecure':
@@ -1702,6 +1702,70 @@ const de = {
     'Die Zentrale schaltet die Ausgänge in den sicheren Zustand, startet neu und SlotPilot verbindet sich danach wieder. Nur außerhalb eines Laufs.',
   'controller_page.restart_confirm': 'Die Zentrale jetzt neu starten?',
   'controller_page.restarting': 'Die Zentrale startet neu; SlotPilot verbindet sich gleich wieder.',
+  'controller_page.locked.no_key':
+    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; SlotPilot kennt ihn noch nicht (siehe Schlüssel unten).',
+  'controller_page.key.title': 'Schlüssel',
+  'controller_page.key.stored': 'SlotPilot kennt den Schlüssel dieser Zentrale.',
+  'controller_page.key.none': 'SlotPilot kennt keinen Schlüssel dieser Zentrale.',
+  'controller_page.key.hint':
+    'Mit dem Schlüssel beweist SlotPilot geschützte Aktionen: Firmware-Updates, den Bootloader und geschützte Einstellungen. Er liegt in der Datenbank und damit in jeder Datensicherung.',
+  'controller_page.key.needs_cable':
+    'Einen Schlüssel setzen oder löschen geht nur über ein USB-Kabel (serielle Verbindung), nicht über das Netzwerk oder Bluetooth.',
+  'controller_page.key.set': 'Schlüssel setzen',
+  'controller_page.key.set_confirm':
+    'Einen neuen, zufälligen Schlüssel erzeugen und auf der Zentrale setzen?',
+  'controller_page.key.replace_confirm':
+    'Den Schlüssel der Zentrale durch einen neuen, zufälligen ersetzen? Der bisherige gilt danach nicht mehr.',
+  'controller_page.key.set_done': 'Der Schlüssel ist gesetzt und gespeichert.',
+  'controller_page.key.show': 'Schlüssel anzeigen',
+  'controller_page.key.copy': 'Kopieren',
+  'controller_page.key.secret_hint':
+    'Geheim halten: Wer den Schlüssel kennt, kann die Firmware der Zentrale ändern.',
+  'controller_page.key.clear': 'Schlüssel löschen',
+  'controller_page.key.clear_confirm':
+    'Den Schlüssel auf der Zentrale löschen und vergessen? Geschützte Aktionen gehen dann erst wieder mit einem neuen Schlüssel.',
+  'controller_page.key.cleared': 'Der Schlüssel ist auf der Zentrale gelöscht.',
+  'controller_page.key.forget': 'Gespeicherten Schlüssel vergessen',
+  'controller_page.key.forget_confirm':
+    'Den gespeicherten Schlüssel vergessen? Die Zentrale behält ihn; ohne ihn kann SlotPilot keine geschützten Aktionen mehr beweisen.',
+  'controller_page.key.forgotten': 'Der gespeicherte Schlüssel ist vergessen.',
+  'controller_page.key.enter': 'Vorhandenen Schlüssel eintragen',
+  'controller_page.key.enter_placeholder': '64 Hex-Ziffern',
+  'controller_page.key.keep': 'Speichern',
+  'controller_page.key.kept': 'Der Schlüssel ist gespeichert.',
+  'controller_page.firmware.title': 'Firmware',
+  'controller_page.firmware.hint':
+    'Jetzt: Firmware {now}. Ein Abbild (.bin) bis {max} lässt sich hochladen; die Zentrale prüft es, startet damit neu und fällt bei einem Fehler auf die alte Firmware zurück.',
+  'controller_page.firmware.needs_key':
+    'Ein Update braucht den Schlüssel der Zentrale (siehe Schlüssel).',
+  'controller_page.firmware.file': 'Firmware-Abbild',
+  'controller_page.firmware.size': 'Größe',
+  'controller_page.firmware.versions': 'Version',
+  'controller_page.firmware.project': 'Projekt',
+  'controller_page.firmware.chip': 'Chip (Platine)',
+  'controller_page.firmware.other_board':
+    'Das Abbild ist für {chip}, die Zentrale meldet die Platine {board}. Bitte prüfen, ob es passt.',
+  'controller_page.firmware.board_unknown':
+    'Ob das Abbild zur Platine passt, lässt sich an ihm nicht erkennen.',
+  'controller_page.firmware.update': 'Firmware aktualisieren',
+  'controller_page.firmware.confirm':
+    'Die Firmware von {from} auf {to} aktualisieren? Die Zentrale startet danach neu.',
+  'controller_page.firmware.started': 'Das Update läuft.',
+  'controller_page.firmware.progress': '{sent} von {total} gesendet (Versuch {attempt})',
+  'controller_page.firmware.done': 'Fertig: Firmware {before} → {after}.',
+  'controller_page.firmware.error.update_failed':
+    'Die Zentrale hat das Abbild als fehlerhaft erkannt; die alte Firmware bleibt.',
+  'controller_page.firmware.error.not_connected':
+    'Die Zentrale ist nicht wieder erreichbar. Läuft sie? Den Zustand zeigt die Rennleitung.',
+  'controller_page.firmware.error.busy':
+    'Die Zentrale war beschäftigt; bitte gleich noch einmal versuchen.',
+  'controller_page.bootloader.hint':
+    'Die Zentrale kann in den Bootloader ihres Herstellers neu starten, etwa um sie per USB zu flashen.',
+  'controller_page.bootloader.button': 'In den Bootloader starten',
+  'controller_page.bootloader.confirm':
+    'Die Zentrale in ihren Bootloader neu starten? Bis ihre Firmware wieder läuft, spricht sie kein OSRP.',
+  'controller_page.bootloader.done':
+    'Die Zentrale ist im Bootloader. Jetzt die Firmware so aufspielen, wie es ihre Anleitung beschreibt (z. B. per USB); danach startet sie wieder und SlotPilot verbindet sich.',
 } as const satisfies Record<string, Message>;
 
 export default de;

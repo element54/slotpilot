@@ -43,6 +43,10 @@ export type Action =
   | 'change_controller_settings'
   /** Restart the device, in setup. */
   | 'restart_controller'
+  /** Set, show and clear the device's key, update its firmware, restart it
+   * into its bootloader, and change the settings it protects with its
+   * key; in setup. */
+  | 'manage_controller_keys'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
   /** Change the settings of browsers and of the speech output. */
@@ -72,6 +76,7 @@ const needs: Record<Action, Role | null> = {
   view_controller: 'race_control',
   change_controller_settings: 'race_control',
   restart_controller: 'admin',
+  manage_controller_keys: 'admin',
   manage_backups: 'admin',
   manage_settings: 'admin',
   prepare_speech: 'race_control',
