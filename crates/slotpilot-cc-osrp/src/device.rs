@@ -589,6 +589,7 @@ where
         event: false,
         lost: 0,
     });
+    let spare = spare_outputs(&config, &pins);
     let shared = Arc::new(Shared {
         state: Mutex::new(State {
             power: vec![true; config.lanes.len()],
@@ -660,6 +661,7 @@ where
         catch_up_to: None,
         safe_at: None,
         tracker,
+        spare,
         config,
         shared,
         latest: now,
@@ -702,6 +704,23 @@ fn set_bit(mask: &mut Inputs, pin: u8, level: Level) {
         Level::High => *mask |= bit,
         Level::Low => *mask &= !bit,
     }
+}
+
+/// The output-only pins the wiring leaves unused, if it asks for them
+/// (`WiringConfig::spare_outputs`): configured low, to be set directly.
+fn spare_outputs(config: &WiringConfig, pins: &[Pin]) -> Vec<u8> {
+    if !config.spare_outputs {
+        return Vec::new();
+    }
+    let used: Vec<u8> = config
+        .switched_outputs(&[], Lights::default())
+        .into_iter()
+        .map(|(output, _)| output.number)
+        .collect();
+    pins.iter()
+        .filter(|pin| pin.output && !pin.input && !used.contains(&pin.id))
+        .map(|pin| pin.id)
+        .collect()
 }
 
 /// The configuration the wiring asks of the device.
@@ -761,6 +780,9 @@ impl Plan {
                 return Err(OpenError::Pin(number, PinProblem::Twice));
             }
             outputs.insert(number, (level, safe[&number]));
+        }
+        for number in spare_outputs(config, pins) {
+            outputs.insert(number, (Level::Low, Level::Low));
         }
         // Every chaos input holds every relay off: a button until the race
         // releases it, a switch while it is on. A link sets its output's
@@ -1948,6 +1970,21 @@ impl OsrpController {
         &self.pins
     }
 
+    /// The outputs configured on the device, by pin: those the wiring
+    /// switches and its spare ones (`WiringConfig::spare_outputs`).
+    pub fn configured_outputs(&self) -> Vec<u8> {
+        let mut pins: Vec<u8> = self
+            .config
+            .switched_outputs(&[], Lights::default())
+            .into_iter()
+            .map(|(output, _)| output.number)
+            .chain(spare_outputs(&self.config, &self.pins))
+            .collect();
+        pins.sort_unstable();
+        pins.dedup();
+        pins
+    }
+
     /// Sets outputs directly (`pin`, high), e.g. to find out where a relay
     /// is wired, until `None` hands them back to the lane power and the
     /// start lights. Only configured outputs can be set.
@@ -2015,6 +2052,9 @@ struct Worker<P> {
     safe_at: Option<Instant>,
     tracker: Tracker,
     config: WiringConfig,
+    /// The spare outputs configured (`spare_outputs`), low unless set
+    /// directly.
+    spare: Vec<u8>,
     shared: Arc<Shared>,
     /// The next event number expected.
     expected: u32,
@@ -2769,6 +2809,7 @@ impl<P: Read + Write> Worker<P> {
             .into_iter()
             .map(|(output, on)| (output.number, output_level(output.on, on)))
             .collect();
+        levels.extend(self.spare.iter().map(|&pin| (pin, Level::Low)));
         if let Some(direct) = &state.direct {
             for (pin, level) in direct {
                 if let Some(slot) = levels.get_mut(pin) {
@@ -3062,6 +3103,59 @@ mod tests {
         wait_until("set by hand", || {
             state(&fake).outs.last() == Some(&vec![(3, Level::High), (4, Level::High)])
         });
+    }
+
+    /// The fake device with two output-only pins (9, 10) and an input-only
+    /// one (11) beside its pins 1–8, which can be both.
+    fn device_with_relays() -> (FakeDevice, Arc<Mutex<FakeState>>) {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).pins.extend([
+            (9, "R1".into(), "out".into()),
+            (10, "R2".into(), "out".into()),
+            (11, "DI1".into(), "in,pullup".into()),
+        ]);
+        (device, fake)
+    }
+
+    #[test]
+    fn spare_outputs_are_configured_low_and_set_directly() {
+        let (device, fake) = device_with_relays();
+        let mut config = config();
+        config.spare_outputs = true;
+        let osrp = start(device, config, timing()).unwrap();
+        // Only the output-only pins: 1–8 might have something wired.
+        let configured: Vec<u8> = state(&fake).outputs.keys().copied().collect();
+        assert_eq!(configured, [3, 4, 9, 10]);
+        let first = vec![
+            (3, Level::High),
+            (4, Level::High),
+            (9, Level::Low),
+            (10, Level::Low),
+        ];
+        wait_until("the first outputs", || {
+            state(&fake).outs.first() == Some(&first)
+        });
+        osrp.controller.set_outputs(Some(vec![(10, true)]));
+        wait_until("relay 2 on", || {
+            state(&fake).outs.last()
+                == Some(&vec![
+                    (3, Level::High),
+                    (4, Level::High),
+                    (9, Level::Low),
+                    (10, Level::High),
+                ])
+        });
+        wait_until("confirmed", || osrp.controller.io().unwrap().outputs[9]);
+        osrp.controller.set_outputs(None);
+        wait_until("handed back", || state(&fake).outs.last() == Some(&first));
+    }
+
+    #[test]
+    fn spare_outputs_are_left_alone_unless_asked_for() {
+        let (device, fake) = device_with_relays();
+        let _osrp = start(device, config(), timing()).unwrap();
+        let configured: Vec<u8> = state(&fake).outputs.keys().copied().collect();
+        assert_eq!(configured, [3, 4]);
     }
 
     fn button_config() -> WiringConfig {

@@ -142,6 +142,8 @@ impl TestSpec {
                 switch: false,
             })
             .collect();
+        // So that an OSRP device's relays can be switched by hand.
+        config.spare_outputs = true;
         Some(config)
     }
 }
@@ -336,9 +338,8 @@ impl Hardware {
         match self {
             Hardware::Due(due) => due.board().outputs(),
             Hardware::UsbBox(usb_box) => usb_box.identity().kind.outputs(),
-            // Its outputs are configured from a track's wiring, which a
-            // test has none of; setting them directly is not offered.
-            Hardware::Osrp(_) => 0,
+            // As its `io` gives them: up to the highest output pin.
+            Hardware::Osrp(device) => pin_count(device.info().outputs),
         }
     }
 
@@ -360,12 +361,43 @@ impl Hardware {
         .map(|ended| ended.to_string())
     }
 
-    fn set_outputs(&self, mask: Option<u16>) {
+    /// Sets every output directly (`outputs[n - 1]` for output `n`, high)
+    /// or hands them back (`None`). An OSRP device can set only the outputs
+    /// configured: those the test's wiring sets up as spare (output-only
+    /// pins); switching another one on is `Unsupported`.
+    fn set_outputs(&self, outputs: Option<&[bool]>) -> Result<(), TestError> {
+        let mask = || {
+            outputs.map(|outputs| {
+                outputs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, high)| **high)
+                    .fold(0u16, |mask, (bit, _)| mask | 1 << bit)
+            })
+        };
         match self {
-            Hardware::Due(due) => due.set_outputs(mask),
-            Hardware::UsbBox(usb_box) => usb_box.set_outputs(mask),
-            Hardware::Osrp(_) => {}
+            Hardware::Due(due) => due.set_outputs(mask()),
+            Hardware::UsbBox(usb_box) => usb_box.set_outputs(mask()),
+            Hardware::Osrp(device) => {
+                let Some(outputs) = outputs else {
+                    device.set_outputs(None);
+                    return Ok(());
+                };
+                let configured = device.configured_outputs();
+                let unknown = outputs.iter().enumerate().any(|(index, high)| {
+                    *high && !configured.iter().any(|&pin| usize::from(pin) == index + 1)
+                });
+                if unknown {
+                    return Err(TestError::Unsupported);
+                }
+                let levels = configured
+                    .iter()
+                    .map(|&pin| (pin, outputs.get(usize::from(pin) - 1) == Some(&true)))
+                    .collect();
+                device.set_outputs(Some(levels));
+            }
         }
+        Ok(())
     }
 
     /// The box number of a USB box; 1 if its firmware does not know it.
@@ -673,15 +705,8 @@ impl ConnectorTest {
         if count == 0 || outputs.as_ref().is_some_and(|o| o.len() != count) {
             return Err(TestError::Unsupported);
         }
-        let mask = outputs.as_ref().map(|outputs| {
-            outputs
-                .iter()
-                .enumerate()
-                .filter(|(_, high)| **high)
-                .fold(0u16, |mask, (bit, _)| mask | 1 << bit)
-        });
-        legacy.set_outputs(mask);
-        inner.direct_outputs = mask.is_some();
+        legacy.set_outputs(outputs.as_deref())?;
+        inner.direct_outputs = outputs.is_some();
         inner.push(LogItem::Outputs { outputs });
         Ok(())
     }
@@ -1121,6 +1146,12 @@ mod tests {
                 }
                 Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => {
                     let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
+                    // Two relays, which can only be outputs, beside pins
+                    // that can be both.
+                    state.lock().unwrap().pins.extend([
+                        (9, "R1".into(), "out".into()),
+                        (10, "R2".into(), "out".into()),
+                    ]);
                     let _ = osrp_sender.lock().unwrap().send(state);
                     return slotpilot_cc_osrp::start(
                         Tap::new(fake, sink),
@@ -1184,9 +1215,9 @@ mod tests {
         assert_eq!(status.kind, Some(TestKind::OsrpSerial));
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
         let io = status.io.as_ref().unwrap();
-        assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
+        assert_eq!((io.inputs.len(), io.outputs.len()), (8, 10));
         // The device names its pins; the service keeps them.
-        assert_eq!(status.pins.len(), 8);
+        assert_eq!(status.pins.len(), 10);
         assert_eq!(status.pins[0].label, "P1");
         assert_eq!(seen.recv_timeout(WAIT).unwrap().as_deref(), Some("F00D"));
         fake.lock()
@@ -1195,11 +1226,26 @@ mod tests {
         wait_for(&test, |s| {
             has(s, |item| matches!(item, LogItem::Pass { lane: 1, .. }))
         });
-        // Outputs cannot be set by hand: a test configures none.
+        // The relays are set up as spare outputs and switched by hand; a
+        // pin that might also be an input is not.
+        let mut outputs = vec![false; 10];
+        outputs[0] = true;
+        assert_eq!(test.set_outputs(Some(outputs)), Err(TestError::Unsupported));
         assert_eq!(
             test.set_outputs(Some(vec![true])),
             Err(TestError::Unsupported)
         );
+        let mut outputs = vec![false; 10];
+        outputs[9] = true;
+        test.set_outputs(Some(outputs)).unwrap();
+        let status = wait_for(&test, |s| s.io.as_ref().is_some_and(|io| io.outputs[9]));
+        assert!(status.direct_outputs);
+        assert_eq!(
+            fake.lock().unwrap().outputs.get(&10),
+            Some(&slotpilot_cc_wiring::Level::High)
+        );
+        test.set_outputs(None).unwrap();
+        wait_for(&test, |s| s.io.as_ref().is_some_and(|io| !io.outputs[9]));
         test.stop().unwrap();
         wait_for(&test, |s| s.state == TestState::Stopped);
     }

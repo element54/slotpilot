@@ -1311,6 +1311,8 @@ const de = {
   'connector_test.state.stopped': 'Beendet',
   'connector_test.outputs_hint':
     'Ein Klick schaltet einen Ausgang. Solange Ausgänge direkt gesetzt sind, bestimmt der Test alle Ausgänge.',
+  'connector_test.outputs_fixed':
+    'Pins, die auch Eingänge sein können, schaltet der Test nicht, weil dort etwas angeschlossen sein könnte. Sie lassen sich über ein Bahnprofil testen.',
   'connector_test.outputs_release': 'Ausgänge freigeben',
   'connector_test.sim': 'Simulator',
   'connector_test.sim.pass': 'Durchfahrt',

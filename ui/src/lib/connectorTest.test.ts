@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectorLogEntry } from './api';
-import { appendLog, logLine, logText, parseInputs, LOG_LIMIT } from './connectorTest';
+import { appendLog, logLine, logText, parseInputs, switchable, LOG_LIMIT } from './connectorTest';
 import { translate } from './i18n';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -8,6 +8,27 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
 
 const entry = (seq: number, item: Partial<ConnectorLogEntry> & { kind: string }) =>
   ({ seq, since_start_ms: seq * 10, ...item }) as ConnectorLogEntry;
+
+describe('switchable', () => {
+  const pin = (number: number, input: boolean, output: boolean) => ({
+    number,
+    label: `P${number}`,
+    input,
+    output,
+  });
+
+  it('switches every output of a controller that names no pins', () => {
+    expect(switchable([], 3)).toBe(true);
+  });
+
+  it('switches only the pins that can be nothing but outputs', () => {
+    const pins = [pin(4, true, false), pin(5, true, true), pin(49, false, true)];
+    expect(switchable(pins, 49)).toBe(true);
+    expect(switchable(pins, 5)).toBe(false);
+    expect(switchable(pins, 4)).toBe(false);
+    expect(switchable(pins, 50)).toBe(false);
+  });
+});
 
 describe('parseInputs', () => {
   it('reads input numbers separated by commas or spaces', () => {

@@ -1298,6 +1298,8 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.state.stopped': 'Ended',
   'connector_test.outputs_hint':
     'A click switches an output. While outputs are set directly, the test sets all of them.',
+  'connector_test.outputs_fixed':
+    'The test does not switch pins that can also be inputs, since something might be wired to them. Test them through a track profile.',
   'connector_test.outputs_release': 'Hand outputs back',
   'connector_test.sim': 'Simulator',
   'connector_test.sim.pass': 'Pass',
