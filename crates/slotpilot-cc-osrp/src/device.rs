@@ -280,6 +280,71 @@ where
     begin(port, Some(reopen), config, timing, uid, None)
 }
 
+/// As [`start_resuming`], but with `take_over` a device another host holds
+/// is greeted all the same, which ends that host's session and makes the
+/// device's outputs safe. Only for when a person asked for it, and only
+/// for this opening: after a break the session is resumed, and a device
+/// held meanwhile is never taken over.
+pub fn start_resuming_with<P>(
+    port: P,
+    reopen: Reopen<P>,
+    config: WiringConfig,
+    timing: Timing,
+    uid: Option<&str>,
+    take_over: bool,
+) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    let mode = Mode {
+        take_over,
+        manage: false,
+    };
+    begin_in(port, Some(reopen), config, timing, uid, None, mode)
+}
+
+/// Opens a session with the device on `port` only to manage it: its
+/// settings, key, firmware and restarts through the controller, nothing
+/// of a race. The device is not configured (its configuration stays as
+/// it is), no events are started and no output is set, so a spare device
+/// set up this way keeps what its own track needs; it stays in the safe
+/// state the greeting puts it in. With `take_over`, a device another host
+/// holds is greeted all the same (a person asked for it). A break ends
+/// the session.
+pub fn manage<P>(
+    port: P,
+    timing: Timing,
+    uid: Option<&str>,
+    take_over: bool,
+) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    let mode = Mode {
+        take_over,
+        manage: true,
+    };
+    begin_in(
+        port,
+        None,
+        WiringConfig::new(Vec::new()),
+        timing,
+        uid,
+        None,
+        mode,
+    )
+}
+
+/// How a session begins.
+#[derive(Debug, Clone, Copy, Default)]
+struct Mode {
+    /// Greet a device another host holds (a person asked for it).
+    take_over: bool,
+    /// Only to manage the device: no configuration, no events, no
+    /// outputs.
+    manage: bool,
+}
+
 /// Asks the device on `port` what it is (`INFO`, which disturbs no race)
 /// and hands the stream back with its answer, e.g. to learn which device a
 /// Bluetooth LE link reached before setting it up. Waits up to `wait`.
@@ -306,6 +371,22 @@ pub(crate) fn begin<P>(
 where
     P: Read + Write + Send + 'static,
 {
+    begin_in(port, reopen, config, timing, uid, taken, Mode::default())
+}
+
+/// As [`begin`], in `mode`.
+fn begin_in<P>(
+    port: P,
+    reopen: Option<Reopen<P>>,
+    config: WiringConfig,
+    timing: Timing,
+    uid: Option<&str>,
+    taken: Option<Sender<u32>>,
+    mode: Mode,
+) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
     let mut wire = Wire::new(port, timing);
     // INFO right before HELLO, which takes the device over (section 3).
     let info = wire.info_until(Instant::now() + timing.startup_timeout)?;
@@ -319,8 +400,14 @@ where
     if let Some(wrong) = wrong(&info.uid) {
         return Err(wrong);
     }
-    if info.held {
+    if info.held && !mode.take_over {
         return Err(OpenError::Held);
+    }
+    if info.held {
+        tracing::warn!(
+            "{NAME}: taking over device {} from the host that holds it, as asked",
+            info.uid
+        );
     }
     let hello = wire.hello(None)?;
     if let Some(wrong) = wrong(&hello.uid) {
@@ -332,16 +419,19 @@ where
             words.first().is_some_and(|w| w == "CAP") && words.get(1).is_some_and(|c| c == cap)
         })
     };
-    if !has("io") {
+    if !has("io") && !mode.manage {
         return Err(OpenError::Missing("io"));
     }
     let persist = has("persist");
-    let mut pins: Vec<Pin> = wire
-        .request(&Command::Pins)?
-        .data
-        .iter()
-        .filter_map(|words| Pin::from_words(words))
-        .collect();
+    let mut pins: Vec<Pin> = if has("io") {
+        wire.request(&Command::Pins)?
+            .data
+            .iter()
+            .filter_map(|words| Pin::from_words(words))
+            .collect()
+    } else {
+        Vec::new()
+    };
     pins.sort_by_key(|pin| pin.id);
     let watchdog_ms = u32::try_from(timing.watchdog.as_millis())
         .unwrap_or(u32::MAX)
@@ -356,7 +446,9 @@ where
         })
         .collect();
     let mut cfg = hello.cfg.clone();
-    if cfg.as_deref() != Some(plan.id().as_str()) {
+    if mode.manage {
+        tracing::debug!("{NAME}: a session to manage the device; its configuration stays");
+    } else if cfg.as_deref() != Some(plan.id().as_str()) {
         for command in plan.commands(persist) {
             let response = wire.request(&command)?;
             if matches!(command, Command::CfgEnd { .. }) {
@@ -373,12 +465,14 @@ where
         tracing::debug!("{NAME}: the device keeps its configuration");
     }
     let now = wire.time()?;
-    let started = wire.request(&Command::Start {
-        from: hello.last.wrapping_add(1).max(1),
-    })?;
     let mut mask: Inputs = 0;
-    for (pin, level) in started.data.iter().filter_map(|words| level_line(words)) {
-        set_bit(&mut mask, pin, level);
+    if !mode.manage {
+        let started = wire.request(&Command::Start {
+            from: hello.last.wrapping_add(1).max(1),
+        })?;
+        for (pin, level) in started.data.iter().filter_map(|words| level_line(words)) {
+            set_bit(&mut mask, pin, level);
+        }
     }
     tracing::info!(
         "{NAME}: {} {:?} (uid {}), firmware {}, protocol {}.{}",
@@ -3151,6 +3245,59 @@ mod tests {
         let fake = state(&fake);
         assert_eq!(fake.received_starting("INFO").len(), 1);
         assert!(fake.received_starting("HELLO").is_empty());
+    }
+
+    #[test]
+    fn a_device_another_host_holds_is_taken_over_only_when_asked_and_once() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).held_elsewhere = true;
+        let again = fake.clone();
+        let reopen: Reopen<FakeDevice> =
+            Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
+        let osrp = start_resuming_with(device, reopen, config(), timing(), None, true).unwrap();
+        assert_eq!(state(&fake).received_starting("HELLO 1").len(), 1);
+        assert!(osrp.controller.ended().is_none());
+        // Another host holds it again and the device restarts: after the
+        // break the connection never takes it over on its own.
+        {
+            let mut fake = state(&fake);
+            fake.held_elsewhere = true;
+            fake.crash();
+        }
+        wait_until("the connection ends", || osrp.controller.ended().is_some());
+        let fake = state(&fake);
+        assert_eq!(fake.received_starting("HELLO").len(), 1, "taken over twice");
+    }
+
+    #[test]
+    fn a_session_to_manage_a_device_leaves_its_configuration_and_outputs() {
+        let (device, fake) = FakeDevice::new();
+        with_settings(&fake);
+        state(&fake).caps.retain(|cap| cap != "io");
+        let osrp = manage(device, timing(), None, false).unwrap();
+        let settings = osrp.controller.settings().unwrap();
+        assert_eq!(settings.len(), 3);
+        osrp.controller
+            .change_settings(&[("brightness".into(), "80".into())], None)
+            .unwrap();
+        // Kept alive, never configured, started or switched.
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(osrp.controller.ended().is_none());
+        let fake = state(&fake);
+        assert!(fake.received_starting("CFG").is_empty());
+        assert!(fake.received_starting("START").is_empty());
+        assert!(fake.received_starting("OUT").is_empty());
+        assert!(fake.safe);
+        drop(fake);
+        // Held by another host: only when asked.
+        let (device, fake) = FakeDevice::new();
+        state(&fake).held_elsewhere = true;
+        assert!(matches!(
+            manage(device, timing(), None, false),
+            Err(OpenError::Held)
+        ));
+        let device = FakeDevice::connect(&fake).unwrap();
+        assert!(manage(device, timing(), None, true).is_ok());
     }
 
     #[test]
