@@ -40,6 +40,11 @@ pub struct FakeState {
     /// Another host has a session: `INFO` says `held=1`, a `HELLO` that
     /// begins a session is answered `ERR held`.
     pub held_elsewhere: bool,
+    /// Lines from the host reach the device only from then on, all at
+    /// once, as when they are stuck on the way (ticks still come).
+    pub hold_lines_until: Option<Instant>,
+    /// Lines from the host held up meanwhile, by connection.
+    held_lines: VecDeque<(u32, String)>,
     /// How long after the host's last line that counts the session ends
     /// (section 4.1; 60 s).
     pub expire_after: Duration,
@@ -1117,6 +1122,8 @@ impl FakeDevice {
             ignore_hellos: 0,
             held_elsewhere: false,
             expire_after: Duration::from_secs(60),
+            hold_lines_until: None,
+            held_lines: VecDeque::new(),
             kept_session: None,
             last_hello: None,
             active: None,
@@ -1225,8 +1232,16 @@ impl Write for FakeDevice {
             let received = &mut state.buffers.get_mut(&connection).expect("open").0;
             let line: Vec<u8> = received.drain(..=end).collect();
             let text = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
+            let text = text.trim_end_matches('\r').to_owned();
+            if state
+                .hold_lines_until
+                .is_some_and(|until| Instant::now() < until)
+            {
+                state.held_lines.push_back((connection, text));
+                continue;
+            }
             state.current = connection;
-            state.handle(text.trim_end_matches('\r'));
+            state.handle(&text);
         }
         Ok(bytes.len())
     }
@@ -1241,6 +1256,17 @@ impl Read for FakeDevice {
         let mut state = self.0.lock().unwrap();
         if !state.open.contains(&self.1) {
             return Err(broken());
+        }
+        // Lines held up on the way arrive once their time is over.
+        if state
+            .hold_lines_until
+            .is_some_and(|until| Instant::now() >= until)
+        {
+            state.hold_lines_until = None;
+            while let Some((connection, text)) = state.held_lines.pop_front() {
+                state.current = connection;
+                state.handle(&text);
+            }
         }
         state.current = self.1;
         if state.sending().is_empty() && state.restarting {

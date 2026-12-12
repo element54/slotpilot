@@ -2796,6 +2796,36 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_stall_on_trial_without_a_break_begins_the_time_to_hold_again() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(updatable);
+        f.keep_key(&key1());
+        f.send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+        let again = f.reconnect_resuming(&fake);
+        update_in(&f, "confirming").await;
+        // The host's lines are stuck for 2.5 s; ticks keep coming, so the
+        // connection does not break.
+        fake.lock().unwrap().hold_lines_until =
+            Some(std::time::Instant::now() + Duration::from_millis(2_500));
+        let deadline = std::time::Instant::now() + Duration::from_secs(6);
+        while again.controller.stalls() == 0 {
+            assert!(std::time::Instant::now() < deadline, "no stall seen");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let stalled = std::time::Instant::now();
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert!(
+            stalled.elapsed() >= Duration::from_millis(900),
+            "kept {:?} after the stall",
+            stalled.elapsed()
+        );
+        assert_eq!(again.controller.resumes(), 0, "no break");
+    }
+
     /// An update kept in the database as `phase`, of the device `F00D`
     /// from 0.1.0 to 0.2.0.
     fn kept_update(state: &str, phase: &str) -> String {

@@ -780,9 +780,12 @@ impl FirmwareUpdates {
         let boot = device.hello().boot;
         let mut device = device;
         let mut since = Instant::now();
-        // Breaks bridged and watchdog strikes: after each the device
-        // begins its time again.
-        let marks = |device: &OsrpController| (device.resumes(), device.watchdog_strikes());
+        // Breaks bridged, watchdog strikes and times the device may have gone
+        // 2 s without a line that counts: after each it begins its time
+        // again.
+        let marks = |device: &OsrpController| {
+            (device.resumes(), device.watchdog_strikes(), device.stalls())
+        };
         let mut seen = marks(&device);
         loop {
             if marks(&device) != seen {
@@ -804,7 +807,13 @@ impl FirmwareUpdates {
                 seen = marks(&device);
                 since = Instant::now();
             }
-            if since.elapsed() >= HOLD_TO_KEEP {
+            // Kept only once an answer shows that no stall happened up to
+            // the end of the time: a stall is seen only when the answer
+            // after it comes.
+            let confirmed = device
+                .last_answer()
+                .is_some_and(|answer| answer >= since + HOLD_TO_KEEP);
+            if since.elapsed() >= HOLD_TO_KEEP && confirmed {
                 return Ok(device.hello().firmware);
             }
             thread::sleep(Duration::from_millis(50));
