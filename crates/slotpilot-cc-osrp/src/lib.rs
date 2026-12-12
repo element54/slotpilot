@@ -29,9 +29,9 @@ pub mod settings;
 
 pub use ble::{BleError, BleStream, Bluetooth, Search};
 pub use device::{
-    OpenError, Osrp, OsrpController, PinProblem, Reopen, RequestError, Response, SerialPort,
-    SettingsError, Timing, Transport, UpdateProgress, identify, manage, open, open_port, start,
-    start_expecting, start_resuming, start_resuming_session, start_session,
+    OpenError, Osrp, OsrpController, PinProblem, PriorSession, Reopen, RequestError, Response,
+    SerialPort, SettingsError, Timing, Transport, UpdateProgress, identify, manage, open,
+    open_port, start, start_expecting, start_resuming, start_resuming_session, start_session,
 };
 pub use message::{Hello, Info};
 pub use settings::Setting;

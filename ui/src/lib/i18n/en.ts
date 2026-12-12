@@ -1437,6 +1437,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.update_running': 'A firmware update or upload runs already.',
   'api_error.device_held':
     'Another computer holds this device (or a lost session, which ends after 60 s).',
+  'api_error.profile_device':
+    'This is the controller of the chosen track profile; it is managed above as that one.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
   'api_error.not_update_image':
     'This image cannot be sent as an update, only flashed by cable (for the Arduino Due choose the “due_update” image).',

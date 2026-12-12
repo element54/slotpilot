@@ -113,6 +113,16 @@ pub enum PinProblem {
     Twice,
 }
 
+/// A session this host had with a device and may go on with, e.g. after
+/// it restarted: used only with the device of that uid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PriorSession {
+    /// The device's uid, as it gave it.
+    pub uid: String,
+    /// The session's id.
+    pub session: String,
+}
+
 /// How a firmware update goes on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateProgress {
@@ -293,7 +303,7 @@ where
 }
 
 /// As [`start_resuming`], but first tries to go on with the session
-/// `session` this host had with the device before (e.g. before the
+/// `prior` this host had with the device before (e.g. before the
 /// service restarted, its id kept with [`OsrpController::session`]):
 /// `HELLO 1 resume=<session>`, so a session lost without `BYE` does not
 /// lock this host out until it expires. If the device no longer has it
@@ -304,33 +314,33 @@ pub fn start_resuming_session<P>(
     config: WiringConfig,
     timing: Timing,
     uid: Option<&str>,
-    session: Option<&str>,
+    prior: Option<&PriorSession>,
 ) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
     let mode = Mode {
         manage: false,
-        session: session.map(str::to_owned),
+        prior: prior.cloned(),
     };
     begin_in(port, Some(reopen), config, timing, uid, None, mode)
 }
 
-/// As [`start_expecting`], going on with the session `session` first, as
+/// As [`start_expecting`], going on with the session `prior` first, as
 /// [`start_resuming_session`] does; a break ends the connection.
 pub fn start_session<P>(
     port: P,
     config: WiringConfig,
     timing: Timing,
     uid: Option<&str>,
-    session: Option<&str>,
+    prior: Option<&PriorSession>,
 ) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
     let mode = Mode {
         manage: false,
-        session: session.map(str::to_owned),
+        prior: prior.cloned(),
     };
     begin_in(port, None, config, timing, uid, None, mode)
 }
@@ -347,14 +357,14 @@ pub fn manage<P>(
     port: P,
     timing: Timing,
     uid: Option<&str>,
-    session: Option<&str>,
+    prior: Option<&PriorSession>,
 ) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
     let mode = Mode {
         manage: true,
-        session: session.map(str::to_owned),
+        prior: prior.cloned(),
     };
     begin_in(
         port,
@@ -371,7 +381,7 @@ where
 #[derive(Debug, Clone, Default)]
 struct Mode {
     /// A session this host had, to go on with first.
-    session: Option<String>,
+    prior: Option<PriorSession>,
     /// Only to manage the device: no configuration, no events, no
     /// outputs.
     manage: bool,
@@ -433,8 +443,19 @@ where
     if let Some(wrong) = wrong(&info.uid) {
         return Err(wrong);
     }
-    let resumed = match &mode.session {
-        Some(session) => match wire.hello(Some(session)) {
+    let prior = mode.prior.as_ref().filter(|prior| {
+        let same = prior.uid.eq_ignore_ascii_case(&info.uid);
+        if !same {
+            tracing::info!(
+                "{NAME}: the session kept was with {}, not {}: not used",
+                prior.uid,
+                info.uid
+            );
+        }
+        same
+    });
+    let resumed = match prior {
+        Some(prior) => match wire.hello(Some(&prior.session)) {
             Ok(hello) => {
                 tracing::info!("{NAME}: went on with the session it had before");
                 Some(hello)
@@ -3426,11 +3447,15 @@ mod tests {
 
     /// Opens `fake` again, going on with `session` if given.
     fn reopen_with(fake: &Arc<Mutex<FakeState>>, session: Option<&str>) -> Result<Osrp, OpenError> {
+        let prior = session.map(|session| PriorSession {
+            uid: "F00D".into(),
+            session: session.into(),
+        });
         let again = fake.clone();
         let reopen: Reopen<FakeDevice> =
             Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
         let stream = FakeDevice::connect(fake).map_err(OpenError::Connect)?;
-        start_resuming_session(stream, reopen, config(), timing(), None, session)
+        start_resuming_session(stream, reopen, config(), timing(), None, prior.as_ref())
     }
 
     #[test]
@@ -3457,8 +3482,26 @@ mod tests {
         // A stale id: the session begins anew.
         let fresh = reopen_with(&fake, Some(&session)).unwrap();
         assert!(fresh.controller.session().is_some());
-        let fake = state(&fake);
-        assert_eq!(fake.received_starting("HELLO 1").len(), 4);
+        let fake_now = state(&fake);
+        assert_eq!(fake_now.received_starting("HELLO 1").len(), 4);
+        drop(fake_now);
+        // A session kept with another device is not tried.
+        fresh.controller.close();
+        wait_until("BYE", || fresh.controller.ended().is_some());
+        let other = PriorSession {
+            uid: "BEEF".into(),
+            session: before_id(&fake),
+        };
+        let stream = FakeDevice::connect(&fake).unwrap();
+        start_session(stream, config(), timing(), None, Some(&other)).unwrap();
+        assert_eq!(state(&fake).received_starting("HELLO 1 resume").len(), 2);
+    }
+
+    fn before_id(fake: &Arc<Mutex<FakeState>>) -> String {
+        state(fake)
+            .session
+            .clone()
+            .unwrap_or_else(|| "5E55000000000001".into())
     }
 
     #[test]
