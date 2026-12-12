@@ -216,6 +216,13 @@ impl Database {
         self.set_setting(FIRMWARE_UPDATE_KEY, json)
     }
 
+    /// Forgets the firmware update kept, e.g. one from a backup restored.
+    pub fn forget_firmware_update(&mut self) -> Result<(), DbError> {
+        self.conn()
+            .execute("DELETE FROM settings WHERE key = ?1", [FIRMWARE_UPDATE_KEY])?;
+        Ok(())
+    }
+
     fn setting(&self, key: &str) -> Result<Option<String>, DbError> {
         Ok(self
             .conn()
@@ -299,6 +306,8 @@ mod tests {
             db.firmware_update().unwrap().as_deref(),
             Some(r#"{"state":"confirming"}"#)
         );
+        db.forget_firmware_update().unwrap();
+        assert_eq!(db.firmware_update().unwrap(), None);
     }
 
     #[test]
