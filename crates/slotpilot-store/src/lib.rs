@@ -23,6 +23,7 @@ pub mod backup;
 pub mod cars;
 pub mod certificates;
 pub mod db;
+pub mod device_keys;
 pub mod device_pins;
 pub mod drivers;
 pub mod journal;
