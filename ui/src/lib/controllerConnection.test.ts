@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type ConnectionForm,
+  connectionValid,
+  deviceLink,
+  hasPort,
+  osrpKinds,
+  validBoxNumber,
+} from './controllerConnection';
+
+const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
+  kind: 'osrp_serial',
+  port: '',
+  boxNumber: null,
+  tcpBy: 'uid',
+  host: '',
+  tcpPort: null,
+  uid: '',
+  ...fields,
+});
+
+describe('controllerConnection', () => {
+  it('offers the OSRP kinds apart', () => {
+    expect(osrpKinds).toEqual(['osrp_serial', 'osrp_tcp', 'osrp_ble']);
+  });
+
+  it('knows which kinds are found by their port', () => {
+    expect(hasPort('legacy_arduino_due')).toBe(true);
+    expect(hasPort('osrp_serial')).toBe(true);
+    expect(hasPort('osrp_tcp')).toBe(false);
+    expect(hasPort('legacy_usb_box')).toBe(false);
+  });
+
+  it('takes box numbers 1 to 255 or none', () => {
+    expect(validBoxNumber(null)).toBe(true);
+    expect(validBoxNumber(1)).toBe(true);
+    expect(validBoxNumber(255)).toBe(true);
+    expect(validBoxNumber(0)).toBe(false);
+    expect(validBoxNumber(256)).toBe(false);
+    expect(validBoxNumber(1.5)).toBe(false);
+  });
+
+  it('checks only the fields of the kind chosen', () => {
+    expect(connectionValid(form({ kind: 'simulator' }))).toBe(true);
+    expect(connectionValid(form({ kind: 'osrp_serial' }))).toBe(false);
+    expect(connectionValid(form({ kind: 'osrp_serial', port: ' COM3 ' }))).toBe(true);
+    expect(connectionValid(form({ kind: 'legacy_arduino_due', port: '/dev/ttyACM0' }))).toBe(true);
+    expect(connectionValid(form({ kind: 'legacy_usb_box', boxNumber: 300 }))).toBe(false);
+    expect(connectionValid(form({ kind: 'osrp_ble', uid: '7c1f' }))).toBe(true);
+    expect(connectionValid(form({ kind: 'osrp_ble', uid: 'xyz' }))).toBe(false);
+    expect(connectionValid(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'osc.local' }))).toBe(
+      true,
+    );
+    expect(
+      connectionValid(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'a', tcpPort: 0 })),
+    ).toBe(false);
+  });
+
+  it('names an OSRP device as the service does', () => {
+    expect(deviceLink(form({ port: ' COM3 ' }))).toBe('serial:COM3');
+    expect(deviceLink(form({ kind: 'osrp_ble', uid: '7c1f' }))).toBe('ble:7C1F');
+    expect(deviceLink(form({ kind: 'osrp_tcp', uid: '7c1f' }))).toBe('tcp:7C1F');
+    expect(deviceLink(form({ kind: 'osrp_tcp', tcpBy: 'address', host: ' 192.168.1.20 ' }))).toBe(
+      'tcp:192.168.1.20:7350',
+    );
+    expect(
+      deviceLink(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'osc.local', tcpPort: 9000 })),
+    ).toBe('tcp:osc.local:9000');
+    expect(deviceLink(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'fe80::1' }))).toBe(
+      'tcp:[fe80::1]:7350',
+    );
+    expect(deviceLink(form({ kind: 'osrp_tcp', tcpBy: 'address', host: '[fe80::1]' }))).toBe(
+      'tcp:[fe80::1]:7350',
+    );
+  });
+
+  it('names no device for other kinds or fields that name none', () => {
+    expect(deviceLink(form({ kind: 'legacy_arduino_due', port: 'COM3' }))).toBeNull();
+    expect(deviceLink(form({ kind: 'simulator' }))).toBeNull();
+    expect(deviceLink(form({ port: '' }))).toBeNull();
+  });
+});

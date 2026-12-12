@@ -1,0 +1,78 @@
+// How a controller is reached, as entered in one set of fields
+// (`ControllerConnectionFields.svelte`) wherever one is chosen: the track
+// profile editor, the connector test and the OSRP devices page.
+
+import { OSRP_TCP_PORT, isOsrp, tcpTargetValid, validUid, type TcpTargetForm } from './osrp';
+
+/** The kinds of controller a connection can be entered for. */
+export type ConnectionKind =
+  'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp' | 'osrp_ble';
+
+/** Every kind, in the order they are offered. */
+export const connectionKinds: readonly ConnectionKind[] = [
+  'simulator',
+  'legacy_arduino_due',
+  'legacy_usb_box',
+  'osrp_serial',
+  'osrp_tcp',
+  'osrp_ble',
+];
+
+/** The kinds that speak OSRP, in the order they are offered. */
+export const osrpKinds = connectionKinds.filter(isOsrp);
+
+/** The highest number a USB box can have. */
+export const MAX_BOX_NUMBER = 255;
+
+/** The fields of a connection; only those of its kind count. */
+export interface ConnectionForm extends TcpTargetForm {
+  kind: ConnectionKind;
+  port: string;
+  /** `null`: the only box plugged in. */
+  boxNumber: number | null;
+}
+
+/** Whether the controller is found by its serial port. */
+export function hasPort(kind: ConnectionKind): boolean {
+  return kind === 'legacy_arduino_due' || kind === 'osrp_serial';
+}
+
+/** Whether a box number is one a USB box can have (`null`: any box). */
+export function validBoxNumber(box: number | null): boolean {
+  return box === null || (Number.isInteger(box) && box >= 1 && box <= MAX_BOX_NUMBER);
+}
+
+/** Whether the fields of the chosen kind name a controller. */
+export function connectionValid(form: ConnectionForm): boolean {
+  switch (form.kind) {
+    case 'simulator':
+      return true;
+    case 'legacy_usb_box':
+      return validBoxNumber(form.boxNumber);
+    case 'osrp_tcp':
+      return tcpTargetValid(form);
+    case 'osrp_ble':
+      return validUid(form.uid);
+    default:
+      return form.port.trim() !== '';
+  }
+}
+
+/** How the service names the OSRP device the fields name (its `link`:
+ * `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>`, `ble:<uid>`), or
+ * `null` for another kind or fields that name none. */
+export function deviceLink(form: ConnectionForm): string | null {
+  if (!isOsrp(form.kind) || !connectionValid(form)) return null;
+  switch (form.kind) {
+    case 'osrp_serial':
+      return `serial:${form.port.trim()}`;
+    case 'osrp_ble':
+      return `ble:${form.uid.trim().toUpperCase()}`;
+    case 'osrp_tcp': {
+      if (form.tcpBy === 'uid') return `tcp:${form.uid.trim().toUpperCase()}`;
+      const host = form.host.trim().replace(/^\[(.*)\]$/, '$1');
+      const shown = host.includes(':') ? `[${host}]` : host;
+      return `tcp:${shown}:${form.tcpPort ?? OSRP_TCP_PORT}`;
+    }
+  }
+}

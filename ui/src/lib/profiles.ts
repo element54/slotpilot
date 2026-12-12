@@ -6,6 +6,7 @@
 
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
+import { hasPort, validBoxNumber } from './controllerConnection';
 import { isOsrp, tcpTarget, validHost, validTcpPort, validUid } from './osrp';
 import { MAX_SCALE, validScale } from './scale';
 
@@ -24,7 +25,7 @@ export const LEGACY_MAX_INPUT = 64;
 export const LEGACY_MAX_OUTPUT = 16;
 /** No USB box has more than 16 inputs or outputs. */
 export const USB_BOX_MAX_PIN = 16;
-export const MAX_BOX_NUMBER = 255;
+export { MAX_BOX_NUMBER, hasPort } from './controllerConnection';
 
 /** The highest input and output numbers the controller may have. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
@@ -794,11 +795,6 @@ export function trackProblems(form: TrackForm): Problem[] {
   return problems;
 }
 
-/** Whether the controller is found by its serial port. */
-export function hasPort(controller: ControllerFile['kind']): boolean {
-  return controller === 'legacy_arduino_due' || controller === 'osrp_serial';
-}
-
 /** Inputs and outputs in range and used once each; real hardware needs
  * a sensor on every lane and the inputs of every refuel point, the legacy
  * controller a port and the USB box a box number. */
@@ -825,7 +821,7 @@ function wiringProblems(form: TrackForm): Problem[] {
   }
   if (form.controller === 'legacy_usb_box') {
     const box = form.boxNumber;
-    if (box !== null && (!Number.isInteger(box) || box < 1 || box > MAX_BOX_NUMBER)) {
+    if (!validBoxNumber(box)) {
       problems.push({ key: 'profiles.problem.box_number' });
     }
   }

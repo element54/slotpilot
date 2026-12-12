@@ -7,9 +7,7 @@
   import ScaleInput from './ScaleInput.svelte';
   import { type Api, type KnownPins, failureText } from './lib/api';
   import { pinHint, pinsQuery } from './lib/wiring';
-  import OsrpTcpFields from './OsrpTcpFields.svelte';
-  import OsrpBleFields from './OsrpBleFields.svelte';
-  import SerialPortInput from './SerialPortInput.svelte';
+  import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { isOsrp } from './lib/osrp';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
@@ -22,7 +20,6 @@
     type ProfileImport,
   } from './lib/transfer';
   import {
-    MAX_BOX_NUMBER,
     OSRP_WATCHDOG_MAX_S,
     OSRP_WATCHDOG_MIN_S,
     OSRP_WATCHDOG_S,
@@ -39,7 +36,6 @@
     newRaceForm,
     newTrackForm,
     pinLimits,
-    hasPort,
     raceFileFrom,
     raceFormFrom,
     raceProblems,
@@ -959,53 +955,21 @@
             </select>
           </label>
         {:else if trackTab === 'controller'}
-          <label>
-            <span>{t('profiles.controller')}</span>
-            <select bind:value={track.controller}>
-              <option value="simulator">{t('profiles.controller.simulator')}</option>
-              <option value="legacy_arduino_due">
-                {t('profiles.controller.legacy_arduino_due')}
-              </option>
-              <option value="legacy_usb_box">{t('profiles.controller.legacy_usb_box')}</option>
-              <option value="osrp_serial">{t('profiles.controller.osrp_serial')}</option>
-              <option value="osrp_tcp">{t('profiles.controller.osrp_tcp')}</option>
-              <option value="osrp_ble">{t('profiles.controller.osrp_ble')}</option>
-            </select>
-          </label>
-          {#if track.controller === 'osrp_tcp'}
-            <OsrpTcpFields
-              {api}
-              {t}
-              bind:tcpBy={track.tcpBy}
-              bind:host={track.host}
-              bind:tcpPort={track.tcpPort}
-              bind:uid={track.uid}
-            />
-          {:else if track.controller === 'osrp_ble'}
-            <OsrpBleFields {api} {t} bind:uid={track.uid} {onloginchange} />
-          {:else if hasPort(track.controller)}
-            <SerialPortInput
-              {api}
-              {t}
-              bind:value={track.port}
-              label={t('profiles.port')}
-              placeholder={t('profiles.port_hint')}
-            />
-          {:else if track.controller === 'legacy_usb_box'}
-            <label class="narrow">
-              <span>{t('profiles.box_number')}</span>
-              <input
-                type="number"
-                min="1"
-                max={MAX_BOX_NUMBER}
-                step="1"
-                placeholder={t('profiles.box_number_auto')}
-                value={track.boxNumber ?? ''}
-                oninput={(e) => (track.boxNumber = numberOf(e.currentTarget))}
-              />
-            </label>
-            <p class="hint">{t('profiles.box_number_hint')}</p>
-          {:else}
+          <ControllerConnectionFields
+            {api}
+            {t}
+            bind:kind={track.controller}
+            bind:port={track.port}
+            bind:tcpBy={track.tcpBy}
+            bind:host={track.host}
+            bind:tcpPort={track.tcpPort}
+            bind:uid={track.uid}
+            bind:boxNumber={track.boxNumber}
+            label={t('profiles.controller')}
+            kindName={(kind) => t(`profiles.controller.${kind}`)}
+            {onloginchange}
+          />
+          {#if track.controller === 'simulator'}
             <label class="check">
               <input type="checkbox" bind:checked={track.simHalts} />
               <span>{t('profiles.sim_halts')}</span>

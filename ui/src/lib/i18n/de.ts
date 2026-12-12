@@ -1287,7 +1287,6 @@ const de = {
   'connector_test.intro':
     'Einen Connector mit frei eingetragenen Einstellungen verbinden und mitlesen, was er meldet: jede Pegeländerung mit der Zeit der Zentrale. Bei einem OSRP-Gerät lässt sich jeder Pin als Eingang oder Ausgang einrichten. Durchfahrten und Chaos-Taster prüft die Seite „Bahnprofil testen“. Nur in der Vorbereitung. Ein Test des Legacy Arduino Due oder der Legacy USB-Box übernimmt deren Anschluss: Der Dienst trennt seine eigene Verbindung und verbindet sich nach dem Test wieder; so lange kann kein Lauf starten.',
   'connector_test.kind': 'Connector',
-  'connector_test.port': 'Serieller Anschluss',
   'serial_ports.show': 'Gefundene serielle Anschlüsse anzeigen',
   'serial_ports.failed': 'Die Anschlüsse ließen sich nicht abfragen.',
   'connector_test.ports_none': 'Keine seriellen Anschlüsse gefunden.',

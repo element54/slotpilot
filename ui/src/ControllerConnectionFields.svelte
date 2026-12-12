@@ -1,0 +1,102 @@
+<script lang="ts">
+  // How a controller is reached: its kind, then the fields of that kind (a
+  // serial port, an OSRP device on the network by uid or address, one over
+  // Bluetooth LE by uid, a USB box's number; the simulator has none). One
+  // look wherever a controller is chosen: the track profile editor, the
+  // connector test and the OSRP devices page. What each page adds of its
+  // own (the simulator's options, a watchdog time) goes after it.
+  import type { Api } from './lib/api';
+  import { controllerKindKey } from './lib/controller';
+  import {
+    type ConnectionKind,
+    MAX_BOX_NUMBER,
+    connectionKinds,
+    hasPort,
+  } from './lib/controllerConnection';
+  import type { MessageKey, Params } from './lib/i18n';
+  import OsrpBleFields from './OsrpBleFields.svelte';
+  import OsrpTcpFields from './OsrpTcpFields.svelte';
+  import SerialPortInput from './SerialPortInput.svelte';
+
+  interface Props {
+    api: Api;
+    t: (key: MessageKey, params?: Params) => string;
+    kind: ConnectionKind;
+    port: string;
+    tcpBy: 'address' | 'uid';
+    host: string;
+    tcpPort: number | null;
+    uid: string;
+    /** `null`: the only box plugged in. */
+    boxNumber: number | null;
+    /** The kinds offered, in this order; with one, no choice is shown. */
+    kinds?: readonly ConnectionKind[];
+    /** The label of the choice of kind. */
+    label: string;
+    /** How a kind is named in the choice. */
+    kindName?: (kind: ConnectionKind) => string;
+    disabled?: boolean;
+    /** Called when the login may have changed, e.g. it expired. */
+    onloginchange?: () => void;
+  }
+
+  let {
+    api,
+    t,
+    kind = $bindable(),
+    port = $bindable(),
+    tcpBy = $bindable(),
+    host = $bindable(),
+    tcpPort = $bindable(),
+    uid = $bindable(),
+    boxNumber = $bindable(),
+    kinds = connectionKinds,
+    label,
+    kindName = (each) => t(controllerKindKey(each)),
+    disabled = false,
+    onloginchange = () => {},
+  }: Props = $props();
+</script>
+
+{#if kinds.length > 1}
+  <label>
+    <span>{label}</span>
+    <select bind:value={kind} {disabled}>
+      {#each kinds as each (each)}
+        <option value={each}>{kindName(each)}</option>
+      {/each}
+    </select>
+  </label>
+{/if}
+{#if kind === 'osrp_tcp'}
+  <OsrpTcpFields {api} {t} bind:tcpBy bind:host bind:tcpPort bind:uid {disabled} />
+{:else if kind === 'osrp_ble'}
+  <OsrpBleFields {api} {t} bind:uid {disabled} {onloginchange} />
+{:else if hasPort(kind)}
+  <SerialPortInput
+    {api}
+    {t}
+    bind:value={port}
+    label={t('profiles.port')}
+    placeholder={t('profiles.port_hint')}
+    {disabled}
+  />
+{:else if kind === 'legacy_usb_box'}
+  <label class="narrow">
+    <span>{t('profiles.box_number')}</span>
+    <input
+      type="number"
+      min="1"
+      max={MAX_BOX_NUMBER}
+      step="1"
+      placeholder={t('profiles.box_number_auto')}
+      value={boxNumber ?? ''}
+      {disabled}
+      oninput={(e) =>
+        (boxNumber = Number.isNaN(e.currentTarget.valueAsNumber)
+          ? null
+          : e.currentTarget.valueAsNumber)}
+    />
+  </label>
+  <p class="hint">{t('profiles.box_number_hint')}</p>
+{/if}

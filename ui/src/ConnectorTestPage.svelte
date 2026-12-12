@@ -24,10 +24,9 @@
     type PinRow,
   } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
-  import { tcpTarget, tcpTargetValid, validUid } from './lib/osrp';
-  import OsrpTcpFields from './OsrpTcpFields.svelte';
-  import OsrpBleFields from './OsrpBleFields.svelte';
-  import SerialPortInput from './SerialPortInput.svelte';
+  import { connectionValid } from './lib/controllerConnection';
+  import { tcpTarget } from './lib/osrp';
+  import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { formatRaceClock } from './lib/format';
   import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
@@ -71,16 +70,19 @@
 
   const running = $derived(status?.state === 'connecting' || status?.state === 'connected');
   const connected = $derived(status?.state === 'connected');
+  /** The kinds offered: the simulator last, as it needs no hardware. */
+  const kinds = [
+    'legacy_arduino_due',
+    'legacy_usb_box',
+    'osrp_serial',
+    'osrp_tcp',
+    'osrp_ble',
+    'simulator',
+  ] as const;
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8
-      : kind === 'legacy_usb_box'
-        ? boxNumber === null || (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
-        : kind === 'osrp_tcp'
-          ? tcpTargetValid({ tcpBy, host, tcpPort, uid })
-          : kind === 'osrp_ble'
-            ? validUid(uid)
-            : port.trim() !== '',
+      : connectionValid({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }),
   );
   /** The names of the pins, kept after the test ends for the log. */
   let pins = $state<PinName[]>([]);
@@ -220,51 +222,24 @@
     }}
   >
     <fieldset disabled={running}>
-      <label>
-        {t('connector_test.kind')}
-        <select bind:value={kind}>
-          <option value="legacy_arduino_due">{t(controllerKindKey('legacy_arduino_due'))}</option>
-          <option value="legacy_usb_box">{t(controllerKindKey('legacy_usb_box'))}</option>
-          <option value="osrp_serial">{t(controllerKindKey('osrp_serial'))}</option>
-          <option value="osrp_tcp">{t(controllerKindKey('osrp_tcp'))}</option>
-          <option value="osrp_ble">{t(controllerKindKey('osrp_ble'))}</option>
-          <option value="simulator">{t(controllerKindKey('simulator'))}</option>
-        </select>
-      </label>
-      {#if kind !== 'simulator'}
-        {#if kind === 'legacy_usb_box'}
-          <label>
-            {t('profiles.box_number')}
-            <input
-              type="number"
-              min="1"
-              max="255"
-              step="1"
-              placeholder={t('profiles.box_number_auto')}
-              value={boxNumber ?? ''}
-              oninput={(e) =>
-                (boxNumber = Number.isNaN(e.currentTarget.valueAsNumber)
-                  ? null
-                  : e.currentTarget.valueAsNumber)}
-            />
-          </label>
-        {:else if kind === 'osrp_tcp'}
-          <OsrpTcpFields {api} {t} bind:tcpBy bind:host bind:tcpPort bind:uid disabled={running} />
-        {:else if kind === 'osrp_ble'}
-          <OsrpBleFields {api} {t} bind:uid disabled={running} {onloginchange} />
-        {:else}
-          <SerialPortInput
-            {api}
-            {t}
-            bind:value={port}
-            label={t('connector_test.port')}
-            placeholder={t('profiles.port_hint')}
-            disabled={running}
-          />
-        {/if}
-      {:else}
+      <ControllerConnectionFields
+        {api}
+        {t}
+        bind:kind
+        bind:port
+        bind:tcpBy
+        bind:host
+        bind:tcpPort
+        bind:uid
+        bind:boxNumber
+        {kinds}
+        label={t('connector_test.kind')}
+        disabled={running}
+        {onloginchange}
+      />
+      {#if kind === 'simulator'}
         <label>
-          {t('connector_test.lanes')}
+          <span>{t('connector_test.lanes')}</span>
           <input type="number" min="1" max="8" bind:value={simLanes} />
         </label>
       {/if}
