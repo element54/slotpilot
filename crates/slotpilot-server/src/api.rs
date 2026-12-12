@@ -398,10 +398,22 @@ error_codes! {
     /// Changing this setting needs a proof with the device's key, which the
     /// service cannot give yet.
     SettingProtected = CONFLICT,
-    /// A secret is never sent over this connection (TCP).
+    /// Not over this connection: a secret never over TCP, a key only over
+    /// a serial link (USB).
     InsecureLink = CONFLICT,
     /// The device refused or did not answer.
     DeviceRefused = BAD_GATEWAY,
+    /// No key of the OSRP device is kept: set or enter one first.
+    NoDeviceKey = CONFLICT,
+    /// The OSRP device has a key the service does not keep: enter it, or
+    /// clear it at the device.
+    DeviceHasKey = CONFLICT,
+    /// A key is 64 hex digits.
+    InvalidKey = BAD_REQUEST,
+    /// A firmware update runs already.
+    UpdateRunning = CONFLICT,
+    /// The firmware image is larger than the service or the device takes.
+    ImageTooLarge = PAYLOAD_TOO_LARGE,
     /// The file is not a SlotPilot backup, or a broken one.
     InvalidBackup = BAD_REQUEST,
     /// The backup was made by a newer SlotPilot.

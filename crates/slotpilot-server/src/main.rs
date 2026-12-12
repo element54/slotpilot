@@ -35,6 +35,7 @@ mod controller_log;
 mod cors;
 mod crews;
 mod diag_api;
+mod firmware;
 mod journal;
 mod json_errors;
 mod lap_timing;
@@ -392,6 +393,8 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .merge(controller_api::router(controller_api::ControllerState {
             auth: auth.clone(),
             app: app.clone(),
+            db: db.clone(),
+            firmware: firmware::FirmwareUpdates::default(),
         }))
         .merge(diag_api::router(DiagState {
             auth: auth.clone(),

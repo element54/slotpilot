@@ -1442,6 +1442,14 @@ const de = {
     'Diese Einstellung braucht den Schlüssel der Zentrale; SlotPilot kann sie noch nicht ändern.',
   'api_error.insecure_link': 'Geheimnisse sendet SlotPilot nicht über das Netzwerk (TCP).',
   'api_error.device_refused': 'Die Zentrale hat abgelehnt oder nicht geantwortet.',
+  'api_error.no_device_key':
+    'SlotPilot kennt den Schlüssel dieser Zentrale nicht. Erst einen setzen oder eintragen.',
+  'api_error.device_has_key':
+    'Die Zentrale hat einen Schlüssel, den SlotPilot nicht kennt. Ihn eintragen oder an der Zentrale löschen (Taste 5 s halten).',
+  'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
+  'api_error.update_running': 'Es läuft bereits ein Firmware-Update.',
+  'api_error.image_too_large':
+    'Das Firmware-Abbild ist größer, als SlotPilot oder die Zentrale annimmt.',
   'api_error.speech_busy': 'Die Sprachausgabe ist gerade ausgelastet.',
   'api_error.invalid_backup': 'Diese Datei ist keine brauchbare SlotPilot-Sicherung.',
   'api_error.backup_too_new': 'Diese Sicherung stammt von einem neueren SlotPilot.',

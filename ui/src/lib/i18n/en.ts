@@ -1427,6 +1427,13 @@ const en: Record<keyof typeof de, Message> = {
     "This setting needs the controller's key; SlotPilot cannot change it yet.",
   'api_error.insecure_link': 'SlotPilot does not send secrets over the network (TCP).',
   'api_error.device_refused': 'The controller refused or did not answer.',
+  'api_error.no_device_key': 'SlotPilot keeps no key of this controller. Set or enter one first.',
+  'api_error.device_has_key':
+    'The controller has a key SlotPilot does not keep. Enter it, or clear it at the controller (hold its button for 5 s).',
+  'api_error.invalid_key': 'A key is 64 hex digits.',
+  'api_error.update_running': 'A firmware update runs already.',
+  'api_error.image_too_large':
+    'The firmware image is larger than SlotPilot or the controller takes.',
   'api_error.speech_busy': 'Speech output is busy right now.',
   'api_error.invalid_backup': 'This file is not a usable SlotPilot backup.',
   'api_error.backup_too_new': 'This backup was made by a newer SlotPilot.',
