@@ -992,9 +992,19 @@ pub fn run(
                         address,
                     };
                     link.set_state_found(generation, State::Connected, found);
+                    // The race keeps this controller until it gets the
+                    // next one, so the device's session is ended by hand.
+                    let device_session = osrp.clone();
                     link.set_osrp(generation, osrp);
                     target.changed();
-                    if read(link, generation, &connection.events, target) == Read::Lost {
+                    let how = read(link, generation, &connection.events, target);
+                    if let Some(osrp) = device_session {
+                        // Another controller is wanted, or this one is gone:
+                        // BYE, so the device is safe and free to be greeted
+                        // again at once (else `INFO` says it is held).
+                        osrp.close();
+                    }
+                    if how == Read::Lost {
                         let detail = ended();
                         tracing::warn!(
                             "controller connection lost: {device:?}: {}",
@@ -1011,7 +1021,11 @@ pub fn run(
                     }
                 }
                 // Something else is wanted meanwhile.
-                Ok(_) => {}
+                Ok(opened) => {
+                    if let Some(osrp) = opened.osrp {
+                        osrp.close();
+                    }
+                }
                 Err(error) => {
                     let again = (device.clone(), error.clone());
                     if last_failure.as_ref() == Some(&again) {
@@ -1087,10 +1101,16 @@ pub(crate) mod tests {
         Changed,
     }
 
-    struct Recorder(Mutex<mpsc::Sender<Report>>);
+    /// Reports what the connection thread does, and keeps the controller
+    /// attached last as the race does, until the next one comes.
+    struct Recorder(
+        Mutex<mpsc::Sender<Report>>,
+        Mutex<Option<Arc<dyn Controller>>>,
+    );
 
     impl Target for Recorder {
-        fn attach(&self, _controller: Arc<dyn Controller>) {
+        fn attach(&self, controller: Arc<dyn Controller>) {
+            *self.1.lock().unwrap() = Some(controller);
             let _ = self.0.lock().unwrap().send(Report::Attached);
         }
         fn event(&self, event: TrackEvent) {
@@ -1755,7 +1775,7 @@ pub(crate) mod tests {
             let thread_link = link.clone();
             let thread_sim = sim.clone();
             let thread = thread::spawn(move || {
-                let target = Recorder(Mutex::new(sender));
+                let target = Recorder(Mutex::new(sender), Mutex::new(None));
                 run(
                     &thread_link,
                     &target,
@@ -2018,5 +2038,56 @@ pub(crate) mod tests {
         harness.link.suspend(true);
         assert!(harness.link.osrp().is_none());
         session_ended(&fake);
+    }
+
+    /// Opens one fake OSRP device, the same each time, over a connection of
+    /// its own beside any still open, as TCP and Bluetooth LE do.
+    fn same_osrp_device_opener(fake: Arc<Mutex<osrp::fake::FakeState>>) -> Opener {
+        Box::new(move |_device, config, watchdog| {
+            let stream =
+                osrp::fake::FakeDevice::connect(&fake).map_err(osrp::OpenError::Connect)?;
+            let timing = osrp::Timing {
+                response_timeout: Duration::from_millis(50),
+                startup_timeout: Duration::from_millis(200),
+                silence: Duration::from_millis(300),
+                keepalive: Duration::from_millis(30),
+                ..osrp_timing(watchdog)
+            };
+            osrp::start(stream, config, timing)
+                .map(Opened::from)
+                .map_err(Failure::from)
+        })
+    }
+
+    #[test]
+    fn a_changed_track_profile_greets_its_device_anew_while_the_race_keeps_the_old_one() {
+        let (_, fake) = osrp::fake::FakeDevice::new();
+        let harness = Harness::with(same_osrp_device_opener(fake.clone()), mpsc::channel().1);
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpSerial {
+            port: "/dev/ttyACM1".into(),
+            watchdog_ms: 3_000,
+        };
+        harness.link.want(wanted(&track));
+        harness.until(|report| matches!(report, Report::Attached));
+        harness.wait_for(Link::connected);
+        // The wiring is edited: the same device is wanted with another
+        // watchdog time, while the race still holds the old controller.
+        track.controller = ControllerChoice::OsrpSerial {
+            port: "/dev/ttyACM1".into(),
+            watchdog_ms: 4_000,
+        };
+        harness.link.want(wanted(&track));
+        // Connected again in time, not refused as held by the old session.
+        harness.wait_for(Link::connected);
+        assert!(harness.link.osrp().is_some());
+        let fake = fake.lock().unwrap();
+        assert_eq!(
+            fake.received_starting("BYE").len(),
+            1,
+            "the old session ended"
+        );
+        assert!(fake.received_starting("CFG WATCHDOG 4000").len() == 1);
     }
 }

@@ -35,10 +35,11 @@ pub struct FakeState {
     pub ignore_hellos: usize,
     /// Another host holds the device: `INFO` says `held=1`.
     pub held_elsewhere: bool,
-    /// Whether the connection is the active one (a valid `HELLO` made it
-    /// so, and no `BYE`, break or takeover ended it).
-    active: bool,
-    /// When the host's last line came, for `held` (section 4.1).
+    /// The active connection: a valid `HELLO` made it so, and no `BYE`,
+    /// break or takeover ended it (section 3).
+    active: Option<u32>,
+    /// When the last valid line came on the active connection, for `held`
+    /// (section 4.1).
     last_line: Option<std::time::Instant>,
     /// Commands (by their first word) taken but never answered.
     pub mute: Vec<String>,
@@ -95,27 +96,47 @@ pub struct FakeState {
     /// Connections to refuse (counted down), like a device not reachable
     /// yet after a break.
     pub refuse_connections: usize,
-    /// Counts the connections; a stream of an earlier one is broken.
-    connection: u32,
+    /// Numbers the connections.
+    next_connection: u32,
+    /// The connections open, oldest first: at least two at once, as TCP
+    /// takes them (section 3); a stream of one not open any more is broken.
+    open: Vec<u32>,
+    /// The connection whose line is being handled, or which is read.
+    current: u32,
+    /// Per open connection: bytes received not yet a whole line, and bytes
+    /// to send.
+    buffers: BTreeMap<u32, (Vec<u8>, VecDeque<u8>)>,
     /// Whether events are sent (after `START`).
     started: bool,
     /// The next event to send.
     cursor: u32,
     collecting: Option<Vec<String>>,
     idle_reads: u32,
-    received_bytes: Vec<u8>,
-    sending: VecDeque<u8>,
 }
 
 impl FakeState {
     /// Breaks the connection, as a pulled cable or lost network does: the
     /// stream fails, the device ends the session and keeps its events.
     pub fn cut(&mut self) {
-        self.connection += 1;
-        self.active = false;
+        self.open.clear();
+        self.buffers.clear();
+        self.active = None;
         self.started = false;
-        self.received_bytes.clear();
-        self.sending.clear();
+    }
+
+    /// Ends one connection, as the device does when another takes over.
+    fn close(&mut self, connection: u32) {
+        self.open.retain(|&open| open != connection);
+        self.buffers.remove(&connection);
+        if self.active == Some(connection) {
+            self.active = None;
+            self.started = false;
+        }
+    }
+
+    /// The bytes to send on the connection being handled.
+    fn sending(&mut self) -> &mut VecDeque<u8> {
+        &mut self.buffers.entry(self.current).or_default().1
     }
 
     /// The watchdog strikes now: every output goes to its safe level, and
@@ -216,8 +237,9 @@ impl FakeState {
 
     fn send(&mut self, line: Line) {
         let text = line.encode();
-        self.sending.extend(text.as_bytes());
-        self.sending.push_back(b'\n');
+        let sending = self.sending();
+        sending.extend(text.as_bytes());
+        sending.push_back(b'\n');
     }
 
     fn reply(&mut self, id: u32, words: Vec<String>) {
@@ -242,14 +264,24 @@ impl FakeState {
         if self.silent {
             return;
         }
-        self.last_line = Some(std::time::Instant::now());
         let id = line.number.unwrap_or(0);
         let words = line.fields;
+        let on_active = self.active == Some(self.current);
+        let anywhere = line.kind == Kind::Command
+            && matches!(words.first().map(String::as_str), Some("HELLO" | "INFO"));
+        // A connection not active gets only HELLO and INFO answered.
+        if !on_active && !anywhere {
+            return;
+        }
         match line.kind {
             Kind::Ack => self.acked = self.acked.max(id),
             Kind::Nack => self.cursor = id,
             Kind::Command => self.command(id, &words),
             _ => {}
+        }
+        // Only valid lines on the active connection hold the device.
+        if self.active == Some(self.current) {
+            self.last_line = Some(std::time::Instant::now());
         }
     }
 
@@ -257,7 +289,7 @@ impl FakeState {
     /// active connection, whose last line came less than 2 s ago.
     fn held(&self) -> bool {
         self.held_elsewhere
-            || (self.active
+            || (self.active.is_some()
                 && self
                     .last_line
                     .is_some_and(|at| at.elapsed() < Duration::from_secs(2)))
@@ -293,7 +325,13 @@ impl FakeState {
                 }
                 self.conn += 1;
                 self.sessions += 1;
-                self.active = true;
+                // The connection active before ends (section 3).
+                if let Some(before) = self.active
+                    && before != self.current
+                {
+                    self.close(before);
+                }
+                self.active = Some(self.current);
                 self.session = Some(format!("{:016X}", 0x5E55_0000_0000_0000 + self.sessions));
                 self.started = false;
                 if resume.is_none() {
@@ -411,7 +449,7 @@ impl FakeState {
             }
             "BYE" => {
                 self.started = false;
-                self.active = false;
+                self.active = None;
                 self.enter_safe("bye", false);
                 self.session = None;
                 self.ok(id, &[]);
@@ -599,8 +637,9 @@ impl FakeState {
                 let last = text.pop().unwrap();
                 text.push(if last == '0' { '1' } else { '0' });
             }
-            self.sending.extend(text.as_bytes());
-            self.sending.push_back(b'\n');
+            let sending = self.sending();
+            sending.extend(text.as_bytes());
+            sending.push_back(b'\n');
             return;
         }
         self.idle_reads += 1;
@@ -658,7 +697,7 @@ impl FakeDevice {
                 .collect(),
             ignore_hellos: 0,
             held_elsewhere: false,
-            active: false,
+            active: None,
             last_line: None,
             mute: Vec::new(),
             refuse_sets: None,
@@ -686,27 +725,37 @@ impl FakeDevice {
             unsigned_events: 0,
             forgotten: 0,
             refuse_connections: 0,
-            connection: 0,
+            next_connection: 1,
+            open: vec![0],
+            current: 0,
+            buffers: BTreeMap::new(),
             started: false,
             cursor: 1,
             collecting: None,
             idle_reads: 0,
-            received_bytes: Vec::new(),
-            sending: VecDeque::new(),
         }));
         (FakeDevice(state.clone(), 0), state)
     }
 
-    /// A new connection to the device `state`, which replaces any earlier
-    /// one; refused while `refuse_connections` says so.
+    /// A new connection to the device `state`, beside those open; with
+    /// two open already, the oldest one not active is closed (section 3).
+    /// Refused while `refuse_connections` says so.
     pub fn connect(state: &Arc<Mutex<FakeState>>) -> io::Result<FakeDevice> {
         let mut fake = state.lock().unwrap();
         if fake.refuse_connections > 0 {
             fake.refuse_connections -= 1;
             return Err(ErrorKind::ConnectionRefused.into());
         }
-        fake.cut();
-        Ok(FakeDevice(state.clone(), fake.connection))
+        if fake.open.len() >= 2 {
+            let active = fake.active;
+            if let Some(&oldest) = fake.open.iter().find(|&&open| Some(open) != active) {
+                fake.close(oldest);
+            }
+        }
+        let connection = fake.next_connection;
+        fake.next_connection += 1;
+        fake.open.push(connection);
+        Ok(FakeDevice(state.clone(), connection))
     }
 }
 
@@ -717,13 +766,21 @@ fn broken() -> io::Error {
 impl Write for FakeDevice {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
-        if state.connection != self.1 {
+        if !state.open.contains(&self.1) {
             return Err(broken());
         }
-        state.received_bytes.extend_from_slice(bytes);
-        while let Some(end) = state.received_bytes.iter().position(|&b| b == b'\n') {
-            let line: Vec<u8> = state.received_bytes.drain(..=end).collect();
+        let connection = self.1;
+        let received = &mut state.buffers.entry(connection).or_default().0;
+        received.extend_from_slice(bytes);
+        while let Some(end) = state
+            .buffers
+            .get(&connection)
+            .and_then(|(received, _)| received.iter().position(|&b| b == b'\n'))
+        {
+            let received = &mut state.buffers.get_mut(&connection).expect("open").0;
+            let line: Vec<u8> = received.drain(..=end).collect();
             let text = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
+            state.current = connection;
             state.handle(text.trim_end_matches('\r'));
         }
         Ok(bytes.len())
@@ -737,23 +794,26 @@ impl Write for FakeDevice {
 impl Read for FakeDevice {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let mut state = self.0.lock().unwrap();
-        if state.connection != self.1 {
+        if !state.open.contains(&self.1) {
             return Err(broken());
         }
-        if state.sending.is_empty() && state.restarting {
+        state.current = self.1;
+        if state.sending().is_empty() && state.restarting {
             state.restart();
             return Err(broken());
         }
-        if state.sending.is_empty() {
+        // Events and ticks only on the active connection (section 3).
+        if state.sending().is_empty() && state.active == Some(self.1) {
             state.produce();
         }
-        if state.sending.is_empty() {
+        let sending = state.sending();
+        if sending.is_empty() {
             drop(state);
             thread::sleep(Duration::from_millis(1));
             return Err(ErrorKind::TimedOut.into());
         }
-        let n = buffer.len().min(state.sending.len());
-        for (slot, byte) in buffer.iter_mut().zip(state.sending.drain(..n)) {
+        let n = buffer.len().min(sending.len());
+        for (slot, byte) in buffer.iter_mut().zip(sending.drain(..n)) {
             *slot = byte;
         }
         Ok(n)
