@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     crate::teams::MIGRATION,
     crate::api_tokens::MIGRATION,
     crate::certificates::MIGRATION,
+    crate::device_keys::MIGRATION,
 ];
 
 /// How long to wait for another process (e.g. the command line next to the
