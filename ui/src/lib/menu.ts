@@ -17,7 +17,7 @@ export const pages = [
   'cars',
   'race_profiles',
   'track_profiles',
-  'controller',
+  'osrp_devices',
   'users',
   'api_tokens',
   'track_test',
@@ -63,7 +63,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   cars: 'manage_roster',
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
-  controller: 'manage_controller',
+  osrp_devices: 'manage_controller',
   users: 'manage_users',
   api_tokens: 'manage_tokens',
   track_test: 'test_wiring',
@@ -89,7 +89,6 @@ const layout: MenuSection[] = [
     section: 'admin',
     items: [
       { page: 'track_profiles' },
-      { page: 'controller' },
       { page: 'users' },
       { page: 'api_tokens' },
       {
@@ -102,7 +101,12 @@ const layout: MenuSection[] = [
       },
       {
         group: 'tools',
-        entries: [{ page: 'track_test' }, { page: 'connector_test' }, { page: 'backup' }],
+        entries: [
+          { page: 'track_test' },
+          { page: 'connector_test' },
+          { page: 'osrp_devices' },
+          { page: 'backup' },
+        ],
       },
     ],
   },
@@ -197,7 +201,7 @@ const paths: Record<Page, string> = {
   cars: '/cars',
   race_profiles: '/race-profiles',
   track_profiles: '/track-profiles',
-  controller: '/controller',
+  osrp_devices: '/osrp-devices',
   users: '/users',
   api_tokens: '/api-tokens',
   track_test: '/track-test',
@@ -268,12 +272,15 @@ export function pageUrl(page: Page, editor: Editor | null = null): string {
   return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`;
 }
 
+/** Old addresses of pages that moved, still opened. */
+const movedPaths: Partial<Record<string, Page>> = { '/controller': 'osrp_devices' };
+
 /** The page of race control at `pathname` and the form it shows; a list
  * page with a path it does not know shows its table, anything else opens
  * the race. */
 export function placeFromPath(pathname: string): Place {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  const page = pages.find((page) => paths[page] === path);
+  const page = pages.find((page) => paths[page] === path) ?? movedPaths[path];
   if (page !== undefined) return { page, editor: null };
   for (const [listPage, actions] of Object.entries(editorActions) as [
     Page,

@@ -62,7 +62,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   cars: Car,
   race_profiles: SlidersHorizontal,
   track_profiles: Route,
-  controller: CircuitBoard,
+  osrp_devices: CircuitBoard,
   users: Users,
   api_tokens: Key,
   track_test: Cable,

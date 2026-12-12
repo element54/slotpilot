@@ -73,7 +73,7 @@
     cars: 'roster.cars',
     race_profiles: 'profiles.races',
     track_profiles: 'profiles.tracks',
-    controller: 'controller_page.title',
+    osrp_devices: 'osrp_devices.title',
     users: 'users.title',
     api_tokens: 'tokens.title',
     track_test: 'wiring.page',

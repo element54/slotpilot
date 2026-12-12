@@ -1655,6 +1655,7 @@ const en: Record<keyof typeof de, Message> = {
   'certificates.count': { one: '{count} certificate', other: '{count} certificates' },
   'certificates.empty': 'No certificate chosen.',
   'controller_page.title': 'Controller',
+  'osrp_devices.title': 'OSRP devices',
   'controller_page.not_connected':
     'The controller of the chosen track profile ({kind}) is not connected. Race control shows how it stands.',
   'controller_page.held_elsewhere':

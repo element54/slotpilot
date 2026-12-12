@@ -69,7 +69,7 @@ describe('menuFor', () => {
           'view:vintage',
         ],
       ],
-      // The controller page is for administrators only: race control sees
+      // The OSRP devices page is for administrators only: race control sees
       // no admin section.
       ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
     ]);
@@ -97,11 +97,10 @@ describe('menuFor', () => {
         'admin',
         [
           'track_profiles',
-          'controller',
           'users',
           'api_tokens',
           ['settings', ['login_settings', 'browser_settings', 'speech_settings']],
-          ['tools', ['track_test', 'connector_test', 'backup']],
+          ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup']],
         ],
       ],
     ]);
@@ -177,11 +176,13 @@ describe('pageAllowed', () => {
     expect(pageAllowed('connector_test', 'admin')).toBe(true);
     expect(pageAllowed('backup', 'race_control')).toBe(false);
     expect(pageAllowed('backup', 'admin')).toBe(true);
-    expect(pageAllowed('controller', null)).toBe(false);
-    expect(pageAllowed('controller', 'race_control')).toBe(false);
-    expect(pageAllowed('controller', 'admin')).toBe(true);
-    expect(pageUrl('controller')).toBe('/controller');
-    expect(pageFromPath('/controller')).toBe('controller');
+    expect(pageAllowed('osrp_devices', null)).toBe(false);
+    expect(pageAllowed('osrp_devices', 'race_control')).toBe(false);
+    expect(pageAllowed('osrp_devices', 'admin')).toBe(true);
+    expect(pageUrl('osrp_devices')).toBe('/osrp-devices');
+    expect(pageFromPath('/osrp-devices')).toBe('osrp_devices');
+    // The page's old address still opens it.
+    expect(pageFromPath('/controller')).toBe('osrp_devices');
     for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {
       expect(pageAllowed(page, null)).toBe(false);
       expect(pageAllowed(page, 'race_control')).toBe(false);
@@ -208,7 +209,6 @@ describe('entriesOf', () => {
     const admin = menuFor('admin').find((section) => section.section === 'admin')!;
     expect(entriesOf(admin.items).map(nameOf)).toEqual([
       'track_profiles',
-      'controller',
       'users',
       'api_tokens',
       'login_settings',
@@ -216,6 +216,7 @@ describe('entriesOf', () => {
       'speech_settings',
       'track_test',
       'connector_test',
+      'osrp_devices',
       'backup',
     ]);
   });

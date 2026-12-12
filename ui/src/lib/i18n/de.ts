@@ -1676,6 +1676,7 @@ const de = {
   'certificates.count': { one: '{count} Urkunde', other: '{count} Urkunden' },
   'certificates.empty': 'Keine Urkunde gewählt.',
   'controller_page.title': 'Zentrale',
+  'osrp_devices.title': 'OSRP-Geräte',
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
   'controller_page.held_elsewhere':

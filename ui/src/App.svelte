@@ -589,7 +589,7 @@
       <BrowserSettingsPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'speech_settings' && me?.state === 'logged_in'}
       <SpeechSettingsPage {api} {t} {language} onloginchange={recheckLogin} />
-    {:else if page === 'controller' && me?.state === 'logged_in'}
+    {:else if page === 'osrp_devices' && me?.state === 'logged_in'}
       <ControllerPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
