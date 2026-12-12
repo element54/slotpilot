@@ -369,6 +369,9 @@ struct Inner {
     /// the connection thread and the race have let go of it; cleared too as
     /// soon as something else is wanted or a connector test runs.
     osrp: Option<Weak<osrp::OsrpController>>,
+    /// A person asked to take the wanted OSRP device over from the host
+    /// that holds it: the next opening does, once.
+    take_over: bool,
 }
 
 /// What controller is wanted and how the connection to it stands; shared
@@ -387,6 +390,7 @@ impl Default for Link {
                     wanted: Wanted::Simulator(SimOptions::default()),
                     found: Found::default(),
                     osrp: None,
+                    take_over: false,
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
@@ -416,6 +420,7 @@ impl Link {
         inner.wanted = wanted;
         inner.generation += 1;
         inner.osrp = None;
+        inner.take_over = false;
         if !inner.suspended {
             inner.state = State::Connecting;
         }
@@ -432,12 +437,45 @@ impl Link {
         inner.suspended = suspended;
         inner.generation += 1;
         inner.osrp = None;
+        inner.take_over = false;
         inner.state = if suspended {
             State::Suspended
         } else {
             State::Connecting
         };
         self.inner.1.notify_all();
+    }
+
+    /// Whether the wanted OSRP device cannot be connected because another
+    /// host holds it.
+    pub fn held_elsewhere(&self) -> bool {
+        let inner = self.lock();
+        !inner.suspended
+            && matches!(&inner.state, State::Failed(failure) if failure.error == ControllerError::Held)
+    }
+
+    /// Takes the wanted OSRP device over from the host that holds it, as
+    /// a person asked: the next opening greets it all the same, once; the
+    /// connection made then, and every one after, never takes it over on
+    /// its own. `false` if no other host holds it.
+    pub fn take_over(&self) -> bool {
+        let mut inner = self.lock();
+        let held = !inner.suspended
+            && matches!(&inner.state, State::Failed(failure) if failure.error == ControllerError::Held);
+        if !held {
+            return false;
+        }
+        inner.take_over = true;
+        inner.generation += 1;
+        inner.state = State::Connecting;
+        self.inner.1.notify_all();
+        true
+    }
+
+    /// Whether this opening is to take the device over; asked once per
+    /// opening, so it never happens twice.
+    fn taking_over(&self) -> bool {
+        std::mem::take(&mut self.lock().take_over)
     }
 
     /// Ends the thread that keeps the connection, at the end of a test.
@@ -548,6 +586,18 @@ impl Link {
         inner.osrp = Some(Arc::downgrade(&osrp));
     }
 
+    /// Stands in for an OSRP device another host holds, in tests of the
+    /// pages that show it.
+    #[cfg(test)]
+    pub(crate) fn held_by_another(&self) {
+        let mut inner = self.lock();
+        inner.osrp = None;
+        inner.state = State::Failed(Failure {
+            error: ControllerError::Held,
+            detail: None,
+        });
+    }
+
     /// Waits until something else is wanted, or at most `timeout`.
     fn wait_for_change(&self, generation: u64, timeout: Option<Duration>) {
         let inner = self.lock();
@@ -637,8 +687,11 @@ impl From<osrp::Osrp> for Opened {
 
 /// Opens a wired controller with its wiring and, for an OSRP device, its
 /// watchdog time.
+/// Opens a wired controller: the device, its wiring, the OSRP watchdog
+/// time and whether to take an OSRP device over from another host that
+/// holds it (a person asked for it).
 pub type Opener =
-    Box<dyn FnMut(&Device, WiringConfig, Option<Duration>) -> Result<Opened, Failure> + Send>;
+    Box<dyn FnMut(&Device, WiringConfig, Option<Duration>, bool) -> Result<Opened, Failure> + Send>;
 
 /// How the service talks to an OSRP device whose watchdog time is
 /// `watchdog`: it goes on after a break at least as long, since a longer
@@ -681,6 +734,7 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     target: &OsrpTarget,
     config: WiringConfig,
     timing: osrp::Timing,
+    take_over: bool,
     mut tap: impl FnMut(std::net::TcpStream) -> P + Send + 'static,
 ) -> Result<(osrp::Osrp, Option<String>), Failure> {
     let connected = network.connect(target)?;
@@ -692,7 +746,8 @@ fn open_osrp_tcp_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
         let connected = network.connect(&target)?;
         Ok(tap(connected.stream))
     });
-    let device = osrp::start_resuming(port, reopen, config, timing, uid.as_deref())?;
+    let device =
+        osrp::start_resuming_with(port, reopen, config, timing, uid.as_deref(), take_over)?;
     device.controller.set_transport(osrp::Transport::Tcp);
     Ok((device, address))
 }
@@ -718,6 +773,7 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
     uid: &str,
     config: WiringConfig,
     timing: osrp::Timing,
+    take_over: bool,
     mut wrap: impl FnMut(osrp::BleStream) -> P + Send + 'static,
 ) -> Result<osrp::Osrp, Failure> {
     let stream = wrap(bluetooth.connect(uid, osrp::Search::Everywhere)?);
@@ -727,7 +783,7 @@ fn open_osrp_ble_resuming<P: std::io::Read + std::io::Write + Send + 'static>(
             .connect(&again, osrp::Search::Remembered)
             .map(&mut wrap)
     });
-    let device = osrp::start_resuming(stream, reopen, config, timing, Some(uid))?;
+    let device = osrp::start_resuming_with(stream, reopen, config, timing, Some(uid), take_over)?;
     device.controller.set_transport(osrp::Transport::Ble);
     Ok(device)
 }
@@ -738,12 +794,13 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
     path: &str,
     config: WiringConfig,
     timing: osrp::Timing,
+    take_over: bool,
     mut wrap: impl FnMut(osrp::SerialPort) -> P + Send + 'static,
 ) -> Result<osrp::Osrp, osrp::OpenError> {
     let port = wrap(osrp::open_port(path)?);
     let path = path.to_owned();
     let reopen: osrp::Reopen<P> = Box::new(move || osrp::open_port(&path).map(&mut wrap));
-    let device = osrp::start_resuming(port, reopen, config, timing, None)?;
+    let device = osrp::start_resuming_with(port, reopen, config, timing, None, take_over)?;
     device.controller.set_transport(osrp::Transport::Serial);
     Ok(device)
 }
@@ -756,14 +813,15 @@ pub fn hardware_opener(
     bluetooth: OsrpBluetooth,
 ) -> Opener {
     let Some(log) = log else {
-        return Box::new(move |device, config, watchdog| match device {
+        return Box::new(move |device, config, watchdog, take_over| match device {
             Device::OsrpBle(uid) => {
-                open_osrp_ble_resuming(&bluetooth, uid, config, osrp_timing(watchdog), |s| s)
+                let timing = osrp_timing(watchdog);
+                open_osrp_ble_resuming(&bluetooth, uid, config, timing, take_over, |s| s)
                     .map(Opened::from)
             }
             Device::OsrpTcp(target) => {
                 let timing = osrp_timing(watchdog);
-                open_osrp_tcp_resuming(&network, target, config, timing, |stream| stream).map(
+                open_osrp_tcp_resuming(&network, target, config, timing, take_over, |s| s).map(
                     |(device, address)| Opened {
                         address,
                         ..Opened::from(device)
@@ -777,14 +835,17 @@ pub fn hardware_opener(
                 .map(Opened::from)
                 .map_err(Failure::from),
             Device::Osrp(port) => {
-                open_osrp_serial(port, config, osrp_timing(watchdog), |port| port)
+                open_osrp_serial(port, config, osrp_timing(watchdog), take_over, |port| port)
                     .map(Opened::from)
                     .map_err(Failure::from)
             }
         });
     };
-    Box::new(move |device, config, watchdog| {
+    Box::new(move |device, config, watchdog, take_over| {
         log.note(&format!("opening {device:?}"));
+        if take_over {
+            log.note("taking it over from the host that holds it, as asked");
+        }
         let opened = match device {
             Device::Serial(port) => due::open_port(port)
                 .and_then(|port| {
@@ -799,7 +860,8 @@ pub fn hardware_opener(
             }
             Device::Osrp(port) => {
                 let again = log.clone();
-                open_osrp_serial(port, config, osrp_timing(watchdog), move |port| {
+                let timing = osrp_timing(watchdog);
+                open_osrp_serial(port, config, timing, take_over, move |port| {
                     again.note("serial port opened");
                     Tap::new(port, crate::controller_log::redact_osrp_sets(again.sink()))
                 })
@@ -808,7 +870,8 @@ pub fn hardware_opener(
             }
             Device::OsrpBle(uid) => {
                 let again = log.clone();
-                open_osrp_ble_resuming(&bluetooth, uid, config, osrp_timing(watchdog), move |s| {
+                let timing = osrp_timing(watchdog);
+                open_osrp_ble_resuming(&bluetooth, uid, config, timing, take_over, move |s| {
                     again.note("Bluetooth LE link subscribed");
                     Tap::new(s, crate::controller_log::redact_osrp_sets(again.sink()))
                 })
@@ -817,7 +880,7 @@ pub fn hardware_opener(
             Device::OsrpTcp(target) => {
                 let again = log.clone();
                 let timing = osrp_timing(watchdog);
-                open_osrp_tcp_resuming(&network, target, config, timing, move |stream| {
+                open_osrp_tcp_resuming(&network, target, config, timing, take_over, move |stream| {
                     Tap::new(
                         stream,
                         crate::controller_log::redact_osrp_sets(again.sink()),
@@ -968,7 +1031,7 @@ pub fn run(
                 device,
                 config,
                 watchdog,
-            } => match open(&device, config, watchdog) {
+            } => match open(&device, config, watchdog, link.taking_over()) {
                 Ok(Opened {
                     connection,
                     box_number,
@@ -1371,7 +1434,7 @@ pub(crate) mod tests {
     /// USB boxes are only there with [`fake_box_opener`].
     pub(crate) fn fake_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
         let (sender, boards) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config, _watchdog| {
+        let opener: Opener = Box::new(move |device, config, _watchdog, _take_over| {
             let Device::Serial(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
@@ -1391,7 +1454,7 @@ pub(crate) mod tests {
     /// without one; there is no other box.
     pub(crate) fn fake_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
         let (sender, boxes) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config, _watchdog| {
+        let opener: Opener = Box::new(move |device, config, _watchdog, _take_over| {
             let Device::UsbBox(None | Some(1)) = device else {
                 return Err(usbbox::OpenError::NoSuchBox(2).into());
             };
@@ -1412,7 +1475,7 @@ pub(crate) mod tests {
     /// device lacks pin 6.
     fn fake_osrp_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>) {
         let (sender, devices) = mpsc::channel();
-        let opener: Opener = Box::new(move |device, config, watchdog| {
+        let opener: Opener = Box::new(move |device, config, watchdog, _take_over| {
             let Device::Osrp(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
@@ -2043,7 +2106,7 @@ pub(crate) mod tests {
     /// Opens one fake OSRP device, the same each time, over a connection of
     /// its own beside any still open, as TCP and Bluetooth LE do.
     fn same_osrp_device_opener(fake: Arc<Mutex<osrp::fake::FakeState>>) -> Opener {
-        Box::new(move |_device, config, watchdog| {
+        Box::new(move |_device, config, watchdog, take_over| {
             let stream =
                 osrp::fake::FakeDevice::connect(&fake).map_err(osrp::OpenError::Connect)?;
             let timing = osrp::Timing {
@@ -2053,10 +2116,48 @@ pub(crate) mod tests {
                 keepalive: Duration::from_millis(30),
                 ..osrp_timing(watchdog)
             };
-            osrp::start(stream, config, timing)
-                .map(Opened::from)
-                .map_err(Failure::from)
+            let opened = if take_over {
+                let again = fake.clone();
+                let reopen: osrp::Reopen<osrp::fake::FakeDevice> = Box::new(move || {
+                    osrp::fake::FakeDevice::connect(&again).map_err(osrp::OpenError::Connect)
+                });
+                osrp::start_resuming_with(stream, reopen, config, timing, None, true)
+            } else {
+                osrp::start(stream, config, timing)
+            };
+            opened.map(Opened::from).map_err(Failure::from)
         })
+    }
+
+    #[test]
+    fn a_device_another_host_holds_is_taken_over_only_when_asked_and_once() {
+        let (_, fake) = osrp::fake::FakeDevice::new();
+        fake.lock().unwrap().held_elsewhere = true;
+        let harness = Harness::with(same_osrp_device_opener(fake.clone()), mpsc::channel().1);
+        harness.until(|report| matches!(report, Report::Changed));
+        let mut track = legacy_track("");
+        track.controller = ControllerChoice::OsrpSerial {
+            port: "/dev/ttyACM1".into(),
+            watchdog_ms: 3_000,
+        };
+        assert!(!harness.link.take_over(), "nothing to take over yet");
+        harness.link.want(wanted(&track));
+        harness.wait_for(Link::held_elsewhere);
+        assert!(fake.lock().unwrap().received_starting("HELLO").is_empty());
+        assert!(harness.link.take_over());
+        harness.wait_for(Link::connected);
+        assert_eq!(fake.lock().unwrap().received_starting("HELLO").len(), 1);
+        // Another host takes it back and it restarts: the service tries
+        // again, and never takes it over on its own.
+        {
+            let mut fake = fake.lock().unwrap();
+            fake.held_elsewhere = true;
+            fake.crash();
+        }
+        harness.wait_for(Link::held_elsewhere);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(harness.link.held_elsewhere());
+        assert_eq!(fake.lock().unwrap().received_starting("HELLO").len(), 1);
     }
 
     #[test]

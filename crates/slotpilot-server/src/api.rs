@@ -414,6 +414,8 @@ error_codes! {
     InvalidKey = BAD_REQUEST,
     /// A firmware update, or the upload of an image, runs already.
     UpdateRunning = CONFLICT,
+    /// No other computer holds the OSRP device: nothing to take over.
+    NotHeld = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
     /// The firmware image cannot be sent as an update, e.g. an image of

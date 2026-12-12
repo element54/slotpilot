@@ -123,6 +123,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   device_has_no_key: true,
   invalid_key: true,
   update_running: true,
+  not_held: true,
   wrong_board: true,
   not_update_image: true,
   image_too_large: true,
@@ -848,13 +849,13 @@ export class Api {
   }
 
   /** The controller of the chosen track profile and its OSRP device, with
-   * its settings read afresh. Race control. */
+   * its settings read afresh. Administrators. */
   controllerPage(): Promise<ControllerPage> {
     return this.#request('GET', '/api/controller');
   }
 
   /** Changes settings of the OSRP device together; whether some wait for
-   * a restart. Race control, in setup only. */
+   * a restart. Administrators, in setup only. */
   async changeControllerSettings(changes: Record<string, string>): Promise<boolean> {
     const changed: Schemas['SettingsChanged'] = await this.#request(
       'PUT',
@@ -921,6 +922,12 @@ export class Api {
   /** Restarts the OSRP device into its bootloader. Administrators. */
   controllerBootloader(): Promise<void> {
     return this.#request('POST', '/api/controller/bootloader');
+  }
+
+  /** Takes the OSRP device of the chosen track profile over from the
+   * computer that holds it. Administrators, in setup only. */
+  takeOverController(): Promise<void> {
+    return this.#request('POST', '/api/controller/take-over');
   }
 
   /** Restarts the OSRP device. Administrators, in setup only. */
