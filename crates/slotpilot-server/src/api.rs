@@ -416,6 +416,8 @@ error_codes! {
     UpdateRunning = CONFLICT,
     /// No other computer holds the OSRP device: nothing to take over.
     NotHeld = CONFLICT,
+    /// Another computer holds the OSRP device found: take it over first.
+    DeviceHeld = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
     /// The firmware image cannot be sent as an update, e.g. an image of

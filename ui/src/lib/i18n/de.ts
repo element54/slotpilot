@@ -1453,6 +1453,7 @@ const de = {
   'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
   'api_error.not_held': 'Kein anderer Rechner hält die Zentrale; es gibt nichts zu übernehmen.',
+  'api_error.device_held': 'Ein anderer Rechner hält dieses Gerät; erst übernehmen.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
   'api_error.not_update_image':
     'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',
@@ -1667,6 +1668,20 @@ const de = {
   'controller_page.take_over_confirm':
     'Die Zentrale jetzt übernehmen? Der andere Rechner wird von ihr getrennt, und ihre Ausgänge gehen in den sicheren Zustand (Bahnstrom aus) – ein Rennen dort stoppt.',
   'controller_page.taking_over': 'SlotPilot übernimmt die Zentrale.',
+  'controller_page.found.title': 'Gefundene Geräte',
+  'controller_page.found.hint':
+    'OSRP-Geräte an USB, im Netzwerk (mDNS) und aus der letzten Bluetooth-Suche, nur mit INFO gefragt. Ein anderes Gerät lässt sich hier verwalten, z. B. um ein Ersatzgerät einzurichten: SlotPilot öffnet dafür eine eigene Sitzung, nie während eines Laufs.',
+  'controller_page.found.none': 'Keine weiteren Geräte gefunden.',
+  'controller_page.found.search': 'Neu suchen',
+  'controller_page.found.ble': 'Bluetooth-Suche',
+  'controller_page.found.manage': 'Verwalten',
+  'controller_page.found.profile': 'Gerät des Bahnprofils',
+  'controller_page.found.shown': 'wird angezeigt',
+  'controller_page.found.device': 'Gerät',
+  'controller_page.found.back': 'Zurück zum Gerät des Bahnprofils',
+  'controller_page.found.chosen':
+    'Ein gefundenes Gerät, nicht das des Bahnprofils. SlotPilot hält es über eine eigene Sitzung, solange diese Seite es zeigt.',
+  'controller_page.found.held_hint': 'Ein anderer Rechner hält dieses Gerät.',
   'controller_page.no_osrp':
     'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät. Diese Seite zeigt nur OSRP-Geräte.',
   'controller_page.uid': 'uid',

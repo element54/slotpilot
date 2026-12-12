@@ -7,6 +7,7 @@ import {
   qrUrl,
   resultExportUrl,
   voicesFor,
+  withDevice,
   type Voice,
 } from './api';
 import { translate } from './i18n';
@@ -444,6 +445,15 @@ describe('qrUrl', () => {
   it('asks the service for the QR code of a link', () => {
     expect(qrUrl('http://track.local:8080/preset/tv')).toBe(
       '/api/qr?text=http%3A%2F%2Ftrack.local%3A8080%2Fpreset%2Ftv',
+    );
+  });
+});
+
+describe('withDevice', () => {
+  it('names a found device by its link, the track profile device by nothing', () => {
+    expect(withDevice('/api/controller', null)).toBe('/api/controller');
+    expect(withDevice('/api/controller/key', 'serial:/dev/ttyACM0')).toBe(
+      '/api/controller/key?device=serial%3A%2Fdev%2FttyACM0',
     );
   });
 });

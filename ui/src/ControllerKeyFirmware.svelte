@@ -23,6 +23,8 @@
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     device: ControllerDevice;
+    /** The device found shown (its link); `null`: the track profile's. */
+    chosen?: string | null;
     /** Whether anything may change now: no run, no countdown. */
     mayChange: boolean;
     /** Called when the device or what is kept of it may have changed. */
@@ -30,7 +32,7 @@
     onloginchange: () => void;
   }
 
-  let { api, t, device, mayChange, onchanged, onloginchange }: Props = $props();
+  let { api, t, device, chosen = null, mayChange, onchanged, onloginchange }: Props = $props();
 
   /** How often a running update is asked about. */
   const POLL_MS = 500;
@@ -72,20 +74,20 @@
       : t('controller_page.key.set_confirm');
     if (!(await confirmDialog(t, text))) return;
     shownKey = null;
-    await act(() => api.setControllerKey(), 'controller_page.key.set_done');
+    await act(() => api.setControllerKey(null, chosen), 'controller_page.key.set_done');
   }
 
   async function keepEntered(event: SubmitEvent) {
     event.preventDefault();
     if (!isKey(entered)) return;
-    await act(() => api.storeControllerKey(entered.trim()), 'controller_page.key.kept');
+    await act(() => api.storeControllerKey(entered.trim(), chosen), 'controller_page.key.kept');
     entered = '';
   }
 
   async function showKey() {
     message = null;
     try {
-      shownKey = await api.controllerKey();
+      shownKey = await api.controllerKey(chosen);
     } catch (problem) {
       message = { text: failed(problem), ok: false };
     }
@@ -99,14 +101,14 @@
     const sure = await confirmDialog(t, t('controller_page.key.clear_confirm'), { danger: true });
     if (!sure) return;
     shownKey = null;
-    await act(() => api.clearControllerKey(), 'controller_page.key.cleared');
+    await act(() => api.clearControllerKey(chosen), 'controller_page.key.cleared');
   }
 
   async function forgetKey() {
     const sure = await confirmDialog(t, t('controller_page.key.forget_confirm'), { danger: true });
     if (!sure) return;
     shownKey = null;
-    await act(() => api.forgetControllerKey(), 'controller_page.key.forgotten');
+    await act(() => api.forgetControllerKey(chosen), 'controller_page.key.forgotten');
   }
 
   async function chooseImage(event: Event) {
@@ -116,7 +118,7 @@
     message = null;
     if (!image) return;
     try {
-      check = await api.checkFirmware(image);
+      check = await api.checkFirmware(image, chosen);
     } catch (problem) {
       message = { text: failed(problem), ok: false };
     }
@@ -132,7 +134,10 @@
       }),
     );
     if (!sure) return;
-    await act(() => api.updateFirmware(image!, version), 'controller_page.firmware.started');
+    await act(
+      () => api.updateFirmware(image!, version, chosen),
+      'controller_page.firmware.started',
+    );
     await follow();
   }
 
@@ -153,7 +158,7 @@
     if (!(await confirmDialog(t, t('controller_page.bootloader.confirm'), { danger: true }))) {
       return;
     }
-    await act(() => api.controllerBootloader(), 'controller_page.bootloader.done');
+    await act(() => api.controllerBootloader(chosen), 'controller_page.bootloader.done');
   }
 
   const updateError = (code: string): string =>
@@ -303,7 +308,7 @@
           </button>
         </div>
       {/if}
-      {#if update && update.state !== 'idle'}
+      {#if update && update.state !== 'idle' && update.uid === device.uid}
         <div role="status">
           {#if update.state === 'confirming'}
             <p class="hint">

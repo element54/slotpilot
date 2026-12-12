@@ -1,10 +1,17 @@
 <script lang="ts">
-  // The OSRP device of the chosen track profile: what it says about
+  // The OSRP device of the chosen track profile, or a device found that is
+  // chosen below (through a session of its own): what it says about
   // itself, its settings as it describes them (grouped, changed together
   // in one form), and restarting it. Parts show only for the capabilities
   // the device reports. Administrators only; nothing changes while a run
   // is under way or the start lights count down.
-  import { type Api, type ControllerPage, type ControllerSetting, failureText } from './lib/api';
+  import {
+    type Api,
+    ApiError,
+    type ControllerPage,
+    type ControllerSetting,
+    failureText,
+  } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import { controllerKindKey } from './lib/controller';
   import {
@@ -21,7 +28,9 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
   import { poll } from './lib/poll';
+  import ControllerFoundDevices from './ControllerFoundDevices.svelte';
   import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
   import HandGrab from '@lucide/svelte/icons/hand-grab';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -45,6 +54,11 @@
   let saving = $state(false);
   /** Stored secrets to clear on saving. */
   let cleared = $state<string[]>([]);
+  /** The device found that is shown (its link); `null`: the track
+   * profile's. */
+  let selected = $state<string | null>(null);
+  /** Another computer holds the device found that is chosen. */
+  let selectedHeld = $state(false);
 
   const device = $derived(page?.device ?? null);
   const settings = $derived(device?.settings ?? []);
@@ -69,15 +83,36 @@
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
   async function ask() {
+    const asked = selected;
     try {
-      const next = await api.controllerPage();
+      const next = await api.controllerPage(asked);
+      if (asked !== selected) return;
       form = refreshForm(next.device?.settings ?? [], form, settings);
       cleared = stillCleared(next.device?.settings ?? [], cleared);
       page = next;
       error = null;
+      selectedHeld = false;
     } catch (problem) {
-      error = failed(problem);
+      if (asked !== selected) return;
+      if (asked !== null && problem instanceof ApiError && problem.code === 'device_held') {
+        selectedHeld = true;
+        error = null;
+      } else {
+        error = failed(problem);
+      }
     }
+  }
+
+  /** Shows the device found `link`, or the track profile's for `null`. */
+  function choose(link: string | null) {
+    selected = link;
+    selectedHeld = false;
+    page = null;
+    form = {};
+    cleared = [];
+    message = null;
+    error = null;
+    void ask();
   }
 
   $effect(() => poll(ask, POLL_MS));
@@ -88,13 +123,13 @@
     saving = true;
     message = null;
     try {
-      const restart = await api.changeControllerSettings(changes);
+      const restart = await api.changeControllerSettings(changes, selected);
       message = {
         text: t(restart ? 'controller_page.saved_restart' : 'controller_page.saved'),
         ok: true,
       };
       // Read afresh; what was saved is no longer an edit.
-      const next = await api.controllerPage();
+      const next = await api.controllerPage(selected);
       form = refreshForm(next.device?.settings ?? [], {}, []);
       cleared = [];
       page = next;
@@ -109,7 +144,7 @@
     if (!(await confirmDialog(t, t('controller_page.restart_confirm')))) return;
     message = null;
     try {
-      await api.restartController();
+      await api.restartController(selected);
       message = { text: t('controller_page.restarting'), ok: true };
     } catch (problem) {
       message = { text: failed(problem), ok: false };
@@ -121,7 +156,7 @@
     if (!sure) return;
     message = null;
     try {
-      await api.takeOverController();
+      await api.takeOverController(selected);
       message = { text: t('controller_page.taking_over'), ok: true };
       await ask();
     } catch (problem) {
@@ -158,7 +193,34 @@
   <p class="error" role="alert">{error}</p>
 {/if}
 
-{#if page === null}
+{#if selected !== null}
+  <section class="panel">
+    <h2>{t('controller_page.found.device')} <code>{selected}</code></h2>
+    <p class="hint">{t('controller_page.found.chosen')}</p>
+    {#if selectedHeld}
+      <p>{t('controller_page.found.held_hint')}</p>
+      <div class="buttons">
+        <button type="button" onclick={takeOver}>
+          <HandGrab />{t('controller_page.take_over')}
+        </button>
+      </div>
+      {#if message}
+        <p class={message.ok ? 'success' : 'error'} role={message.ok ? 'status' : 'alert'}>
+          {message.text}
+        </p>
+      {/if}
+    {/if}
+    <div class="buttons">
+      <button type="button" onclick={() => choose(null)}>
+        <ArrowLeft />{t('controller_page.found.back')}
+      </button>
+    </div>
+  </section>
+{/if}
+
+{#if selectedHeld}
+  <!-- Nothing more to show until it is taken over. -->
+{:else if page === null}
   {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
 {:else if device === null}
   <section class="panel">
@@ -376,15 +438,19 @@
     {api}
     {t}
     {device}
+    chosen={selected}
     mayChange={page.may_change}
     onchanged={() => void ask()}
     {onloginchange}
   />
 {/if}
 
+<ControllerFoundDevices {api} {t} {selected} onchoose={choose} {onloginchange} />
+
 <style>
   section + form,
-  form + section {
+  form + section,
+  section + section {
     margin-top: 16px;
   }
 

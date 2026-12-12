@@ -1436,6 +1436,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_key': 'A key is 64 hex digits.',
   'api_error.update_running': 'A firmware update or upload runs already.',
   'api_error.not_held': 'No other computer holds the controller; there is nothing to take over.',
+  'api_error.device_held': 'Another computer holds this device; take it over first.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
   'api_error.not_update_image':
     'This image cannot be sent as an update, only flashed by cable (for the Arduino Due choose the “due_update” image).',
@@ -1646,6 +1647,20 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.take_over_confirm':
     'Take the controller over now? The other computer is disconnected from it and its outputs go to the safe state (track power off): a race there stops.',
   'controller_page.taking_over': 'SlotPilot takes the controller over.',
+  'controller_page.found.title': 'Devices found',
+  'controller_page.found.hint':
+    'OSRP devices on USB, on the network (mDNS) and from the last Bluetooth search, asked with INFO only. Another device can be managed here, e.g. to set up a spare: SlotPilot opens a session of its own for it, never during a run.',
+  'controller_page.found.none': 'No other devices found.',
+  'controller_page.found.search': 'Search again',
+  'controller_page.found.ble': 'Bluetooth search',
+  'controller_page.found.manage': 'Manage',
+  'controller_page.found.profile': 'Device of the track profile',
+  'controller_page.found.shown': 'shown',
+  'controller_page.found.device': 'Device',
+  'controller_page.found.back': 'Back to the device of the track profile',
+  'controller_page.found.chosen':
+    'A device found, not the one of the track profile. SlotPilot holds it through a session of its own while this page shows it.',
+  'controller_page.found.held_hint': 'Another computer holds this device.',
   'controller_page.no_osrp':
     'The chosen track profile uses {kind}, not an OSRP device. This page shows OSRP devices only.',
   'controller_page.uid': 'uid',
