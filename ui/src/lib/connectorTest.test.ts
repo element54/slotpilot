@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectorLogEntry } from './api';
-import { appendLog, logLine, logText, parseInputs, switchable, LOG_LIMIT } from './connectorTest';
+import {
+  appendLog,
+  defaultPull,
+  logLine,
+  logText,
+  pinChoices,
+  pinRows,
+  pinsChanged,
+  type PinRow,
+  LOG_LIMIT,
+} from './connectorTest';
 import { translate } from './i18n';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -9,42 +19,86 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
 const entry = (seq: number, item: Partial<ConnectorLogEntry> & { kind: string }) =>
   ({ seq, since_start_ms: seq * 10, ...item }) as ConnectorLogEntry;
 
-describe('switchable', () => {
-  const pin = (number: number, input: boolean, output: boolean) => ({
+describe('pinRows', () => {
+  const osrpPin = (number: number, input: boolean, output: boolean) => ({
     number,
     label: `P${number}`,
     input,
     output,
+    pull_up: input,
+    pull_down: false,
+    mode: (input ? 'input' : 'output') as 'input' | 'output',
+    pull: (input ? 'up' : 'none') as 'up' | 'none',
   });
 
-  it('switches every output of a controller that names no pins', () => {
-    expect(switchable([], 3)).toBe(true);
+  it('offers what each pin of an OSRP device can be, with its level now', () => {
+    const rows = pinRows({
+      pin_setup: [
+        osrpPin(4, true, false),
+        { ...osrpPin(5, true, true), mode: 'off' },
+        osrpPin(6, false, true),
+      ],
+      io: {
+        inputs: [false, false, false, true, false],
+        outputs: [false, false, false, false, false, true],
+      },
+    });
+    expect(
+      rows.map((row) => [row.number, row.modes, row.pulls, row.mode, row.high, row.fixed]),
+    ).toEqual([
+      [4, ['off', 'input'], ['none', 'up'], 'input', true, false],
+      [5, ['off', 'input', 'output'], ['none', 'up'], 'off', null, false],
+      [6, ['off', 'output'], [], 'output', true, false],
+    ]);
+    expect(rows[0].label).toBe('P4');
   });
 
-  it('switches only the pins that can be nothing but outputs', () => {
-    const pins = [pin(4, true, false), pin(5, true, true), pin(49, false, true)];
-    expect(switchable(pins, 49)).toBe(true);
-    expect(switchable(pins, 5)).toBe(false);
-    expect(switchable(pins, 4)).toBe(false);
-    expect(switchable(pins, 50)).toBe(false);
+  it('lists the fixed inputs, then the outputs of a legacy controller', () => {
+    const rows = pinRows({ pin_setup: [], io: { inputs: [true, false], outputs: [true] } });
+    expect(rows.map((row) => [row.key, row.number, row.mode, row.high, row.fixed])).toEqual([
+      ['in1', 1, 'input', true, true],
+      ['in2', 2, 'input', false, true],
+      ['out1', 1, 'output', true, true],
+    ]);
+    expect(rows.every((row) => row.pulls.length === 0)).toBe(true);
+  });
+
+  it('has no rows before the controller reports its levels', () => {
+    expect(pinRows({ pin_setup: [], io: null })).toEqual([]);
   });
 });
 
-describe('parseInputs', () => {
-  it('reads input numbers separated by commas or spaces', () => {
-    expect(parseInputs('1, 2 5')).toEqual([1, 2, 5]);
-    expect(parseInputs('  ')).toEqual([]);
+describe('choosing pins', () => {
+  const row = (number: number, mode: PinRow['mode'], pulls: PinRow['pulls']): PinRow => ({
+    key: `p${number}`,
+    number,
+    label: null,
+    modes: ['off', 'input', 'output'],
+    pulls,
+    mode,
+    pull: mode === 'input' ? 'up' : 'none',
+    high: null,
+    fixed: false,
   });
 
-  it('refuses what is no input number', () => {
-    expect(parseInputs('1, x')).toBeNull();
-    expect(parseInputs('0')).toBeNull();
-    expect(parseInputs('129')).toBeNull();
-    expect(parseInputs('1.5')).toBeNull();
+  it('pulls a new input up where it can be, else not at all', () => {
+    expect(defaultPull(row(1, 'off', ['none', 'up', 'down']))).toBe('up');
+    expect(defaultPull(row(1, 'off', ['none', 'down']))).toBe('none');
   });
 
-  it('refuses an input given twice', () => {
-    expect(parseInputs('3, 3')).toBeNull();
+  it('sends every pin, as changed or as it is', () => {
+    const rows = [row(1, 'input', ['none', 'up']), row(2, 'output', [])];
+    const draft = { 2: { mode: 'off' as const, pull: 'none' as const } };
+    expect(pinChoices(rows, draft)).toEqual([
+      { number: 1, mode: 'input', pull: 'up' },
+      { number: 2, mode: 'off', pull: 'none' },
+    ]);
+    expect(pinsChanged(rows, draft)).toBe(true);
+    expect(pinsChanged(rows, { 1: { mode: 'input', pull: 'up' } })).toBe(false);
+  });
+
+  it('sends nothing of fixed pins', () => {
+    expect(pinChoices([{ ...row(1, 'input', []), fixed: true }], {})).toEqual([]);
   });
 });
 

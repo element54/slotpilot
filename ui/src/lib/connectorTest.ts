@@ -1,7 +1,9 @@
-// The page for testing a connector by hand: reading the settings typed in
-// and writing its log, on screen and as a text file to download.
+// The page for testing a connector by hand: the pin table (what each pin
+// can be and is set up as, its level) and the log, on screen and as a text
+// file to download.
 
-import type { ConnectorLogEntry } from './api';
+import type { ConnectorLogEntry, ConnectorTestStatus } from './api';
+import type { components } from './api-types';
 import { pinText, type PinName } from './wiring';
 import type { MessageKey, Params } from './i18n';
 
@@ -9,31 +11,101 @@ type Translate = (key: MessageKey, params?: Params) => string;
 
 /** The most log entries the page keeps, as the service does. */
 export const LOG_LIMIT = 5_000;
-/** The highest input number a board may have. */
-const MAX_INPUT = 128;
+type Schemas = components['schemas'];
+type PinMode = Schemas['TestPinMode'];
+type PinPull = Schemas['TestPinPull'];
 
-/** Whether the test can switch output `number` by hand: every output of
- * a controller that names no pins (the legacy ones), else only a pin that
- * can be nothing but an output, as the service sets up only those (one
- * that may be an input might have something wired to it). */
-export function switchable(pins: PinName[], number: number): boolean {
-  if (pins.length === 0) return true;
-  const pin = pins.find((pin) => pin.number === number);
-  return pin !== undefined && pin.output && !pin.input;
+/** A row of the pin table: what a pin can be set up as, what it is and its
+ * level now. */
+export interface PinRow {
+  /** Unique in the table: a legacy controller numbers inputs and outputs
+   * apart. */
+  key: string;
+  number: number;
+  label: string | null;
+  /** What it can be set up as; just what it is when `fixed`. */
+  modes: PinMode[];
+  /** The pull resistors it offers as an input; empty when `fixed`. */
+  pulls: PinPull[];
+  mode: PinMode;
+  pull: PinPull;
+  /** Its level now; `null` while it is not set up. */
+  high: boolean | null;
+  /** A legacy controller's pin, which is what it is. */
+  fixed: boolean;
 }
 
-/** Input numbers typed as `1, 2 5`; `null` if one is no input number or
- * comes twice. */
-export function parseInputs(text: string): number[] | null {
-  const parts = text.split(/[\s,;]+/).filter((part) => part !== '');
-  const numbers: number[] = [];
-  for (const part of parts) {
-    if (!/^\d+$/.test(part)) return null;
-    const number = Number(part);
-    if (number < 1 || number > MAX_INPUT || numbers.includes(number)) return null;
-    numbers.push(number);
+/** How pins are to be set up, as the page has them before sending. */
+export type PinDraft = Record<number, { mode: PinMode; pull: PinPull }>;
+
+/** The pin table: an OSRP device's pins as the test set them up, else a
+ * legacy controller's inputs and then its outputs, fixed. */
+export function pinRows(status: Pick<ConnectorTestStatus, 'pin_setup' | 'io'>): PinRow[] {
+  const io = status.io;
+  if (io === null) return [];
+  if (status.pin_setup.length > 0) {
+    return status.pin_setup.map((pin) => {
+      const modes: PinMode[] = ['off'];
+      if (pin.input) modes.push('input');
+      if (pin.output) modes.push('output');
+      const pulls: PinPull[] = [];
+      if (pin.input) {
+        pulls.push('none');
+        if (pin.pull_up) pulls.push('up');
+        if (pin.pull_down) pulls.push('down');
+      }
+      const levels = pin.mode === 'input' ? io.inputs : pin.mode === 'output' ? io.outputs : [];
+      return {
+        key: `p${pin.number}`,
+        number: pin.number,
+        label: pin.label,
+        modes,
+        pulls,
+        mode: pin.mode,
+        pull: pin.pull,
+        high: levels[pin.number - 1] ?? null,
+        fixed: false,
+      };
+    });
   }
-  return numbers;
+  const fixed = (mode: PinMode, levels: boolean[], prefix: string): PinRow[] =>
+    levels.map((high, index) => ({
+      key: `${prefix}${index + 1}`,
+      number: index + 1,
+      label: null,
+      modes: [mode],
+      pulls: [],
+      mode,
+      pull: 'none',
+      high,
+      fixed: true,
+    }));
+  return [...fixed('input', io.inputs, 'in'), ...fixed('output', io.outputs, 'out')];
+}
+
+/** The pull a pin gets when it becomes an input: up where it can be. */
+export function defaultPull(row: PinRow): PinPull {
+  return row.pulls.includes('up') ? 'up' : 'none';
+}
+
+/** Every pin that can be set up, as changed in `draft` or as it is. */
+export function pinChoices(rows: PinRow[], draft: PinDraft): Schemas['TestPinChoice'][] {
+  return rows
+    .filter((row) => !row.fixed)
+    .map((row) => {
+      const { mode, pull } = draft[row.number] ?? row;
+      return { number: row.number, mode, pull };
+    });
+}
+
+/** Whether `draft` sets up some pin otherwise than it is. */
+export function pinsChanged(rows: PinRow[], draft: PinDraft): boolean {
+  return rows.some((row) => {
+    const wanted = draft[row.number];
+    return (
+      !row.fixed && wanted !== undefined && (wanted.mode !== row.mode || wanted.pull !== row.pull)
+    );
+  });
 }
 
 /** The log with `entries` added, keeping the newest `LOG_LIMIT`. A new
@@ -144,6 +216,8 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
       return line(`→ ${entry.hex}`, 'raw');
     case 'received':
       return line(`← ${entry.hex}`, 'raw');
+    case 'pins_changed':
+      return line(t('connector_test.log.pins_changed'), 'info');
     case 'outputs':
       return line(
         entry.outputs === null

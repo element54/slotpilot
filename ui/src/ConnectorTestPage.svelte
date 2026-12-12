@@ -1,8 +1,9 @@
 <script lang="ts">
   // Testing a connector by hand: choose one and type in its settings,
-  // connect, and follow what it reports (events, input changes, raw
-  // bytes if wanted); switch the outputs of a connector that has them,
-  // press the simulator's buttons. Administrators only, in setup only.
+  // connect, and follow what it reports (input changes, raw bytes if
+  // wanted) in a table of its pins: an OSRP device's pins set up as
+  // chosen, a legacy controller's as they are; switch outputs, press the
+  // simulator's buttons. Administrators only, in setup only.
   import { tick } from 'svelte';
   import {
     type Api,
@@ -11,13 +12,23 @@
     type ConnectorTestStatus,
     failureText,
   } from './lib/api';
-  import { appendLog, logLine, logText, parseInputs, switchable } from './lib/connectorTest';
+  import {
+    appendLog,
+    defaultPull,
+    logLine,
+    logText,
+    pinChoices,
+    pinRows,
+    pinsChanged,
+    type PinDraft,
+    type PinRow,
+  } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
   import { tcpTarget, tcpTargetValid, validUid } from './lib/osrp';
   import OsrpTcpFields from './OsrpTcpFields.svelte';
   import OsrpBleFields from './OsrpBleFields.svelte';
   import { formatRaceClock } from './lib/format';
-  import { pinCells, type PinName } from './lib/wiring';
+  import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
@@ -47,9 +58,6 @@
   let port = $state('');
   /** `null`: the only box plugged in. */
   let boxNumber = $state<number | null>(null);
-  let sensors = $state('1, 2');
-  let chaos = $state('');
-  let active = $state<'low' | 'high'>('low');
   let simLanes = $state(2);
   let raw = $state(false);
 
@@ -63,21 +71,16 @@
 
   const running = $derived(status?.state === 'connecting' || status?.state === 'connected');
   const connected = $derived(status?.state === 'connected');
-  const sensorInputs = $derived(parseInputs(sensors));
-  const chaosInputs = $derived(parseInputs(chaos));
   const settingsValid = $derived(
     kind === 'simulator'
       ? simLanes >= 1 && simLanes <= 8
-      : (kind === 'legacy_usb_box'
-          ? boxNumber === null ||
-            (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
-          : kind === 'osrp_tcp'
-            ? tcpTargetValid({ tcpBy, host, tcpPort, uid })
-            : kind === 'osrp_ble'
-              ? validUid(uid)
-              : port.trim() !== '') &&
-          sensorInputs !== null &&
-          chaosInputs !== null,
+      : kind === 'legacy_usb_box'
+        ? boxNumber === null || (Number.isInteger(boxNumber) && boxNumber >= 1 && boxNumber <= 255)
+        : kind === 'osrp_tcp'
+          ? tcpTargetValid({ tcpBy, host, tcpPort, uid })
+          : kind === 'osrp_ble'
+            ? validUid(uid)
+            : port.trim() !== '',
   );
   /** The names of the pins, kept after the test ends for the log. */
   let pins = $state<PinName[]>([]);
@@ -85,12 +88,11 @@
     if (status && status.pins.length > 0) pins = status.pins;
   });
   const lines = $derived(log.map((entry) => logLine(entry, t, pins)));
-  const inputCells = $derived(pinCells(status?.io?.inputs ?? [], status?.pins ?? [], 'input'));
-  const outputCells = $derived(pinCells(status?.io?.outputs ?? [], status?.pins ?? [], 'output'));
-  /** Whether some outputs are only shown, not switched (`switchable`). */
-  const someFixed = $derived(
-    outputCells.some((cell) => !switchable(status?.pins ?? [], cell.number)),
-  );
+  const rows = $derived(status ? pinRows(status) : []);
+  /** Pins set up otherwise on the page, not yet sent. */
+  let draft = $state<PinDraft>({});
+  const changed = $derived(pinsChanged(rows, draft));
+  const fixedPins = $derived(rows.length > 0 && rows[0].fixed);
 
   function failed(problem: unknown) {
     error = failureText(problem, t, onloginchange);
@@ -151,7 +153,7 @@
   }
 
   function connect() {
-    const inputs = { sensors: sensorInputs ?? [], chaos: chaosInputs ?? [], active, raw };
+    const inputs = { raw };
     const spec: ConnectorTestSpec =
       kind === 'simulator'
         ? { kind, lanes: simLanes, raw }
@@ -163,6 +165,7 @@
               ? { kind, uid: uid.trim().toUpperCase(), ...inputs }
               : { kind, port: port.trim(), ...inputs };
     log = [];
+    draft = {};
     void act(() => api.startConnectorTest(spec));
   }
 
@@ -170,11 +173,32 @@
     if (running) void act(() => api.connectorTestRaw(raw));
   }
 
-  function switchOutput(index: number) {
+  /** Toggles output `number`, leaving the others as they are. */
+  function switchOutput(number: number) {
     const outputs = status?.io?.outputs;
     if (!outputs) return;
-    const wanted = outputs.map((high, at) => (at === index ? !high : high));
+    const wanted = outputs.map((high, at) => (at === number - 1 ? !high : high));
     void act(() => api.connectorTestOutputs(wanted));
+  }
+
+  /** How `row` is to be set up: as changed on the page, else as it is. */
+  function wanted(row: PinRow) {
+    return draft[row.number] ?? { mode: row.mode, pull: row.pull };
+  }
+
+  function setMode(row: PinRow, mode: PinRow['mode']) {
+    const pull = mode !== 'input' ? 'none' : row.mode === 'input' ? row.pull : defaultPull(row);
+    draft = { ...draft, [row.number]: { mode, pull } };
+  }
+
+  function setPull(row: PinRow, pull: PinRow['pull']) {
+    draft = { ...draft, [row.number]: { mode: wanted(row).mode, pull } };
+  }
+
+  function applyPins() {
+    const choices = pinChoices(rows, draft);
+    draft = {};
+    void act(() => api.connectorTestPins(choices));
   }
 
   function download() {
@@ -253,29 +277,6 @@
             </datalist>
           </label>
         {/if}
-        <label>
-          {t('connector_test.sensors')}
-          <input
-            bind:value={sensors}
-            placeholder={t('connector_test.inputs_hint')}
-            aria-invalid={sensorInputs === null}
-          />
-        </label>
-        <label>
-          {t('connector_test.chaos')}
-          <input
-            bind:value={chaos}
-            placeholder={t('connector_test.inputs_hint')}
-            aria-invalid={chaosInputs === null}
-          />
-        </label>
-        <label>
-          {t('connector_test.active')}
-          <select bind:value={active}>
-            <option value="low">{t('connector_test.active.low')}</option>
-            <option value="high">{t('connector_test.active.high')}</option>
-          </select>
-        </label>
       {:else}
         <label>
           {t('connector_test.lanes')}
@@ -283,9 +284,6 @@
         </label>
       {/if}
     </fieldset>
-    {#if kind !== 'simulator' && (sensorInputs === null || chaosInputs === null)}
-      <p class="error" role="alert">{t('connector_test.invalid_inputs')}</p>
-    {/if}
     {#if (kind === 'legacy_arduino_due' || kind === 'osrp_serial') && !running}
       <p class="muted small">
         {ports.length > 0
@@ -333,8 +331,8 @@
         <dt>{t('wiring.board')}</dt>
         <dd>
           {t('wiring.board_io', {
-            inputs: inputCells.length,
-            outputs: outputCells.length,
+            inputs: rows.filter((row) => row.mode === 'input').length,
+            outputs: rows.filter((row) => row.mode === 'output').length,
           })}
         </dd>
       {/if}
@@ -362,54 +360,99 @@
       </div>
     {/if}
 
-    {#if status.io}
-      {@const used = new Set([...(sensorInputs ?? []), ...(chaosInputs ?? [])])}
-      <h3>{t('wiring.inputs')}</h3>
-      <div class="pins">
-        {#each inputCells as cell (cell.number)}
-          <div class="pin-cell" class:high={cell.high} class:used={used.has(cell.number)}>
-            <span class="number">{cell.number}</span>
-            {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
-            <span class="level">{cell.high ? 'H' : 'L'}</span>
-          </div>
-        {/each}
+    {#if rows.length > 0}
+      <h3>{t('connector_test.pins')}</h3>
+      <p class="muted small">
+        {fixedPins ? t('connector_test.pins_fixed') : t('connector_test.pins_hint')}
+        {t('connector_test.outputs_hint')}
+      </p>
+      <div class="table-frame compact">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">{t('connector_test.col.pin')}</th>
+              <th>{t('connector_test.col.name')}</th>
+              <th>{t('connector_test.col.mode')}</th>
+              <th>{t('connector_test.col.pull')}</th>
+              <th>{t('connector_test.col.level')}</th>
+              <th>{t('connector_test.col.switch')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as row (row.key)}
+              {@const want = wanted(row)}
+              <tr class:changed={want.mode !== row.mode || want.pull !== row.pull}>
+                <td class="num mono">{row.number}</td>
+                <td>{row.label ?? ''}</td>
+                <td>
+                  {#if row.fixed || row.modes.length < 2}
+                    {t(`connector_test.mode.${row.mode}`)}
+                  {:else}
+                    <select
+                      value={want.mode}
+                      disabled={!connected}
+                      aria-label={t('connector_test.col.mode')}
+                      onchange={(e) => setMode(row, e.currentTarget.value as PinRow['mode'])}
+                    >
+                      {#each row.modes as mode (mode)}
+                        <option value={mode}>{t(`connector_test.mode.${mode}`)}</option>
+                      {/each}
+                    </select>
+                  {/if}
+                </td>
+                <td>
+                  {#if !row.fixed && want.mode === 'input' && row.pulls.length > 1}
+                    <select
+                      value={want.pull}
+                      disabled={!connected}
+                      aria-label={t('connector_test.col.pull')}
+                      onchange={(e) => setPull(row, e.currentTarget.value as PinRow['pull'])}
+                    >
+                      {#each row.pulls as pull (pull)}
+                        <option value={pull}>{t(`connector_test.pull.${pull}`)}</option>
+                      {/each}
+                    </select>
+                  {:else if !row.fixed && want.mode === 'input'}
+                    {t('connector_test.pull.none')}
+                  {:else}
+                    –
+                  {/if}
+                </td>
+                <td>
+                  <span class="level" class:high={row.high === true}>
+                    {row.high === null ? '–' : row.high ? 'H' : 'L'}
+                  </span>
+                </td>
+                <td>
+                  {#if row.mode === 'output' && connected}
+                    <button
+                      class:used={status.direct_outputs}
+                      onclick={() => switchOutput(row.number)}
+                    >
+                      {t('connector_test.switch')}
+                    </button>
+                  {/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       </div>
-      {#if outputCells.length > 0}
-        <h3>{t('wiring.outputs')}</h3>
-        <div class="pins">
-          {#each outputCells as cell (cell.number)}
-            {#if switchable(status.pins, cell.number)}
-              <button
-                class="pin-cell"
-                class:high={cell.high}
-                class:used={status.direct_outputs}
-                onclick={() => switchOutput(cell.number - 1)}
-              >
-                <span class="number">{cell.number}</span>
-                {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
-                <span class="level">{cell.high ? 'H' : 'L'}</span>
-              </button>
-            {:else}
-              <div class="pin-cell" class:high={cell.high}>
-                <span class="number">{cell.number}</span>
-                {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
-                <span class="level">{cell.high ? 'H' : 'L'}</span>
-              </div>
-            {/if}
-          {/each}
-        </div>
-        <div class="actions">
-          <p class="muted small">{t('connector_test.outputs_hint')}</p>
-          {#if someFixed}
-            <p class="muted small">{t('connector_test.outputs_fixed')}</p>
-          {/if}
-          {#if status.direct_outputs}
-            <button onclick={() => act(() => api.connectorTestOutputs(null))}>
-              {t('connector_test.outputs_release')}
-            </button>
-          {/if}
-        </div>
-      {/if}
+      <div class="actions">
+        {#if !fixedPins}
+          <button class="primary" disabled={!changed || !connected} onclick={applyPins}>
+            {t('connector_test.pins_apply')}
+          </button>
+          <button disabled={!changed} onclick={() => (draft = {})}>
+            {t('connector_test.pins_discard')}
+          </button>
+        {/if}
+        {#if status.direct_outputs}
+          <button onclick={() => act(() => api.connectorTestOutputs(null))}>
+            {t('connector_test.outputs_release')}
+          </button>
+        {/if}
+      </div>
     {/if}
   </section>
 {/if}
@@ -467,10 +510,6 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-
-  input[aria-invalid='true'] {
-    border-color: var(--fuel-empty);
   }
 
   .actions {
@@ -551,47 +590,32 @@
     min-width: 80px;
   }
 
-  .pins {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
-    gap: 6px;
+  .table-frame {
+    max-height: 480px;
+    overflow-y: auto;
   }
 
-  .pin-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 4px 0;
-    border-radius: 8px;
-    border: 2px solid transparent;
-    background: var(--bg);
-    font-family: var(--font-mono);
-  }
-
-  .pin-cell.high {
-    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
-  }
-
-  .pin-cell.used {
-    border-color: var(--accent);
-  }
-
-  .number {
-    font-size: var(--text-2xs);
-    color: var(--muted);
-  }
-
-  .label {
-    font-size: var(--text-2xs);
-    color: var(--muted);
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  tr.changed {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
 
   .level {
+    display: inline-block;
+    min-width: 2.5ch;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    font-family: var(--font-mono);
     font-weight: 700;
+    text-align: center;
+  }
+
+  .level.high {
+    background: color-mix(in srgb, var(--accent) 22%, var(--bg));
+  }
+
+  button.used {
+    border-color: var(--accent);
   }
 
   .log-head {

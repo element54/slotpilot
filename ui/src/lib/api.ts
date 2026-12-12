@@ -1012,6 +1012,14 @@ export class Api {
     } satisfies Schemas['TestOutputs']);
   }
 
+  /** Sets up the pins of the OSRP device under test (a pin not given is
+   * off); the test connects again with them. */
+  connectorTestPins(pins: Schemas['TestPinChoice'][]): Promise<void> {
+    return this.#request('PUT', '/api/diagnostics/connector/pins', {
+      pins,
+    } satisfies Schemas['TestPins']);
+  }
+
   /** Presses something on the simulator under test (`lane` from 0). */
   connectorTestSim(action: Schemas['SimAction'], lane: number): Promise<void> {
     return this.#request('POST', '/api/diagnostics/connector/sim', {

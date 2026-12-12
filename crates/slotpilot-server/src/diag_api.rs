@@ -19,7 +19,7 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::{App, Diagnostics, KnownPinsDto, PowerTestError};
 use crate::auth::Auth;
 use crate::connector::{Device, OsrpBluetooth, OsrpNetwork};
-use crate::connector_test::{ConnectorTest, SimAction, TestError, TestSpec, TestStatus};
+use crate::connector_test::{ConnectorTest, PinChoice, SimAction, TestError, TestSpec, TestStatus};
 use crate::openapi::NeedsLogin;
 use crate::osrp_ble::SearchDto;
 
@@ -51,6 +51,7 @@ pub(crate) fn routes() -> OpenApiRouter<DiagState> {
         .routes(routes!(test_status, test_start, test_stop))
         .routes(routes!(test_raw))
         .routes(routes!(test_outputs))
+        .routes(routes!(test_pins))
         .routes(routes!(test_sim))
 }
 
@@ -450,18 +451,9 @@ async fn test_status(
     .await
 }
 
-/// The level at which inputs are active.
-#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = ActiveLevel)]
-enum LevelBody {
-    Low,
-    High,
-}
-
-/// The connector to test, as a page sends it: its settings, the inputs of
-/// the lanes' sensors and of chaos buttons, and whether raw bytes are
-/// logged.
+/// The connector to test, as a page sends it: its settings, and whether
+/// raw bytes are logged. An OSRP device's pins are set up at first as what
+/// each can be, then as chosen (`PUT /api/diagnostics/connector/pins`).
 #[derive(Debug, Deserialize, ToSchema)]
 #[schema(as = ConnectorTestStart)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -474,11 +466,6 @@ enum StartBody {
     LegacyArduinoDue {
         port: String,
         #[serde(default)]
-        sensors: Vec<u8>,
-        #[serde(default)]
-        chaos: Vec<u8>,
-        active: LevelBody,
-        #[serde(default)]
         raw: bool,
     },
     /// At `host` (with `port`, default 7350) or found by its `uid`.
@@ -490,31 +477,16 @@ enum StartBody {
         #[serde(default)]
         uid: Option<String>,
         #[serde(default)]
-        sensors: Vec<u8>,
-        #[serde(default)]
-        chaos: Vec<u8>,
-        active: LevelBody,
-        #[serde(default)]
         raw: bool,
     },
     /// Over Bluetooth LE, found by its `uid`.
     OsrpBle {
         uid: String,
         #[serde(default)]
-        sensors: Vec<u8>,
-        #[serde(default)]
-        chaos: Vec<u8>,
-        active: LevelBody,
-        #[serde(default)]
         raw: bool,
     },
     OsrpSerial {
         port: String,
-        #[serde(default)]
-        sensors: Vec<u8>,
-        #[serde(default)]
-        chaos: Vec<u8>,
-        active: LevelBody,
         #[serde(default)]
         raw: bool,
     },
@@ -523,22 +495,8 @@ enum StartBody {
         #[serde(default)]
         box_number: Option<u8>,
         #[serde(default)]
-        sensors: Vec<u8>,
-        #[serde(default)]
-        chaos: Vec<u8>,
-        active: LevelBody,
-        #[serde(default)]
         raw: bool,
     },
-}
-
-impl LevelBody {
-    fn level(self) -> slotpilot_cc_wiring::Level {
-        match self {
-            LevelBody::Low => slotpilot_cc_wiring::Level::Low,
-            LevelBody::High => slotpilot_cc_wiring::Level::High,
-        }
-    }
 }
 
 fn test_error(error: TestError) -> ApiError {
@@ -584,18 +542,9 @@ async fn test_start(
         }
         let (spec, raw) = match body {
             StartBody::Simulator { lanes, raw } => (TestSpec::Simulator { lanes }, raw),
-            StartBody::LegacyArduinoDue {
-                port,
-                sensors,
-                chaos,
-                active,
-                raw,
-            } => (
+            StartBody::LegacyArduinoDue { port, raw } => (
                 TestSpec::Legacy {
                     device: Device::Serial(port),
-                    sensors,
-                    chaos,
-                    active: active.level(),
                 },
                 raw,
             ),
@@ -603,9 +552,6 @@ async fn test_start(
                 host,
                 port,
                 uid,
-                sensors,
-                chaos,
-                active,
                 raw,
             } => {
                 let target = match (
@@ -628,20 +574,11 @@ async fn test_start(
                 (
                     TestSpec::Legacy {
                         device: Device::OsrpTcp(target),
-                        sensors,
-                        chaos,
-                        active: active.level(),
                     },
                     raw,
                 )
             }
-            StartBody::OsrpBle {
-                uid,
-                sensors,
-                chaos,
-                active,
-                raw,
-            } => {
+            StartBody::OsrpBle { uid, raw } => {
                 let uid = uid.trim();
                 if uid.is_empty() || uid.len() > 32 || !uid.chars().all(|c| c.is_ascii_hexdigit()) {
                     return Err(ApiError::Code(ErrorCode::BadRequest));
@@ -649,40 +586,19 @@ async fn test_start(
                 (
                     TestSpec::Legacy {
                         device: Device::OsrpBle(uid.to_ascii_uppercase()),
-                        sensors,
-                        chaos,
-                        active: active.level(),
                     },
                     raw,
                 )
             }
-            StartBody::OsrpSerial {
-                port,
-                sensors,
-                chaos,
-                active,
-                raw,
-            } => (
+            StartBody::OsrpSerial { port, raw } => (
                 TestSpec::Legacy {
                     device: Device::Osrp(port),
-                    sensors,
-                    chaos,
-                    active: active.level(),
                 },
                 raw,
             ),
-            StartBody::LegacyUsbBox {
-                box_number,
-                sensors,
-                chaos,
-                active,
-                raw,
-            } => (
+            StartBody::LegacyUsbBox { box_number, raw } => (
                 TestSpec::Legacy {
                     device: Device::UsbBox(box_number),
-                    sensors,
-                    chaos,
-                    active: active.level(),
                 },
                 raw,
             ),
@@ -748,6 +664,54 @@ async fn test_raw(
     let Json(body) = body?;
     admin(&state, &headers, move |state| {
         state.test.set_raw(body.on);
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// How the pins of the device under test are to be set up.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = TestPins)]
+struct PinsBody {
+    /// Each pin to set up; a pin not listed is off.
+    pins: Vec<PinChoice>,
+}
+
+/// Set up the pins of the device under test
+///
+/// Each pin as an input (with its pull resistor), an output or off; a pin
+/// not listed is off. The connection to the device opens again with them,
+/// which `GET` shows as connecting. Only for OSRP devices: the legacy
+/// controllers' pins are what they are.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/diagnostics/connector/pins",
+    tag = "diagnostics",
+    operation_id = "setConnectorTestPins",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = PinsBody,
+    responses(
+        (status = NO_CONTENT, description = "Set up; the connection opens again"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, a pin the device lacks, one \
+                                              given twice or one it cannot set up so \
+                                              (`bad_request`)"),
+        (status = CONFLICT, description = "No test runs (`test_not_running`), or its \
+                                           controller's pins cannot be set up \
+                                           (`unsupported`)"),
+        NeedsLogin,
+    )
+)]
+async fn test_pins(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<PinsBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        state.test.set_pins(&body.pins).map_err(test_error)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1137,7 +1101,7 @@ mod tests {
         assert_matches(schema("Diagnostics"), &track);
         let start = json!({"kind": "simulator", "lanes": 2});
         assert_matches(schema("ConnectorTestStart"), &start);
-        let usb_box = json!({"kind": "legacy_usb_box", "sensors": [1], "active": "low"});
+        let usb_box = json!({"kind": "legacy_usb_box"});
         assert_matches(schema("ConnectorTestStart"), &usb_box);
         let path = "/api/diagnostics/connector";
         f.send(admin, Method::POST, path, Some(start)).await;
@@ -1225,7 +1189,7 @@ mod tests {
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";
         let start = json!({
-            "kind": "legacy_usb_box", "box_number": 3, "sensors": [1, 2], "active": "low"
+            "kind": "legacy_usb_box", "box_number": 3
         });
         let (status, _) = f.send(admin, Method::POST, path, Some(start)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
@@ -1244,11 +1208,11 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "not failed: {json}");
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
-        let zero = json!({"kind": "legacy_usb_box", "box_number": 0, "active": "low"});
+        let zero = json!({"kind": "legacy_usb_box", "box_number": 0});
         let (status, _) = f.send(admin, Method::POST, path, Some(zero)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         // Without a number: the only box plugged in.
-        let any = json!({"kind": "legacy_usb_box", "sensors": [1], "active": "low"});
+        let any = json!({"kind": "legacy_usb_box"});
         let (status, _) = f.send(admin, Method::POST, path, Some(any)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (_, json) = f.send(admin, Method::GET, path, None).await;
@@ -1262,7 +1226,7 @@ mod tests {
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";
         let at = json!({
-            "kind": "osrp_tcp", "host": " 192.168.1.20 ", "sensors": [1], "active": "low"
+            "kind": "osrp_tcp", "host": " 192.168.1.20 "
         });
         let (status, _) = f.send(admin, Method::POST, path, Some(at)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
@@ -1274,17 +1238,17 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "not failed");
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
-        let by_uid = json!({"kind": "osrp_tcp", "uid": "7c1f", "active": "low"});
+        let by_uid = json!({"kind": "osrp_tcp", "uid": "7c1f"});
         let (status, _) = f.send(admin, Method::POST, path, Some(by_uid)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (_, json) = f.send(admin, Method::GET, path, None).await;
         assert_eq!(json["port"], "uid 7C1F");
         for wrong in [
-            json!({"kind": "osrp_tcp", "active": "low"}),
-            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB", "active": "low"}),
-            json!({"kind": "osrp_tcp", "host": " ", "active": "low"}),
-            json!({"kind": "osrp_tcp", "host": "a", "port": 0, "active": "low"}),
-            json!({"kind": "osrp_tcp", "uid": "xyz", "active": "low"}),
+            json!({"kind": "osrp_tcp"}),
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
+            json!({"kind": "osrp_tcp", "host": " "}),
+            json!({"kind": "osrp_tcp", "host": "a", "port": 0}),
+            json!({"kind": "osrp_tcp", "uid": "xyz"}),
         ] {
             let (status, _) = f.send(admin, Method::POST, path, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
@@ -1330,7 +1294,7 @@ mod tests {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";
-        let by_uid = json!({"kind": "osrp_ble", "uid": " 7c1f ", "sensors": [1], "active": "low"});
+        let by_uid = json!({"kind": "osrp_ble", "uid": " 7c1f "});
         crate::openapi::assert_matches(
             json!({"$ref": "#/components/schemas/ConnectorTestStart"}),
             &by_uid,
@@ -1342,9 +1306,9 @@ mod tests {
         assert_eq!(json["port"], "uid 7C1F");
         f.send(admin, Method::DELETE, path, None).await;
         for wrong in [
-            json!({"kind": "osrp_ble", "active": "low"}),
-            json!({"kind": "osrp_ble", "uid": "", "active": "low"}),
-            json!({"kind": "osrp_ble", "uid": "xyz", "active": "low"}),
+            json!({"kind": "osrp_ble"}),
+            json!({"kind": "osrp_ble", "uid": ""}),
+            json!({"kind": "osrp_ble", "uid": "xyz"}),
         ] {
             let (status, _) = f.send(admin, Method::POST, path, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
