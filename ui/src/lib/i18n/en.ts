@@ -1436,6 +1436,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.invalid_key': 'A key is 64 hex digits.',
   'api_error.update_running': 'A firmware update or upload runs already.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
+  'api_error.not_update_image':
+    'This image cannot be sent as an update, only flashed by cable (for the Arduino Due choose the “due_update” image).',
   'api_error.image_too_large':
     'The firmware image is larger than SlotPilot or the controller takes.',
   'api_error.speech_busy': 'Speech output is busy right now.',

@@ -1092,8 +1092,9 @@ struct UpdateQuery {
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated \
             over the connection (`unsupported`), no key of it is kept (`no_device_key`), an \
-            update or another upload runs (`update_running`), or the image's board mark names \
-            another board (`wrong_board`)"),
+            update or another upload runs (`update_running`), the image's board mark names \
+            another board (`wrong_board`), or the image cannot be sent as an update, as an \
+            Arduino Due image linked to be flashed by cable (`not_update_image`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 16 MiB or than the device takes \
             (`image_too_large`)"),
         NeedsLogin,
@@ -1116,6 +1117,9 @@ async fn update_firmware(
         // of another chip only warned of.
         if checked.image.board.is_some() && checked.board_matches == Some(false) {
             return Err(ApiError::Code(ErrorCode::WrongBoard));
+        }
+        if checked.image.update_image == Some(false) {
+            return Err(ApiError::Code(ErrorCode::NotUpdateImage));
         }
         let uid = osrp.hello().uid;
         let keys = keys_of(state, &uid)?;
@@ -2040,18 +2044,43 @@ mod tests {
         let f = fixture();
         let (_osrp, _fake) = f.connect_with(updatable);
         f.keep_key(&key1());
-        let mut image = vec![0u8; 64];
-        image.extend_from_slice(b"\x7fOSC image mark\x01pico2w\0\0\0\0\0\0\0\0\0\0");
+        let image = crate::firmware::tests::marked_image("pico2w", "0.4.0", 0);
         let (_, check) = f
             .send_bytes("/api/controller/firmware/check", image.clone())
             .await;
         assert_eq!(check["image"]["board"], "pico2w");
+        assert_eq!(check["image"]["version"], "0.4.0");
         assert_eq!(check["board_matches"], false);
         let (status, json) = f.send_bytes("/api/controller/firmware", image).await;
         assert_eq!(
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("wrong_board"))
         );
+    }
+
+    #[tokio::test]
+    async fn a_due_image_for_the_cable_is_refused_as_an_update() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(|fake| {
+            updatable(fake);
+            fake.board = "arduino-due".into();
+        });
+        f.keep_key(&key1());
+        let cable = crate::firmware::tests::marked_image("arduino-due", "0.4.0", 0x0008_0151);
+        let (_, check) = f
+            .send_bytes("/api/controller/firmware/check", cable.clone())
+            .await;
+        assert_eq!(check["board_matches"], true);
+        assert_eq!(check["image"]["update_image"], false);
+        let (status, json) = f.send_bytes("/api/controller/firmware", cable).await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("not_update_image"))
+        );
+        assert!(fake.lock().unwrap().received_starting("UPDATE").is_empty());
+        let update = crate::firmware::tests::marked_image("arduino-due", "0.4.0", 0x151);
+        let (_, check) = f.send_bytes("/api/controller/firmware/check", update).await;
+        assert_eq!(check["image"]["update_image"], true);
     }
 
     #[tokio::test]

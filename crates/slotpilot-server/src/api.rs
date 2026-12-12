@@ -416,6 +416,9 @@ error_codes! {
     UpdateRunning = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
+    /// The firmware image cannot be sent as an update, e.g. an image of
+    /// the Arduino Due linked to be flashed by cable.
+    NotUpdateImage = CONFLICT,
     /// The firmware image is larger than the service or the device takes.
     ImageTooLarge = PAYLOAD_TOO_LARGE,
     /// The file is not a SlotPilot backup, or a broken one.

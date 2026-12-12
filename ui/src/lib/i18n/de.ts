@@ -1453,6 +1453,8 @@ const de = {
   'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
+  'api_error.not_update_image':
+    'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',
   'api_error.image_too_large':
     'Das Firmware-Abbild ist größer, als SlotPilot oder die Zentrale annimmt.',
   'api_error.speech_busy': 'Die Sprachausgabe ist gerade ausgelastet.',

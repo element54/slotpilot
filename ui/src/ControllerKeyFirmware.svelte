@@ -265,6 +265,9 @@
         {#if !check.fits}
           <p class="error" role="alert">{t('api_error.image_too_large')}</p>
         {/if}
+        {#if check.image.update_image === false}
+          <p class="error" role="alert">{t('api_error.not_update_image')}</p>
+        {/if}
         {#if check.board_matches === false && check.image.board}
           <p class="error" role="alert">
             {t('controller_page.firmware.wrong_board', {
@@ -291,6 +294,7 @@
               !mayChange ||
               !check.fits ||
               !device.key_stored ||
+              check.image.update_image === false ||
               (check.board_matches === false && check.image.board !== null)}
             onclick={startUpdate}
           >

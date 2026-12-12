@@ -124,6 +124,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_key: true,
   update_running: true,
   wrong_board: true,
+  not_update_image: true,
   image_too_large: true,
   invalid_backup: true,
   backup_too_new: true,
