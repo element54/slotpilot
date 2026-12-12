@@ -140,3 +140,11 @@ export function refreshForm(
   }
   return next;
 }
+
+/** The secrets still to clear: only those the device still has stored, so
+ * that one cleared meanwhile (or not stored any more) is no longer ticked. */
+export function stillCleared(settings: ControllerSetting[], cleared: readonly string[]): string[] {
+  return cleared.filter((key) =>
+    settings.some((setting) => setting.key === key && setting.empty === false),
+  );
+}
