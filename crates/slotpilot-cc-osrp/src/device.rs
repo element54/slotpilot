@@ -280,50 +280,17 @@ where
     begin(port, Some(reopen), config, timing, uid, None)
 }
 
-/// As [`start_resuming`], but with `take_over` a device another host holds
-/// is greeted all the same, which ends that host's session and makes the
-/// device's outputs safe. Only for when a person asked for it, and only
-/// for this opening: after a break the session is resumed, and a device
-/// held meanwhile is never taken over.
-pub fn start_resuming_with<P>(
-    port: P,
-    reopen: Reopen<P>,
-    config: WiringConfig,
-    timing: Timing,
-    uid: Option<&str>,
-    take_over: bool,
-) -> Result<Osrp, OpenError>
-where
-    P: Read + Write + Send + 'static,
-{
-    let mode = Mode {
-        take_over,
-        manage: false,
-    };
-    begin_in(port, Some(reopen), config, timing, uid, None, mode)
-}
-
 /// Opens a session with the device on `port` only to manage it: its
 /// settings, key, firmware and restarts through the controller, nothing
 /// of a race. The device is not configured (its configuration stays as
 /// it is), no events are started and no output is set, so a spare device
 /// set up this way keeps what its own track needs; it stays in the safe
-/// state the greeting puts it in. With `take_over`, a device another host
-/// holds is greeted all the same (a person asked for it). A break ends
-/// the session.
-pub fn manage<P>(
-    port: P,
-    timing: Timing,
-    uid: Option<&str>,
-    take_over: bool,
-) -> Result<Osrp, OpenError>
+/// state it is in without a session. A break ends the session.
+pub fn manage<P>(port: P, timing: Timing, uid: Option<&str>) -> Result<Osrp, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
-    let mode = Mode {
-        take_over,
-        manage: true,
-    };
+    let mode = Mode { manage: true };
     begin_in(
         port,
         None,
@@ -338,8 +305,6 @@ where
 /// How a session begins.
 #[derive(Debug, Clone, Copy, Default)]
 struct Mode {
-    /// Greet a device another host holds (a person asked for it).
-    take_over: bool,
     /// Only to manage the device: no configuration, no events, no
     /// outputs.
     manage: bool,
@@ -400,14 +365,8 @@ where
     if let Some(wrong) = wrong(&info.uid) {
         return Err(wrong);
     }
-    if info.held && !mode.take_over {
-        return Err(OpenError::Held);
-    }
     if info.held {
-        tracing::warn!(
-            "{NAME}: taking over device {} from the host that holds it, as asked",
-            info.uid
-        );
+        return Err(OpenError::Held);
     }
     let hello = wire.hello(None)?;
     if let Some(wrong) = wrong(&hello.uid) {
@@ -3248,33 +3207,11 @@ mod tests {
     }
 
     #[test]
-    fn a_device_another_host_holds_is_taken_over_only_when_asked_and_once() {
-        let (device, fake) = FakeDevice::new();
-        state(&fake).held_elsewhere = true;
-        let again = fake.clone();
-        let reopen: Reopen<FakeDevice> =
-            Box::new(move || FakeDevice::connect(&again).map_err(OpenError::Connect));
-        let osrp = start_resuming_with(device, reopen, config(), timing(), None, true).unwrap();
-        assert_eq!(state(&fake).received_starting("HELLO 1").len(), 1);
-        assert!(osrp.controller.ended().is_none());
-        // Another host holds it again and the device restarts: after the
-        // break the connection never takes it over on its own.
-        {
-            let mut fake = state(&fake);
-            fake.held_elsewhere = true;
-            fake.crash();
-        }
-        wait_until("the connection ends", || osrp.controller.ended().is_some());
-        let fake = state(&fake);
-        assert_eq!(fake.received_starting("HELLO").len(), 1, "taken over twice");
-    }
-
-    #[test]
     fn a_session_to_manage_a_device_leaves_its_configuration_and_outputs() {
         let (device, fake) = FakeDevice::new();
         with_settings(&fake);
         state(&fake).caps.retain(|cap| cap != "io");
-        let osrp = manage(device, timing(), None, false).unwrap();
+        let osrp = manage(device, timing(), None).unwrap();
         let settings = osrp.controller.settings().unwrap();
         assert_eq!(settings.len(), 3);
         osrp.controller
@@ -3289,15 +3226,14 @@ mod tests {
         assert!(fake.received_starting("OUT").is_empty());
         assert!(fake.safe);
         drop(fake);
-        // Held by another host: only when asked.
+        // Held by another host: never greeted.
         let (device, fake) = FakeDevice::new();
         state(&fake).held_elsewhere = true;
         assert!(matches!(
-            manage(device, timing(), None, false),
+            manage(device, timing(), None),
             Err(OpenError::Held)
         ));
-        let device = FakeDevice::connect(&fake).unwrap();
-        assert!(manage(device, timing(), None, true).is_ok());
+        assert!(state(&fake).received_starting("HELLO").is_empty());
     }
 
     #[test]

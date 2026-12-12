@@ -2,8 +2,8 @@
 //! OSRP device of the chosen track profile, and the other OSRP devices
 //! found (each through a session of its own, `device`): what it is, its
 //! settings as it describes them, changing them and restarting the device,
-//! its key (kept by uid in the database), firmware updates, its bootloader
-//! and taking it over from another computer. Administrators only. Nothing
+//! its key (kept by uid in the database), firmware updates and its
+//! bootloader. Administrators only. Nothing
 //! changes while a run is under way or the start lights count down.
 //! `ui/src/lib/api.ts` mirrors it.
 
@@ -96,12 +96,7 @@ impl ControllerState {
 /// Where a device found is reached again: its session, or a new one.
 fn spare_source(spares: &Spares, target: SpareTarget) -> Source {
     let spares = spares.clone();
-    Arc::new(move || {
-        spares
-            .open(&target, false)
-            .ok()
-            .map(|managed| managed.controller)
-    })
+    Arc::new(move || spares.open(&target).ok().map(|managed| managed.controller))
 }
 
 /// Which device a request is about.
@@ -192,7 +187,6 @@ pub(crate) fn routes() -> OpenApiRouter<ControllerState> {
         .routes(routes!(found_devices))
         .routes(routes!(change_settings))
         .routes(routes!(restart))
-        .routes(routes!(take_over))
         .routes(routes!(set_key, export_key, clear_key))
         .routes(routes!(store_key, forget_key))
         .routes(routes!(check_firmware))
@@ -234,9 +228,11 @@ pub struct ControllerPageDto {
     /// setup, never while a run is under way or the start lights count
     /// down.
     pub may_change: bool,
-    /// Another computer holds the OSRP device the track profile names
-    /// (`INFO` says `held=1`), so the service does not connect to it; an
-    /// administrator may take it over (`POST /api/controller/take-over`).
+    /// The OSRP device the track profile names has a session of another
+    /// host (`ERR held`; `INFO` says `held=1`), so the service cannot
+    /// connect to it and tries again every few seconds: another computer
+    /// holds it, or a session of this service's that it lost (e.g. in a
+    /// crash), which the device ends 60 s after its last line.
     pub held_elsewhere: bool,
     /// The device found that is shown (its `link`), `null` for the device
     /// of the chosen track profile.
@@ -832,7 +828,7 @@ fn spare_to_change(
     if state.firmware.running() {
         return Err(ApiError::Code(ErrorCode::UpdateRunning));
     }
-    state.spares.open(target, false).map_err(open_error)
+    state.spares.open(target).map_err(open_error)
 }
 
 /// Asked right before each command goes to the device: a run may have
@@ -958,63 +954,6 @@ async fn restart(
             .map_err(settings_error)?;
         tracing::info!("OSRP device {}: restarted on request", osrp.hello().uid);
         Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
-/// Take the OSRP device over from another computer
-///
-/// For the device the chosen track profile names, while another computer
-/// holds it (`held_elsewhere`), or a device found (`device`) that another
-/// computer holds (`device_held`): the service greets it once all the
-/// same, which ends the other computer's session and makes the device's
-/// outputs safe; the service holds it from then on. Its later connections
-/// never take a device over on their own. Only in setup; `GET` shows how
-/// it went.
-///
-/// Role: administrator.
-#[utoipa::path(
-    post,
-    path = "/api/controller/take-over",
-    tag = "controller",
-    operation_id = "takeOverController",
-    extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
-    responses(
-        (status = ACCEPTED, description = "The service takes the device over"),
-        (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
-        (status = CONFLICT, description = "A run is under way or the start lights count down \
-            (`not_in_setup`), a firmware update runs (`update_running`), no other computer \
-            holds the device (`not_held`), or a device found cannot be reached \
-            (`not_connected`)"),
-        NeedsLogin,
-    )
-)]
-async fn take_over(
-    State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
-    headers: HeaderMap,
-) -> ApiResult<StatusCode> {
-    with_role(&state, &headers, Role::Admin, move |state, _| {
-        let app = &state.app;
-        if !app.waits_in_setup() {
-            return Err(ApiError::Code(ErrorCode::NotInSetup));
-        }
-        if state.firmware.running() {
-            return Err(ApiError::Code(ErrorCode::UpdateRunning));
-        }
-        match choose(app, chosen.device.as_deref())? {
-            Choice::Profile => {
-                if !app.link().take_over() {
-                    return Err(ApiError::Code(ErrorCode::NotHeld));
-                }
-            }
-            Choice::Spare(target) => {
-                state.spares.open(&target, true).map_err(open_error)?;
-            }
-        }
-        tracing::warn!("taking the OSRP device over from the computer that holds it, as asked");
-        Ok(StatusCode::ACCEPTED)
     })
     .await
 }
@@ -2105,36 +2044,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn administrators_take_a_device_another_computer_holds_over_in_setup() {
+    async fn the_page_says_when_another_host_holds_the_device() {
         let f = fixture();
-        let path = "/api/controller/take-over";
-        let (status, json) = f.send(Some(&f.admin), Method::POST, path, None).await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("not_held"))
-        );
         f.app.link().held_by_another();
         let (_, page) = f
             .send(Some(&f.admin), Method::GET, "/api/controller", None)
             .await;
         assert_eq!(page["held_elsewhere"], true);
-        let (status, _) = f
-            .send(Some(&f.race_control), Method::POST, path, None)
-            .await;
-        assert_eq!(status, StatusCode::FORBIDDEN);
-        let staff = Some(Role::RaceControl);
-        f.app
-            .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
-            .unwrap();
-        let (status, _) = f.send(Some(&f.admin), Method::POST, path, None).await;
-        assert_eq!(status, StatusCode::ACCEPTED);
-        // Asked once: the service is connecting, nothing is held any more.
-        assert!(!f.app.link().held_elsewhere());
-        let (status, json) = f.send(Some(&f.admin), Method::POST, path, None).await;
-        assert_eq!(
-            (status, &json["error"]),
-            (StatusCode::CONFLICT, &json!("not_held"))
-        );
+        assert_eq!(page["device"], Value::Null);
     }
 
     #[tokio::test]
@@ -2264,8 +2181,7 @@ mod tests {
             (&Value::Null, &json!("F00D"))
         );
 
-        // Another computer holds the one on the network: taken over only
-        // when asked.
+        // Another computer holds the one on the network: never greeted.
         let (status, json) = f
             .send(admin, Method::GET, "/api/controller?device=tcp:7C1F", None)
             .await;
@@ -2273,22 +2189,7 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("device_held"))
         );
-        let (status, _) = f
-            .send(
-                admin,
-                Method::POST,
-                "/api/controller/take-over?device=tcp:7C1F",
-                None,
-            )
-            .await;
-        assert_eq!(status, StatusCode::ACCEPTED);
-        let (status, page) = f
-            .send(admin, Method::GET, "/api/controller?device=tcp:7C1F", None)
-            .await;
-        assert_eq!(
-            (status, &page["device"]["uid"]),
-            (StatusCode::OK, &json!("7C1F"))
-        );
+        assert!(held.lock().unwrap().received_starting("HELLO").is_empty());
         let (status, _) = f
             .send(admin, Method::GET, "/api/controller?device=usb:1", None)
             .await;

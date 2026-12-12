@@ -1452,8 +1452,8 @@ const de = {
     'Die Zentrale hat keinen Schlüssel. Zuerst einen setzen (über USB).',
   'api_error.invalid_key': 'Ein Schlüssel besteht aus 64 Hex-Ziffern.',
   'api_error.update_running': 'Es läuft bereits ein Firmware-Update oder Hochladen.',
-  'api_error.not_held': 'Kein anderer Rechner hält die Zentrale; es gibt nichts zu übernehmen.',
-  'api_error.device_held': 'Ein anderer Rechner hält dieses Gerät; erst übernehmen.',
+  'api_error.device_held':
+    'Ein anderer Rechner hält dieses Gerät (oder eine verlorene Sitzung, die nach 60 s endet).',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
   'api_error.not_update_image':
     'Dieses Abbild lässt sich nicht als Update senden, nur per Kabel aufspielen (beim Arduino Due: das Abbild „due_update“ wählen).',
@@ -1663,11 +1663,7 @@ const de = {
   'controller_page.not_connected':
     'Die Zentrale des gewählten Bahnprofils ({kind}) ist nicht verbunden. Ihr Zustand steht in der Rennleitung.',
   'controller_page.held_elsewhere':
-    'Ein anderer Rechner hält die Zentrale des gewählten Bahnprofils ({kind}); SlotPilot verbindet sich deshalb nicht mit ihr.',
-  'controller_page.take_over': 'Gerät übernehmen',
-  'controller_page.take_over_confirm':
-    'Die Zentrale jetzt übernehmen? Der andere Rechner wird von ihr getrennt, und ihre Ausgänge gehen in den sicheren Zustand (Bahnstrom aus) – ein Rennen dort stoppt.',
-  'controller_page.taking_over': 'SlotPilot übernimmt die Zentrale.',
+    'Die Zentrale des gewählten Bahnprofils ({kind}) hat eine Sitzung eines anderen Rechners – oder eine Sitzung von SlotPilot, die verloren ging (z. B. nach einem Absturz); die Zentrale beendet sie 60 s nach der letzten Zeile. SlotPilot versucht es alle paar Sekunden erneut. Sonst: das Programm auf dem anderen Rechner beenden oder die Zentrale neu starten.',
   'controller_page.found.title': 'Gefundene Geräte',
   'controller_page.found.hint':
     'OSRP-Geräte an USB, im Netzwerk (mDNS) und aus der letzten Bluetooth-Suche, nur mit INFO gefragt. Ein anderes Gerät lässt sich hier verwalten, z. B. um ein Ersatzgerät einzurichten: SlotPilot öffnet dafür eine eigene Sitzung, nie während eines Laufs.',
@@ -1681,7 +1677,9 @@ const de = {
   'controller_page.found.back': 'Zurück zum Gerät des Bahnprofils',
   'controller_page.found.chosen':
     'Ein gefundenes Gerät, nicht das des Bahnprofils. SlotPilot hält es über eine eigene Sitzung, solange diese Seite es zeigt.',
-  'controller_page.found.held_hint': 'Ein anderer Rechner hält dieses Gerät.',
+  'controller_page.found.held_hint':
+    'Dieses Gerät hat eine Sitzung eines anderen Rechners oder eine verlorene von SlotPilot; sie endet 60 s nach ihrer letzten Zeile. Später erneut versuchen, oder das Gerät neu starten.',
+  'controller_page.try_again': 'Erneut versuchen',
   'controller_page.no_osrp':
     'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät. Diese Seite zeigt nur OSRP-Geräte.',
   'controller_page.uid': 'uid',
