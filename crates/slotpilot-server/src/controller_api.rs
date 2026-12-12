@@ -235,6 +235,7 @@ pub(crate) fn routes() -> OpenApiRouter<ControllerState> {
         .routes(routes!(found_devices))
         .routes(routes!(change_settings))
         .routes(routes!(restart))
+        .routes(routes!(set_name))
         .routes(routes!(set_key, export_key, clear_key))
         .routes(routes!(store_key, forget_key))
         .routes(routes!(check_firmware))
@@ -925,6 +926,7 @@ fn settings_error(error: SettingsError) -> ApiError {
         SettingsError::DeviceHasNoKey => ErrorCode::DeviceHasNoKey,
         SettingsError::ApplyUnanswered => ErrorCode::DeviceRefused,
         SettingsError::TooLarge { .. } => ErrorCode::ImageTooLarge,
+        SettingsError::InvalidName => ErrorCode::InvalidDeviceName,
         SettingsError::Request(RequestError::Closed) => ErrorCode::NotConnected,
         SettingsError::Request(RequestError::NotNow) => ErrorCode::NotInSetup,
         SettingsError::Request(e) => {
@@ -1028,6 +1030,64 @@ async fn restart(
         osrp.restart(Some(in_setup(&state.app)))
             .map_err(settings_error)?;
         tracing::info!("OSRP device {}: restarted on request", osrp.hello().uid);
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// The name to give the OSRP device.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = ControllerName)]
+struct NameBody {
+    /// At most 32 bytes of UTF-8, without `"`, `\` and control characters;
+    /// empty for none.
+    name: String,
+}
+
+/// Name the OSRP device
+///
+/// The device stores the name (`NAME`, capability `persist`) and advertises
+/// itself with it on the network and over Bluetooth LE from then on. Hosts
+/// know a device by its uid, never by its name, so track profiles stay as
+/// they are. Leading and trailing spaces are dropped. Only in setup.
+///
+/// Role: administrator.
+#[utoipa::path(
+    put,
+    path = "/api/controller/name",
+    tag = "controller",
+    operation_id = "nameController",
+    extensions(("x-stability" = json!("experimental"))),
+    params(Chosen),
+    request_body = NameBody,
+    responses(
+        (status = NO_CONTENT, description = "Named"),
+        (status = BAD_REQUEST, description = "Not the expected JSON or not a device's link \
+            (`bad_request`), or a name the device would not take (`invalid_device_name`)"),
+        (status = CONFLICT, description = "A run is under way or the start lights count down \
+            (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is \
+            connected (`not_connected`), or it stores no name (`unsupported`). \
+            For a device found (`device`): another computer holds it (`device_held`), or it is \
+            the track profile's device (`profile_device`)"),
+        (status = BAD_GATEWAY, description = "The device refused or did not answer \
+            (`device_refused`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_name(
+    State(state): State<ControllerState>,
+    Query(chosen): Query<Chosen>,
+    headers: HeaderMap,
+    body: Result<Json<NameBody>, JsonRejection>,
+) -> ApiResult<StatusCode> {
+    let Json(body) = body?;
+    with_role(&state, &headers, Role::Admin, move |state, _| {
+        let osrp = device_to_change(state, &choose(&state.app, chosen.device.as_deref())?)?;
+        let name = body.name.trim();
+        osrp.set_name(name, Some(in_setup(&state.app)))
+            .map_err(settings_error)?;
+        tracing::info!("OSRP device {}: named {name:?}", osrp.hello().uid);
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -2150,6 +2210,51 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         drop(osrp);
+    }
+
+    #[tokio::test]
+    async fn administrators_name_the_device() {
+        let f = fixture();
+        let path = "/api/controller/name";
+        let body = |name: &str| Some(json!({ "name": name }));
+        let (status, json) = f
+            .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("not_connected"))
+        );
+        // A device that stores nothing takes no name.
+        let (osrp, _) = f.connect_device();
+        let (status, json) = f
+            .send(Some(&f.admin), Method::PUT, path, body("Bahn"))
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("unsupported"))
+        );
+        drop(osrp);
+        let (_osrp, fake) = f.connect_with(|fake| fake.caps.push("persist".into()));
+        let (status, _) = f
+            .send(Some(&f.race_control), Method::PUT, path, body("Bahn"))
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, json) = f
+            .send(Some(&f.admin), Method::PUT, path, body("a\"b"))
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::BAD_REQUEST, &json!("invalid_device_name"))
+        );
+        let (status, _) = f
+            .send(Some(&f.admin), Method::PUT, path, body("  Keller Bahn "))
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(fake.lock().unwrap().device_name, "Keller Bahn");
+        let (_, page) = f
+            .send(Some(&f.admin), Method::GET, "/api/controller", None)
+            .await;
+        assert_eq!(page["device"]["name"], "Keller Bahn");
     }
 
     #[tokio::test]

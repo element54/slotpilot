@@ -1435,6 +1435,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.test_not_running': 'No connector test is running.',
   'api_error.unsupported': 'This controller or connector cannot do that.',
   'api_error.unknown_setting': 'The controller has no such setting (any more).',
+  'api_error.invalid_device_name':
+    'The controller does not take this name: at most 32 bytes, without quotes, backslashes and control characters.',
   'api_error.invalid_setting_value': 'The setting does not take this value.',
   'api_error.setting_protected':
     "This setting needs the controller's key; SlotPilot cannot change it yet.",
@@ -1677,6 +1679,14 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.no_osrp':
     'The chosen track profile uses {kind}, not an OSRP device. This page shows OSRP devices only.',
   'controller_page.uid': 'uid',
+  'controller_page.rename': 'Rename',
+  'controller_page.name_save': 'Save name',
+  'controller_page.name_cancel': 'Cancel',
+  'controller_page.name_saved': 'Name saved.',
+  'controller_page.name_hint':
+    'The controller announces itself with it on Wi-Fi and over Bluetooth LE. Empty for no name. Track profiles keep knowing it by its uid.',
+  'controller_page.name_too_long': 'At most 32 bytes (accented letters count twice).',
+  'controller_page.name_bad_chars': 'Without quotes, backslashes and control characters.',
   'controller_page.name': 'Name',
   'controller_page.board': 'Board',
   'controller_page.firmware': 'Firmware',

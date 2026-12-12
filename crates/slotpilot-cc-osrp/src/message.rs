@@ -77,6 +77,11 @@ pub enum Command {
         proof: Option<String>,
     },
     Restart,
+    /// Gives the device a name and stores it (capability `persist`); empty
+    /// for none.
+    Name {
+        name: String,
+    },
     /// Asks for a nonce for one proof (section 7.1).
     Auth,
     /// Sets the device's key (64 hex digits); with `proof` while it has
@@ -203,6 +208,7 @@ impl Command {
                 words
             }
             Command::Restart => vec!["RESTART".into()],
+            Command::Name { name } => vec!["NAME".into(), name.clone()],
             Command::Auth => vec!["AUTH".into(), "hmac".into()],
             Command::KeySet { key, proof } => {
                 let mut words = vec!["KEY".to_owned(), "set".to_owned(), key.clone()];
@@ -704,6 +710,14 @@ mod tests {
             Command::Ping.line(9),
             Line::new(Kind::Command, Some(9), words("PING"))
         );
+        // A name goes quoted where it must be, as the specification shows.
+        let sent = |name: &str| {
+            let line = Command::Name { name: name.into() }.line(11).encode();
+            line[..line.rfind(" *").unwrap()].to_owned()
+        };
+        assert_eq!(sent("Basement Track"), "C11 NAME \"Basement Track\"");
+        assert_eq!(sent("Bahn"), "C11 NAME Bahn");
+        assert_eq!(sent(""), "C11 NAME \"\"");
     }
 
     #[test]

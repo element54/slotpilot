@@ -115,6 +115,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unsupported: true,
   unknown_setting: true,
   invalid_setting_value: true,
+  invalid_device_name: true,
   setting_protected: true,
   insecure_link: true,
   device_refused: true,
@@ -947,6 +948,14 @@ export class Api {
   /** Restarts the OSRP device into its bootloader. Administrators. */
   controllerBootloader(device: string | null = null): Promise<void> {
     return this.#request('POST', withDevice('/api/controller/bootloader', device));
+  }
+
+  /** Names the OSRP device (empty for none). Administrators, in setup
+   * only. */
+  nameController(name: string, device: string | null = null): Promise<void> {
+    return this.#request('PUT', withDevice('/api/controller/name', device), {
+      name,
+    } satisfies Schemas['ControllerName']);
   }
 
   /** Restarts the OSRP device. Administrators, in setup only. */

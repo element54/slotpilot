@@ -1450,6 +1450,8 @@ const de = {
   'api_error.test_not_running': 'Es läuft kein Connector-Test.',
   'api_error.unsupported': 'Das kann diese Zentrale oder dieser Connector nicht.',
   'api_error.unknown_setting': 'Die Zentrale hat diese Einstellung nicht (mehr).',
+  'api_error.invalid_device_name':
+    'Diesen Namen nimmt die Zentrale nicht: höchstens 32 Byte, ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'api_error.invalid_setting_value': 'Diesen Wert nimmt die Einstellung nicht.',
   'api_error.setting_protected':
     'Diese Einstellung braucht den Schlüssel der Zentrale; SlotPilot kann sie noch nicht ändern.',
@@ -1698,6 +1700,14 @@ const de = {
   'controller_page.no_osrp':
     'Das gewählte Bahnprofil nutzt {kind}, kein OSRP-Gerät. Diese Seite zeigt nur OSRP-Geräte.',
   'controller_page.uid': 'uid',
+  'controller_page.rename': 'Umbenennen',
+  'controller_page.name_save': 'Name speichern',
+  'controller_page.name_cancel': 'Abbrechen',
+  'controller_page.name_saved': 'Name gespeichert.',
+  'controller_page.name_hint':
+    'Die Zentrale meldet sich damit im WLAN und über Bluetooth LE. Leer für keinen Namen. Bahnprofile erkennen sie weiter an ihrer uid.',
+  'controller_page.name_too_long': 'Höchstens 32 Byte (Umlaute zählen doppelt).',
+  'controller_page.name_bad_chars': 'Ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'controller_page.name': 'Name',
   'controller_page.board': 'Platine',
   'controller_page.firmware': 'Firmware',

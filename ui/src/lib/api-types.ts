@@ -441,6 +441,31 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/controller/name': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Name the OSRP device
+     * @description The device stores the name (`NAME`, capability `persist`) and advertises
+     *     itself with it on the network and over Bluetooth LE from then on. Hosts
+     *     know a device by its uid, never by its name, so track profiles stay as
+     *     they are. Leading and trailing spaces are dropped. Only in setup.
+     *
+     *     Role: administrator.
+     */
+    put: operations['nameController'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/controller/restart': {
     parameters: {
       query?: never;
@@ -2911,6 +2936,14 @@ export interface components {
       | 'osrp_serial'
       | 'osrp_tcp'
       | 'osrp_ble';
+    /** @description The name to give the OSRP device. */
+    ControllerName: {
+      /**
+       * @description At most 32 bytes of UTF-8, without `"`, `\` and control characters;
+       *     empty for none.
+       */
+      name: string;
+    };
     /**
      * @description The controller the chosen track profile names, and its OSRP device if
      *     one is connected.
@@ -3297,6 +3330,7 @@ export interface components {
      *     - `unsupported` (409): The controller, or the connector under test, cannot do this.
      *     - `unknown_setting` (404): The OSRP device has no setting with that key.
      *     - `invalid_setting_value` (400): A value the device's setting does not take.
+     *     - `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.
      *     - `setting_protected` (409): Changing this setting needs a proof with the device's key, which the service cannot give yet.
      *     - `insecure_link` (409): Not over this connection: a secret never over TCP, a key only over a serial link (USB).
      *     - `device_refused` (502): The device refused or did not answer.
@@ -3394,6 +3428,7 @@ export interface components {
       | 'unsupported'
       | 'unknown_setting'
       | 'invalid_setting_value'
+      | 'invalid_device_name'
       | 'setting_protected'
       | 'insecure_link'
       | 'device_refused'
@@ -7394,6 +7429,104 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'not_connected' | 'device_held' | 'profile_device';
+          };
+        };
+      };
+    };
+  };
+  nameController: {
+    parameters: {
+      query?: {
+        /**
+         * @description A device found, by its `link` from `GET /api/controller/devices`
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); the device of the
+         *     chosen track profile if left out, or if the link names it.
+         */
+        device?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ControllerName'];
+      };
+    };
+    responses: {
+      /** @description Named */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not the expected JSON or not a device's link (`bad_request`), or a name the device would not take (`invalid_device_name`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request' | 'invalid_device_name';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), or it stores no name (`unsupported`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?:
+              | 'not_in_setup'
+              | 'update_running'
+              | 'not_connected'
+              | 'unsupported'
+              | 'device_held'
+              | 'profile_device';
+          };
+        };
+      };
+      /** @description The device refused or did not answer (`device_refused`) */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'device_refused';
           };
         };
       };

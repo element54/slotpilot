@@ -766,6 +766,15 @@ fn extra_pins(
     }
 }
 
+/// Whether a device takes `name` (section 4.1): at most 32 bytes of UTF-8,
+/// without `"`, `\` and control characters.
+pub fn valid_name(name: &str) -> bool {
+    name.len() <= 32
+        && !name
+            .chars()
+            .any(|c| c == '"' || c == '\\' || c.is_control())
+}
+
 /// The configuration the wiring asks of the device.
 struct Plan {
     /// Inputs by pin, with pull and debounce.
@@ -979,6 +988,9 @@ pub enum SettingsError {
     Missing(&'static str),
     /// The firmware image is larger than the device takes.
     TooLarge { size: usize, max: usize },
+    /// A name the device would not take: longer than 32 bytes, or with
+    /// `"`, `\` or a control character.
+    InvalidName,
     /// The device refused, or did not answer.
     Request(RequestError),
 }
@@ -1008,6 +1020,10 @@ impl std::fmt::Display for SettingsError {
             SettingsError::TooLarge { size, max } => {
                 write!(f, "the image has {size} bytes; the device takes {max}")
             }
+            SettingsError::InvalidName => write!(
+                f,
+                "a name has at most 32 bytes and no quote, backslash or control character"
+            ),
             SettingsError::Request(e) => e.fmt(f),
         }
     }
@@ -1962,6 +1978,28 @@ impl OsrpController {
             return Err(SettingsError::Unsupported);
         }
         self.request_guarded(Command::Restart, SETTINGS_WAIT, guard)?;
+        Ok(())
+    }
+
+    /// Gives the device a name and has it stored (`NAME`, capability
+    /// `persist`; empty for none): at most 32 bytes of UTF-8, without `"`,
+    /// `\` and control characters. The device advertises it from then on.
+    /// `guard`, if given, is asked right before `NAME` goes out.
+    pub fn set_name(&self, name: &str, guard: Option<Guard>) -> Result<(), SettingsError> {
+        if !self.has("persist") {
+            return Err(SettingsError::Missing("persist"));
+        }
+        if !valid_name(name) {
+            return Err(SettingsError::InvalidName);
+        }
+        self.request_guarded(
+            Command::Name {
+                name: name.to_owned(),
+            },
+            SETTINGS_WAIT,
+            guard,
+        )?;
+        self.shared.lock().hello.name = name.to_owned();
         Ok(())
     }
 
@@ -3976,6 +4014,35 @@ mod tests {
         state(&fake).push_event(vec!["SETTING".into(), "brightness".into(), "5".into()]);
         wait_until("the event", || osrp.controller.settings_changed() == 1);
         assert!(osrp.controller.ended().is_none());
+    }
+
+    #[test]
+    fn a_device_is_named_and_says_so() {
+        let (device, fake) = FakeDevice::new();
+        state(&fake).caps.push("persist".into());
+        let osrp = start(device, config(), timing()).unwrap();
+        osrp.controller.set_name("Basement Track", None).unwrap();
+        assert_eq!(state(&fake).device_name, "Basement Track");
+        assert_eq!(osrp.controller.hello().name, "Basement Track");
+        // A name it would not take never goes out.
+        for name in ["a\"b", "a\\b", "a\nb", &"x".repeat(33)] {
+            assert_eq!(
+                osrp.controller.set_name(name, None),
+                Err(SettingsError::InvalidName)
+            );
+        }
+        assert_eq!(state(&fake).device_name, "Basement Track");
+        osrp.controller.set_name("", None).unwrap();
+        assert_eq!(osrp.controller.hello().name, "");
+    }
+
+    #[test]
+    fn a_device_that_stores_nothing_takes_no_name() {
+        let (osrp, _fake) = connect();
+        assert_eq!(
+            osrp.controller.set_name("Bahn", None),
+            Err(SettingsError::Missing("persist"))
+        );
     }
 
     #[test]

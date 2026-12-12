@@ -16,6 +16,7 @@ import {
   stillCleared,
   toggled,
   valueProblem,
+  deviceNameProblem,
 } from './controllerPage';
 
 function setting(fields: Partial<ControllerSetting>): ControllerSetting {
@@ -251,5 +252,27 @@ describe('devices found', () => {
       'tcp:B2',
       'ble:A1',
     ]);
+  });
+});
+
+describe('deviceNameProblem', () => {
+  it('takes up to 32 bytes of UTF-8, and nothing for no name', () => {
+    expect(deviceNameProblem('')).toBeNull();
+    expect(deviceNameProblem('Keller Bahn')).toBeNull();
+    expect(deviceNameProblem('x'.repeat(32))).toBeNull();
+    expect(deviceNameProblem('x'.repeat(33))).toBe('too_long');
+    // Umlauts take two bytes each.
+    expect(deviceNameProblem('ü'.repeat(16))).toBeNull();
+    expect(deviceNameProblem('ü'.repeat(17))).toBe('too_long');
+  });
+
+  it('refuses quotes, backslashes and control characters', () => {
+    for (const name of ['a"b', 'a\\b', 'a\nb', 'a\u007fb']) {
+      expect(deviceNameProblem(name)).toBe('bad_chars');
+    }
+  });
+
+  it('judges the name as sent, without outer spaces', () => {
+    expect(deviceNameProblem(`  ${'x'.repeat(32)}  `)).toBeNull();
   });
 });
