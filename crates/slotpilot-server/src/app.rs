@@ -1565,6 +1565,8 @@ pub(crate) mod tests {
                     label: "DI1".into(),
                     input: true,
                     output: false,
+                    pull_up: true,
+                    pull_down: false,
                 }],
                 ..slotpilot_cc::ControllerInfo::default()
             }

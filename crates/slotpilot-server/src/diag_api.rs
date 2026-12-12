@@ -978,6 +978,8 @@ mod tests {
                 label: "RELAY1".into(),
                 input: false,
                 output: true,
+                pull_up: false,
+                pull_down: false,
             }],
             ..slotpilot_cc::ControllerInfo::default()
         };
