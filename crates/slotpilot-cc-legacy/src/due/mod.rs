@@ -107,7 +107,7 @@ pub fn available_ports() -> Vec<String> {
 /// `/dev/cu.*` (for calling out, which is what a program wants) and
 /// `/dev/tty.*` (for answering, which waits for the other side); only the
 /// first of such a pair is kept.
-fn usable_ports(names: Vec<String>) -> Vec<String> {
+pub fn usable_ports(names: Vec<String>) -> Vec<String> {
     let callout = |name: &str| {
         name.strip_prefix("/dev/tty.")
             .map(|rest| format!("/dev/cu.{rest}"))

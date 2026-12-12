@@ -113,15 +113,16 @@ pub struct HardwareReach {
 
 impl Reach for HardwareReach {
     fn ports(&self) -> Vec<String> {
-        // Not the built-in UARTs of a Linux machine, which never have an
-        // OSRP device and would each cost a wait.
-        slotpilot_cc_legacy::due::available_ports()
-            .into_iter()
-            .filter(|port| {
-                let name = port.rsplit('/').next().unwrap_or(port);
-                !(name.starts_with("ttyS") && name[4..].chars().all(|c| c.is_ascii_digit()))
-            })
-            .collect()
+        let ports = serialport::available_ports().unwrap_or_else(|error| {
+            tracing::warn!("cannot list the serial ports: {error}");
+            Vec::new()
+        });
+        usb_ports(
+            ports
+                .into_iter()
+                .map(|port| (port.port_name, port.port_type))
+                .collect(),
+        )
     }
 
     fn announced(&self) -> Vec<Announced> {
@@ -190,6 +191,33 @@ impl Reach for HardwareReach {
         device.controller.set_transport(target.transport());
         Ok((device, address))
     }
+}
+
+/// The USB serial ports among `ports`, the only ones asked for devices:
+/// by the type the system gives a port where it gives one, else by the
+/// names USB serial ports have (`ttyUSB*`, `ttyACM*`, macOS's `*.usb*`);
+/// never a built-in, PCI or Bluetooth serial port. Each port once (macOS
+/// lists a port twice).
+fn usb_ports(ports: Vec<(String, serialport::SerialPortType)>) -> Vec<String> {
+    use serialport::SerialPortType;
+    let named_usb = |name: &str| {
+        let base = name.rsplit('/').next().unwrap_or(name);
+        base.starts_with("ttyUSB")
+            || base.starts_with("ttyACM")
+            || base.starts_with("cu.usb")
+            || base.starts_with("tty.usb")
+    };
+    slotpilot_cc_legacy::due::usable_ports(
+        ports
+            .into_iter()
+            .filter(|(name, kind)| match kind {
+                SerialPortType::UsbPort(_) => true,
+                SerialPortType::Unknown => named_usb(name),
+                SerialPortType::PciPort | SerialPortType::BluetoothPort => false,
+            })
+            .map(|(name, _)| name)
+            .collect(),
+    )
 }
 
 /// Asks whether something holds now.
@@ -423,6 +451,41 @@ pub(crate) mod tests {
             ];
         }
         fake
+    }
+
+    #[test]
+    fn only_usb_serial_ports_are_asked() {
+        use serialport::{SerialPortType, UsbPortInfo};
+        let usb = || {
+            SerialPortType::UsbPort(UsbPortInfo {
+                vid: 0x2E8A,
+                pid: 0x000A,
+                serial_number: None,
+                manufacturer: None,
+                product: None,
+            })
+        };
+        let ports = vec![
+            ("/dev/ttyS0".to_owned(), SerialPortType::Unknown),
+            ("/dev/ttyAMA0".to_owned(), SerialPortType::Unknown),
+            ("/dev/ttyACM0".to_owned(), usb()),
+            ("/dev/ttyUSB0".to_owned(), SerialPortType::Unknown),
+            ("/dev/rfcomm0".to_owned(), SerialPortType::BluetoothPort),
+            ("/dev/ttyS4".to_owned(), SerialPortType::PciPort),
+            ("COM1".to_owned(), SerialPortType::Unknown),
+            ("COM5".to_owned(), usb()),
+            ("/dev/cu.usbmodem1101".to_owned(), usb()),
+            ("/dev/tty.usbmodem1101".to_owned(), usb()),
+        ];
+        assert_eq!(
+            usb_ports(ports),
+            [
+                "/dev/ttyACM0",
+                "/dev/ttyUSB0",
+                "COM5",
+                "/dev/cu.usbmodem1101"
+            ]
+        );
     }
 
     #[test]
