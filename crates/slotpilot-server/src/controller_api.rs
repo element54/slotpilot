@@ -1804,7 +1804,10 @@ mod tests {
 
         /// Connects again to the fake device `fake`, as the service does
         /// after it restarted.
+        /// It goes on with the session the device still has, as the
+        /// service does with the id it kept.
         fn reconnect(&self, fake: &Arc<Mutex<FakeState>>) -> slotpilot_cc_osrp::Osrp {
+            let kept = fake.lock().unwrap().session.clone();
             let stream = FakeDevice::connect(fake).unwrap();
             let config = WiringConfig::new(vec![LaneConfig::new(
                 Input {
@@ -1813,9 +1816,14 @@ mod tests {
                 },
                 None,
             )]);
-            let osrp =
-                slotpilot_cc_osrp::start(stream, config, slotpilot_cc_osrp::Timing::default())
-                    .unwrap();
+            let osrp = slotpilot_cc_osrp::start_session(
+                stream,
+                config,
+                slotpilot_cc_osrp::Timing::default(),
+                None,
+                kept.as_deref(),
+            )
+            .unwrap();
             osrp.controller.set_transport(Transport::Serial);
             self.app
                 .link()
@@ -2627,6 +2635,38 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn a_watchdog_strike_on_trial_begins_the_time_to_hold_again() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(updatable);
+        f.keep_key(&key1());
+        f.send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+        let again = f.reconnect_resuming(&fake);
+        update_in(&f, "confirming").await;
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        // The device's watchdog strikes: it begins its time again.
+        {
+            let mut fake = fake.lock().unwrap();
+            let at = fake.now.to_string();
+            fake.push_event(vec!["SAFE".into(), at, "watchdog".into()]);
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while again.controller.watchdog_strikes() == 0 {
+            assert!(std::time::Instant::now() < deadline, "not heard");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let struck = std::time::Instant::now();
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert!(
+            struck.elapsed() >= Duration::from_millis(900),
+            "kept {:?} after the strike",
+            struck.elapsed()
+        );
+    }
+
     /// An update kept in the database as `phase`, of the device `F00D`
     /// from 0.1.0 to 0.2.0.
     fn kept_update(state: &str, phase: &str) -> String {
@@ -2683,6 +2723,31 @@ mod tests {
         assert_eq!(status["state"], "done", "{status}");
         assert_eq!(status["firmware_after"], "0.2.0");
         assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn an_update_cut_off_while_applying_goes_on_if_the_device_took_the_image() {
+        // APPLY was about to go out when the service stopped; the device
+        // came back on another start, with the image.
+        let f = fixture_with(|db| {
+            db.set_firmware_update(&kept_update("running", "applying"))
+                .unwrap();
+        });
+        let (_osrp, _fake) = f.connect_with(|fake| {
+            fake.boot = "B008".into();
+            fake.firmware = "0.2.0".into();
+        });
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        // Still on the same start: APPLY never went out.
+        let f = fixture_with(|db| {
+            db.set_firmware_update(&kept_update("running", "applying"))
+                .unwrap();
+        });
+        let (_osrp, _fake) = f.connect_device();
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "interrupted");
     }
 
     #[tokio::test]
@@ -2752,9 +2817,8 @@ mod tests {
             for cut in 1..=breaks {
                 until_fake(&fake, move |fake| fake.cut_updates == breaks - cut).await;
                 if cut < 3 {
-                    // The cable back in once the session expired: the
-                    // service connects anew.
-                    fake.lock().unwrap().expire_now();
+                    // The cable back in: the service goes on with the
+                    // session it kept.
                     kept.push(f.reconnect(&fake));
                 }
             }
@@ -2829,7 +2893,6 @@ mod tests {
                 let mut fake = fake.lock().unwrap();
                 fake.cut();
                 fake.silent = false;
-                fake.expire_now();
             }
             kept.push(f.reconnect(&fake));
         }

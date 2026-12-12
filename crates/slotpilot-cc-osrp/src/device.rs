@@ -113,6 +113,16 @@ pub enum PinProblem {
     Twice,
 }
 
+/// How a firmware update goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateProgress {
+    /// Bytes of the image sent so far, and in all.
+    Sent { sent: usize, total: usize },
+    /// `END` was answered: `APPLY` is about to go out, after which the
+    /// device may restart with the image at any moment.
+    Applying,
+}
+
 /// Why the device could not be set up.
 #[derive(Debug)]
 pub enum OpenError {
@@ -304,6 +314,25 @@ where
         session: session.map(str::to_owned),
     };
     begin_in(port, Some(reopen), config, timing, uid, None, mode)
+}
+
+/// As [`start_expecting`], going on with the session `session` first, as
+/// [`start_resuming_session`] does; a break ends the connection.
+pub fn start_session<P>(
+    port: P,
+    config: WiringConfig,
+    timing: Timing,
+    uid: Option<&str>,
+    session: Option<&str>,
+) -> Result<Osrp, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    let mode = Mode {
+        manage: false,
+        session: session.map(str::to_owned),
+    };
+    begin_in(port, None, config, timing, uid, None, mode)
 }
 
 /// Opens a session with the device on `port` only to manage it: its
@@ -536,6 +565,7 @@ where
             jobs: VecDeque::new(),
             settings_changed: 0,
             resumes: 0,
+            watchdog_strikes: 0,
             left: false,
             closing: false,
             next_job: 0,
@@ -1194,6 +1224,8 @@ struct State {
     settings_changed: u64,
     /// Counts the breaks bridged by resuming the session.
     resumes: u64,
+    /// Counts the times the device's watchdog struck (`SAFE … watchdog`).
+    watchdog_strikes: u64,
     /// The session was left with `BYE`.
     left: bool,
     /// The controller was closed: the session ends with `BYE`.
@@ -1388,6 +1420,13 @@ impl OsrpController {
     /// must be held before it is kept.
     pub fn resumes(&self) -> u64 {
         self.shared.lock().resumes
+    }
+
+    /// How many times the device reported that its watchdog struck: the
+    /// device begins anew the time a new firmware must be held before it
+    /// is kept, as after a break.
+    pub fn watchdog_strikes(&self) -> u64 {
+        self.shared.lock().watchdog_strikes
     }
 
     /// Ends the session with `BYE` (the device's outputs go to their safe
@@ -1659,8 +1698,8 @@ impl OsrpController {
     /// BEGIN` proved with `key` over the image's SHA-256, the blocks of
     /// the size the device asks for, `END` and `APPLY`, after which the
     /// device restarts with it and the connection ends. `progress` hears
-    /// the bytes sent so far and in all; `guard` is asked before each
-    /// command. On any failure the update is over; a new one begins with
+    /// the bytes sent so far and in all, and when `APPLY` is about to go
+    /// out; `guard` is asked before each command. On any failure the update is over; a new one begins with
     /// `BEGIN` again.
     pub fn update(
         &self,
@@ -1668,7 +1707,7 @@ impl OsrpController {
         version: Option<&str>,
         key: &Key,
         guard: Option<Guard>,
-        progress: &mut dyn FnMut(usize, usize),
+        progress: &mut dyn FnMut(UpdateProgress),
     ) -> Result<(), SettingsError> {
         use base64::Engine;
         use base64::engine::general_purpose::STANDARD as BASE64;
@@ -1717,7 +1756,10 @@ impl OsrpController {
                 "internal".into(),
                 Some("UPDATE BEGIN answered without a chunk size".into()),
             )))?;
-        progress(0, image.len());
+        progress(UpdateProgress::Sent {
+            sent: 0,
+            total: image.len(),
+        });
         // Up to DATA_WINDOW blocks in flight; each answer waited for in
         // order, then the next block queued.
         let mut waiting: VecDeque<(usize, Ticket)> = VecDeque::new();
@@ -1740,7 +1782,10 @@ impl OsrpController {
             };
             ticket.wait(SETTINGS_WAIT)?;
             sent += length;
-            progress(sent, image.len());
+            progress(UpdateProgress::Sent {
+                sent,
+                total: image.len(),
+            });
         }
         // The device checks the image, which may take a while; it drops
         // the command sent again meanwhile.
@@ -1754,6 +1799,7 @@ impl OsrpController {
         };
         drop(waiting);
         slow(Command::UpdateEnd)?;
+        progress(UpdateProgress::Applying);
         let apply = self.submit(Command::UpdateApply, guard.clone(), Some(UPDATE_PATIENCE))?;
         let fate = apply.fate.clone();
         let answer = apply.wait(UPDATE_PATIENCE);
@@ -2435,7 +2481,13 @@ impl<P: Read + Write> Worker<P> {
                 // the race has heard of it.
                 self.sent = None;
                 self.safe_at = Some(Instant::now());
-                self.shared.lock().safe = true;
+                {
+                    let mut state = self.shared.lock();
+                    state.safe = true;
+                    if reason == "watchdog" {
+                        state.watchdog_strikes += 1;
+                    }
+                }
                 let at = self.tracker.timestamp(at as u32);
                 (passes.send(TrackEvent::PowerCut { at }).is_err()).then_some(Stop::Closed)
             }
@@ -4043,13 +4095,13 @@ mod tests {
         let (osrp, fake) = device_with_key(Some(key1()));
         state(&fake).update_work = Duration::from_millis(1_500);
         let mut seen = Vec::new();
-        let updated = osrp.controller.update(
-            &test_image(),
-            Some("0.2.0"),
-            &key1(),
-            None,
-            &mut |sent, total| seen.push((sent, total)),
-        );
+        let updated =
+            osrp.controller
+                .update(&test_image(), Some("0.2.0"), &key1(), None, &mut |step| {
+                    if let UpdateProgress::Sent { sent, total } = step {
+                        seen.push((sent, total));
+                    }
+                });
         assert_eq!(updated, Ok(()));
         assert_eq!(seen, [(0, 300), (128, 300), (256, 300), (300, 300)]);
         assert!(ended(&osrp));
@@ -4066,7 +4118,7 @@ mod tests {
         let big = vec![0u8; 5000];
         assert_eq!(
             osrp.controller
-                .update(&big, None, &key1(), None, &mut |_, _| {}),
+                .update(&big, None, &key1(), None, &mut |_| {}),
             Err(SettingsError::TooLarge {
                 size: 5000,
                 max: 4096
@@ -4074,19 +4126,14 @@ mod tests {
         );
         assert!(state(&fake).received_starting("UPDATE").is_empty());
         assert_eq!(
-            osrp.controller.update(
-                &test_image(),
-                None,
-                &Key::new([7; 32]),
-                None,
-                &mut |_, _| {}
-            ),
+            osrp.controller
+                .update(&test_image(), None, &Key::new([7; 32]), None, &mut |_| {}),
             Err(SettingsError::DeviceHasKey)
         );
         let no: Guard = Arc::new(|| false);
         assert_eq!(
             osrp.controller
-                .update(&test_image(), None, &key1(), Some(no), &mut |_, _| {}),
+                .update(&test_image(), None, &key1(), Some(no), &mut |_| {}),
             Err(SettingsError::Request(RequestError::NotNow))
         );
     }
@@ -4110,7 +4157,7 @@ mod tests {
         let image = image_of(2_000);
         let updated = osrp
             .controller
-            .update(&image, None, &key1(), None, &mut |_, _| {});
+            .update(&image, None, &key1(), None, &mut |_| {});
         assert_eq!(updated, Ok(()));
         let most = state(&fake).most_data_waiting;
         assert!((2..=DATA_WINDOW).contains(&most), "{most} blocks at once");
@@ -4125,9 +4172,9 @@ mod tests {
                 fake.fail_end = end;
                 fake.fail_apply = apply;
             }
-            let updated =
-                osrp.controller
-                    .update(&test_image(), None, &key1(), None, &mut |_, _| {});
+            let updated = osrp
+                .controller
+                .update(&test_image(), None, &key1(), None, &mut |_| {});
             assert_eq!(
                 updated,
                 Err(SettingsError::Request(RequestError::Refused(
@@ -4146,7 +4193,7 @@ mod tests {
         state(&fake).lose_apply_answer = true;
         let updated =
             osrp.controller
-                .update(&test_image(), Some("0.2.0"), &key1(), None, &mut |_, _| {});
+                .update(&test_image(), Some("0.2.0"), &key1(), None, &mut |_| {});
         assert_eq!(updated, Err(SettingsError::ApplyUnanswered));
         assert_eq!(state(&fake).firmware, "0.2.0");
     }
@@ -4186,7 +4233,7 @@ mod tests {
         );
         assert_eq!(
             osrp.controller
-                .update(&test_image(), None, &key1(), None, &mut |_, _| {}),
+                .update(&test_image(), None, &key1(), None, &mut |_| {}),
             Err(SettingsError::DeviceHasNoKey)
         );
     }

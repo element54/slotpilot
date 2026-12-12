@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::device::Guard;
-use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError};
+use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, UpdateProgress};
 use slotpilot_store::Database;
 use utoipa::ToSchema;
 
@@ -271,6 +271,9 @@ impl Default for UpdateStatus {
 enum Phase {
     /// The image is being sent; it cannot go on without it.
     Sending,
+    /// `APPLY` is about to go out: the device may restart with the image,
+    /// or not if it never got there.
+    Applying,
     /// `APPLY` went out: the device restarts with the image.
     Applied,
     /// The device came back with the image and runs it on trial.
@@ -450,7 +453,7 @@ impl FirmwareUpdates {
                 tracing::warn!("the service stopped while it sent a firmware image");
                 updates.fail("interrupted", None);
             }
-            Phase::Applied | Phase::Trial => {
+            Phase::Applying | Phase::Applied | Phase::Trial => {
                 // Goes on once `resume` is called; nothing starts meanwhile.
                 updates.running.store(true, Ordering::SeqCst);
             }
@@ -508,7 +511,7 @@ impl FirmwareUpdates {
             )
         };
         let source = source_of(target.as_deref());
-        if !matches!(phase, Phase::Applied | Phase::Trial) || !self.running() {
+        if !matches!(phase, Phase::Applying | Phase::Applied | Phase::Trial) || !self.running() {
             return;
         }
         let (uid, before) = {
@@ -526,6 +529,9 @@ impl FirmwareUpdates {
             .spawn(move || {
                 let _ending = Ending(&updates);
                 match phase {
+                    Phase::Applying => {
+                        updates.after_applying(&source, &uid, &before, &versions, boot.as_deref());
+                    }
                     Phase::Applied => {
                         updates.after_apply(&source, &uid, &before, &versions, boot.as_deref());
                     }
@@ -598,7 +604,14 @@ impl FirmwareUpdates {
                 job.versions().version(),
                 key,
                 Some(job.guard.clone()),
-                &mut |sent, _| self.lock().sent = sent as u64,
+                &mut |step| match step {
+                    UpdateProgress::Sent { sent, .. } => self.lock().sent = sent as u64,
+                    // Kept before APPLY goes out: if the service stops
+                    // now, the device may come back on the image.
+                    UpdateProgress::Applying => {
+                        self.reach(Phase::Applying, Some(device.hello().boot));
+                    }
+                },
             );
             if !matches!(result, Err(SettingsError::DeviceHasKey)) {
                 // `UPDATE BEGIN` proved with it was answered `OK`.
@@ -701,6 +714,29 @@ impl FirmwareUpdates {
         }
     }
 
+    /// Goes on, after the service restarted, with an update whose `APPLY`
+    /// was about to go out when the device started as `boot`: a device
+    /// that started anew took it and goes on as after `APPLY`; one still
+    /// on the same start never got it (`interrupted`).
+    fn after_applying(
+        &self,
+        source: &Source,
+        uid: &str,
+        before: &str,
+        versions: &Versions,
+        boot: Option<&str>,
+    ) {
+        let Some(device) = reconnected(source, uid, None) else {
+            return self.fail("not_connected", None);
+        };
+        if boot.is_some_and(|boot| device.hello().boot == boot) {
+            tracing::warn!("OSRP device {uid}: the service stopped before APPLY went out");
+            return self.fail("interrupted", None);
+        }
+        drop(device);
+        self.after_apply(source, uid, before, versions, boot);
+    }
+
     /// Goes on with a device on trial since the start `trial`, after the
     /// service restarted: a device started anew meanwhile runs whatever it
     /// kept, which is judged as it is; else it is held until it keeps the
@@ -744,12 +780,16 @@ impl FirmwareUpdates {
         let boot = device.hello().boot;
         let mut device = device;
         let mut since = Instant::now();
-        let mut resumes = device.resumes();
+        // Breaks bridged and watchdog strikes: after each the device
+        // begins its time again.
+        let marks = |device: &OsrpController| (device.resumes(), device.watchdog_strikes());
+        let mut seen = marks(&device);
         loop {
-            if device.resumes() != resumes {
-                // A break bridged: the device begins its time again.
-                tracing::info!("OSRP device {uid}: a break on trial; the time begins again");
-                resumes = device.resumes();
+            if marks(&device) != seen {
+                tracing::info!(
+                    "OSRP device {uid}: a break or a watchdog strike on trial; the time begins again"
+                );
+                seen = marks(&device);
                 since = Instant::now();
             }
             if device.ended().is_some() {
@@ -761,7 +801,7 @@ impl FirmwareUpdates {
                     self.lock().firmware_after = Some(device.hello().firmware);
                     return Err("rolled_back");
                 }
-                resumes = device.resumes();
+                seen = marks(&device);
                 since = Instant::now();
             }
             if since.elapsed() >= HOLD_TO_KEEP {
