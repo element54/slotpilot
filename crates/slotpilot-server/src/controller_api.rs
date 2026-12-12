@@ -1370,6 +1370,36 @@ mod tests {
             osrp
         }
 
+        /// As `reconnect`, but a break is bridged by resuming the
+        /// session, as the service's own connection does.
+        fn reconnect_resuming(&self, fake: &Arc<Mutex<FakeState>>) -> slotpilot_cc_osrp::Osrp {
+            let stream = FakeDevice::connect(fake).unwrap();
+            let again = fake.clone();
+            let reopen: slotpilot_cc_osrp::Reopen<FakeDevice> = Box::new(move || {
+                FakeDevice::connect(&again).map_err(slotpilot_cc_osrp::OpenError::Connect)
+            });
+            let config = WiringConfig::new(vec![LaneConfig::new(
+                Input {
+                    number: 1,
+                    active: Level::Low,
+                },
+                None,
+            )]);
+            let osrp = slotpilot_cc_osrp::start_resuming(
+                stream,
+                reopen,
+                config,
+                slotpilot_cc_osrp::Timing::default(),
+                None,
+            )
+            .unwrap();
+            osrp.controller.set_transport(Transport::Serial);
+            self.app
+                .link()
+                .connect_osrp(Device::Osrp("COM3".into()), osrp.controller.clone());
+            osrp
+        }
+
         fn keep_key(&self, key: &Key) {
             self.db
                 .lock()
@@ -1890,6 +1920,35 @@ mod tests {
         assert_eq!(status["error"], "rolled_back");
         assert_eq!(status["firmware_after"], "0.1.0");
         assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_break_bridged_on_trial_begins_the_time_to_hold_again() {
+        let f = fixture();
+        let (_osrp, fake) = f.connect_with(updatable);
+        f.keep_key(&key1());
+        f.send_bytes("/api/controller/firmware", versioned_image())
+            .await;
+        until_fake(&fake, |fake| fake.firmware == "0.2.0").await;
+        let again = f.reconnect_resuming(&fake);
+        update_in(&f, "confirming").await;
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        // The cable is pulled for a moment: the connection goes on, but
+        // the device begins its time to keep the image again.
+        fake.lock().unwrap().cut();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while again.controller.resumes() == 0 {
+            assert!(std::time::Instant::now() < deadline, "not resumed");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let resumed = std::time::Instant::now();
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert!(
+            resumed.elapsed() >= Duration::from_millis(900),
+            "kept {:?} after the break",
+            resumed.elapsed()
+        );
     }
 
     #[tokio::test]

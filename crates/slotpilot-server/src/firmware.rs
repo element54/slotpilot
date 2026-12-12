@@ -466,10 +466,11 @@ impl FirmwareUpdates {
     }
 
     /// Holds the session with the device back on the new image until it
-    /// keeps it (`HOLD_TO_KEEP` without a break: a break begins the time
-    /// again), and gives the firmware it reports then. A restart meanwhile
-    /// (another `boot`) means the new firmware failed and the old one runs
-    /// again: `rolled_back`.
+    /// keeps it (`HOLD_TO_KEEP` without a break: every break begins the
+    /// time again, as it does on the device, also one the connection
+    /// bridged by resuming the session), and gives the firmware it reports
+    /// then. A restart meanwhile (another `boot`) means the new firmware
+    /// failed and the old one runs again: `rolled_back`.
     fn hold(
         &self,
         link: &Link,
@@ -479,7 +480,14 @@ impl FirmwareUpdates {
         let boot = device.hello().boot;
         let mut device = device;
         let mut since = Instant::now();
+        let mut resumes = device.resumes();
         loop {
+            if device.resumes() != resumes {
+                // A break bridged: the device begins its time again.
+                tracing::info!("OSRP device {uid}: a break on trial; the time begins again");
+                resumes = device.resumes();
+                since = Instant::now();
+            }
             if device.ended().is_some() {
                 // Broken: the device's time begins again once it is back.
                 drop(device);
@@ -489,6 +497,7 @@ impl FirmwareUpdates {
                     self.lock().firmware_after = Some(device.hello().firmware);
                     return Err("rolled_back");
                 }
+                resumes = device.resumes();
                 since = Instant::now();
             }
             if since.elapsed() >= HOLD_TO_KEEP {

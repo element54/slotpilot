@@ -415,6 +415,7 @@ where
             safe: hello.safe,
             jobs: VecDeque::new(),
             settings_changed: 0,
+            resumes: 0,
             closing: false,
             next_job: 0,
             settings: None,
@@ -1067,6 +1068,8 @@ struct State {
     jobs: VecDeque<Job>,
     /// Counts the `SETTING` events taken in.
     settings_changed: u64,
+    /// Counts the breaks bridged by resuming the session.
+    resumes: u64,
     /// The controller was closed: the session ends with `BYE`.
     closing: bool,
     /// Numbers the jobs.
@@ -1242,6 +1245,14 @@ impl OsrpController {
     /// How many `SETTING` events the device reported in this connection.
     pub fn settings_changed(&self) -> u64 {
         self.shared.lock().settings_changed
+    }
+
+    /// How many breaks of the connection were bridged so far by resuming
+    /// the session (`HELLO 1 resume=`): unseen by the race, but the device
+    /// counts each as a new beginning, e.g. of the time a new firmware
+    /// must be held before it is kept.
+    pub fn resumes(&self) -> u64 {
+        self.shared.lock().resumes
     }
 
     /// Ends the session with `BYE` (the device's outputs go to their safe
@@ -2073,6 +2084,7 @@ impl<P: Read + Write> Worker<P> {
         self.gap = false;
         let mut state = self.shared.lock();
         state.hello = hello;
+        state.resumes += 1;
         Ok(())
     }
 
@@ -3080,6 +3092,7 @@ mod tests {
         // The outputs are set again, and nothing ended.
         wait_until("power on again", || state(&fake).outs.len() == 2);
         assert!(osrp.controller.ended().is_none());
+        assert_eq!(osrp.controller.resumes(), 1);
         state(&fake).set_input(1, Level::High);
         assert!(matches!(next(&osrp), TrackEvent::Leave { lane: 0, .. }));
     }
