@@ -168,6 +168,7 @@
       too_large: t('api_error.image_too_large'),
       not_connected: t('controller_page.firmware.error.not_connected'),
       busy: t('controller_page.firmware.error.busy'),
+      interrupted: t('controller_page.firmware.error.interrupted'),
     })[code] ?? t('api_error.device_refused');
 
   const kib = (bytes: number) => `${Math.ceil(bytes / 1024)} KiB`;

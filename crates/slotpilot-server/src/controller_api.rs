@@ -50,8 +50,12 @@ pub struct ControllerState {
 
 impl ControllerState {
     pub fn new(auth: Auth, app: App, db: Arc<Mutex<Database>>) -> ControllerState {
+        let firmware = FirmwareUpdates::new(app.firmware_updating(), db.clone());
+        // An update whose image a device took before the service
+        // restarted goes on.
+        firmware.resume(app.link().clone());
         ControllerState {
-            firmware: FirmwareUpdates::with_flag(app.firmware_updating()),
+            firmware,
             auth,
             app,
             db,
@@ -1145,8 +1149,10 @@ async fn update_firmware(
 
 /// How the firmware update stands
 ///
-/// The last update since the service started: running with its progress,
-/// done with the firmware the device reports now, or failed and why.
+/// The last update, also from before a restart of the service: running
+/// with its progress, on trial, done with the firmware the device reports
+/// now, or failed and why (`interrupted` if the service stopped while it
+/// sent the image).
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -1251,6 +1257,12 @@ mod tests {
     }
 
     fn fixture() -> Fixture {
+        fixture_with(|_| {})
+    }
+
+    /// As `fixture`, with the database prepared first, as a service
+    /// restarted finds it.
+    fn fixture_with(prepare: impl FnOnce(&mut Database)) -> Fixture {
         let (app, _events, folder) = app();
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let admin = auth.setup("Anna", "anna-password").unwrap().token;
@@ -1260,7 +1272,9 @@ mod tests {
             .login("Bert", "bert-password", IpAddr::V4(Ipv4Addr::LOCALHOST))
             .unwrap()
             .token;
-        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let mut db = Database::open_in_memory().unwrap();
+        prepare(&mut db);
+        let db = Arc::new(Mutex::new(db));
         Fixture {
             service: router(ControllerState::new(auth, app.clone(), db.clone()))
                 .split_for_parts()
@@ -1766,6 +1780,11 @@ mod tests {
         assert_eq!(status["firmware_before"], "0.1.0");
         assert_eq!(status["firmware_after"], "0.2.0");
         assert_eq!(status["sent"], 300);
+        // Kept, so a restart of the service shows it again.
+        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
+        let kept: Value = serde_json::from_str(&kept).unwrap();
+        assert_eq!(kept["status"], status);
+        assert_eq!(kept["phase"], "over");
         let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
         assert_matches(schema("FirmwareUpdate"), &status);
         assert_matches(schema("FirmwareCheck"), &check);
@@ -1949,6 +1968,77 @@ mod tests {
             "kept {:?} after the break",
             resumed.elapsed()
         );
+    }
+
+    /// An update kept in the database as `phase`, of the device `F00D`
+    /// from 0.1.0 to 0.2.0.
+    fn kept_update(state: &str, phase: &str) -> String {
+        json!({
+            "status": {
+                "state": state, "uid": "F00D", "sent": 300, "total": 300,
+                "attempt": 1, "firmware_before": "0.1.0", "version": "0.2.0",
+                "firmware_after": null, "error": null, "warning": null, "detail": null,
+            },
+            "phase": phase,
+            "boot": "B007",
+            "versions": {"image": "0.2.0", "named": null},
+        })
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn an_update_cut_off_by_a_restart_while_sending_is_shown_as_interrupted() {
+        let f = fixture_with(|db| {
+            db.set_firmware_update(&kept_update("running", "sending"))
+                .unwrap();
+        });
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "interrupted");
+        assert!(
+            !f.app
+                .firmware_updating()
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
+        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
+        assert!(kept.contains("interrupted"), "{kept}");
+    }
+
+    #[tokio::test]
+    async fn an_update_on_trial_goes_on_after_a_restart_of_the_service() {
+        // The device took the image (its start on trial is B007) and the
+        // service restarted.
+        let f = fixture_with(|db| {
+            db.set_firmware_update(&kept_update("confirming", "trial"))
+                .unwrap();
+        });
+        let staff = Some(Role::RaceControl);
+        f.app
+            .handle(r#"{"type":"select_kind","kind":"practice"}"#, staff)
+            .unwrap();
+        // Nothing starts until the device kept the image.
+        assert_eq!(
+            f.app.handle(r#"{"type":"start"}"#, staff),
+            Err(crate::protocol::ErrorCode::UpdateRunning)
+        );
+        let (_osrp, _fake) = f.connect_with(|fake| fake.firmware = "0.2.0".into());
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["firmware_after"], "0.2.0");
+        assert_eq!(f.app.handle(r#"{"type":"start"}"#, staff), Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_device_back_on_the_old_firmware_after_a_restart_rolled_back() {
+        let f = fixture_with(|db| {
+            db.set_firmware_update(&kept_update("running", "applied"))
+                .unwrap();
+        });
+        // Another start, on the firmware before.
+        let (_osrp, _fake) = f.connect_with(|fake| fake.boot = "B008".into());
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "rolled_back");
     }
 
     #[tokio::test]

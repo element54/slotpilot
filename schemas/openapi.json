@@ -3633,7 +3633,7 @@
             ]
           },
           "error": {
-            "description": "Why it failed: `update_failed` (the device found the image broken),\n`rolled_back` (it came back with the firmware before the image's,\nor restarted while it ran the new one on trial, so it went back to\nthe old one), `device_has_key` (it has another key),\n`device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`\n(it did not come back), `device_refused`.",
+            "description": "Why it failed: `update_failed` (the device found the image broken),\n`rolled_back` (it came back with the firmware before the image's,\nor restarted while it ran the new one on trial, so it went back to\nthe old one), `device_has_key` (it has another key),\n`device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`\n(it did not come back), `device_refused`, `interrupted` (the\nservice stopped while it sent the image).",
             "type": [
               "string",
               "null"
@@ -11667,7 +11667,7 @@
     },
     "/api/controller/firmware": {
       "get": {
-        "description": "The last update since the service started: running with its progress,\ndone with the firmware the device reports now, or failed and why.\n\nRole: administrator.",
+        "description": "The last update, also from before a restart of the service: running\nwith its progress, on trial, done with the firmware the device reports\nnow, or failed and why (`interrupted` if the service stopped while it\nsent the image).\n\nRole: administrator.",
         "operationId": "getControllerFirmwareUpdate",
         "responses": {
           "200": {

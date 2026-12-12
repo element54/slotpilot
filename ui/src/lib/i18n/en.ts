@@ -1748,6 +1748,8 @@ const en: Record<keyof typeof de, Message> = {
     'The controller reports the same firmware as before. Check that the image was a new one.',
   'controller_page.firmware.warning.other_version':
     'The controller reports another firmware than the image ({version}).',
+  'controller_page.firmware.error.interrupted':
+    'SlotPilot stopped while it sent the image; the controller runs its firmware before. Please start the update again.',
   'controller_page.firmware.error.busy': 'The controller was busy; try again in a moment.',
   'controller_page.bootloader.hint':
     "The controller can restart into its maker's bootloader, e.g. to be flashed over USB.",

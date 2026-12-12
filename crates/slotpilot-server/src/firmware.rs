@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::device::Guard;
 use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError};
+use slotpilot_store::Database;
 use utoipa::ToSchema;
 
 use crate::connector::Link;
@@ -178,10 +179,10 @@ pub fn fits_board(image: &ImageInfo, board: &str) -> Option<bool> {
 }
 
 /// How a firmware update stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum UpdateState {
-    /// None ran since the service started.
+    /// None ran yet.
     Idle,
     Running,
     /// The device came back with the new image and runs it on trial: it
@@ -194,7 +195,7 @@ pub enum UpdateState {
 }
 
 /// A firmware update, as the controller page follows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = FirmwareUpdate)]
 pub struct UpdateStatus {
     pub state: UpdateState,
@@ -222,7 +223,8 @@ pub struct UpdateStatus {
     /// or restarted while it ran the new one on trial, so it went back to
     /// the old one), `device_has_key` (it has another key),
     /// `device_has_no_key`, `not_in_setup`, `too_large`, `not_connected`
-    /// (it did not come back), `device_refused`.
+    /// (it did not come back), `device_refused`, `interrupted` (the
+    /// service stopped while it sent the image).
     #[schema(required = true)]
     pub error: Option<String>,
     /// Done, but worth a look: `firmware_unchanged` (it reports the same
@@ -253,12 +255,76 @@ impl Default for UpdateStatus {
     }
 }
 
-/// The firmware update of the service: one at a time.
+/// How far an update came, as kept in the database so that a restart of
+/// the service neither loses it nor leaves a device on trial unheld.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Phase {
+    /// The image is being sent; it cannot go on without it.
+    Sending,
+    /// `APPLY` went out: the device restarts with the image.
+    Applied,
+    /// The device came back with the image and runs it on trial.
+    Trial,
+    /// Over: done or failed.
+    Over,
+}
+
+/// The versions an update is judged by.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Versions {
+    /// The version the image itself says.
+    image: Option<String>,
+    /// The version the file's name says, used only without one in the
+    /// image: never enough to call an update rolled back.
+    named: Option<String>,
+}
+
+impl Versions {
+    /// The version the update goes by: the image's own, else the name's.
+    fn version(&self) -> Option<&str> {
+        self.image.as_deref().or(self.named.as_deref())
+    }
+}
+
+/// An update as kept in the database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Kept {
+    status: UpdateStatus,
+    phase: Phase,
+    /// The device's `boot` before `APPLY` (applied) or of the start on
+    /// trial (trial).
+    boot: Option<String>,
+    versions: Versions,
+}
+
+/// Where an update stands beyond what the page sees.
+#[derive(Debug, Clone)]
+struct Progress {
+    phase: Phase,
+    boot: Option<String>,
+    versions: Versions,
+}
+
+impl Default for Progress {
+    fn default() -> Progress {
+        Progress {
+            phase: Phase::Over,
+            boot: None,
+            versions: Versions::default(),
+        }
+    }
+}
+
+/// The firmware update of the service: one at a time, kept in the
+/// database (if given) at each step.
 #[derive(Clone, Default)]
 pub struct FirmwareUpdates {
     status: Arc<Mutex<UpdateStatus>>,
+    progress: Arc<Mutex<Progress>>,
     /// Set while one runs, for the race, which starts nothing meanwhile.
     running: Arc<AtomicBool>,
+    db: Option<Arc<Mutex<Database>>>,
 }
 
 /// What an update needs.
@@ -283,28 +349,36 @@ struct Ending<'a>(&'a FirmwareUpdates);
 
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
-        let mut status = self.0.lock();
-        if matches!(status.state, UpdateState::Running | UpdateState::Confirming) {
-            status.state = UpdateState::Failed;
-            status.error = Some("device_refused".into());
-            status.detail = Some("the update stopped".into());
+        let unfinished = {
+            let status = self.0.lock();
+            matches!(status.state, UpdateState::Running | UpdateState::Confirming)
+        };
+        if unfinished {
+            self.0
+                .fail("device_refused", Some("the update stopped".into()));
         }
         self.0.running.store(false, Ordering::SeqCst);
     }
 }
 
 impl UpdateJob {
-    /// The version the update goes by: the image's own, else the name's.
-    fn version(&self) -> Option<&str> {
-        self.image_version
-            .as_deref()
-            .or(self.named_version.as_deref())
+    fn versions(&self) -> Versions {
+        Versions {
+            image: self.image_version.clone(),
+            named: self.named_version.clone(),
+        }
     }
 }
 
 impl FirmwareUpdates {
     fn lock(&self) -> MutexGuard<'_, UpdateStatus> {
         self.status
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn progress(&self) -> MutexGuard<'_, Progress> {
+        self.progress
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -321,11 +395,125 @@ impl FirmwareUpdates {
     }
 
     /// Shares the flag that says whether an update runs, e.g. with the
-    /// race (`App::firmware_updating`).
-    pub fn with_flag(running: Arc<AtomicBool>) -> FirmwareUpdates {
-        FirmwareUpdates {
+    /// race (`App::firmware_updating`), and keeps each update in `db`.
+    /// The update kept there from before a restart is shown again: one
+    /// that was sending its image as `interrupted`, since the image is
+    /// gone; one whose image was applied goes on (`resume`).
+    pub fn new(running: Arc<AtomicBool>, db: Arc<Mutex<Database>>) -> FirmwareUpdates {
+        let kept = {
+            let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            db.firmware_update().unwrap_or_else(|error| {
+                tracing::error!("{error}");
+                None
+            })
+        };
+        let updates = FirmwareUpdates {
             status: Arc::default(),
+            progress: Arc::default(),
             running,
+            db: Some(db),
+        };
+        let Some(kept) = kept else {
+            return updates;
+        };
+        let kept: Kept = match serde_json::from_str(&kept) {
+            Ok(kept) => kept,
+            Err(error) => {
+                tracing::warn!("the firmware update kept cannot be read: {error}");
+                return updates;
+            }
+        };
+        *updates.lock() = kept.status;
+        *updates.progress() = Progress {
+            phase: kept.phase,
+            boot: kept.boot,
+            versions: kept.versions,
+        };
+        match kept.phase {
+            Phase::Sending => {
+                tracing::warn!("the service stopped while it sent a firmware image");
+                updates.fail("interrupted", None);
+            }
+            Phase::Applied | Phase::Trial => {
+                // Goes on once `resume` is called; nothing starts meanwhile.
+                updates.running.store(true, Ordering::SeqCst);
+            }
+            Phase::Over => {}
+        }
+        updates
+    }
+
+    /// Writes the update to the database, if there is one.
+    fn keep(&self) {
+        let Some(db) = &self.db else {
+            return;
+        };
+        let progress = self.progress().clone();
+        let kept = Kept {
+            status: self.status(),
+            phase: progress.phase,
+            boot: progress.boot,
+            versions: progress.versions,
+        };
+        let json = match serde_json::to_string(&kept) {
+            Ok(json) => json,
+            Err(error) => return tracing::error!("{error}"),
+        };
+        let mut db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Err(error) = db.set_firmware_update(&json) {
+            tracing::error!("cannot keep the firmware update: {error}");
+        }
+    }
+
+    /// Sets how far the update came and keeps it.
+    fn reach(&self, phase: Phase, boot: Option<String>) {
+        {
+            let mut progress = self.progress();
+            progress.phase = phase;
+            progress.boot = boot;
+        }
+        self.keep();
+    }
+
+    /// Goes on with an update whose image a device took before the
+    /// service restarted: waits for the device to come back on `link` and
+    /// holds it on trial until it keeps the image. Nothing happens if
+    /// there is none.
+    pub fn resume(&self, link: Link) {
+        let (phase, boot, versions) = {
+            let progress = self.progress();
+            (
+                progress.phase,
+                progress.boot.clone(),
+                progress.versions.clone(),
+            )
+        };
+        if !matches!(phase, Phase::Applied | Phase::Trial) || !self.running() {
+            return;
+        }
+        let (uid, before) = {
+            let status = self.lock();
+            (
+                status.uid.clone().unwrap_or_default(),
+                status.firmware_before.clone().unwrap_or_default(),
+            )
+        };
+        tracing::info!("OSRP device {uid}: going on with its firmware update");
+        self.running.store(true, Ordering::SeqCst);
+        let updates = self.clone();
+        let spawned = thread::Builder::new()
+            .name("osrp-update".into())
+            .spawn(move || {
+                let _ending = Ending(&updates);
+                match phase {
+                    Phase::Applied => {
+                        updates.after_apply(&link, &uid, &before, &versions, boot.as_deref());
+                    }
+                    _ => updates.on_trial(&link, &uid, &before, &versions, boot.as_deref()),
+                }
+            });
+        if spawned.is_err() {
+            drop(Ending(self));
         }
     }
 
@@ -344,10 +532,12 @@ impl FirmwareUpdates {
                 uid: Some(hello.uid.clone()),
                 total: job.image.len() as u64,
                 firmware_before: Some(hello.firmware.clone()),
-                version: job.version().map(str::to_owned),
+                version: job.versions().version().map(str::to_owned),
                 ..UpdateStatus::default()
             };
         }
+        self.progress().versions = job.versions();
+        self.reach(Phase::Sending, None);
         self.running.store(true, Ordering::SeqCst);
         let updates = self.clone();
         let spawned = thread::Builder::new()
@@ -373,7 +563,7 @@ impl FirmwareUpdates {
         for key in &job.keys {
             result = device.update(
                 &job.image,
-                job.version(),
+                job.versions().version(),
                 key,
                 Some(job.guard.clone()),
                 &mut |sent, _| self.lock().sent = sent as u64,
@@ -398,6 +588,7 @@ impl FirmwareUpdates {
                 status.attempt = attempt as u32;
                 status.sent = 0;
             }
+            self.keep();
             let boot = device.hello().boot;
             let result = self.update_with_keys(&device, job);
             match result {
@@ -405,30 +596,10 @@ impl FirmwareUpdates {
                 // device restarts, so wait for it rather than begin again.
                 Ok(()) | Err(SettingsError::ApplyUnanswered) => {
                     tracing::info!("OSRP device {uid}: firmware image applied; it restarts");
+                    self.reach(Phase::Applied, Some(boot.clone()));
                     // Gone with the restart; the service connects again.
                     drop(device);
-                    return match reconnected(link, &uid, Some(&boot)) {
-                        Some(device) => {
-                            let firmware = device.hello().firmware;
-                            tracing::info!("OSRP device {uid}: back with firmware {firmware}");
-                            self.lock().firmware_after = Some(firmware.clone());
-                            // Back with the old firmware at once: the image
-                            // did not start.
-                            if job
-                                .image_version
-                                .as_ref()
-                                .is_some_and(|version| *version != firmware && firmware == before)
-                            {
-                                return self.fail("rolled_back", None);
-                            }
-                            self.lock().state = UpdateState::Confirming;
-                            match self.hold(link, &uid, device) {
-                                Ok(firmware) => self.judge(&before, job, firmware),
-                                Err(code) => self.fail(code, None),
-                            }
-                        }
-                        None => self.fail("not_connected", None),
-                    };
+                    return self.after_apply(link, &uid, &before, &job.versions(), Some(&boot));
                 }
                 Err(SettingsError::Request(RequestError::Closed | RequestError::NoAnswer))
                     if attempt < ATTEMPTS =>
@@ -462,6 +633,67 @@ impl FirmwareUpdates {
                     return self.fail(&code, detail);
                 }
             }
+        }
+    }
+
+    /// Waits for the device to come back after `APPLY` (with another
+    /// `boot` than `boot`, if known) and holds it on trial.
+    fn after_apply(
+        &self,
+        link: &Link,
+        uid: &str,
+        before: &str,
+        versions: &Versions,
+        boot: Option<&str>,
+    ) {
+        let Some(device) = reconnected(link, uid, boot) else {
+            return self.fail("not_connected", None);
+        };
+        let firmware = device.hello().firmware;
+        tracing::info!("OSRP device {uid}: back with firmware {firmware}");
+        self.lock().firmware_after = Some(firmware.clone());
+        // Back with the old firmware at once: the image did not start.
+        if versions
+            .image
+            .as_ref()
+            .is_some_and(|version| *version != firmware && firmware == before)
+        {
+            return self.fail("rolled_back", None);
+        }
+        self.lock().state = UpdateState::Confirming;
+        let trial = device.hello().boot;
+        self.reach(Phase::Trial, Some(trial.clone()));
+        match self.hold(link, uid, device) {
+            Ok(firmware) => self.judge(before, versions, firmware),
+            Err(code) => self.fail(code, None),
+        }
+    }
+
+    /// Goes on with a device on trial since the start `trial`, after the
+    /// service restarted: a device started anew meanwhile runs whatever it
+    /// kept, which is judged as it is; else it is held until it keeps the
+    /// image.
+    fn on_trial(
+        &self,
+        link: &Link,
+        uid: &str,
+        before: &str,
+        versions: &Versions,
+        trial: Option<&str>,
+    ) {
+        let Some(device) = reconnected(link, uid, None) else {
+            return self.fail("not_connected", None);
+        };
+        let hello = device.hello();
+        if trial.is_some_and(|trial| hello.boot != trial) {
+            // Restarted: the image runs only if it was kept before.
+            return self.judge(before, versions, hello.firmware);
+        }
+        self.lock().state = UpdateState::Confirming;
+        self.keep();
+        match self.hold(link, uid, device) {
+            Ok(firmware) => self.judge(before, versions, firmware),
+            Err(code) => self.fail(code, None),
         }
     }
 
@@ -512,30 +744,38 @@ impl FirmwareUpdates {
     /// (`rolled_back`) and another one is worth a warning; a version only
     /// from the file's name gives warnings at most, since the name may be
     /// wrong.
-    fn judge(&self, before: &str, job: &UpdateJob, after: String) {
-        let mut status = self.lock();
-        status.firmware_after = Some(after.clone());
-        status.state = UpdateState::Done;
-        match (&job.image_version, &job.named_version) {
-            (Some(version), _) if after == *version => {}
-            (Some(_), _) if after == before => {
-                status.state = UpdateState::Failed;
-                status.error = Some("rolled_back".into());
+    fn judge(&self, before: &str, versions: &Versions, after: String) {
+        {
+            let mut status = self.lock();
+            status.firmware_after = Some(after.clone());
+            status.state = UpdateState::Done;
+            match (&versions.image, &versions.named) {
+                (Some(version), _) if after == *version => {}
+                (Some(_), _) if after == before => {
+                    status.state = UpdateState::Failed;
+                    status.error = Some("rolled_back".into());
+                }
+                (Some(_), _) => status.warning = Some("other_version".into()),
+                (None, _) if after == before => {
+                    status.warning = Some("firmware_unchanged".into());
+                }
+                (None, Some(named)) if after != *named => {
+                    status.warning = Some("other_version".into());
+                }
+                (None, _) => {}
             }
-            (Some(_), _) => status.warning = Some("other_version".into()),
-            (None, _) if after == before => status.warning = Some("firmware_unchanged".into()),
-            (None, Some(named)) if after != *named => {
-                status.warning = Some("other_version".into());
-            }
-            (None, _) => {}
         }
+        self.reach(Phase::Over, None);
     }
 
     fn fail(&self, code: &str, detail: Option<String>) {
-        let mut status = self.lock();
-        status.state = UpdateState::Failed;
-        status.error = Some(code.to_owned());
-        status.detail = detail;
+        {
+            let mut status = self.lock();
+            status.state = UpdateState::Failed;
+            status.error = Some(code.to_owned());
+            status.detail = detail;
+        }
+        self.reach(Phase::Over, None);
     }
 }
 
