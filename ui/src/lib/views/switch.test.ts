@@ -14,6 +14,12 @@ describe('stepDesign', () => {
     expect(stepDesign('vintage', 1)).toBe('tv');
     expect(stepDesign('tv', -1)).toBe('vintage');
   });
+
+  it('leaves the chaos button out of the circle and never leaves it', () => {
+    expect(stepDesign('vintage', 1)).not.toBe('chaos');
+    expect(stepDesign('chaos', 1)).toBe('chaos');
+    expect(stepDesign('chaos', -1)).toBe('chaos');
+  });
 });
 
 describe('arrowStep', () => {

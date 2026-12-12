@@ -783,6 +783,13 @@ const en: Record<keyof typeof de, Message> = {
   'view.design.sport': 'Analog: sports gauges',
   'view.design.chrono': 'Analog: chronograph',
   'view.design.vintage': 'Analog: vintage board',
+  'view.design.chaos': 'Chaos button',
+  'view.chaos_hint':
+    'A phone as a chaos button: the state of the race at the top, below it one big button that stops the race as a chaos button without a lane does. No login, no lanes, tones or announcements; the screen stays on.',
+  'chaos_view.button': 'Chaos',
+  'chaos_view.switch_on': 'Chaos switch on',
+  'chaos_view.inactive': 'Chaos works while something runs.',
+  'chaos_view.called': 'Chaos called',
   'phone.pick': 'Which lane do you drive?',
   'phone.pick_hint': 'The phone remembers your choice.',
   'phone.all_lanes': 'All lanes',

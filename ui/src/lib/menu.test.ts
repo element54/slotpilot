@@ -47,6 +47,7 @@ describe('menuFor', () => {
           'view:sport',
           'view:chrono',
           'view:vintage',
+          'view:chaos',
         ],
       ],
     ]);
@@ -67,6 +68,7 @@ describe('menuFor', () => {
           'view:sport',
           'view:chrono',
           'view:vintage',
+          'view:chaos',
         ],
       ],
       // The OSRP devices page is for administrators only: race control sees
@@ -90,6 +92,7 @@ describe('menuFor', () => {
           'view:sport',
           'view:chrono',
           'view:vintage',
+          'view:chaos',
         ],
       ],
       ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],

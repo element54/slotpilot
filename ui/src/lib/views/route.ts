@@ -11,7 +11,9 @@ import { defaultTones, formatTones, parseTones, tonesFrom, type ToneKind } from 
 import { defaultSpeed, speedFrom, type SpeedMode } from './speed';
 
 /** The designs of the run under way, offered in the chooser and in
- * presets, in the order the arrow keys step through them. */
+ * presets, in the order the arrow keys step through them; `chaos`, a
+ * chaos button over the whole screen with the race's state above it, is
+ * not stepped to or from (`rotation`). */
 export const designs = [
   'tv',
   'tower',
@@ -21,8 +23,18 @@ export const designs = [
   'sport',
   'chrono',
   'vintage',
+  'chaos',
 ] as const;
 export type Design = (typeof designs)[number];
+
+/** The designs the arrow keys and swipes step through, in a circle. */
+export const rotation: readonly Design[] = designs.filter((design) => design !== 'chaos');
+
+/** Whether a design shows lanes, and so has lanes, speeds, sound and the
+ * winner screen to choose; the chaos button shows only the race's state. */
+export function showsLanes(design: Design): boolean {
+  return design !== 'chaos';
+}
 
 /** The most lanes a track can have. */
 export const MAX_LANES = 8;

@@ -7,7 +7,8 @@
   // the race, the tone first; the service's voices or the browser's speak,
   // as the speech settings say. The side menu is there but closed, its button
   // showing only while the mouse moves or the screen is touched; arrow keys
-  // and swipes move on to the next design.
+  // and swipes move on to the next design. The chaos button shows only the
+  // race's state and the button: no lanes, sound or winner screen.
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, voicesFor, type Me } from '../lib/api';
@@ -46,6 +47,7 @@
   import { shownLanes } from '../lib/views/standings';
   import { arrowStep, stepDesign, swipeStep } from '../lib/views/switch';
   import { usesKey } from '../lib/shortcuts';
+  import ChaosView from './ChaosView.svelte';
   import ChronoView from './ChronoView.svelte';
   import CockpitView from './CockpitView.svelte';
   import ColumnsView from './ColumnsView.svelte';
@@ -96,6 +98,7 @@
   const connection = new Connection(serviceUrl(window.location));
   const snapshot = $derived(connection.snapshot);
   const phone = $derived(settings.design === 'phone');
+  const chaos = $derived(settings.design === 'chaos');
 
   // The phone shows the lanes of the link, else those the driver chose on
   // this phone before; with neither, it asks.
@@ -281,6 +284,7 @@
   let nextEntry = 0;
 
   connection.onannouncements = (events: Announcement[]) => {
+    if (chaos) return;
     const at_ms = connection.snapshot?.elapsed_ms ?? 0;
     const entries: LogEntry[] = [];
     let clips: QueuedClip<Queued>[] = [];
@@ -351,6 +355,8 @@
       {t('phone.show')}
     </button>
   </form>
+{:else if chaos}
+  <ChaosView {snapshot} {t} onchaos={() => connection.send({ type: 'chaos' })} />
 {:else if lanes.length === 0}
   <p class="message">{t('view.no_lanes')}</p>
 {:else if settings.winner && snapshot.podium}
@@ -384,14 +390,16 @@
   <TowerView {snapshot} {lanes} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if snapshot?.start_lights && !choosing && lanes.length > 0}
+{#if snapshot?.start_lights && !choosing && !chaos && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
     <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
   </div>
 {/if}
 
-{#if settings.sound && soundOn === null}
+{#if chaos}
+  <!-- The chaos button has no sound. -->
+{:else if settings.sound && soundOn === null}
   <div class="sound-prompt">
     <div class="card" role="dialog" aria-labelledby="sound-prompt-text">
       <p id="sound-prompt-text">{t('view.sound_prompt')}</p>

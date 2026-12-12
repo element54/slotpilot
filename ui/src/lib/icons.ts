@@ -3,6 +3,7 @@
 // so the menu and the buttons look the same wherever they appear. The
 // icons only go with a text or an accessible label, never instead of it.
 
+import Siren from '@lucide/svelte/icons/siren';
 import type { LucideIcon } from '@lucide/svelte';
 import AppWindow from '@lucide/svelte/icons/app-window';
 import Cable from '@lucide/svelte/icons/cable';
@@ -89,6 +90,7 @@ export const designIcons: Record<Design, LucideIcon> = {
   sport: CircleGauge,
   chrono: Timer,
   vintage: Clock3,
+  chaos: Siren,
 };
 
 /** The icon of a race command's button, as `commandLabel` names it: the

@@ -31,6 +31,7 @@
     MAX_LANES,
     presetUrl,
     presetSettings,
+    showsLanes,
     toggleLane,
     viewFromPreset,
     viewUrl,
@@ -207,30 +208,32 @@
   </header>
   <p class="hint">{t('view.chooser_hint')}</p>
 
-  <fieldset>
-    <legend>{t('view.lanes')}</legend>
-    <label class="check">
-      <input
-        type="checkbox"
-        checked={lanes === null}
-        onchange={() => (lanes = lanes === null ? [] : null)}
-      />
-      {t('view.all_lanes')}
-    </label>
-    <div class="lanes">
-      {#each Array.from({ length: laneCount }, (_, index) => index) as lane (lane)}
-        <label class="check lane" style:--lane-color={trackLanes[lane]?.color ?? 'transparent'}>
-          <input
-            type="checkbox"
-            checked={chosen(lane)}
-            onchange={() => (lanes = toggleLane(lanes, lane, laneCount))}
-          />
-          <span class="swatch">{lane + 1}</span>
-          {laneLabel(trackLanes, lane, laneNumber)}
-        </label>
-      {/each}
-    </div>
-  </fieldset>
+  {#if showsLanes(design)}
+    <fieldset>
+      <legend>{t('view.lanes')}</legend>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={lanes === null}
+          onchange={() => (lanes = lanes === null ? [] : null)}
+        />
+        {t('view.all_lanes')}
+      </label>
+      <div class="lanes">
+        {#each Array.from({ length: laneCount }, (_, index) => index) as lane (lane)}
+          <label class="check lane" style:--lane-color={trackLanes[lane]?.color ?? 'transparent'}>
+            <input
+              type="checkbox"
+              checked={chosen(lane)}
+              onchange={() => (lanes = toggleLane(lanes, lane, laneCount))}
+            />
+            <span class="swatch">{lane + 1}</span>
+            {laneLabel(trackLanes, lane, laneNumber)}
+          </label>
+        {/each}
+      </div>
+    </fieldset>
+  {/if}
 
   <fieldset>
     <legend>{t('view.design')}</legend>
@@ -243,6 +246,9 @@
       {/each}
     </div>
   </fieldset>
+  {#if !showsLanes(design)}
+    <p class="hint">{t('view.chaos_hint')}</p>
+  {/if}
 
   <div class="selects">
     <label>
@@ -262,84 +268,88 @@
         {/each}
       </select>
     </label>
-    <label>
-      <span>{t('view.speed')}</span>
-      <select bind:value={speed}>
-        {#each speedModes as mode (mode)}
-          <option value={mode}>{t(`view.speed.${mode}`)}</option>
-        {/each}
-      </select>
-    </label>
+    {#if showsLanes(design)}
+      <label>
+        <span>{t('view.speed')}</span>
+        <select bind:value={speed}>
+          {#each speedModes as mode (mode)}
+            <option value={mode}>{t(`view.speed.${mode}`)}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </div>
 
-  <label class="check">
-    <input type="checkbox" bind:checked={winner} />
-    {t('view.winner_screen')}
-  </label>
-
-  <fieldset>
-    <legend>{t('view.sound')}</legend>
+  {#if showsLanes(design)}
     <label class="check">
-      <input type="checkbox" bind:checked={sound} />
-      {t('view.sound_on_display')}
+      <input type="checkbox" bind:checked={winner} />
+      {t('view.winner_screen')}
     </label>
-    {#if sound}
-      {#if voiceHint !== null}
-        <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
-      {/if}
-      <div class="table-frame compact fit">
-        <table class="say">
-          <thead>
-            <tr>
-              <th scope="col">{t('view.say')}</th>
-              <th scope="col">{t('view.say.speech')}</th>
-              <th scope="col">{t('view.say.tone')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each sayKinds as kind (kind)}
-              {@const label = t(`view.say.${kind}`)}
+
+    <fieldset>
+      <legend>{t('view.sound')}</legend>
+      <label class="check">
+        <input type="checkbox" bind:checked={sound} />
+        {t('view.sound_on_display')}
+      </label>
+      {#if sound}
+        {#if voiceHint !== null}
+          <p class="hint">{t(`view.voice.${voiceHint}`)}</p>
+        {/if}
+        <div class="table-frame compact fit">
+          <table class="say">
+            <thead>
               <tr>
-                <th scope="row">{label}</th>
-                {#if kind === 'start_lights'}
-                  <!-- The start lights only beep; their choice stays in `say`
+                <th scope="col">{t('view.say')}</th>
+                <th scope="col">{t('view.say.speech')}</th>
+                <th scope="col">{t('view.say.tone')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each sayKinds as kind (kind)}
+                {@const label = t(`view.say.${kind}`)}
+                <tr>
+                  <th scope="row">{label}</th>
+                  {#if kind === 'start_lights'}
+                    <!-- The start lights only beep; their choice stays in `say`
                        so older links and presets keep working. -->
-                  <td></td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`${label}: ${t('view.say.tone')}`}
-                      checked={say.includes(kind)}
-                      onchange={() => (say = toggleSay(say, kind))}
-                    />
-                  </td>
-                {:else}
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={`${label}: ${t('view.say.speech')}`}
-                      checked={say.includes(kind)}
-                      onchange={() => (say = toggleSay(say, kind))}
-                    />
-                  </td>
-                  <td>
-                    {#if isToneKind(kind)}
+                    <td></td>
+                    <td>
                       <input
                         type="checkbox"
                         aria-label={`${label}: ${t('view.say.tone')}`}
-                        checked={tones.includes(kind)}
-                        onchange={() => (tones = toggleTone(tones, kind))}
+                        checked={say.includes(kind)}
+                        onchange={() => (say = toggleSay(say, kind))}
                       />
-                    {/if}
-                  </td>
-                {/if}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
-  </fieldset>
+                    </td>
+                  {:else}
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`${label}: ${t('view.say.speech')}`}
+                        checked={say.includes(kind)}
+                        onchange={() => (say = toggleSay(say, kind))}
+                      />
+                    </td>
+                    <td>
+                      {#if isToneKind(kind)}
+                        <input
+                          type="checkbox"
+                          aria-label={`${label}: ${t('view.say.tone')}`}
+                          checked={tones.includes(kind)}
+                          onchange={() => (tones = toggleTone(tones, kind))}
+                        />
+                      {/if}
+                    </td>
+                  {/if}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
+    </fieldset>
+  {/if}
 
   <div class="link">
     <label>

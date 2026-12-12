@@ -794,6 +794,13 @@ const de = {
   'view.design.sport': 'Analog: Sportinstrumente',
   'view.design.chrono': 'Analog: Chronograph',
   'view.design.vintage': 'Analog: Vintage-Tafel',
+  'view.design.chaos': 'Chaos-Taster',
+  'view.chaos_hint':
+    'Ein Handy als Chaos-Taster: oben der Stand des Rennens, darunter ein großer Knopf, der das Rennen anhält wie ein Chaos-Taster ohne Spur. Ohne Anmeldung, ohne Spuren, Töne und Ansagen; der Bildschirm bleibt an.',
+  'chaos_view.button': 'Chaos',
+  'chaos_view.switch_on': 'Chaos-Schalter an',
+  'chaos_view.inactive': 'Chaos geht, während etwas läuft.',
+  'chaos_view.called': 'Chaos ausgelöst',
   'phone.pick': 'Welche Spur fährst du?',
   'phone.pick_hint': 'Das Handy merkt sich die Wahl.',
   'phone.all_lanes': 'Alle Spuren',
