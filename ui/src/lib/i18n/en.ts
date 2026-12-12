@@ -1660,7 +1660,7 @@ const en: Record<keyof typeof de, Message> = {
     'Nothing can be changed during a run or the start lights countdown.',
   'controller_page.settings': 'Settings',
   'controller_page.settings_hint':
-    'The controller describes its settings itself; names and explanations come from it (in English). Everything is saved together.',
+    'The controller describes its settings itself. Settings of the OSC firmware SlotPilot knows are shown in your language, all others with the names and explanations of the controller (in English). Everything is saved together.',
   'controller_page.no_settings': 'The controller has no settings.',
   'controller_page.pending': 'Some saved values take effect only after the controller restarts.',
   'controller_page.needs_restart': 'Takes effect only after a restart.',
@@ -1686,6 +1686,16 @@ const en: Record<keyof typeof de, Message> = {
   'controller_page.restarting': 'The controller restarts; SlotPilot connects again in a moment.',
   'controller_page.locked.no_key':
     'The controller protects this setting with its key; SlotPilot does not keep it yet (see Key below).',
+  // The settings the OSC firmware offers (oscSettings.ts).
+  'osc_group.radio': 'Radio',
+  'osc_setting.radios': 'Radios',
+  'osc_setting.radios.help': 'Radios the controller uses; USB always works.',
+  'osc_setting.radios.wifi': 'Wi-Fi',
+  'osc_setting.radios.ble': 'Bluetooth LE',
+  'osc_setting.wifi_ssid': 'Wi-Fi network',
+  'osc_setting.wifi_ssid.help': 'Empty: the controller opens a setup access point of its own.',
+  'osc_setting.wifi_password': 'Wi-Fi password',
+  'osc_setting.wifi_password.help': 'Empty for an open network, else 8 to 63 bytes.',
   'controller_page.key.title': 'Key',
   'controller_page.key.stored': 'SlotPilot keeps the key of this controller.',
   'controller_page.key.none': 'SlotPilot keeps no key of this controller.',
