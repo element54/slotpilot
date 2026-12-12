@@ -194,3 +194,17 @@ export function sortFoundDevices(devices: readonly FoundDevice[]): FoundDevice[]
       foundDeviceName(a).localeCompare(foundDeviceName(b)),
   );
 }
+
+/** The most bytes of UTF-8 a device takes as its name (OSRP `NAME`). */
+const MAX_DEVICE_NAME_BYTES = 32;
+
+/** Why the device would not take `name` (outer spaces dropped, as the
+ * service does), or `null` if it would; empty is no name. */
+export function deviceNameProblem(name: string): 'too_long' | 'bad_chars' | null {
+  const trimmed = name.trim();
+  // Quotes, backslashes and control characters (C0, DEL, C1).
+  // eslint-disable-next-line no-control-regex
+  if (/["\\\u0000-\u001f\u007f-\u009f]/.test(trimmed)) return 'bad_chars';
+  if (new TextEncoder().encode(trimmed).length > MAX_DEVICE_NAME_BYTES) return 'too_long';
+  return null;
+}

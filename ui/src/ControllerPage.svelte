@@ -17,6 +17,7 @@
   import {
     changesOf,
     chosen,
+    deviceNameProblem,
     groupSettings,
     lockedBecause,
     refreshForm,
@@ -82,6 +83,37 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
+  // The device's name: shown, or being changed.
+  let naming = $state(false);
+  let nameDraft = $state('');
+  let nameBusy = $state(false);
+  let nameMessage = $state<{ text: string; ok: boolean } | null>(null);
+  const canName = $derived(device?.capabilities.some((cap) => cap.name === 'persist') ?? false);
+  const nameProblem = $derived(naming ? deviceNameProblem(nameDraft) : null);
+
+  function startNaming() {
+    nameDraft = device?.name ?? '';
+    nameMessage = null;
+    naming = true;
+  }
+
+  async function saveName(event: SubmitEvent) {
+    event.preventDefault();
+    if (nameProblem !== null) return;
+    nameBusy = true;
+    nameMessage = null;
+    try {
+      await api.nameController(nameDraft.trim(), selected);
+      naming = false;
+      nameMessage = { text: t('controller_page.name_saved'), ok: true };
+      page = await api.controllerPage(selected);
+    } catch (problem) {
+      nameMessage = { text: failed(problem), ok: false };
+    } finally {
+      nameBusy = false;
+    }
+  }
+
   async function ask() {
     const asked = selected;
     try {
@@ -112,6 +144,8 @@
     cleared = [];
     message = null;
     error = null;
+    naming = false;
+    nameMessage = null;
     void ask();
   }
 
@@ -229,7 +263,50 @@
       <dt>{t('controller_page.uid')}</dt>
       <dd class="mono">{device.uid}</dd>
       <dt>{t('controller_page.name')}</dt>
-      <dd>{device.name || '–'}</dd>
+      <dd class="name-field">
+        {#if naming}
+          <form class="rename" onsubmit={saveName}>
+            <input
+              bind:value={nameDraft}
+              aria-label={t('controller_page.name')}
+              aria-invalid={nameProblem !== null}
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button
+              type="submit"
+              class="primary"
+              disabled={nameProblem !== null || nameBusy || !page.may_change}
+            >
+              {t('controller_page.name_save')}
+            </button>
+            <button type="button" onclick={() => (naming = false)}>
+              {t('controller_page.name_cancel')}
+            </button>
+          </form>
+          {#if nameProblem !== null}
+            <span class="error" role="alert">{t(`controller_page.name_${nameProblem}`)}</span>
+          {/if}
+          <span class="hint">{t('controller_page.name_hint')}</span>
+        {:else}
+          <span class="rename">
+            {device.name || '–'}
+            {#if canName}
+              <button type="button" disabled={!page.may_change} onclick={startNaming}>
+                {t('controller_page.rename')}
+              </button>
+            {/if}
+          </span>
+        {/if}
+        {#if nameMessage}
+          <span
+            class={nameMessage.ok ? 'success' : 'error'}
+            role={nameMessage.ok ? 'status' : 'alert'}
+          >
+            {nameMessage.text}
+          </span>
+        {/if}
+      </dd>
       <dt>{t('controller_page.board')}</dt>
       <dd>{device.board}</dd>
       <dt>{t('controller_page.firmware')}</dt>
@@ -425,6 +502,29 @@
 <ControllerFoundDevices {api} {t} {selected} onchoose={choose} {onloginchange} />
 
 <style>
+  .name-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rename {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .rename input {
+    flex: 1;
+    min-width: 12rem;
+    max-width: 24rem;
+  }
+
+  .rename input[aria-invalid='true'] {
+    border-color: var(--fuel-empty);
+  }
+
   section + form,
   form + section,
   section + section {

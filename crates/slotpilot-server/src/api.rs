@@ -395,6 +395,9 @@ error_codes! {
     UnknownSetting = NOT_FOUND,
     /// A value the device's setting does not take.
     InvalidSettingValue = BAD_REQUEST,
+    /// A name the OSRP device would not take: longer than 32 bytes, or
+    /// with a quote, a backslash or a control character.
+    InvalidDeviceName = BAD_REQUEST,
     /// Changing this setting needs a proof with the device's key, which the
     /// service cannot give yet.
     SettingProtected = CONFLICT,

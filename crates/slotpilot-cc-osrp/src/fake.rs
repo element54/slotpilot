@@ -58,6 +58,8 @@ pub struct FakeState {
     pub mute: Vec<String>,
     /// Each `SET <key>=<value>` is refused with this code.
     pub refuse_sets: Option<String>,
+    /// The name `NAME` gave it, stored.
+    pub device_name: String,
     /// Valid `HELLO`s so far.
     pub conn: u32,
     /// The session now, if any.
@@ -702,7 +704,7 @@ impl FakeState {
                     format!("fw={}", self.firmware),
                     format!("board={}", self.board),
                     format!("uid={}", self.uid),
-                    "name=".to_owned(),
+                    format!("name={}", self.device_name),
                     format!("boot={}", self.boot),
                     format!("conn={}", self.conn),
                     format!("safe={}", u8::from(self.safe)),
@@ -753,7 +755,7 @@ impl FakeState {
                     format!("fw={}", self.firmware),
                     format!("board={}", self.board),
                     format!("uid={}", self.uid),
-                    "name=".to_owned(),
+                    format!("name={}", self.device_name),
                     format!("boot={}", self.boot),
                     format!("cfg={cfg}"),
                     format!("last={}", self.last()),
@@ -865,6 +867,14 @@ impl FakeState {
                 self.ok(id, &[]);
                 self.restarting = true;
             }
+            "NAME" => match words.get(1) {
+                None => self.err(id, "bad_args"),
+                Some(name) if name.len() > 32 => self.err(id, "too_long"),
+                Some(name) => {
+                    self.device_name = name.clone();
+                    self.ok(id, &[]);
+                }
+            },
             "BYE" => {
                 self.enter_safe("bye", false);
                 self.end_session();
@@ -1167,6 +1177,7 @@ impl FakeDevice {
             last_line: None,
             mute: Vec::new(),
             refuse_sets: None,
+            device_name: String::new(),
             conn: 0,
             session: None,
             sessions: 0,
