@@ -625,6 +625,8 @@ impl FakeState {
                 self.started = false;
                 if resume.is_none() {
                     self.enter_safe("hello", false);
+                    // Taken over: the other host's session is over.
+                    self.held_elsewhere = false;
                 }
                 let cfg = self
                     .cfg
