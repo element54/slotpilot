@@ -463,10 +463,6 @@
 </section>
 
 <style>
-  .wide {
-    max-width: none;
-  }
-
   section + section {
     margin-top: 16px;
   }

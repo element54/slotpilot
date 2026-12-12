@@ -69,7 +69,7 @@
     value === null ? '–' : t(value ? 'controller_page.yes' : 'controller_page.no');
 </script>
 
-<section class="panel">
+<section class="panel wide">
   <h2>{t('controller_page.found.title')}</h2>
   <p class="hint">{t('controller_page.found.hint')}</p>
   <div class="buttons">
