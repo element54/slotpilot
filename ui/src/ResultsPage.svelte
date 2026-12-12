@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
   import { entryName, lapsPerDriver, teamDrivers } from './lib/teams';
   import {
@@ -256,11 +257,14 @@
   }
 
   /** Shows the result the path names; back to the list for one that
-   * does not exist. */
+   * does not exist. The result already shown stays, e.g. when its
+   * certificates open: clearing it while the page switches would leave
+   * the page blank. */
   async function show(id: string) {
+    const number = Number(id);
+    if (untrack(() => open?.id) === number) return;
     error = null;
     open = null;
-    const number = Number(id);
     try {
       if (!Number.isInteger(number)) throw new ApiError('unknown_result');
       open = await api.result(number);
