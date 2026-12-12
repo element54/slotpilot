@@ -1681,7 +1681,7 @@ const de = {
     'Während eines Laufs oder des Startampel-Countdowns lässt sich nichts ändern.',
   'controller_page.settings': 'Einstellungen',
   'controller_page.settings_hint':
-    'Die Zentrale beschreibt ihre Einstellungen selbst; Namen und Erklärungen stammen von ihr (auf Englisch). Gespeichert wird alles zusammen.',
+    'Die Zentrale beschreibt ihre Einstellungen selbst. Bekannte Einstellungen der Firmware OSC zeigt SlotPilot übersetzt, alle anderen mit den Namen und Erklärungen der Zentrale (auf Englisch). Gespeichert wird alles zusammen.',
   'controller_page.no_settings': 'Die Zentrale hat keine Einstellungen.',
   'controller_page.pending':
     'Einige gespeicherte Werte gelten erst nach einem Neustart der Zentrale.',
@@ -1709,6 +1709,17 @@ const de = {
   'controller_page.restarting': 'Die Zentrale startet neu; SlotPilot verbindet sich gleich wieder.',
   'controller_page.locked.no_key':
     'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; SlotPilot kennt ihn noch nicht (siehe Schlüssel unten).',
+  // The settings the OSC firmware offers (oscSettings.ts).
+  'osc_group.radio': 'Funk',
+  'osc_setting.radios': 'Funkwege',
+  'osc_setting.radios.help': 'Welche Funkwege die Zentrale nutzt; USB geht immer.',
+  'osc_setting.radios.wifi': 'WLAN',
+  'osc_setting.radios.ble': 'Bluetooth LE',
+  'osc_setting.wifi_ssid': 'WLAN-Name',
+  'osc_setting.wifi_ssid.help':
+    'Leer: Die Zentrale öffnet einen eigenen Zugangspunkt zum Einrichten.',
+  'osc_setting.wifi_password': 'WLAN-Passwort',
+  'osc_setting.wifi_password.help': 'Leer für ein offenes WLAN, sonst 8 bis 63 Bytes.',
   'controller_page.key.title': 'Schlüssel',
   'controller_page.key.stored': 'SlotPilot kennt den Schlüssel dieser Zentrale.',
   'controller_page.key.none': 'SlotPilot kennt keinen Schlüssel dieser Zentrale.',

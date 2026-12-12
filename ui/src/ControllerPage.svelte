@@ -19,6 +19,7 @@
     type Locked,
   } from './lib/controllerPage';
   import type { MessageKey, Params } from './lib/i18n';
+  import { choiceLabel, groupLabel, settingHelp, settingLabel } from './lib/oscSettings';
   import { poll } from './lib/poll';
   import ControllerKeyFirmware from './ControllerKeyFirmware.svelte';
   import Check from '@lucide/svelte/icons/check';
@@ -130,6 +131,11 @@
     if (setting.type === 'bool') return yesNo(setting.value === '1');
     const value = setting.value ?? '';
     if (value === '') return '–';
+    if (setting.type === 'enum' || setting.type === 'set') {
+      return chosen(value)
+        .map((choice) => choiceLabel(setting, choice, t))
+        .join(', ');
+    }
     return setting.unit ? `${value} ${setting.unit}` : value;
   }
 </script>
@@ -205,7 +211,7 @@
       {/if}
       {#each groups as group (group.group)}
         <fieldset class:plain={group.group === null}>
-          {#if group.group !== null}<legend>{group.group}</legend>{/if}
+          {#if group.group !== null}<legend>{groupLabel(group.group, t)}</legend>{/if}
           {#each group.settings as setting (setting.key)}
             {@const locked = lockedBecause(setting, context)}
             {@const problem =
@@ -214,7 +220,7 @@
                 : valueProblem(setting, changes[setting.key])}
             <div class="setting">
               {#if locked !== null}
-                <span class="name">{setting.label}</span>
+                <span class="name">{settingLabel(setting, t)}</span>
                 <span class="value">{shown(setting)}</span>
                 {@const why = lockedText[locked]}
                 {#if why}<p class="hint">{t(why)}</p>{/if}
@@ -225,11 +231,11 @@
                     checked={form[setting.key] === '1'}
                     onchange={(e) => (form[setting.key] = e.currentTarget.checked ? '1' : '0')}
                   />
-                  {setting.label}
+                  {settingLabel(setting, t)}
                 </label>
               {:else if setting.type === 'set'}
                 <fieldset class="plain">
-                  <legend>{setting.label}</legend>
+                  <legend>{settingLabel(setting, t)}</legend>
                   {#each setting.values as choice (choice)}
                     <label class="check">
                       <input
@@ -243,19 +249,19 @@
                             e.currentTarget.checked,
                           ))}
                       />
-                      {choice}
+                      {choiceLabel(setting, choice, t)}
                     </label>
                   {/each}
                 </fieldset>
               {:else}
                 <label>
                   <span>
-                    {setting.label}{#if setting.unit}&nbsp;({setting.unit}){/if}
+                    {settingLabel(setting, t)}{#if setting.unit}&nbsp;({setting.unit}){/if}
                   </span>
                   {#if setting.type === 'enum'}
                     <select bind:value={form[setting.key]}>
                       {#each setting.values as choice (choice)}
-                        <option value={choice}>{choice}</option>
+                        <option value={choice}>{choiceLabel(setting, choice, t)}</option>
                       {/each}
                     </select>
                   {:else if setting.type === 'int'}
@@ -301,7 +307,7 @@
               {#if problem}
                 <p class="error" role="alert">{t(`controller_page.problem.${problem}`)}</p>
               {/if}
-              {#if setting.help}<p class="hint">{setting.help}</p>{/if}
+              {#if settingHelp(setting, t)}<p class="hint">{settingHelp(setting, t)}</p>{/if}
               {#if setting.restart}<p class="hint">{t('controller_page.needs_restart')}</p>{/if}
             </div>
           {/each}
