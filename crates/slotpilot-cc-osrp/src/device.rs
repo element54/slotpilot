@@ -424,70 +424,82 @@ where
         None if info.held => return Err(OpenError::Held),
         None => wire.hello(None)?,
     };
-    if let Some(wrong) = wrong(&hello.uid) {
-        return Err(wrong);
-    }
-    let caps = wire.request(&Command::Caps)?.data;
-    let has = |cap: &str| {
-        caps.iter().any(|words| {
-            words.first().is_some_and(|w| w == "CAP") && words.get(1).is_some_and(|c| c == cap)
-        })
-    };
-    if !has("io") && !mode.manage {
-        return Err(OpenError::Missing("io"));
-    }
-    let persist = has("persist");
-    let mut pins: Vec<Pin> = if has("io") {
-        wire.request(&Command::Pins)?
-            .data
+    // Set up within the session: anything refused now leaves the session
+    // with BYE, so the device is free at once rather than held for 60 s.
+    let set_up = |wire: &mut Wire<P>| -> Result<_, OpenError> {
+        if let Some(wrong) = wrong(&hello.uid) {
+            return Err(wrong);
+        }
+        let caps = wire.request(&Command::Caps)?.data;
+        let has = |cap: &str| {
+            caps.iter().any(|words| {
+                words.first().is_some_and(|w| w == "CAP") && words.get(1).is_some_and(|c| c == cap)
+            })
+        };
+        if !has("io") && !mode.manage {
+            return Err(OpenError::Missing("io"));
+        }
+        let persist = has("persist");
+        let mut pins: Vec<Pin> = if has("io") {
+            wire.request(&Command::Pins)?
+                .data
+                .iter()
+                .filter_map(|words| Pin::from_words(words))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        pins.sort_by_key(|pin| pin.id);
+        let watchdog_ms = u32::try_from(timing.watchdog.as_millis())
+            .unwrap_or(u32::MAX)
+            .clamp(MIN_WATCHDOG_MS, MAX_WATCHDOG_MS);
+        let plan = Plan::new(&config, &pins, watchdog_ms)?;
+        let link_levels: BTreeMap<u8, Level> = plan
+            .links
             .iter()
-            .filter_map(|words| Pin::from_words(words))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    pins.sort_by_key(|pin| pin.id);
-    let watchdog_ms = u32::try_from(timing.watchdog.as_millis())
-        .unwrap_or(u32::MAX)
-        .clamp(MIN_WATCHDOG_MS, MAX_WATCHDOG_MS);
-    let plan = Plan::new(&config, &pins, watchdog_ms)?;
-    let link_levels: BTreeMap<u8, Level> = plan
-        .links
-        .iter()
-        .filter_map(|link| match link {
-            Command::CfgLink { output, set, .. } => Some((*output, *set)),
-            _ => None,
-        })
-        .collect();
-    let mut cfg = hello.cfg.clone();
-    if mode.manage {
-        tracing::debug!("{NAME}: a session to manage the device; its configuration stays");
-    } else if cfg.as_deref() != Some(plan.id().as_str()) {
-        for command in plan.commands(persist) {
-            let response = wire.request(&command)?;
-            if matches!(command, Command::CfgEnd { .. }) {
-                cfg = crate::message::field(&response.fields, "cfg").map(str::to_owned);
-                if cfg.as_deref() != Some(plan.id().as_str()) {
-                    tracing::warn!(
-                        "{NAME}: the device reports the configuration {cfg:?}, not {}",
-                        plan.id()
-                    );
+            .filter_map(|link| match link {
+                Command::CfgLink { output, set, .. } => Some((*output, *set)),
+                _ => None,
+            })
+            .collect();
+        let mut cfg = hello.cfg.clone();
+        if mode.manage {
+            tracing::debug!("{NAME}: a session to manage the device; its configuration stays");
+        } else if cfg.as_deref() != Some(plan.id().as_str()) {
+            for command in plan.commands(persist) {
+                let response = wire.request(&command)?;
+                if matches!(command, Command::CfgEnd { .. }) {
+                    cfg = crate::message::field(&response.fields, "cfg").map(str::to_owned);
+                    if cfg.as_deref() != Some(plan.id().as_str()) {
+                        tracing::warn!(
+                            "{NAME}: the device reports the configuration {cfg:?}, not {}",
+                            plan.id()
+                        );
+                    }
                 }
             }
+        } else {
+            tracing::debug!("{NAME}: the device keeps its configuration");
         }
-    } else {
-        tracing::debug!("{NAME}: the device keeps its configuration");
-    }
-    let now = wire.time()?;
-    let mut mask: Inputs = 0;
-    if !mode.manage {
-        let started = wire.request(&Command::Start {
-            from: hello.last.wrapping_add(1).max(1),
-        })?;
-        for (pin, level) in started.data.iter().filter_map(|words| level_line(words)) {
-            set_bit(&mut mask, pin, level);
+        let now = wire.time()?;
+        let mut mask: Inputs = 0;
+        if !mode.manage {
+            let started = wire.request(&Command::Start {
+                from: hello.last.wrapping_add(1).max(1),
+            })?;
+            for (pin, level) in started.data.iter().filter_map(|words| level_line(words)) {
+                set_bit(&mut mask, pin, level);
+            }
         }
-    }
+        Ok((caps, pins, link_levels, cfg, now, mask))
+    };
+    let (caps, pins, link_levels, cfg, now, mask) = match set_up(&mut wire) {
+        Ok(done) => done,
+        Err(e) => {
+            bye(&mut wire);
+            return Err(e);
+        }
+    };
     tracing::info!(
         "{NAME}: {} {:?} (uid {}), firmware {}, protocol {}.{}",
         hello.board,
@@ -2065,8 +2077,10 @@ impl<P: Read + Write> Worker<P> {
         if closed_or_over {
             // Best effort, so the device's outputs go to their safe level
             // now rather than when its watchdog strikes, and it is free.
-            bye(&mut self.wire);
-            self.shared.lock().left = true;
+            // Kept unless the device confirmed it: then the next opening
+            // tries to go on with it, and at worst hears `no_session`.
+            let left = bye(&mut self.wire);
+            self.shared.lock().left = left;
         }
         match &ended {
             Ended::Closed => tracing::debug!("{NAME}: connection closed"),
@@ -2187,8 +2201,10 @@ impl<P: Read + Write> Worker<P> {
             }
             Err(e) => return Err(not_yet(e)),
         };
-        // The resume replaced the session: a later try resumes this one.
+        // The resume replaced the session: a later try resumes this one,
+        // and whoever keeps the id hears of the new one at once.
         self.session = hello.session.clone();
+        self.shared.lock().hello.session = hello.session.clone();
         // A session that cannot go on is left with BYE, so the device
         // makes its outputs safe at once.
         let give_up = |wire: &mut Wire<P>, why: String| {
@@ -3088,6 +3104,32 @@ mod tests {
     }
 
     #[test]
+    fn a_device_refused_after_its_greeting_is_left_free_with_bye() {
+        let (device, fake) = FakeDevice::new();
+        // The wiring names a pin the device does not have.
+        state(&fake).pins.retain(|(pin, ..)| *pin != 1);
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Pin(1, PinProblem::NoSuchPin))
+        ));
+        assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+        // Free: the next try is not refused as held.
+        state(&fake)
+            .pins
+            .push((1, "P1".into(), "in,out,pullup,pulldown".into()));
+        let again = FakeDevice::connect(&fake).unwrap();
+        assert!(start(again, config(), timing()).is_ok());
+        // Without the capability io, as a manage session would not mind.
+        let (device, fake) = FakeDevice::new();
+        state(&fake).caps.clear();
+        assert!(matches!(
+            start(device, config(), timing()),
+            Err(OpenError::Missing("io"))
+        ));
+        assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+    }
+
+    #[test]
     fn refuses_devices_that_do_not_fit() {
         let (device, fake) = FakeDevice::new();
         state(&fake).silent = true;
@@ -3381,6 +3423,8 @@ mod tests {
         });
         // BYE went out once: sent again it would be dropped unanswered.
         assert_eq!(state(&fake).received_starting("BYE").len(), 1);
+        // Not confirmed (INFO says held=1): the id stays, to go on with.
+        assert!(osrp.controller.session().is_some());
     }
 
     #[test]

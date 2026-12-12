@@ -744,7 +744,7 @@ mod tests {
         ));
         assert!(matches!(&nearby[2].reached, Reached::InUse(Some(info)) if info.uid == "CAFE"));
         assert_eq!(ours.lock().unwrap().subscriptions, connections);
-        // Only INFO was asked: no device was greeted, none taken over.
+        // Only INFO was asked: no device was greeted.
         let device = paired.lock().unwrap().device.clone();
         assert!(state(&device).received_starting("HELLO").is_empty());
         assert!(!state(&device).received_starting("INFO").is_empty());

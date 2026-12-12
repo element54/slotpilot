@@ -201,7 +201,7 @@
 {/if}
 
 {#if selectedHeld}
-  <!-- Nothing more to show until it is taken over. -->
+  <!-- Nothing more to show until its session is free. -->
 {:else if page === null}
   {#if !error}<p class="muted" role="status">{t('state.loading')}</p>{/if}
 {:else if device === null}

@@ -49,7 +49,7 @@ pub struct FakeState {
     /// answer it again when it is sent again.
     last_hello: Option<(u32, String, Vec<String>)>,
     /// The active connection: a valid `HELLO` made it so, and no `BYE`,
-    /// break or takeover ended it (section 3).
+    /// break, expiry or later resume elsewhere ended it (section 3).
     active: Option<u32>,
     /// When the host's last line that counts came (section 2), for the
     /// session's expiry.
@@ -186,7 +186,8 @@ impl FakeState {
         self.started = false;
     }
 
-    /// Ends one connection, as the device does when another takes over.
+    /// Ends one connection, as the device does when a resume on another
+    /// one is accepted.
     fn close(&mut self, connection: u32) {
         self.open.retain(|&open| open != connection);
         self.buffers.remove(&connection);
@@ -683,7 +684,7 @@ impl FakeState {
                         if self.kept_session.as_deref() == Some(resume.as_str())
                             && !self.held_elsewhere => {}
                     Some(_) => return self.err(id, "no_session"),
-                    // One session at a time: no host takes another's over.
+                    // One session at a time (section 4.1).
                     None if self.held() => return self.err(id, "held"),
                     None => {}
                 }
@@ -1462,8 +1463,8 @@ impl crate::ble::Link for FakeBleLink {
             ));
         }
         ble.subscriptions += 1;
-        // From now on this link is the device's connection; any other is
-        // taken over.
+        // From now on this link is a connection of the device's; it becomes
+        // the active one with a valid HELLO.
         let stream = FakeDevice::connect(&ble.device)
             .map_err(|e| crate::ble::BleError::Connect(e.to_string()))?;
         self.stream = Some(stream);
