@@ -69,10 +69,9 @@ describe('menuFor', () => {
           'view:vintage',
         ],
       ],
+      // The controller page is for administrators only: race control sees
+      // no admin section.
       ['race_control', ['drivers', 'teams', 'cars', 'race_profiles']],
-      // The controller page: race control changes the settings the device
-      // does not protect.
-      ['admin', ['controller']],
     ]);
   });
 
@@ -179,7 +178,8 @@ describe('pageAllowed', () => {
     expect(pageAllowed('backup', 'race_control')).toBe(false);
     expect(pageAllowed('backup', 'admin')).toBe(true);
     expect(pageAllowed('controller', null)).toBe(false);
-    expect(pageAllowed('controller', 'race_control')).toBe(true);
+    expect(pageAllowed('controller', 'race_control')).toBe(false);
+    expect(pageAllowed('controller', 'admin')).toBe(true);
     expect(pageUrl('controller')).toBe('/controller');
     expect(pageFromPath('/controller')).toBe('controller');
     for (const page of ['login_settings', 'browser_settings', 'speech_settings'] as const) {

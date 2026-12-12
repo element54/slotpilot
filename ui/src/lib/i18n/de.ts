@@ -1688,8 +1688,6 @@ const de = {
   'controller_page.secret_set': 'gesetzt (wird nie angezeigt)',
   'controller_page.secret_clear': 'Gespeichertes löschen',
   'controller_page.secret_keep': 'gesetzt – leer lassen, um es zu behalten',
-  'controller_page.locked.protected':
-    'Diese Einstellung schützt die Zentrale mit ihrem Schlüssel; ändern dürfen sie nur Administratoren.',
   'controller_page.locked.unknown':
     'Eine Art von Einstellung, die SlotPilot nicht kennt: nur zur Ansicht.',
   'controller_page.locked.insecure':

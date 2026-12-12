@@ -36,17 +36,12 @@ export type Action =
   | 'correct_laps'
   /** Test the wiring of the track and connectors to track controllers. */
   | 'test_wiring'
-  /** See the OSRP device of the chosen track profile and its settings. */
-  | 'view_controller'
-  /** Change the device's settings it does not protect with its key, in
-   * setup; protected ones need the key (not yet supported). */
-  | 'change_controller_settings'
-  /** Restart the device, in setup. */
-  | 'restart_controller'
-  /** Set, show and clear the device's key, update its firmware, restart it
-   * into its bootloader, and change the settings it protects with its
-   * key; in setup. */
-  | 'manage_controller_keys'
+  /** The controller page: see the OSRP devices (of the chosen track
+   * profile and others found), change their settings, restart them, set,
+   * show and clear their keys, update their firmware, restart them into
+   * their bootloader and take one over from another computer; changes in
+   * setup only. */
+  | 'manage_controller'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
   /** Change the settings of browsers and of the speech output. */
@@ -73,10 +68,7 @@ const needs: Record<Action, Role | null> = {
   give_penalties: 'race_control',
   correct_laps: 'race_control',
   test_wiring: 'admin',
-  view_controller: 'race_control',
-  change_controller_settings: 'race_control',
-  restart_controller: 'admin',
-  manage_controller_keys: 'admin',
+  manage_controller: 'admin',
   manage_backups: 'admin',
   manage_settings: 'admin',
   prepare_speech: 'race_control',

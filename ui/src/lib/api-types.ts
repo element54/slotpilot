@@ -251,7 +251,7 @@ export interface paths {
      *     (asked afresh with `INFO`), its capabilities and its settings (read
      *     afresh). Reading disturbs no race.
      *
-     *     Role: race control.
+     *     Role: administrator.
      */
     get: operations['getController'];
     put?: never;
@@ -447,12 +447,11 @@ export interface paths {
      * Change settings of the OSRP device
      * @description Changes them together, as the device takes them: all or none. Each
      *     value is checked against the settings read afresh first. Settings the
-     *     device protects with its key (`auth`) only administrators change
-     *     (`forbidden` for race control), proved with the key kept for the device
-     *     (`setting_protected` without one); secrets are never sent over TCP. Only
-     *     in setup.
+     *     device protects with its key (`auth`) are proved with the key kept for
+     *     the device (`setting_protected` without one); secrets are never sent
+     *     over TCP. Only in setup.
      *
-     *     Role: race control.
+     *     Role: administrator.
      */
     put: operations['changeControllerSettings'];
     post?: never;

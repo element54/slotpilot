@@ -63,7 +63,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   cars: 'manage_roster',
   race_profiles: 'edit_race_profiles',
   track_profiles: 'edit_track_profiles',
-  controller: 'view_controller',
+  controller: 'manage_controller',
   users: 'manage_users',
   api_tokens: 'manage_tokens',
   track_test: 'test_wiring',
