@@ -1610,7 +1610,7 @@ mod tests {
     fn writes_the_status() {
         let status = Status {
             controller: ControllerDto {
-                kind: ControllerKind::LegacyArduinoDue,
+                kind: ControllerKind::LegacyDue,
                 port: Some("/dev/ttyACM0".into()),
                 box_number: None,
                 address: None,

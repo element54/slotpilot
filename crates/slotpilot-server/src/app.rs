@@ -1599,7 +1599,7 @@ pub(crate) mod tests {
 
     /// A track on the legacy controller: sensors on inputs 1 and 2, relays
     /// on outputs 3 and 4, a chaos button on input 5 for lane 2.
-    const LEGACY_TRACK: &str = r##"{
+    const LEGACY_DUE_TRACK: &str = r##"{
         "format": "slotpilot.track", "version": 1, "name": "Club track",
         "grid": "past_line",
         "controller": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"},
@@ -1614,18 +1614,18 @@ pub(crate) mod tests {
         ]
     }"##;
 
-    fn choose_legacy_track(app: &App, folder: &TempDir) {
-        fs::write(folder.path().join("tracks/club.json"), LEGACY_TRACK).unwrap();
+    fn choose_legacy_due_track(app: &App, folder: &TempDir) {
+        fs::write(folder.path().join("tracks/club.json"), LEGACY_DUE_TRACK).unwrap();
         app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
         app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
             .unwrap();
     }
 
     #[test]
-    fn a_track_on_the_legacy_controller_needs_it_connected() {
+    fn a_track_on_the_legacy_due_needs_it_connected() {
         let (app, _events, folder) = app();
         assert_eq!(status(&app)["controller"]["kind"], "simulator");
-        choose_legacy_track(&app, &folder);
+        choose_legacy_due_track(&app, &folder);
         assert_eq!(
             status(&app)["controller"],
             json!({
@@ -1678,7 +1678,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn wait_for_board(
+    fn wait_for_legacy_due(
         board: &Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>,
         condition: impl Fn(&slotpilot_cc_legacy::due::fake::FakeState) -> bool,
     ) {
@@ -1701,9 +1701,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_race_runs_on_the_legacy_controller_and_survives_a_lost_connection() {
+    fn a_race_runs_on_the_legacy_due_and_survives_a_lost_connection() {
         let (app, _events, folder) = app();
-        let (opener, boards) = crate::connector::tests::fake_opener();
+        let (opener, boards) = crate::connector::tests::fake_legacy_due_opener();
         let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
@@ -1717,12 +1717,12 @@ pub(crate) mod tests {
             );
         });
 
-        choose_legacy_track(&app, &folder);
+        choose_legacy_due_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
         wait_for_status(&app, |s| s["controller"]["state"] == "connected");
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         // Power on while the race runs.
-        wait_for_board(&board, |b| b.outputs.last() == Some(&0b1100));
+        wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b1100));
         fake_pass(&board, 0);
         wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
 
@@ -1753,9 +1753,9 @@ pub(crate) mod tests {
         // stays off until race control resumes.
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
         wait_for_status(&app, |s| s["controller"]["state"] == "connected");
-        wait_for_board(&board, |b| b.outputs.last() == Some(&0));
+        wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0));
         app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
-        wait_for_board(&board, |b| b.outputs.last() == Some(&0b1100));
+        wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b1100));
         fake_pass(&board, 0);
         let snapshot = wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 2);
         // The lap goes on from the race clock, not from the new board's.
@@ -2378,9 +2378,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_controller() {
+    fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_due() {
         let (app, _events, folder) = app();
-        let (opener, boards) = crate::connector::tests::fake_opener();
+        let (opener, boards) = crate::connector::tests::fake_legacy_due_opener();
         let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
@@ -2393,12 +2393,12 @@ pub(crate) mod tests {
                 Duration::from_millis(50),
             );
         });
-        choose_legacy_track(&app, &folder);
+        choose_legacy_due_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
         wait_for_status(&app, |s| s["controller"]["state"] == "connected");
         board.lock().unwrap().inputs = slotpilot_cc_legacy::due::fake::IDLE & !0b10;
         assert_eq!(app.set_lane_power(1, false), Ok(()));
-        wait_for_board(&board, |b| b.outputs.last() == Some(&0b0100));
+        wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b0100));
         let deadline = Instant::now() + Duration::from_secs(5);
         let io = loop {
             let io = app.diagnostics().io.unwrap();

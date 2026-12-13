@@ -38,12 +38,12 @@ pub const MAX_INPUT: u8 = 128;
 /// controller has it is checked when connecting. The same as `MAX_INPUT`.
 pub const MAX_OUTPUT: u8 = 128;
 /// The Legacy Arduino Due has no input above 64.
-const LEGACY_MAX_INPUT: u8 = 64;
+const LEGACY_DUE_MAX_INPUT: u8 = 64;
 /// The legacy controllers have no output above 16.
-const LEGACY_MAX_OUTPUT: u8 = 16;
+const LEGACY_DUE_MAX_OUTPUT: u8 = 16;
 /// No USB box has more than 16 inputs or 16 outputs; which of them a box
 /// has is checked when connecting.
-const USB_BOX_MAX_PINS: u8 = 16;
+const LEGACY_USB_BOX_MAX_PINS: u8 = 16;
 
 /// A track profile, checked and ready to use.
 #[derive(Debug, Clone, PartialEq)]
@@ -207,7 +207,7 @@ pub enum ControllerChoice {
     Simulator(SimulatorOptions),
     /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
-    LegacyArduinoDue { port: String },
+    LegacyDue { port: String },
     /// The legacy USB box with box number `box_number`; without one, the only
     /// box plugged in.
     LegacyUsbBox { box_number: Option<u8> },
@@ -234,7 +234,8 @@ pub enum ControllerChoice {
 pub enum ControllerKind {
     Simulator,
     /// The legacy controller (Arduino Due) on a serial port.
-    LegacyArduinoDue,
+    #[serde(rename = "legacy_arduino_due")]
+    LegacyDue,
     /// The legacy USB box.
     LegacyUsbBox,
     /// A device that speaks OSRP on a serial port.
@@ -398,12 +399,12 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                 halts,
                 own_start_lights,
             }),
-            ControllerFile::LegacyArduinoDue { port } => {
+            ControllerFile::LegacyDue { port } => {
                 let port = port.trim();
                 if port.is_empty() {
                     return Err("the Legacy Arduino Due needs a port".into());
                 }
-                ControllerChoice::LegacyArduinoDue {
+                ControllerChoice::LegacyDue {
                     port: port.to_owned(),
                 }
             }
@@ -445,7 +446,7 @@ impl ControllerChoice {
     pub fn kind(&self) -> ControllerKind {
         match self {
             ControllerChoice::Simulator(_) => ControllerKind::Simulator,
-            ControllerChoice::LegacyArduinoDue { .. } => ControllerKind::LegacyArduinoDue,
+            ControllerChoice::LegacyDue { .. } => ControllerKind::LegacyDue,
             ControllerChoice::LegacyUsbBox { .. } => ControllerKind::LegacyUsbBox,
             ControllerChoice::OsrpSerial { .. } => ControllerKind::OsrpSerial,
             ControllerChoice::OsrpTcp { .. } => ControllerKind::OsrpTcp,
@@ -461,8 +462,8 @@ impl ControllerChoice {
     /// The highest input number the controller may have.
     fn max_input(&self) -> u8 {
         match self {
-            ControllerChoice::LegacyUsbBox { .. } => USB_BOX_MAX_PINS,
-            ControllerChoice::LegacyArduinoDue { .. } => LEGACY_MAX_INPUT,
+            ControllerChoice::LegacyUsbBox { .. } => LEGACY_USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyDue { .. } => LEGACY_DUE_MAX_INPUT,
             _ => MAX_INPUT,
         }
     }
@@ -470,8 +471,8 @@ impl ControllerChoice {
     /// The highest output number the controller may have.
     fn max_output(&self) -> u8 {
         match self {
-            ControllerChoice::LegacyUsbBox { .. } => USB_BOX_MAX_PINS,
-            ControllerChoice::LegacyArduinoDue { .. } => LEGACY_MAX_OUTPUT,
+            ControllerChoice::LegacyUsbBox { .. } => LEGACY_USB_BOX_MAX_PINS,
+            ControllerChoice::LegacyDue { .. } => LEGACY_DUE_MAX_OUTPUT,
             _ => MAX_OUTPUT,
         }
     }
@@ -1024,8 +1025,8 @@ impl TrackProfile {
                     halts: options.halts,
                     own_start_lights: options.own_start_lights,
                 }),
-                ControllerChoice::LegacyArduinoDue { port } => {
-                    Some(ControllerFile::LegacyArduinoDue { port: port.clone() })
+                ControllerChoice::LegacyDue { port } => {
+                    Some(ControllerFile::LegacyDue { port: port.clone() })
                 }
                 ControllerChoice::LegacyUsbBox { box_number } => {
                     Some(ControllerFile::LegacyUsbBox {
@@ -1354,9 +1355,8 @@ enum ControllerFile {
         #[serde(default, skip_serializing_if = "is_false")]
         own_start_lights: bool,
     },
-    LegacyArduinoDue {
-        port: String,
-    },
+    #[serde(rename = "legacy_arduino_due")]
+    LegacyDue { port: String },
     LegacyUsbBox {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         box_number: Option<u8>,
@@ -2841,7 +2841,7 @@ mod tests {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(
             profile.controller,
-            ControllerChoice::LegacyArduinoDue {
+            ControllerChoice::LegacyDue {
                 port: "/dev/ttyACM0".into()
             }
         );
@@ -2940,7 +2940,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_track_on_the_usb_box() {
+    fn reads_a_track_on_the_legacy_usb_box() {
         let mut value = wired_track_json();
         value["controller"] = json!({"kind": "legacy_usb_box", "box_number": 2});
         let profile = track(value.clone()).unwrap();

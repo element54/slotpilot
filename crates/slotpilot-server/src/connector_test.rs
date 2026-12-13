@@ -84,11 +84,11 @@ impl TestSpec {
                 ..
             } => (Some(format!("uid {uid}")), None),
             TestSpec::Legacy {
-                device: Device::Serial(port) | Device::Osrp(port),
+                device: Device::LegacyDue(port) | Device::Osrp(port),
                 ..
             } => (Some(port.clone()), None),
             TestSpec::Legacy {
-                device: Device::UsbBox(number),
+                device: Device::LegacyUsbBox(number),
                 ..
             } => (None, *number),
             TestSpec::Simulator { .. } => (None, None),
@@ -362,24 +362,24 @@ pub struct TestStatus {
 /// A legacy controller with the controls a test needs.
 #[derive(Clone)]
 pub enum Hardware {
-    Due(Arc<LegacyDueController>),
-    UsbBox(Arc<LegacyUsbBoxController>),
+    LegacyDue(Arc<LegacyDueController>),
+    LegacyUsbBox(Arc<LegacyUsbBoxController>),
     Osrp(Arc<OsrpController>),
 }
 
 impl Hardware {
     fn input_count(&self) -> u8 {
         match self {
-            Hardware::Due(due) => due.board().inputs(),
-            Hardware::UsbBox(usb_box) => usb_box.identity().kind.inputs(),
+            Hardware::LegacyDue(due) => due.board().inputs(),
+            Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.inputs(),
             Hardware::Osrp(device) => pin_count(device.info().inputs),
         }
     }
 
     fn output_count(&self) -> u8 {
         match self {
-            Hardware::Due(due) => due.board().outputs(),
-            Hardware::UsbBox(usb_box) => usb_box.identity().kind.outputs(),
+            Hardware::LegacyDue(due) => due.board().outputs(),
+            Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.outputs(),
             // As its `io` gives them: up to the highest output pin.
             Hardware::Osrp(device) => pin_count(device.info().outputs),
         }
@@ -387,8 +387,8 @@ impl Hardware {
 
     fn inputs(&self) -> Inputs {
         match self {
-            Hardware::Due(due) => Inputs::from(due.inputs()),
-            Hardware::UsbBox(usb_box) => Inputs::from(usb_box.inputs()),
+            Hardware::LegacyDue(due) => Inputs::from(due.inputs()),
+            Hardware::LegacyUsbBox(usb_box) => Inputs::from(usb_box.inputs()),
             Hardware::Osrp(device) => device.inputs(),
         }
     }
@@ -396,8 +396,8 @@ impl Hardware {
     /// Why the connection ended, once it has.
     fn ended(&self) -> Option<String> {
         match self {
-            Hardware::Due(due) => due.ended(),
-            Hardware::UsbBox(usb_box) => usb_box.ended(),
+            Hardware::LegacyDue(due) => due.ended(),
+            Hardware::LegacyUsbBox(usb_box) => usb_box.ended(),
             Hardware::Osrp(device) => device.ended(),
         }
         .map(|ended| ended.to_string())
@@ -418,8 +418,8 @@ impl Hardware {
             })
         };
         match self {
-            Hardware::Due(due) => due.set_outputs(mask()),
-            Hardware::UsbBox(usb_box) => usb_box.set_outputs(mask()),
+            Hardware::LegacyDue(due) => due.set_outputs(mask()),
+            Hardware::LegacyUsbBox(usb_box) => usb_box.set_outputs(mask()),
             Hardware::Osrp(device) => {
                 let Some(outputs) = outputs else {
                     device.set_outputs(None);
@@ -481,15 +481,15 @@ impl Hardware {
     /// The box number of a USB box; 1 if its firmware does not know it.
     fn box_number(&self) -> Option<u8> {
         match self {
-            Hardware::Due(_) | Hardware::Osrp(_) => None,
-            Hardware::UsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
+            Hardware::LegacyDue(_) | Hardware::Osrp(_) => None,
+            Hardware::LegacyUsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
 
     fn controller(&self) -> Arc<dyn Controller> {
         match self {
-            Hardware::Due(due) => due.clone(),
-            Hardware::UsbBox(usb_box) => usb_box.clone(),
+            Hardware::LegacyDue(due) => due.clone(),
+            Hardware::LegacyUsbBox(usb_box) => usb_box.clone(),
             Hardware::Osrp(device) => device.clone(),
         }
     }
@@ -522,7 +522,7 @@ impl From<LegacyDue> for Opened {
     fn from(legacy: LegacyDue) -> Opened {
         Opened {
             connection: legacy.connection,
-            hardware: Hardware::Due(legacy.controller),
+            hardware: Hardware::LegacyDue(legacy.controller),
             inputs: legacy.inputs,
         }
     }
@@ -532,7 +532,7 @@ impl From<LegacyUsbBox> for Opened {
     fn from(usb_box: LegacyUsbBox) -> Opened {
         Opened {
             connection: usb_box.connection,
-            hardware: Hardware::UsbBox(usb_box.controller),
+            hardware: Hardware::LegacyUsbBox(usb_box.controller),
             inputs: usb_box.inputs,
         }
     }
@@ -570,11 +570,11 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
             })
             .map(|(device, _)| Opened::from(device))
         }
-        Device::Serial(port) => due::open_port(port)
+        Device::LegacyDue(port) => due::open_port(port)
             .and_then(|port| due::start(Tap::new(port, sink), config, due::Timing::default()))
             .map(Opened::from)
             .map_err(Failure::from),
-        Device::UsbBox(number) => {
+        Device::LegacyUsbBox(number) => {
             usbbox::open_with(*number, config, |transport| Tap::new(transport, sink))
                 .map(Opened::from)
                 .map_err(Failure::from)
@@ -701,10 +701,10 @@ impl ConnectorTest {
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
             TestSpec::Legacy { device, .. } => match device {
-                Device::Serial(port) | Device::Osrp(port) => !port.trim().is_empty(),
+                Device::LegacyDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
                 Device::OsrpTcp(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
-                Device::UsbBox(number) => *number != Some(0),
+                Device::LegacyUsbBox(number) => *number != Some(0),
             },
         };
         if !valid {
@@ -1239,7 +1239,7 @@ mod tests {
         Link,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
     ) {
-        let (test, link, boards, _boxes, _devices) = fixture_with_boxes(idle_stop);
+        let (test, link, boards, _boxes, _devices) = fixture_with_legacy_usb_boxes(idle_stop);
         (test, link, boards)
     }
 
@@ -1248,7 +1248,7 @@ mod tests {
     /// device's with the watchdog time it was opened with) comes out of the
     /// last two channels.
     #[allow(clippy::type_complexity)]
-    fn fixture_with_boxes(
+    fn fixture_with_legacy_usb_boxes(
         idle_stop: Duration,
     ) -> (
         ConnectorTest,
@@ -1269,8 +1269,8 @@ mod tests {
         let busy = Arc::new(Mutex::new(2));
         let opener: TestOpener = Arc::new(move |device, config, watchdog, sink| {
             let port = match device {
-                Device::Serial(port) => port,
-                Device::UsbBox(None | Some(1)) => {
+                Device::LegacyDue(port) => port,
+                Device::LegacyUsbBox(None | Some(1)) => {
                     let (fake, state) = FakeBox::new();
                     let _ = box_sender.lock().unwrap().send(state);
                     let timing = slotpilot_cc_legacy::usbbox::Timing {
@@ -1285,7 +1285,7 @@ mod tests {
                     .map(Opened::from)
                     .map_err(Failure::from);
                 }
-                Device::UsbBox(number) => {
+                Device::LegacyUsbBox(number) => {
                     let number = number.unwrap_or_default();
                     return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(number).into());
                 }
@@ -1341,7 +1341,7 @@ mod tests {
 
     #[test]
     fn an_osrp_device_is_tested_by_its_port() {
-        let (test, link, _boards, _boxes, devices) = fixture_with_boxes(WAIT);
+        let (test, link, _boards, _boxes, devices) = fixture_with_legacy_usb_boxes(WAIT);
         let (seen_sender, seen) = std::sync::mpsc::channel();
         let seen_sender = Mutex::new(seen_sender);
         let test = test.on_connected(Arc::new(move |info: &ControllerInfo| {
@@ -1454,9 +1454,9 @@ mod tests {
         }
     }
 
-    fn legacy(port: &str) -> TestSpec {
+    fn legacy_due(port: &str) -> TestSpec {
         TestSpec::Legacy {
-            device: Device::Serial(port.into()),
+            device: Device::LegacyDue(port.into()),
             watchdog: None,
         }
     }
@@ -1481,7 +1481,7 @@ mod tests {
     #[test]
     fn a_lost_connection_is_logged_with_its_reason() {
         let (test, _link, boards) = fixture(WAIT);
-        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         board.lock().unwrap().unplugged = true;
@@ -1493,14 +1493,14 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_test_logs_events_and_input_changes() {
+    fn a_legacy_due_test_logs_events_and_input_changes() {
         let (test, link, boards) = fixture(WAIT);
-        test.start(legacy("/dev/ttyACM0"), false).unwrap();
-        assert_eq!(test.start(legacy("x"), false), Err(TestError::Running));
+        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
+        assert_eq!(test.start(legacy_due("x"), false), Err(TestError::Running));
         let board = boards.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
-        assert_eq!(status.kind, Some(ControllerKind::LegacyArduinoDue));
+        assert_eq!(status.kind, Some(ControllerKind::LegacyDue));
         assert_eq!(status.lanes, 0);
         let io = status.io.unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
@@ -1512,7 +1512,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 &LogItem::Connecting {
-                    controller: ControllerKind::LegacyArduinoDue,
+                    controller: ControllerKind::LegacyDue,
                     port: Some("/dev/ttyACM0".into()),
                     box_number: None,
                 },
@@ -1563,10 +1563,10 @@ mod tests {
     }
 
     #[test]
-    fn a_usb_box_is_tested_as_the_arduino_due_is() {
-        let (test, link, _boards, boxes, _devices) = fixture_with_boxes(WAIT);
+    fn a_legacy_usb_box_is_tested_as_the_legacy_due_is() {
+        let (test, link, _boards, boxes, _devices) = fixture_with_legacy_usb_boxes(WAIT);
         let spec = |number| TestSpec::Legacy {
-            device: Device::UsbBox(number),
+            device: Device::LegacyUsbBox(number),
             watchdog: None,
         };
         assert_eq!(test.start(spec(Some(0)), false), Err(TestError::Invalid));
@@ -1646,7 +1646,7 @@ mod tests {
     #[test]
     fn raw_bytes_are_logged_on_request() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(legacy("/dev/ttyACM0"), true).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), true).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert!(status.raw);
         assert!(has(&status, |item| *item == LogItem::Sent { hex: "49".into() }));
@@ -1663,7 +1663,7 @@ mod tests {
     fn outputs_are_set_directly_and_handed_back() {
         let (test, _link, boards) = fixture(WAIT);
         assert_eq!(test.set_outputs(None), Err(TestError::NotRunning));
-        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         let mut outputs = vec![false; 15];
@@ -1692,7 +1692,7 @@ mod tests {
     #[test]
     fn a_port_that_does_not_answer_fails_and_frees_the_link() {
         let (test, link, _boards) = fixture(WAIT);
-        test.start(legacy("missing"), false).unwrap();
+        test.start(legacy_due("missing"), false).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Failed);
         assert!(has(&status, |item| matches!(
             item,
@@ -1714,7 +1714,7 @@ mod tests {
     #[test]
     fn a_busy_port_is_tried_again() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(legacy("busy"), false).unwrap();
+        test.start(legacy_due("busy"), false).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         test.stop().unwrap();
     }
@@ -1745,7 +1745,7 @@ mod tests {
     #[test]
     fn a_test_nobody_looks_at_ends_by_itself() {
         let (test, link, _boards) = fixture(Duration::from_millis(100));
-        test.start(legacy("/dev/ttyACM0"), false).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
         thread::sleep(Duration::from_millis(400));
         let status = test.status(0);
         assert_eq!(status.state, TestState::Stopped);

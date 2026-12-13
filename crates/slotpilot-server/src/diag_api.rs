@@ -1079,7 +1079,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_usb_box_is_tested_by_its_box_number() {
+    async fn a_legacy_usb_box_is_tested_by_its_box_number() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";

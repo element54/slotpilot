@@ -39,10 +39,10 @@ const CHECK_EVERY: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Device {
     /// The Arduino Due controller on this serial port.
-    Serial(String),
+    LegacyDue(String),
     /// The USB box with this box number, or without one the only box
     /// plugged in.
-    UsbBox(Option<u8>),
+    LegacyUsbBox(Option<u8>),
     /// An OSRP device on this serial port.
     Osrp(String),
     /// An OSRP device on the network.
@@ -55,8 +55,8 @@ impl Device {
     /// What kind of controller it is.
     pub fn kind(&self) -> ControllerKind {
         match self {
-            Device::Serial(_) => ControllerKind::LegacyArduinoDue,
-            Device::UsbBox(_) => ControllerKind::LegacyUsbBox,
+            Device::LegacyDue(_) => ControllerKind::LegacyDue,
+            Device::LegacyUsbBox(_) => ControllerKind::LegacyUsbBox,
             Device::Osrp(_) => ControllerKind::OsrpSerial,
             Device::OsrpTcp(_) => ControllerKind::OsrpTcp,
             Device::OsrpBle(_) => ControllerKind::OsrpBle,
@@ -66,8 +66,8 @@ impl Device {
     /// The serial port, for a device on one.
     pub fn port(&self) -> Option<&str> {
         match self {
-            Device::Serial(port) | Device::Osrp(port) => Some(port),
-            Device::UsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => None,
+            Device::LegacyDue(port) | Device::Osrp(port) => Some(port),
+            Device::LegacyUsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => None,
         }
     }
 
@@ -89,7 +89,7 @@ impl Device {
             Device::Osrp(port) => Some(format!("serial:{port}")),
             Device::OsrpTcp(target) => Some(format!("tcp:{target}")),
             Device::OsrpBle(uid) => Some(format!("ble:{uid}")),
-            Device::Serial(_) | Device::UsbBox(_) => None,
+            Device::LegacyDue(_) | Device::LegacyUsbBox(_) => None,
         }
     }
 
@@ -142,7 +142,7 @@ impl Wanted {
 
     fn box_number(&self) -> Option<u8> {
         match self.device() {
-            Some(Device::UsbBox(number)) => *number,
+            Some(Device::LegacyUsbBox(number)) => *number,
             _ => None,
         }
     }
@@ -178,8 +178,10 @@ impl Attach {
                     own_start_lights: options.own_start_lights,
                 });
             }
-            ControllerChoice::LegacyArduinoDue { port } => (Device::Serial(port.clone()), None),
-            ControllerChoice::LegacyUsbBox { box_number } => (Device::UsbBox(*box_number), None),
+            ControllerChoice::LegacyDue { port } => (Device::LegacyDue(port.clone()), None),
+            ControllerChoice::LegacyUsbBox { box_number } => {
+                (Device::LegacyUsbBox(*box_number), None)
+            }
             ControllerChoice::OsrpSerial { port, watchdog_ms } => {
                 (Device::Osrp(port.clone()), watchdog(watchdog_ms))
             }
@@ -903,10 +905,10 @@ pub fn hardware_opener(
                     },
                 )
             }
-            Device::Serial(port) => due::open(port, config)
+            Device::LegacyDue(port) => due::open(port, config)
                 .map(Opened::from)
                 .map_err(Failure::from),
-            Device::UsbBox(number) => usbbox::open(*number, config)
+            Device::LegacyUsbBox(number) => usbbox::open(*number, config)
                 .map(Opened::from)
                 .map_err(Failure::from),
             Device::Osrp(port) => {
@@ -919,15 +921,15 @@ pub fn hardware_opener(
     Box::new(move |device, config, watchdog, session| {
         log.note(&format!("opening {device:?}"));
         let opened = match device {
-            Device::Serial(port) => due::open_port(port)
+            Device::LegacyDue(port) => due::open_port(port)
                 .and_then(|port| {
                     due::start(Tap::new(port, log.sink()), config, due::Timing::default())
                 })
-                .map(|legacy| logged_due(legacy, &log))
+                .map(|legacy| logged_legacy_due(legacy, &log))
                 .map_err(Failure::from),
-            Device::UsbBox(number) => {
+            Device::LegacyUsbBox(number) => {
                 usbbox::open_with(*number, config, |transport| Tap::new(transport, log.sink()))
-                    .map(|usb_box| logged_usb_box(usb_box, &log))
+                    .map(|usb_box| logged_legacy_usb_box(usb_box, &log))
                     .map_err(Failure::from)
             }
             Device::Osrp(port) => {
@@ -978,7 +980,7 @@ pub fn hardware_opener(
 }
 
 /// An Arduino Due controller whose events go to `log`.
-fn logged_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
+fn logged_legacy_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
     let board = legacy.controller.board();
     log.note(&format!(
         "connected: {} inputs, {} outputs, firmware {}",
@@ -1027,7 +1029,7 @@ fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
 }
 
 /// A USB box whose events go to `log`.
-fn logged_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> Opened {
+fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> Opened {
     let identity = usb_box.controller.identity();
     log.note(&format!(
         "connected: box {}, {:?}, firmware {}",
@@ -1381,7 +1383,7 @@ pub(crate) mod tests {
 
     /// Two lanes on inputs 1 and 2, relays on outputs 3 and 4, chaos
     /// buttons on input 5 (lane 2) and 6 (no lane).
-    fn legacy_track(port: &str) -> TrackProfile {
+    fn legacy_due_track(port: &str) -> TrackProfile {
         let lane = |sensor: u8, relay: u8| LaneProfile {
             color: "#ff0000".into(),
             min_lap: Duration::from_secs(1),
@@ -1402,7 +1404,7 @@ pub(crate) mod tests {
             name: "Track".into(),
             grid: Grid::BeforeLine,
             lanes: vec![lane(1, 3), second],
-            controller: ControllerChoice::LegacyArduinoDue { port: port.into() },
+            controller: ControllerChoice::LegacyDue { port: port.into() },
             chaos_buttons: vec![ChaosInput::button(6, slotpilot_store::Level::Low)],
             start_lights: None,
         }
@@ -1410,7 +1412,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_track_hands_its_start_lights_to_the_controller() {
-        let mut track = legacy_track("/dev/ttyACM0");
+        let mut track = legacy_due_track("/dev/ttyACM0");
         let Wanted::Legacy { config, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
@@ -1444,11 +1446,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_track_asks_for_its_controller_and_wiring() {
-        let mut track = legacy_track("/dev/ttyACM0");
+        let mut track = legacy_due_track("/dev/ttyACM0");
         let Wanted::Legacy { device, config, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
-        assert_eq!(device, Device::Serial("/dev/ttyACM0".into()));
+        assert_eq!(device, Device::LegacyDue("/dev/ttyACM0".into()));
         assert_eq!(config.lanes.len(), 2);
         assert_eq!(config.lanes[1].sensor.number, 2);
         assert_eq!(config.lanes[1].sensor.active, Level::Low);
@@ -1500,7 +1502,7 @@ pub(crate) mod tests {
         };
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
         ));
         track.lanes[1].refuel = LaneRefuel::StartFinish;
 
@@ -1529,7 +1531,7 @@ pub(crate) mod tests {
         track.lanes[0].timing_points[0].sensor = None;
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
         ));
         track.lanes[0].timing_points.clear();
         track.lanes[0].speed_trap = Some(SpeedTrap::Sensors {
@@ -1539,7 +1541,7 @@ pub(crate) mod tests {
         });
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
         ));
         track.lanes[0].speed_trap = None;
         track.lanes[1].speed_trap = None;
@@ -1547,7 +1549,7 @@ pub(crate) mod tests {
         track.lanes[0].sensor = None;
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyArduinoDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
         ));
         track.controller = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
@@ -1572,26 +1574,26 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_track_on_the_usb_box_asks_for_the_box_by_its_number() {
-        let mut track = legacy_track("");
+    fn a_track_on_the_legacy_usb_box_asks_for_the_box_by_its_number() {
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
         };
         let Wanted::Legacy { device, config, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
-        assert_eq!(device, Device::UsbBox(Some(2)));
+        assert_eq!(device, Device::LegacyUsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.number, 2);
         // Without a number: whichever single box is plugged in.
         track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
         let Wanted::Legacy { device, .. } = wanted(&track) else {
             panic!("legacy expected");
         };
-        assert_eq!(device, Device::UsbBox(None));
+        assert_eq!(device, Device::LegacyUsbBox(None));
     }
 
     #[test]
-    fn says_why_a_usb_box_cannot_be_opened() {
+    fn says_why_a_legacy_usb_box_cannot_be_opened() {
         use slotpilot_cc_legacy::usbbox::OpenError as BoxError;
         use std::io::{Error, ErrorKind};
         for (error, code) in [
@@ -1620,11 +1622,11 @@ pub(crate) mod tests {
 
     /// Opens a fake legacy controller for every port but `missing`, where
     /// nothing answers; each fake's state comes out of the channel. Fake
-    /// USB boxes are only there with [`fake_box_opener`].
-    pub(crate) fn fake_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
+    /// USB boxes are only there with [`fake_legacy_usb_box_opener`].
+    pub(crate) fn fake_legacy_due_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
         let (sender, boards) = mpsc::channel();
         let opener: Opener = Box::new(move |device, config, _watchdog, _session| {
-            let Device::Serial(port) = device else {
+            let Device::LegacyDue(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
             if port == "missing" {
@@ -1641,10 +1643,11 @@ pub(crate) mod tests {
 
     /// Opens a fake USB box with box number 1, asked for by its number or
     /// without one; there is no other box.
-    pub(crate) fn fake_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
+    pub(crate) fn fake_legacy_usb_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>)
+    {
         let (sender, boxes) = mpsc::channel();
         let opener: Opener = Box::new(move |device, config, _watchdog, _session| {
-            let Device::UsbBox(None | Some(1)) = device else {
+            let Device::LegacyUsbBox(None | Some(1)) = device else {
                 return Err(usbbox::OpenError::NoSuchBox(2).into());
             };
             let (fake, state) = FakeBox::new();
@@ -1703,7 +1706,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpBle {
             uid: "F00D".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
@@ -1743,7 +1746,7 @@ pub(crate) mod tests {
             hardware_opener(None, OsrpNetwork::default(), bluetooth),
             mpsc::channel().1,
         );
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpBle {
             uid: "F00D".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
@@ -1780,7 +1783,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
@@ -1827,7 +1830,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
@@ -1871,7 +1874,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_device_asked_for_by_its_uid_shows_it() {
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Uid("7C1F".into()),
             watchdog_ms: OSRP_WATCHDOG_MS,
@@ -1889,7 +1892,7 @@ pub(crate) mod tests {
         let (opener, devices) = fake_osrp_opener();
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_250,
@@ -1956,7 +1959,7 @@ pub(crate) mod tests {
             timing(),
         )
         .unwrap();
-        let opened = logged_due(legacy, &log);
+        let opened = logged_legacy_due(legacy, &log);
         log_with(&log, "connected: 32 inputs, 15 outputs, firmware 1.5");
         state.lock().unwrap().event(IDLE & !0b1);
         assert!(matches!(
@@ -1974,7 +1977,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_logged_usb_box_names_itself() {
+    fn a_logged_legacy_usb_box_names_itself() {
         let folder = tempfile::tempdir().unwrap();
         let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
         let (fake, _state) = FakeBox::new();
@@ -1988,7 +1991,7 @@ pub(crate) mod tests {
             timing,
         )
         .unwrap();
-        let _opened = logged_usb_box(usb_box, &log);
+        let _opened = logged_legacy_usb_box(usb_box, &log);
         let text = log_with(&log, "connected: box 1, ");
         assert!(text.contains("\t\t→ "), "{text}");
     }
@@ -2018,7 +2021,7 @@ pub(crate) mod tests {
 
     impl Harness {
         fn new() -> Harness {
-            let (opener, boards) = fake_opener();
+            let (opener, boards) = fake_legacy_due_opener();
             Harness::with(opener, boards)
         }
 
@@ -2107,16 +2110,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn connects_the_legacy_controller_and_passes_its_events_on() {
+    fn connects_the_legacy_due_and_passes_its_events_on() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
         assert_eq!(harness.link.status().state, ControllerState::Connecting);
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         let status = harness.link.status();
-        assert_eq!(status.kind, ControllerKind::LegacyArduinoDue);
+        assert_eq!(status.kind, ControllerKind::LegacyDue);
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM0"));
         assert!(!harness.link.simulated());
 
@@ -2142,11 +2145,11 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn connects_the_usb_box_and_passes_its_events_on() {
-        let (opener, boxes) = fake_box_opener();
+    fn connects_the_legacy_usb_box_and_passes_its_events_on() {
+        let (opener, boxes) = fake_legacy_usb_box_opener();
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
         harness.link.want(wanted(&track));
         // Without a number, the box's own shows once it is connected.
@@ -2180,7 +2183,7 @@ pub(crate) mod tests {
     fn shows_why_a_controller_cannot_be_opened_and_tries_again() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_track("missing")));
+        harness.link.want(wanted(&legacy_due_track("missing")));
         harness.until(|report| matches!(report, Report::Changed));
         let status = harness.link.status();
         assert_eq!(status.state, ControllerState::Failed);
@@ -2195,7 +2198,7 @@ pub(crate) mod tests {
     fn reports_a_lost_connection_and_reconnects() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         board.lock().unwrap().unplugged = true;
@@ -2215,7 +2218,7 @@ pub(crate) mod tests {
     fn a_connector_test_takes_the_port_until_it_is_over() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
 
@@ -2235,7 +2238,7 @@ pub(crate) mod tests {
         thread::sleep(Duration::from_millis(30));
         assert_eq!(harness.link.status().state, ControllerState::Testing);
 
-        harness.link.want(wanted(&legacy_track("/dev/ttyACM0")));
+        harness.link.want(wanted(&legacy_due_track("/dev/ttyACM0")));
         harness.link.suspend(false);
         harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
@@ -2245,7 +2248,7 @@ pub(crate) mod tests {
     fn a_profile_that_cannot_be_used_shows_why() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("/dev/ttyACM0");
+        let mut track = legacy_due_track("/dev/ttyACM0");
         track.lanes[1].sensor = None;
         harness.link.want(wanted(&track));
         harness.until(|report| matches!(report, Report::Changed));
@@ -2260,7 +2263,7 @@ pub(crate) mod tests {
         devices: &mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>,
     ) -> Arc<Mutex<osrp::fake::FakeState>> {
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_250,
@@ -2332,7 +2335,7 @@ pub(crate) mod tests {
     }
 
     fn osrp_track(port: &str) -> TrackProfile {
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpSerial {
             port: port.into(),
             watchdog_ms: 3_000,
@@ -2430,7 +2433,7 @@ pub(crate) mod tests {
         fake.lock().unwrap().held_elsewhere = true;
         let harness = Harness::with(same_osrp_device_opener(fake.clone()), mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_000,
@@ -2448,7 +2451,7 @@ pub(crate) mod tests {
         let (_, fake) = osrp::fake::FakeDevice::new();
         let harness = Harness::with(same_osrp_device_opener(fake.clone()), mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_track("");
+        let mut track = legacy_due_track("");
         track.controller = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_000,
