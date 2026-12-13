@@ -468,7 +468,7 @@ async fn serve(
             auth: auth.clone(),
             app: app.clone(),
             test: ConnectorTest::new(
-                app.link().clone(),
+                app.links().clone(),
                 connector_test::hardware_test_opener(osrp_network.clone(), osrp_bluetooth.clone()),
                 TestTiming::default(),
             )

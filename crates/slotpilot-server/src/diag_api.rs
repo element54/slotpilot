@@ -840,7 +840,7 @@ mod tests {
             .unwrap()
             .token;
         let test = ConnectorTest::new(
-            app.link().clone(),
+            app.links().clone(),
             std::sync::Arc::new(|_: &crate::connector::Device, _, _, _| {
                 Err(slotpilot_cc_legacy::due::OpenError::NoAnswer.into())
             }),

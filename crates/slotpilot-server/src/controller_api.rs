@@ -31,7 +31,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::{Auth, unix_now};
-use crate::connector::Device;
+use crate::connector::{Device, same_port};
 use crate::diag_api::UsbDeviceDto;
 use crate::firmware::{
     FirmwareUpdates, ImageInfo, MAX_IMAGE_BYTES, Source, UpdateJob, UpdateStatus, fits_board,
@@ -200,39 +200,6 @@ fn is_profile_uid(app: &App, uid: &str) -> bool {
         .and_then(|link| crate::connector::Target::kept_session(app, &link))
         .is_some_and(|kept| kept.uid.eq_ignore_ascii_case(uid));
     named || connected || kept
-}
-
-/// Whether two serial port names name the same port: the same name, a
-/// COM port in any case and with or without `\\.\` before it (never
-/// opened to tell), macOS's `/dev/tty.X` and `/dev/cu.X`, or the same
-/// device once links such as `/dev/serial/by-id/…` are resolved.
-fn same_port(a: &str, b: &str) -> bool {
-    fn plain(name: &str) -> String {
-        let name = name.strip_prefix(r"\\.\").unwrap_or(name);
-        let is_com = name
-            .get(..3)
-            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
-            && name.len() > 3
-            && name[3..].chars().all(|c| c.is_ascii_digit());
-        if is_com {
-            return name.to_ascii_uppercase();
-        }
-        match name.strip_prefix("/dev/tty.") {
-            Some(rest) => format!("/dev/cu.{rest}"),
-            None => name.to_owned(),
-        }
-    }
-    let (a, b) = (plain(a), plain(b));
-    if a == b {
-        return true;
-    }
-    if !a.starts_with('/') || !b.starts_with('/') {
-        return false;
-    }
-    match (std::fs::canonicalize(&a), std::fs::canonicalize(&b)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
 }
 
 /// What opening a session with the device found `target` came to.

@@ -7,13 +7,16 @@
 //! chaos buttons can be pressed.
 //!
 //! A test of a hardware controller takes the device: the service's own
-//! connection is suspended ([`Link::suspend`]) until the test ends.
+//! connections that may be to it are suspended
+//! ([`Links::suspend_matching`]: the same port, USB box, uid or address)
+//! until the test ends, while the other devices of the track stay
+//! connected; a simulator test takes none.
 //! A test nobody looks at any more ends by itself.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,14 +29,14 @@ use slotpilot_cc_legacy::{
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimOptions, Simulator};
 use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
-use slotpilot_core::LockExt;
+use slotpilot_core::{CondvarExt, LockExt};
 
 use slotpilot_core::time::saturating_millis;
 use slotpilot_store::ControllerKind;
 
 use crate::app::{IoDto, PinNameDto};
 use crate::bytes::spaced_hex;
-use crate::connector::{Device, Failure, Link, OsrpBluetooth, OsrpNetwork};
+use crate::connector::{Device, Failure, Links, OsrpBluetooth, OsrpNetwork};
 use crate::devices::DeviceId;
 use crate::protocol::ControllerError;
 
@@ -46,6 +49,9 @@ const POLL: Duration = Duration::from_millis(5);
 
 /// How long to wait at most for a hardware controller to close its port.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
+/// How long to wait at most for a test to be over: its port closed and
+/// the service's connections given back.
+const FINISH_WAIT: Duration = Duration::from_secs(5);
 
 /// The most lanes a simulator test may have: as many as the simulator
 /// offers.
@@ -636,6 +642,10 @@ struct Inner {
     reconfigure: bool,
     sim: Option<Simulator>,
     sim_controller: Option<Arc<dyn Controller>>,
+    /// The thread of the last test still runs: it may still close the
+    /// port and give the service's connections back after its state
+    /// says it ended.
+    running: bool,
 }
 
 impl Inner {
@@ -657,8 +667,10 @@ impl Inner {
 #[derive(Clone)]
 pub struct ConnectorTest {
     inner: Arc<Mutex<Inner>>,
+    /// Told when the thread of a test is over.
+    finished: Arc<Condvar>,
     raw: Arc<AtomicBool>,
-    link: Link,
+    links: Links,
     opener: TestOpener,
     timing: TestTiming,
     connected: Option<Seen>,
@@ -669,7 +681,7 @@ pub struct ConnectorTest {
 pub type Seen = Arc<dyn Fn(&ControllerInfo) + Send + Sync>;
 
 impl ConnectorTest {
-    pub fn new(link: Link, opener: TestOpener, timing: TestTiming) -> ConnectorTest {
+    pub fn new(links: Links, opener: TestOpener, timing: TestTiming) -> ConnectorTest {
         let now = Instant::now();
         ConnectorTest {
             inner: Arc::new(Mutex::new(Inner {
@@ -687,9 +699,11 @@ impl ConnectorTest {
                 reconfigure: false,
                 sim: None,
                 sim_controller: None,
+                running: false,
             })),
+            finished: Arc::new(Condvar::new()),
             raw: Arc::new(AtomicBool::new(false)),
-            link,
+            links,
             opener,
             timing,
             connected: None,
@@ -731,6 +745,13 @@ impl ConnectorTest {
             if inner.state.active() {
                 return Err(TestError::Running);
             }
+            // The last test has ended but may still be giving its device
+            // back.
+            inner = self.until_finished(inner);
+            if inner.running {
+                return Err(TestError::Running);
+            }
+            inner.running = true;
             let now = Instant::now();
             inner.spec = Some(spec.clone());
             inner.device = device;
@@ -772,22 +793,43 @@ impl ConnectorTest {
         let test = self.clone();
         thread::Builder::new()
             .name("connector-test".into())
-            .spawn(move || match events {
-                Some(connection) => test.run_simulator(&connection),
-                None => test.run_hardware(&spec),
+            .spawn(move || {
+                match events {
+                    Some(connection) => test.run_simulator(&connection),
+                    None => test.run_hardware(&spec),
+                }
+                test.lock().running = false;
+                test.finished.notify_all();
             })
             .expect("the connector test thread starts");
         Ok(())
     }
 
-    /// Ends the test under way.
+    /// Ends the test under way and waits until it is over: its port
+    /// closed and the service's connections given back, so that another
+    /// test may start at once.
     pub fn stop(&self) -> Result<(), TestError> {
         let mut inner = self.lock();
         if !inner.state.active() {
             return Err(TestError::NotRunning);
         }
         inner.stop = true;
+        drop(self.until_finished(inner));
         Ok(())
+    }
+
+    /// Waits until the thread of the last test is over, at most
+    /// [`FINISH_WAIT`].
+    fn until_finished<'a>(&self, mut inner: MutexGuard<'a, Inner>) -> MutexGuard<'a, Inner> {
+        let deadline = Instant::now() + FINISH_WAIT;
+        while inner.running {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            inner = self.finished.wait_timeout_or_recover(inner, left).0;
+        }
+        inner
     }
 
     /// Whether raw bytes are logged from now on.
@@ -984,13 +1026,15 @@ impl ConnectorTest {
         }
     }
 
-    /// Tests a hardware controller, with the service's own connection
-    /// suspended meanwhile.
+    /// Tests a hardware controller, with the service's own connections
+    /// that may be to it suspended meanwhile. An OSRP device allows one
+    /// session at a time, so its links are suspended as a legacy
+    /// controller's port is.
     fn run_hardware(&self, spec: &TestSpec) {
         let TestSpec::Hardware { device, watchdog } = spec else {
             return;
         };
-        self.link.suspend(true);
+        let suspended = self.links.suspend_matching(device);
         loop {
             let pins = self.lock().pin_setup.clone();
             let Some(config) = spec.config(&pins) else {
@@ -1006,7 +1050,9 @@ impl ConnectorTest {
                 box_number,
             });
         }
-        self.link.suspend(false);
+        for link in suspended {
+            link.suspend(false);
+        }
     }
 
     /// Tests the controller until the test ends (`false`) or its pins are
@@ -1232,7 +1278,7 @@ fn hardware_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<Lo
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
     use slotpilot_cc_legacy::due::{OpenError, Timing, start};
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
@@ -1253,17 +1299,61 @@ mod tests {
         }
     }
 
+    /// The main device on `/dev/ttyACM0`, an OSRP device on `/dev/ttyACM1`,
+    /// the USB box number 1 and a further device on a port no test takes.
+    const FIXTURE_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Fixture",
+        "grid": "past_line",
+        "devices": [
+            {"id": "due", "name": "Due", "main": true,
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}},
+            {"id": "serial", "name": "Serial", "on_failure": "warn",
+             "connection": {"kind": "osrp_serial", "port": "/dev/ttyACM1"}},
+            {"id": "box", "name": "Box", "on_failure": "warn",
+             "connection": {"kind": "legacy_usb_box", "box_number": 1}},
+            {"id": "other", "name": "Other", "on_failure": "warn",
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM5"}}
+        ],
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "sensor": {"device": "due", "input": 1, "active": "low"}}
+        ]
+    }"##;
+
+    /// The ids of the devices whose links a test holds.
+    fn testing(links: &Links) -> Vec<String> {
+        links
+            .all()
+            .into_iter()
+            .filter(|(_, link)| link.status().state == DeviceState::Testing)
+            .map(|(id, _)| id.as_str().to_owned())
+            .collect()
+    }
+
+    /// Opens a fake Arduino Due on any port.
+    pub(crate) fn fake_legacy_due_test_opener() -> TestOpener {
+        Arc::new(|device, config, _watchdog, sink| match device {
+            Device::LegacyDue(_) => {
+                let (board, _state) = FakeBoard::new();
+                start(Tap::new(board, sink), config, timing())
+                    .map(Opened::from)
+                    .map_err(Failure::from)
+            }
+            other => panic!("a fake Due only, not {other:?}"),
+        })
+    }
+
     /// A test on fake boards; each opened board's state comes out of the
     /// channel; `missing` never answers, `busy` is busy twice.
     fn fixture(
         idle_stop: Duration,
     ) -> (
         ConnectorTest,
-        Link,
+        Links,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
     ) {
-        let (test, link, boards, _boxes, _devices) = fixture_with_legacy_usb_boxes(idle_stop);
-        (test, link, boards)
+        let (test, links, boards, _boxes, _devices) = fixture_with_legacy_usb_boxes(idle_stop);
+        (test, links, boards)
     }
 
     /// As [`fixture`], with a fake USB box with box number 1 and a fake
@@ -1275,7 +1365,7 @@ mod tests {
         idle_stop: Duration,
     ) -> (
         ConnectorTest,
-        Link,
+        Links,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeBoxState>>>,
         std::sync::mpsc::Receiver<(
@@ -1350,21 +1440,22 @@ mod tests {
                 .map(Opened::from)
                 .map_err(Failure::from)
         });
-        let link = Link::default();
+        let links = Links::default();
+        links.want(&slotpilot_store::TrackProfile::from_json("test", FIXTURE_TRACK).unwrap());
         let test = ConnectorTest::new(
-            link.clone(),
+            links.clone(),
             opener,
             TestTiming {
                 idle_stop,
                 port_retry: Duration::from_secs(1),
             },
         );
-        (test, link, boards, boxes, devices)
+        (test, links, boards, boxes, devices)
     }
 
     #[test]
     fn an_osrp_device_is_tested_by_its_port() {
-        let (test, link, _boards, _boxes, devices) = fixture_with_legacy_usb_boxes(WAIT);
+        let (test, links, _boards, _boxes, devices) = fixture_with_legacy_usb_boxes(WAIT);
         let (seen_sender, seen) = std::sync::mpsc::channel();
         let seen_sender = Mutex::new(seen_sender);
         let test = test.on_connected(Arc::new(move |info: &ControllerInfo| {
@@ -1378,7 +1469,7 @@ mod tests {
         let (fake, watchdog) = devices.recv_timeout(WAIT).unwrap();
         assert_eq!(watchdog, Some(Duration::from_secs(3)));
         let status = wait_for(&test, |s| s.state == TestState::Connected);
-        assert_eq!(link.status().state, DeviceState::Testing);
+        assert_eq!(testing(&links), ["serial"]);
         assert_eq!(status.kind, Some(ControllerKind::OsrpSerial));
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
         let io = status.io.as_ref().unwrap();
@@ -1517,7 +1608,7 @@ mod tests {
 
     #[test]
     fn a_legacy_due_test_logs_events_and_input_changes() {
-        let (test, link, boards) = fixture(WAIT);
+        let (test, links, boards) = fixture(WAIT);
         test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
         assert_eq!(
             test.start(legacy_due("x"), false, None),
@@ -1525,7 +1616,7 @@ mod tests {
         );
         let board = boards.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
-        assert_eq!(link.status().state, DeviceState::Testing);
+        assert_eq!(testing(&links), ["due"]);
         assert_eq!(status.kind, Some(ControllerKind::LegacyDue));
         assert_eq!(status.lanes, 0);
         let io = status.io.unwrap();
@@ -1578,7 +1669,7 @@ mod tests {
         assert_eq!(test.stop(), Err(TestError::NotRunning));
         // The service connects again only once the port is closed.
         let deadline = Instant::now() + WAIT;
-        while link.status().state == DeviceState::Testing {
+        while !testing(&links).is_empty() {
             assert!(Instant::now() < deadline, "the link stays suspended");
             thread::sleep(Duration::from_millis(1));
         }
@@ -1590,7 +1681,7 @@ mod tests {
 
     #[test]
     fn a_legacy_usb_box_is_tested_as_the_legacy_due_is() {
-        let (test, link, _boards, boxes, _devices) = fixture_with_legacy_usb_boxes(WAIT);
+        let (test, links, _boards, boxes, _devices) = fixture_with_legacy_usb_boxes(WAIT);
         let spec = |number| TestSpec::Hardware {
             device: Device::LegacyUsbBox(number),
             watchdog: None,
@@ -1602,7 +1693,7 @@ mod tests {
         test.start(spec(Some(1)), true, None).unwrap();
         let fake = boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
-        assert_eq!(link.status().state, DeviceState::Testing);
+        assert_eq!(testing(&links), ["box"]);
         assert_eq!(status.kind, Some(ControllerKind::LegacyUsbBox));
         assert_eq!((status.port.as_deref(), status.box_number), (None, Some(1)));
         let io = status.io.as_ref().unwrap();
@@ -1720,7 +1811,7 @@ mod tests {
 
     #[test]
     fn a_port_that_does_not_answer_fails_and_frees_the_link() {
-        let (test, link, _boards) = fixture(WAIT);
+        let (test, links, _boards) = fixture(WAIT);
         test.start(legacy_due("missing"), false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Failed);
         assert!(has(&status, |item| matches!(
@@ -1731,13 +1822,41 @@ mod tests {
             }
         )));
         let deadline = Instant::now() + WAIT;
-        while link.status().state == DeviceState::Testing {
+        while !testing(&links).is_empty() {
             assert!(Instant::now() < deadline, "the link stays suspended");
             thread::sleep(Duration::from_millis(2));
         }
         // Another test may start.
         assert_eq!(test.start(simulator(2), false, None), Ok(()));
         test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_device_of_no_link_leaves_every_link_connected() {
+        let (test, links, _boards) = fixture(WAIT);
+        test.start(legacy_due("/dev/ttyACM9"), false, None).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        assert!(testing(&links).is_empty());
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_test_is_over_once_stopping_it_returns() {
+        let (test, links, boards) = fixture(WAIT);
+        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        let board = boards.recv_timeout(WAIT).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        test.stop().unwrap();
+        // The port is closed and the service's connection given back, so
+        // another test may start at once.
+        assert_eq!(test.status(0).state, TestState::Stopped);
+        assert!(testing(&links).is_empty());
+        assert_eq!(Arc::strong_count(&board), 1, "the port is still open");
+        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        wait_for(&test, |s| s.state == TestState::Connected);
+        assert_eq!(testing(&links), ["due"]);
+        test.stop().unwrap();
+        assert!(testing(&links).is_empty());
     }
 
     #[test]
@@ -1750,7 +1869,7 @@ mod tests {
 
     #[test]
     fn the_simulator_is_tested_with_buttons() {
-        let (test, link, _boards) = fixture(WAIT);
+        let (test, links, _boards) = fixture(WAIT);
         assert_eq!(
             test.start(simulator(0), false, None),
             Err(TestError::Invalid)
@@ -1758,7 +1877,7 @@ mod tests {
         test.start(simulator(2), false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         // The simulator needs no port: the service keeps its connection.
-        assert_ne!(link.status().state, DeviceState::Testing);
+        assert!(testing(&links).is_empty());
         assert_eq!(status.io, None);
         assert_eq!(test.set_outputs(None), Err(TestError::Unsupported));
         test.simulate(SimAction::Pass, 1).unwrap();
@@ -1776,13 +1895,13 @@ mod tests {
 
     #[test]
     fn a_test_nobody_looks_at_ends_by_itself() {
-        let (test, link, _boards) = fixture(Duration::from_millis(100));
+        let (test, links, _boards) = fixture(Duration::from_millis(100));
         test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
         thread::sleep(Duration::from_millis(400));
         let status = test.status(0);
         assert_eq!(status.state, TestState::Stopped);
         assert!(has(&status, |item| *item == LogItem::Stopped { idle: true }));
-        assert_ne!(link.status().state, DeviceState::Testing);
+        assert!(testing(&links).is_empty());
     }
 
     #[test]

@@ -114,6 +114,39 @@ impl Device {
     }
 }
 
+/// Whether two serial port names name the same port: the same name, a
+/// COM port in any case and with or without `\\.\` before it (never
+/// opened to tell), macOS's `/dev/tty.X` and `/dev/cu.X`, or the same
+/// device once links such as `/dev/serial/by-id/…` are resolved.
+pub fn same_port(a: &str, b: &str) -> bool {
+    fn plain(name: &str) -> String {
+        let name = name.strip_prefix(r"\\.\").unwrap_or(name);
+        let is_com = name
+            .get(..3)
+            .is_some_and(|start| start.eq_ignore_ascii_case("COM"))
+            && name.len() > 3
+            && name[3..].chars().all(|c| c.is_ascii_digit());
+        if is_com {
+            return name.to_ascii_uppercase();
+        }
+        match name.strip_prefix("/dev/tty.") {
+            Some(rest) => format!("/dev/cu.{rest}"),
+            None => name.to_owned(),
+        }
+    }
+    let (a, b) = (plain(a), plain(b));
+    if a == b {
+        return true;
+    }
+    if !a.starts_with('/') || !b.starts_with('/') {
+        return false;
+    }
+    match (std::fs::canonicalize(&a), std::fs::canonicalize(&b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// The controller a track profile asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wanted {
@@ -675,6 +708,49 @@ impl Link {
         self.inner.1.notify_all();
     }
 
+    /// Whether the connection of this link may be `device`, so that a
+    /// connector test of `device` must have it closed: the same serial
+    /// port, the same USB box (or a box without a number on either side,
+    /// which may be any), or an OSRP device with the same uid or address,
+    /// as the profile names it or as found on connecting. Never for the
+    /// simulator, which has no connection to share.
+    fn may_be(&self, device: &Device) -> bool {
+        let inner = self.lock();
+        let Some(own) = inner.wanted.device() else {
+            return false;
+        };
+        let connected = inner.state == State::Connected;
+        let same_port = own
+            .port()
+            .zip(device.port())
+            .is_some_and(|(a, b)| same_port(a, b));
+        let same_box = matches!(
+            (own, device),
+            (Device::LegacyUsbBox(a), Device::LegacyUsbBox(b))
+                if a.is_none() || b.is_none() || a == b
+        );
+        let uid = device.uid();
+        let found_uid = connected
+            .then(|| inner.osrp.as_ref().and_then(Weak::upgrade))
+            .flatten()
+            .map(|osrp| osrp.hello().uid.clone());
+        let same_uid = uid.is_some_and(|uid| {
+            own.uid()
+                .into_iter()
+                .chain(found_uid.as_deref())
+                .any(|own| own.eq_ignore_ascii_case(uid))
+        });
+        let address = device.address();
+        let found_address = connected.then(|| inner.found.address.clone()).flatten();
+        let same_address = address.is_some_and(|address| {
+            own.address()
+                .into_iter()
+                .chain(found_address)
+                .any(|own| own.eq_ignore_ascii_case(&address))
+        });
+        same_port || same_box || same_uid || same_address
+    }
+
     /// The device the chosen track profile names, if it names one.
     pub fn wanted_device(&self) -> Option<Device> {
         self.lock().wanted.device().cloned()
@@ -954,6 +1030,23 @@ impl Links {
             .iter()
             .map(|(id, _, link)| (*id, link.clone()))
             .collect()
+    }
+
+    /// Suspends every link whose connection may be `device` ([`Link::suspend`]),
+    /// for a connector test of it, and gives them back to be resumed once
+    /// the test is over; the other devices stay connected. None for a
+    /// device that is no link's.
+    pub fn suspend_matching(&self, device: &Device) -> Vec<Link> {
+        let links: Vec<Link> = self
+            .all()
+            .into_iter()
+            .map(|(_, link)| link)
+            .filter(|link| link.may_be(device))
+            .collect();
+        for link in &links {
+            link.suspend(true);
+        }
+        links
     }
 
     /// Ends the threads of every link, which close their controllers,
@@ -2729,6 +2822,107 @@ pub(crate) mod tests {
         assert_eq!(relay_link.current(), None);
         let ids: Vec<_> = links.all().into_iter().map(|(id, _)| id).collect();
         assert_eq!(ids, [due()]);
+    }
+
+    /// A track with a device on every kind of connection, the main one a
+    /// Due on `/dev/ttyACM0`.
+    pub(crate) const EVERY_CONNECTION_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Every connection",
+        "grid": "past_line",
+        "devices": [
+            {"id": "due", "name": "Due", "main": true,
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}},
+            {"id": "com", "name": "COM", "on_failure": "warn",
+             "connection": {"kind": "legacy_arduino_due", "port": "COM3"}},
+            {"id": "box", "name": "Box", "on_failure": "warn",
+             "connection": {"kind": "legacy_usb_box", "box_number": 2}},
+            {"id": "serial", "name": "Serial", "on_failure": "warn",
+             "connection": {"kind": "osrp_serial", "port": "/dev/ttyACM1"}},
+            {"id": "host", "name": "Host", "on_failure": "warn",
+             "connection": {"kind": "osrp_tcp", "host": "10.0.0.5"}},
+            {"id": "uid", "name": "Uid", "on_failure": "warn",
+             "connection": {"kind": "osrp_tcp", "uid": "7C1F"}},
+            {"id": "ble", "name": "Ble", "on_failure": "warn",
+             "connection": {"kind": "osrp_ble", "uid": "BEEF"}}
+        ],
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "sensor": {"device": "due", "input": 1, "active": "low"},
+             "power": {"device": "due", "output": 3, "on": "high"}}
+        ]
+    }"##;
+
+    /// The ids of the links under a connector test.
+    fn testing(links: &Links) -> Vec<String> {
+        links
+            .all()
+            .into_iter()
+            .filter(|(_, link)| link.status().state == DeviceState::Testing)
+            .map(|(id, _)| id.as_str().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_connector_test_suspends_only_the_links_that_may_be_its_device() {
+        let links = Links::default();
+        links.want(&TrackProfile::from_json("every", EVERY_CONNECTION_TRACK).unwrap());
+        let address = |host: &str| {
+            Device::OsrpTcp(OsrpTarget::Address {
+                host: host.into(),
+                port: slotpilot_store::OSRP_TCP_PORT,
+            })
+        };
+        let cases = [
+            (Device::LegacyDue("/dev/ttyACM0".into()), vec!["due"]),
+            (Device::LegacyDue("com3".into()), vec!["com"]),
+            (Device::LegacyDue(r"\\.\COM3".into()), vec!["com"]),
+            // A port is a port, whatever is tested on it.
+            (Device::LegacyDue("/dev/ttyACM1".into()), vec!["serial"]),
+            (Device::Osrp("/dev/ttyACM0".into()), vec!["due"]),
+            (Device::LegacyDue("/dev/ttyACM9".into()), vec![]),
+            (Device::LegacyUsbBox(Some(2)), vec!["box"]),
+            (Device::LegacyUsbBox(Some(3)), vec![]),
+            // Without a number, any box may answer.
+            (Device::LegacyUsbBox(None), vec!["box"]),
+            (address("10.0.0.5"), vec!["host"]),
+            (address("10.0.0.6"), vec![]),
+            (Device::OsrpTcp(OsrpTarget::Uid("7C1F".into())), vec!["uid"]),
+            // The same device, whichever way it is reached.
+            (Device::OsrpBle("7c1f".into()), vec!["uid"]),
+            (Device::OsrpTcp(OsrpTarget::Uid("BEEF".into())), vec!["ble"]),
+        ];
+        for (device, expected) in cases {
+            let suspended = links.suspend_matching(&device);
+            assert_eq!(testing(&links), expected, "{device:?}");
+            assert_eq!(suspended.len(), expected.len(), "{device:?}");
+            for link in suspended {
+                link.suspend(false);
+            }
+            assert!(testing(&links).is_empty(), "{device:?}");
+        }
+
+        // A device found by its uid is also the device at its address.
+        let uid = links.get(&DeviceId::new("uid").unwrap()).unwrap();
+        let (_, _, generation) = uid.current().unwrap();
+        let found = Found {
+            box_number: None,
+            address: Some("10.0.0.9:7350".into()),
+        };
+        uid.set_state_found(generation, State::Connected, found);
+        links.suspend_matching(&address("10.0.0.9"));
+        assert_eq!(testing(&links), ["uid"]);
+    }
+
+    #[test]
+    fn a_simulator_link_is_never_suspended_for_a_connector_test() {
+        let links = Links::default();
+        for device in [
+            Device::LegacyDue("/dev/ttyACM0".into()),
+            Device::LegacyUsbBox(None),
+        ] {
+            assert!(links.suspend_matching(&device).is_empty());
+        }
+        assert!(testing(&links).is_empty());
     }
 
     #[test]

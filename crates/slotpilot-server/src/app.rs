@@ -2140,6 +2140,71 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_connector_test_takes_only_the_device_it_tests() {
+        use crate::connector_test::{ConnectorTest, TestSpec, TestTiming};
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        choose_three_dues_track(&app, &folder);
+        boards_by_port(&boards, 3);
+        wait_for_status(&app, all_connected);
+        let test = ConnectorTest::new(
+            app.links().clone(),
+            crate::connector_test::tests::fake_legacy_due_test_opener(),
+            TestTiming::default(),
+        );
+        let states = |status: &Value| -> Vec<String> {
+            status["devices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|device| device["state"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let spec = |port: &str| TestSpec::Hardware {
+            device: crate::connector::Device::LegacyDue(port.into()),
+            watchdog: None,
+        };
+
+        // The relays' device pauses the race when it fails, so nothing
+        // starts while it is tested.
+        test.start(spec("/dev/ttyACM1"), false, None).unwrap();
+        let status = wait_for_status(&app, |s| s["devices"][1]["state"] == "testing");
+        assert_eq!(states(&status), ["connected", "testing", "connected"]);
+        assert_eq!(
+            app.handle(r#"{"type":"start"}"#, STAFF),
+            Err(ErrorCode::NotConnected)
+        );
+        test.stop().unwrap();
+        wait_for_status(&app, all_connected);
+
+        // The lights' device only warns: the race may start without it.
+        test.start(spec("/dev/ttyACM2"), false, None).unwrap();
+        let status = wait_for_status(&app, |s| s["devices"][2]["state"] == "testing");
+        assert_eq!(states(&status), ["connected", "connected", "testing"]);
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+        test.stop().unwrap();
+
+        // A simulator of its own takes no device.
+        test.start(
+            TestSpec::Simulator {
+                lanes: 2,
+                options: slotpilot_cc_sim::SimOptions::default(),
+            },
+            false,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            states(&wait_for_status(&app, all_connected)),
+            ["connected"; 3]
+        );
+        test.stop().unwrap();
+        app.links().stop();
+    }
+
+    #[test]
     fn a_device_renamed_by_another_track_stays_connected() {
         let (app, _events, folder) = app();
         let boards = spawn_fake_dues(&app);
