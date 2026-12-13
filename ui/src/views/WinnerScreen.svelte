@@ -8,6 +8,7 @@
   // own paper and brass colours.
   import Trophy from '@lucide/svelte/icons/trophy';
   import Logo from '../Logo.svelte';
+  import TrackLogo from '../TrackLogo.svelte';
   import { formatLapTime } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
@@ -29,10 +30,12 @@
     /** The lanes the display chose; `null`: all. Their drivers stand out. */
     lanes: number[] | null;
     vintage?: boolean;
+    /** Where the track's logo is served; `null`: none is shown. */
+    trackLogo?: string | null;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { snapshot, lanes, vintage = false, t }: Props = $props();
+  let { snapshot, lanes, vintage = false, trackLogo = null, t }: Props = $props();
 
   const podium = $derived(snapshot.podium!);
   const qualifying = $derived(podium.ranking === 'qualifying');
@@ -85,6 +88,7 @@
   <header class="view-head">
     <div class="title">
       <Logo height="calc(56 * var(--v))" />
+      <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(56 * var(--v))" />
       <div class="session">{sessionTitle(snapshot, t)}</div>
     </div>
     <div class="title">

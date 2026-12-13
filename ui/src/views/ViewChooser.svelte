@@ -26,6 +26,7 @@
     presetUrl,
     presetSettings,
     showsLanes,
+    showsTrackLogo,
     toggleLane,
     viewFromPreset,
     viewUrl,
@@ -62,6 +63,7 @@
   let speed = $state<SpeedMode>(start.speed);
   let winner = $state(start.winner);
   let startLights = $state(start.startLights);
+  let trackLogo = $state(start.trackLogo);
 
   const settings: ViewSettings = $derived({
     design,
@@ -74,6 +76,7 @@
     speed,
     winner,
     startLights,
+    trackLogo,
   });
   const chosen = (lane: number) => lanes === null || lanes.includes(lane);
   const address = $derived(viewUrl(settings));
@@ -139,6 +142,7 @@
     speed = loaded.speed;
     winner = loaded.winner;
     startLights = loaded.startLights;
+    trackLogo = loaded.trackLogo;
     current = preset;
     presetName = preset.name;
     presetError = null;
@@ -280,6 +284,12 @@
       <input type="checkbox" bind:checked={startLights} />
       {t('view.start_lights')}
     </label>
+    {#if showsTrackLogo(design)}
+      <label class="check">
+        <input type="checkbox" bind:checked={trackLogo} />
+        {t('view.track_logo')}
+      </label>
+    {/if}
 
     <fieldset>
       <legend>{t('view.sound')}</legend>

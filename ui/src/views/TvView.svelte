@@ -4,6 +4,7 @@
   // with their own size, so that 1 to 16 lanes fit.
   import { isRace } from '../lib/protocol';
   import Logo from '../Logo.svelte';
+  import TrackLogo from '../TrackLogo.svelte';
   import FuelBar from '../FuelBar.svelte';
   import { formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
@@ -18,7 +19,7 @@
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
 
-  let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
+  let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
@@ -47,6 +48,7 @@
   <header class="view-head">
     <div class="title">
       <Logo height="calc(56 * var(--v))" />
+      <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(56 * var(--v))" />
       <div class="session">
         {sessionTitle(snapshot, t)}
       </div>

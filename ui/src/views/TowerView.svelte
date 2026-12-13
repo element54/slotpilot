@@ -3,6 +3,7 @@
   // clock, the fastest lap and the race events beside it. Sizes follow the
   // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes, and
   // more than 8 get dense rows (`denseRows`).
+  import TrackLogo from '../TrackLogo.svelte';
   import { isRace, usesFuel } from '../lib/protocol';
   import FuelBar from '../FuelBar.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
@@ -17,7 +18,7 @@
   import { formatSpeed, lapSpeeds, showsSpeed } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
 
-  let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
+  let { snapshot, lanes, speed, log, trackLogo = null, t }: LogViewProps = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const clock = $derived(raceClock(snapshot));
@@ -52,8 +53,11 @@
 <div class="tower">
   <div class="board">
     <div class="heading">
-      <div class="session">
-        {sessionTitle(snapshot, t)}
+      <div class="title">
+        <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(40 * var(--v))" />
+        <div class="session">
+          {sessionTitle(snapshot, t)}
+        </div>
       </div>
       <div class="track">
         {snapshot.track.name}
@@ -221,8 +225,15 @@
   .heading {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: calc(16 * var(--v));
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: calc(16 * var(--v));
+    min-width: 0;
   }
 
   .session {

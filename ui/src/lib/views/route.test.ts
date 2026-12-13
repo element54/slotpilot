@@ -6,6 +6,7 @@ import {
   parseRoute,
   presetUrl,
   presetSettings,
+  showsTrackLogo,
   toggleLane,
   viewFromPreset,
   viewUrl,
@@ -22,6 +23,7 @@ const quiet = {
   speed: 'scale' as const,
   winner: true,
   startLights: true,
+  trackLogo: true,
 };
 
 describe('parseLanes', () => {
@@ -145,6 +147,7 @@ describe('parseRoute', () => {
         speed: 'scale',
         winner: true,
         startLights: true,
+        trackLogo: true,
       },
     });
   });
@@ -187,6 +190,17 @@ describe('parseRoute', () => {
     expect(lights('?start_lights=off')).toBe(false);
     expect(lights('?start_lights=on')).toBe(true);
     expect(lights('?start_lights=nope')).toBe(true);
+  });
+
+  it("shows the track's logo unless the link says track_logo=off", () => {
+    const logo = (search: string) => {
+      const route = parseRoute('/view/tv', search);
+      return route.page === 'view' && route.settings.trackLogo;
+    };
+    expect(logo('')).toBe(true);
+    expect(logo('?track_logo=off')).toBe(false);
+    expect(logo('?track_logo=on')).toBe(true);
+    expect(logo('?track_logo=nope')).toBe(true);
   });
 
   it('keeps the start light tones when the lights are hidden', () => {
@@ -263,6 +277,7 @@ describe('viewUrl', () => {
       speed: 'real',
       winner: false,
       startLights: false,
+      trackLogo: false,
     };
     const url = new URL(viewUrl(settings), 'http://track');
     expect(parseRoute(url.pathname, url.search)).toEqual({ page: 'view', settings });
@@ -278,6 +293,7 @@ describe('viewUrl', () => {
       speed: 'scale' as const,
       winner: true,
       startLights: true,
+      trackLogo: true,
     };
     expect(viewUrl(sound)).toBe('/view/tv?sound=on');
     expect(viewUrl({ ...sound, say: [] })).toBe('/view/tv?sound=on&say=');
@@ -286,6 +302,7 @@ describe('viewUrl', () => {
     expect(viewUrl({ ...sound, speed: 'off' })).toBe('/view/tv?sound=on&speed=off');
     expect(viewUrl({ ...sound, winner: false })).toBe('/view/tv?sound=on&winner=off');
     expect(viewUrl({ ...sound, startLights: false })).toBe('/view/tv?sound=on&start_lights=off');
+    expect(viewUrl({ ...sound, trackLogo: false })).toBe('/view/tv?sound=on&track_logo=off');
   });
 });
 
@@ -301,6 +318,7 @@ describe('presets', () => {
     speed: 'off',
     winner: false,
     startLights: false,
+    trackLogo: false,
   };
 
   it('links to a preset by its slug', () => {
@@ -334,6 +352,7 @@ describe('presets', () => {
         speed: 'fast',
         winner: 'no',
         start_lights: 'no',
+        track_logo: 'no',
         later: { anything: true },
       }),
     ).toEqual({
@@ -347,6 +366,7 @@ describe('presets', () => {
       speed: 'scale',
       winner: true,
       startLights: true,
+      trackLogo: true,
     });
     expect(viewFromPreset(null).design).toBe('tv');
   });
@@ -355,5 +375,17 @@ describe('presets', () => {
     expect(viewFromPreset({ design: 'tv', winner: true }).startLights).toBe(true);
     expect(viewFromPreset({ design: 'tv', start_lights: false }).startLights).toBe(false);
     expect(presetSettings({ ...settings, startLights: true }).start_lights).toBe(true);
+  });
+
+  it("shows the track's logo of a preset saved before the option, hides it when it says so", () => {
+    expect(viewFromPreset({ design: 'tv', winner: true }).trackLogo).toBe(true);
+    expect(viewFromPreset({ design: 'tv', track_logo: false }).trackLogo).toBe(false);
+    expect(presetSettings({ ...settings, trackLogo: true }).track_logo).toBe(true);
+  });
+});
+
+describe('showsTrackLogo', () => {
+  it('holds for the designs with room for it in their header', () => {
+    expect(designs.filter(showsTrackLogo)).toEqual(['tv', 'tower', 'sport', 'chrono', 'vintage']);
   });
 });

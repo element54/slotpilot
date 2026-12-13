@@ -34,7 +34,13 @@
   import type { Theme } from '../lib/theme';
   import { appendLog, isForLanes, startsAnew, type LogEntry } from '../lib/views/events';
   import { PHONE_LANES_KEY, phoneButtons, phoneLanes, rememberedLanes } from '../lib/views/phone';
-  import { toggleLane, viewUrl, type Design, type ViewSettings } from '../lib/views/route';
+  import {
+    showsTrackLogo,
+    toggleLane,
+    viewUrl,
+    type Design,
+    type ViewSettings,
+  } from '../lib/views/route';
   import { eventClip } from '../lib/views/signals';
   import { spokenKinds } from '../lib/views/say';
   import { supersedes } from '../lib/views/supersede';
@@ -83,6 +89,11 @@
   const snapshot = $derived(connection.snapshot);
   const phone = $derived(settings.design === 'phone');
   const chaos = $derived(settings.design === 'chaos');
+
+  /** Where the logo of the track is served, if this display shows it. */
+  const trackLogo = $derived(
+    settings.trackLogo && showsTrackLogo(settings.design) ? (snapshot?.track.logo ?? null) : null,
+  );
 
   // The phone shows the lanes of the link, else those the driver chose on
   // this phone before; with neither, it asks.
@@ -342,7 +353,13 @@
 {:else if lanes.length === 0}
   <p class="view-message">{t('view.no_lanes')}</p>
 {:else if settings.winner && snapshot.podium}
-  <WinnerScreen {snapshot} lanes={chosenLanes} vintage={settings.design === 'vintage'} {t} />
+  <WinnerScreen
+    {snapshot}
+    lanes={chosenLanes}
+    vintage={settings.design === 'vintage'}
+    {trackLogo}
+    {t}
+  />
 {:else if phone}
   <PhoneView
     {snapshot}
@@ -357,19 +374,19 @@
     onchangelanes={phoneChoice?.fixed ? null : pickLanes}
   />
 {:else if settings.design === 'tv'}
-  <TvView {snapshot} {lanes} speed={settings.speed} {log} {t} />
+  <TvView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {:else if settings.design === 'cockpit'}
   <CockpitView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'columns'}
   <ColumnsView {snapshot} {lanes} speed={settings.speed} {t} />
 {:else if settings.design === 'sport'}
-  <SportView {snapshot} {lanes} speed={settings.speed} {t} />
+  <SportView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
 {:else if settings.design === 'chrono'}
-  <ChronoView {snapshot} {lanes} speed={settings.speed} {t} />
+  <ChronoView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
 {:else if settings.design === 'vintage'}
-  <VintageView {snapshot} {lanes} speed={settings.speed} {t} />
+  <VintageView {snapshot} {lanes} {trackLogo} speed={settings.speed} {t} />
 {:else}
-  <TowerView {snapshot} {lanes} speed={settings.speed} {log} {t} />
+  <TowerView {snapshot} {lanes} {trackLogo} speed={settings.speed} {log} {t} />
 {/if}
 
 {#if snapshot?.start_lights && settings.startLights && !choosing && !chaos && lanes.length > 0}

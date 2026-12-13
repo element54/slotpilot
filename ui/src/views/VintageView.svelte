@@ -5,6 +5,7 @@
   // time or laps done and the fastest lap. Sizes follow the 1600 × 900
   // draft; panels scale with their share of the screen, two columns of
   // them from five lanes on, three from nine (`panelColumns`).
+  import TrackLogo from '../TrackLogo.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneNumber } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
@@ -26,7 +27,7 @@
     tankAngle,
   } from '../lib/views/vintage';
 
-  let { snapshot, lanes, speed, t }: ViewProps = $props();
+  let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
@@ -74,14 +75,17 @@
 
 <div class="vintage">
   <div class="main">
-    <div class="badge">
-      <span class="brand">SlotPilot</span>
-      <span class="session">
-        {sessionTitle(snapshot, t)}
-      </span>
-      {#if snapshot.state !== 'running'}
-        <span class="status">{t(`status.${snapshot.state}`)}</span>
-      {/if}
+    <div class="top">
+      <div class="badge">
+        <span class="brand">SlotPilot</span>
+        <span class="session">
+          {sessionTitle(snapshot, t)}
+        </span>
+        {#if snapshot.state !== 'running'}
+          <span class="status">{t(`status.${snapshot.state}`)}</span>
+        {/if}
+      </div>
+      <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(56 * var(--v))" />
     </div>
 
     <div class="panels" style:--columns={columns}>
@@ -251,9 +255,14 @@
     gap: calc(22 * var(--v));
   }
 
+  .top {
+    display: flex;
+    align-items: center;
+    gap: calc(22 * var(--v));
+  }
+
   .badge {
-    align-self: flex-start;
-    max-width: 100%;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: calc(18 * var(--v));

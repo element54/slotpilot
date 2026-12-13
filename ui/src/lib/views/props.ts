@@ -9,6 +9,9 @@ export interface ViewProps {
   /** The lanes to show, counted from 0. */
   lanes: number[];
   speed: SpeedMode;
+  /** Where the track's logo is served, for designs that show it; `null`:
+   * it has none, or the display hides it. */
+  trackLogo?: string | null;
   t: (key: MessageKey, params?: Params) => string;
 }
 

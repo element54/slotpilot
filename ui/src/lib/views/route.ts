@@ -38,6 +38,15 @@ export function showsLanes(design: Design): boolean {
   return design !== 'chaos';
 }
 
+/** The designs whose header shows the track's logo, if it has one; over
+ * them the winner screen shows it too. */
+const withTrackLogo: readonly Design[] = ['tv', 'tower', 'sport', 'chrono', 'vintage'];
+
+/** Whether a design shows the track's logo, so it can be switched off. */
+export function showsTrackLogo(design: Design): boolean {
+  return withTrackLogo.includes(design);
+}
+
 /** The most lanes a track can have. */
 export { MAX_LANES };
 
@@ -63,6 +72,8 @@ export interface ViewSettings {
   /** Whether the start lights show over the design; their tones follow
    * `tones` alone. */
   startLights: boolean;
+  /** Whether the track's logo shows, in designs with one. */
+  trackLogo: boolean;
 }
 
 /** View settings while they are being chosen: the design may be missing. */
@@ -132,6 +143,7 @@ export function parseRoute(pathname: string, search: string): Route {
     speed: speedFrom(params.get('speed')),
     winner: params.get('winner') !== 'off',
     startLights: params.get('start_lights') !== 'off',
+    trackLogo: params.get('track_logo') !== 'off',
   };
   if (!isDesign(design)) return { page: 'chooser', settings: { design: null, ...rest } };
   return { page: 'view', settings: { design, ...rest } };
@@ -171,6 +183,7 @@ export function viewUrl(settings: ViewSettings): string {
   if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`);
   if (!settings.winner) parts.push('winner=off');
   if (!settings.startLights) parts.push('start_lights=off');
+  if (!settings.trackLogo) parts.push('track_logo=off');
   const path = `${CHOOSER_URL}/${settings.design}`;
   return parts.length === 0 ? path : `${path}?${parts.join('&')}`;
 }
@@ -194,6 +207,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     speed: settings.speed,
     winner: settings.winner,
     start_lights: settings.startLights,
+    track_logo: settings.trackLogo,
   };
 }
 
@@ -228,5 +242,6 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     speed: speedFrom(value.speed),
     winner: value.winner !== false,
     startLights: value.start_lights !== false,
+    trackLogo: value.track_logo !== false,
   };
 }

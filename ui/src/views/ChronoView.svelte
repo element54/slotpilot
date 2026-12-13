@@ -8,6 +8,7 @@
   import { isRace } from '../lib/protocol';
   import { onMount } from 'svelte';
   import Logo from '../Logo.svelte';
+  import TrackLogo from '../TrackLogo.svelte';
   import { formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
@@ -27,7 +28,7 @@
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, viewRows } from '../lib/views/standings';
 
-  let { snapshot, lanes, speed, t }: ViewProps = $props();
+  let { snapshot, lanes, speed, trackLogo = null, t }: ViewProps = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
@@ -69,6 +70,7 @@
   <header class="view-head">
     <div class="title">
       <Logo height="calc(36 * var(--v))" />
+      <TrackLogo src={trackLogo} name={snapshot.track.name} height="calc(36 * var(--v))" />
       <div class="session">
         {sessionTitle(snapshot, t)}
       </div>
