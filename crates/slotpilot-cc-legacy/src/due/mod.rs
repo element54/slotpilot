@@ -100,11 +100,19 @@ impl From<io::Error> for OpenError {
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`). Blocks for a few seconds while the board starts up.
 pub fn open(path: &str, config: WiringConfig) -> Result<LegacyDue, OpenError> {
-    start(open_port(path)?, config, Timing::default())
+    start_at(path, open_port(path)?, config, Timing::default())
+}
+
+/// How the service tells the controller on the serial port `path` apart
+/// from others: `legacy-due:<path>`. The board's own number is always 1,
+/// so the port is all there is.
+pub fn device_id(path: &str) -> String {
+    format!("legacy-due:{path}")
 }
 
 /// Opens the serial port `path` with the controller's settings, e.g. to
-/// wrap it in a [`Tap`](slotpilot_cc_wiring::Tap) before handing it to [`start`].
+/// wrap it in a [`Tap`](slotpilot_cc_wiring::Tap) before handing it to
+/// [`start_at`].
 pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
     // DTR raised, so the board behaves the same on every system. (The
     // controller's original software lowers DTR right after opening; how
@@ -118,8 +126,36 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
 /// Waits for the board to answer, asks for its firmware version, checks
 /// `config` against it, switches to analog mode, turns off the controller's
 /// own chaos handling (chaos is handled by the race logic), drops events
-/// buffered from before and switches all lane power on.
+/// buffered from before and switches all lane power on. Knowing no port,
+/// the controller has no device id; see [`start_at`].
 pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<LegacyDue, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    start_with_id(None, port, config, timing)
+}
+
+/// Sets up the controller as [`start`] does, on the byte stream of the
+/// serial port `path`, so that it is told apart by its port
+/// ([`device_id`]).
+pub fn start_at<P>(
+    path: &str,
+    port: P,
+    config: WiringConfig,
+    timing: Timing,
+) -> Result<LegacyDue, OpenError>
+where
+    P: Read + Write + Send + 'static,
+{
+    start_with_id(Some(device_id(path)), port, config, timing)
+}
+
+fn start_with_id<P>(
+    device_id: Option<String>,
+    port: P,
+    config: WiringConfig,
+    timing: Timing,
+) -> Result<LegacyDue, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -160,6 +196,7 @@ where
         shared.clone(),
         Identity { board, firmware },
         &config,
+        device_id,
     ));
     let mut worker = Worker {
         link,
@@ -454,6 +491,43 @@ mod tests {
         assert_eq!(&state.commands[..6], b"I0acMt");
         assert_eq!(state.chaos_logic, Some(0));
         assert_eq!(state.outputs.first(), Some(&0b1100));
+    }
+
+    #[test]
+    fn names_its_numbered_pins_and_its_port() {
+        let (board, _) = fake();
+        let legacy = start_at("/dev/ttyACM0", board, config(), timing()).unwrap();
+        let info = legacy.controller.info();
+        assert_eq!(info.device_id.as_deref(), Some("legacy-due:/dev/ttyACM0"));
+        assert_eq!(info.pins.len(), 32);
+        assert!(
+            info.pins
+                .iter()
+                .all(|pin| pin.input && pin.label.is_empty())
+        );
+        let outputs: Vec<u8> = info
+            .pins
+            .iter()
+            .filter(|pin| pin.output)
+            .map(|pin| pin.number)
+            .collect();
+        assert_eq!(outputs, (1..=15).collect::<Vec<_>>());
+        // Without its port, nothing tells it apart.
+        let (board, _) = fake();
+        let unnamed = start(board, config(), timing()).unwrap();
+        assert_eq!(unnamed.controller.info().device_id, None);
+    }
+
+    #[test]
+    fn a_board_without_outputs_names_only_inputs() {
+        let (board, state) = fake();
+        lock(&state).board = [0x0E, 0x0E];
+        let config = WiringConfig::new(vec![LaneConfig::new(low(1), None)]);
+        let legacy = start_at("COM3", board, config, timing()).unwrap();
+        let pins = legacy.controller.info().pins;
+        assert_eq!(pins.len(), 47);
+        assert!(pins.iter().all(|pin| pin.input && !pin.output));
+        assert_eq!(pins.last().map(|pin| pin.number), Some(47));
     }
 
     #[test]

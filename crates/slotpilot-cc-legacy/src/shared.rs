@@ -6,7 +6,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use slotpilot_cc::{Controller, ControllerInfo, Io, Lights, TrackEvent};
+use slotpilot_cc::{Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
 use slotpilot_cc_wiring::{Ended, InputEvent, Inputs, LaneConfig, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
 
@@ -143,6 +143,24 @@ impl Shared {
     }
 }
 
+/// The pins of a legacy controller with `inputs` inputs and `outputs`
+/// outputs, numbered from 1 without names: number `n` is an input up to
+/// `inputs` and an output up to `outputs` (input `n` and output `n` are
+/// different lines of the controller, but a track profile names them by
+/// the same number).
+pub(crate) fn numbered_pins(inputs: u8, outputs: u8) -> Vec<PinName> {
+    (1..=inputs.max(outputs))
+        .map(|number| PinName {
+            number,
+            label: String::new(),
+            input: number <= inputs,
+            output: number <= outputs,
+            pull_up: false,
+            pull_down: false,
+        })
+        .collect()
+}
+
 /// What a legacy controller says about itself, as far as its handle needs
 /// it.
 pub trait LegacyDevice: Copy + Send + Sync + 'static {
@@ -169,8 +187,14 @@ pub struct LegacyHandle<D> {
 
 impl<D: LegacyDevice> LegacyHandle<D> {
     /// The handle for `device` wired as `config`, sharing `shared` with the
-    /// reader thread.
-    pub(crate) fn new(shared: Arc<Shared>, device: D, config: &WiringConfig) -> LegacyHandle<D> {
+    /// reader thread; `device_id` is how the service tells it apart (see
+    /// [`ControllerInfo::device_id`]), if it can.
+    pub(crate) fn new(
+        shared: Arc<Shared>,
+        device: D,
+        config: &WiringConfig,
+        device_id: Option<String>,
+    ) -> LegacyHandle<D> {
         LegacyHandle {
             shared,
             device,
@@ -180,7 +204,8 @@ impl<D: LegacyDevice> LegacyHandle<D> {
                 inputs: Some(usize::from(device.inputs())),
                 outputs: Some(usize::from(device.outputs())),
                 features: config.features(),
-                ..ControllerInfo::default()
+                device_id,
+                pins: numbered_pins(device.inputs(), device.outputs()),
             },
         }
     }

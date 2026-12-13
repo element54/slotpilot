@@ -230,7 +230,15 @@ pub struct Identity {
     pub box_number: Option<u8>,
 }
 
-/// Asks the box what it is.
+impl Identity {
+    /// How the service tells this box apart from others:
+    /// `legacy-usb-box:<box number>`, a box whose firmware does not know
+    /// its number counting as number 1, as when it is looked for.
+    pub fn device_id(&self) -> String {
+        format!("legacy-usb-box:{}", self.box_number.unwrap_or(1))
+    }
+}
+
 impl LegacyDevice for Identity {
     fn inputs(&self) -> u8 {
         self.kind.inputs()
@@ -320,6 +328,7 @@ where
         shared,
         identity,
         &worker.config,
+        Some(identity.device_id()),
     ));
 
     let (passes, passes_rx) = mpsc::channel();
@@ -616,6 +625,54 @@ mod tests {
         assert_eq!(state.requests[4], [b'C', 0]);
         // All lane power on: outputs 3 and 4.
         assert_eq!(state.requests[5], [b'>', 0b1100]);
+    }
+
+    #[test]
+    fn names_its_numbered_pins_and_its_box_number() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).box_number = 2;
+        let info = start(fake, config(), timing()).unwrap().controller.info();
+        assert_eq!(info.device_id.as_deref(), Some("legacy-usb-box:2"));
+        assert_eq!(info.pins.len(), 8);
+        assert!(
+            info.pins
+                .iter()
+                .all(|pin| pin.input && pin.output && pin.label.is_empty())
+        );
+        // 12 inputs and 4 outputs.
+        let (fake, state) = FakeBox::new();
+        lock(&state).kind = 11;
+        let pins = start(fake, config(), timing())
+            .unwrap()
+            .controller
+            .info()
+            .pins;
+        let both: Vec<u8> = pins
+            .iter()
+            .filter(|pin| pin.input && pin.output)
+            .map(|pin| pin.number)
+            .collect();
+        assert_eq!(both, [1, 2, 3, 4]);
+        assert_eq!(pins.len(), 12);
+        // 16 outputs, no inputs.
+        let (fake, state) = FakeBox::new();
+        lock(&state).kind = 10;
+        let pins = start(fake, WiringConfig::new(vec![]), timing())
+            .unwrap()
+            .controller
+            .info()
+            .pins;
+        assert_eq!(pins.len(), 16);
+        assert!(pins.iter().all(|pin| pin.output && !pin.input));
+    }
+
+    #[test]
+    fn a_box_without_a_box_number_counts_as_number_1() {
+        let (fake, state) = FakeBox::new();
+        lock(&state).firmware = (3, 5);
+        lock(&state).box_number = 4;
+        let info = start(fake, config(), timing()).unwrap().controller.info();
+        assert_eq!(info.device_id.as_deref(), Some("legacy-usb-box:1"));
     }
 
     #[test]

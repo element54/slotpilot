@@ -360,17 +360,21 @@ pub struct ControllerInfo {
     pub outputs: Option<usize>,
     pub features: Features,
     /// The device's own unique id, if it has one (e.g. an OSRP device's
-    /// uid), so the service can tell devices apart.
+    /// uid), else what tells it apart where it is connected (a legacy
+    /// controller's `legacy-due:<port>` or `legacy-usb-box:<box number>`),
+    /// so the service can tell devices apart.
     pub device_id: Option<String>,
     /// The pins the controller offers, by number, with the names it gives
-    /// them, in ascending order; empty if it names none, as when its
-    /// inputs and outputs are simply numbered from 1.
+    /// them, in ascending order; empty if it does not say. A legacy
+    /// controller's inputs and outputs are simply numbered from 1 and
+    /// have no names (empty labels).
     pub pins: Vec<PinName>,
 }
 
 /// A pin a controller offers: the number a track profile uses, the name
-/// people know it by (as printed on the board, e.g. `DI1`), and whether it
-/// can be an input or an output, and how it can be pulled as an input.
+/// people know it by (as printed on the board, e.g. `DI1`; empty if it has
+/// none), and whether it can be an input or an output, and how it can be
+/// pulled as an input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinName {
     pub number: u8,
