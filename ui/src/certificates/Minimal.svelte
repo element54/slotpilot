@@ -2,22 +2,11 @@
   // Minimal certificate in the Swiss style: black on white, a grid of
   // numbered rows and one red accent.
 
-  import type { CertificateTexts } from '../lib/api';
-  import { digitScale, ordinal, placeAndDate, type Certificate } from '../lib/certificates';
+  import { digitScale, ordinal, placeAndDate } from '../lib/certificates';
   import { fit } from '../lib/fit';
-  import type { Language, MessageKey, Params } from '../lib/i18n';
+  import type { DesignProps } from './props';
 
-  interface Props {
-    certificate: Certificate;
-    texts: CertificateTexts;
-    subtitle: string;
-    /** Unused: the design has no place for a photo. */
-    photo?: string | null;
-    language: Language;
-    t: (key: MessageKey, params?: Params) => string;
-  }
-
-  let { certificate, texts, subtitle, language, t }: Props = $props();
+  let { certificate, texts, subtitle, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   /** The rows' numbers: the result's row only if there are values. */

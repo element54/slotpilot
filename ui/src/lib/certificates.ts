@@ -44,6 +44,8 @@ export interface Certificate {
   car: string | null;
   /** The driver whose photo the design may show: never for a team. */
   photoDriver: number | null;
+  /** The car whose image the design may show. */
+  photoCar: number | null;
   stats: Stat[];
 }
 
@@ -122,9 +124,29 @@ export function certificatesOf(
       team,
       car: carOf(entry),
       photoDriver: team ? null : (entry.driver?.id ?? null),
+      photoCar: entry.car?.id ?? null,
       stats: statsOf(entry, result, language),
     };
   });
+}
+
+/** Where the images of certificates are served. */
+export const driverPhotoUrl = (id: number) => `/api/drivers/${id}/photo`;
+export const carImageUrl = (id: number) => `/api/cars/${id}/photo`;
+export const trackLogoUrl = (id: string) => `/api/tracks/${encodeURIComponent(id)}/logo`;
+
+/** The images the certificates of `result` may show, each once; which of
+ * them exist (still) only loading them tells. */
+export function imagesOf(
+  certificates: readonly Certificate[],
+  result: Pick<RaceResult, 'track'>,
+): string[] {
+  const images = new Set([trackLogoUrl(result.track.id)]);
+  for (const { photoDriver, photoCar } of certificates) {
+    if (photoDriver !== null) images.add(driverPhotoUrl(photoDriver));
+    if (photoCar !== null) images.add(carImageUrl(photoCar));
+  }
+  return [...images];
 }
 
 /** The entries chosen when the print view opens: places 1 to 3, unless

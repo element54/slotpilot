@@ -6,6 +6,7 @@ import {
   defaultTexts,
   designs,
   digitScale,
+  imagesOf,
   fitScale,
   ordinal,
   placeAndDate,
@@ -140,6 +141,25 @@ describe('certificates', () => {
     expect(nobody.car).toBe('Mini');
     expect(nobody.name).toBe('Lane 2');
     expect(nobody.photoDriver).toBeNull();
+  });
+
+  it('may show the photos of drivers, the images of cars and the logo of the track', () => {
+    const car = { id: 3, name: 'Porsche 917K' };
+    const saved = result({
+      track: { id: 'home track', name: 'Home track' },
+      entries: [
+        entry({ driver: { id: 7, name: 'Anna', short_name: 'ANN' }, car }),
+        entry({ position: 2, driver: null, car }),
+        entry({ position: 3, driver: null }),
+      ],
+    });
+    const printed = certificatesOf(saved, 'en', t);
+    expect(printed.map((certificate) => certificate.photoCar)).toEqual([3, 3, null]);
+    expect(imagesOf(printed, saved)).toEqual([
+      '/api/tracks/home%20track/logo',
+      '/api/drivers/7/photo',
+      '/api/cars/3/photo',
+    ]);
   });
 
   it('chooses places 1 to 3 unless disqualified', () => {

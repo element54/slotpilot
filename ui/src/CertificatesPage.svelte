@@ -6,11 +6,22 @@
   // only the pages are printed.
 
   import type { Api, CertificateDesign, CertificateTexts, Role, SavedResult } from './lib/api';
-  import { certificatesOf, designs, preselected, subtitleOf, textsOf } from './lib/certificates';
+  import {
+    carImageUrl,
+    certificatesOf,
+    designs,
+    driverPhotoUrl,
+    imagesOf,
+    preselected,
+    subtitleOf,
+    textsOf,
+    trackLogoUrl,
+    type Certificate,
+  } from './lib/certificates';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
   import { resultTitle } from './lib/results';
-  import Certificate from './certificates/Certificate.svelte';
+  import CertificateSheet from './certificates/Certificate.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Printer from '@lucide/svelte/icons/printer';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -97,23 +108,32 @@
     chosen = next;
   }
 
-  // Driver photos that exist, by driver id; a driver without one, or one
-  // deleted since, gets none and the design shows no photo.
-  let photos = $state(new Map<number, string>());
+  // The images that exist now, by their address; one that is gone, or
+  // whose driver, car or track is, gets none and the design leaves it out.
+  // Loaded anew each time, past the browser's cache, which would keep an
+  // image replaced since.
+  const opened = Date.now();
+  let images = $state(new Map<string, string>());
   $effect(() => {
-    const ids = certificates
-      .map((certificate) => certificate.photoDriver)
-      .filter((id): id is number => id !== null);
-    photos = new Map();
-    for (const id of new Set(ids)) {
-      const url = `/api/drivers/${id}/photo`;
+    let current = true;
+    images = new Map();
+    for (const address of imagesOf(certificates, saved.result)) {
       const image = new Image();
-      image.onload = () => (photos = new Map(photos).set(id, url));
+      const url = `${address}?v=${opened}`;
+      image.onload = () => {
+        if (current) images = new Map(images).set(address, url);
+      };
       image.src = url;
     }
+    return () => (current = false);
   });
-  const photoOf = (driver: number | null) =>
-    driver === null ? null : (photos.get(driver) ?? null);
+  const shown = (address: string | null) =>
+    address === null ? null : (images.get(address) ?? null);
+  const imageProps = ({ photoDriver, photoCar }: Certificate) => ({
+    photo: shown(photoDriver === null ? null : driverPhotoUrl(photoDriver)),
+    carImage: shown(photoCar === null ? null : carImageUrl(photoCar)),
+    logo: shown(trackLogoUrl(saved.result.track.id)),
+  });
 </script>
 
 <svelte:head>
@@ -156,12 +176,12 @@
             <span class="preview" aria-hidden="true">
               {#if sample}
                 <span class="scaled">
-                  <Certificate
+                  <CertificateSheet
                     design={option}
                     certificate={sample}
                     {texts}
                     {subtitle}
-                    photo={photoOf(sample.photoDriver)}
+                    {...imageProps(sample)}
                     {language}
                     {t}
                   />
@@ -242,12 +262,12 @@
   <div class="sheets">
     {#each printed as certificate (certificate.index)}
       <div class="sheet">
-        <Certificate
+        <CertificateSheet
           {design}
           {certificate}
           {texts}
           {subtitle}
-          photo={photoOf(certificate.photoDriver)}
+          {...imageProps(certificate)}
           {language}
           {t}
         />

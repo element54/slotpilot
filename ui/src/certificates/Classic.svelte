@@ -2,23 +2,12 @@
   // Classic, formal certificate: a gold double frame with a guilloche band,
   // corner ornaments, a laurel round the place and a seal.
 
-  import type { CertificateTexts } from '../lib/api';
-  import { digitScale, ordinal, placeAndDate, type Certificate } from '../lib/certificates';
+  import { digitScale, ordinal, placeAndDate } from '../lib/certificates';
   import { fit } from '../lib/fit';
-  import type { Language, MessageKey, Params } from '../lib/i18n';
   import { laurel } from './shapes';
+  import type { DesignProps } from './props';
 
-  interface Props {
-    certificate: Certificate;
-    texts: CertificateTexts;
-    subtitle: string;
-    /** Unused: the design has no place for a photo. */
-    photo?: string | null;
-    language: Language;
-    t: (key: MessageKey, params?: Params) => string;
-  }
-
-  let { certificate, texts, subtitle, language, t }: Props = $props();
+  let { certificate, texts, subtitle, logo, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   const wreath = laurel();
@@ -86,6 +75,7 @@
     {/each}
   </svg>
 
+  {#if logo}<img class="track-logo" src={logo} alt="" />{/if}
   <div class="content">
     <div class="kicker" use:fit={{ key: texts.signature }}>
       SlotPilot{texts.signature ? ` · ${texts.signature}` : ''}
@@ -209,6 +199,16 @@
 
   .content > * {
     max-width: 100%;
+  }
+
+  /* Between the frame and the text, so it takes nothing from either. */
+  .track-logo {
+    position: absolute;
+    left: 70mm;
+    top: 22mm;
+    width: 70mm;
+    height: 11mm;
+    object-fit: contain;
   }
 
   .kicker,

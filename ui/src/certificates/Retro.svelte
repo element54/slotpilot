@@ -2,23 +2,12 @@
   // A race poster of the 60s and 70s: cream paper, three stripes bending
   // like a track corner, a sunburst and a medal with the place.
 
-  import type { CertificateTexts } from '../lib/api';
-  import { digitScale, ordinal, type Certificate } from '../lib/certificates';
+  import { digitScale, ordinal } from '../lib/certificates';
   import { fit } from '../lib/fit';
-  import type { Language, MessageKey, Params } from '../lib/i18n';
   import { sunburst } from './shapes';
+  import type { DesignProps } from './props';
 
-  interface Props {
-    certificate: Certificate;
-    texts: CertificateTexts;
-    subtitle: string;
-    /** Unused: the design has no place for a photo. */
-    photo?: string | null;
-    language: Language;
-    t: (key: MessageKey, params?: Params) => string;
-  }
-
-  let { certificate, texts, subtitle, language, t }: Props = $props();
+  let { certificate, texts, subtitle, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   const rays = sunburst(85, 142, 80);

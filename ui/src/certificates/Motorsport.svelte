@@ -1,23 +1,13 @@
 <script lang="ts">
   // Modern motorsport certificate: a checkered band fading in, speed
-  // stripes, a huge italic place and a slot for the driver's photo.
+  // stripes, a huge italic place and slots for the driver's photo and the
+  // car's image.
 
-  import type { CertificateTexts } from '../lib/api';
-  import { digitScale, ordinal, type Certificate } from '../lib/certificates';
+  import { digitScale, ordinal } from '../lib/certificates';
   import { fit } from '../lib/fit';
-  import type { Language, MessageKey, Params } from '../lib/i18n';
+  import type { DesignProps } from './props';
 
-  interface Props {
-    certificate: Certificate;
-    texts: CertificateTexts;
-    subtitle: string;
-    /** Where the driver's photo is served; without one the slot stays out. */
-    photo?: string | null;
-    language: Language;
-    t: (key: MessageKey, params?: Params) => string;
-  }
-
-  let { certificate, texts, subtitle, photo = null, language, t }: Props = $props();
+  let { certificate, texts, subtitle, photo, carImage, logo, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   /** How wide each value's tile is, relative to the others. */
@@ -67,7 +57,7 @@
       </div>
     </div>
 
-    <div class="podium">
+    <div class="podium" class:with-car={carImage !== null}>
       <div class="place" style:--digits={digitScale(place[0].length)}>
         <div class="digits">{place[0]}{place[1]}</div>
         <div class="lbl"><small>{t('certificate.placing')}</small>{t('certificate.place')}</div>
@@ -78,6 +68,19 @@
           <svg viewBox="0 0 50 62" preserveAspectRatio="none" aria-hidden="true">
             <polygon
               points="5.5,0.4 49.6,0.4 44.5,61.6 0.4,61.6"
+              fill="none"
+              stroke="#17202e"
+              stroke-width="0.6"
+            />
+          </svg>
+        </div>
+      {/if}
+      {#if carImage}
+        <div class="photo car-image">
+          <img src={carImage} alt="" />
+          <svg viewBox="0 0 69 46" preserveAspectRatio="none" aria-hidden="true">
+            <polygon
+              points="4.4,0.4 68.6,0.4 64.6,45.6 0.4,45.6"
               fill="none"
               stroke="#17202e"
               stroke-width="0.6"
@@ -117,7 +120,10 @@
         <div class="sig">{texts.signature}</div>
       </div>
     </div>
-    <div class="logo"><img src="/logo-light.svg" alt="SlotPilot" /></div>
+    <div class="logo">
+      {#if logo}<img class="track-logo" src={logo} alt="" />{/if}
+      <img src="/logo-light.svg" alt="SlotPilot" />
+    </div>
   </div>
 </div>
 
@@ -280,6 +286,42 @@
     height: 100%;
   }
 
+  /* With the car beside the driver the pictures are lower, and the place
+     gives up some of its size, its word standing above it. */
+  .with-car {
+    align-items: flex-end;
+    gap: 2mm;
+  }
+
+  .with-car .place {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 8mm;
+  }
+
+  .with-car .place .digits {
+    font-size: calc(130pt * var(--digits));
+  }
+
+  .with-car .place .lbl {
+    font-size: 24pt;
+    margin: 0;
+  }
+
+  .with-car .photo {
+    width: 37mm;
+    height: 46mm;
+  }
+
+  .with-car .car-image {
+    width: 69mm;
+  }
+
+  .with-car .car-image img {
+    clip-path: polygon(6.4% 0, 100% 0, 93.6% 100%, 0 100%);
+  }
+
   .lower {
     position: absolute;
     top: 160mm;
@@ -396,11 +438,21 @@
   .logo {
     position: absolute;
     right: 0;
-    bottom: 14mm;
+    bottom: 10mm;
+    height: 14mm;
+    display: flex;
+    align-items: center;
+    gap: 7mm;
   }
 
   .logo img {
     height: 6mm;
     display: block;
+  }
+
+  .logo .track-logo {
+    max-width: 50mm;
+    height: 100%;
+    object-fit: contain;
   }
 </style>

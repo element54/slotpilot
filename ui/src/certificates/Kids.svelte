@@ -2,23 +2,12 @@
   // Colourful certificate for children: confetti, a star with the place,
   // a little car on a track and bubbles for the values.
 
-  import type { CertificateTexts } from '../lib/api';
-  import { digitScale, ordinal, type Certificate } from '../lib/certificates';
+  import { digitScale, ordinal } from '../lib/certificates';
   import { fit } from '../lib/fit';
-  import type { Language, MessageKey, Params } from '../lib/i18n';
   import { confetti } from './shapes';
+  import type { DesignProps } from './props';
 
-  interface Props {
-    certificate: Certificate;
-    texts: CertificateTexts;
-    subtitle: string;
-    /** Unused: the design has no place for a photo. */
-    photo?: string | null;
-    language: Language;
-    t: (key: MessageKey, params?: Params) => string;
-  }
-
-  let { certificate, texts, subtitle, language, t }: Props = $props();
+  let { certificate, texts, subtitle, logo, language, t }: DesignProps = $props();
 
   const place = $derived(ordinal(certificate.place, language, t));
   const colours = ['#ef4b4b', '#f7931e', '#ffcf33', '#33b679', '#3a8ee6', '#8e5bd6'];
@@ -198,6 +187,7 @@
     <div class="digits">{place[0]}{place[1]}</div>
   </div>
   <div class="ribbon">{t('certificate.place')}</div>
+  {#if logo}<div class="track-logo"><img src={logo} alt="" /></div>{/if}
 
   <div class="lower">
     <div class="hello">{t('certificate.cheer')}</div>
@@ -381,6 +371,28 @@
     margin-top: 4mm;
     margin-left: 2mm;
     white-space: nowrap;
+  }
+
+  /* A sticker over the confetti beside the star. */
+  .track-logo {
+    position: absolute;
+    left: 148mm;
+    width: 40mm;
+    top: 72mm;
+    height: 24mm;
+    box-sizing: border-box;
+    padding: 2.5mm;
+    border: 0.6mm solid var(--blue);
+    border-radius: 4mm;
+    background: #fff;
+    transform: rotate(5deg);
+  }
+
+  .track-logo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
   }
 
   .ribbon {
