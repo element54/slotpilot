@@ -7,7 +7,6 @@ import {
   lastEntry,
   menuFor,
   pageAllowed,
-  pageFromPath,
   pageUrl,
   pages,
   parseFolds,
@@ -120,7 +119,7 @@ describe('menu entries', () => {
   it('opens the analysis as a page for everyone, with a path of its own', () => {
     expect(pageAllowed('analysis', null)).toBe(true);
     expect(pageUrl('analysis')).toBe('/analysis');
-    expect(pageFromPath('/analysis')).toBe('analysis');
+    expect(placeFromPath('/analysis').page).toBe('analysis');
     expect(isWidePage('analysis')).toBe(true);
     expect(isWidePage('records')).toBe(true);
   });
@@ -138,7 +137,7 @@ describe('the about page', () => {
 
   it('has a path of its own', () => {
     expect(pageUrl('about')).toBe('/about');
-    expect(pageFromPath('/about')).toBe('about');
+    expect(placeFromPath('/about').page).toBe('about');
     expect(isWidePage('about')).toBe(false);
   });
 });
@@ -183,7 +182,7 @@ describe('pageAllowed', () => {
     expect(pageAllowed('osrp_devices', 'race_control')).toBe(false);
     expect(pageAllowed('osrp_devices', 'admin')).toBe(true);
     expect(pageUrl('osrp_devices')).toBe('/osrp-devices');
-    expect(pageFromPath('/osrp-devices')).toBe('osrp_devices');
+    expect(placeFromPath('/osrp-devices').page).toBe('osrp_devices');
     expect(isWidePage('osrp_devices')).toBe(true);
     // A device is opened by its link, which may hold slashes and colons.
     const manage = { kind: 'manage', id: 'serial:/dev/ttyACM0' } as const;
@@ -283,24 +282,24 @@ describe('pageUrl', () => {
   });
 });
 
-describe('pageFromPath', () => {
+describe('placeFromPath of a page', () => {
   it('reads the page of a path', () => {
-    expect(pageFromPath('/results')).toBe('results');
-    expect(pageFromPath('/records')).toBe('records');
-    expect(pageFromPath('/login')).toBe('login');
-    expect(pageFromPath('/race-profiles/')).toBe('race_profiles');
+    expect(placeFromPath('/results').page).toBe('results');
+    expect(placeFromPath('/records').page).toBe('records');
+    expect(placeFromPath('/login').page).toBe('login');
+    expect(placeFromPath('/race-profiles/').page).toBe('race_profiles');
   });
 
   it('opens the race without a valid page', () => {
-    expect(pageFromPath('/')).toBe('race');
-    expect(pageFromPath('')).toBe('race');
-    expect(pageFromPath('/nonsense')).toBe('race');
-    expect(pageFromPath('/race_profiles')).toBe('race');
+    expect(placeFromPath('/').page).toBe('race');
+    expect(placeFromPath('').page).toBe('race');
+    expect(placeFromPath('/nonsense').page).toBe('race');
+    expect(placeFromPath('/race_profiles').page).toBe('race');
   });
 
   it('reads back every page it writes', () => {
     for (const page of pages) {
-      expect(pageFromPath(pageUrl(page))).toBe(page);
+      expect(placeFromPath(pageUrl(page)).page).toBe(page);
     }
   });
 });

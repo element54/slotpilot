@@ -111,18 +111,6 @@ export function resultPenaltyKinds(kind: ResultKind): PenaltyKind[] {
   }
 }
 
-/** A penalty for a saved result; a stop-and-go given after the run is
- * replaced at once by `replacementS` seconds (as typed; sent in whole
- * milliseconds). `null` if it takes nothing. */
-export function resultPenaltyFromInput(
-  kind: PenaltyKind,
-  value: number,
-  replacementS: number,
-): ResultPenaltyKind | null {
-  const penalty = kind === 'stop_and_go' ? { kind } : penaltyFromInput(kind, value);
-  return penalty === null ? null : resultPenaltyOf(penalty, replacementS);
-}
-
 /** A stop-and-go's replacement of `seconds` (as typed) in whole
  * milliseconds; `null` unless above 0, as the race profile's
  * `replacement_s` and the result schema's `replacement_ms` require (one

@@ -63,7 +63,8 @@ export function timingSummary(entry: ResultEntry): TimingSummary | null {
 
 /** The best time of each sector over `entries` (by sector), to mark the
  * fastest; entries on other lanes may have sectors of other lengths, so
- * pass the entries of one lane. */
+ * pass the entries of one lane. Groundwork for marking the fastest sectors;
+ * not used yet. */
 export function bestOfAll(entries: ResultEntry[]): (number | null)[] {
   const summaries = entries.map(timingSummary).filter((s): s is TimingSummary => s !== null);
   const sectors = Math.max(0, ...summaries.map((s) => s.sectors));

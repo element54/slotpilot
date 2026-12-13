@@ -119,7 +119,8 @@ export function entryName(entry: ResultEntry): string | null {
   return entry.team?.name ?? entry.driver?.name ?? null;
 }
 
-/** The driver who completed lap `index` (from 0) of the entry's laps. */
+/** The driver who completed lap `index` (from 0) of the entry's laps.
+ * Groundwork for showing the driver of each lap in team races; not used yet. */
 export function lapDriver(entry: ResultEntry, index: number): ResultDriver | null {
   const id = entry.lap_drivers?.[index];
   if (id === undefined) return entry.driver;

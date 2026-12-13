@@ -304,11 +304,6 @@ export function placeFromPath(pathname: string): Place {
   return { page: 'race', editor: null };
 }
 
-/** The page of race control at `pathname`; anything else opens the race. */
-export function pageFromPath(pathname: string): Page {
-  return placeFromPath(pathname).page;
-}
-
 /** Whether two forms are the same; `null` is the table. */
 export function sameEditor(a: Editor | null, b: Editor | null): boolean {
   if (a === null || b === null) return a === b;

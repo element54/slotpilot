@@ -9,7 +9,6 @@ import {
   catalogOf,
   replacementMs,
   replacementOf,
-  resultPenaltyFromInput,
   resultPenaltyKinds,
   resultPenaltyOf,
 } from './penalties';
@@ -51,6 +50,11 @@ describe('penaltyFromInput', () => {
     expect(penaltyFromInput('time', 2.5)).toEqual({
       kind: 'time',
       time_ms: 2_500,
+    });
+    // Typed seconds become whole milliseconds once, without float drift.
+    expect(penaltyFromInput('time', 0.1 + 0.2)).toEqual({
+      kind: 'time',
+      time_ms: 300,
     });
     expect(penaltyFromInput('laps', 2)).toEqual({ kind: 'laps', laps: 2 });
     expect(penaltyFromInput('stop_and_go', Number.NaN)).toEqual({
@@ -124,33 +128,6 @@ describe('resultPenaltyKinds', () => {
   });
 });
 
-describe('resultPenaltyFromInput', () => {
-  it('writes times in whole milliseconds and gives a stop-and-go its replacement', () => {
-    expect(resultPenaltyFromInput('time', 2.5, 20)).toEqual({
-      kind: 'time',
-      time_ms: 2_500,
-    });
-    // Typed seconds become whole milliseconds once, without float drift.
-    expect(resultPenaltyFromInput('time', 0.1 + 0.2, 20)).toEqual({
-      kind: 'time',
-      time_ms: 300,
-    });
-    expect(resultPenaltyFromInput('laps', 1, 20)).toEqual({
-      kind: 'laps',
-      laps: 1,
-    });
-    expect(resultPenaltyFromInput('stop_and_go', 0, 15)).toEqual({
-      kind: 'stop_and_go',
-      replacement_ms: 15_000,
-    });
-    expect(resultPenaltyFromInput('stop_and_go', 0, Number.NaN)).toBeNull();
-    expect(resultPenaltyFromInput('disqualified', 0, 0)).toEqual({
-      kind: 'disqualified',
-    });
-    expect(resultPenaltyFromInput('time', 0, 20)).toBeNull();
-  });
-});
-
 describe('resultPenaltyOf', () => {
   it('turns a penalty of the run into one of a saved result', () => {
     expect(resultPenaltyOf({ kind: 'time', time_ms: 5500 }, 20)).toEqual({
@@ -171,6 +148,7 @@ describe('resultPenaltyOf', () => {
       replacement_ms: 2_345,
     });
     expect(resultPenaltyOf({ kind: 'stop_and_go' }, -1)).toBeNull();
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, Number.NaN)).toBeNull();
   });
 
   it('refuses a stop-and-go whose replacement is not above 0, as the result schema does', () => {
