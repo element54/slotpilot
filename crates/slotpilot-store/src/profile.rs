@@ -2708,21 +2708,6 @@ mod tests {
 
     #[test]
     fn rejects_wiring_that_cannot_work() {
-        // The legacy controller needs a port and a sensor on every lane.
-        let mut no_port = wired_track_json();
-        no_port["controller"]["port"] = json!("  ");
-        assert!(invalid(track(no_port)));
-        let mut no_sensor = wired_track_json();
-        no_sensor["lanes"][1]
-            .as_object_mut()
-            .unwrap()
-            .remove("sensor");
-        assert!(invalid(track(no_sensor)));
-        // The simulator does without.
-        let mut simulated = no_sensor_json();
-        simulated["controller"] = json!({"kind": "simulator"});
-        assert!(track(simulated).is_ok());
-
         // An input or output used twice.
         let mut shared_input = wired_track_json();
         shared_input["lanes"][1]["chaos_button"]["input"] = json!(1);
@@ -2731,16 +2716,13 @@ mod tests {
         shared_output["lanes"][1]["power"]["output"] = json!(1);
         assert!(invalid(track(shared_output)));
 
-        for (path, number) in [("sensor", 0), ("sensor", 65), ("chaos_button", 0)] {
-            let mut value = wired_track_json();
-            value["lanes"][0][path]["input"] = json!(number);
-            assert!(invalid(track(value)), "{path} {number}");
-        }
-        for number in [0, 17] {
-            let mut value = wired_track_json();
-            value["lanes"][0]["power"]["output"] = json!(number);
-            assert!(invalid(track(value)), "output {number}");
-        }
+        // The legacy controller has no input above 64 and no output above 16.
+        let mut value = wired_track_json();
+        value["lanes"][0]["sensor"]["input"] = json!(65);
+        assert!(invalid(track(value)));
+        let mut value = wired_track_json();
+        value["lanes"][0]["power"]["output"] = json!(17);
+        assert!(invalid(track(value)));
     }
 
     #[test]
@@ -2890,25 +2872,16 @@ mod tests {
             value["start_lights"] = lights;
             track(value)
         };
-        // No lamp at all.
-        assert!(invalid(with(json!({}))));
-        assert!(invalid(with(json!({"red": []}))));
-        // More than five reds.
-        let six: Vec<Value> = (3..9).map(|n| json!({"output": n, "on": "high"})).collect();
-        assert!(invalid(with(json!({ "red": six }))));
         // An output of a power relay or another lamp.
         assert!(invalid(with(json!({"green": {"output": 1, "on": "high"}}))));
         assert!(invalid(with(json!({
             "green": {"output": 5, "on": "high"},
             "yellow": {"output": 5, "on": "high"}
         }))));
-        // Out of range.
-        assert!(invalid(with(json!({"green": {"output": 0, "on": "high"}}))));
+        // The legacy controller has no output above 16.
         assert!(invalid(with(
             json!({"green": {"output": 17, "on": "high"}})
         )));
-        // Typos.
-        assert!(with(json!({"gren": {"output": 5, "on": "high"}})).is_err());
     }
 
     fn no_sensor_json() -> Value {
@@ -2966,51 +2939,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_lane_length_of_zero_or_a_fraction() {
-        let mut zero = track_json();
-        zero["lanes"][0]["length_cm"] = json!(0);
-        assert!(invalid(track(zero)));
-
-        let mut fraction = track_json();
-        fraction["lanes"][0]["length_cm"] = json!(12.5);
-        assert!(track(fraction).is_err());
-    }
-
-    #[test]
-    fn rejects_unknown_fields_to_catch_typos() {
-        let mut value = track_json();
-        value["lanes"][0]["min_lap"] = json!(1.5);
-        assert!(matches!(track(value), Err(ProfileError::Json(_))));
-    }
-
-    #[test]
-    fn rejects_invalid_track_profiles() {
-        let mut no_name = track_json();
-        no_name["name"] = json!("  ");
-        assert!(invalid(track(no_name)));
-
-        let mut no_lanes = track_json();
-        no_lanes["lanes"] = json!([]);
-        assert!(invalid(track(no_lanes)));
-
-        let mut nine_lanes = track_json();
-        nine_lanes["lanes"] = json!(vec![json!({"color": "#000000", "min_lap_s": 1}); 9]);
-        assert!(invalid(track(nine_lanes)));
-
-        for color in ["red", "#12345", "#1234567", "#12345g"] {
-            let mut value = track_json();
-            value["lanes"][0]["color"] = json!(color);
-            assert!(invalid(track(value)), "{color}");
-        }
-
-        for min_lap in [0.0, -1.0] {
-            let mut value = track_json();
-            value["lanes"][0]["min_lap_s"] = json!(min_lap);
-            assert!(invalid(track(value)), "{min_lap}");
-        }
-    }
-
-    #[test]
     fn reads_a_race_profile() {
         let profile = race(race_json()).unwrap();
         assert_eq!(profile.id, "short");
@@ -3041,20 +2969,6 @@ mod tests {
         assert_eq!(rules.finish_rule, FinishRule::EachDriver);
         assert_eq!(rules.pause.running_lap, RunningLapOnPause::Continue);
         assert_eq!(rules.pause.race_clock, RaceClockOnPause::Runs);
-    }
-
-    #[test]
-    fn rejects_invalid_race_profiles() {
-        assert!(matches!(
-            race(track_json()),
-            Err(ProfileError::WrongFormat { .. })
-        ));
-        let mut no_laps = race_json();
-        no_laps["mode"] = json!({"kind": "laps", "laps": 0});
-        assert!(invalid(race(no_laps)));
-        let mut no_time = race_json();
-        no_time["mode"] = json!({"kind": "time", "duration_s": 0});
-        assert!(invalid(race(no_time)));
     }
 
     #[test]
@@ -3095,29 +3009,6 @@ mod tests {
         assert_eq!(profile.practice_rules().pause, profile.rules.pause);
         assert_eq!(profile.qualifying_rules().pause, profile.rules.pause);
         assert_eq!(profile.qualifying_rules().length, QualifyingLength::Laps(5));
-    }
-
-    #[test]
-    fn rejects_invalid_practice_and_qualifying_settings() {
-        for (section, value) in [
-            (
-                "practice",
-                json!({"ranking": "best_lap", "time_limit_s": 0}),
-            ),
-            ("qualifying", json!({"length": {"kind": "laps", "laps": 0}})),
-            (
-                "qualifying",
-                json!({"length": {"kind": "time", "duration_s": -1}}),
-            ),
-            ("qualifying", json!({"format": "one_at_a_time"})),
-            ("qualifying", json!({"format": "one_at_a_time", "lane": 0})),
-            ("qualifying", json!({"format": "one_at_a_time", "lane": 9})),
-            ("qualifying", json!({"format": "simultaneous", "lane": 1})),
-        ] {
-            let mut file = race_json();
-            file[section] = value.clone();
-            assert!(invalid(race(file)), "{section}: {value}");
-        }
     }
 
     #[test]
@@ -3177,25 +3068,6 @@ mod tests {
                 final_rotation: Some(LaneRotation::Alternating),
             })
         );
-    }
-
-    #[test]
-    fn rejects_invalid_meetings() {
-        for meeting in [
-            json!({"format": "rotation"}),
-            json!({"format": "rotation", "rotation": "random"}),
-            json!({"format": "rotation", "rotation": "sequential", "seeding": "spread"}),
-            json!({"format": "heats_and_final"}),
-            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 0}),
-            json!({"format": "heats_and_final", "seeding": "spread", "finalists": 9}),
-            json!({"format": "heats_and_final", "seeding": "spread", "rotation": "sequential"}),
-            json!({"format": "knockout"}),
-            json!({"rotation": "sequential"}),
-        ] {
-            let mut value = race_json();
-            value["meeting"] = meeting.clone();
-            assert!(race(value).is_err(), "{meeting}");
-        }
     }
 
     #[test]
@@ -3272,26 +3144,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_penalties() {
-        for penalties in [
-            json!({"stop_and_go": {"stand_s": 0}}),
-            json!({"stop_and_go": {"replacement_s": 0}}),
-            json!({"stop_and_go": {"within_laps": -1}}),
-            json!({"catalog": [{"name": "", "penalty": {"kind": "laps", "laps": 1}}]}),
-            json!({"catalog": [{"name": "X", "penalty": {"kind": "laps", "laps": 0}}]}),
-            json!({"catalog": [{"name": "X", "penalty": {"kind": "time", "time_s": 0}}]}),
-            json!({"catalog": [{"name": "X", "penalty": {"kind": "flag"}}]}),
-            json!({"false_start": {"kind": "time"}}),
-            json!({"chaos": {"kind": "stop_and_go", "time_s": 3}}),
-            json!({"auto": true}),
-        ] {
-            let mut value = race_json();
-            value["penalties"] = penalties.clone();
-            assert!(race(value).is_err(), "{penalties}");
-        }
-    }
-
-    #[test]
     fn pit_stops_count_from_a_second_by_default_without_limits() {
         let profile = race(race_json()).unwrap();
         assert_eq!(profile.pit_stops, PitStopSettings::default());
@@ -3344,24 +3196,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_pit_stops() {
-        for pit_stops in [
-            json!({"min_stand_s": 0}),
-            json!({"max": {"stops": 0, "then": {"kind": "no_refuel"}}}),
-            json!({"max": {"stops": 2}}),
-            json!({"max": {"stops": 2, "then": {"kind": "penalty"}}}),
-            json!({"min": {"stops": 0, "penalty": {"kind": "disqualified"}}}),
-            json!({"min": {"stops": 1, "penalty": {"kind": "laps", "laps": 0}}}),
-            json!({
-                "max": {"stops": 1, "then": {"kind": "no_refuel"}},
-                "min": {"stops": 2, "penalty": {"kind": "disqualified"}},
-            }),
-            json!({"limit": 3}),
-        ] {
-            let mut value = race_json();
-            value["pit_stops"] = pit_stops.clone();
-            assert!(race(value).is_err(), "{pit_stops}");
-        }
+    fn the_least_pit_stops_are_not_more_than_the_most() {
+        let mut value = race_json();
+        value["pit_stops"] = json!({
+            "max": {"stops": 1, "then": {"kind": "no_refuel"}},
+            "min": {"stops": 2, "penalty": {"kind": "disqualified"}},
+        });
+        assert!(invalid(race(value)));
     }
 
     #[test]
@@ -3445,39 +3286,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_change_procedures_and_rules() {
-        for changes in [
-            json!({"procedure": {"kind": "power_off"}}),
-            json!({"procedure": {"kind": "power_off", "off_s": 0}}),
-            json!({"procedure": {"kind": "pit", "off_s": 3}}),
-            json!({"procedure": {"kind": "swap"}}),
-            json!({"min_changes": {"changes": 0, "then": {"kind": "warn"}}}),
-            json!({"min_changes": {"changes": 2}}),
-            json!({"max_stint": {"stint_s": 0, "then": {"kind": "warn"}}}),
-            json!({"max_stint": {"stint_s": 60, "then": {"kind": "penalty"}}}),
-            json!({"min_share": {"percent": 0, "then": {"kind": "warn"}}}),
-            json!({"min_share": {"percent": 101, "then": {"kind": "warn"}}}),
-            json!({"min_share": {"percent": 20, "then": {"kind": "warn", "penalty": {"kind": "disqualified"}}}}),
-        ] {
-            let mut value = race_json();
-            value["driver_changes"] = changes.clone();
-            assert!(race(value).is_err(), "{changes}");
-        }
-    }
-
-    #[test]
-    fn rejects_invalid_driver_change_plans() {
-        for changes in [
-            json!({"plan": {"every_s": 0}}),
-            json!({"plan": {"every_s": 60, "warn_s": -1}}),
-            json!({"plan": {"every_s": 60, "warn_s": 60}}),
-            json!({"plan": {}}),
-            json!({"every_s": 60}),
-        ] {
-            let mut value = race_json();
-            value["driver_changes"] = changes.clone();
-            assert!(race(value).is_err(), "{changes}");
-        }
+    fn a_change_is_warned_of_before_it_is_due() {
+        let mut value = race_json();
+        value["driver_changes"] = json!({"plan": {"every_s": 60, "warn_s": 60}});
+        assert!(invalid(race(value)));
     }
 
     #[test]
@@ -3522,35 +3334,6 @@ mod tests {
             race(value).unwrap().rules.fuel.unwrap().refuelling,
             Refuelling::Full
         );
-    }
-
-    #[test]
-    fn rejects_invalid_fuel() {
-        let ok = json!({"consumption_per_lap": 5});
-        let with = |key: &str, v: Value| {
-            let mut fuel = ok.clone();
-            fuel[key] = v;
-            fuel
-        };
-        for fuel in [
-            json!({}),
-            with("consumption_per_lap", json!(0)),
-            with("consumption_per_lap", json!(101)),
-            with("low_level", json!(-1)),
-            with("low_level", json!(100.5)),
-            with("refuel", json!({"mode": "rate", "per_second": 0})),
-            with("refuel", json!({"mode": "rate"})),
-            with("refuel", json!({"mode": "amount", "amount": 0})),
-            with("refuel", json!({"mode": "pump"})),
-            with("delay_s", json!(-1)),
-            with("empty_tank", json!({"mode": "penalty", "penalty_s": 0})),
-            with("empty_tank", json!({"mode": "stop"})),
-            with("capacity", json!(50)),
-        ] {
-            let mut value = race_json();
-            value["fuel"] = fuel.clone();
-            assert!(race(value).is_err(), "{fuel}");
-        }
     }
 
     #[test]
@@ -3607,20 +3390,6 @@ mod tests {
                 false_start: FalseStart::Report,
             })
         );
-    }
-
-    #[test]
-    fn rejects_invalid_start_lights() {
-        for lights in [
-            json!(true),
-            json!({"race": "yes"}),
-            json!({"false_start": "penalty"}),
-            json!({"green_s": 3}),
-        ] {
-            let mut value = race_json();
-            value["start_lights"] = lights.clone();
-            assert!(race(value).is_err(), "{lights}");
-        }
     }
 
     #[test]
@@ -3747,24 +3516,16 @@ mod tests {
             value["lanes"][0]["refuel"] = refuel;
             track(value)
         };
-        // The legacy controller needs their inputs.
-        assert!(invalid(with_refuel(json!({"kind": "sensor"}))));
-        assert!(invalid(with_refuel(
-            json!({"kind": "zone", "entry": {"input": 10, "active": "low"}})
-        )));
         // No input is used twice.
         assert!(invalid(with_refuel(
             json!({"kind": "sensor", "sensor": {"input": 1, "active": "low"}})
         )));
         assert!(invalid(with_refuel(json!({"kind": "zone",
             "entry": {"input": 10, "active": "low"}, "exit": {"input": 10, "active": "high"}}))));
+        // The legacy controller has no input above 64.
         assert!(invalid(with_refuel(
             json!({"kind": "sensor", "sensor": {"input": 65, "active": "low"}})
         )));
-        assert!(with_refuel(json!({"kind": "pit"})).is_err());
-        assert!(
-            with_refuel(json!({"kind": "none", "sensor": {"input": 9, "active": "low"}})).is_err()
-        );
         // The simulator does without inputs.
         let mut simulated = track_json();
         simulated["lanes"][0]["refuel"] = json!({"kind": "zone"});
@@ -3776,6 +3537,7 @@ mod tests {
             }
         );
     }
+
     #[test]
     fn reads_timing_points_and_speed_traps() {
         let mut value = wired_track_json();
@@ -3840,12 +3602,6 @@ mod tests {
             track(value)
         };
         let one = json!([{"sensor": {"input": 9, "active": "low"}}]);
-        // The legacy controller needs their inputs.
-        assert!(invalid(with(json!([{}]), Value::Null)));
-        assert!(invalid(with(
-            one.clone(),
-            json!({"kind": "sensors", "entry": {"input": 11, "active": "low"}, "distance_cm": 5})
-        )));
         // No input is used twice.
         assert!(invalid(with(
             json!([{"sensor": {"input": 1, "active": "low"}}]),
@@ -3856,24 +3612,10 @@ mod tests {
             json!({"kind": "sensors", "entry": {"input": 9, "active": "low"},
                 "exit": {"input": 12, "active": "low"}, "distance_cm": 5})
         )));
-        // Distances and lengths are at least 1 cm.
-        assert!(invalid(with(
-            one.clone(),
-            json!({"kind": "sensors", "entry": {"input": 11, "active": "low"},
-                "exit": {"input": 12, "active": "low"}, "distance_cm": 0})
-        )));
-        assert!(invalid(with(
-            one.clone(),
-            json!({"kind": "sector", "sector": 1, "length_cm": 0})
-        )));
         // The sector must exist, and a lane without timing points has none to measure.
         assert!(invalid(with(
             one.clone(),
             json!({"kind": "sector", "sector": 3, "length_cm": 100})
-        )));
-        assert!(invalid(with(
-            one.clone(),
-            json!({"kind": "sector", "sector": 0, "length_cm": 100})
         )));
         assert!(invalid(with(
             json!([]),
@@ -3886,10 +3628,6 @@ mod tests {
             )
             .is_ok()
         );
-        let nine: Vec<Value> = (20..29)
-            .map(|input| json!({"sensor": {"input": input, "active": "low"}}))
-            .collect();
-        assert!(invalid(with(json!(nine), Value::Null)));
         // The simulator does without inputs.
         let mut simulated = track_json();
         simulated["lanes"][0]["timing_points"] = json!([{}, {}]);

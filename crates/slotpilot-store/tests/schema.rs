@@ -1,5 +1,6 @@
 //! Keeps the JSON Schemas in `schemas/` and the profile parser in step:
-//! every sample is either accepted by both or refused by both.
+//! every sample is either accepted by both or refused by both. What only
+//! the parser checks is tested in `profile.rs`.
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
 //! not; and only the parser refuses an input or output used twice. No
@@ -11,7 +12,8 @@ use std::fs;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, TrackProfile,
+    MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir,
+    RaceProfile, TrackProfile,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
@@ -459,6 +461,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "lanes/0/power/output", json!(129)),
         set(&wired, "lanes/0/power/on", json!("off")),
         set(&wired, "lanes/0/power/pin", json!(1)),
+        set(&wired, "lanes/0/chaos_button/input", json!(0)),
         set(&wired, "lanes/0/chaos_button/input", json!(1.5)),
         set(
             &wired,
@@ -711,6 +714,7 @@ fn schema_and_parser_agree_on_meetings() {
             json!({"format": "heats_and_final", "seeding": "spread", "rotation": "sequential"}),
         ),
         set(&base, "meeting", json!({"format": "knockout"})),
+        set(&base, "meeting", json!({"rotation": "sequential"})),
     ] {
         kind.agree(&invalid, false);
     }
@@ -1593,6 +1597,16 @@ fn schema_and_parser_agree_on_timing_points_and_speed_traps() {
             set(&trap, "kind", json!("laser")),
         ),
         set(&base, "lanes/0/speed_trap", without(&sector, "length_cm")),
+        set(
+            &base,
+            "lanes/0/speed_trap",
+            set(&sector, "length_cm", json!(0)),
+        ),
+        set(
+            &base,
+            "lanes/0/timing_points",
+            json!(vec![json!({}); MAX_TIMING_POINTS + 1]),
+        ),
         set(
             &base,
             "lanes/0/speed_trap",
