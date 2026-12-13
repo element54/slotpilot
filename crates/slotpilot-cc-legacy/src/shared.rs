@@ -1,10 +1,11 @@
 //! What every legacy connector keeps between its controller handle and its
 //! reader thread, and how it hands on what the tracker reports.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use slotpilot_cc::{
     BestSample, ClockSample, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent,
@@ -20,6 +21,10 @@ use crate::PowerError;
 /// 1 ms.
 pub(crate) const CHAOS_SETTLE: Duration = Duration::from_millis(30);
 
+/// How long closing waits for the reader thread to let go of the
+/// controller: longer than any answer takes.
+const CLOSE_WAIT: Duration = Duration::from_secs(1);
+
 /// State shared between a controller handle and its reader thread.
 pub(crate) struct Shared {
     /// Latest controller time in nanoseconds.
@@ -34,6 +39,8 @@ pub(crate) struct Shared {
     lights: Mutex<Lights>,
     /// An output mask set directly, which wins over the lane power.
     direct_outputs: Mutex<Option<u16>>,
+    /// Whether the reader thread is to stop.
+    closing: AtomicBool,
     /// Why the reader thread stopped, once it has.
     ended: Mutex<Option<Ended>>,
     /// The narrowest clock sample since the service last took one.
@@ -50,6 +57,7 @@ impl Shared {
             power: Mutex::new(vec![true; lanes]),
             lights: Mutex::new(Lights::default()),
             direct_outputs: Mutex::new(None),
+            closing: AtomicBool::new(false),
             ended: Mutex::new(None),
             samples: BestSample::new(),
         };
@@ -97,7 +105,15 @@ impl Shared {
         }
     }
 
-    /// Notes and logs why the reader thread of `controller` stops.
+    /// Whether the reader thread, which holds one reference itself, is to
+    /// go on: until it is told to stop or no controller handle is left.
+    pub(crate) fn in_use(self: &Arc<Shared>) -> bool {
+        Arc::strong_count(self) > 1 && !self.closing.load(Ordering::Relaxed)
+    }
+
+    /// Notes and logs why the reader thread of `controller` stopped. The
+    /// thread has let go of the controller by then, so that it can be
+    /// opened again.
     pub(crate) fn set_ended(&self, controller: &str, ended: Ended) {
         ended.log(controller);
         *self.ended.lock().unwrap() = Some(ended);
@@ -244,6 +260,17 @@ impl<D: LegacyDevice> LegacyHandle<D> {
     /// Why the connection ended, once it has; `None` while it runs.
     pub fn ended(&self) -> Option<Ended> {
         self.shared.ended()
+    }
+
+    /// Ends the connection, also while others still hold this controller,
+    /// e.g. a race that has not got its next one yet; waits a moment for
+    /// it, so that the controller is free for the next connection.
+    pub fn close(&self) {
+        self.shared.closing.store(true, Ordering::Relaxed);
+        let until = Instant::now() + CLOSE_WAIT;
+        while self.shared.ended().is_none() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(2));
+        }
     }
 
     /// The latest state of all inputs: input `n` is bit `n - 1`. For

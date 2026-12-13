@@ -331,7 +331,9 @@ impl<P: Read + Write> Worker<P> {
         } else {
             Ended::Closed
         };
-        self.shared.set_ended(NAME, ended);
+        let shared = self.shared.clone();
+        drop(self);
+        shared.set_ended(NAME, ended);
     }
 
     fn poll_until_end(
@@ -340,8 +342,7 @@ impl<P: Read + Write> Worker<P> {
         inputs: &Sender<InputEvent>,
     ) -> Ended {
         let mut missed = 0;
-        // The worker holds one reference; the controller handle the other.
-        while Arc::strong_count(&self.shared) > 1 {
+        while self.shared.in_use() {
             match self.poll(passes, inputs) {
                 Ok(Poll::Idle) => {
                     missed = 0;

@@ -1080,6 +1080,9 @@ pub struct Opened {
     pub address: Option<String>,
     /// Why the connection ended, in the connector's words, once it has.
     pub ended: Box<dyn Fn() -> Option<String> + Send>,
+    /// Ends the connection, also while the race still holds its
+    /// controller, so that the device can be opened again.
+    pub close: Box<dyn Fn() + Send>,
     /// An OSRP device, for its information and settings.
     pub osrp: Option<Arc<osrp::OsrpController>>,
 }
@@ -1087,11 +1090,13 @@ pub struct Opened {
 impl From<due::LegacyDue> for Opened {
     fn from(legacy: due::LegacyDue) -> Opened {
         let controller = legacy.controller;
+        let closed = controller.clone();
         Opened {
             connection: legacy.connection,
             box_number: None,
             address: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            close: Box::new(move || closed.close()),
             osrp: None,
         }
     }
@@ -1100,12 +1105,14 @@ impl From<due::LegacyDue> for Opened {
 impl From<usbbox::LegacyUsbBox> for Opened {
     fn from(usb_box: usbbox::LegacyUsbBox) -> Opened {
         let controller = usb_box.controller;
+        let closed = controller.clone();
         Opened {
             // A box whose firmware does not know its number is number 1.
             box_number: Some(controller.identity().box_number.unwrap_or(1)),
             address: None,
             connection: usb_box.connection,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            close: Box::new(move || closed.close()),
             osrp: None,
         }
     }
@@ -1114,12 +1121,14 @@ impl From<usbbox::LegacyUsbBox> for Opened {
 impl From<osrp::Osrp> for Opened {
     fn from(device: osrp::Osrp) -> Opened {
         let controller = device.controller;
+        let closed = controller.clone();
         Opened {
             connection: device.connection,
             box_number: None,
             address: None,
             osrp: Some(controller.clone()),
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            close: Box::new(move || closed.close()),
         }
     }
 }
@@ -1513,6 +1522,7 @@ pub fn run(
                     box_number,
                     address,
                     ended,
+                    close,
                     osrp,
                 }) if link.is_current(generation) => {
                     match (box_number, &address) {
@@ -1531,8 +1541,6 @@ pub fn run(
                         address,
                     };
                     link.set_state_found(generation, State::Connected, found);
-                    // The race keeps this controller until it gets the
-                    // next one, so the device's session is ended by hand.
                     let device_session = osrp.clone();
                     link.set_osrp(generation, osrp);
                     target.changed();
@@ -1546,13 +1554,15 @@ pub fn run(
                     };
                     keep();
                     let how = read(id, link, generation, &connection.events, target, &mut keep);
+                    // Another controller is wanted, or this one is gone. The
+                    // race keeps it until it gets the next one, so it is
+                    // closed by hand: the next may be the same device.
+                    close();
                     if let Some(osrp) = &device_session {
-                        // Another controller is wanted, or this one is gone:
-                        // BYE, so the device is safe and free to be greeted
-                        // again at once (else `INFO` says it is held). A
-                        // session lost without BYE stays kept, to go on
-                        // with.
-                        osrp.close();
+                        // It ended with BYE, so the device is safe and free
+                        // to be greeted again at once (else `INFO` says it
+                        // is held). A session lost without BYE stays kept,
+                        // to go on with.
                         let until = Instant::now() + Duration::from_secs(3);
                         while osrp.ended().is_none() && Instant::now() < until {
                             thread::sleep(Duration::from_millis(10));
@@ -1577,11 +1587,7 @@ pub fn run(
                     }
                 }
                 // Something else is wanted meanwhile.
-                Ok(opened) => {
-                    if let Some(osrp) = opened.osrp {
-                        osrp.close();
-                    }
-                }
+                Ok(opened) => (opened.close)(),
                 Err(error) => {
                     // A session resumed but not set up goes on: kept with
                     // its new id, to resume next time.
@@ -3013,6 +3019,38 @@ pub(crate) mod tests {
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::NotFound));
         assert_eq!(status.box_number, Some(2));
+    }
+
+    #[test]
+    fn a_usb_box_is_let_go_before_it_is_opened_again() {
+        let (mut open, boxes) = fake_legacy_usb_box_opener();
+        let (sender, let_go) = mpsc::channel();
+        // Everyone who had a controller keeps it, as the race and the
+        // controller log do.
+        let mut held: Vec<Arc<dyn Controller>> = Vec::new();
+        let mut earlier: Option<Arc<Mutex<FakeBoxState>>> = None;
+        let opener: Opener = Box::new(move |device, config, watchdog, session| {
+            if let Some(state) = &earlier {
+                // Nobody polls the box any more.
+                let polls = state.lock().unwrap().polls.len();
+                thread::sleep(Duration::from_millis(30));
+                let _ = sender.send(state.lock().unwrap().polls.len() == polls);
+            }
+            let opened = open(device, config, watchdog, session)?;
+            earlier = Some(boxes.recv_timeout(WAIT).unwrap());
+            held.push(opened.connection.controller.clone());
+            Ok(opened)
+        });
+        let harness = Harness::with(opener, mpsc::channel().1);
+        let mut track = legacy_due_track("");
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
+        harness.link.want(track.main_device().id, wanted(&track));
+        harness.wait_for(Link::connected);
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
+            box_number: Some(1),
+        };
+        harness.link.want(track.main_device().id, wanted(&track));
+        assert_eq!(let_go.recv_timeout(WAIT), Ok(true));
     }
 
     #[test]

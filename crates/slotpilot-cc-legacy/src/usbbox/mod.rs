@@ -448,7 +448,9 @@ impl<T: Transport> Worker<T> {
         } else {
             Ended::Closed
         };
-        self.shared.set_ended(NAME, ended);
+        let shared = self.shared.clone();
+        drop(self);
+        shared.set_ended(NAME, ended);
     }
 
     fn poll_until_end(
@@ -457,8 +459,7 @@ impl<T: Transport> Worker<T> {
         inputs: &Sender<InputEvent>,
     ) -> Ended {
         let mut missed = 0;
-        // The worker holds one reference; the controller handle the other.
-        while Arc::strong_count(&self.shared) > 1 {
+        while self.shared.in_use() {
             let (records, sent, received) = match self.poll_records() {
                 Ok(polled) => polled,
                 Err(e) if e.kind() == ErrorKind::TimedOut => {
@@ -926,6 +927,22 @@ mod tests {
     }
 
     const SWITCHED: u16 = IDLE & !0b100_0000;
+
+    #[test]
+    fn closing_lets_go_of_the_box_while_the_controller_is_still_held() {
+        struct Held(FakeBox, #[allow(dead_code)] Arc<()>);
+        impl Transport for Held {
+            fn transfer(&mut self, request: &[u8]) -> io::Result<Vec<u8>> {
+                self.0.transfer(request)
+            }
+        }
+        let (fake, _state) = FakeBox::new();
+        let open = Arc::new(());
+        let usb_box = start(Held(fake, open.clone()), config(), timing()).unwrap();
+        usb_box.controller.close();
+        assert_eq!(usb_box.controller.ended(), Some(Ended::Closed));
+        assert_eq!(Arc::strong_count(&open), 1);
+    }
 
     #[test]
     fn interference_on_a_chaos_switch_is_ignored() {
