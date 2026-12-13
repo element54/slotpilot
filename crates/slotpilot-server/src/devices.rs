@@ -27,6 +27,13 @@ impl DeviceId {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ClockMap;
 
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "track events are put through the group in the next step"
+    )
+)]
 impl ClockMap {
     /// `at` on the device's clock as a time on the main device's clock.
     fn map(self, at: Timestamp) -> Timestamp {
@@ -72,6 +79,13 @@ impl ClockMap {
 pub struct Member {
     pub id: DeviceId,
     pub controller: Arc<dyn Controller>,
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "track events are put through the group in the next step"
+        )
+    )]
     pub clock: ClockMap,
 }
 
@@ -84,6 +98,10 @@ pub struct DeviceGroup {
 }
 
 /// An event of the track and the device that reported it.
+#[expect(
+    dead_code,
+    reason = "track events are put through the group in the next step"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceEvent<'a> {
     pub device: &'a DeviceId,
@@ -160,6 +178,13 @@ impl DeviceGroup {
 
     /// `event` of device `device` with its times on the main device's
     /// clock.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "track events are put through the group in the next step"
+        )
+    )]
     pub fn race_event(&self, device: &DeviceId, event: TrackEvent) -> TrackEvent {
         self.member(device)
             .map_or(event, |member| member.clock.event(event))

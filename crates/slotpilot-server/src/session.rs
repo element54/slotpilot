@@ -8,6 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slotpilot_cc::{Controller, Lights, TrackEvent};
+
+use crate::devices::{DeviceGroup, DeviceId};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap, Meeting,
@@ -189,7 +191,9 @@ impl Heat {
 const FLASH_MS: u128 = 500;
 
 pub struct Session {
-    controller: Arc<dyn Controller>,
+    /// The devices of the track; the race runs on the main device's
+    /// clock.
+    devices: DeviceGroup,
     tracks: Vec<TrackProfile>,
     races: Vec<RaceProfile>,
     /// The chosen profiles, used by the current or next race.
@@ -401,7 +405,7 @@ struct Recovery {
 impl Session {
     /// A session in setup, with the first profile of each list chosen.
     pub fn new(
-        controller: Arc<dyn Controller>,
+        devices: DeviceGroup,
         tracks: Vec<TrackProfile>,
         races: Vec<RaceProfile>,
     ) -> Result<Self, SessionError> {
@@ -415,7 +419,7 @@ impl Session {
             mini_profile: MiniRace::default()
                 .profile()
                 .map_err(|_| SessionError::Invalid)?,
-            controller,
+            devices,
             tracks,
             races,
             kind: SessionKind::Race,
@@ -455,10 +459,10 @@ impl Session {
         })
     }
 
-    /// The time on the race clock: the controller's, shifted after a
+    /// The time on the race clock: the main device's, shifted after a
     /// recovery.
     fn now(&self) -> Timestamp {
-        self.shifted(self.controller.now())
+        self.shifted(self.devices.now())
     }
 
     /// `at` on the controller clock as a time on the race clock.
@@ -732,7 +736,7 @@ impl Session {
             return;
         }
         let interrupted = Session::new(
-            self.controller.clone(),
+            self.devices.clone(),
             self.tracks.clone(),
             self.races.clone(),
         )
@@ -743,7 +747,7 @@ impl Session {
                 return None;
             }
             scratch.clock = Some(ClockShift {
-                controller_at: scratch.controller.now(),
+                controller_at: scratch.devices.now(),
                 session_at: last,
             });
             let snapshot = scratch.snapshot();
@@ -783,7 +787,7 @@ impl Session {
             }
         };
         self.clock = Some(ClockShift {
-            controller_at: self.controller.now(),
+            controller_at: self.devices.now(),
             session_at: last,
         });
         if self.snapshot().state == RaceStatus::Running
@@ -2450,21 +2454,24 @@ impl Session {
         Ok(())
     }
 
-    /// The controller of the track, e.g. to switch its power.
-    pub fn controller(&self) -> &Arc<dyn Controller> {
-        &self.controller
+    /// The devices of the track, e.g. to switch their power.
+    pub fn devices(&self) -> &DeviceGroup {
+        &self.devices
     }
 
-    /// Takes the events and time of another controller from now on, e.g.
-    /// after reconnecting. The race clock goes on from where it is, since
-    /// the new controller's clock may show anything.
-    pub fn replace_controller(&mut self, controller: Arc<dyn Controller>) {
+    /// Takes the events and time of `controller` as device `id` from now
+    /// on, e.g. after reconnecting. For the main device the race clock
+    /// goes on from where it is, since the new controller's clock may
+    /// show anything.
+    pub fn attach_device(&mut self, id: DeviceId, controller: Arc<dyn Controller>) {
         let session_at = self.now();
-        self.clock = Some(ClockShift {
-            controller_at: controller.now(),
-            session_at,
-        });
-        self.controller = controller;
+        let controller_at = controller.now();
+        if self.devices.attach(id, controller) {
+            self.clock = Some(ClockShift {
+                controller_at,
+                session_at,
+            });
+        }
         // It reports the switches that are on as it connects.
         self.chaos_switches.clear();
         if self.run.is_some() {
@@ -2605,7 +2612,7 @@ impl Session {
         }
         if self.needs_lights(command) {
             self.check_start(command)?;
-            let lights = if self.controller.info().features.own_start_lights {
+            let lights = if self.devices.features().own_start_lights {
                 Sequence::Controller { red: 0, out: None }
             } else {
                 Sequence::Own(StartLights::with_hold_fraction(now, (self.hold)()))
@@ -3636,7 +3643,7 @@ impl Session {
     /// The race as the browsers see it at `now` on the race clock.
     fn snapshot_at(&self, now: Timestamp) -> Snapshot {
         let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
-        let features = self.controller.info().features;
+        let features = self.devices.features();
         let (elapsed_ms, standings) = match &self.heat {
             None => (0, (0..self.track.lanes.len()).map(empty_standing).collect()),
             Some(Heat::Practice { practice, .. }) => (
@@ -5732,7 +5739,7 @@ mod tests {
             let reader = time.clone();
             let (sim, connection) =
                 Simulator::with_clock(8, Arc::new(move || *reader.lock().unwrap()));
-            let session = Session::new(connection.controller, tracks, races).unwrap();
+            let session = Session::new(main_device(connection.controller), tracks, races).unwrap();
             Setup {
                 session,
                 sim,
@@ -5836,12 +5843,12 @@ mod tests {
         let (_sim, connection) = Simulator::new(2);
         let controller = connection.controller;
         let none = Session::new(
-            controller.clone(),
+            main_device(controller.clone()),
             vec![],
             vec![race_profile("r", RaceMode::Laps(1))],
         );
         assert!(matches!(none, Err(SessionError::NoProfiles)));
-        let none = Session::new(controller, vec![track_profile("a", 2)], vec![]);
+        let none = Session::new(main_device(controller), vec![track_profile("a", 2)], vec![]);
         assert!(matches!(none, Err(SessionError::NoProfiles)));
     }
 
@@ -7255,6 +7262,11 @@ mod tests {
         assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
     }
 
+    /// A device group of `controller` alone, the main device.
+    fn main_device(controller: Arc<dyn Controller>) -> DeviceGroup {
+        DeviceGroup::single(DeviceId::main(), controller)
+    }
+
     /// A controller that tells the time and can do nothing else.
     struct Bare;
 
@@ -7270,7 +7282,7 @@ mod tests {
         let track = setup.session.snapshot().track;
         assert!(track.power_relays && track.chaos_buttons);
         let session = Session::new(
-            Arc::new(Bare),
+            main_device(Arc::new(Bare)),
             vec![track_profile("a", 2)],
             vec![race_profile("r", RaceMode::Laps(10))],
         )
@@ -7441,7 +7453,9 @@ mod tests {
         let mut setup = Setup::new(RaceMode::Laps(10));
         switch(&mut setup, 0, true, 1_000);
         let (_sim, connection) = Simulator::new(2);
-        setup.session.replace_controller(connection.controller);
+        setup
+            .session
+            .attach_device(DeviceId::main(), connection.controller);
         assert_eq!(setup.session.snapshot().chaos_switches, []);
     }
 
@@ -7454,7 +7468,9 @@ mod tests {
         let time = Arc::new(Mutex::new(Duration::from_millis(200)));
         let reader = time.clone();
         let (sim, connection) = Simulator::with_clock(8, Arc::new(move || *reader.lock().unwrap()));
-        setup.session.replace_controller(connection.controller);
+        setup
+            .session
+            .attach_device(DeviceId::main(), connection.controller);
         assert_eq!(setup.session.snapshot().elapsed_ms, 5_000);
         *time.lock().unwrap() = Duration::from_millis(1_200);
         assert_eq!(setup.session.snapshot().elapsed_ms, 6_000);
@@ -8722,7 +8738,9 @@ mod tests {
         setup.at(5_000);
         setup.session.connection_lost();
         let (_, connection) = Simulator::new(8);
-        setup.session.replace_controller(connection.controller);
+        setup
+            .session
+            .attach_device(DeviceId::main(), connection.controller);
         let kinds: Vec<_> = log_of(&setup).iter().map(|e| e.0).collect();
         use ResultEventKind as K;
         assert_eq!(

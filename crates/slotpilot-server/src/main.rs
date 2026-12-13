@@ -35,10 +35,6 @@ mod controller_api;
 mod controller_log;
 mod cors;
 mod crews;
-#[expect(
-    dead_code,
-    reason = "the session takes the device group in the next step"
-)]
 mod devices;
 mod diag_api;
 mod firmware;
@@ -99,6 +95,7 @@ use crate::cli::Command;
 use crate::command_api::CommandState;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::controller_log::ControllerLog;
+use crate::devices::{DeviceGroup, DeviceId};
 use crate::diag_api::DiagState;
 use crate::preset_api::PresetState;
 use crate::profile_api::ProfileState;
@@ -276,7 +273,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
     // until the one the chosen track names is connected.
     let (sim, connection) = Simulator::new(SIMULATOR_LANES);
     let session = Session::new(
-        connection.controller.clone(),
+        DeviceGroup::single(DeviceId::main(), connection.controller.clone()),
         profiles.tracks,
         profiles.races,
     )

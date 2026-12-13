@@ -25,6 +25,7 @@ use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
+use crate::devices::{DeviceGroup, DeviceId};
 use crate::protocol::{
     ClientMessage, ControllerDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
     Snapshot, SpeechDto, Status,
@@ -697,7 +698,7 @@ impl App {
     /// that changed and followed by the race events since the last one, if
     /// any.
     pub fn publish(&self) {
-        let (snapshot, events, results, journal, choices, controller, counting_down, waits) = {
+        let (snapshot, events, results, journal, choices, devices, counting_down, waits) = {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
             self.link.want(connector::wanted(session.track()));
@@ -707,14 +708,14 @@ impl App {
                 session.take_result_changes(),
                 session.take_journal_changes(),
                 session.setup_choices(),
-                session.controller().clone(),
+                session.devices().clone(),
                 session.counting_down(),
                 session.waits_in_setup(),
             )
         };
         let power = self.wanted_power(&snapshot, waits);
-        self.switch_power(&*controller, power);
-        self.switch_drive(&*controller, wanted_drive(&snapshot, counting_down));
+        self.switch_power(&devices, power);
+        self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
         self.store_journal(journal);
         self.store_choices(choices);
@@ -746,37 +747,38 @@ impl App {
         })
     }
 
-    /// Switches the track power of every lane, if it changed.
-    fn switch_power(&self, controller: &dyn Controller, power: Vec<bool>) {
+    /// Switches the track power of every lane on every device, if it
+    /// changed.
+    fn switch_power(&self, devices: &DeviceGroup, power: Vec<bool>) {
         let mut switched = self.power_switched.lock_or_recover();
         if switched.as_ref() != Some(&power) {
-            controller.set_power(&power);
+            devices.set_power(&power);
             *switched = Some(power);
         }
     }
 
-    /// Tells the controller what the cars should do, if it changed.
-    fn switch_drive(&self, controller: &dyn Controller, drive: Drive) {
+    /// Tells the devices what the cars should do, if it changed.
+    fn switch_drive(&self, devices: &DeviceGroup, drive: Drive) {
         let mut switched = self.drive_switched.lock_or_recover();
         if *switched != Some(drive) {
-            controller.set_drive(drive);
+            devices.set_drive(drive);
             *switched = Some(drive);
         }
     }
 
-    /// Shows the start lights on the controller's lamps, if they changed.
+    /// Shows the start lights on the devices' lamps, if they changed.
     /// Called after every change and, since the lights also change with
     /// time (the countdown, a flashing yellow), every few milliseconds.
     pub fn switch_lights(&self) {
         // Held while asking the session, so a later call never shows
         // older lights.
         let mut switched = self.lights_switched.lock_or_recover();
-        let (lights, controller) = {
+        let (lights, devices) = {
             let session = self.session();
-            (session.lamps(), session.controller().clone())
+            (session.lamps(), session.devices().clone())
         };
         if *switched != Some(lights) {
-            controller.set_lights(lights);
+            devices.set_lights(lights);
             *switched = Some(lights);
         }
     }
@@ -805,7 +807,7 @@ impl App {
                 .collect();
             (
                 session.snapshot(),
-                session.controller().clone(),
+                session.devices().main().clone(),
                 session.waits_in_setup(),
                 relays,
             )
@@ -999,7 +1001,7 @@ impl App {
         let pass = {
             let mut session = self.session();
             // The controller clock of its latest answer, which brought it.
-            let now = session.controller().now();
+            let now = session.devices().now();
             session.track_event(event);
             match event {
                 TrackEvent::Pass { lane, at } => Some((lane, now.since(at).unwrap_or_default())),
@@ -1253,7 +1255,7 @@ impl Target for App {
         let info = controller.info();
         let track = {
             let mut session = self.session();
-            session.replace_controller(controller);
+            session.attach_device(DeviceId::main(), controller);
             session.track().id.clone()
         };
         self.remember_pins(&info, Some(&track));
@@ -1517,7 +1519,8 @@ pub(crate) mod tests {
         profile_dir.create_defaults().unwrap();
         let profiles = profile_dir.load();
         let (sim, connection) = Simulator::new(SIMULATOR_LANES);
-        let session = Session::new(connection.controller, profiles.tracks, profiles.races).unwrap();
+        let devices = DeviceGroup::single(DeviceId::main(), connection.controller);
+        let session = Session::new(devices, profiles.tracks, profiles.races).unwrap();
         let roster = Roster::new(db, Photos::new(folder.path()));
         (
             App::new(session, sim, profile_dir, roster),
@@ -1842,7 +1845,7 @@ pub(crate) mod tests {
         let (app, _events, _folder) = app();
         assert!(!app.diagnostics().latency_on);
         let mut updates = app.subscribe();
-        let at = app.session().controller().now();
+        let at = app.session().devices().now();
         app.track_event(TrackEvent::Pass { lane: 1, at });
         let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(first["type"], "snapshot");
@@ -1867,7 +1870,7 @@ pub(crate) mod tests {
         let (app, _events, _folder) = app();
         app.set_latency(true);
         let mut updates = app.subscribe();
-        let at = app.session().controller().now();
+        let at = app.session().devices().now();
         app.track_event(TrackEvent::Pass { lane: 1, at });
         let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(first["type"], "snapshot");
