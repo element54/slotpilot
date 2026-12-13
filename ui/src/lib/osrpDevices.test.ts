@@ -15,16 +15,17 @@ const found = (link: string, fields: Partial<FoundDevice> = {}): FoundDevice => 
   link,
   transport: link.startsWith('serial:') ? 'serial' : link.startsWith('tcp:') ? 'tcp' : 'ble',
   port: link.startsWith('serial:') ? link.slice(7) : null,
+  usb: null,
   address: null,
   uid: null,
   name: null,
   board: null,
   firmware: null,
-  held: false,
-  safe: true,
+  proto: null,
+  held: null,
+  safe: null,
   profile: false,
   managed: false,
-  error: null,
   ...fields,
 });
 
@@ -116,6 +117,31 @@ describe('deviceRows', () => {
       manual: true,
       missing: true,
     });
+  });
+
+  it('lists a serial port as not known to be an OSRP device until opened', () => {
+    const pico = {
+      vid: 0x2e8a,
+      pid: 0x0009,
+      manufacturer: 'Raspberry Pi',
+      product: 'Pico 2',
+      serial_number: null,
+    };
+    const rows = deviceRows(
+      null,
+      [
+        found('serial:COM5', { usb: pico }),
+        found('serial:COM7', { uid: '5BA2', usb: pico, managed: true, held: true }),
+        found('tcp:7C1F', { transport: 'tcp', uid: '7C1F', name: 'Keller' }),
+      ],
+      [],
+    );
+    const row = (id: string) => rows.find((each) => each.id === id)!;
+    const [port, managed, network] = ['serial:COM5', 'serial:COM7', 'tcp:7C1F'].map(row);
+    expect(port).toMatchObject({ unopened: true, held: null, usb: pico, where: 'COM5' });
+    expect(rowName(port)).toBe('COM5');
+    expect(managed).toMatchObject({ unopened: false, held: true });
+    expect(network).toMatchObject({ unopened: false, held: null, usb: null });
   });
 
   it('lists no track profile device for a controller that speaks no OSRP', () => {

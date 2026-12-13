@@ -456,6 +456,15 @@ describe('withDevice', () => {
       '/api/controller/key?device=serial%3A%2Fdev%2FttyACM0',
     );
   });
+
+  it('adds further query parameters', () => {
+    expect(withDevice('/api/controller', null, { brief: 'true' })).toBe(
+      '/api/controller?brief=true',
+    );
+    expect(withDevice('/api/controller', 'tcp:7C1F', { brief: 'true' })).toBe(
+      '/api/controller?device=tcp%3A7C1F&brief=true',
+    );
+  });
 });
 
 describe('failureText', () => {

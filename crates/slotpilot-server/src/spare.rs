@@ -1,17 +1,19 @@
 //! OSRP devices found besides the one the chosen track profile names, as
 //! the controller page lists and manages them (e.g. to set up a spare):
-//! found on the serial ports, on the network (mDNS) and over Bluetooth LE
-//! (the last search a page started), each asked with `INFO` only; and one
-//! session at a time to manage one of them (settings, key, firmware),
-//! opened only in setup, without the race's wiring, and closed once the
-//! page stops using it or a run begins.
+//! listed only by what they give away without a connection (the USB
+//! serial ports and their USB descriptors, the network's mDNS
+//! announcements, the scan responses of the last Bluetooth LE search a
+//! page started), never connected to for the list; and one session at a
+//! time to manage one of them (settings, key, firmware), opened only when
+//! a page opens the device, only in setup, without the race's wiring, and
+//! closed once the page stops using it or a run begins.
 
 use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc_osrp::{self as osrp, Info, OpenError, OsrpController, Transport};
-use slotpilot_cc_wiring::serial;
+use slotpilot_cc_wiring::serial::{self, PortName};
 use slotpilot_core::{LockExt, device_id::normalize_uid};
 use slotpilot_store::OsrpTarget;
 
@@ -23,7 +25,8 @@ use crate::osrp_ble::BleDeviceDto;
 const IDLE: Duration = Duration::from_secs(60);
 #[cfg(test)]
 const IDLE: Duration = Duration::from_millis(500);
-/// How long a device may take to answer `INFO` when the list is made.
+/// How long a device may take to answer `INFO` when it is asked before a
+/// session with it is opened.
 const INFO_WAIT: Duration = Duration::from_millis(1_500);
 
 /// A device found or named, by how it is reached: `serial:<port>`,
@@ -77,20 +80,23 @@ impl SpareTarget {
     }
 }
 
-/// A device announced on the network.
+/// A device announced on the network, as its mDNS TXT record says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Announced {
     pub uid: String,
     pub name: Option<String>,
     pub board: Option<String>,
     pub firmware: Option<String>,
+    pub proto: Option<String>,
     pub address: Option<String>,
 }
 
 /// How devices are found and reached: the hardware, or fakes in tests.
+/// Listing (`ports`, `announced`, `nearby`) connects to no device; only
+/// `info` and `manage` do, when a page opens one.
 pub trait Reach: Send + Sync {
-    /// The serial ports to look at.
-    fn ports(&self) -> Vec<String>;
+    /// The USB serial ports, with their USB descriptors; never opened.
+    fn ports(&self) -> Vec<PortName>;
     /// The devices announced on the network so far.
     fn announced(&self) -> Vec<Announced>;
     /// What the last search over Bluetooth LE found.
@@ -116,13 +122,12 @@ pub struct HardwareReach {
 }
 
 impl Reach for HardwareReach {
-    fn ports(&self) -> Vec<String> {
-        // Only USB ports are asked for devices, never a built-in, PCI or
-        // Bluetooth one.
+    fn ports(&self) -> Vec<PortName> {
+        // Only USB ports, where a board is plugged in, never a built-in,
+        // PCI or Bluetooth one.
         serial::ports()
             .into_iter()
             .filter(|port| port.usb)
-            .map(|port| port.name)
             .collect()
     }
 
@@ -143,6 +148,7 @@ impl Reach for HardwareReach {
                 name: found.name,
                 board: found.board,
                 firmware: found.firmware,
+                proto: found.proto,
             })
             .collect()
     }
@@ -376,8 +382,8 @@ fn end(inner: &Inner, session: Session) {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::collections::BTreeMap;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use slotpilot_cc_osrp::fake::{FakeDevice, FakeState};
 
@@ -387,11 +393,29 @@ pub(crate) mod tests {
     #[derive(Default)]
     pub(crate) struct FakeReach {
         pub ports: Mutex<BTreeMap<String, Arc<Mutex<FakeState>>>>,
+        /// Serial ports where no OSRP device answers.
+        pub silent_ports: Mutex<BTreeSet<String>>,
         pub network: Mutex<BTreeMap<String, Arc<Mutex<FakeState>>>>,
+        /// What the last search over Bluetooth LE found.
+        pub nearby: Mutex<Vec<BleDeviceDto>>,
+        /// How many connections were opened (`info`, `manage`).
+        pub opened: AtomicUsize,
+    }
+
+    /// The USB descriptors every fake port has.
+    pub(crate) fn pico() -> serial::UsbDevice {
+        serial::UsbDevice {
+            vid: 0x2E8A,
+            pid: 0x0009,
+            manufacturer: Some("Raspberry Pi".into()),
+            product: Some("Pico 2".into()),
+            serial_number: Some("E6614103E7".into()),
+        }
     }
 
     impl FakeReach {
         fn find(&self, target: &SpareTarget) -> Result<Arc<Mutex<FakeState>>, OpenError> {
+            self.opened.fetch_add(1, Ordering::SeqCst);
             let found = match target {
                 SpareTarget::Serial(port) => self.ports.lock_or_recover().get(port).cloned(),
                 SpareTarget::Tcp(OsrpTarget::Uid(uid)) => {
@@ -409,8 +433,18 @@ pub(crate) mod tests {
     }
 
     impl Reach for FakeReach {
-        fn ports(&self) -> Vec<String> {
-            self.ports.lock_or_recover().keys().cloned().collect()
+        fn ports(&self) -> Vec<PortName> {
+            let mut names: BTreeSet<String> =
+                self.ports.lock_or_recover().keys().cloned().collect();
+            names.extend(self.silent_ports.lock_or_recover().iter().cloned());
+            names
+                .into_iter()
+                .map(|name| PortName {
+                    name,
+                    usb: true,
+                    device: Some(pico()),
+                })
+                .collect()
         }
 
         fn announced(&self) -> Vec<Announced> {
@@ -419,16 +453,17 @@ pub(crate) mod tests {
                 .iter()
                 .map(|(uid, fake)| Announced {
                     uid: uid.clone(),
-                    name: None,
+                    name: Some("Keller".into()),
                     board: Some(fake.lock().unwrap().board.clone()),
-                    firmware: None,
+                    firmware: Some("1.2.0".into()),
+                    proto: Some("1.0".into()),
                     address: Some("192.0.2.7:7350".into()),
                 })
                 .collect()
         }
 
         fn nearby(&self) -> Vec<BleDeviceDto> {
-            Vec::new()
+            self.nearby.lock_or_recover().clone()
         }
 
         fn info(&self, target: &SpareTarget) -> Result<Info, OpenError> {

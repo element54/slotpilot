@@ -220,16 +220,17 @@ describe('devices found', () => {
     link: 'serial:COM7',
     transport: 'serial',
     port: 'COM7',
+    usb: null,
     address: null,
     uid: null,
     name: null,
     board: null,
     firmware: null,
+    proto: null,
     held: null,
     safe: null,
     profile: false,
     managed: false,
-    error: null,
     ...fields,
   });
 

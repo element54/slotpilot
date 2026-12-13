@@ -1462,6 +1462,8 @@ const en: Record<keyof typeof de, Message> = {
     'Another computer holds this device (or a lost session, which ends after 60 s).',
   'api_error.profile_device':
     'This is the controller of the chosen track profile; it is managed above as that one.',
+  'api_error.no_osrp_device':
+    'No OSRP device answers on this serial port. Is the right device plugged in, with OSRP firmware?',
   'api_error.firmware_on_trial':
     'The controller still runs the firmware of its last update on trial; it takes another update only once it kept that one.',
   'api_error.wrong_board': 'The firmware image is made for another board.',
@@ -1666,7 +1668,7 @@ const en: Record<keyof typeof de, Message> = {
   'certificates.empty': 'No certificate chosen.',
   'osrp_devices.title': 'OSRP devices',
   'osrp_devices.intro':
-    'Every OSRP device: the chosen track profile’s, those found (USB, network, the last Bluetooth search) and those entered by hand. Open a device to set it up, e.g. a spare.',
+    'Every OSRP device: the chosen track profile’s, those found (USB, network, the last Bluetooth search) and those entered by hand. The list connects to no device: a USB port shows what its USB chip says, and whether an OSRP device answers there, or whether a device is held, shows once it is opened. Open a device to set it up, e.g. a spare.',
   'osrp_devices.none': 'No OSRP devices found.',
   'osrp_devices.manual': 'Connect by hand …',
   'osrp_devices.manual_title': 'Enter a device by hand',
@@ -1677,6 +1679,8 @@ const en: Record<keyof typeof de, Message> = {
   'osrp_devices.forget': 'Remove from the list',
   'osrp_devices.badge.profile': 'track profile’s device',
   'osrp_devices.badge.manual': 'entered by hand',
+  'osrp_devices.badge.unopened': 'an OSRP device? Known once opened',
+  'osrp_devices.unknown': 'unknown until opened',
   'osrp_devices.col.device': 'Device',
   'osrp_devices.col.board': 'Board',
   'osrp_devices.col.firmware': 'Firmware',

@@ -3,9 +3,19 @@
   // found on USB, the network and in the last Bluetooth LE search, those
   // entered by hand and kept in this browser), each opened on a page of its
   // own (`/osrp-devices/<id>/manage`, `OsrpDeviceDetail.svelte`). The list
-  // is made when the page opens and when asked; a Bluetooth search runs only
-  // when asked. Administrators only.
-  import { type Api, type ControllerPage, type FoundDevice, failureText } from './lib/api';
+  // is made when the page opens and when asked, connecting to no device:
+  // USB serial ports by their USB descriptors (an OSRP device there is
+  // known only once opened), the network by its announcements, Bluetooth
+  // by the last search's scan responses; whether a host holds a device is
+  // known only for the track profile's and the one managed. A Bluetooth
+  // search runs only when asked. Administrators only.
+  import {
+    type Api,
+    type BleDevice,
+    type ControllerPage,
+    type FoundDevice,
+    failureText,
+  } from './lib/api';
   import { type ConnectionKind, deviceLink, osrpKinds } from './lib/controllerConnection';
   import type { MessageKey, Params } from './lib/i18n';
   import type { Editor } from './lib/menu';
@@ -18,7 +28,9 @@
     remember,
     rowName,
   } from './lib/osrpDevices';
+  import { usbDetail } from './lib/serialPorts';
   import type { Column } from './lib/table';
+  import BleUnidentified from './BleUnidentified.svelte';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
@@ -46,6 +58,7 @@
 
   let profile = $state<ControllerPage | null>(null);
   let found = $state<FoundDevice[] | null>(null);
+  let nearby = $state<BleDevice[]>([]);
   let remembered = $state(parseRemembered(localStorage.getItem(REMEMBERED_KEY)));
   let loading = $state(false);
   let searching = $state(false);
@@ -71,7 +84,13 @@
     loading = true;
     error = null;
     try {
-      [profile, found] = await Promise.all([api.controllerPage(), api.foundControllers()]);
+      let search;
+      [profile, found, search] = await Promise.all([
+        api.controllerPage(null, true),
+        api.foundControllers(),
+        api.bleSearch(),
+      ]);
+      nearby = search.devices;
     } catch (problem) {
       error = failed(problem);
     } finally {
@@ -118,7 +137,14 @@
   }
 
   const yesNo = (value: boolean | null) =>
-    value === null ? '–' : t(value ? 'controller_page.yes' : 'controller_page.no');
+    value === null
+      ? t('osrp_devices.unknown')
+      : t(value ? 'controller_page.yes' : 'controller_page.no');
+
+  const usbText = (row: DeviceRow) =>
+    row.usb === null
+      ? null
+      : usbDetail(row.usb, (number) => t('serial_ports.serial_number', { number }));
 
   const transportText = (row: DeviceRow) =>
     row.transport === null ? '' : t(`osrp_devices.transport.${row.transport}`);
@@ -210,13 +236,16 @@
           {#if row.manual}
             <br /><span class="muted">{t('osrp_devices.badge.manual')}</span>
           {/if}
-          {#if row.error}<br /><span class="muted">{row.error}</span>{/if}
+          {#if row.unopened}
+            <br /><span class="muted">{t('osrp_devices.badge.unopened')}</span>
+          {/if}
         {:else if column.id === 'board'}
           {row.board ?? '–'}
         {:else if column.id === 'firmware'}
           {row.firmware ?? '–'}
         {:else if column.id === 'connection'}
           {transportText(row)}{#if row.where}{' · '}<code>{row.where}</code>{/if}
+          {#if usbText(row)}<br /><span class="muted">{usbText(row)}</span>{/if}
         {:else if column.id === 'held'}
           {yesNo(row.held)}
         {:else}
@@ -235,6 +264,7 @@
         {/if}
       {/snippet}
     </DataTable>
+    <BleUnidentified {t} devices={nearby} />
   </section>
 {/if}
 

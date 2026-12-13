@@ -133,6 +133,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   update_running: true,
   device_held: true,
   profile_device: true,
+  no_osrp_device: true,
   firmware_on_trial: true,
   wrong_board: true,
   not_update_image: true,
@@ -359,9 +360,14 @@ export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): strin
 export type ImportCounts = Schemas['ImportCounts'];
 
 /** `path` about the found device `device` (its `link`), or about the
- * track profile's device for `null`. */
-export function withDevice(path: string, device: string | null): string {
-  return device ? `${path}?${new URLSearchParams({ device })}` : path;
+ * track profile's device for `null`; with the query parameters `more`. */
+export function withDevice(
+  path: string,
+  device: string | null,
+  more: Record<string, string> = {},
+): string {
+  const query = new URLSearchParams({ ...(device ? { device } : {}), ...more }).toString();
+  return query ? `${path}?${query}` : path;
 }
 
 /** A refused request; `network` if the service could not be reached. */
@@ -852,14 +858,20 @@ export class Api {
   }
 
   /** The controller of the chosen track profile and its OSRP device, with
-   * its settings read afresh; or, with `device` (a found device's `link`),
-   * that device through a session of its own. Administrators. */
-  controllerPage(device: string | null = null): Promise<ControllerPage> {
-    return this.#request('GET', withDevice('/api/controller', device));
+   * its settings read afresh (with `brief`, only what is known without
+   * asking the device, e.g. for a list); or, with `device` (a found
+   * device's `link`), that device through a session of its own, opened
+   * now if need be. Administrators. */
+  controllerPage(device: string | null = null, brief = false): Promise<ControllerPage> {
+    return this.#request(
+      'GET',
+      withDevice('/api/controller', device, brief ? { brief: 'true' } : {}),
+    );
   }
 
-  /** The OSRP devices found (serial ports, network, the last Bluetooth LE
-   * search), each asked `INFO` only. Administrators. */
+  /** The OSRP devices found without connecting to any (USB serial ports,
+   * the network's announcements, the last Bluetooth LE search).
+   * Administrators. */
   foundControllers(): Promise<FoundDevice[]> {
     return this.#request('GET', '/api/controller/devices');
   }

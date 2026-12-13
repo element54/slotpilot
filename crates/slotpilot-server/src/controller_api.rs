@@ -32,6 +32,7 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::{Auth, unix_now};
 use crate::connector::Device;
+use crate::diag_api::UsbDeviceDto;
 use crate::firmware::{
     FirmwareUpdates, ImageInfo, MAX_IMAGE_BYTES, Source, UpdateJob, UpdateStatus, fits_board,
     inspect, link_source,
@@ -108,6 +109,22 @@ struct Chosen {
     /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
     /// chosen track profile if left out, or if the link names it.
     device: Option<String>,
+}
+
+/// Which device the page is about, and how much to ask it.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct PageQuery {
+    /// A device found, by its `link` from `GET /api/controller/devices`
+    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
+    /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device
+    /// of the chosen track profile if left out, or if the link names it.
+    device: Option<String>,
+    /// For the track profile's device: only what is known without asking
+    /// the device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a
+    /// list of devices. A device found is opened either way.
+    #[serde(default)]
+    brief: bool,
 }
 
 /// The device a request is about.
@@ -209,15 +226,24 @@ fn same_port(a: &str, b: &str) -> bool {
     }
 }
 
-/// What opening a session with a device found came to.
-fn open_error(error: slotpilot_cc_osrp::OpenError) -> ApiError {
+/// What opening a session with the device found `target` came to.
+fn open_error(target: &SpareTarget, error: slotpilot_cc_osrp::OpenError) -> ApiError {
     match error {
         slotpilot_cc_osrp::OpenError::Held => ApiError::Code(ErrorCode::DeviceHeld),
+        error if no_osrp_device(target, &error) => ApiError::Code(ErrorCode::NoOsrpDevice),
         error => {
             tracing::warn!("cannot open a session with the OSRP device: {error}");
             ApiError::Code(ErrorCode::NotConnected)
         }
     }
+}
+
+/// Whether `error` says that nothing speaking OSRP is on the serial port
+/// `target` names: a port lists no device before it is opened.
+fn no_osrp_device(target: &SpareTarget, error: &slotpilot_cc_osrp::OpenError) -> bool {
+    use slotpilot_cc_osrp::OpenError;
+    matches!(target, SpareTarget::Serial(_))
+        && matches!(error, OpenError::NoAnswer | OpenError::Malformed(_))
 }
 
 /// The kind of controller a device found is, by how it is reached.
@@ -560,8 +586,10 @@ fn device_of(
 ///
 /// The kind of controller the chosen track profile names and, while an
 /// OSRP device is connected for it, what the device says about itself
-/// (asked afresh with `INFO`), its capabilities and its settings (read
-/// afresh). Reading disturbs no race.
+/// (asked afresh with `INFO`, unless `brief`), its capabilities and its
+/// settings (read afresh, unless `brief`). Reading disturbs no race. With
+/// `device`, the device found it names, opened through a session of its
+/// own: this is where a device listed is first connected to.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -570,20 +598,21 @@ fn device_of(
     tag = "controller",
     operation_id = "getController",
     extensions(("x-stability" = json!("experimental"))),
-    params(Chosen),
+    params(PageQuery),
     responses(
         (status = BAD_REQUEST, description = "Not a device's link (`bad_request`)"),
         (status = OK, description = "The controller", body = ControllerPageDto),
         (status = CONFLICT, description = "A device found (`device`) needs a session of its \
             own: not while a run is under way (`not_in_setup`), not while another computer \
             holds it (`device_held`), not while it cannot be reached (`not_connected`), never \
-            the track profile's device (`profile_device`)"),
+            the track profile's device (`profile_device`); on a serial port, no OSRP device \
+            answers (`no_osrp_device`)"),
         NeedsLogin,
     )
 )]
 async fn get_controller(
     State(state): State<ControllerState>,
-    Query(chosen): Query<Chosen>,
+    Query(chosen): Query<PageQuery>,
     headers: HeaderMap,
 ) -> ApiResult<Json<ControllerPageDto>> {
     with_role(&state, &headers, Role::Admin, move |state, _| {
@@ -600,7 +629,7 @@ async fn get_controller(
                             let key_stored = stored_key(state, &osrp.hello().uid)?.is_some();
                             Ok::<_, ApiError>(device_of(
                                 &osrp,
-                                !app.waits_in_setup(),
+                                chosen.brief || !app.waits_in_setup(),
                                 key_stored,
                                 status.port.clone(),
                                 status.address.clone(),
@@ -633,7 +662,12 @@ async fn get_controller(
     .await
 }
 
-/// An OSRP device found besides, or as, the track profile's.
+/// An OSRP device found besides, or as, the track profile's, as it is
+/// known without connecting to it: a USB serial port (not known to be an
+/// OSRP device until opened), a device announced on the network (its mDNS
+/// TXT record) or one in the last search over Bluetooth LE (its scan
+/// response). The track profile's device and the one this page manages
+/// are described from their sessions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = FoundDevice)]
 pub struct FoundDeviceDto {
@@ -644,11 +678,16 @@ pub struct FoundDeviceDto {
     /// The serial port, for a device on one.
     #[schema(required = true)]
     pub port: Option<String>,
+    /// What the USB descriptors of the serial port say, for one; they name
+    /// the chip the port is on, never which OSRP device answers there.
+    #[schema(required = true)]
+    pub usb: Option<UsbDeviceDto>,
     /// The network address, for a device on the network.
     #[schema(required = true)]
     pub address: Option<String>,
-    /// What `INFO` (or, over Bluetooth LE, the last search) said; `null`
-    /// where it was not asked or did not answer.
+    /// What the device gives away without a connection (mDNS, the scan
+    /// response), or what its session says; `null` where not known. On a
+    /// serial port nothing is known until the device is opened.
     #[schema(required = true)]
     pub uid: Option<String>,
     #[schema(required = true)]
@@ -657,10 +696,15 @@ pub struct FoundDeviceDto {
     pub board: Option<String>,
     #[schema(required = true)]
     pub firmware: Option<String>,
-    /// Whether a host holds it now (`INFO`'s `held`).
+    /// The OSRP version it speaks, `major.minor`.
+    #[schema(required = true)]
+    pub proto: Option<String>,
+    /// Whether a host holds it now; known only for the track profile's
+    /// device and the one this page manages, `null` (unknown until opened)
+    /// for every other.
     #[schema(required = true)]
     pub held: Option<bool>,
-    /// Whether it is in the safe state.
+    /// Whether it is in the safe state; known as `held` is.
     #[schema(required = true)]
     pub safe: Option<bool>,
     /// It is the device the chosen track profile uses: managed as that,
@@ -668,9 +712,6 @@ pub struct FoundDeviceDto {
     pub profile: bool,
     /// This page manages it now, through a session of its own.
     pub managed: bool,
-    /// Why it could not be asked, if so.
-    #[schema(required = true)]
-    pub error: Option<String>,
 }
 
 impl FoundDeviceDto {
@@ -682,16 +723,17 @@ impl FoundDeviceDto {
                 SpareTarget::Serial(port) => Some(port.clone()),
                 _ => None,
             },
+            usb: None,
             address: None,
             uid: target.uid().map(str::to_owned),
             name: None,
             board: None,
             firmware: None,
+            proto: None,
             held: None,
             safe: None,
             profile: false,
             managed: false,
-            error: None,
         }
     }
 
@@ -700,58 +742,21 @@ impl FoundDeviceDto {
         self.name = Some(hello.name.clone()).filter(|name| !name.is_empty());
         self.board = Some(hello.board.clone());
         self.firmware = Some(hello.firmware.clone());
-        self
-    }
-
-    fn with_info(mut self, info: &message::Info) -> FoundDeviceDto {
-        self.uid = Some(info.uid.to_ascii_uppercase());
-        self.name = Some(info.name.clone()).filter(|name| !name.is_empty());
-        self.board = Some(info.board.clone());
-        self.firmware = Some(info.firmware.clone());
-        self.held = Some(info.held);
-        self.safe = Some(info.safe);
+        self.proto = Some(format!("{}.{}", hello.proto.0, hello.proto.1));
         self
     }
 }
 
-/// The devices found: on the serial ports, on the network and in the last
-/// search over Bluetooth LE. The track profile's device and the one this
-/// page manages are described from their sessions; every other is asked
-/// `INFO` only. A serial port where nothing answers is no OSRP device and
-/// left out.
+/// The devices found: the USB serial ports, the devices announced on the
+/// network and those in the last search over Bluetooth LE that have a
+/// uid, none connected to. The track profile's device and the one this
+/// page manages are described from their sessions.
 fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let app = &state.app;
     let reach = state.spares.reach();
     let profile = app.link().osrp();
     let managed = state.spares.current();
-    // Serial ports are not touched while a connector test has one.
-    // Serial ports are asked only in setup with the service's own
-    // controller connected or failed (e.g. unplugged, when a spare is
-    // wanted most): not while a connector test has one, nor while the
-    // service connects to its device. The track profile's port is never
-    // asked (`is_profile_device`).
-    let settled = matches!(
-        app.link().status().state,
-        crate::protocol::ControllerState::Connected | crate::protocol::ControllerState::Failed
-    );
-    let mut targets: Vec<(SpareTarget, Option<String>)> = Vec::new();
-    if app.waits_in_setup() && settled {
-        targets.extend(
-            reach
-                .ports()
-                .into_iter()
-                .map(|port| (SpareTarget::Serial(port), None)),
-        );
-    }
-    targets.extend(
-        reach
-            .announced()
-            .into_iter()
-            .map(|found| (SpareTarget::Tcp(OsrpTarget::Uid(found.uid)), found.address)),
-    );
-    let describe = |target: &SpareTarget, address: Option<String>| {
-        let mut found = FoundDeviceDto::new(target);
-        found.address = address;
+    let known = |mut found: FoundDeviceDto, target: &SpareTarget| {
         if is_profile_device(app, target) {
             found.profile = true;
             if let Some(osrp) = &profile {
@@ -759,61 +764,60 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
                 found.held = Some(true);
                 found.safe = Some(osrp.safe());
             }
-            return Some(found);
-        }
-        if let Some(managed) = managed.as_ref().filter(|managed| managed.target == *target) {
+        } else if let Some(managed) = managed.as_ref().filter(|managed| managed.target == *target) {
+            found = found.with_hello(&managed.controller.hello());
             found.managed = true;
             found.held = Some(true);
             found.safe = Some(managed.controller.safe());
             found.address = found.address.or(managed.address.clone());
-            return Some(found.with_hello(&managed.controller.hello()));
         }
-        match reach.info(target) {
-            Ok(info) => Some(found.with_info(&info)),
-            // Nothing that speaks OSRP on this port.
-            Err(_) if matches!(target, SpareTarget::Serial(_)) => None,
-            Err(error) => {
-                found.error = Some(error.to_string());
-                Some(found)
-            }
-        }
+        found
     };
-    let mut devices: Vec<FoundDeviceDto> = std::thread::scope(|scope| {
-        let asked: Vec<_> = targets
-            .into_iter()
-            .map(|(target, address)| scope.spawn(move || describe(&target, address)))
-            .collect();
-        asked
-            .into_iter()
-            .filter_map(|asked| asked.join().ok().flatten())
-            .collect()
-    });
+    let mut devices = Vec::new();
+    for port in reach.ports() {
+        let target = SpareTarget::Serial(port.name);
+        let mut found = FoundDeviceDto::new(&target);
+        found.usb = port.device.as_ref().map(UsbDeviceDto::of);
+        devices.push(known(found, &target));
+    }
+    for announced in reach.announced() {
+        let target = SpareTarget::Tcp(OsrpTarget::Uid(announced.uid));
+        let mut found = FoundDeviceDto::new(&target);
+        found.address = announced.address;
+        found.name = announced.name;
+        found.board = announced.board;
+        found.firmware = announced.firmware;
+        found.proto = announced.proto;
+        devices.push(known(found, &target));
+    }
     for nearby in reach.nearby() {
-        let Some(uid) = nearby.uid.clone() else {
+        // One without a uid cannot be told apart, so it cannot be opened;
+        // the search lists it (`GET /api/diagnostics/ble`).
+        let Some(uid) = nearby.uid else {
             continue;
         };
         let target = SpareTarget::Ble(uid);
         let mut found = FoundDeviceDto::new(&target);
-        found.name = nearby.name.clone();
-        found.board = nearby.board.clone();
-        found.firmware = nearby.firmware.clone();
-        found.profile = is_profile_device(app, &target);
-        found.managed = managed
-            .as_ref()
-            .is_some_and(|managed| managed.target == target);
-        devices.push(found);
+        found.name = nearby.name;
+        found.board = nearby.board;
+        found.firmware = nearby.firmware;
+        devices.push(known(found, &target));
     }
     devices
 }
 
 /// OSRP devices found
 ///
-/// The OSRP devices found on the serial ports, on the network (mDNS) and
-/// in the last search over Bluetooth LE (`POST /api/diagnostics/ble`
-/// starts one), each asked with `INFO` only, which disturbs no race; the
-/// device the chosen track profile uses is marked and not asked again.
-/// Each one's `link` names it in the other requests of the controller
-/// page (`device`), e.g. to set up a spare.
+/// The OSRP devices found without connecting to any: the USB serial ports
+/// with their USB descriptors (whether an OSRP device answers on one is
+/// known only once it is opened), the devices announced on the network
+/// (mDNS) and those in the last search over Bluetooth LE (`POST
+/// /api/diagnostics/ble` starts one) that advertise a uid or were reached
+/// before. The device the chosen track profile uses and the one this page
+/// manages are described from their sessions; `held` and `safe` are
+/// unknown (`null`) for every other. Each one's `link` names it in the
+/// other requests of the controller page (`device`), e.g. to set up a
+/// spare; a device is connected to only once it is opened.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -890,18 +894,27 @@ fn spare_to_change(
         return Err(ApiError::Code(ErrorCode::UpdateRunning));
     }
     // Never a session of its own with the race's device, however it is
-    // reached: asked INFO first, before any session is opened.
+    // reached: asked INFO first, before any session is opened. A serial
+    // port is first known to have an OSRP device here.
     let open = state
         .spares
         .current()
         .is_some_and(|managed| managed.target == *target);
-    if !open
-        && let Ok(info) = state.spares.reach().info(target)
-        && is_profile_uid(&state.app, &info.uid)
-    {
-        return Err(ApiError::Code(ErrorCode::ProfileDevice));
+    if !open {
+        match state.spares.reach().info(target) {
+            Ok(info) if is_profile_uid(&state.app, &info.uid) => {
+                return Err(ApiError::Code(ErrorCode::ProfileDevice));
+            }
+            Err(error) if no_osrp_device(target, &error) => {
+                return Err(ApiError::Code(ErrorCode::NoOsrpDevice));
+            }
+            _ => {}
+        }
     }
-    state.spares.open(target).map_err(open_error)
+    state
+        .spares
+        .open(target)
+        .map_err(|error| open_error(target, error))
 }
 
 /// Asked right before each command goes to the device: a run may have
@@ -1789,6 +1802,7 @@ async fn bootloader(
 mod tests {
     use std::net::{IpAddr, Ipv4Addr};
     use std::sync::Mutex;
+    use std::sync::atomic::Ordering;
 
     use axum::Router;
     use axum::body::Body;
@@ -2249,17 +2263,45 @@ mod tests {
         };
         let own = by_link("serial:COM3");
         assert_eq!(
-            (&own["profile"], &own["uid"]),
-            (&json!(true), &json!("F00D"))
+            (&own["profile"], &own["uid"], &own["held"]),
+            (&json!(true), &json!("F00D"), &json!(true))
         );
-        assert_eq!(by_link("serial:COM7")["uid"], "5BA2");
-        assert_eq!(by_link("serial:COM7")["held"], false);
-        assert_eq!(by_link("tcp:7C1F")["held"], true);
-        assert_eq!(by_link("tcp:7C1F")["address"], "192.0.2.7:7350");
+        // A serial port is not known to have an OSRP device until opened.
+        let port = by_link("serial:COM7");
+        assert_eq!(
+            (&port["uid"], &port["held"], &port["safe"]),
+            (&Value::Null, &Value::Null, &Value::Null)
+        );
+        assert_eq!(port["usb"]["product"], "Pico 2");
+        assert_eq!(port["usb"]["vid"], 0x2E8A);
+        // A device on the network, as its announcement says.
+        let announced = by_link("tcp:7C1F");
+        assert_eq!(
+            (
+                &announced["name"],
+                &announced["firmware"],
+                &announced["proto"]
+            ),
+            (&json!("Keller"), &json!("1.2.0"), &json!("1.0"))
+        );
+        assert_eq!(announced["held"], Value::Null);
+        assert_eq!(announced["address"], "192.0.2.7:7350");
         let schema =
             json!({"type": "array", "items": {"$ref": "#/components/schemas/FoundDevice"}});
         assert_matches(schema, &found);
-        // The track profile's device is not asked again.
+        // Listing connected to no device, not even the track profile's.
+        assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
+        for fake in [&profile, &spare, &held] {
+            assert_eq!(fake.lock().unwrap().received_starting("INFO").len(), {
+                usize::from(Arc::ptr_eq(fake, &profile))
+            });
+        }
+        // Nor does the page's summary of the track profile's device ask it.
+        let (status, page) = f
+            .send(admin, Method::GET, "/api/controller?brief=true", None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(page["device"]["uid"], "F00D");
         assert_eq!(profile.lock().unwrap().received_starting("INFO").len(), 1);
 
         // The spare, through a session of its own.
@@ -2318,7 +2360,10 @@ mod tests {
             .iter()
             .find(|device| device["link"] == "serial:COM7")
             .unwrap();
-        assert_eq!(managed["managed"], true);
+        assert_eq!(
+            (&managed["managed"], &managed["uid"], &managed["held"]),
+            (&json!(true), &json!("5BA2"), &json!(true))
+        );
 
         // The track profile's device, named by its port, is the race's.
         let (_, page) = f
@@ -2454,7 +2499,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn serial_ports_are_asked_but_not_while_the_service_connects() {
+    async fn listing_devices_connects_to_none_also_while_the_service_connects() {
         let f = fixture();
         let spare = crate::spare::tests::spare("5BA2");
         let own = crate::spare::tests::spare("F00D");
@@ -2463,13 +2508,41 @@ mod tests {
             ports.insert("COM7".into(), spare.clone());
             ports.insert("COM3".into(), own.clone());
         }
-        let infos =
-            |fake: &Arc<Mutex<FakeState>>| fake.lock().unwrap().received_starting("INFO").len();
+        f.reach
+            .network
+            .lock()
+            .unwrap()
+            .insert("7C1F".into(), crate::spare::tests::spare("7C1F"));
+        f.reach.nearby.lock().unwrap().extend([
+            crate::osrp_ble::BleDeviceDto {
+                name: Some("OSRP Garage".into()),
+                uid: Some("AB12".into()),
+                board: None,
+                firmware: None,
+                reached: crate::osrp_ble::BleReached::Advertised,
+            },
+            crate::osrp_ble::BleDeviceDto {
+                name: Some("OSRP Attic".into()),
+                uid: None,
+                board: None,
+                firmware: None,
+                reached: crate::osrp_ble::BleReached::Unidentified,
+            },
+        ]);
+        let links = |found: &Value| -> Vec<String> {
+            found
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|device| device["link"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let all = ["serial:COM3", "serial:COM7", "tcp:7C1F", "ble:AB12"];
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
-        assert_eq!(found.as_array().unwrap().len(), 2, "asked while connected");
-        // The service connects to its device on COM3: nothing is asked.
+        assert_eq!(links(&found), all, "the one without a uid cannot be opened");
+        // The service connects to its device on COM3: the list is the same.
         f.app.link().want(crate::connector::Wanted::Legacy {
             device: Device::Osrp("COM3".into()),
             config: WiringConfig::new(Vec::new()),
@@ -2478,23 +2551,35 @@ mod tests {
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
-        assert_eq!(found, json!([]));
-        let own_before = infos(&own);
-        // It failed (e.g. unplugged): the other ports are asked, never its
-        // own.
-        f.app.link().held_by_another();
+        assert_eq!(links(&found), all);
+        assert_eq!(found[0]["profile"], true);
+        assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
+        for fake in [&spare, &own] {
+            assert!(fake.lock().unwrap().received.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_serial_port_without_an_osrp_device_says_so_once_opened() {
+        let f = fixture();
+        f.reach.silent_ports.lock().unwrap().insert("COM5".into());
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
-        let links: Vec<&str> = found
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|device| device["link"].as_str().unwrap())
-            .collect();
-        assert!(links.contains(&"serial:COM7"), "{found}");
-        assert_eq!(infos(&spare), 2);
-        assert_eq!(infos(&own), own_before, "the profile's port is never asked");
+        assert_eq!(found[0]["link"], "serial:COM5");
+        assert_eq!(found[0]["uid"], Value::Null);
+        let (status, json) = f
+            .send(
+                Some(&f.admin),
+                Method::GET,
+                "/api/controller?device=serial:COM5",
+                None,
+            )
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("no_osrp_device"))
+        );
     }
 
     #[tokio::test]
@@ -2522,11 +2607,12 @@ mod tests {
             (status, &json["error"]),
             (StatusCode::CONFLICT, &json!("not_in_setup"))
         );
-        // Nor are serial ports asked meanwhile.
+        // Nor is any connected to to list it.
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
-        assert_eq!(found, json!([]));
+        assert_eq!(found[0]["link"], "serial:COM7");
+        assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
     }
 
     #[tokio::test]

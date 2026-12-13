@@ -3,7 +3,7 @@
 // remembers), each opened at `/osrp-devices/<id>/manage`, where `id` is
 // the device's link or `profile` for the track profile's device.
 
-import type { ControllerPage, FoundDevice, Transport } from './api';
+import type { ControllerPage, FoundDevice, Transport, UsbDevice } from './api';
 import { sortFoundDevices } from './controllerPage';
 import { isOsrp, type OsrpKind } from './osrp';
 
@@ -22,16 +22,20 @@ export interface DeviceRow {
   transport: Transport | null;
   /** Where it is: the port, the network address, else what its link names. */
   where: string | null;
-  /** Whether a host holds it; `null`: not known. */
+  /** Whether a host holds it; `null`: not known, as for every device
+   * found that is not opened (the list connects to none). */
   held: boolean | null;
+  /** What the USB descriptors of its serial port say, if known. */
+  usb: UsbDevice | null;
+  /** A serial port found: whether an OSRP device answers there is known
+   * only once it is opened. */
+  unopened: boolean;
   /** The device of the chosen track profile. */
   profile: boolean;
   /** Entered by hand and remembered in this browser. */
   manual: boolean;
   /** Remembered, but not found when the list was made. */
   missing: boolean;
-  /** Why it could not be asked, if so. */
-  error: string | null;
 }
 
 /** The link a request about the device with `id` names (`?device=`):
@@ -105,10 +109,11 @@ export function deviceRows(
       transport: transports[page.kind],
       where: device?.port ?? device?.address ?? null,
       held: device === null ? (page.held_elsewhere ? true : null) : true,
+      usb: null,
+      unopened: false,
       profile: true,
       manual: false,
       missing: false,
-      error: null,
     });
   }
   for (const device of sortFoundDevices(found)) {
@@ -122,10 +127,11 @@ export function deviceRows(
       transport: device.transport,
       where: device.port ?? device.address ?? parseLink(device.link)?.where ?? null,
       held: device.held,
+      usb: device.usb,
+      unopened: device.transport === 'serial' && device.uid === null,
       profile: false,
       manual: remembered.includes(device.link),
       missing: false,
-      error: device.error,
     });
   }
   for (const link of remembered) {
@@ -140,10 +146,11 @@ export function deviceRows(
       transport: parsed?.transport ?? null,
       where: parsed?.where ?? link,
       held: null,
+      usb: null,
+      unopened: false,
       profile: false,
       manual: true,
       missing: true,
-      error: null,
     });
   }
   return rows;

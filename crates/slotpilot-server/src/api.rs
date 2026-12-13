@@ -396,6 +396,9 @@ error_codes! {
     /// The OSRP device found is the one the chosen track profile uses:
     /// manage it as that one, never through a session of its own.
     ProfileDevice = CONFLICT,
+    /// No OSRP device answers on the serial port opened: something else
+    /// is plugged in there, or nothing that speaks OSRP yet.
+    NoOsrpDevice = CONFLICT,
     /// The firmware image is made for another board.
     WrongBoard = CONFLICT,
     /// The OSRP device still runs the firmware of its last update on

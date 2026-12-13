@@ -1479,6 +1479,8 @@ const de = {
     'Ein anderer Rechner hält dieses Gerät (oder eine verlorene Sitzung, die nach 60 s endet).',
   'api_error.profile_device':
     'Das ist die Zentrale des gewählten Bahnprofils; sie wird oben als diese verwaltet.',
+  'api_error.no_osrp_device':
+    'An diesem seriellen Anschluss antwortet kein OSRP-Gerät. Ist das richtige Gerät mit OSRP-Firmware angesteckt?',
   'api_error.firmware_on_trial':
     'Die Zentrale läuft noch zur Probe mit der zuletzt aufgespielten Firmware; ein weiteres Update nimmt sie erst, wenn sie diese behalten hat.',
   'api_error.wrong_board': 'Das Firmware-Abbild ist für eine andere Platine.',
@@ -1687,7 +1689,7 @@ const de = {
   'certificates.empty': 'Keine Urkunde gewählt.',
   'osrp_devices.title': 'OSRP-Geräte',
   'osrp_devices.intro':
-    'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',
+    'Alle OSRP-Geräte: das des gewählten Bahnprofils, die gefundenen (USB, Netzwerk, letzte Bluetooth-Suche) und die von Hand angegebenen. Die Liste verbindet sich mit keinem Gerät: ein USB-Anschluss zeigt, was sein USB-Chip angibt; ob dort ein OSRP-Gerät antwortet oder ob ein Gerät gehalten wird, zeigt sich, sobald es geöffnet ist. Ein Gerät öffnen, um es einzurichten, z. B. ein Ersatzgerät.',
   'osrp_devices.none': 'Keine OSRP-Geräte gefunden.',
   'osrp_devices.manual': 'Manuell verbinden …',
   'osrp_devices.manual_title': 'Gerät von Hand angeben',
@@ -1698,6 +1700,8 @@ const de = {
   'osrp_devices.forget': 'Aus der Liste entfernen',
   'osrp_devices.badge.profile': 'Gerät des Bahnprofils',
   'osrp_devices.badge.manual': 'von Hand angegeben',
+  'osrp_devices.badge.unopened': 'ein OSRP-Gerät? Zeigt sich beim Öffnen',
+  'osrp_devices.unknown': 'unbekannt bis geöffnet',
   'osrp_devices.col.device': 'Gerät',
   'osrp_devices.col.board': 'Board',
   'osrp_devices.col.firmware': 'Firmware',

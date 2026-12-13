@@ -248,8 +248,10 @@ export interface paths {
      * The controller and its OSRP device
      * @description The kind of controller the chosen track profile names and, while an
      *     OSRP device is connected for it, what the device says about itself
-     *     (asked afresh with `INFO`), its capabilities and its settings (read
-     *     afresh). Reading disturbs no race.
+     *     (asked afresh with `INFO`, unless `brief`), its capabilities and its
+     *     settings (read afresh, unless `brief`). Reading disturbs no race. With
+     *     `device`, the device found it names, opened through a session of its
+     *     own: this is where a device listed is first connected to.
      *
      *     Role: administrator.
      */
@@ -295,12 +297,16 @@ export interface paths {
     };
     /**
      * OSRP devices found
-     * @description The OSRP devices found on the serial ports, on the network (mDNS) and
-     *     in the last search over Bluetooth LE (`POST /api/diagnostics/ble`
-     *     starts one), each asked with `INFO` only, which disturbs no race; the
-     *     device the chosen track profile uses is marked and not asked again.
-     *     Each one's `link` names it in the other requests of the controller
-     *     page (`device`), e.g. to set up a spare.
+     * @description The OSRP devices found without connecting to any: the USB serial ports
+     *     with their USB descriptors (whether an OSRP device answers on one is
+     *     known only once it is opened), the devices announced on the network
+     *     (mDNS) and those in the last search over Bluetooth LE (`POST
+     *     /api/diagnostics/ble` starts one) that advertise a uid or were reached
+     *     before. The device the chosen track profile uses and the one this page
+     *     manages are described from their sessions; `held` and `safe` are
+     *     unknown (`null`) for every other. Each one's `link` names it in the
+     *     other requests of the controller page (`device`), e.g. to set up a
+     *     spare; a device is connected to only once it is opened.
      *
      *     Role: administrator.
      */
@@ -3339,6 +3345,7 @@ export interface components {
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
      *     - `device_held` (409): Another host holds the OSRP device found (it has a session): another computer, or a session of this service's it lost, which the device ends 60 s after its last line.
      *     - `profile_device` (409): The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.
+     *     - `no_osrp_device` (409): No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.
      *     - `wrong_board` (409): The firmware image is made for another board.
      *     - `firmware_on_trial` (409): The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).
      *     - `not_update_image` (409): The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.
@@ -3437,6 +3444,7 @@ export interface components {
       | 'update_running'
       | 'device_held'
       | 'profile_device'
+      | 'no_osrp_device'
       | 'wrong_board'
       | 'firmware_on_trial'
       | 'not_update_image'
@@ -3577,15 +3585,24 @@ export interface components {
        */
       warning: string | null;
     };
-    /** @description An OSRP device found besides, or as, the track profile's. */
+    /**
+     * @description An OSRP device found besides, or as, the track profile's, as it is
+     *     known without connecting to it: a USB serial port (not known to be an
+     *     OSRP device until opened), a device announced on the network (its mDNS
+     *     TXT record) or one in the last search over Bluetooth LE (its scan
+     *     response). The track profile's device and the one this page manages
+     *     are described from their sessions.
+     */
     FoundDevice: {
       /** @description The network address, for a device on the network. */
       address: string | null;
       board: string | null;
-      /** @description Why it could not be asked, if so. */
-      error: string | null;
       firmware: string | null;
-      /** @description Whether a host holds it now (`INFO`'s `held`). */
+      /**
+       * @description Whether a host holds it now; known only for the track profile's
+       *     device and the one this page manages, `null` (unknown until opened)
+       *     for every other.
+       */
       held: boolean | null;
       /**
        * @description How it is reached, to name it in the other requests (`device`):
@@ -3602,14 +3619,18 @@ export interface components {
        *     never through a session of its own.
        */
       profile: boolean;
-      /** @description Whether it is in the safe state. */
+      /** @description The OSRP version it speaks, `major.minor`. */
+      proto: string | null;
+      /** @description Whether it is in the safe state; known as `held` is. */
       safe: boolean | null;
       transport: components['schemas']['Transport'];
       /**
-       * @description What `INFO` (or, over Bluetooth LE, the last search) said; `null`
-       *     where it was not asked or did not answer.
+       * @description What the device gives away without a connection (mDNS, the scan
+       *     response), or what its session says; `null` where not known. On a
+       *     serial port nothing is known until the device is opened.
        */
       uid: string | null;
+      usb: components['schemas']['UsbDevice'] | null;
     };
     /** @description A tank as the race views show it. */
     Fuel: {
@@ -6573,10 +6594,16 @@ export interface operations {
         /**
          * @description A device found, by its `link` from `GET /api/controller/devices`
          *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device
+         *     of the chosen track profile if left out, or if the link names it.
          */
         device?: string;
+        /**
+         * @description For the track profile's device: only what is known without asking
+         *     the device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a
+         *     list of devices. A device found is opened either way.
+         */
+        brief?: boolean;
       };
       header?: never;
       path?: never;
@@ -6632,7 +6659,7 @@ export interface operations {
           };
         };
       };
-      /** @description A device found (`device`) needs a session of its own: not while a run is under way (`not_in_setup`), not while another computer holds it (`device_held`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`) */
+      /** @description A device found (`device`) needs a session of its own: not while a run is under way (`not_in_setup`), not while another computer holds it (`device_held`), not while it cannot be reached (`not_connected`), never the track profile's device (`profile_device`); on a serial port, no OSRP device answers (`no_osrp_device`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -6640,7 +6667,12 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'device_held' | 'not_connected' | 'profile_device';
+            error?:
+              | 'not_in_setup'
+              | 'device_held'
+              | 'not_connected'
+              | 'profile_device'
+              | 'no_osrp_device';
           };
         };
       };
