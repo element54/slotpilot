@@ -16,6 +16,8 @@
   } from './lib/meeting';
   import type { ClientMessage, EntrantInput, Meeting, StartOrder } from './lib/protocol';
   import IconButton from './IconButton.svelte';
+  import PickBox from './PickBox.svelte';
+  import { idEntries } from './lib/pick';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Plus from '@lucide/svelte/icons/plus';
@@ -45,10 +47,17 @@
   const available = $derived(availableDrivers(drivers, list));
   const availableTeamList = $derived(availableTeams(teams, list));
 
+  const carEntries = $derived([{ value: '', text: t('setup.no_car') }, ...idEntries(cars)]);
+  const newEntries = $derived([
+    { value: '', text: t('setup.no_driver') },
+    ...idEntries(availableTeamList, { prefix: 'team:', group: t('teams.title') }),
+    ...idEntries(available, { prefix: 'driver:', group: t('roster.drivers') }),
+  ]);
+
   let newDriver = $state('');
   let newCar = $state('');
 
-  /** A select's value as an id; empty means none. */
+  /** A pick box's value as an id; empty means none. */
   const idOf = (value: string) => (value === '' ? null : Number(value));
 
   function update(entrants: EntrantInput[]) {
@@ -104,19 +113,13 @@
             <span class="crew">{(entrant.drivers ?? []).map((d) => d.name).join(', ')}</span>
           {/if}
         </span>
-        <label>
-          <span class="visually-hidden">{t('setup.car')}</span>
-          <select
-            value={entrant.car?.id ?? ''}
-            onchange={(event) =>
-              update(setCar(list, entrant.driver.id, idOf(event.currentTarget.value)))}
-          >
-            <option value="">{t('setup.no_car')}</option>
-            {#each cars as car (car.id)}
-              <option value={car.id}>{car.name}</option>
-            {/each}
-          </select>
-        </label>
+        <PickBox
+          value={entrant.car ? String(entrant.car.id) : ''}
+          entries={carEntries}
+          label={`${entrantName(entrant)}: ${t('setup.car')}`}
+          onchange={(value) => update(setCar(list, entrant.driver.id, idOf(value)))}
+          {t}
+        />
         {#if meeting.order === 'manual'}
           <IconButton
             icon={ArrowUp}
@@ -145,33 +148,8 @@
 
   {#if available.length > 0 || availableTeamList.length > 0}
     <div class="add">
-      <label>
-        <span class="visually-hidden">{t('setup.driver')}</span>
-        <select bind:value={newDriver}>
-          <option value="">{t('setup.no_driver')}</option>
-          {#if availableTeamList.length > 0}
-            <optgroup label={t('teams.title')}>
-              {#each availableTeamList as team (team.id)}
-                <option value="team:{team.id}">{team.name}</option>
-              {/each}
-            </optgroup>
-          {/if}
-          <optgroup label={t('roster.drivers')}>
-            {#each available as driver (driver.id)}
-              <option value="driver:{driver.id}">{driver.name}</option>
-            {/each}
-          </optgroup>
-        </select>
-      </label>
-      <label>
-        <span class="visually-hidden">{t('setup.car')}</span>
-        <select bind:value={newCar}>
-          <option value="">{t('setup.no_car')}</option>
-          {#each cars as car (car.id)}
-            <option value={String(car.id)}>{car.name}</option>
-          {/each}
-        </select>
-      </label>
+      <PickBox bind:value={newDriver} entries={newEntries} label={t('setup.driver')} {t} />
+      <PickBox bind:value={newCar} entries={carEntries} label={t('setup.car')} {t} />
       <button disabled={newDriver === ''} onclick={add}><Plus />{t('meeting.add')}</button>
     </div>
   {:else if drivers.length === 0}
@@ -229,7 +207,7 @@
     font-weight: 600;
   }
 
-  select {
-    min-width: 180px;
+  .meeting-setup :global(.combo) {
+    width: 180px;
   }
 </style>
