@@ -542,6 +542,7 @@
           id="car-maker"
           options={(query) => usedOptions(makers, query)}
           filters
+          prose
           note={t('car.used_none')}
           listLabel={t('car.makers_used')}
           buttonLabel={t('car.makers_show')}
@@ -554,6 +555,7 @@
           id="car-model"
           options={(query) => usedOptions(carModels(cars, car.maker), query)}
           filters
+          prose
           note={t('car.used_none')}
           listLabel={t('car.models_used')}
           buttonLabel={t('car.models_show')}
@@ -572,6 +574,7 @@
           id="car-class"
           options={(query) => usedOptions(classes, query)}
           filters
+          prose
           note={t('car.used_none')}
           listLabel={t('car.classes_used')}
           buttonLabel={t('car.classes_show')}

@@ -3,7 +3,9 @@
   // chevron (or ArrowDown) opens. The list floats over the page, so the
   // scrolling frame of a table does not clip it. One look and behaviour
   // for every such field (`.combo*` in app.css). With `pick` it takes only
-  // the entries of its list (see PickBox.svelte).
+  // the entries of its list (see PickBox.svelte). Its text is monospace,
+  // for codes (pins, ports, uids, addresses, scales); `prose` gives names
+  // and free text the page's own font, as `pick` does.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import {
     activeAfterKey,
@@ -30,6 +32,9 @@
     ariaLabel?: string;
     placeholder?: string;
     disabled?: boolean;
+    /** Names or free text, not codes: the page's own font instead of
+     * monospace (always so with `pick`). */
+    prose?: boolean;
     /** `false`: a plain field, no list and no chevron. */
     hasList?: boolean;
     /** Whether typing opens the list, narrowed to what was typed. */
@@ -64,6 +69,7 @@
     ariaLabel,
     placeholder,
     disabled = false,
+    prose = false,
     hasList = true,
     filters = false,
     onopen,
@@ -209,7 +215,7 @@
   });
 </script>
 
-<div class="combo" class:pick={pick !== undefined} bind:this={root} {onfocusout}>
+<div class="combo" class:prose={prose || pick !== undefined} bind:this={root} {onfocusout}>
   <div class="combo-field" bind:this={field}>
     <input
       {id}

@@ -349,11 +349,11 @@ a.button.primary {
   white-space: normal;
 }
 
-/* Known values only (PickBox.svelte): names, not codes, so the page's own
-   font; group headings and entries that cannot be picked as in a
-   <select>. */
-.combo.pick .combo-field input,
-.combo.pick .combo-list li,
+/* Names and free text, not codes (`prose`, and known values only,
+   PickBox.svelte): the page's own font; group headings and entries that
+   cannot be picked as in a <select>. */
+.combo.prose .combo-field input,
+.combo.prose .combo-list li,
 .combo-list li.combo-group {
   font-family: inherit;
 }
