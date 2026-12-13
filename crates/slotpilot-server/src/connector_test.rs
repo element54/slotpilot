@@ -30,6 +30,7 @@ use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, 
 use slotpilot_core::time::saturating_millis;
 
 use crate::app::{IoDto, PinNameDto};
+use crate::bytes::spaced_hex;
 use crate::connector::{Device, Failure, Link, OsrpBluetooth, OsrpNetwork};
 use crate::protocol::ControllerError;
 
@@ -1021,8 +1022,12 @@ impl ConnectorTest {
                 // Not after the end, while the port closes.
                 if inner.state.active() {
                     inner.push(match traffic {
-                        Traffic::Sent(bytes) => LogItem::Sent { hex: hex(&bytes) },
-                        Traffic::Received(bytes) => LogItem::Received { hex: hex(&bytes) },
+                        Traffic::Sent(bytes) => LogItem::Sent {
+                            hex: spaced_hex(&bytes),
+                        },
+                        Traffic::Received(bytes) => LogItem::Received {
+                            hex: spaced_hex(&bytes),
+                        },
                     });
                 }
             });
@@ -1218,14 +1223,6 @@ fn legacy_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogI
         | InputEvent::RefuelEnter { .. }
         | InputEvent::RefuelExit { .. } => None,
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[cfg(test)]

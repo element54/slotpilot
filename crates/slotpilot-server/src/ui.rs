@@ -22,6 +22,8 @@ use rust_embed::RustEmbed;
 use tower::ServiceExt;
 use tower_http::services::{ServeDir, ServeFile};
 
+use crate::bytes::hex;
+
 /// The built UI, as `pnpm build` left it in `ui/dist`. Missing is
 /// allowed, so the service builds before the UI.
 #[derive(RustEmbed)]
@@ -146,14 +148,7 @@ async fn embedded<E: RustEmbed + Send + Sync + 'static>(
     let Some(file) = E::get(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let etag = format!(
-        "\"{}\"",
-        file.metadata
-            .sha256_hash()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    );
+    let etag = format!("\"{}\"", hex(&file.metadata.sha256_hash()));
     let cache = if path.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {

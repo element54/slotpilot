@@ -25,6 +25,7 @@ mod app;
 mod auth;
 mod backup_api;
 mod browser;
+mod bytes;
 mod cli;
 mod command_api;
 mod compression;

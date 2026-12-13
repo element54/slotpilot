@@ -25,6 +25,7 @@ use md5::{Digest, Md5};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::bytes::hex;
 use crate::speech::{Speech, is_language, piper_voices};
 
 /// Where the catalogue and the voices are, unless `SLOTPILOT_VOICES_URL`
@@ -649,10 +650,6 @@ fn config_of(model: &Path) -> PathBuf {
     let mut name = model.as_os_str().to_owned();
     name.push(".json");
     PathBuf::from(name)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 #[cfg(test)]

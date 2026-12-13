@@ -8,7 +8,6 @@
 //! received, in hex. Every line is written at once, so a crash loses
 //! nothing.
 
-use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{self, LineWriter, Write};
 use std::path::{Path, PathBuf};
@@ -22,6 +21,8 @@ use slotpilot_cc::TrackEvent;
 use slotpilot_cc_wiring::{InputEvent, Traffic};
 use slotpilot_core::Timestamp;
 use slotpilot_store::utc_timestamp;
+
+use crate::bytes::spaced_hex;
 
 /// The log file, shared by the threads that write to it.
 #[derive(Clone)]
@@ -222,11 +223,10 @@ pub fn traffic_text(traffic: &Traffic) -> String {
         Traffic::Sent(bytes) => ('→', bytes),
         Traffic::Received(bytes) => ('←', bytes),
     };
-    let mut text = arrow.to_string();
-    for byte in bytes {
-        let _ = write!(text, " {byte:02x}");
+    if bytes.is_empty() {
+        return arrow.to_string();
     }
-    text
+    format!("{arrow} {}", spaced_hex(bytes))
 }
 
 /// The controller clock in milliseconds, if the event has one, and what

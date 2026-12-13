@@ -38,6 +38,8 @@ use std::time::{Duration, Instant, SystemTime};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use crate::bytes::hex;
+
 /// The longest text spoken, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
 /// Syntheses running or waiting at most; more are refused as busy.
@@ -272,12 +274,7 @@ pub fn cache_key(engine: Engine, voice: &str, language: &str, text: &str) -> Str
         // A separator that no part contains, so parts cannot run together.
         hash.update([0]);
     }
-    hash.finalize()
-        .iter()
-        .fold(String::with_capacity(64), |mut key, byte| {
-            key.push_str(&format!("{byte:02x}"));
-            key
-        })
+    hex(&hash.finalize())
 }
 
 /// Speech synthesis with a cache, shared by all requests.

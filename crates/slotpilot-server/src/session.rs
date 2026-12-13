@@ -38,6 +38,7 @@ use crate::protocol::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::bytes::{hex, random_bytes};
 use crate::crews::{self, Crews, DriverChange, Notice};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::lap_timing::{self, LapTiming, Measured};
@@ -4303,24 +4304,18 @@ fn lane_rejection(why: Rejection) -> PassStatus {
 
 /// A new random id for a run.
 fn run_id() -> String {
-    let mut bytes = [0; 8];
-    getrandom::fill(&mut bytes).expect("the OS random number generator works");
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(&random_bytes::<8>())
 }
 
 /// A random number from 0 to 1.
 fn random_fraction() -> f64 {
-    let mut bytes = [0; 4];
-    getrandom::fill(&mut bytes).expect("the OS random number generator works");
-    f64::from(u32::from_le_bytes(bytes)) / f64::from(u32::MAX)
+    f64::from(u32::from_le_bytes(random_bytes())) / f64::from(u32::MAX)
 }
 
 /// Shuffles `items` with the operating system's random numbers.
 fn shuffle<T>(items: &mut [T]) {
     for last in (1..items.len()).rev() {
-        let mut bytes = [0; 8];
-        getrandom::fill(&mut bytes).expect("the OS random number generator works");
-        let pick = u64::from_le_bytes(bytes) % (last as u64 + 1);
+        let pick = u64::from_le_bytes(random_bytes()) % (last as u64 + 1);
         items.swap(last, pick as usize);
     }
 }
