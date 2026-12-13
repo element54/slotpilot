@@ -51,7 +51,11 @@
       </div>
     </div>
     <div class="title">
-      <div class="status status-{snapshot.state}">
+      <div
+        class="state-badge"
+        class:running={snapshot.state === 'running'}
+        class:paused={snapshot.state === 'paused'}
+      >
         <span class="dot"></span>{t(`status.${snapshot.state}`)}
       </div>
       <div class="clock mono">
@@ -189,7 +193,7 @@
     background: currentColor;
   }
 
-  .status-running .dot {
+  .running .dot {
     background: var(--running-dot);
   }
 

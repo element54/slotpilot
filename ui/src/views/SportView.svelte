@@ -72,7 +72,9 @@
     </div>
     <div class="title">
       {#if snapshot.state !== 'running'}
-        <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+        <div class="state-badge" class:paused={snapshot.state === 'paused'}>
+          {t(`status.${snapshot.state}`)}
+        </div>
       {/if}
       <div class="clock mono">
         {clockText(clock)}

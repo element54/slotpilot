@@ -462,7 +462,13 @@
         <div class="mode">
           {snapshot.track.name} · {sessionTitle(snapshot, t)}
         </div>
-        <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+        <div
+          class="state-badge"
+          class:running={snapshot.state === 'running'}
+          class:paused={snapshot.state === 'paused'}
+        >
+          {t(`status.${snapshot.state}`)}
+        </div>
         {#if can(role, 'control_race') && snapshot.track.power_relays && connected(status?.controller ?? null)}
           <div class="power" class:power-on={snapshot.track_power}>
             <span class="power-dot" aria-hidden="true"></span>
@@ -948,18 +954,6 @@
     font-size: var(--text-xl);
   }
 
-  .status {
-    padding: 6px 14px;
-    border-radius: 999px;
-    font-weight: 600;
-    background: var(--surface);
-  }
-
-  .status-running {
-    background: var(--running-bg);
-    color: var(--running-fg);
-  }
-
   .power {
     display: flex;
     align-items: center;
@@ -981,11 +975,6 @@
 
   .power-on .power-dot {
     background: var(--running-dot);
-  }
-
-  .status-paused {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
   }
 
   .run {

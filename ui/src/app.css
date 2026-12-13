@@ -605,6 +605,41 @@ ul.error {
   color: var(--muted);
 }
 
+/* A state as a pill: the race's state (race control, the views), a
+   connection's or an input's. Shape and colours are shared; the size
+   follows the surrounding font-size (a view sets the badge's font-size in
+   its draft pixel), padding and gap scale with it. */
+.state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.375em 0.875em;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface);
+}
+
+/* On a panel, which already has the surface colour: on the page's. */
+.panel .state-badge {
+  background: var(--bg);
+}
+
+/* Beside a value in a list of facts: compact. */
+dl.facts .state-badge {
+  padding: 0.125em 0.625em;
+}
+
+.state-badge.running {
+  background: var(--running-bg);
+  color: var(--running-fg);
+}
+
+.state-badge.paused {
+  background: var(--paused-bg);
+  color: var(--paused-fg);
+}
+
 /* The head of the race views TV, sport, chronograph and the winner
    screen: logo and session on the left, state and race clock on the right.
    Sizes in the view's draft pixel, --v. */
@@ -630,27 +665,8 @@ ul.error {
   text-overflow: ellipsis;
 }
 
-.view-head .status {
-  display: flex;
-  align-items: center;
-  gap: calc(10 * var(--v));
-  padding: calc(8 * var(--v)) calc(16 * var(--v));
-  border-radius: 999px;
-  font-weight: 600;
+.view-head .state-badge {
   font-size: calc(18 * var(--v));
-  white-space: nowrap;
-  background: var(--surface);
-  color: var(--muted);
-}
-
-.view-head .status-running {
-  background: var(--running-bg);
-  color: var(--running-fg);
-}
-
-.view-head .status-paused {
-  background: var(--paused-bg);
-  color: var(--paused-fg);
 }
 
 .view-head .clock {

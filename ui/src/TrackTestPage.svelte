@@ -221,7 +221,7 @@
                 <span class="pin">
                   {t('wiring.input', { number: pinText(pins, lane.sensor.input) })}
                 </span>
-                <span class="state" class:active={state?.sensor}>
+                <span class="state-badge" class:paused={state?.sensor}>
                   {yesNo(state?.sensor ?? null, 'wiring.occupied', 'wiring.free')}
                 </span>
               {:else}
@@ -234,7 +234,7 @@
                 <span class="pin">
                   {t('wiring.input', { number: pinText(pins, lane.chaos_button.input) })}
                 </span>
-                <span class="state" class:active={state?.chaos}>
+                <span class="state-badge" class:paused={state?.chaos}>
                   {yesNo(state?.chaos ?? null, 'wiring.pressed', 'wiring.released')}
                 </span>
               {:else}
@@ -247,7 +247,7 @@
               <dt>{t(`wiring.input.${pin.kind}`)}</dt>
               <dd>
                 <span class="pin">{t('wiring.input', { number: pinText(pins, pin.input) })}</span>
-                <span class="state" class:active={pin.active}>
+                <span class="state-badge" class:paused={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
                 </span>
               </dd>
@@ -256,7 +256,7 @@
               <dt>{t(`wiring.input.${pin.kind}`, { point: pin.point ?? 1 })}</dt>
               <dd>
                 <span class="pin">{t('wiring.input', { number: pinText(pins, pin.input) })}</span>
-                <span class="state" class:active={pin.active}>
+                <span class="state-badge" class:paused={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
                 </span>
               </dd>
@@ -267,7 +267,7 @@
                 <span class="pin">
                   {t('wiring.output', { number: pinText(pins, lane.power.output) })}
                 </span>
-                <span class="state" class:on={state?.power}>
+                <span class="state-badge" class:running={state?.power}>
                   {yesNo(state?.power ?? null, 'wiring.on', 'wiring.off')}
                 </span>
                 {#if diagnostics.can_switch}
@@ -451,23 +451,6 @@
   .pin {
     font-family: var(--font-mono);
     color: var(--muted);
-  }
-
-  .state {
-    padding: 2px 10px;
-    border-radius: 999px;
-    background: var(--bg);
-    font-weight: 700;
-  }
-
-  .state.active {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
-  }
-
-  .state.on {
-    background: var(--running-bg);
-    color: var(--running-fg);
   }
 
   .pins {

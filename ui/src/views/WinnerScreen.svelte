@@ -88,7 +88,7 @@
       <div class="session">{sessionTitle(snapshot, t)}</div>
     </div>
     <div class="title">
-      <div class="status">
+      <div class="state-badge">
         <span class="flag" aria-hidden="true"></span>{t('status.over')}
       </div>
       <div class="clock mono">{clockText(raceClock(snapshot))}</div>
@@ -283,11 +283,6 @@
     --digit-bg: var(--vintage-digit);
     --digit-fg: var(--vintage-digit-fg);
     --card-border: var(--vintage-brass);
-  }
-
-  /* The race is over: the state in the text's colour, not muted. */
-  .winner .status {
-    color: inherit;
   }
 
   /* A small chequered flag. */

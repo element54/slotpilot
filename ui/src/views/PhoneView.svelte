@@ -59,7 +59,9 @@
   {/if}
 
   {#if snapshot.state !== 'running'}
-    <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+    <div class="state-badge" class:paused={snapshot.state === 'paused'}>
+      {t(`status.${snapshot.state}`)}
+    </div>
   {/if}
 
   {#each rows as entry (entry.lane)}
@@ -205,20 +207,9 @@
     background: var(--accent);
   }
 
-  .status {
+  .state-badge {
     align-self: flex-start;
-    padding: 4px 12px;
-    border-radius: 999px;
     font-size: 14px;
-    font-weight: 700;
-    background: var(--surface);
-    border: 1px solid var(--border);
-  }
-
-  .status-paused {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
-    border-color: transparent;
   }
 
   .card {

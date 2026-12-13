@@ -262,9 +262,9 @@
       <dt>{t('connector_test.state')}</dt>
       <dd>
         <span
-          class="state"
-          class:on={connected}
-          class:bad={status.state === 'failed' || status.state === 'lost'}
+          class="state-badge"
+          class:running={connected}
+          class:paused={status.state === 'failed' || status.state === 'lost'}
         >
           {t(`connector_test.state.${status.state}`)}
         </span>
@@ -468,23 +468,6 @@
 
   .alert {
     color: var(--fuel-empty);
-  }
-
-  .state {
-    padding: 2px 10px;
-    border-radius: 999px;
-    background: var(--bg);
-    font-weight: 700;
-  }
-
-  .state.on {
-    background: var(--running-bg);
-    color: var(--running-fg);
-  }
-
-  .state.bad {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
   }
 
   .sim {

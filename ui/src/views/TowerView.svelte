@@ -55,7 +55,13 @@
       </div>
       <div class="track">
         {snapshot.track.name}
-        <span class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</span>
+        <span
+          class="state-badge"
+          class:running={snapshot.state === 'running'}
+          class:paused={snapshot.state === 'paused'}
+        >
+          {t(`status.${snapshot.state}`)}
+        </span>
       </div>
     </div>
 
@@ -232,23 +238,6 @@
     font-size: calc(15 * var(--v));
     color: var(--muted);
     white-space: nowrap;
-  }
-
-  .status {
-    padding: calc(4 * var(--v)) calc(12 * var(--v));
-    border-radius: 999px;
-    font-weight: 600;
-    background: var(--surface);
-  }
-
-  .status-running {
-    background: var(--running-bg);
-    color: var(--running-fg);
-  }
-
-  .status-paused {
-    background: var(--paused-bg);
-    color: var(--paused-fg);
   }
 
   .row {

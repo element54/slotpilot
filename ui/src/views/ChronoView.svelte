@@ -73,7 +73,9 @@
         {sessionTitle(snapshot, t)}
       </div>
       {#if snapshot.state !== 'running'}
-        <div class="status status-{snapshot.state}">{t(`status.${snapshot.state}`)}</div>
+        <div class="state-badge" class:paused={snapshot.state === 'paused'}>
+          {t(`status.${snapshot.state}`)}
+        </div>
       {/if}
     </div>
     <div class="legend">
@@ -200,8 +202,7 @@
   }
 
   /* The chronograph's head is smaller than the other views'. */
-  .chrono .status {
-    padding: calc(6 * var(--v)) calc(14 * var(--v));
+  .chrono .state-badge {
     font-size: calc(16 * var(--v));
   }
 
