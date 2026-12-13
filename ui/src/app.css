@@ -290,6 +290,65 @@ a.button.primary {
   font-size: 0.9em;
 }
 
+/* A combo box (ComboBox.svelte): a text field with a chevron beside it
+   that opens a list to pick from. The list floats over the page (fixed,
+   placed by the component), so a table's scrolling frame never clips it. */
+.combo {
+  min-width: 0;
+}
+
+.combo-field {
+  display: flex;
+  gap: 4px;
+}
+
+.combo-field input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.combo-list {
+  position: fixed;
+  z-index: 50;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: 240px; /* LIST_ROOM in lib/combo.ts */
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.combo-list li {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.combo-list li[role='option'] {
+  cursor: pointer;
+}
+
+.combo-list li[role='option']:hover,
+.combo-list li.active {
+  background: var(--bg);
+}
+
+.combo-list li.chosen {
+  font-weight: 700;
+}
+
+.combo-list li.combo-note {
+  font-family: inherit;
+  white-space: normal;
+}
+
 /* Devices found for a track profile (OSRP on the network or over
    Bluetooth LE): a heading with a search button, then one row per device
    with its name, details and a button to use it. */
