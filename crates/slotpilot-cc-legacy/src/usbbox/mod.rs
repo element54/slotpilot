@@ -476,7 +476,9 @@ mod tests {
     use crate::PowerError;
     use fake::{FakeBox, FakeBoxState, IDLE, TICKS_PER_POLL};
     use slotpilot_cc::{Controller, Lights};
-    use slotpilot_cc_wiring::{ChaosButton, Input, LaneConfig, Level, Output, Tap, Traffic};
+    use slotpilot_cc_wiring::{
+        ChaosButton, Input, LaneConfig, Level, Output, StartLightOutputs, Tap, Traffic,
+    };
 
     const WAIT: Duration = Duration::from_secs(2);
 
@@ -753,6 +755,27 @@ mod tests {
     }
 
     #[test]
+    fn a_lane_with_only_a_relay_is_switched_but_makes_no_passes() {
+        let (fake, state) = FakeBox::new();
+        let mut config = config();
+        config.lanes[0].sensor = None;
+        let usb_box = start(fake, config, timing()).unwrap();
+        lock(&state).event(IDLE & !0b01);
+        lock(&state).event(IDLE & !0b11);
+        assert!(matches!(
+            usb_box.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 1, .. })
+        ));
+        usb_box.connection.controller.set_power(&[true, false]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b0100));
+        assert_eq!(usb_box.controller.power(0), Some(true));
+        assert!(!matches!(
+            usb_box.connection.events.try_recv(),
+            Ok(TrackEvent::Pass { .. })
+        ));
+    }
+
+    #[test]
     fn reports_a_car_leaving_the_sensor() {
         let (fake, state) = FakeBox::new();
         let usb_box = start(fake, config(), timing()).unwrap();
@@ -879,10 +902,13 @@ mod tests {
     fn shows_the_start_lights_with_the_next_poll() {
         let (fake, state) = FakeBox::new();
         let mut config = config();
-        config.start_lights.yellow = Some(Output {
-            number: 8,
-            on: Level::High,
-        });
+        config.start_lights = vec![StartLightOutputs {
+            yellow: Some(Output {
+                number: 8,
+                on: Level::High,
+            }),
+            ..StartLightOutputs::default()
+        }];
         let usb_box = start(fake, config, timing()).unwrap();
         let controller = &usb_box.connection.controller;
         controller.set_power(&[false, false]);

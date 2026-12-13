@@ -117,7 +117,8 @@ pub enum InputEvent {
 /// Keeps the last known input state and the controller clock.
 #[derive(Debug, Clone)]
 pub struct Tracker {
-    sensors: Vec<Input>,
+    /// By lane; `None` for a lane without a start/finish sensor here.
+    sensors: Vec<Option<Input>>,
     /// By lane.
     refuel: Vec<Option<RefuelInputs>>,
     /// By lane.
@@ -220,7 +221,9 @@ impl Tracker {
                 .filter_map(|(i, &input)| changed(input).map(|now| (i, now)))
                 .collect()
         };
-        for (lane, active) in edges(&self.sensors) {
+        let sensors = self.sensors.iter().enumerate();
+        let passes = sensors.filter_map(|(lane, sensor)| Some((lane, changed((*sensor)?)?)));
+        for (lane, active) in passes {
             events.push(if active {
                 InputEvent::Pass { lane, at }
             } else {
@@ -364,6 +367,27 @@ mod tests {
             ]
         );
         assert_eq!(tracker.now(), Some(ms(1_236)));
+    }
+
+    #[test]
+    fn a_lane_without_a_sensor_makes_no_passes() {
+        let config = WiringConfig::new(vec![LaneConfig::default(), LaneConfig::new(low(2), None)]);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 200, IDLE & !0b11))),
+            vec![InputEvent::Pass {
+                lane: 1,
+                at: ms(200)
+            }]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(2, 300, IDLE))),
+            vec![InputEvent::SensorFree {
+                lane: 1,
+                at: ms(300)
+            }]
+        );
     }
 
     #[test]

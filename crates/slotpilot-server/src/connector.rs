@@ -277,7 +277,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             }
         };
         lanes.push(LaneConfig {
-            sensor: pins::input(sensor),
+            sensor: Some(pins::input(sensor)),
             power: lane.power.map(pins::output),
             refuel,
             timing_points,
@@ -306,11 +306,11 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
         red, green, yellow, ..
     }) = main.start_lights.first()
     {
-        config.start_lights = StartLightOutputs {
+        config.start_lights = vec![StartLightOutputs {
             red: red.iter().copied().map(pins::lamp).collect(),
             green: green.map(pins::lamp),
             yellow: yellow.map(pins::lamp),
-        };
+        }];
     }
     Wanted::Hardware {
         device,
@@ -1502,7 +1502,7 @@ pub(crate) mod tests {
         let Wanted::Hardware { config, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
-        assert_eq!(config.start_lights, StartLightOutputs::default());
+        assert_eq!(config.start_lights, vec![]);
         let out = |output| LampOutput {
             output,
             on: slotpilot_store::Level::Low,
@@ -1522,11 +1522,11 @@ pub(crate) mod tests {
         };
         assert_eq!(
             config.start_lights,
-            StartLightOutputs {
+            vec![StartLightOutputs {
                 red: vec![low(5), low(6)],
                 green: Some(low(7)),
                 yellow: None,
-            }
+            }]
         );
     }
 
@@ -1594,8 +1594,8 @@ pub(crate) mod tests {
         };
         assert_eq!(device, Device::LegacyDue("/dev/ttyACM0".into()));
         assert_eq!(config.lanes.len(), 2);
-        assert_eq!(config.lanes[1].sensor.number, 2);
-        assert_eq!(config.lanes[1].sensor.active, Level::Low);
+        assert_eq!(config.lanes[1].sensor.unwrap().number, 2);
+        assert_eq!(config.lanes[1].sensor.unwrap().active, Level::Low);
         assert_eq!(
             config.lanes[0].power,
             Some(Output {
@@ -1725,7 +1725,7 @@ pub(crate) mod tests {
             panic!("hardware expected");
         };
         assert_eq!(device, Device::LegacyUsbBox(Some(2)));
-        assert_eq!(config.lanes[1].sensor.number, 2);
+        assert_eq!(config.lanes[1].sensor.unwrap().number, 2);
         // Without a number: whichever single box is plugged in.
         track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
         let Wanted::Hardware { device, .. } = wanted(&track) else {

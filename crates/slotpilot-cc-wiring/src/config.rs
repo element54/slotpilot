@@ -51,12 +51,15 @@ pub struct Output {
     pub on: Level,
 }
 
-/// The inputs and outputs of one lane.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The inputs and outputs of one lane on one controller. `Default` has
+/// none.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LaneConfig {
     /// The start/finish sensor, which is also the refuel point unless
-    /// `refuel` names one of its own.
-    pub sensor: Input,
+    /// `refuel` names one of its own. `None` for a lane whose sensor is not
+    /// on this controller, e.g. one whose relay is all it has here: such a
+    /// lane makes no passes.
+    pub sensor: Option<Input>,
     /// The relay that switches the lane's track power, if wired.
     pub power: Option<Output>,
     /// The lane's refuel point apart from start/finish, if it has one.
@@ -72,7 +75,7 @@ impl LaneConfig {
     /// A lane with only a start/finish sensor and maybe a relay.
     pub fn new(sensor: Input, power: Option<Output>) -> LaneConfig {
         LaneConfig {
-            sensor,
+            sensor: Some(sensor),
             power,
             refuel: None,
             timing_points: Vec::new(),
@@ -82,7 +85,8 @@ impl LaneConfig {
 
     /// Every input the lane uses.
     pub fn inputs(&self) -> impl Iterator<Item = Input> + '_ {
-        std::iter::once(self.sensor)
+        self.sensor
+            .into_iter()
             .chain(self.refuel.into_iter().flat_map(|r| r.inputs()))
             .chain(self.timing_points.iter().copied())
             .chain(self.speed_trap.into_iter().flat_map(|t| [t.entry, t.exit]))
@@ -128,7 +132,7 @@ pub struct ChaosButton {
     pub switch: bool,
 }
 
-/// The outputs of start lights wired to the controller; each lamp is
+/// The outputs of one start light wired to the controller; each lamp is
 /// optional. `Default` has none.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StartLightOutputs {
@@ -159,8 +163,9 @@ pub struct WiringConfig {
     pub lanes: Vec<LaneConfig>,
     /// The chaos buttons, numbered by their position in this list.
     pub chaos_buttons: Vec<ChaosButton>,
-    /// The start lights, if wired.
-    pub start_lights: StartLightOutputs,
+    /// The start lights wired to the controller, each showing the same
+    /// lights; empty without any.
+    pub start_lights: Vec<StartLightOutputs>,
     /// Length of one controller clock tick. Only the Arduino Due's clock is
     /// set by it; the USB box's clock runs at a rate of its own.
     pub tick: Duration,
@@ -210,13 +215,12 @@ impl WiringConfig {
     /// lamps, refuel points, timing points, speed traps and chaos inputs as
     /// wired.
     pub fn features(&self) -> Features {
-        let lights = &self.start_lights;
         Features {
             lane_power: self.lanes.iter().any(|lane| lane.power.is_some()),
             halts: false,
-            start_lights: !lights.red.is_empty()
-                || lights.green.is_some()
-                || lights.yellow.is_some(),
+            start_lights: self.start_lights.iter().any(|light| {
+                !light.red.is_empty() || light.green.is_some() || light.yellow.is_some()
+            }),
             own_start_lights: false,
             sectors: self.lanes.iter().any(|lane| !lane.timing_points.is_empty()),
             speed_trap: self.lanes.iter().any(|lane| lane.speed_trap.is_some()),
@@ -231,7 +235,7 @@ impl WiringConfig {
         WiringConfig {
             lanes,
             chaos_buttons: Vec::new(),
-            start_lights: StartLightOutputs::default(),
+            start_lights: Vec::new(),
             tick: DEFAULT_TICK,
             pin_setup: PinSetup::Wiring,
         }
@@ -265,18 +269,24 @@ impl WiringConfig {
         {
             return Err(ConfigError::NoSuchLane(lane));
         }
-        let lights = self
-            .start_lights
-            .switched(Lights::default())
-            .map(|(output, _)| output);
-        for output in self
-            .lanes
-            .iter()
-            .filter_map(|lane| lane.power)
-            .chain(lights)
-        {
+        for (output, _) in self.switched_outputs(&[], Lights::default()) {
             if output.number == 0 || output.number > output_count {
                 return Err(ConfigError::NoSuchOutput(output.number));
+            }
+        }
+        // Lanes may share a relay; a lamp has an output of its own.
+        let mut used: std::collections::BTreeSet<u8> = self
+            .lanes
+            .iter()
+            .filter_map(|lane| lane.power.map(|output| output.number))
+            .collect();
+        let lamps = self
+            .start_lights
+            .iter()
+            .flat_map(|light| light.switched(Lights::default()));
+        for (output, _) in lamps {
+            if !used.insert(output.number) {
+                return Err(ConfigError::OutputTwice(output.number));
             }
         }
         Ok(())
@@ -284,13 +294,17 @@ impl WiringConfig {
 
     /// Every wired output with whether its load is on, to switch each
     /// lane's power as in `power` (indexed by lane; missing entries mean
-    /// off) and show `lights` on the start lights.
+    /// off) and show `lights` on every start light.
     pub fn switched_outputs(&self, power: &[bool], lights: Lights) -> Vec<(Output, bool)> {
         let relays = self.lanes.iter().enumerate().filter_map(|(lane, config)| {
             let on = power.get(lane).copied().unwrap_or(false);
             config.power.map(|output| (output, on))
         });
-        relays.chain(self.start_lights.switched(lights)).collect()
+        let lamps = self
+            .start_lights
+            .iter()
+            .flat_map(move |light| light.switched(lights));
+        relays.chain(lamps).collect()
     }
 
     /// The output mask that switches each lane's power as in `power`
@@ -315,6 +329,9 @@ pub enum ConfigError {
     NoSuchOutput(u8),
     /// A chaos button belongs to a lane past the last (counting from 0).
     NoSuchLane(usize),
+    /// A start light lamp is wired to this output, and another lamp or a
+    /// relay too.
+    OutputTwice(u8),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -324,6 +341,9 @@ impl std::fmt::Display for ConfigError {
             ConfigError::ZeroTick => write!(f, "the clock tick must not be zero"),
             ConfigError::NoSuchInput(n) => write!(f, "the controller has no input {n}"),
             ConfigError::NoSuchOutput(n) => write!(f, "the controller has no output {n}"),
+            ConfigError::OutputTwice(n) => {
+                write!(f, "output {n} is wired to a lamp and another load")
+            }
             ConfigError::NoSuchLane(n) => write!(
                 f,
                 "a chaos button belongs to lane {}, which does not exist",
@@ -366,10 +386,13 @@ mod tests {
             lane: None,
             switch: true,
         }];
-        wired.start_lights.green = Some(Output {
-            number: 4,
-            on: Level::High,
-        });
+        wired.start_lights = vec![StartLightOutputs {
+            green: Some(Output {
+                number: 4,
+                on: Level::High,
+            }),
+            ..StartLightOutputs::default()
+        }];
         assert_eq!(
             wired.features(),
             Features {
@@ -458,14 +481,14 @@ mod tests {
     #[test]
     fn output_mask_shows_the_start_lights() {
         let mut config = WiringConfig::new(vec![lane(1, Some((1, Level::High)))]);
-        config.start_lights = StartLightOutputs {
+        config.start_lights = vec![StartLightOutputs {
             red: vec![high(2), high(3), high(4), high(5), high(6)],
             green: Some(high(7)),
             yellow: Some(Output {
                 number: 8,
                 on: Level::Low,
             }),
-        };
+        }];
         // Yellow is on when its output is low.
         let off = 0b1000_0000;
         assert_eq!(config.output_mask(&[false], lights(0, false, false)), off);
@@ -487,7 +510,10 @@ mod tests {
     #[test]
     fn fewer_red_lights_come_on_in_turn_and_stay_until_the_start() {
         let mut config = WiringConfig::new(vec![]);
-        config.start_lights.red = vec![high(1), high(2)];
+        config.start_lights = vec![StartLightOutputs {
+            red: vec![high(1), high(2)],
+            ..StartLightOutputs::default()
+        }];
         let mask = |red| config.output_mask(&[], lights(red, false, false));
         assert_eq!(mask(0), 0b00);
         assert_eq!(mask(1), 0b01);
@@ -498,10 +524,13 @@ mod tests {
     #[test]
     fn rejects_start_lights_the_board_does_not_have() {
         let mut config = WiringConfig::new(vec![]);
-        config.start_lights.green = Some(high(9));
+        config.start_lights = vec![StartLightOutputs {
+            green: Some(high(9)),
+            ..StartLightOutputs::default()
+        }];
         assert_eq!(config.validate(16, 8), Err(ConfigError::NoSuchOutput(9)));
         assert_eq!(config.validate(16, 16), Ok(()));
-        config.start_lights.red = vec![high(0)];
+        config.start_lights[0].red = vec![high(0)];
         assert_eq!(config.validate(16, 16), Err(ConfigError::NoSuchOutput(0)));
     }
 
@@ -512,7 +541,10 @@ mod tests {
             lane(2, None),
             lane(3, Some((21, Level::Low))),
         ]);
-        config.start_lights.green = Some(high(40));
+        config.start_lights = vec![StartLightOutputs {
+            green: Some(high(40)),
+            ..StartLightOutputs::default()
+        }];
         let relay = |number, on| Output { number, on };
         assert_eq!(
             config.switched_outputs(&[true, true], lights(0, true, false)),
@@ -522,6 +554,68 @@ mod tests {
                 (high(40), true),
             ]
         );
+    }
+
+    fn green_on(number: u8) -> StartLightOutputs {
+        StartLightOutputs {
+            red: vec![high(number)],
+            green: Some(high(number + 1)),
+            yellow: None,
+        }
+    }
+
+    #[test]
+    fn several_start_lights_show_the_same_lights() {
+        let mut config = WiringConfig::new(vec![]);
+        config.start_lights = vec![green_on(1), green_on(3)];
+        assert!(config.features().start_lights);
+        assert_eq!(config.validate(0, 4), Ok(()));
+        assert_eq!(
+            config.switched_outputs(&[], lights(1, false, false)),
+            vec![
+                (high(1), true),
+                (high(2), false),
+                (high(3), true),
+                (high(4), false),
+            ]
+        );
+        assert_eq!(config.output_mask(&[], lights(0, true, false)), 0b1010);
+    }
+
+    #[test]
+    fn start_lights_without_lamps_are_no_feature() {
+        let mut config = WiringConfig::new(vec![]);
+        config.start_lights = vec![StartLightOutputs::default()];
+        assert!(!config.features().start_lights);
+    }
+
+    #[test]
+    fn rejects_a_lamp_output_wired_to_another_load() {
+        let mut config = WiringConfig::new(vec![]);
+        config.start_lights = vec![green_on(1), green_on(2)];
+        assert_eq!(config.validate(0, 8), Err(ConfigError::OutputTwice(2)));
+        config.start_lights = vec![green_on(1), green_on(3)];
+        config.lanes = vec![lane(1, Some((4, Level::Low)))];
+        assert_eq!(config.validate(1, 8), Err(ConfigError::OutputTwice(4)));
+        // Lanes may share a relay.
+        config.lanes = vec![
+            lane(1, Some((5, Level::High))),
+            lane(2, Some((5, Level::High))),
+        ];
+        assert_eq!(config.validate(2, 8), Ok(()));
+    }
+
+    #[test]
+    fn a_lane_may_have_no_sensor() {
+        let relay_only = LaneConfig {
+            power: Some(high(3)),
+            ..LaneConfig::default()
+        };
+        assert_eq!(relay_only.inputs().count(), 0);
+        let config = WiringConfig::new(vec![lane(1, None), relay_only]);
+        assert_eq!(config.validate(1, 3), Ok(()));
+        assert!(config.features().lane_power);
+        assert_eq!(config.output_mask(&[false, true], Lights::default()), 0b100);
     }
 
     #[test]

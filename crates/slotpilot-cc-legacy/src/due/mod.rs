@@ -407,7 +407,8 @@ mod tests {
     use fake::{FakeBoard, FakeState, IDLE};
     use slotpilot_cc::{Controller, Lights};
     use slotpilot_cc_wiring::{
-        ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, Tap, Traffic,
+        ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, StartLightOutputs, Tap,
+        Traffic,
     };
 
     const WAIT: Duration = Duration::from_secs(2);
@@ -751,20 +752,23 @@ mod tests {
     fn shows_the_start_lights_on_their_outputs() {
         let (board, state) = fake();
         let mut config = config();
-        config.start_lights.red = vec![
-            Output {
-                number: 1,
-                on: Level::High,
+        let high = |number| Output {
+            number,
+            on: Level::High,
+        };
+        // Two start lights showing the same.
+        config.start_lights = vec![
+            StartLightOutputs {
+                red: vec![high(1), high(2)],
+                green: Some(high(5)),
+                yellow: None,
             },
-            Output {
-                number: 2,
-                on: Level::High,
+            StartLightOutputs {
+                red: vec![high(6), high(7)],
+                green: Some(high(8)),
+                yellow: None,
             },
         ];
-        config.start_lights.green = Some(Output {
-            number: 5,
-            on: Level::High,
-        });
         let legacy = start(board, config, timing()).unwrap();
         let controller = &legacy.connection.controller;
         controller.set_power(&[false, false]);
@@ -773,14 +777,35 @@ mod tests {
             green: false,
             yellow: false,
         });
-        wait_for(&state, |s| s.outputs.last() == Some(&0b0_0011));
+        wait_for(&state, |s| s.outputs.last() == Some(&0b0110_0011));
         controller.set_power(&[true, true]);
         controller.set_lights(Lights {
             red: 0,
             green: true,
             yellow: false,
         });
-        wait_for(&state, |s| s.outputs.last() == Some(&0b1_1100));
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1001_1100));
+    }
+
+    #[test]
+    fn a_lane_with_only_a_relay_is_switched_but_makes_no_passes() {
+        let (board, state) = fake();
+        let mut config = config();
+        config.lanes[1].sensor = None;
+        let legacy = start(board, config, timing()).unwrap();
+        lock(&state).event(IDLE & !0b10);
+        lock(&state).event(IDLE & !0b11);
+        assert!(matches!(
+            legacy.connection.events.recv_timeout(WAIT),
+            Ok(TrackEvent::Pass { lane: 0, .. })
+        ));
+        legacy.connection.controller.set_power(&[false, true]);
+        wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
+        assert_eq!(legacy.controller.power(1), Some(true));
+        assert!(!matches!(
+            legacy.connection.events.try_recv(),
+            Ok(TrackEvent::Pass { .. })
+        ));
     }
 
     #[test]

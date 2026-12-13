@@ -2952,7 +2952,7 @@ fn forward(
 mod tests {
     use std::sync::MutexGuard;
 
-    use slotpilot_cc_wiring::{ChaosButton, LaneConfig, Output};
+    use slotpilot_cc_wiring::{ChaosButton, LaneConfig, Output, StartLightOutputs};
 
     use super::*;
     use crate::fake::{FakeDevice, FakeState};
@@ -4166,6 +4166,29 @@ mod tests {
             longer.id(),
             crate::cfg::id_of(&format!("{text}WATCHDOG 3000\n"))
         );
+    }
+
+    #[test]
+    fn a_lane_without_a_sensor_and_several_start_lights_are_configured() {
+        let high = |number| Output {
+            number,
+            on: Level::High,
+        };
+        let mut config = config();
+        config.lanes[1].sensor = None;
+        config.start_lights = vec![
+            StartLightOutputs {
+                red: vec![high(6)],
+                ..StartLightOutputs::default()
+            },
+            StartLightOutputs {
+                green: Some(high(7)),
+                ..StartLightOutputs::default()
+            },
+        ];
+        let plan = Plan::new(&config, &fake_pins(), 2_000).unwrap();
+        let text = "IN 1 pull=up debounce=500\nIN 5 pull=up debounce=20000\nOUT 3 init=H safe=L\nOUT 4 init=H safe=L\nOUT 6\nOUT 7\nLINK 5 3 when=L set=L mode=follow\nLINK 5 4 when=L set=L mode=follow\n";
+        assert_eq!(plan.id(), crate::cfg::id_of(text));
     }
 
     #[test]
