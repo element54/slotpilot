@@ -1,12 +1,13 @@
 //! The pins a device offered when it was last connected, kept by the
-//! device's own id, and which device each track profile last connected
-//! to, so the track profile editor can name the pins while the device is
-//! away.
+//! device's own id, and which device each track profile (and each device
+//! of it) last connected to, so the track profile editor can name the pins
+//! while the device is away.
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+use crate::profile::DeviceId;
 
 /// A pin a device offers: its number, the name it gives it, and whether
 /// it can be an input or an output.
@@ -75,6 +76,40 @@ impl Database {
         }))
     }
 
+    /// Keeps that the device `profile_device` of the track profile
+    /// `track_id` last connected to the device with its own id
+    /// `device_id`, whose pins [`Database::remember_device_pins`] keeps.
+    pub fn remember_track_device(
+        &self,
+        track_id: &str,
+        profile_device: DeviceId,
+        device_id: &str,
+    ) -> Result<(), DbError> {
+        self.conn().execute(
+            "INSERT INTO track_device_pins (track_id, device, device_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (track_id, device) DO UPDATE SET device_id = ?3",
+            params![track_id, profile_device.as_str(), device_id],
+        )?;
+        Ok(())
+    }
+
+    /// The own id of the device that the device `profile_device` of the
+    /// track profile `track_id` last connected to.
+    pub fn track_profile_device(
+        &self,
+        track_id: &str,
+        profile_device: DeviceId,
+    ) -> Result<Option<String>, DbError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT device_id FROM track_device_pins WHERE track_id = ?1 AND device = ?2",
+                params![track_id, profile_device.as_str()],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     /// The id of the device a track profile last connected to.
     pub fn track_device(&self, track_id: &str) -> Result<Option<String>, DbError> {
         Ok(self
@@ -124,6 +159,37 @@ mod tests {
             })
         );
         assert_eq!(db.track_device("standard").unwrap(), None);
+    }
+
+    fn profile_device(id: &str) -> DeviceId {
+        DeviceId::new(id).unwrap()
+    }
+
+    #[test]
+    fn each_device_of_a_track_remembers_the_device_it_connected_to_last() {
+        let db = Database::open_in_memory().unwrap();
+        let (due, relays) = (profile_device("due"), profile_device("relays"));
+        assert_eq!(db.track_profile_device("club", due).unwrap(), None);
+        db.remember_track_device("club", due, "legacy-due:/dev/ttyACM0")
+            .unwrap();
+        db.remember_track_device("club", relays, "F00D").unwrap();
+        db.remember_track_device("club", relays, "BEEF").unwrap();
+        db.remember_track_device("home", relays, "CAFE").unwrap();
+        assert_eq!(
+            db.track_profile_device("club", due).unwrap().as_deref(),
+            Some("legacy-due:/dev/ttyACM0")
+        );
+        assert_eq!(
+            db.track_profile_device("club", relays).unwrap().as_deref(),
+            Some("BEEF")
+        );
+        assert_eq!(
+            db.track_profile_device("home", relays).unwrap().as_deref(),
+            Some("CAFE")
+        );
+        assert_eq!(db.track_profile_device("home", due).unwrap(), None);
+        // The track's device of before is a table of its own.
+        assert_eq!(db.track_device("club").unwrap(), None);
     }
 
     #[test]

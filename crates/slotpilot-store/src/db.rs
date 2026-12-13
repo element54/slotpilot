@@ -146,7 +146,17 @@ CREATE TABLE device_keys_pending (
 /// Schema changes in order, one SQL batch each, the first making the
 /// tables. Each is applied once and counted in `PRAGMA user_version`. Only
 /// ever append to this list.
-const MIGRATIONS: &[&str] = &[SCHEMA];
+const MIGRATIONS: &[&str] = &[SCHEMA, TRACK_DEVICE_PINS];
+
+/// Which device each device of a track profile connected to last.
+const TRACK_DEVICE_PINS: &str = "
+CREATE TABLE track_device_pins (
+    track_id TEXT NOT NULL,
+    device TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    PRIMARY KEY (track_id, device)
+) STRICT;
+";
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.

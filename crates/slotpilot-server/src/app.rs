@@ -1315,25 +1315,32 @@ impl Target for App {
         self.publish();
     }
 
+    /// So far the service connects one OSRP device, so at most one
+    /// session is kept (by its link).
     fn kept_session(&self) -> Option<crate::connector::KeptSession> {
-        let json = self.roster.db().osrp_session().unwrap_or_else(|error| {
+        let sessions = self.roster.db().osrp_sessions().unwrap_or_else(|error| {
             tracing::error!("{error}");
-            None
-        })?;
+            Default::default()
+        });
+        let json = sessions.into_values().next()?;
         serde_json::from_str(&json)
             .inspect_err(|error| tracing::warn!("the OSRP session kept cannot be read: {error}"))
             .ok()
     }
 
+    /// Keeps `session` as the only one, or forgets every session kept.
     fn keep_session(&self, session: Option<&crate::connector::KeptSession>) {
         let mut db = self.roster.db();
-        let kept = match session {
+        let kept = db.forget_osrp_sessions().and_then(|()| match session {
             Some(session) => match serde_json::to_string(session) {
-                Ok(json) => db.set_osrp_session(&json),
-                Err(error) => return tracing::error!("{error}"),
+                Ok(json) => db.set_osrp_session(&session.device, &json),
+                Err(error) => {
+                    tracing::error!("{error}");
+                    Ok(())
+                }
             },
-            None => db.forget_osrp_session(),
-        };
+            None => Ok(()),
+        });
         if let Err(error) = kept {
             tracing::error!("cannot keep the OSRP session: {error}");
         }

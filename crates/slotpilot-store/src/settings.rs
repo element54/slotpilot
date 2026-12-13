@@ -19,7 +19,9 @@ const SPEECH_KEY: &str = "speech";
 const CORS_ORIGINS_KEY: &str = "cors_origins";
 const CERTIFICATE_DESIGN_KEY: &str = "certificate_design";
 const FIRMWARE_UPDATE_KEY: &str = "firmware_update";
-const OSRP_SESSION_KEY: &str = "osrp_session";
+/// The sessions with OSRP devices by link; the single session kept before
+/// (`osrp_session`) is no longer read.
+const OSRP_SESSIONS_KEY: &str = "osrp_sessions";
 
 /// Who speaks the announcements of the displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -212,23 +214,50 @@ impl Database {
         self.set_setting(FIRMWARE_UPDATE_KEY, json)
     }
 
-    /// The session the service has with its OSRP device, as the service
-    /// keeps it (JSON: the device, its uid and the session id), so that
-    /// after a restart it goes on with it instead of being locked out
-    /// until the device ends it.
-    pub fn osrp_session(&self) -> Result<Option<String>, DbError> {
-        self.setting(OSRP_SESSION_KEY)
+    /// The sessions the service has with OSRP devices, as the service
+    /// keeps them (JSON: the device, its uid and the session id), by the
+    /// device's link (`serial:<port>`, `tcp:<uid>`, …), so that after a
+    /// restart it goes on with them instead of being locked out until the
+    /// device ends them. Unreadable, they count as none.
+    pub fn osrp_sessions(&self) -> Result<BTreeMap<String, String>, DbError> {
+        Ok(self
+            .setting(OSRP_SESSIONS_KEY)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default())
     }
 
-    pub fn set_osrp_session(&mut self, json: &str) -> Result<(), DbError> {
-        self.set_setting(OSRP_SESSION_KEY, json)
+    /// The session kept with the device at `link`.
+    pub fn osrp_session(&self, link: &str) -> Result<Option<String>, DbError> {
+        Ok(self.osrp_sessions()?.remove(link))
     }
 
-    /// Forgets the OSRP session kept.
-    pub fn forget_osrp_session(&mut self) -> Result<(), DbError> {
-        self.conn()
-            .execute("DELETE FROM settings WHERE key = ?1", [OSRP_SESSION_KEY])?;
+    /// Keeps `json` as the session with the device at `link`, replacing
+    /// the one kept with it before.
+    pub fn set_osrp_session(&mut self, link: &str, json: &str) -> Result<(), DbError> {
+        let mut sessions = self.osrp_sessions()?;
+        sessions.insert(link.to_owned(), json.to_owned());
+        self.set_osrp_sessions(&sessions)
+    }
+
+    /// Forgets the session kept with the device at `link`.
+    pub fn forget_osrp_session(&mut self, link: &str) -> Result<(), DbError> {
+        let mut sessions = self.osrp_sessions()?;
+        if sessions.remove(link).is_some() {
+            self.set_osrp_sessions(&sessions)?;
+        }
         Ok(())
+    }
+
+    /// Forgets every OSRP session kept.
+    pub fn forget_osrp_sessions(&mut self) -> Result<(), DbError> {
+        self.conn()
+            .execute("DELETE FROM settings WHERE key = ?1", [OSRP_SESSIONS_KEY])?;
+        Ok(())
+    }
+
+    fn set_osrp_sessions(&mut self, sessions: &BTreeMap<String, String>) -> Result<(), DbError> {
+        let json = serde_json::to_string(sessions).expect("strings serialize");
+        self.set_setting(OSRP_SESSIONS_KEY, &json)
     }
 
     /// Forgets the firmware update kept, e.g. one from a backup restored.
@@ -326,16 +355,47 @@ mod tests {
     }
 
     #[test]
-    fn the_osrp_session_is_kept_until_forgotten() {
+    fn osrp_sessions_are_kept_per_link_until_forgotten() {
         let mut db = Database::open_in_memory().unwrap();
-        assert_eq!(db.osrp_session().unwrap(), None);
-        db.set_osrp_session(r#"{"session":"1"}"#).unwrap();
+        assert_eq!(db.osrp_session("serial:/dev/ttyACM0").unwrap(), None);
+        assert!(db.osrp_sessions().unwrap().is_empty());
+        db.set_osrp_session("serial:/dev/ttyACM0", r#"{"session":"1"}"#)
+            .unwrap();
+        db.set_osrp_session("tcp:F00D", r#"{"session":"2"}"#)
+            .unwrap();
+        db.set_osrp_session("serial:/dev/ttyACM0", r#"{"session":"3"}"#)
+            .unwrap();
         assert_eq!(
-            db.osrp_session().unwrap().as_deref(),
-            Some(r#"{"session":"1"}"#)
+            db.osrp_session("serial:/dev/ttyACM0").unwrap().as_deref(),
+            Some(r#"{"session":"3"}"#)
         );
-        db.forget_osrp_session().unwrap();
-        assert_eq!(db.osrp_session().unwrap(), None);
+        assert_eq!(
+            db.osrp_sessions().unwrap(),
+            BTreeMap::from([
+                (
+                    "serial:/dev/ttyACM0".to_owned(),
+                    r#"{"session":"3"}"#.to_owned()
+                ),
+                ("tcp:F00D".to_owned(), r#"{"session":"2"}"#.to_owned()),
+            ])
+        );
+        db.forget_osrp_session("serial:/dev/ttyACM0").unwrap();
+        assert_eq!(db.osrp_session("serial:/dev/ttyACM0").unwrap(), None);
+        assert!(db.osrp_session("tcp:F00D").unwrap().is_some());
+        db.forget_osrp_sessions().unwrap();
+        assert!(db.osrp_sessions().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_single_osrp_session_of_before_is_ignored() {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_setting(
+            "osrp_session",
+            r#"{"device":"serial:COM3","uid":"F00D","session":"1"}"#,
+        )
+        .unwrap();
+        assert!(db.osrp_sessions().unwrap().is_empty());
+        assert_eq!(db.osrp_session("serial:COM3").unwrap(), None);
     }
 
     #[test]
