@@ -328,6 +328,14 @@ dl.facts dd {
   overflow-wrap: anywhere;
 }
 
+/* Values with badges or buttons beside them (state, connect), in a row. */
+dl.facts.flow dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Numbers in tables and lists: right-aligned, digits of equal width. */
 .num {
   text-align: right;

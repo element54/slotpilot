@@ -264,7 +264,7 @@
 
 {#if status && status.state !== 'idle'}
   <section class="panel wide">
-    <dl>
+    <dl class="facts flow">
       <dt>{t('connector_test.state')}</dt>
       <dd>
         <span
@@ -478,25 +478,6 @@
 
   .alert {
     color: var(--fuel-empty);
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 6px 16px;
-    margin: 0;
-  }
-
-  dt {
-    color: var(--muted);
-  }
-
-  dd {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
   }
 
   .mono,

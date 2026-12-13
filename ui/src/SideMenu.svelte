@@ -180,7 +180,7 @@
 <aside class="menu no-print" class:overlay id="menu" aria-label={t('nav.menu')}>
   <div class="menu-head">
     <span>{t('nav.menu')}</span>
-    <button class="menu-toggle" title={t('nav.menu.close')} onclick={onclose}>
+    <button class="icon-only" title={t('nav.menu.close')} onclick={onclose}>
       <PanelLeftClose />
       <span class="visually-hidden">{t('nav.menu.close')}</span>
     </button>
@@ -425,16 +425,6 @@
   .menu-settings {
     display: flex;
     gap: 8px;
-  }
-
-  .menu-toggle {
-    line-height: 1;
-    padding: 8px 10px;
-  }
-
-  .menu-toggle :global(svg.lucide) {
-    margin: 0;
-    vertical-align: middle;
   }
 
   .menu.overlay {

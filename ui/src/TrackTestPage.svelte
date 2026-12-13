@@ -157,7 +157,7 @@
 {#if diagnostics}
   <section class="panel overview">
     <h2>{t('wiring.title', { name: diagnostics.track.name })}</h2>
-    <dl>
+    <dl class="facts flow">
       <dt>{t('wiring.controller')}</dt>
       <dd>
         {t(controllerKindKey(diagnostics.controller.kind))}{#if diagnostics.controller.port}
@@ -214,7 +214,7 @@
         {@const state = states?.[index] ?? null}
         <div class="panel lane" style:--lane-color={lane.color}>
           <h3>{laneName(index)}</h3>
-          <dl>
+          <dl class="facts flow">
             <dt>{t('wiring.sensor')}</dt>
             <dd>
               {#if lane.sensor}
@@ -289,7 +289,7 @@
     {#if lights.length > 0}
       <section class="panel">
         <h3>{t('wiring.lights')}</h3>
-        <dl>
+        <dl class="facts flow">
           {#each lights as lamp (lamp.output)}
             <dt>{lightName(lamp.kind, lamp.light)}</dt>
             <dd>
@@ -427,25 +427,6 @@
   section + section,
   section + p {
     margin-top: 16px;
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 6px 16px;
-    margin: 0;
-  }
-
-  dt {
-    color: var(--muted);
-  }
-
-  dd {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
   }
 
   .mono,

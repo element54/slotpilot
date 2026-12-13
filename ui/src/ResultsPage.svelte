@@ -371,7 +371,7 @@
 
     <article class="sheet">
       <h2>{resultTitle(result, t)}</h2>
-      <dl>
+      <dl class="facts">
         <dt>{t('results.when')}</dt>
         <dd>{formatWhen(result.started_at, language)} – {formatWhen(result.ended_at, language)}</dd>
         <dt>{t('results.track')}</dt>
@@ -723,18 +723,9 @@
     color: var(--fuel-empty);
   }
 
-  dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.2rem 1rem;
-  }
-
-  dt {
-    color: var(--muted);
-  }
-
-  dd {
-    margin: 0;
+  /* The facts keep the space a plain list has around it. */
+  .sheet > dl {
+    margin-block: 1em;
   }
 
   .laps {

@@ -62,7 +62,7 @@
       {:else if about === null}
         <p class="muted" role="status">{t('state.loading')}</p>
       {:else}
-        <dl>
+        <dl class="facts">
           <dt>{t('about.version')}</dt>
           <dd class="mono">{versionLabel(about)}</dd>
           <dt>{t('about.repository')}</dt>
@@ -136,22 +136,6 @@
 
   .tagline {
     color: var(--muted);
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 8px 16px;
-    margin: 0;
-  }
-
-  dt {
-    color: var(--muted);
-  }
-
-  dd {
-    margin: 0;
-    overflow-wrap: anywhere;
   }
 
   .mono {

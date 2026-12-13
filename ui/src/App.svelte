@@ -461,7 +461,7 @@
     <header>
       {#if !menuOpen}
         <button
-          class="menu-toggle no-print"
+          class="icon-only no-print"
           aria-controls="menu"
           aria-expanded="false"
           title={t('nav.menu.open')}
@@ -934,16 +934,6 @@
     min-height: 100vh;
   }
 
-  .menu-toggle {
-    line-height: 1;
-    padding: 8px 10px;
-  }
-
-  .menu-toggle :global(svg.lucide) {
-    margin: 0;
-    vertical-align: middle;
-  }
-
   main {
     flex: 1;
     min-width: 0;
@@ -1310,14 +1300,6 @@
     background: var(--accent);
     color: var(--accent-fg);
     border-color: var(--accent);
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   .recovery {
