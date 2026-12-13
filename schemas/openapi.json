@@ -4714,9 +4714,10 @@
         "type": "object"
       },
       "MeetingFormat": {
-        "description": "How the drivers are put into heats, from the race profile; as in the\nprofile file.",
+        "description": "How a race with more drivers than lanes is driven in heats, as a race\nprofile's `meeting` has it; the API sends it the same way.",
         "oneOf": [
           {
+            "description": "Every driver drives once on every lane; the result adds up all\nheats.",
             "properties": {
               "format": {
                 "enum": [
@@ -4735,23 +4736,16 @@
             "type": "object"
           },
           {
+            "description": "Drivers drive heats in groups; the best of the heats drive a final,\nwhich decides their places.",
             "properties": {
               "final_rotation": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/Rotation"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "$ref": "#/components/schemas/Rotation",
+                "description": "Without it, the final is one heat."
               },
               "finalists": {
+                "description": "Without it, one finalist per lane.",
                 "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": "integer"
               },
               "format": {
                 "enum": [
@@ -4760,14 +4754,8 @@
                 "type": "string"
               },
               "heat_rotation": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/Rotation"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "$ref": "#/components/schemas/Rotation",
+                "description": "Without it, each group drives one heat."
               },
               "seeding": {
                 "$ref": "#/components/schemas/Seeding"
@@ -4775,9 +4763,6 @@
             },
             "required": [
               "seeding",
-              "heat_rotation",
-              "finalists",
-              "final_rotation",
               "format"
             ],
             "type": "object"
@@ -8043,6 +8028,7 @@
         "type": "object"
       },
       "Rotation": {
+        "description": "How drivers change lanes from one heat to the next.",
         "enum": [
           "sequential",
           "alternating"
@@ -8165,6 +8151,7 @@
         "type": "object"
       },
       "Seeding": {
+        "description": "How drivers are split into groups for heats.",
         "enum": [
           "consecutive",
           "spread"

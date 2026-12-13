@@ -1137,7 +1137,7 @@ impl RaceProfile {
                 }
             },
         };
-        let meeting = file.meeting.map(meeting_format).transpose()?;
+        let meeting = file.meeting.map(MeetingFormat::try_from).transpose()?;
         let fuel = file.fuel.map(fuel_rules).transpose()?;
         let (stop_and_go, penalties) = penalty_settings(file.penalties)?;
         let pit_stops = pit_stop_settings(file.pit_stops)?;
@@ -1267,7 +1267,7 @@ impl RaceProfile {
                     QualifyingStyle::OneAtATime { lane } => Some(lane + 1),
                 },
             },
-            meeting: self.meeting.map(meeting_file),
+            meeting: self.meeting.map(MeetingFormatFile::from),
             fuel: rules.fuel.map(fuel_file),
             start_lights: self.start_lights.map(|lights| StartLightsFile {
                 race: lights.race,
@@ -1621,7 +1621,7 @@ struct RaceFile {
     #[serde(default)]
     qualifying: QualifyingFile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    meeting: Option<MeetingFile>,
+    meeting: Option<MeetingFormatFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fuel: Option<FuelFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2228,95 +2228,141 @@ fn fuel_file(rules: FuelRules) -> FuelFile {
     }
 }
 
-/// How a race with more drivers than lanes is driven in heats.
-#[derive(Serialize, Deserialize)]
+/// How a race with more drivers than lanes is driven in heats, as a race
+/// profile's `meeting` has it; the API sends it the same way.
+// The core's `MeetingFormat` is made from it with `try_from`, which checks
+// it, and turns back into it with `from`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = MeetingFormat))]
 #[serde(tag = "format", rename_all = "snake_case", deny_unknown_fields)]
-enum MeetingFile {
-    Rotation {
-        rotation: RotationFile,
-    },
+pub enum MeetingFormatFile {
+    /// Every driver drives once on every lane; the result adds up all
+    /// heats.
+    Rotation { rotation: LaneRotationFile },
+    /// Drivers drive heats in groups; the best of the heats drive a final,
+    /// which decides their places.
     HeatsAndFinal {
-        seeding: SeedingFile,
+        seeding: GroupSeedingFile,
+        /// Without it, each group drives one heat.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        heat_rotation: Option<RotationFile>,
+        #[cfg_attr(feature = "openapi", schema(nullable = false))]
+        heat_rotation: Option<LaneRotationFile>,
         /// Without it, one finalist per lane.
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "openapi", schema(nullable = false))]
         finalists: Option<usize>,
+        /// Without it, the final is one heat.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        final_rotation: Option<RotationFile>,
+        #[cfg_attr(feature = "openapi", schema(nullable = false))]
+        final_rotation: Option<LaneRotationFile>,
     },
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+/// How drivers change lanes from one heat to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = Rotation))]
 #[serde(rename_all = "snake_case")]
-enum RotationFile {
+pub enum LaneRotationFile {
     Sequential,
     Alternating,
 }
 
-#[derive(Serialize, Deserialize)]
+/// How drivers are split into groups for heats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = Seeding))]
 #[serde(rename_all = "snake_case")]
-enum SeedingFile {
+pub enum GroupSeedingFile {
     Consecutive,
     Spread,
 }
 
-fn meeting_format(file: MeetingFile) -> Result<MeetingFormat, ProfileError> {
-    let rotation = |file: RotationFile| match file {
-        RotationFile::Sequential => LaneRotation::Sequential,
-        RotationFile::Alternating => LaneRotation::Alternating,
-    };
-    Ok(match file {
-        MeetingFile::Rotation { rotation: r } => MeetingFormat::Rotation {
-            rotation: rotation(r),
-        },
-        MeetingFile::HeatsAndFinal {
-            seeding,
-            heat_rotation,
-            finalists,
-            final_rotation,
-        } => {
-            if finalists.is_some_and(|count| !(1..=MAX_LANES).contains(&count)) {
-                return Err(invalid(format!(
-                    "meeting: finalists must be from 1 to {MAX_LANES}"
-                )));
-            }
-            MeetingFormat::HeatsAndFinal {
-                seeding: match seeding {
-                    SeedingFile::Consecutive => GroupSeeding::Consecutive,
-                    SeedingFile::Spread => GroupSeeding::Spread,
-                },
-                heat_rotation: heat_rotation.map(rotation),
-                finalists,
-                final_rotation: final_rotation.map(rotation),
-            }
+impl From<LaneRotationFile> for LaneRotation {
+    fn from(file: LaneRotationFile) -> Self {
+        match file {
+            LaneRotationFile::Sequential => LaneRotation::Sequential,
+            LaneRotationFile::Alternating => LaneRotation::Alternating,
         }
-    })
+    }
 }
 
-fn meeting_file(format: MeetingFormat) -> MeetingFile {
-    let rotation = |rotation: LaneRotation| match rotation {
-        LaneRotation::Sequential => RotationFile::Sequential,
-        LaneRotation::Alternating => RotationFile::Alternating,
-    };
-    match format {
-        MeetingFormat::Rotation { rotation: r } => MeetingFile::Rotation {
-            rotation: rotation(r),
-        },
-        MeetingFormat::HeatsAndFinal {
-            seeding,
-            heat_rotation,
-            finalists,
-            final_rotation,
-        } => MeetingFile::HeatsAndFinal {
-            seeding: match seeding {
-                GroupSeeding::Consecutive => SeedingFile::Consecutive,
-                GroupSeeding::Spread => SeedingFile::Spread,
+impl From<LaneRotation> for LaneRotationFile {
+    fn from(rotation: LaneRotation) -> Self {
+        match rotation {
+            LaneRotation::Sequential => LaneRotationFile::Sequential,
+            LaneRotation::Alternating => LaneRotationFile::Alternating,
+        }
+    }
+}
+
+impl From<GroupSeedingFile> for GroupSeeding {
+    fn from(file: GroupSeedingFile) -> Self {
+        match file {
+            GroupSeedingFile::Consecutive => GroupSeeding::Consecutive,
+            GroupSeedingFile::Spread => GroupSeeding::Spread,
+        }
+    }
+}
+
+impl From<GroupSeeding> for GroupSeedingFile {
+    fn from(seeding: GroupSeeding) -> Self {
+        match seeding {
+            GroupSeeding::Consecutive => GroupSeedingFile::Consecutive,
+            GroupSeeding::Spread => GroupSeedingFile::Spread,
+        }
+    }
+}
+
+impl TryFrom<MeetingFormatFile> for MeetingFormat {
+    type Error = ProfileError;
+
+    fn try_from(file: MeetingFormatFile) -> Result<Self, ProfileError> {
+        Ok(match file {
+            MeetingFormatFile::Rotation { rotation } => MeetingFormat::Rotation {
+                rotation: rotation.into(),
             },
-            heat_rotation: heat_rotation.map(rotation),
-            finalists,
-            final_rotation: final_rotation.map(rotation),
-        },
+            MeetingFormatFile::HeatsAndFinal {
+                seeding,
+                heat_rotation,
+                finalists,
+                final_rotation,
+            } => {
+                if finalists.is_some_and(|count| !(1..=MAX_LANES).contains(&count)) {
+                    return Err(invalid(format!(
+                        "meeting: finalists must be from 1 to {MAX_LANES}"
+                    )));
+                }
+                MeetingFormat::HeatsAndFinal {
+                    seeding: seeding.into(),
+                    heat_rotation: heat_rotation.map(Into::into),
+                    finalists,
+                    final_rotation: final_rotation.map(Into::into),
+                }
+            }
+        })
+    }
+}
+
+impl From<MeetingFormat> for MeetingFormatFile {
+    fn from(format: MeetingFormat) -> Self {
+        match format {
+            MeetingFormat::Rotation { rotation } => MeetingFormatFile::Rotation {
+                rotation: rotation.into(),
+            },
+            MeetingFormat::HeatsAndFinal {
+                seeding,
+                heat_rotation,
+                finalists,
+                final_rotation,
+            } => MeetingFormatFile::HeatsAndFinal {
+                seeding: seeding.into(),
+                heat_rotation: heat_rotation.map(Into::into),
+                finalists,
+                final_rotation: final_rotation.map(Into::into),
+            },
+        }
     }
 }
 
@@ -3645,6 +3691,58 @@ mod tests {
             let profile = race(value).unwrap();
             let written = profile.to_json();
             assert_eq!(RaceProfile::from_json("short", &written), Ok(profile));
+        }
+    }
+
+    #[test]
+    fn every_meeting_format_goes_to_its_file_form_and_back() {
+        let rotations = [
+            None,
+            Some(LaneRotation::Sequential),
+            Some(LaneRotation::Alternating),
+        ];
+        let mut formats = vec![
+            MeetingFormat::Rotation {
+                rotation: LaneRotation::Sequential,
+            },
+            MeetingFormat::Rotation {
+                rotation: LaneRotation::Alternating,
+            },
+        ];
+        for seeding in [GroupSeeding::Consecutive, GroupSeeding::Spread] {
+            for heat_rotation in rotations {
+                for finalists in [None, Some(1), Some(MAX_LANES)] {
+                    for final_rotation in rotations {
+                        formats.push(MeetingFormat::HeatsAndFinal {
+                            seeding,
+                            heat_rotation,
+                            finalists,
+                            final_rotation,
+                        });
+                    }
+                }
+            }
+        }
+        for format in formats {
+            let file = MeetingFormatFile::from(format);
+            assert_eq!(MeetingFormat::try_from(file), Ok(format));
+            let text = serde_json::to_string(&file).unwrap();
+            assert!(!text.contains("null"), "{text}");
+            let read: MeetingFormatFile = serde_json::from_str(&text).unwrap();
+            assert_eq!(read, file);
+        }
+    }
+
+    #[test]
+    fn a_meeting_file_with_finalists_out_of_range_is_refused() {
+        for finalists in [0, MAX_LANES + 1] {
+            let file = MeetingFormatFile::HeatsAndFinal {
+                seeding: GroupSeedingFile::Spread,
+                heat_rotation: None,
+                finalists: Some(finalists),
+                final_rotation: None,
+            };
+            assert!(MeetingFormat::try_from(file).is_err(), "{finalists}");
         }
     }
 

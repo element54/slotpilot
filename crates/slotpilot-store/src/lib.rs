@@ -62,11 +62,12 @@ pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photo
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
     ChangePlan, ChangeProcedure, ChangeRule, ChaosInput, ChaosKind, ControllerChoice,
-    ControllerKind, DriverChangeSettings, FalseStart, Grid, InputPin, LaneProfile, LaneRefuel,
-    Level, MAX_INPUT, MAX_LANES, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_TIMING_POINTS, MiniLength,
-    MiniRace, NamedPenalty, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, OsrpTarget,
-    OutputPin, PenaltySettings, PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings,
-    ProfileError, QualifyingSettings, QualifyingStyle, RaceProfile, RuleBreach, SIMULATOR_LANES,
+    ControllerKind, DriverChangeSettings, FalseStart, Grid, GroupSeedingFile, InputPin,
+    LaneProfile, LaneRefuel, LaneRotationFile, Level, MAX_INPUT, MAX_LANES, MAX_OUTPUT,
+    MAX_RED_LIGHTS, MAX_TIMING_POINTS, MeetingFormatFile, MiniLength, MiniRace, NamedPenalty,
+    OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, OsrpTarget, OutputPin, PenaltySettings,
+    PitExcess, PitLimit, PitMinimum, PitStopSettings, PracticeSettings, ProfileError,
+    QualifyingSettings, QualifyingStyle, RaceProfile, RuleBreach, SIMULATOR_LANES,
     SimulatorOptions, SpeedTrap, StartLightSettings, StartLightWiring, TimingPoint, TrackProfile,
 };
 pub use profile_dir::{Problem, ProfileDir, ProfileKind, Profiles, SaveError, is_safe_id};

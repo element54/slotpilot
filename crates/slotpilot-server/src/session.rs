@@ -10,13 +10,13 @@ use std::time::Duration;
 use slotpilot_cc::{Controller, Lights, TrackEvent};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
-    Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap,
-    GroupSeeding, LaneRotation, Meeting, MeetingFormat, MeetingPass, MeetingRejection,
-    MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId, PenaltyRecord, PenaltyStatus,
-    Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking, Qualifying, QualifyingAnnouncement,
-    QualifyingAnnouncer, QualifyingFormat, QualifyingLength, QualifyingPass, QualifyingRejection,
-    QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceState, Rejection, Round, Seat,
-    Standing, StartLights, StopAndGoDue, Timestamp,
+    Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap, Meeting,
+    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
+    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
+    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat,
+    QualifyingLength, QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode,
+    RacePass, RaceRejection, RaceState, Rejection, Round, Seat, Standing, StartLights,
+    StopAndGoDue, Timestamp,
 };
 use slotpilot_store::{
     ChangePlan, ChangeProcedure, ChaosKind, DriverChangeSettings, FalseStart, LaneRefuel, MiniRace,
@@ -29,12 +29,11 @@ use slotpilot_store::{
 use crate::protocol::{
     AnnouncementDto, ChangeRuleDto, ControllerDto, CorrectionDto, CorrectionEntryDto, DriverRef,
     EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
-    MeetingFormatDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
-    PenaltyEntryDto, PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists,
-    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto,
-    RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind,
-    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto,
-    StopAndGoRulesDto, TrackDto,
+    MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
+    PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
+    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
+    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
+    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -4076,7 +4075,7 @@ impl Session {
             None => (None, Vec::new(), Vec::new()),
         };
         Some(MeetingDto {
-            format: meeting_format_dto(format),
+            format: format.into(),
             order: self.order,
             qualifying_result: self.qualifying_result.is_some(),
             entrants,
@@ -4431,32 +4430,6 @@ fn round_dto(round: Round) -> RoundDto {
     }
 }
 
-fn meeting_format_dto(format: MeetingFormat) -> MeetingFormatDto {
-    let rotation = |rotation: LaneRotation| match rotation {
-        LaneRotation::Sequential => RotationDto::Sequential,
-        LaneRotation::Alternating => RotationDto::Alternating,
-    };
-    match format {
-        MeetingFormat::Rotation { rotation: r } => MeetingFormatDto::Rotation {
-            rotation: rotation(r),
-        },
-        MeetingFormat::HeatsAndFinal {
-            seeding,
-            heat_rotation,
-            finalists,
-            final_rotation,
-        } => MeetingFormatDto::HeatsAndFinal {
-            seeding: match seeding {
-                GroupSeeding::Consecutive => SeedingDto::Consecutive,
-                GroupSeeding::Spread => SeedingDto::Spread,
-            },
-            heat_rotation: heat_rotation.map(rotation),
-            finalists,
-            final_rotation: final_rotation.map(rotation),
-        },
-    }
-}
-
 /// A command the race logic refused, whatever its reason.
 fn refused<E>(_: E) -> SessionError {
     SessionError::NotAllowed
@@ -4694,15 +4667,15 @@ mod tests {
         RaceClockOnPause, RaceRules, RunningLapOnPause,
     };
     use slotpilot_store::{
-        Grid, LaneProfile, OutputPin, PracticeSettings, QualifyingSettings, QualifyingStyle,
-        StartLightSettings, StartLightWiring,
+        Grid, LaneProfile, LaneRotationFile, MeetingFormatFile, OutputPin, PracticeSettings,
+        QualifyingSettings, QualifyingStyle, StartLightSettings, StartLightWiring,
     };
 
     use super::*;
     use crate::protocol::EntrantInput;
     use crate::protocol::{
-        AnnouncementDto, CarRef, DriverRef, EntrantDto, MeetingFormatDto, PracticeDto, RankingDto,
-        RotationDto, RoundDto, SessionKind, StartOrder,
+        AnnouncementDto, CarRef, DriverRef, EntrantDto, PracticeDto, RankingDto, RoundDto,
+        SessionKind, StartOrder,
     };
     use slotpilot_store::ChangeRule;
     use slotpilot_store::ResultEventKind;
@@ -5382,8 +5355,8 @@ mod tests {
         let meeting = snapshot.meeting.as_ref().unwrap();
         assert_eq!(
             meeting.format,
-            MeetingFormatDto::Rotation {
-                rotation: RotationDto::Sequential
+            MeetingFormatFile::Rotation {
+                rotation: LaneRotationFile::Sequential
             }
         );
         assert_eq!(meeting.order, StartOrder::Manual);

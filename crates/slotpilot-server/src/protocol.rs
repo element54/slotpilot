@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{ControllerKind, MiniRace, PenaltySource, ResultPenaltyStatus, SpeechOutput};
+use slotpilot_store::{
+    ControllerKind, MeetingFormatFile, MiniRace, PenaltySource, ResultPenaltyStatus, SpeechOutput,
+};
 use utoipa::ToSchema;
 
 // Each variant's comment ends with the role it needs, as `required_role`
@@ -685,7 +687,7 @@ pub struct RecoveryDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = Meeting)]
 pub struct MeetingDto {
-    pub format: MeetingFormatDto,
+    pub format: MeetingFormatFile,
     pub order: StartOrder,
     /// Whether a qualifying result exists to take the start order from.
     pub qualifying_result: bool,
@@ -705,42 +707,6 @@ pub struct MeetingDto {
     /// The figures of each round alone, best first: the heats, and the
     /// final once it is planned.
     pub rounds: Vec<RoundStandingsDto>,
-}
-
-/// How the drivers are put into heats, from the race profile; as in the
-/// profile file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(tag = "format", rename_all = "snake_case")]
-#[schema(as = MeetingFormat)]
-pub enum MeetingFormatDto {
-    Rotation {
-        rotation: RotationDto,
-    },
-    HeatsAndFinal {
-        seeding: SeedingDto,
-        #[schema(required = true)]
-        heat_rotation: Option<RotationDto>,
-        #[schema(required = true)]
-        finalists: Option<usize>,
-        #[schema(required = true)]
-        final_rotation: Option<RotationDto>,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = Rotation)]
-pub enum RotationDto {
-    Sequential,
-    Alternating,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = Seeding)]
-pub enum SeedingDto {
-    Consecutive,
-    Spread,
 }
 
 /// A driver with their car.
@@ -1227,6 +1193,7 @@ pub enum GapDto {
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use slotpilot_store::{GroupSeedingFile, LaneRotationFile};
 
     use super::*;
 
@@ -1805,11 +1772,11 @@ mod tests {
     #[test]
     fn writes_meetings() {
         let meeting = MeetingDto {
-            format: MeetingFormatDto::HeatsAndFinal {
-                seeding: SeedingDto::Spread,
+            format: MeetingFormatFile::HeatsAndFinal {
+                seeding: GroupSeedingFile::Spread,
                 heat_rotation: None,
                 finalists: Some(2),
-                final_rotation: Some(RotationDto::Alternating),
+                final_rotation: Some(LaneRotationFile::Alternating),
             },
             order: StartOrder::Manual,
             qualifying_result: false,
@@ -1850,7 +1817,7 @@ mod tests {
             value,
             json!({
                 "format": {"format": "heats_and_final", "seeding": "spread",
-                           "heat_rotation": null, "finalists": 2,
+                           "finalists": 2,
                            "final_rotation": "alternating"},
                 "order": "manual",
                 "qualifying_result": false,
@@ -1866,8 +1833,8 @@ mod tests {
             })
         );
         assert_eq!(
-            serde_json::to_value(MeetingFormatDto::Rotation {
-                rotation: RotationDto::Sequential
+            serde_json::to_value(MeetingFormatFile::Rotation {
+                rotation: LaneRotationFile::Sequential
             })
             .unwrap(),
             json!({"format": "rotation", "rotation": "sequential"})

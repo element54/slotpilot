@@ -3977,8 +3977,8 @@ export interface components {
       standings: components['schemas']['MeetingStanding'][];
     };
     /**
-     * @description How the drivers are put into heats, from the race profile; as in the
-     *     profile file.
+     * @description How a race with more drivers than lanes is driven in heats, as a race
+     *     profile's `meeting` has it; the API sends it the same way.
      */
     MeetingFormat:
       | {
@@ -3987,11 +3987,14 @@ export interface components {
           rotation: components['schemas']['Rotation'];
         }
       | {
-          final_rotation: components['schemas']['Rotation'] | null;
-          finalists: number | null;
+          /** @description Without it, the final is one heat. */
+          final_rotation?: components['schemas']['Rotation'];
+          /** @description Without it, one finalist per lane. */
+          finalists?: number;
           /** @enum {string} */
           format: 'heats_and_final';
-          heat_rotation: components['schemas']['Rotation'] | null;
+          /** @description Without it, each group drives one heat. */
+          heat_rotation?: components['schemas']['Rotation'];
           seeding: components['schemas']['Seeding'];
         };
     MeetingStanding: {
@@ -5079,7 +5082,10 @@ export interface components {
     RoleChange: {
       role: components['schemas']['Role'];
     };
-    /** @enum {string} */
+    /**
+     * @description How drivers change lanes from one heat to the next.
+     * @enum {string}
+     */
     Rotation: 'sequential' | 'alternating';
     /** @enum {string} */
     Round: 'heats' | 'final';
@@ -5122,7 +5128,10 @@ export interface components {
       driver: number;
       lane: number;
     };
-    /** @enum {string} */
+    /**
+     * @description How drivers are split into groups for heats.
+     * @enum {string}
+     */
     Seeding: 'consecutive' | 'spread';
     /**
      * @description A message of the service over the WebSocket `/ws`, told apart by
