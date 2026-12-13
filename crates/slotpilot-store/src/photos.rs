@@ -3,10 +3,11 @@
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::atomic_file::write_atomic;
 use crate::drivers::DriverId;
 use crate::photo_image::prepare;
 
@@ -116,14 +117,7 @@ impl Photos {
             return Err(PhotoError::TooLarge);
         }
         let (image_type, bytes) = prepare(bytes)?;
-        fs::create_dir_all(&self.folder)?;
-        let mut temp = tempfile::Builder::new()
-            .prefix(".photo-")
-            .tempfile_in(&self.folder)?;
-        temp.write_all(&bytes)?;
-        temp.as_file().sync_all()?;
-        temp.persist(self.path(driver, image_type))
-            .map_err(|error| error.error)?;
+        write_atomic(&self.path(driver, image_type), &bytes)?;
         for other in ImageType::ALL.into_iter().filter(|&t| t != image_type) {
             remove_if_present(&self.path(driver, other))?;
         }

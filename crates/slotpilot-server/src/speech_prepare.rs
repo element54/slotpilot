@@ -16,6 +16,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use slotpilot_store::write_atomic;
 
 use crate::speech::{Keep, Speech};
 
@@ -135,9 +136,7 @@ impl Preparer {
             return Ok(false);
         }
         let json = serde_json::to_vec(&items).expect("items serialize");
-        let part = self.inner.list_file.with_extension("json.part");
-        fs::write(&part, json)?;
-        fs::rename(&part, &self.inner.list_file)?;
+        write_atomic(&self.inner.list_file, &json)?;
         state.items = items;
         state.generation += 1;
         self.inner.changed.notify_all();

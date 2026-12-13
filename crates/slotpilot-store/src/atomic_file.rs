@@ -1,0 +1,267 @@
+//! Files written in full before they take their name, so that a crash
+//! never leaves half a file: the bytes go to a hidden temporary file in the
+//! same folder, which is synced to the disk and then renamed into place;
+//! the folder is synced too where the system allows it, so the new name
+//! survives a power cut as well.
+//!
+//! The temporary files start with a dot, which the backup leaves out; a
+//! file whose write fails is removed.
+
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::Path;
+
+use tempfile::NamedTempFile;
+
+/// Writes `bytes` to `path`, replacing a file there, all at once.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = AtomicFile::beside(path)?;
+    file.write_all(bytes)?;
+    file.commit(path)
+}
+
+/// Writes `bytes` to `path` all at once, but only if no file is there:
+/// else fails with [`io::ErrorKind::AlreadyExists`].
+pub fn write_atomic_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = AtomicFile::beside(path)?;
+    file.write_all(bytes)?;
+    file.commit_new(path).map_err(|error| error.error)
+}
+
+/// A file being written, under a hidden temporary name until
+/// [`commit`](Self::commit) gives it its own; dropped before, it is
+/// removed.
+#[derive(Debug)]
+pub struct AtomicFile {
+    temp: NamedTempFile,
+}
+
+/// A [`AtomicFile::commit_new`] that failed, with the file to try again.
+#[derive(Debug)]
+pub struct CommitError {
+    pub error: io::Error,
+    pub file: AtomicFile,
+}
+
+impl AtomicFile {
+    /// A new empty file in `folder` (made if missing), named `prefix`, some
+    /// random characters and `.tmp`; `prefix` should start with a dot. It
+    /// gets the permissions of any file the service writes.
+    pub fn create_in(folder: &Path, prefix: &str) -> io::Result<AtomicFile> {
+        AtomicFile::create(folder, prefix, false)
+    }
+
+    /// As [`create_in`](Self::create_in), but readable by its owner only
+    /// (on Unix), e.g. for a backup with keys in it.
+    pub fn create_private_in(folder: &Path, prefix: &str) -> io::Result<AtomicFile> {
+        AtomicFile::create(folder, prefix, true)
+    }
+
+    fn create(folder: &Path, prefix: &str, private: bool) -> io::Result<AtomicFile> {
+        fs::create_dir_all(folder)?;
+        let mut builder = tempfile::Builder::new();
+        builder.prefix(prefix).suffix(".tmp");
+        // Readable like any file people write unless private, which a
+        // temporary file is by default.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = if private { 0o600 } else { 0o666 };
+            builder.permissions(fs::Permissions::from_mode(mode));
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        Ok(AtomicFile {
+            temp: builder.tempfile_in(folder)?,
+        })
+    }
+
+    /// A new empty file in the folder of `path`, for writing to `path`.
+    fn beside(path: &Path) -> io::Result<AtomicFile> {
+        let name = path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "the path has no file name")
+        })?;
+        let prefix = format!(".{}.", name.to_string_lossy());
+        AtomicFile::create_in(folder_of(path), &prefix)
+    }
+
+    pub fn file(&self) -> &File {
+        self.temp.as_file()
+    }
+
+    pub fn file_mut(&mut self) -> &mut File {
+        self.temp.as_file_mut()
+    }
+
+    /// Syncs the file and gives it the name `path`, replacing a file there.
+    pub fn commit(self, path: &Path) -> io::Result<()> {
+        self.temp.as_file().sync_all()?;
+        self.temp.persist(path).map_err(|error| error.error)?;
+        sync_folder(folder_of(path));
+        Ok(())
+    }
+
+    /// Syncs the file and gives it the name `path` if no file is there;
+    /// else fails with [`io::ErrorKind::AlreadyExists`] and hands the file
+    /// back.
+    pub fn commit_new(self, path: &Path) -> Result<(), CommitError> {
+        if let Err(error) = self.temp.as_file().sync_all() {
+            return Err(CommitError { error, file: self });
+        }
+        match self.temp.persist_noclobber(path) {
+            Ok(_) => {
+                sync_folder(folder_of(path));
+                Ok(())
+            }
+            Err(error) => Err(CommitError {
+                error: error.error,
+                file: AtomicFile { temp: error.file },
+            }),
+        }
+    }
+}
+
+impl Write for AtomicFile {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.temp.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.temp.flush()
+    }
+}
+
+/// The folder `path` is in; the current one for a bare file name.
+fn folder_of(path: &Path) -> &Path {
+    path.parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+
+/// Syncs the names in `folder` to the disk, where the system can: on Unix.
+/// The file is in place by then, so a folder that cannot be synced (some
+/// file systems refuse) leaves it so.
+fn sync_folder(folder: &Path) {
+    #[cfg(unix)]
+    if let Err(error) = File::open(folder).and_then(|folder| folder.sync_all()) {
+        tracing::debug!("cannot sync the folder {}: {error}", folder.display());
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn write_atomic_writes_a_new_file_and_leaves_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("list.json");
+        write_atomic(&path, b"[1]").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"[1]");
+        assert_eq!(names(dir.path()), ["list.json"]);
+    }
+
+    #[test]
+    fn write_atomic_replaces_a_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("list.json");
+        fs::write(&path, b"old and longer").unwrap();
+        write_atomic(&path, b"new").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+        assert_eq!(names(dir.path()), ["list.json"]);
+    }
+
+    #[test]
+    fn write_atomic_makes_missing_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a/b/file.txt");
+        write_atomic(&path, b"x").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"x");
+    }
+
+    #[test]
+    fn write_atomic_new_keeps_a_file_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile.json");
+        write_atomic_new(&path, b"first").unwrap();
+        let error = write_atomic_new(&path, b"second").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&path).unwrap(), b"first");
+        assert_eq!(names(dir.path()), ["profile.json"]);
+    }
+
+    #[test]
+    fn a_file_not_committed_is_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut file = AtomicFile::create_in(dir.path(), ".part-").unwrap();
+        file.write_all(b"half").unwrap();
+        let names_while = names(dir.path());
+        assert_eq!(names_while.len(), 1);
+        assert!(names_while[0].starts_with(".part-"), "{names_while:?}");
+        assert!(names_while[0].ends_with(".tmp"), "{names_while:?}");
+        drop(file);
+        assert!(names(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_refused_commit_hands_the_file_back_for_another_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let taken = dir.path().join("a.zip");
+        fs::write(&taken, b"taken").unwrap();
+        let mut file = AtomicFile::create_in(dir.path(), ".backup-").unwrap();
+        file.write_all(b"zip").unwrap();
+        let refused = file.commit_new(&taken).unwrap_err();
+        assert_eq!(refused.error.kind(), io::ErrorKind::AlreadyExists);
+        refused.file.commit_new(&dir.path().join("b.zip")).unwrap();
+        assert_eq!(fs::read(&taken).unwrap(), b"taken");
+        assert_eq!(fs::read(dir.path().join("b.zip")).unwrap(), b"zip");
+        assert_eq!(names(dir.path()), ["a.zip", "b.zip"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn files_get_the_permissions_of_ordinary_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.png");
+        write_atomic(&path, b"x").unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_ne!(
+            mode & 0o044,
+            0,
+            "readable by others like fs::write: {mode:o}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_files_are_for_their_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("backup.zip");
+        AtomicFile::create_private_in(dir.path(), ".backup-")
+            .unwrap()
+            .commit(&path)
+            .unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    #[test]
+    fn a_path_without_a_file_name_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = write_atomic(&dir.path().join(".."), b"x").unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+}

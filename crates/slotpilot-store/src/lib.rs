@@ -19,6 +19,7 @@
 //! - a backup of all of it in one ZIP file, and restoring one ([`backup`]).
 
 pub mod api_tokens;
+pub mod atomic_file;
 pub mod backup;
 pub mod cars;
 pub mod certificates;
@@ -45,6 +46,7 @@ pub mod teams;
 pub mod users;
 
 pub use api_tokens::{ApiToken, NewApiToken};
+pub use atomic_file::{AtomicFile, CommitError, write_atomic, write_atomic_new};
 pub use backup::{
     BACKUP_FORMAT, BACKUP_VERSION, BACKUPS_FOLDER, BackupError, Limits, Manifest, StagedRestore,
     stage_restore, write_backup,

@@ -13,9 +13,9 @@ use std::time::{Duration, Instant, SystemTime};
 use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
 use slotpilot_cc_sim::{SimError, Simulator};
 use slotpilot_store::{
-    BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid, LaneAssignment,
-    ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, TeamId, db,
-    utc_timestamp,
+    AtomicFile, BACKUPS_FOLDER, BackupError, CarId, Database, DevicePin, DriverId, Invalid,
+    LaneAssignment, ProfileDir, Profiles, RecordError, Role, SpeechSettings, StagedRestore, TeamId,
+    db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -1328,16 +1328,12 @@ fn write_safety_backup(
     now: SystemTime,
 ) -> Result<PathBuf, BackupError> {
     let folder = data_dir.join(BACKUPS_FOLDER);
-    fs::create_dir_all(&folder)?;
     let stamp: String = utc_timestamp(now)
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .collect();
-    let mut temp = tempfile::Builder::new()
-        .prefix(".backup-")
-        .tempfile_in(&folder)?;
-    backup_to(data_dir, db, temp.as_file_mut(), now)?;
-    temp.as_file().sync_all()?;
+    let mut file = AtomicFile::create_private_in(&folder, ".backup-")?;
+    backup_to(data_dir, db, file.file_mut(), now)?;
     let mut number = 1;
     loop {
         let name = if number == 1 {
@@ -1345,13 +1341,13 @@ fn write_safety_backup(
         } else {
             format!("before-restore-{stamp}-{number}.zip")
         };
-        match temp.persist_noclobber(folder.join(&name)) {
-            Ok(_) => return Ok(Path::new(BACKUPS_FOLDER).join(name)),
-            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
-                temp = error.file;
+        match file.commit_new(&folder.join(&name)) {
+            Ok(()) => return Ok(Path::new(BACKUPS_FOLDER).join(name)),
+            Err(refused) if refused.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                file = refused.file;
                 number += 1;
             }
-            Err(error) => return Err(error.error.into()),
+            Err(refused) => return Err(refused.error.into()),
         }
     }
 }

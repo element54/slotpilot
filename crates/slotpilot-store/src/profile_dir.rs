@@ -4,7 +4,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -12,6 +12,7 @@ use slotpilot_core::{
     FinishRule, PauseRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
 };
 
+use crate::atomic_file::{write_atomic, write_atomic_new};
 use crate::profile::{
     ControllerChoice, Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings,
     RaceProfile, TrackProfile,
@@ -299,8 +300,8 @@ impl ProfileDir {
         Ok(checked)
     }
 
-    /// Writes `json` to a hidden temporary file in the folder, then moves
-    /// it into place, so a crash never leaves half a profile.
+    /// Writes `json` all at once ([`write_atomic`]), so a crash never
+    /// leaves half a profile.
     fn save(
         &self,
         kind: ProfileKind,
@@ -312,31 +313,16 @@ impl ProfileDir {
         if overwrite == Overwrite::Existing && !path.is_file() {
             return Err(SaveError::NotFound);
         }
-        let folder = self.root.join(kind.folder());
-        fs::create_dir_all(&folder)?;
-        let mut builder = tempfile::Builder::new();
-        builder.prefix(".profile-").suffix(".tmp");
-        // Readable like any file people write, not private like a
-        // temporary file.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            builder.permissions(fs::Permissions::from_mode(0o666));
-        }
-        let mut temp = builder.tempfile_in(&folder)?;
-        temp.write_all(json.as_bytes())?;
-        temp.as_file().sync_all()?;
         match overwrite {
-            Overwrite::New => temp.persist_noclobber(&path).map_err(|error| {
-                if error.error.kind() == io::ErrorKind::AlreadyExists {
+            Overwrite::New => write_atomic_new(&path, json.as_bytes()).map_err(|error| {
+                if error.kind() == io::ErrorKind::AlreadyExists {
                     SaveError::Exists
                 } else {
-                    SaveError::Io(error.error)
+                    SaveError::Io(error)
                 }
-            })?,
-            Overwrite::Existing => temp.persist(&path).map_err(|error| error.error)?,
-        };
-        Ok(())
+            }),
+            Overwrite::Existing => Ok(write_atomic(&path, json.as_bytes())?),
+        }
     }
 
     /// The file of profile `id` of `kind`, if the id is safe.

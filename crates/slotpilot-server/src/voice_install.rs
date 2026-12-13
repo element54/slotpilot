@@ -5,16 +5,16 @@
 //! The catalogue is `voices.json` of the Piper voice repository
 //! (`SLOTPILOT_VOICES_URL` names another base address); it lists each
 //! voice's files with size and MD5 digest. A download fetches the model
-//! and its config one after the other into hidden part files in
-//! `voices/<language>/`, checks size and digest, and only then gives them
-//! their names, so a voice appears whole or not at all. One download runs
+//! and its config one after the other into hidden temporary files in
+//! `voices/<language>/` ([`AtomicFile`]), checks size and digest, and only
+//! then gives them their names, so a voice appears whole or not at all. One download runs
 //! at a time, on a thread of its own; the browser asks how far it got.
 //!
 //! Nothing here runs unless an administrator asks: the service stays
 //! usable offline.
 
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -24,6 +24,8 @@ use std::time::{Duration, Instant};
 use md5::{Digest, Md5};
 use serde::Serialize;
 use serde_json::Value;
+
+use slotpilot_store::AtomicFile;
 
 use crate::bytes::hex;
 use crate::speech::{Speech, is_language, piper_voices};
@@ -484,28 +486,20 @@ impl VoiceInstaller {
     ) -> Result<(), (DownloadError, String)> {
         let write = |error: io::Error| (DownloadError::Write, error.to_string());
         let folder = self.voices_dir().join(&voice.language);
-        fs::create_dir_all(&folder).map_err(write)?;
-        let config_part = folder.join(format!(".{}.onnx.json.part", voice.id));
-        let model_part = folder.join(format!(".{}.onnx.part", voice.id));
-        let result = self
-            .fetch_file(&voice.config, &config_part, progress)
-            .and_then(|()| self.fetch_file(&voice.model, &model_part, progress))
-            .and_then(|()| {
-                self.place(&folder, &voice.id, &model_part, &config_part)
-                    .map_err(write)
-            });
-        if result.is_err() {
-            let _ = fs::remove_file(&config_part);
-            let _ = fs::remove_file(&model_part);
-        }
-        result
+        let mut config =
+            AtomicFile::create_in(&folder, &format!(".{}.onnx.json.", voice.id)).map_err(write)?;
+        let mut model =
+            AtomicFile::create_in(&folder, &format!(".{}.onnx.", voice.id)).map_err(write)?;
+        self.fetch_file(&voice.config, &mut config, progress)?;
+        self.fetch_file(&voice.model, &mut model, progress)?;
+        self.place(&folder, &voice.id, model, config).map_err(write)
     }
 
-    /// Fetches `file` into `part`, checking size and digest on the way.
+    /// Fetches `file` into `out`, checking size and digest on the way.
     fn fetch_file(
         &self,
         file: &CatalogFile,
-        part: &Path,
+        out: &mut AtomicFile,
         progress: &Download,
     ) -> Result<(), (DownloadError, String)> {
         let url = format!("{}{}", self.inner.base_url, file.path);
@@ -515,7 +509,6 @@ impl VoiceInstaller {
             .get(&url)
             .map_err(|detail| (DownloadError::Network, detail))?;
         let write = |error: io::Error| (DownloadError::Write, error.to_string());
-        let mut out = File::create(part).map_err(write)?;
         let mut digest = Md5::new();
         let mut received: u64 = 0;
         let mut buffer = vec![0; 64 * 1024];
@@ -539,7 +532,6 @@ impl VoiceInstaller {
                 .done_bytes
                 .fetch_add(read as u64, Ordering::Relaxed);
         }
-        out.sync_all().map_err(write)?;
         let hex = hex(&digest.finalize());
         if received != file.size || hex != file.md5 {
             return Err((
@@ -550,13 +542,19 @@ impl VoiceInstaller {
         Ok(())
     }
 
-    /// Gives the part files of voice `id` their names, the config first so
-    /// the model never shows without it, and forgets cached speech.
-    fn place(&self, folder: &Path, id: &str, model: &Path, config: &Path) -> io::Result<()> {
+    /// Gives the files of voice `id` their names, the config first so the
+    /// model never shows without it, and forgets cached speech.
+    fn place(
+        &self,
+        folder: &Path,
+        id: &str,
+        model: AtomicFile,
+        config: AtomicFile,
+    ) -> io::Result<()> {
         let model_path = folder.join(format!("{id}.onnx"));
         let config_path = config_of(&model_path);
-        fs::rename(config, &config_path)?;
-        if let Err(error) = fs::rename(model, &model_path) {
+        config.commit(&config_path)?;
+        if let Err(error) = model.commit(&model_path) {
             let _ = fs::remove_file(&config_path);
             return Err(error);
         }
@@ -566,18 +564,15 @@ impl VoiceInstaller {
 
     /// A new temporary file in the voices folder for an uploaded model, so
     /// it can be renamed into place.
-    pub fn upload_file(&self) -> io::Result<tempfile::NamedTempFile> {
-        fs::create_dir_all(self.voices_dir())?;
-        tempfile::Builder::new()
-            .prefix(".upload-")
-            .tempfile_in(self.voices_dir())
+    pub fn upload_file(&self) -> io::Result<AtomicFile> {
+        AtomicFile::create_in(self.voices_dir(), ".upload-")
     }
 
     /// Installs an uploaded voice: the model in `model` (from
     /// `upload_file`), sent as `file_name`, with its `config`.
     pub fn install_upload(
         &self,
-        model: tempfile::NamedTempFile,
+        model: AtomicFile,
         file_name: &str,
         config: &[u8],
     ) -> Result<InstalledVoice, InstallError> {
@@ -588,7 +583,7 @@ impl VoiceInstaller {
             .filter(|id| is_voice_id(id))
             .ok_or(InstallError::InvalidVoice)?;
         let language = config_language(config).ok_or(InstallError::InvalidVoice)?;
-        let model_size = model.as_file().metadata()?.len();
+        let model_size = model.file().metadata()?.len();
         if model_size == 0 {
             return Err(InstallError::InvalidVoice);
         }
@@ -605,18 +600,9 @@ impl VoiceInstaller {
             return Err(InstallError::VoiceExists);
         }
         let folder = self.voices_dir().join(&language);
-        fs::create_dir_all(&folder)?;
-        let config_part = folder.join(format!(".{id}.onnx.json.part"));
-        let model_part = folder.join(format!(".{id}.onnx.part"));
-        let placed = fs::write(&config_part, config)
-            .and_then(|()| model.persist(&model_part).map_err(|error| error.error))
-            .map(|_| ())
-            .and_then(|()| self.place(&folder, id, &model_part, &config_part));
-        if let Err(error) = placed {
-            let _ = fs::remove_file(&config_part);
-            let _ = fs::remove_file(&model_part);
-            return Err(InstallError::Io(error));
-        }
+        let mut config_file = AtomicFile::create_in(&folder, &format!(".{id}.onnx.json."))?;
+        config_file.write_all(config)?;
+        self.place(&folder, id, model, config_file)?;
         tracing::info!("voice {id} uploaded for language {language}");
         Ok(InstalledVoice {
             id: id.to_owned(),
@@ -881,7 +867,7 @@ pub mod tests {
         assert_eq!(wait_until_done(&installer).state, DownloadState::Done);
     }
 
-    fn upload(installer: &VoiceInstaller, bytes: &[u8]) -> tempfile::NamedTempFile {
+    fn upload(installer: &VoiceInstaller, bytes: &[u8]) -> AtomicFile {
         let mut file = installer.upload_file().unwrap();
         file.write_all(bytes).unwrap();
         file
