@@ -614,6 +614,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.pit_min': 'At least',
   'profiles.pit_min_penalty': 'Penalty per missing stop',
   'profiles.pin_none': 'none',
+  'profiles.pin_show': 'Show the pins',
   'profiles.pin_missing': 'not on the device',
   'profiles.pins_known':
     'The names of the pins come from device {device}, last connected on {date}.',

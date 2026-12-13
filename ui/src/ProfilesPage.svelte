@@ -5,6 +5,8 @@
   import ClashList from './ClashList.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
+  import PinInput from './PinInput.svelte';
+  import { pinOptions } from './lib/pinChoice';
   import { type Api, type KnownPins, failureText } from './lib/api';
   import { pinHint, pinsQuery } from './lib/wiring';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
@@ -35,7 +37,6 @@
     addLane,
     newRaceForm,
     newTrackForm,
-    pinLimits,
     raceFileFrom,
     raceFormFrom,
     raceProblems,
@@ -108,7 +109,6 @@
   /** Whether saving was tried, so the form shows its problems. */
   let trackTried = $state(false);
   const trackIssues = $derived(trackProblems(track));
-  const limits = $derived(pinLimits(track.controller));
 
   /** The pins the track's device named when it was last connected, so
    * the fields can show their names; `null` while unknown. */
@@ -136,6 +136,11 @@
     };
   });
   const devicePins = $derived(knownPins?.pins ?? []);
+  /** The pins the fields offer in their lists, by direction. */
+  const pinChoices = $derived({
+    input: pinOptions(track.controller, devicePins, 'input'),
+    output: pinOptions(track.controller, devicePins, 'output'),
+  });
 
   let editingRace = $state<string | null>(null);
   let race = $state<RaceForm>(newRaceForm());
@@ -377,21 +382,17 @@
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
      level at which it is active or on. -->
-{#snippet pinCell(form: PinForm, label: string, level: MessageKey, max: number)}
+{#snippet pinCell(form: PinForm, label: string, level: MessageKey)}
   <!-- A pin of a lane in one cell: number and level side by side. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
   {@const hint = pinHint(devicePins, form.number, use)}
   <div class="pin-cell">
-    <input
-      type="number"
-      min="1"
-      {max}
-      step="1"
-      aria-label={`${label}: ${t('profiles.pin_number')}`}
-      placeholder={t('profiles.pin_none')}
-      value={form.number ?? ''}
-      list={devicePins.length > 0 ? `device-pins-${use}` : undefined}
-      oninput={(e) => (form.number = numberOf(e.currentTarget))}
+    <PinInput
+      {t}
+      number={form.number}
+      onnumber={(number) => (form.number = number)}
+      options={pinChoices[use]}
+      {label}
     />
     <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
       <option value="low">{t('profiles.level.low')}</option>
@@ -423,12 +424,7 @@
       {@const form = pinOf(lane)}
       {#if form}
         <td>
-          {@render pinCell(
-            form,
-            `${t('profiles.lane', { number: index + 1 })}, ${label}`,
-            level,
-            level === 'profiles.level.on' ? limits.output : limits.input,
-          )}
+          {@render pinCell(form, `${t('profiles.lane', { number: index + 1 })}, ${label}`, level)}
         </td>
       {:else}
         {@render notUsed()}
@@ -646,7 +642,7 @@
             {#each track.lanes as lane, index (index)}
               {@const label = `${t('profiles.lane', { number: index + 1 })}, ${t('profiles.chaos')}`}
               <td>
-                {@render pinCell(lane.chaos, label, 'profiles.level.active', limits.input)}
+                {@render pinCell(lane.chaos, label, 'profiles.level.active')}
                 <select
                   class="chaos-kind"
                   value={lane.chaos.switch ? 'switch' : 'button'}
@@ -772,21 +768,17 @@
   </tr>
 {/snippet}
 
-{#snippet pinCells(form: PinForm, label: string, level: MessageKey, max: number)}
+{#snippet pinCells(form: PinForm, label: string, level: MessageKey)}
   <!-- The same fields as `pin`, as two cells of a table row. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
   {@const hint = pinHint(devicePins, form.number, use)}
   <td>
-    <input
-      type="number"
-      min="1"
-      {max}
-      step="1"
-      aria-label={`${label}: ${t('profiles.pin_number')}`}
-      placeholder={t('profiles.pin_none')}
-      value={form.number ?? ''}
-      list={devicePins.length > 0 ? `device-pins-${use}` : undefined}
-      oninput={(e) => (form.number = numberOf(e.currentTarget))}
+    <PinInput
+      {t}
+      number={form.number}
+      onnumber={(number) => (form.number = number)}
+      options={pinChoices[use]}
+      {label}
     />
     {#if hint !== null}
       <small class="pin-hint" class:missing={'missing' in hint}>
@@ -805,7 +797,7 @@
 {#snippet lampRow(form: PinForm, label: string)}
   <tr>
     <th scope="row">{label}</th>
-    {@render pinCells(form, label, 'profiles.level.on', limits.output)}
+    {@render pinCells(form, label, 'profiles.level.on')}
   </tr>
 {/snippet}
 
@@ -1029,7 +1021,7 @@
                     {@const label = t('profiles.chaos_button', { number: index + 1 })}
                     <tr>
                       <th scope="row">{label}</th>
-                      {@render pinCells(button, label, 'profiles.level.active', limits.input)}
+                      {@render pinCells(button, label, 'profiles.level.active')}
                       <td>
                         <select
                           value={button.switch ? 'switch' : 'button'}
@@ -1088,15 +1080,6 @@
         {/if}
       </div>
     </Tabs>
-    {#if isOsrp(track.controller) && knownPins}
-      {#each ['input', 'output'] as const as use (use)}
-        <datalist id={`device-pins-${use}`}>
-          {#each devicePins.filter((pin) => pin[use]) as pin (pin.number)}
-            <option value={pin.number} label={pin.label}></option>
-          {/each}
-        </datalist>
-      {/each}
-    {/if}
     {#if trackTried && trackIssues.length > 0}
       <ul class="error" role="alert">
         {#each trackIssues as problem, index (index)}
@@ -1905,7 +1888,7 @@
   }
 
   .lane-table td {
-    min-width: 12em;
+    min-width: 14em;
   }
 
   .lane-table tr.group th {
@@ -1932,10 +1915,10 @@
     color: var(--muted);
   }
 
-  /* Number and level side by side, half the cell each. */
+  /* Pin and level side by side, the pin's field with its chevron wider. */
   .pin-cell {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: 6px;
   }
 
@@ -2000,7 +1983,7 @@
     display: block;
   }
 
-  .pin-table input {
-    width: 90px;
+  .pin-table :global(.combo) {
+    width: 130px;
   }
 </style>

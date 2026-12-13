@@ -625,6 +625,7 @@ const de = {
   'profiles.pit_min': 'Mindestens',
   'profiles.pit_min_penalty': 'Strafe je fehlendem Stopp',
   'profiles.pin_none': 'keiner',
+  'profiles.pin_show': 'Pins anzeigen',
   'profiles.pin_missing': 'nicht am Gerät',
   'profiles.pins_known':
     'Die Namen der Pins kommen von Gerät {device}, zuletzt verbunden am {date}.',
