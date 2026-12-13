@@ -274,15 +274,12 @@ export function pageUrl(page: Page, editor: Editor | null = null): string {
   return `${paths[page]}/${encodeURIComponent(editor.id)}/${editor.kind}`;
 }
 
-/** Old addresses of pages that moved, still opened. */
-const movedPaths: Partial<Record<string, Page>> = { '/controller': 'osrp_devices' };
-
 /** The page of race control at `pathname` and the form it shows; a list
  * page with a path it does not know shows its table, anything else opens
  * the race. */
 export function placeFromPath(pathname: string): Place {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  const page = pages.find((page) => paths[page] === path) ?? movedPaths[path];
+  const page = pages.find((page) => paths[page] === path);
   if (page !== undefined) return { page, editor: null };
   for (const [listPage, actions] of Object.entries(editorActions) as [
     Page,

@@ -184,8 +184,6 @@ describe('pageAllowed', () => {
     expect(pageAllowed('osrp_devices', 'admin')).toBe(true);
     expect(pageUrl('osrp_devices')).toBe('/osrp-devices');
     expect(pageFromPath('/osrp-devices')).toBe('osrp_devices');
-    // The page's old address still opens it.
-    expect(pageFromPath('/controller')).toBe('osrp_devices');
     expect(isWidePage('osrp_devices')).toBe(true);
     // A device is opened by its link, which may hold slashes and colons.
     const manage = { kind: 'manage', id: 'serial:/dev/ttyACM0' } as const;
