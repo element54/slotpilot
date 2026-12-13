@@ -105,13 +105,17 @@ export function setYellowBlinks(
   return updateStartLight(form, device, index, (light) => ({ ...light, yellowBlinks }));
 }
 
+/** Whether a problem is about start lights, so the list shows it at its
+ * light (or above the lights, for all of them together). */
+export function isLightProblem(problem: Problem): boolean {
+  return problem.key.startsWith('profiles.lights.problem.');
+}
+
 /** The start light problems among `problems` of the light numbered
  * `number` (counting from 1 over all devices, as `trackLights` does), or
  * with `null` those of all lights together, such as too many. */
 export function lightProblems(problems: readonly Problem[], number: number | null): Problem[] {
   return problems.filter(
-    (problem) =>
-      problem.key.startsWith('profiles.lights.problem.') &&
-      (problem.params?.number ?? null) === number,
+    (problem) => isLightProblem(problem) && (problem.params?.number ?? null) === number,
   );
 }

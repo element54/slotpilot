@@ -11,6 +11,8 @@
   import { pinHint, pinQueries } from './lib/wiring';
   import DevicesPanel from './DevicesPanel.svelte';
   import OccupancyPanel from './OccupancyPanel.svelte';
+  import StartLightsList from './StartLightsList.svelte';
+  import { isLightProblem } from './lib/startLightList';
   import { deviceStatuses } from './lib/deviceStatus';
   import { devicesSummary } from './lib/devices';
   import type { DeviceStatus } from './lib/protocol';
@@ -30,7 +32,6 @@
     MAX_TIMING_POINTS,
     SPEED_TRAP_KINDS,
     addChaosButton,
-    addStartLight,
     addTimingPoint,
     laneRows,
     RACE_TABS,
@@ -44,7 +45,6 @@
     raceProblems,
     removeChaosButton,
     removeLane,
-    removeStartLight,
     trackFileFrom,
     trackFormFrom,
     trackProblems,
@@ -172,7 +172,17 @@
    * warnings (pins a device lacked when last seen) do not. */
   const trackIssues = $derived(trackProblems(track, seen));
   const trackErrors = $derived(blocking(trackIssues));
-  const trackWarnings = $derived(trackIssues.filter((problem) => problem.warning));
+  /** The problems shown: warnings at once, errors once saving was tried. */
+  const shownTrackProblems = $derived(
+    trackTried ? trackIssues : trackIssues.filter((problem) => problem.warning),
+  );
+  /** The problems listed below the form: those of start lights show at
+   * their light instead while the start lights tab is open. */
+  const listedTrackProblems = $derived(
+    trackTab === 'lights'
+      ? shownTrackProblems.filter((problem) => !isLightProblem(problem))
+      : shownTrackProblems,
+  );
   /** The devices' connections as the service reports them, only for the
    * profile chosen for the session (others are not connected). */
   const trackStatus = $derived(
@@ -180,7 +190,6 @@
   );
   // Until the pin fields name their device: the main device's pins.
   const main = $derived(mainDevice(track) ?? track.devices[0]);
-  const mainIndex = $derived(track.devices.indexOf(main));
   const devicePins = $derived(knownPins[main.id]?.pins ?? []);
   const pinChoices = $derived({
     input: pinOptions(main.kind, devicePins, 'input'),
@@ -848,13 +857,6 @@
   </td>
 {/snippet}
 
-{#snippet lampRow(form: LampForm, label: string)}
-  <tr>
-    <th scope="row">{label}</th>
-    {@render pinCells(form, label, 'profiles.level.on')}
-  </tr>
-{/snippet}
-
 {#if error}
   <p class="error" role="alert" class:over-editor={formOpen}>{error}</p>
 {/if}
@@ -1070,58 +1072,26 @@
             </button>
           </div>
         {:else}
-          <p class="hint">{t('profiles.track_lights_hint')}</p>
-          <!-- Stopgap until the list of start lights: those of the main device. -->
-          {#each track.devices[mainIndex].startLights as light, lightIndex (lightIndex)}
-            <div class="table-frame">
-              <table class="pin-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('profiles.lamp')}</th>
-                    <th scope="col">{t('profiles.pin_number')}</th>
-                    <th scope="col">{t('profiles.level.on')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each light.red as red, index (index)}
-                    {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
-                  {/each}
-                  {@render lampRow(light.green, t('profiles.light_green'))}
-                  {@render lampRow(light.yellow, t('profiles.light_yellow'))}
-                </tbody>
-              </table>
-            </div>
-            <label class="check">
-              <input type="checkbox" bind:checked={light.yellowBlinks} />
-              <span>{t('profiles.light_yellow_blinks')}</span>
-            </label>
-            <div>
-              <button
-                type="button"
-                onclick={() => (track = removeStartLight(track, main.id, lightIndex))}
-              >
-                <Trash />{t('profiles.lights.remove')}
-              </button>
-            </div>
-          {/each}
-          <div>
-            <button type="button" onclick={() => (track = addStartLight(track, main.id))}>
-              <Plus />{t('profiles.lights.add')}
-            </button>
-          </div>
+          <StartLightsList
+            {t}
+            form={track}
+            onchange={(form) => (track = form)}
+            {seen}
+            problems={shownTrackProblems.filter(isLightProblem)}
+          />
         {/if}
       </div>
     </Tabs>
-    {#if trackTried && trackErrors.length > 0}
+    {#if blocking(listedTrackProblems).length > 0}
       <ul class="error" role="alert">
-        {#each trackErrors as problem, index (index)}
+        {#each blocking(listedTrackProblems) as problem, index (index)}
           <li>{problemText(problem)}</li>
         {/each}
       </ul>
     {/if}
-    {#if trackWarnings.length > 0}
+    {#if listedTrackProblems.some((problem) => problem.warning)}
       <ul class="warning">
-        {#each trackWarnings as problem, index (index)}
+        {#each listedTrackProblems.filter((problem) => problem.warning) as problem, index (index)}
           <li>{problemText(problem)}</li>
         {/each}
       </ul>

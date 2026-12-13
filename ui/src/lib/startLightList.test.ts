@@ -15,6 +15,7 @@ import {
   canAddStartLight,
   lampDevices,
   lampOf,
+  isLightProblem,
   lightProblems,
   proposedLightDevice,
   setLamp,
@@ -94,6 +95,15 @@ describe('setYellowBlinks', () => {
     let form = addStartLight(addStartLight(dueAndBox(), 'due'), 'due');
     form = setYellowBlinks(form, 'due', 1, false);
     expect(trackLights(form).map((l) => l.light.yellowBlinks)).toEqual([true, false]);
+  });
+});
+
+describe('isLightProblem', () => {
+  it('tells problems of start lights from the rest', () => {
+    expect(isLightProblem({ key: 'profiles.lights.problem.no_lamp', params: { number: 1 } })).toBe(
+      true,
+    );
+    expect(isLightProblem({ key: 'profiles.problem.name' })).toBe(false);
   });
 });
 
