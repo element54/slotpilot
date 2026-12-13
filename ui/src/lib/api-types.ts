@@ -2417,26 +2417,34 @@ export interface components {
       /** @description Where the backup of what was there before is, in the data folder. */
       safety_backup: string;
     };
-    /** @description A device nearby that offers the OSRP service. */
+    /**
+     * @description A device nearby that offers the OSRP service, as the search found it
+     *     without connecting to it.
+     */
     BleDevice: {
+      /**
+       * @description Its board and firmware as it answered when this service last
+       *     reached it; `null` if it never did since the service started.
+       */
       board: string | null;
-      /** @description The system's own words when connecting failed. */
-      detail: string | null;
       firmware: string | null;
-      /** @description Its advertised name, e.g. `OSRP Basement`. */
+      /**
+       * @description Its advertised name, e.g. `OSRP Basement`, else the name it gave
+       *     when this service last reached it; `null` for neither.
+       */
       name: string | null;
       reached: components['schemas']['BleReached'];
       /**
-       * @description Its uid: from its scan response, or as it answered (now or while
-       *     connected to this service).
+       * @description Its uid: from its scan response, else as it answered when this
+       *     service last reached it; `null` if neither, so it cannot be picked.
        */
       uid: string | null;
     };
     /**
-     * @description Whether connecting to a device nearby worked.
+     * @description How a device nearby is known; the search connects to none.
      * @enum {string}
      */
-    BleReached: 'advertised' | 'answered' | 'in_use' | 'not_paired' | 'failed';
+    BleReached: 'advertised' | 'remembered' | 'in_use' | 'unidentified';
     /** @description The search for OSRP devices over Bluetooth LE. */
     BleSearch: {
       /** @description What the last search found, empty before the first. */

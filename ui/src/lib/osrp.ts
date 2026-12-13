@@ -82,7 +82,7 @@ export function bleDeviceName(device: BleDevice): string {
 }
 
 /** Devices found over Bluetooth LE in the order they are listed: those
- * that answered first, then by name. */
+ * with a uid first, then by name. */
 export function sortBleDevices(devices: BleDevice[]): BleDevice[] {
   return [...devices].sort(
     (a, b) =>

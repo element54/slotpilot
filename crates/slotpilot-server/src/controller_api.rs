@@ -797,7 +797,6 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
         found.name = nearby.name.clone();
         found.board = nearby.board.clone();
         found.firmware = nearby.firmware.clone();
-        found.error = nearby.detail.clone();
         found.profile = is_profile_device(app, &target);
         found.managed = managed
             .as_ref()

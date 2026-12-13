@@ -70,8 +70,7 @@ describe('devices over Bluetooth LE', () => {
     uid,
     board: null,
     firmware: null,
-    reached: uid === null ? 'not_paired' : 'answered',
-    detail: null,
+    reached: uid === null ? 'unidentified' : 'advertised',
   });
 
   it('names a device by its advertised name, else by its uid', () => {
@@ -80,7 +79,7 @@ describe('devices over Bluetooth LE', () => {
     expect(bleDeviceName(ble(null, null))).toBe('?');
   });
 
-  it('lists the devices that answered first, then by name', () => {
+  it('lists the devices with a uid first, then by name', () => {
     const devices = [ble('OSRP B', null), ble('OSRP Z', 'AA'), ble('OSRP A', 'BB')];
     expect(sortBleDevices(devices).map((device) => device.name)).toEqual([
       'OSRP A',

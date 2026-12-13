@@ -803,16 +803,10 @@
         "type": "object"
       },
       "BleDevice": {
-        "description": "A device nearby that offers the OSRP service.",
+        "description": "A device nearby that offers the OSRP service, as the search found it\nwithout connecting to it.",
         "properties": {
           "board": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "detail": {
-            "description": "The system's own words when connecting failed.",
+            "description": "Its board and firmware as it answered when this service last\nreached it; `null` if it never did since the service started.",
             "type": [
               "string",
               "null"
@@ -825,7 +819,7 @@
             ]
           },
           "name": {
-            "description": "Its advertised name, e.g. `OSRP Basement`.",
+            "description": "Its advertised name, e.g. `OSRP Basement`, else the name it gave\nwhen this service last reached it; `null` for neither.",
             "type": [
               "string",
               "null"
@@ -835,7 +829,7 @@
             "$ref": "#/components/schemas/BleReached"
           },
           "uid": {
-            "description": "Its uid: from its scan response, or as it answered (now or while\nconnected to this service).",
+            "description": "Its uid: from its scan response, else as it answered when this\nservice last reached it; `null` if neither, so it cannot be picked.",
             "type": [
               "string",
               "null"
@@ -847,19 +841,17 @@
           "uid",
           "board",
           "firmware",
-          "reached",
-          "detail"
+          "reached"
         ],
         "type": "object"
       },
       "BleReached": {
-        "description": "Whether connecting to a device nearby worked.",
+        "description": "How a device nearby is known; the search connects to none.",
         "enum": [
           "advertised",
-          "answered",
+          "remembered",
           "in_use",
-          "not_paired",
-          "failed"
+          "unidentified"
         ],
         "type": "string"
       },

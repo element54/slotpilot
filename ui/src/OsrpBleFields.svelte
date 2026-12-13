@@ -3,10 +3,11 @@
   // in a combo box from the devices a search found nearby, started from
   // the list's first entry. The search runs only when asked (a few
   // seconds) and never during a run.
+  import BleUnidentified from './BleUnidentified.svelte';
   import ComboBox from './ComboBox.svelte';
   import { type Api, type BleSearch, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
-  import { bleDeviceName, sortBleDevices } from './lib/osrp';
+  import { sortBleDevices } from './lib/osrp';
   import { bleUidOptions } from './lib/osrpChoice';
   import { poll } from './lib/poll';
 
@@ -29,8 +30,6 @@
   let error = $state<string | null>(null);
   const devices = $derived(sortBleDevices(search?.devices ?? []));
   const searching = $derived(search?.searching === true);
-  /** Devices found that gave no uid, so cannot be picked. */
-  const withoutUid = $derived(devices.filter((device) => device.uid === null));
   const id = $props.id();
 
   /** What the list shows while it has no entries. */
@@ -97,15 +96,7 @@
 {:else if search?.error}
   <p class="error" role="alert">{t('ble.failed', { reason: search.error })}</p>
 {/if}
-{#if withoutUid.length > 0}
-  <p class="hint">
-    {t('ble.without_uid')}
-    {#each withoutUid as device, index (index)}
-      <br />{bleDeviceName(device)} · {t(`ble.reached.${device.reached}`)}{#if device.detail}
-        · {device.detail}{/if}
-    {/each}
-  </p>
-{/if}
+<BleUnidentified {t} {devices} />
 <p class="hint">{t('ble.uid_hint')}</p>
 <p class="hint">{t('ble.pairing_hint')}</p>
 <p class="hint">{t('ble.search_hint')}</p>

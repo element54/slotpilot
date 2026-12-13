@@ -66,8 +66,8 @@ export function hostPort(devices: OsrpDevice[], host: string): number | null {
 }
 
 /** The devices found nearby over Bluetooth LE that have a uid, to pick:
- * name, uid and board, how the search reached it (`reached`), its
- * firmware and any detail below. */
+ * name, uid and board, how the search knows it (`reached`) and its
+ * firmware below. */
 export function bleUidOptions(
   devices: BleDevice[],
   query: string,
@@ -81,7 +81,7 @@ export function bleUidOptions(
             {
               value: device.uid,
               text: title({ ...device, uid: device.uid }),
-              detail: [reached(device.reached), device.firmware, device.detail]
+              detail: [reached(device.reached), device.firmware]
                 .filter((part) => part !== null)
                 .join(' · '),
             },
