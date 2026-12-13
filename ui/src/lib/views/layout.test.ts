@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { denseRows, gridColumns, laneColumns, panelColumns } from './layout';
+import type { Lane } from '../protocol';
+import { denseRows, gridColumns, hasBothPictures, laneColumns, panelColumns } from './layout';
 
 describe('gridColumns', () => {
   it('puts up to three lanes side by side', () => {
@@ -34,5 +35,17 @@ describe('laneColumns', () => {
 describe('denseRows', () => {
   it('makes the rows dense for more than eight lanes', () => {
     expect([1, 8, 9, 16].map(denseRows)).toEqual([false, false, true, true]);
+  });
+});
+
+describe('hasBothPictures', () => {
+  const lane = (photo: string | null, car: string | null) =>
+    ({ driver: { photo }, car: { photo: car } }) as Pick<Lane, 'driver' | 'car'>;
+
+  it('holds when a lane shown has photo and car image together', () => {
+    const lanes = [lane('d', null), lane(null, 'c'), lane('d', 'c')];
+    expect(hasBothPictures(lanes, [0, 1, 2])).toBe(true);
+    expect(hasBothPictures(lanes, [0, 1])).toBe(false);
+    expect(hasBothPictures([{ driver: null, car: null }], [0, 5])).toBe(false);
   });
 });

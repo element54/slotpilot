@@ -1,3 +1,5 @@
+import type { Lane } from '../protocol';
+
 /** How many lane cards the big-screen view puts side by side: one row for
  * up to three lanes, two rows as even as possible up to eight, else three
  * rows, so that the cards keep about the shape they have with eight. */
@@ -27,4 +29,14 @@ export function laneColumns(lanes: number): number {
  * rows to fit: more than eight lanes. */
 export function denseRows(lanes: number): boolean {
   return lanes > 8;
+}
+
+/** Whether one of the lanes in `shown` has its driver's photo and its
+ * car's image, side by side: cards no wider than high then give them a
+ * line of their own. */
+export function hasBothPictures(
+  lanes: readonly Pick<Lane, 'driver' | 'car'>[],
+  shown: readonly number[],
+): boolean {
+  return shown.some((lane) => Boolean(lanes[lane]?.driver?.photo && lanes[lane]?.car?.photo));
 }

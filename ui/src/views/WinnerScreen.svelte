@@ -102,11 +102,16 @@
           {#if step === 1}
             <div class="crown"><Trophy aria-hidden="true" />{title}</div>
           {/if}
-          {#if entry.driver?.photo}
-            <img class="avatar" src={entry.driver.photo} alt="" />
-          {:else}
-            <div class="avatar initials" aria-hidden="true">{initials(name(entry))}</div>
-          {/if}
+          <div class="pictures">
+            {#if entry.driver?.photo}
+              <img class="avatar" src={entry.driver.photo} alt="" />
+            {:else if !entry.car?.photo}
+              <div class="avatar initials" aria-hidden="true">{initials(name(entry))}</div>
+            {/if}
+            {#if entry.car?.photo}
+              <img class="car-image" src={entry.car.photo} alt="" />
+            {/if}
+          </div>
           <div class="who">
             {#if entry.lane !== null}
               <div class="label">{laneNumber(t, entry.lane + 1)}</div>
@@ -169,11 +174,19 @@
               <div class="label">{laneNumber(t, winner.lane + 1)}</div>
             {/if}
           </div>
-          {#if winner.driver?.photo}
+          {#if winner.driver?.photo && !winner.car?.photo}
             <img class="hero-photo" src={winner.driver.photo} alt="" />
           {/if}
           <div class="hero-position mono">P1</div>
         </div>
+        {#if winner.car?.photo}
+          <div class="pictures">
+            {#if winner.driver?.photo}
+              <img class="hero-photo" src={winner.driver.photo} alt="" />
+            {/if}
+            <img class="car-image" src={winner.car.photo} alt="" />
+          </div>
+        {/if}
         <div class="tiles">
           {#if qualifying}
             <div class="tile">
@@ -212,7 +225,11 @@
         {/if}
       </section>
 
-      <section class="list" style:--k={Math.min(1, 8 / podium.entries.length)}>
+      <section
+        class="list"
+        class:pictured={podium.entries.some((entry) => entry.car?.photo)}
+        style:--k={Math.min(1, 8 / podium.entries.length)}
+      >
         <h2>{qualifying ? t('winner.grid') : t('winner.standings')}</h2>
         <div class="row head">
           <span>{t('winner.position')}</span>
@@ -233,13 +250,18 @@
               {#if entry.lane !== null}<span class="chip">{entry.lane + 1}</span>{/if}
             </span>
             <span class="row-who">
-              <span class="row-name">{name(entry)}</span>
-              <span class="row-best">
-                {t('winner.best')}
-                <span class="mono" class:fastest={isFastest(entry)}>
-                  {formatLapTime(entry.best_lap_ms)}
+              <span class="row-text">
+                <span class="row-name">{name(entry)}</span>
+                <span class="row-best">
+                  {t('winner.best')}
+                  <span class="mono" class:fastest={isFastest(entry)}>
+                    {formatLapTime(entry.best_lap_ms)}
+                  </span>
                 </span>
               </span>
+              {#if entry.car?.photo}
+                <img class="car-image" src={entry.car.photo} alt="" />
+              {/if}
             </span>
             <span class="mono">{entry.laps}</span>
             <span class="mono right">{listGap(entry)}</span>
@@ -373,6 +395,50 @@
     border: calc(6 * var(--v)) solid var(--lane-color);
     object-fit: cover;
     background: var(--surface);
+  }
+
+  .pictures {
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(16 * var(--v));
+  }
+
+  .pictures .avatar {
+    flex: none;
+  }
+
+  .place .car-image {
+    height: calc(0.8 * var(--avatar));
+    --car-image-edge: calc(4 * var(--v));
+  }
+
+  /* As high as the card has room for. */
+  .hero .pictures {
+    flex: 0 1 calc(240 * var(--v));
+    min-height: 0;
+    justify-content: flex-start;
+    gap: calc(24 * var(--v));
+  }
+
+  .hero .pictures .hero-photo {
+    flex: none;
+    width: auto;
+    height: 100%;
+    aspect-ratio: 1;
+    box-sizing: border-box;
+  }
+
+  .hero .car-image {
+    height: 100%;
+    --car-image-edge: calc(6 * var(--v));
+  }
+
+  .row-who .car-image {
+    flex: none;
+    height: 1.9em;
+    --car-image-edge: calc(2 * var(--v));
   }
 
   .initials {
@@ -592,6 +658,11 @@
     gap: calc(12 * var(--v) * var(--k));
   }
 
+  /* Room for the cars' images, so that the names keep theirs. */
+  .list.pictured {
+    flex-basis: calc(630 * var(--v));
+  }
+
   .list h2 {
     margin: 0;
     font-size: calc(28 * var(--v));
@@ -650,6 +721,14 @@
 
   .row-who {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(12 * var(--v));
+    min-width: 0;
+  }
+
+  .row-text {
+    display: flex;
     flex-direction: column;
     min-width: 0;
   }
@@ -697,6 +776,11 @@
     .podium {
       flex: none;
       padding-top: calc(48 * var(--v));
+    }
+
+    /* No room side by side. */
+    .place .pictures {
+      flex-direction: column;
     }
 
     .facts {

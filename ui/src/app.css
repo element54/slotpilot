@@ -895,6 +895,19 @@ dl.facts .state-badge {
   font-weight: 700;
 }
 
+/* A car's image beside its driver's round photo, in landscape format; the
+   view sets its height and the width of its edge (--car-image-edge). The
+   edge is in the lane's colour. */
+.car-image {
+  aspect-ratio: 3 / 2;
+  box-sizing: border-box;
+  min-width: 0;
+  border: var(--car-image-edge) solid var(--lane-color);
+  border-radius: calc(5 * var(--car-image-edge));
+  background: var(--surface);
+  object-fit: cover;
+}
+
 /* A card of the driver cockpits (cockpit, columns), sized in the view's
    draft pixel, --u; the view sets the padding and the corner
    (--card-padding, --card-radius). */

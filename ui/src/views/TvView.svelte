@@ -14,7 +14,7 @@
   import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import type { LogEntry } from '../lib/views/events';
-  import { gridColumns } from '../lib/views/layout';
+  import { gridColumns, hasBothPictures } from '../lib/views/layout';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
   import { fastestLap, raceGapText, viewRows } from '../lib/views/standings';
 
@@ -28,6 +28,7 @@
     isRace(snapshot.kind) && snapshot.mode.kind === 'laps' ? snapshot.mode.laps : null,
   );
   const columns = $derived(gridColumns(lanes.length));
+  const pictured = $derived(hasBothPictures(snapshot.track.lanes, lanes));
   const ranked = $derived(snapshot.state !== 'setup');
 
   /** The newest race event, shown for a while. */
@@ -70,11 +71,18 @@
       {@const info = snapshot.track.lanes[lane]}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       <div class="slot">
-        <section class="card" style:--lane-color={info.color}>
+        <section class="card" class:pictured style:--lane-color={info.color}>
           <div class="top">
             <div class="who">
-              {#if info.driver?.photo}
-                <img class="photo" src={info.driver.photo} alt="" />
+              {#if info.driver?.photo || info.car?.photo}
+                <div class="pictures">
+                  {#if info.driver?.photo}
+                    <img class="photo" src={info.driver.photo} alt="" />
+                  {/if}
+                  {#if info.car?.photo}
+                    <img class="car-image" src={info.car.photo} alt="" />
+                  {/if}
+                </div>
               {/if}
               <div class="names">
                 <!-- Lines stay when empty, so that all cards line up. -->
@@ -252,7 +260,35 @@
     border: calc(3 * var(--u)) solid var(--lane-color);
   }
 
+  .pictures {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: calc(16 * var(--u));
+  }
+
+  .car-image {
+    /* As high as the photo with its edge. */
+    height: calc(102 * var(--u));
+    --car-image-edge: calc(3 * var(--u));
+  }
+
+  /* No room beside photo and car for the name: the pictures stand above
+     it, and the card counts as that much higher. */
+  @container (max-aspect-ratio: 8 / 5) {
+    .card.pictured {
+      --u: min(100cqw / 640, 100cqh / 590);
+    }
+
+    .pictured .who {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: calc(14 * var(--u));
+    }
+  }
+
   .names {
+    max-width: 100%;
     min-width: 0;
   }
 
