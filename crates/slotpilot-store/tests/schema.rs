@@ -1101,6 +1101,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 sector: None,
                 speed_m_s: None,
                 driver: Some(2),
+                device: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Chaos,
@@ -1117,6 +1118,10 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: Some(slotpilot_store::ResultDevice {
+                    id: slotpilot_store::DeviceId::new("relays").unwrap(),
+                    name: "Relay board".into(),
+                }),
             },
             ResultEvent {
                 kind: ResultEventKind::Countdown,
@@ -1133,6 +1138,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Pass,
@@ -1149,6 +1155,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Finished,
@@ -1165,6 +1172,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -1181,6 +1189,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: None,
             },
         ],
         penalties: Vec::new(),
@@ -1427,6 +1436,11 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
         set(&base, "events/2/pass", json!("wheelspin")),
         set(&base, "events/4/place", json!("pit_lane")),
         set(&base, "events/4/kind", json!("refuel_stop")),
+        set(&base, "events/1/device/extra", json!(1)),
+        without(&base, "events/1/device/name"),
+        without(&base, "events/1/device/id"),
+        set(&base, "events/1/device/id", json!("Relays")),
+        set(&base, "events/0/device", json!("relays")),
     ] {
         assert!(!validator.is_valid(&invalid), "schema accepts {invalid:#}");
         assert!(!reads(&invalid), "reader accepts {invalid:#}");

@@ -7156,6 +7156,24 @@
             "minimum": 0,
             "type": "integer"
           },
+          "device": {
+            "additionalProperties": false,
+            "description": "The device of the track profile the event is about, e.g. one whose connection was lost or restored: its id and its name when the run was driven.",
+            "properties": {
+              "id": {
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
           "driver": {
             "description": "The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time.",
             "type": "integer"

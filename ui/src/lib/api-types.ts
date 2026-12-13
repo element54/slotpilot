@@ -4803,6 +4803,11 @@ export interface components {
       at_s: number;
       /** @description Only for correction and correction_revoked: the id of the correction in corrections. */
       correction?: number;
+      /** @description The device of the track profile the event is about, e.g. one whose connection was lost or restored: its id and its name when the run was driven. */
+      device?: {
+        id: string;
+        name: string;
+      };
       /** @description The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time. */
       driver?: number;
       /** @description How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts. */

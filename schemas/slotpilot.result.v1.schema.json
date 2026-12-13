@@ -550,6 +550,16 @@
           "description": "The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time.",
           "type": "integer"
         },
+        "device": {
+          "description": "The device of the track profile the event is about, e.g. one whose connection was lost or restored: its id and its name when the run was driven.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "name"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$" },
+            "name": { "type": "string" }
+          }
+        },
         "pass": {
           "description": "Only for a pass: what became of it. started: timing starts; lap: a lap counted; finished: the lane's last lap counted; penalty: a lap counted with a penalty for an empty tank. Not counted: too_soon (under the minimum lap time), out_of_order (earlier than the last counted pass), paused, after_finish (the lane had finished), over (the run was over), empty_tank, not_in_run (nobody drives on the lane), between_runs (between two qualifying runs or heats), disqualified (the driver was disqualified).",
           "enum": [

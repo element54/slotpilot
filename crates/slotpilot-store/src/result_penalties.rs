@@ -245,6 +245,7 @@ impl RaceResult {
             sector: None,
             speed_m_s: None,
             driver: None,
+            device: None,
         });
     }
 

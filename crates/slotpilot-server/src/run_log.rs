@@ -160,6 +160,7 @@ impl RunLog {
             sector: None,
             speed_m_s: None,
             driver: None,
+            device: None,
         }
     }
 

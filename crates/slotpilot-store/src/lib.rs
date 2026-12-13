@@ -78,8 +78,8 @@ pub use records::{RecordLap, TrackRecords, track_record, track_records};
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
-    RefuelPlace, ResultCar, ResultDriver, ResultDriverChange, ResultEntry, ResultEvent,
-    ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLapTiming, ResultLength,
+    RefuelPlace, ResultCar, ResultDevice, ResultDriver, ResultDriverChange, ResultEntry,
+    ResultEvent, ResultEventKind, ResultHeat, ResultId, ResultKind, ResultLapTiming, ResultLength,
     ResultPenalty, ResultPenaltyError, ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop,
     ResultProfile, ResultRound, ResultTeam, ResultTimedLap, SavedResult, utc_timestamp,
 };

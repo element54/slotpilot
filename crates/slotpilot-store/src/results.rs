@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::certificates::{CertificateTexts, parse_texts};
 use crate::db::{Database, DbError};
+use crate::profile::DeviceId;
 use crate::result_corrections::ResultCorrection;
 pub use crate::result_penalties::{
     PenaltySource, PenaltyTarget, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
@@ -472,6 +473,19 @@ pub struct ResultEvent {
     /// driver change, who drove too little of the team's time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver: Option<i64>,
+    /// The device of the track profile an event is about, e.g. one whose
+    /// connection was lost or restored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<ResultDevice>,
+}
+
+/// A device of the track profile, as a result's event names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResultDevice {
+    pub id: DeviceId,
+    /// Its name in the track profile when the run was driven.
+    pub name: String,
 }
 
 /// The result of one finished run, best first.
@@ -976,6 +990,7 @@ pub(crate) mod tests {
                     sector: None,
                     speed_m_s: None,
                     driver: None,
+                    device: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Countdown,
@@ -992,6 +1007,7 @@ pub(crate) mod tests {
                     sector: None,
                     speed_m_s: None,
                     driver: None,
+                    device: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::PersonalBest,
@@ -1008,6 +1024,7 @@ pub(crate) mod tests {
                     sector: None,
                     speed_m_s: None,
                     driver: None,
+                    device: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -1024,6 +1041,7 @@ pub(crate) mod tests {
                     sector: None,
                     speed_m_s: None,
                     driver: None,
+                    device: None,
                 },
                 ResultEvent {
                     kind: ResultEventKind::Pass,
@@ -1040,6 +1058,7 @@ pub(crate) mod tests {
                     sector: None,
                     speed_m_s: None,
                     driver: None,
+                    device: None,
                 },
             ],
             penalties: Vec::new(),
@@ -1137,6 +1156,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_event_names_its_device_if_it_is_about_one() {
+        let mut result = sample();
+        result.events[0].device = Some(ResultDevice {
+            id: DeviceId::new("relays").unwrap(),
+            name: "Relay board".into(),
+        });
+        let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(
+            json["events"][0]["device"],
+            serde_json::json!({"id": "relays", "name": "Relay board"})
+        );
+        // Others leave it out.
+        assert!(json["events"][1].get("device").is_none());
+        let read: RaceResult = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(read, result);
+    }
+
+    #[test]
     fn a_pass_is_written_with_what_became_of_it() {
         let json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
         assert_eq!(json["events"][4]["kind"], "pass");
@@ -1164,6 +1201,7 @@ pub(crate) mod tests {
             sector: Some(2),
             speed_m_s: None,
             driver: None,
+            device: None,
         });
         result.events.push(ResultEvent {
             kind: ResultEventKind::Speed,
@@ -1212,6 +1250,7 @@ pub(crate) mod tests {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: None,
             },
             ResultEvent {
                 kind: ResultEventKind::Refuel,
@@ -1228,6 +1267,7 @@ pub(crate) mod tests {
                 sector: None,
                 speed_m_s: None,
                 driver: None,
+                device: None,
             },
         ];
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
