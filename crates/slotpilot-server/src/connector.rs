@@ -26,7 +26,8 @@ use slotpilot_cc_wiring::{
     ChaosButton, LaneConfig, RefuelInputs, SpeedTrapInputs, StartLightOutputs, Tap, WiringConfig,
 };
 use slotpilot_store::{
-    ChaosKind, ControllerChoice, LaneRefuel, SpeedTrap, StartLight, TrackProfile,
+    ChaosInput, ChaosKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, SpeedTrap,
+    StartLight, TrackProfile,
 };
 
 use crate::controller_log::ControllerLog;
@@ -209,58 +210,90 @@ impl Attach {
 
 /// The controller `track` asks for, with its wiring: its main device, the
 /// only one connected so far. A track with pins or start lights on another
-/// device, or with more than one start light, is unusable rather than run
-/// without them (a power relay or chaos button left out would be unsafe).
+/// device is unusable rather than run without them (a power relay or chaos
+/// button left out would be unsafe).
 pub fn wanted(track: &TrackProfile) -> Wanted {
     let main = track.main_device();
-    let refuse =
-        |detail: String| Wanted::Unusable(main.connection.kind(), ControllerError::Wiring, detail);
     if let Some(other) = track.devices_in_use().into_iter().find(|id| *id != main.id) {
+        return Wanted::Unusable(
+            main.connection.kind(),
+            ControllerError::Wiring,
+            format!(
+                "device \"{other}\" is not the main device: pins and start lights on further \
+                 devices work from a later version"
+            ),
+        );
+    }
+    wanted_devices(track)
+        .into_iter()
+        .find_map(|(id, wanted)| (id == main.id).then_some(wanted))
+        .expect("the main device is a device of the track")
+}
+
+/// Every device `track` asks for, in the profile's order, each with its
+/// own wiring: every lane of the track (so lanes are counted alike on all
+/// devices) with only the pins on that device, the chaos inputs on it and
+/// its start lights. A device whose wiring cannot be used is
+/// [`Wanted::Unusable`], naming why, rather than run without a part of it;
+/// so far that includes timing inputs (start/finish, refuel, timing point
+/// and speed trap sensors) on a device other than the main one.
+pub fn wanted_devices(track: &TrackProfile) -> Vec<(DeviceId, Wanted)> {
+    track
+        .devices
+        .iter()
+        .map(|device| (device.id, wanted_device(track, device)))
+        .collect()
+}
+
+/// What `profile`, a device of `track`, comes to.
+fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
+    let id = profile.id;
+    let refuse = |detail: String| {
+        Wanted::Unusable(profile.connection.kind(), ControllerError::Wiring, detail)
+    };
+    if !profile.main
+        && let Some(what) = timing_input_on(track, id)
+    {
         return refuse(format!(
-            "device \"{other}\" is not the main device: pins and start lights on further \
-             devices work from a later version"
+            "device \"{id}\" has {what}: timing inputs on a device other than the main one \
+             work from a later version"
         ));
     }
-    if main.start_lights.len() > 1 {
-        return refuse(format!(
-            "device \"{}\" has {} start lights: more than one works from a later version",
-            main.id,
-            main.start_lights.len()
-        ));
-    }
-    let (device, watchdog) = match Attach::of(&main.connection) {
+    let (device, watchdog) = match Attach::of(&profile.connection) {
         Attach::Simulator(options) => return Wanted::Simulator(options),
         Attach::Device { device, watchdog } => (device, watchdog),
     };
-    let unusable =
-        |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
+    // The main device has every timing input; missing ones are its own.
+    let main = profile.main;
+    let here = |pin: InputPin| (pin.device == id).then(|| pins::input(pin));
     let mut lanes = Vec::with_capacity(track.lanes.len());
     for (number, lane) in (1..).zip(&track.lanes) {
-        let Some(sensor) = lane.sensor else {
-            return unusable(format!("lane {number} has no sensor"));
-        };
+        if main && lane.sensor.is_none() {
+            return refuse(format!("lane {number} has no sensor"));
+        }
         let refuel = match lane.refuel {
             LaneRefuel::StartFinish | LaneRefuel::Nowhere => None,
-            LaneRefuel::Sensor { sensor: Some(pin) } => {
-                Some(RefuelInputs::Sensor(pins::input(pin)))
-            }
+            LaneRefuel::Sensor { sensor: Some(pin) } => here(pin).map(RefuelInputs::Sensor),
             LaneRefuel::Zone {
                 entry: Some(entry),
                 exit: Some(exit),
-            } => Some(RefuelInputs::Zone {
-                entry: pins::input(entry),
-                exit: pins::input(exit),
-            }),
-            LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => {
-                return unusable(format!("lane {number} has no inputs for its refuel point"));
+            } => here(entry)
+                .zip(here(exit))
+                .map(|(entry, exit)| RefuelInputs::Zone { entry, exit }),
+            LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } if main => {
+                return refuse(format!("lane {number} has no inputs for its refuel point"));
             }
+            LaneRefuel::Sensor { .. } | LaneRefuel::Zone { .. } => None,
         };
         let mut timing_points = Vec::with_capacity(lane.timing_points.len());
         for point in &lane.timing_points {
-            let Some(pin) = point.sensor else {
-                return unusable(format!("lane {number} has a timing point without a sensor"));
-            };
-            timing_points.push(pins::input(pin));
+            match point.sensor {
+                Some(pin) => timing_points.extend(here(pin)),
+                None if main => {
+                    return refuse(format!("lane {number} has a timing point without a sensor"));
+                }
+                None => {}
+            }
         }
         let speed_trap = match lane.speed_trap {
             None | Some(SpeedTrap::Sector { .. }) => None,
@@ -268,55 +301,105 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
                 entry: Some(entry),
                 exit: Some(exit),
                 ..
-            }) => Some(SpeedTrapInputs {
-                entry: pins::input(entry),
-                exit: pins::input(exit),
-            }),
-            Some(SpeedTrap::Sensors { .. }) => {
-                return unusable(format!("lane {number} has no inputs for its speed trap"));
+            }) => here(entry)
+                .zip(here(exit))
+                .map(|(entry, exit)| SpeedTrapInputs { entry, exit }),
+            Some(SpeedTrap::Sensors { .. }) if main => {
+                return refuse(format!("lane {number} has no inputs for its speed trap"));
             }
+            Some(SpeedTrap::Sensors { .. }) => None,
         };
         lanes.push(LaneConfig {
-            sensor: Some(pins::input(sensor)),
-            power: lane.power.map(pins::output),
+            sensor: lane.sensor.and_then(here),
+            power: lane.power.filter(|pin| pin.device == id).map(pins::output),
             refuel,
             timing_points,
             speed_trap,
         });
     }
     let mut config = WiringConfig::new(lanes);
+    let chaos = |input: &ChaosInput, lane: Option<usize>| {
+        here(input.pin()).map(|pin| ChaosButton {
+            input: pin,
+            lane,
+            switch: input.kind == ChaosKind::Switch,
+        })
+    };
     config.chaos_buttons = track
         .lanes
         .iter()
         .enumerate()
         .filter_map(|(lane, profile)| {
-            profile.chaos_button.map(|button| ChaosButton {
-                input: pins::input(button.pin()),
-                lane: Some(lane),
-                switch: button.kind == ChaosKind::Switch,
-            })
+            profile
+                .chaos_button
+                .as_ref()
+                .and_then(|button| chaos(button, Some(lane)))
         })
-        .chain(track.chaos_buttons.iter().map(|button| ChaosButton {
-            input: pins::input(button.pin()),
-            lane: None,
-            switch: button.kind == ChaosKind::Switch,
-        }))
+        .chain(
+            track
+                .chaos_buttons
+                .iter()
+                .filter_map(|button| chaos(button, None)),
+        )
         .collect();
-    if let Some(StartLight::Outputs {
-        red, green, yellow, ..
-    }) = main.start_lights.first()
-    {
-        config.start_lights = vec![StartLightOutputs {
-            red: red.iter().copied().map(pins::lamp).collect(),
-            green: green.map(pins::lamp),
-            yellow: yellow.map(pins::lamp),
-        }];
+    config.start_lights = profile
+        .start_lights
+        .iter()
+        .map(|light| match light {
+            StartLight::Outputs {
+                red, green, yellow, ..
+            } => StartLightOutputs {
+                red: red.iter().copied().map(pins::lamp).collect(),
+                green: green.map(pins::lamp),
+                yellow: yellow.map(pins::lamp),
+            },
+        })
+        .collect();
+    // The track profile keeps pins in each device's range; what is left to
+    // check is that no output is wired twice.
+    if let Err(error) = config.validate(u8::MAX, u8::MAX) {
+        return refuse(format!("device \"{id}\": {error}"));
     }
     Wanted::Hardware {
         device,
         config,
         watchdog,
     }
+}
+
+/// The first timing input of `track` on device `id`, as messages name it.
+fn timing_input_on(track: &TrackProfile, id: DeviceId) -> Option<String> {
+    for (number, lane) in (1..).zip(&track.lanes) {
+        let refuel = match lane.refuel {
+            LaneRefuel::Sensor { sensor } => vec![("the refuel sensor", sensor)],
+            LaneRefuel::Zone { entry, exit } => vec![
+                ("the refuel zone entry", entry),
+                ("the refuel zone exit", exit),
+            ],
+            LaneRefuel::StartFinish | LaneRefuel::Nowhere => Vec::new(),
+        };
+        let trap = match lane.speed_trap {
+            Some(SpeedTrap::Sensors { entry, exit, .. }) => vec![
+                ("the speed trap entry", entry),
+                ("the speed trap exit", exit),
+            ],
+            None | Some(SpeedTrap::Sector { .. }) => Vec::new(),
+        };
+        let inputs = std::iter::once(("the sensor", lane.sensor))
+            .chain(refuel)
+            .chain(
+                lane.timing_points
+                    .iter()
+                    .map(|p| ("a timing point", p.sensor)),
+            )
+            .chain(trap);
+        for (what, pin) in inputs {
+            if pin.is_some_and(|pin| pin.device == id) {
+                return Some(format!("{what} of lane {number}"));
+            }
+        }
+    }
+    None
 }
 
 /// Turns the pins of a stored track profile into the wiring's runtime
@@ -1531,18 +1614,168 @@ pub(crate) mod tests {
         );
     }
 
+    /// `legacy_due_track` with a USB box `relays` that pauses the race
+    /// when it fails and has nothing on it yet.
+    fn with_relays() -> TrackProfile {
+        let mut track = legacy_due_track("/dev/ttyACM0");
+        track.devices.push(DeviceProfile::new(
+            relays(),
+            "Relays",
+            ControllerChoice::LegacyUsbBox {
+                box_number: Some(2),
+            },
+        ));
+        track
+    }
+
+    fn relays() -> slotpilot_store::DeviceId {
+        slotpilot_store::DeviceId::new("relays").unwrap()
+    }
+
+    fn lamp(output: u8) -> LampOutput {
+        LampOutput {
+            output,
+            on: slotpilot_store::Level::High,
+        }
+    }
+
+    fn green_light(output: u8) -> StartLight {
+        StartLight::Outputs {
+            red: Vec::new(),
+            green: Some(lamp(output)),
+            yellow: None,
+            yellow_blinks: true,
+        }
+    }
+
+    fn hardware(wanted: &Wanted) -> (&Device, &WiringConfig) {
+        match wanted {
+            Wanted::Hardware { device, config, .. } => (device, config),
+            other => panic!("hardware expected, not {other:?}"),
+        }
+    }
+
+    #[test]
+    fn every_device_gets_every_lane_with_only_its_own_pins() {
+        let mut track = with_relays();
+        track.lanes[0].power.as_mut().unwrap().device = relays();
+        track.chaos_buttons[0].device = relays();
+        track.devices[1].start_lights = vec![green_light(1), green_light(2)];
+        let wanted = wanted_devices(&track);
+        let ids: Vec<_> = wanted.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, [due(), relays()]);
+
+        let (device, due_config) = hardware(&wanted[0].1);
+        assert_eq!(*device, Device::LegacyDue("/dev/ttyACM0".into()));
+        assert_eq!(due_config.lanes.len(), 2);
+        assert_eq!(due_config.lanes[0].sensor.unwrap().number, 1);
+        assert_eq!(due_config.lanes[0].power, None);
+        assert_eq!(due_config.lanes[1].power.unwrap().number, 4);
+        let buttons: Vec<_> = due_config
+            .chaos_buttons
+            .iter()
+            .map(|button| (button.input.number, button.lane))
+            .collect();
+        assert_eq!(buttons, [(5, Some(1))]);
+        assert!(due_config.start_lights.is_empty());
+
+        let (device, relay_config) = hardware(&wanted[1].1);
+        assert_eq!(*device, Device::LegacyUsbBox(Some(2)));
+        assert_eq!(relay_config.lanes.len(), 2);
+        assert!(relay_config.lanes.iter().all(|lane| lane.sensor.is_none()));
+        assert_eq!(relay_config.lanes[0].power.unwrap().number, 3);
+        assert_eq!(relay_config.lanes[1].power, None);
+        let buttons: Vec<_> = relay_config
+            .chaos_buttons
+            .iter()
+            .map(|button| (button.input.number, button.lane))
+            .collect();
+        assert_eq!(buttons, [(6, None)]);
+        assert_eq!(relay_config.start_lights.len(), 2);
+    }
+
+    #[test]
+    fn a_device_without_pins_is_connected_all_the_same() {
+        let wanted = wanted_devices(&with_relays());
+        let (device, config) = hardware(&wanted[1].1);
+        assert_eq!(*device, Device::LegacyUsbBox(Some(2)));
+        assert_eq!(config.lanes.len(), 2);
+        assert!(
+            config
+                .lanes
+                .iter()
+                .all(|lane| *lane == LaneConfig::default())
+        );
+        assert!(config.chaos_buttons.is_empty());
+    }
+
+    #[test]
+    fn timing_inputs_on_a_further_device_are_refused_naming_it() {
+        let refused = |track: &TrackProfile| match &wanted_devices(track)[1].1 {
+            Wanted::Unusable(ControllerKind::LegacyUsbBox, ControllerError::Wiring, detail) => {
+                detail.clone()
+            }
+            other => panic!("refusal expected, not {other:?}"),
+        };
+        let mut sensor = with_relays();
+        sensor.lanes[1].sensor.as_mut().unwrap().device = relays();
+        assert_eq!(
+            refused(&sensor),
+            "device \"relays\" has the sensor of lane 2: timing inputs on a device other than \
+             the main one work from a later version"
+        );
+        // The main device goes on without the lane's sensor.
+        let main = wanted_devices(&sensor);
+        assert_eq!(hardware(&main[0].1).1.lanes[1].sensor, None);
+
+        let on_relays = InputPin {
+            device: relays(),
+            ..pin(7)
+        };
+        let mut refuel = with_relays();
+        refuel.lanes[0].refuel = LaneRefuel::Zone {
+            entry: Some(pin(8)),
+            exit: Some(on_relays),
+        };
+        assert!(refused(&refuel).contains("the refuel zone exit of lane 1"));
+        let mut point = with_relays();
+        point.lanes[0].timing_points = vec![slotpilot_store::TimingPoint {
+            sensor: Some(on_relays),
+        }];
+        assert!(refused(&point).contains("a timing point of lane 1"));
+        let mut trap = with_relays();
+        trap.lanes[1].speed_trap = Some(SpeedTrap::Sensors {
+            entry: Some(on_relays),
+            exit: Some(pin(9)),
+            distance_cm: 40,
+        });
+        assert!(refused(&trap).contains("the speed trap entry of lane 2"));
+        // Also when the device is the simulator.
+        let mut simulated = sensor;
+        simulated.devices[1].connection = ControllerChoice::default();
+        assert!(matches!(
+            &wanted_devices(&simulated)[1].1,
+            Wanted::Unusable(ControllerKind::Simulator, ControllerError::Wiring, _)
+        ));
+    }
+
+    #[test]
+    fn a_lamp_on_an_output_used_already_is_refused() {
+        let mut track = with_relays();
+        track.lanes[0].power.as_mut().unwrap().device = relays();
+        track.devices[1].start_lights = vec![green_light(3)];
+        assert_eq!(
+            wanted_devices(&track)[1].1,
+            Wanted::Unusable(
+                ControllerKind::LegacyUsbBox,
+                ControllerError::Wiring,
+                "device \"relays\": output 3 is wired to a lamp and another load".into()
+            )
+        );
+    }
+
     #[test]
     fn pins_and_start_lights_on_further_devices_are_refused_not_left_out() {
-        let relays = slotpilot_store::DeviceId::new("relays").unwrap();
-        let with_relays = || {
-            let mut track = legacy_due_track("/dev/ttyACM0");
-            track.devices.push(DeviceProfile::new(
-                relays,
-                "Relays",
-                ControllerChoice::LegacyUsbBox { box_number: None },
-            ));
-            track
-        };
         // A further device without pins does not stand in the way.
         assert!(matches!(wanted(&with_relays()), Wanted::Hardware { .. }));
         let refused = |track: &TrackProfile| match wanted(track) {
@@ -1550,34 +1783,25 @@ pub(crate) mod tests {
             other => panic!("refusal expected, not {other:?}"),
         };
         let mut power = with_relays();
-        power.lanes[0].power.as_mut().unwrap().device = relays;
+        power.lanes[0].power.as_mut().unwrap().device = relays();
         assert_eq!(
             refused(&power),
             "device \"relays\" is not the main device: pins and start lights on further \
              devices work from a later version"
         );
         let mut chaos = with_relays();
-        chaos.chaos_buttons[0].device = relays;
+        chaos.chaos_buttons[0].device = relays();
         refused(&chaos);
         let mut lights = with_relays();
-        lights.devices[1].start_lights = vec![StartLight::Outputs {
-            red: Vec::new(),
-            green: Some(LampOutput {
-                output: 1,
-                on: slotpilot_store::Level::High,
-            }),
-            yellow: None,
-            yellow_blinks: true,
-        }];
+        lights.devices[1].start_lights = vec![green_light(1)];
         refused(&lights);
-        // So is a second start light on the main device.
+        // Several start lights on the main device are fine.
         let mut two = with_relays();
-        let light = lights.devices[1].start_lights[0].clone();
-        two.main_device_mut().start_lights = vec![light.clone(), light];
-        assert_eq!(
-            refused(&two),
-            "device \"due\" has 2 start lights: more than one works from a later version"
-        );
+        two.main_device_mut().start_lights = vec![green_light(7), green_light(8)];
+        let Wanted::Hardware { config, .. } = wanted(&two) else {
+            panic!("hardware expected");
+        };
+        assert_eq!(config.start_lights.len(), 2);
         // Also with the simulator as the main device.
         let mut simulated = power;
         simulated.main_device_mut().connection = ControllerChoice::default();
