@@ -149,8 +149,7 @@ pub struct ResultEntry {
     /// The laps as timed, before race control corrected them, each with
     /// the race clock it was completed at (in qualifying the time since
     /// the driver's first pass); to correct them again after the run.
-    /// Missing in practice, in the overall result of a race in heats and
-    /// in results saved before corrections were kept.
+    /// Missing in practice and in the overall result of a race in heats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timed_laps: Vec<ResultTimedLap>,
     /// Laps taken off by penalties; `laps` is without them. In
@@ -163,20 +162,19 @@ pub struct ResultEntry {
     pub disqualified: bool,
     /// Sector times and top speeds of the laps that measured any, by lap
     /// as driven (before corrections). Missing without timing points and
-    /// speed traps, in the overall result of a race in heats and in
-    /// results saved before they were kept.
+    /// speed traps and in the overall result of a race in heats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lap_timing: Vec<ResultLapTiming>,
     /// The scale of the car as the denominator of 1:n (the race profile's,
     /// else the car's), to scale speeds up; missing if unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<u32>,
-    /// The pit stops, in order; missing when none, in the overall result
-    /// of a race in heats and in older results.
+    /// The pit stops, in order; missing when none and in the overall
+    /// result of a race in heats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pit_stops: Vec<ResultPitStop>,
     /// The team of the entry; `driver` is then the driver who started.
-    /// Missing for a single driver and in older results.
+    /// Missing for a single driver.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<ResultTeam>,
     /// Every driver of the team, in the order offered; missing for a
@@ -451,8 +449,7 @@ pub struct ResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pass: Option<PassStatus>,
     /// Where a car refuelled or reached and left its refuel point; only
-    /// for those events, and missing in results saved before refuel points
-    /// apart from start/finish.
+    /// for those events.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<RefuelPlace>,
     /// The penalty (its id in the result's `penalties`) an event about a
@@ -500,9 +497,7 @@ pub struct RaceResult {
     /// `None` for open-ended practice.
     pub length: Option<ResultLength>,
     pub entries: Vec<ResultEntry>,
-    /// Race events in the order they happened; results saved before they
-    /// were kept have none.
-    #[serde(default)]
+    /// Race events in the order they happened.
     pub events: Vec<ResultEvent>,
     /// Every penalty given in the run or afterwards, in order, also those
     /// taken back.
@@ -1118,12 +1113,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn results_saved_before_events_were_kept_still_load() {
+    fn a_result_without_events_is_refused() {
         let mut json: serde_json::Value = serde_json::from_str(&sample().to_json()).unwrap();
         json.as_object_mut().unwrap().remove("events");
-        let read: RaceResult = serde_json::from_value(json).unwrap();
-        assert_eq!(read.events, []);
-        assert_eq!(read.entries, sample().entries);
+        assert!(serde_json::from_value::<RaceResult>(json).is_err());
     }
 
     #[test]

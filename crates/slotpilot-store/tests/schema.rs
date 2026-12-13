@@ -1215,10 +1215,10 @@ fn written_results_match_the_schema() {
     pit_stop.place = Some(slotpilot_store::RefuelPlace::Zone);
     result.events.push(pit_stop);
     check(&result);
-    // Results saved before race events were kept have none.
-    let mut old: Value = serde_json::from_str(&result.to_json()).unwrap();
-    old.as_object_mut().unwrap().remove("events");
-    assert!(validator.is_valid(&old), "{old:#}");
+    // A result always has its events, if none.
+    let mut without: Value = serde_json::from_str(&result.to_json()).unwrap();
+    without.as_object_mut().unwrap().remove("events");
+    assert!(!validator.is_valid(&without), "{without:#}");
 }
 
 /// The sample with penalties of every kind, given after the run.

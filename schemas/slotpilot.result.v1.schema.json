@@ -14,7 +14,8 @@
     "track",
     "race_profile",
     "length",
-    "entries"
+    "entries",
+    "events"
   ],
   "properties": {
     "format": { "const": "slotpilot.result" },
@@ -82,7 +83,7 @@
       "items": { "$ref": "#/$defs/entry" }
     },
     "events": {
-      "description": "Race events in the order they happened, for the analysis. Missing in results saved before they were kept.",
+      "description": "Race events in the order they happened, for the analysis.",
       "type": "array",
       "items": { "$ref": "#/$defs/event" }
     },
@@ -199,7 +200,7 @@
           "items": { "$ref": "#/$defs/seconds" }
         },
         "timed_laps": {
-          "description": "The laps as timed, before race control corrected them, each with the race clock it was completed at (in qualifying the time since the driver's first pass); to correct them again after the run. Missing in practice, in the overall result of a race in heats and in older results.",
+          "description": "The laps as timed, before race control corrected them, each with the race clock it was completed at (in qualifying the time since the driver's first pass); to correct them again after the run. Missing in practice and in the overall result of a race in heats.",
           "type": "array",
           "items": {
             "type": "object",
@@ -227,7 +228,7 @@
           "maximum": 1000
         },
         "pit_stops": {
-          "description": "The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none, in the overall result of a race in heats and in older results.",
+          "description": "The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none and in the overall result of a race in heats.",
           "type": "array",
           "items": {
             "type": "object",
@@ -285,7 +286,7 @@
           "items": { "type": "integer" }
         },
         "lap_timing": {
-          "description": "Sector times and top speeds of the laps that measured any, by lap as driven (before corrections). Missing without timing points and speed traps, in the overall result of a race in heats and in older results.",
+          "description": "Sector times and top speeds of the laps that measured any, by lap as driven (before corrections). Missing without timing points and speed traps and in the overall result of a race in heats.",
           "type": "array",
           "items": {
             "type": "object",
@@ -522,7 +523,7 @@
           "minimum": 1
         },
         "place": {
-          "description": "Only for refuel, refuel_enter and refuel_exit, and missing in results saved before refuel points apart from start/finish: where the car refuelled. start_finish: over the start/finish sensor; sensor: over a refuel sensor of its own; zone: in a refuel zone.",
+          "description": "Only for refuel, refuel_enter and refuel_exit: where the car refuelled. start_finish: over the start/finish sensor; sensor: over a refuel sensor of its own; zone: in a refuel zone.",
           "enum": ["start_finish", "sensor", "zone"]
         },
         "penalty": {

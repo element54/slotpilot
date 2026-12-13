@@ -4579,8 +4579,8 @@ export interface components {
       corrections?: components['schemas']['RaceResultCorrection'][];
       ended_at: components['schemas']['RaceResultUtc'];
       entries: components['schemas']['RaceResultEntry'][];
-      /** @description Race events in the order they happened, for the analysis. Missing in results saved before they were kept. */
-      events?: components['schemas']['RaceResultEvent'][];
+      /** @description Race events in the order they happened, for the analysis. */
+      events: components['schemas']['RaceResultEvent'][];
       /** @constant */
       format: 'slotpilot.result';
       /** @description For a heat: which one. null otherwise. */
@@ -4694,7 +4694,7 @@ export interface components {
       lap_drivers?: number[];
       /** @description Every counted lap, in order; empty in the overall result of a race in heats. */
       lap_times_s: components['schemas']['RaceResultSeconds'][];
-      /** @description Sector times and top speeds of the laps that measured any, by lap as driven (before corrections). Missing without timing points and speed traps, in the overall result of a race in heats and in older results. */
+      /** @description Sector times and top speeds of the laps that measured any, by lap as driven (before corrections). Missing without timing points and speed traps and in the overall result of a race in heats. */
       lap_timing?: {
         lap: number;
         /** @description Sector times by sector, sector 1 first; null for a sector not timed. */
@@ -4708,7 +4708,7 @@ export interface components {
       laps_deducted?: number;
       /** @description Penalty time included in time_s, e.g. for laps on an empty tank. */
       penalty_s: components['schemas']['RaceResultSeconds'];
-      /** @description The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none, in the overall result of a race in heats and in older results. */
+      /** @description The pit stops, in order: stops at the lane's refuel point long enough to count. Missing when none and in the overall result of a race in heats. */
       pit_stops?: {
         /** @description The race clock when the car arrived, in seconds. */
         at_s: number;
@@ -4729,7 +4729,7 @@ export interface components {
       };
       /** @description Races and heats: the race clock when the last counted lap was completed, penalties included. The overall result of a race in heats adds up the heats. null before the first lap, and in practice and qualifying. */
       time_s: components['schemas']['RaceResultOptionalSeconds'];
-      /** @description The laps as timed, before race control corrected them, each with the race clock it was completed at (in qualifying the time since the driver's first pass); to correct them again after the run. Missing in practice, in the overall result of a race in heats and in older results. */
+      /** @description The laps as timed, before race control corrected them, each with the race clock it was completed at (in qualifying the time since the driver's first pass); to correct them again after the run. Missing in practice and in the overall result of a race in heats. */
       timed_laps?: {
         end_s: number;
         time_s: components['schemas']['RaceResultSeconds'];
@@ -4819,7 +4819,7 @@ export interface components {
       /** @description Only for penalty, penalty_revoked, stop_and_go_served and stop_and_go_replaced: the id of the penalty in penalties. */
       penalty?: number;
       /**
-       * @description Only for refuel, refuel_enter and refuel_exit, and missing in results saved before refuel points apart from start/finish: where the car refuelled. start_finish: over the start/finish sensor; sensor: over a refuel sensor of its own; zone: in a refuel zone.
+       * @description Only for refuel, refuel_enter and refuel_exit: where the car refuelled. start_finish: over the start/finish sensor; sensor: over a refuel sensor of its own; zone: in a refuel zone.
        * @enum {unknown}
        */
       place?: 'start_finish' | 'sensor' | 'zone';
