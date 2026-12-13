@@ -81,6 +81,10 @@ pub struct FakeState {
     /// Its settings: the words of each `SETTING` line as `SETTINGS` sends
     /// them (add `settings` to `caps` too).
     pub settings: Vec<Vec<String>>,
+    /// The last command of the active connection, kept to answer it again
+    /// when sent again (section 2): its connection, number, words and the
+    /// lines of its answer.
+    last_command: Option<(u32, u32, Vec<String>, Vec<u8>)>,
     /// Changes collected between `SET BEGIN` and `SET END`, and the code
     /// of the first line refused meanwhile.
     collecting_set: Option<Vec<(String, String)>>,
@@ -285,6 +289,7 @@ impl FakeState {
         self.collecting_set = None;
         self.spoiled_set = None;
         self.nonce = None;
+        self.last_command = None;
     }
 
     /// The bytes to send on the connection being handled.
@@ -581,7 +586,7 @@ impl FakeState {
         match line.kind {
             Kind::Ack => self.acknowledge(id),
             Kind::Nack => self.nack(id),
-            Kind::Command => self.command(id, &words),
+            Kind::Command => self.command_or_repeat(id, &words),
             _ => {}
         }
         // Lines that count (section 2): valid lines on the active
@@ -887,6 +892,41 @@ impl FakeState {
         self.begin_afresh();
     }
 
+    /// Carries out a command, or answers one sent again with the number
+    /// of the last as before: with the same lines, or made afresh for a
+    /// command that changes nothing (section 2). `HELLO` is never kept.
+    fn command_or_repeat(&mut self, id: u32, words: &[String]) {
+        let current = self.current;
+        let word = words.first().map(String::as_str).unwrap_or("");
+        if word != "HELLO"
+            && let Some((connection, number, last, lines)) = self.last_command.clone()
+            && connection == current
+            && number == id
+        {
+            if matches!(
+                last.first().map(String::as_str),
+                Some("INFO" | "CAPS" | "PINS" | "IO" | "SETTINGS" | "PING" | "TIME")
+            ) {
+                self.command(id, &last);
+            } else {
+                self.sending().extend(lines);
+            }
+            return;
+        }
+        let before = self.sending().len();
+        self.command(id, words);
+        if word == "HELLO" || self.current != current {
+            return;
+        }
+        let Some((_, sending)) = self.buffers.get(&current) else {
+            return;
+        };
+        if sending.len() > before {
+            let lines = sending.range(before..).copied().collect();
+            self.last_command = Some((current, id, words.to_vec(), lines));
+        }
+    }
+
     fn command(&mut self, id: u32, words: &[String]) {
         let word = |n: usize| words.get(n).map(String::as_str).unwrap_or("");
         if self.mute.iter().any(|muted| muted == word(0)) {
@@ -939,15 +979,29 @@ impl FakeState {
             }
             "HELLO" => {
                 // The major version the host speaks (section 4.1).
-                match words.get(1).map(String::as_str) {
+                match words
+                    .get(1)
+                    .and_then(|major| crate::message::number::<u16>(major))
+                {
                     None => return self.err(id, "bad_args"),
-                    Some(major) if major != crate::message::MAJOR.to_string() => {
+                    Some(major) if u32::from(major) != crate::message::MAJOR => {
                         let proto = format!("proto={}", self.proto);
                         return self.reply(id, vec!["ERR".into(), "unsupported".into(), proto]);
                     }
                     Some(_) => {}
                 }
-                let resume = field(words, "resume").map(str::to_ascii_uppercase);
+                // `resume=` once, as 16 hex digits in either case.
+                let resumes: Vec<&str> = words[2..]
+                    .iter()
+                    .filter_map(|word| word.strip_prefix("resume="))
+                    .collect();
+                let well_formed =
+                    |id: &&str| id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit());
+                let malformed = words[2..].iter().any(|word| !word.contains('='));
+                if resumes.len() > 1 || !resumes.iter().all(well_formed) || malformed {
+                    return self.err(id, "bad_args");
+                }
+                let resume = resumes.first().map(|id| id.to_ascii_uppercase());
                 match &resume {
                     // Its own session, or the one it kept after a resume.
                     Some(resume)
@@ -1781,6 +1835,7 @@ impl FakeDevice {
             // Every device is safe from power-up (section 4.6).
             safe: true,
             settings: Vec::new(),
+            last_command: None,
             collecting_set: None,
             spoiled_set: None,
             restarting: false,

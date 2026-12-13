@@ -16,18 +16,9 @@ use super::{FakeDevice, FakeState};
 use crate::line::{Kind, Line};
 use crate::message::parse_level;
 
-/// Device vectors the fake does not pass, and why: what it leaves out on
-/// purpose, as a fake for host tests.
-const SKIPPED: &[(&str, &str)] = &[
-    (
-        "repeat.txt",
-        "carries out a command sent again instead of answering it as before (section 2)",
-    ),
-    (
-        "resume.txt",
-        "does not check the form of resume= (section 4.1)",
-    ),
-];
+/// Device vectors the fake does not pass, and why: what it would leave out
+/// on purpose, as a fake for host tests. Empty: it passes them all.
+const SKIPPED: &[(&str, &str)] = &[];
 
 fn folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../osrp/test-vectors/sessions")
