@@ -28,19 +28,6 @@ const SKIPPED: &[(&str, &str)] = &[
         "keeps every event: no full buffer, LOST events or place kept for SAFE (section 4.4)",
     ),
     (
-        "config.txt",
-        "checks configuration lines only for their pin, not their arguments (section 4.3)",
-    ),
-    (
-        "links-held.txt",
-        "wanted levels of held outputs and LINK events on RELEASE only in part (section 4.5)",
-    ),
-    (
-        "outputs.txt",
-        "checks OUT only for configured outputs, not its arguments (section 4.5)",
-    ),
-    ("persist.txt", "no CFG CLEAR (section 4.3)"),
-    (
         "repeat.txt",
         "carries out a command sent again instead of answering it as before (section 2)",
     ),
@@ -51,10 +38,6 @@ const SKIPPED: &[(&str, &str)] = &[
     (
         "resume.txt",
         "does not check the form of resume= (section 4.1)",
-    ),
-    (
-        "safe.txt",
-        "checks configuration lines only for their pin, not their arguments (section 4.3)",
     ),
     (
         "settings-auth.txt",

@@ -15,12 +15,14 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::auth::{Action, Key};
-use crate::cfg::cfg_id;
 use crate::line::{Kind, Line, strip_checksum};
 use crate::message::{field, level_text, parse_level};
 
+mod config;
 #[cfg(test)]
 mod vectors;
+
+use config::Config;
 
 /// How far the fake clock moves on each read without news, in µs.
 const IDLE_STEP_US: u64 = 1_000;
@@ -161,7 +163,11 @@ pub struct FakeState {
     pub outs: Vec<Vec<(u8, Level)>>,
     /// Links: input, output, when, set, latch.
     pub links: Vec<(u8, u8, Level, Level, bool)>,
-    /// Outputs held by a link, with the level `OUT` asked for meanwhile.
+    /// Whether each link of `links` holds its output.
+    holding: Vec<bool>,
+    /// The wanted level of each configured output (section 4.5).
+    wanted: BTreeMap<u8, Level>,
+    /// Outputs held by a link, with their wanted level.
     pub held: BTreeMap<u8, Level>,
     /// Every line the host sent, as text without checksum.
     pub received: Vec<String>,
@@ -201,7 +207,10 @@ pub struct FakeState {
     started: bool,
     /// The next event to send.
     cursor: u32,
-    collecting: Option<Vec<String>>,
+    /// The configuration collected since `CFG BEGIN`, and the code of the
+    /// first line refused meanwhile.
+    collecting: Option<Config>,
+    spoiled: Option<&'static str>,
     idle_reads: u32,
 }
 
@@ -261,29 +270,50 @@ impl FakeState {
     }
 
     /// Enters the safe state; reports it if it was not in it, or always
-    /// with `report_anyway`.
+    /// with `report_anyway`. Every output's wanted level becomes its safe
+    /// level (section 4.6).
     fn enter_safe(&mut self, reason: &str, report_anyway: bool) {
         let was = self.safe;
         self.safe = true;
-        let lines = self
-            .cfg
-            .as_ref()
-            .map(|(lines, _)| lines.clone())
-            .unwrap_or_default();
-        for line in lines {
-            let parts: Vec<&str> = line.split(' ').collect();
-            if let ["OUT", pin, rest @ ..] = parts.as_slice()
-                && let Some(safe) = rest
-                    .iter()
-                    .find_map(|r| r.strip_prefix("safe="))
-                    .and_then(parse_level)
-            {
-                self.outputs.insert(pin.parse().unwrap_or(0), safe);
-            }
-        }
         if (!was || report_anyway) && !self.outputs.is_empty() {
             let at = self.now;
             self.push_event(vec!["SAFE".into(), at.to_string(), reason.into()]);
+        }
+        for output in self.config().outputs {
+            self.wanted.insert(output.pin, output.safe);
+        }
+        self.drive();
+    }
+
+    /// The configuration in force.
+    fn config(&self) -> Config {
+        self.cfg
+            .as_ref()
+            .map(|(lines, _)| Config::from_lines(lines))
+            .unwrap_or_default()
+    }
+
+    /// Whether a link holds the output.
+    fn is_held(&self, output: u8) -> bool {
+        self.links
+            .iter()
+            .zip(&self.holding)
+            .any(|(link, holding)| link.1 == output && *holding)
+    }
+
+    /// Puts every configured output at its level: its safe level while a
+    /// link holds it, else its wanted level (section 4.5).
+    fn drive(&mut self) {
+        self.held.clear();
+        self.outputs.clear();
+        for output in self.config().outputs {
+            let wanted = self.wanted.get(&output.pin).copied().unwrap_or(output.init);
+            if self.is_held(output.pin) {
+                self.held.insert(output.pin, wanted);
+                self.outputs.insert(output.pin, output.safe);
+            } else {
+                self.outputs.insert(output.pin, wanted);
+            }
         }
     }
 
@@ -386,7 +416,7 @@ impl FakeState {
     }
 
     /// The input reports `level`, which it changed to at `at`; its links
-    /// act now.
+    /// act now, in their order.
     fn input_changed_at(&mut self, pin: u8, level: Level, at: u64) {
         self.levels.insert(pin, level);
         self.inputs.insert(pin, level);
@@ -396,16 +426,21 @@ impl FakeState {
             level_text(level).into(),
             at.to_string(),
         ]);
-        for (input, output, when, set, latch) in self.links.clone() {
+        for index in 0..self.links.len() {
+            let (input, output, when, _, latch) = self.links[index];
             if input != pin {
                 continue;
             }
-            if level == when && !self.held.contains_key(&output) {
-                let before = self.outputs.insert(output, set).unwrap_or(Level::Low);
-                self.held.insert(output, before);
-                self.link_event(output, true);
-            } else if level != when && !latch {
-                self.release(output);
+            let was = self.is_held(output);
+            if level == when {
+                self.holding[index] = true;
+            } else if !latch {
+                self.holding[index] = false;
+            }
+            let is = self.is_held(output);
+            if was != is {
+                self.drive();
+                self.link_event(output, is);
             }
         }
     }
@@ -418,13 +453,6 @@ impl FakeState {
             if held { "held" } else { "released" }.into(),
             at.to_string(),
         ]);
-    }
-
-    fn release(&mut self, output: u8) {
-        if let Some(level) = self.held.remove(&output) {
-            self.outputs.insert(output, level);
-            self.link_event(output, false);
-        }
     }
 
     /// Queues any event.
@@ -974,33 +1002,7 @@ impl FakeState {
                 self.started = true;
                 self.cursor = from;
             }
-            "OUT" => {
-                let mut set = Vec::new();
-                for assignment in &words[1..] {
-                    let parsed = assignment
-                        .split_once('=')
-                        .and_then(|(pin, level)| Some((pin.parse().ok()?, parse_level(level)?)));
-                    match parsed {
-                        Some((pin, level)) if self.outputs.contains_key(&pin) => {
-                            set.push((pin, level))
-                        }
-                        _ => return self.err(id, "no_such_pin"),
-                    }
-                }
-                // The first OUT ends the safe state; outputs it does not
-                // name stay at their safe level.
-                self.safe = false;
-                for (pin, level) in &set {
-                    match self.held.get_mut(pin) {
-                        Some(later) => *later = *level,
-                        None => {
-                            self.outputs.insert(*pin, *level);
-                        }
-                    }
-                }
-                self.outs.push(set);
-                self.ok(id, &[]);
-            }
+            "OUT" => self.out(id, words),
             "IO" => {
                 // Every configured pin by ascending number (section 4.5).
                 let mut levels: Vec<(u8, Level)> = self
@@ -1020,19 +1022,7 @@ impl FakeState {
                 let now = self.now.to_string();
                 self.ok(id, &[now]);
             }
-            "RELEASE" => {
-                for output in &words[1..] {
-                    let output = output.parse().unwrap_or(0);
-                    // RELEASE does not end what a switch holds (section 4.5).
-                    let followed = self.links.iter().any(|&(input, out, when, _, latch)| {
-                        out == output && !latch && self.inputs.get(&input) == Some(&when)
-                    });
-                    if !followed {
-                        self.release(output);
-                    }
-                }
-                self.ok(id, &[]);
-            }
+            "RELEASE" => self.release_outputs(id, words),
             "SETTINGS" => {
                 let wanted = words.get(1);
                 if let Some(key) = wanted
@@ -1212,100 +1202,102 @@ impl FakeState {
         self.settling.clear();
         self.inputs.clear();
         // Only a configuration saved survives; it comes into force at
-        // power-up, in the safe state (sections 4.3 and 4.6).
-        if !self.saved {
-            self.cfg = None;
+        // power-up, in the safe state (sections 4.3 and 4.6), after the
+        // event that says so.
+        let saved = self.saved.then(|| self.config());
+        self.cfg = None;
+        self.links.clear();
+        self.holding.clear();
+        self.wanted.clear();
+        self.held.clear();
+        self.outputs.clear();
+        if let Some(config) = saved {
+            if !config.outputs.is_empty() {
+                let at = self.now;
+                self.push_event(vec!["SAFE".into(), at.to_string(), "power".into()]);
+            }
+            self.apply_configuration(&config);
         }
-        let lines = self
-            .cfg
-            .as_ref()
-            .map(|(lines, _)| lines.clone())
-            .unwrap_or_default();
-        self.apply_configuration(&lines);
-        if !self.outputs.is_empty() {
-            let at = self.now;
-            self.push_event(vec!["SAFE".into(), at.to_string(), "power".into()]);
-        }
-        self.hold_links();
     }
 
-    /// Puts the configuration of `lines` in force: inputs keep their level
-    /// or read the pin's, outputs are at their safe level in the safe
-    /// state, else at `init`.
-    fn apply_configuration(&mut self, lines: &[String]) {
-        // Inputs keep the level they have; new ones read the level
-        // they have. A change under way goes on for an input whose
-        // line stays the same.
+    /// Puts `config` in force (sections 4.3 and 4.5): an input whose line
+    /// stays the same keeps its reported level and a change under way,
+    /// any other reads the pin; an output kept with the same safe level
+    /// keeps its wanted level, any other starts at `init`, or at its safe
+    /// level in the safe state; an unchanged link keeps its state, any
+    /// other holds if its input reads `when`. Outputs no longer held are
+    /// released by ascending output, then outputs held now are held in
+    /// the order of the links.
+    fn apply_configuration(&mut self, config: &Config) {
+        let old = self.config();
+        let same_input =
+            |pin: u8| config.input(pin).is_some() && config.input(pin) == old.input(pin);
+        let kept_output = |pin: u8| {
+            config
+                .output(pin)
+                .zip(old.output(pin))
+                .is_some_and(|(new, before)| new.safe == before.safe)
+        };
+        let held_before: Vec<u8> = self.held.keys().copied().collect();
         let before = std::mem::take(&mut self.inputs);
-        let old_lines = self
-            .cfg
-            .as_ref()
-            .map(|(lines, _)| lines.clone())
-            .unwrap_or_default();
-        self.settling.retain(|pin, _| {
-            lines.iter().any(|line| {
-                line.split(' ').nth(1) == Some(pin.to_string().as_str())
-                    && line.starts_with("IN ")
-                    && old_lines.contains(line)
-            })
-        });
+        self.settling.retain(|pin, _| same_input(*pin));
         self.debounce.clear();
-        self.outputs.clear();
-        self.links.clear();
-        self.held.clear();
-        for line in lines {
-            let parts: Vec<&str> = line.split(' ').collect();
-            match parts.as_slice() {
-                ["IN", pin, ..] => {
-                    let pin = pin.parse().unwrap_or(0);
-                    let debounce = parts
-                        .iter()
-                        .find_map(|part| part.strip_prefix("debounce="))
-                        .and_then(|us| us.parse().ok())
-                        .unwrap_or(0);
-                    self.debounce.insert(pin, debounce);
-                    let level = before
-                        .get(&pin)
-                        .or(self.levels.get(&pin))
-                        .copied()
-                        .unwrap_or(Level::High);
-                    self.inputs.insert(pin, level);
-                }
-                ["OUT", pin, rest @ ..] => {
-                    let level = |key: &str| {
-                        rest.iter()
-                            .find_map(|r| r.strip_prefix(key))
-                            .and_then(parse_level)
-                    };
-                    let init = level("init=").unwrap_or(Level::Low);
-                    let safe = level("safe=").unwrap_or(init);
-                    // In the safe state at its safe level, else init.
-                    let now = if self.safe { safe } else { init };
-                    self.outputs.insert(pin.parse().unwrap_or(0), now);
-                }
-                ["LINK", input, output, rest @ ..] => {
-                    let value =
-                        |key: &str| rest.iter().find_map(|r| r.strip_prefix(key)).unwrap_or("");
-                    self.links.push((
-                        input.parse().unwrap_or(0),
-                        output.parse().unwrap_or(0),
-                        parse_level(value("when=")).unwrap_or(Level::Low),
-                        parse_level(value("set=")).unwrap_or(Level::Low),
-                        value("mode=") != "follow",
-                    ));
-                }
-                _ => {}
+        for input in &config.inputs {
+            self.debounce.insert(input.pin, input.debounce);
+            let level = before
+                .get(&input.pin)
+                .filter(|_| same_input(input.pin))
+                .or(self.levels.get(&input.pin))
+                .copied()
+                .unwrap_or(Level::High);
+            self.inputs.insert(input.pin, level);
+        }
+        let mut wanted = BTreeMap::new();
+        for output in &config.outputs {
+            let level = match self.wanted.get(&output.pin) {
+                Some(&level) if kept_output(output.pin) => level,
+                _ if self.safe => output.safe,
+                _ => output.init,
+            };
+            wanted.insert(output.pin, level);
+        }
+        let mut holding = Vec::new();
+        for link in &config.links {
+            let unchanged = self
+                .links
+                .iter()
+                .zip(&self.holding)
+                .find(|((i, o, w, s, l), _)| {
+                    (*i, *o, *w, *s, *l)
+                        == (link.input, link.output, link.when, link.set, link.latch)
+                });
+            let keeps = unchanged.is_some() && same_input(link.input) && kept_output(link.output);
+            holding.push(match unchanged {
+                Some((_, &held)) if keeps => held,
+                _ => self.inputs.get(&link.input) == Some(&link.when),
+            });
+        }
+        self.wanted = wanted;
+        self.links = config
+            .links
+            .iter()
+            .map(|link| (link.input, link.output, link.when, link.set, link.latch))
+            .collect();
+        self.holding = holding;
+        self.cfg = Some((config.canonical(), config.id()));
+        self.drive();
+        for &output in &held_before {
+            if !self.held.contains_key(&output) {
+                self.link_event(output, false);
             }
         }
-    }
-
-    /// Links whose input reads their `when` level hold their output, as
-    /// when a configuration comes into force (section 4.5).
-    fn hold_links(&mut self) {
-        for (input, output, when, set, _) in self.links.clone() {
-            if self.inputs.get(&input) == Some(&when) && !self.held.contains_key(&output) {
-                let before = self.outputs.insert(output, set).unwrap_or(Level::Low);
-                self.held.insert(output, before);
+        let mut held = Vec::new();
+        for (_, output, ..) in self.links.clone() {
+            if self.held.contains_key(&output)
+                && !held_before.contains(&output)
+                && !held.contains(&output)
+            {
+                held.push(output);
                 self.link_event(output, true);
             }
         }
@@ -1314,38 +1306,146 @@ impl FakeState {
     fn configure(&mut self, id: u32, words: &[String]) {
         match words.first().map(String::as_str) {
             Some("BEGIN") => {
-                self.collecting = Some(Vec::new());
+                self.collecting = Some(Config::default());
+                self.spoiled = None;
                 self.ok(id, &[]);
             }
             Some("END") => {
-                let Some(lines) = self.collecting.take() else {
-                    return self.err(id, "bad_args");
+                let mut malformed = false;
+                let mut save = false;
+                for word in &words[1..] {
+                    match word.split_once('=') {
+                        None => malformed = true,
+                        Some(("save", value)) => {
+                            malformed |= value != "0" && value != "1";
+                            save = value == "1";
+                        }
+                        Some(_) => {}
+                    }
+                }
+                let collected = self.collecting.take();
+                let spoiled = self.spoiled.take();
+                if save && !self.caps.iter().any(|cap| cap == "persist") {
+                    return self.err(id, "unsupported");
+                }
+                let Some(config) = collected else {
+                    return self.err(id, "not_configured");
                 };
-                let split: Vec<Vec<&str>> =
-                    lines.iter().map(|line| line.split(' ').collect()).collect();
-                let Some(cfg) = cfg_id(&split) else {
+                if let Some(code) = spoiled {
+                    return self.err(id, code);
+                }
+                if malformed {
                     return self.err(id, "bad_args");
-                };
-                self.apply_configuration(&lines);
-                self.hold_links();
-                self.saved = field(words, "save") == Some("1");
-                self.ok(id, &[format!("cfg={cfg}")]);
-                self.cfg = Some((lines, cfg));
+                }
+                if let Err(code) = config.check() {
+                    return self.err(id, code);
+                }
+                self.apply_configuration(&config);
+                self.saved = save;
+                self.ok(id, &[format!("cfg={}", config.id())]);
             }
-            Some(_) => {
-                let pin_ok = |pin: &str| {
-                    let pin: u8 = pin.parse().unwrap_or(0);
-                    self.pins.iter().any(|(id, ..)| *id == pin)
-                };
-                if matches!(words[0].as_str(), "IN" | "OUT") && !pin_ok(&words[1]) {
-                    return self.err(id, "no_such_pin");
-                }
-                if let Some(lines) = &mut self.collecting {
-                    lines.push(words.join(" "));
-                }
+            Some("CLEAR") => {
+                self.collecting = None;
+                self.spoiled = None;
+                self.apply_configuration(&Config::default());
+                self.cfg = None;
+                self.saved = false;
                 self.ok(id, &[]);
             }
-            None => self.err(id, "bad_args"),
+            Some("IN" | "OUT" | "LINK" | "WATCHDOG") => {
+                let pins = self.pins.clone();
+                let Some(collecting) = self.collecting.as_mut() else {
+                    return self.err(id, "not_configured");
+                };
+                match collecting.add(words, Some(&pins)) {
+                    Ok(()) => self.ok(id, &[]),
+                    Err(code) => {
+                        self.spoiled.get_or_insert(code);
+                        self.err(id, code);
+                    }
+                }
+            }
+            Some("SENSOR") => self.err(id, "unsupported"),
+            _ => self.err(id, "unknown_command"),
+        }
+    }
+
+    /// `OUT <pin>=H|L …` (section 4.5): changes nothing unless every pin
+    /// is fine; ends the safe state.
+    fn out(&mut self, id: u32, words: &[String]) {
+        let mut set: Vec<(u8, Level)> = Vec::new();
+        for assignment in &words[1..] {
+            let parsed = assignment
+                .split_once('=')
+                .and_then(|(pin, level)| Some((config::parse_pin(pin)?, parse_level(level)?)));
+            match parsed {
+                Some((pin, level)) if !set.iter().any(|(p, _)| *p == pin) => set.push((pin, level)),
+                _ => return self.err(id, "bad_args"),
+            }
+        }
+        if set.is_empty() {
+            return self.err(id, "bad_args");
+        }
+        if let Some(code) = self.check_outputs(set.iter().map(|(pin, _)| *pin)) {
+            return self.err(id, code);
+        }
+        // The first OUT ends the safe state; outputs it does not name
+        // stay at their safe level.
+        self.safe = false;
+        for (pin, level) in &set {
+            self.wanted.insert(*pin, *level);
+        }
+        self.drive();
+        self.outs.push(set);
+        self.ok(id, &[]);
+    }
+
+    /// `no_such_pin` or `not_configured` for the first pin that is not an
+    /// output of the configuration in force.
+    fn check_outputs(&self, pins: impl Iterator<Item = u8> + Clone) -> Option<&'static str> {
+        if pins
+            .clone()
+            .any(|pin| !self.pins.iter().any(|(id, ..)| *id == pin))
+        {
+            return Some("no_such_pin");
+        }
+        if pins.into_iter().any(|pin| !self.outputs.contains_key(&pin)) {
+            return Some("not_configured");
+        }
+        None
+    }
+
+    /// `RELEASE <output> …` (section 4.5): ends the latches of each
+    /// output; one no link holds any more takes its wanted level.
+    fn release_outputs(&mut self, id: u32, words: &[String]) {
+        let mut outputs: Vec<u8> = Vec::new();
+        for word in &words[1..] {
+            match config::parse_pin(word) {
+                Some(pin) if !outputs.contains(&pin) => outputs.push(pin),
+                _ => return self.err(id, "bad_args"),
+            }
+        }
+        if outputs.is_empty() {
+            return self.err(id, "bad_args");
+        }
+        if let Some(code) = self.check_outputs(outputs.iter().copied()) {
+            return self.err(id, code);
+        }
+        self.ok(id, &[]);
+        for output in outputs {
+            if !self.is_held(output) {
+                continue;
+            }
+            for index in 0..self.links.len() {
+                let (_, out, _, _, latch) = self.links[index];
+                if out == output && latch {
+                    self.holding[index] = false;
+                }
+            }
+            if !self.is_held(output) {
+                self.drive();
+                self.link_event(output, false);
+            }
         }
     }
 
@@ -1479,6 +1579,8 @@ impl FakeDevice {
             outputs: BTreeMap::new(),
             outs: Vec::new(),
             links: Vec::new(),
+            holding: Vec::new(),
+            wanted: BTreeMap::new(),
             held: BTreeMap::new(),
             received: Vec::new(),
             events: Vec::new(),
@@ -1497,6 +1599,7 @@ impl FakeDevice {
             started: false,
             cursor: 1,
             collecting: None,
+            spoiled: None,
             idle_reads: 0,
         }));
         (FakeDevice(state.clone(), 0), state)
