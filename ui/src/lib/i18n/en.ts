@@ -525,7 +525,6 @@ const en: Record<keyof typeof de, Message> = {
   'osrp.found': 'Devices found',
   'osrp.searching': 'Looking for devices on the network …',
   'osrp.none': 'No device found yet.',
-  'osrp.use': 'Use',
   'osrp.show': 'Show the devices found',
   'osrp.unavailable': 'Searching the network is not possible.',
   'ble.uid_hint':
@@ -533,7 +532,9 @@ const en: Record<keyof typeof de, Message> = {
   'ble.pairing_hint':
     'SlotPilot does not pair. Pair the device once in the operating system’s Bluetooth settings (on a Raspberry Pi with bluetoothctl), after opening the pairing window at the device.',
   'ble.found': 'Devices nearby (Bluetooth LE)',
-  'ble.search': 'Search',
+  'ble.search': 'Search for devices nearby',
+  'ble.show': 'Show the devices found nearby',
+  'ble.without_uid': 'Also found, without a uid, so they cannot be picked:',
   'ble.searching': 'Searching for devices nearby …',
   'ble.not_searched': 'SlotPilot searches only when asked, never during a run.',
   'ble.none': 'No OSRP device found nearby. Is it switched on and close enough?',

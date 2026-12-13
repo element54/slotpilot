@@ -536,7 +536,6 @@ const de = {
   'osrp.found': 'Gefundene Geräte',
   'osrp.searching': 'Suche Geräte im Netzwerk …',
   'osrp.none': 'Noch kein Gerät gefunden.',
-  'osrp.use': 'Übernehmen',
   'osrp.show': 'Gefundene Geräte anzeigen',
   'osrp.unavailable': 'Die Suche im Netzwerk ist nicht möglich.',
   'ble.uid_hint':
@@ -544,7 +543,9 @@ const de = {
   'ble.pairing_hint':
     'SlotPilot koppelt nicht selbst. Das Gerät einmal in den Bluetooth-Einstellungen des Betriebssystems koppeln (auf einem Raspberry Pi mit bluetoothctl), nachdem am Gerät das Kopplungsfenster geöffnet wurde.',
   'ble.found': 'Geräte in der Nähe (Bluetooth LE)',
-  'ble.search': 'Suchen',
+  'ble.search': 'Geräte in der Nähe suchen',
+  'ble.show': 'Gefundene Geräte in der Nähe anzeigen',
+  'ble.without_uid': 'Außerdem gefunden, ohne uid und daher nicht wählbar:',
   'ble.searching': 'Suche Geräte in der Nähe …',
   'ble.not_searched': 'SlotPilot sucht nur auf Wunsch, nie während eines Laufs.',
   'ble.none': 'Kein OSRP-Gerät in der Nähe gefunden. Ist es eingeschaltet und nah genug?',

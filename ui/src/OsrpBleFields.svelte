@@ -1,12 +1,14 @@
 <script lang="ts">
   // Naming an OSRP device over Bluetooth LE by its uid: typed in, or picked
-  // from the devices a search found nearby. The search runs only when
-  // asked (a few seconds) and never during a run.
-  import { type Api, type BleDevice, type BleSearch, failureText } from './lib/api';
+  // in a combo box from the devices a search found nearby, started from
+  // the list's first entry. The search runs only when asked (a few
+  // seconds) and never during a run.
+  import ComboBox from './ComboBox.svelte';
+  import { type Api, type BleSearch, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { bleDeviceName, sortBleDevices } from './lib/osrp';
+  import { bleUidOptions } from './lib/osrpChoice';
   import { poll } from './lib/poll';
-  import BluetoothSearching from '@lucide/svelte/icons/bluetooth-searching';
 
   interface Props {
     api: Api;
@@ -27,6 +29,21 @@
   let error = $state<string | null>(null);
   const devices = $derived(sortBleDevices(search?.devices ?? []));
   const searching = $derived(search?.searching === true);
+  /** Devices found that gave no uid, so cannot be picked. */
+  const withoutUid = $derived(devices.filter((device) => device.uid === null));
+  const id = $props.id();
+
+  /** What the list shows while it has no entries. */
+  const note = $derived(
+    error ??
+      (searching
+        ? t('ble.searching')
+        : search?.error
+          ? t('ble.failed', { reason: search.error })
+          : asked
+            ? t('ble.none')
+            : t('ble.not_searched')),
+  );
 
   async function load() {
     try {
@@ -53,61 +70,42 @@
       error = failureText(reason, t, onloginchange);
     }
   }
-
-  function use(device: BleDevice) {
-    if (device.uid !== null) uid = device.uid;
-  }
 </script>
 
-<label>
-  <span>{t('profiles.uid')}</span>
-  <input bind:value={uid} spellcheck="false" autocomplete="off" {disabled} />
-</label>
+<div class="combo-labelled">
+  <label for="{id}-uid">{t('profiles.uid')}</label>
+  <ComboBox
+    bind:value={uid}
+    id="{id}-uid"
+    options={(query) => bleUidOptions(devices, query, (how) => t(`ble.reached.${how}`))}
+    {note}
+    filters
+    listLabel={t('ble.found')}
+    buttonLabel={t('ble.show')}
+    {disabled}
+    action={{
+      text: searching ? t('ble.searching') : t('ble.search'),
+      disabled: disabled || searching,
+      run: () => void start(),
+    }}
+  />
+</div>
+{#if error}
+  <p class="error" role="alert">{error}</p>
+{:else if searching}
+  <p class="hint" role="status">{t('ble.searching')}</p>
+{:else if search?.error}
+  <p class="error" role="alert">{t('ble.failed', { reason: search.error })}</p>
+{/if}
+{#if withoutUid.length > 0}
+  <p class="hint">
+    {t('ble.without_uid')}
+    {#each withoutUid as device, index (index)}
+      <br />{bleDeviceName(device)} · {t(`ble.reached.${device.reached}`)}{#if device.detail}
+        · {device.detail}{/if}
+    {/each}
+  </p>
+{/if}
 <p class="hint">{t('ble.uid_hint')}</p>
 <p class="hint">{t('ble.pairing_hint')}</p>
-<div class="device-list">
-  <p class="note">
-    {t('ble.found')}
-    <button type="button" class="again" disabled={disabled || searching} onclick={start}>
-      <BluetoothSearching />{t('ble.search')}
-    </button>
-  </p>
-  {#if error}
-    <p class="error" role="alert">{error}</p>
-  {/if}
-  {#if searching}
-    <p class="note" role="status">{t('ble.searching')}</p>
-  {:else if search?.error}
-    <p class="error" role="alert">{t('ble.failed', { reason: search.error })}</p>
-  {:else if devices.length === 0}
-    <p class="note">{asked ? t('ble.none') : t('ble.not_searched')}</p>
-  {/if}
-  {#if devices.length > 0}
-    <ul>
-      {#each devices as device, index (device.uid ?? `?${index}`)}
-        <li class:chosen={device.uid !== null && device.uid === uid.trim().toUpperCase()}>
-          <span>
-            <strong>{bleDeviceName(device)}</strong>
-            <span class="note">
-              {#if device.uid}{device.uid} ·{/if}
-              {t(`ble.reached.${device.reached}`)}{#if device.board}
-                · {device.board}{/if}{#if device.firmware}
-                · {device.firmware}{/if}
-            </span>
-            {#if device.detail}
-              <span class="note">{device.detail}</span>
-            {/if}
-          </span>
-          <button
-            type="button"
-            disabled={disabled || device.uid === null}
-            onclick={() => use(device)}
-          >
-            {t('osrp.use')}
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  <p class="note">{t('ble.search_hint')}</p>
-</div>
+<p class="hint">{t('ble.search_hint')}</p>
