@@ -270,10 +270,15 @@
 
   .wrap {
     flex-wrap: wrap;
-    align-items: end;
+  }
+
+  .wrap > label {
+    flex: 1 1 110px;
   }
 
   .lamp {
+    flex: none;
+    white-space: nowrap;
     padding: 6px 10px;
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -297,6 +302,7 @@
   }
 
   .dot {
+    flex: none;
     width: 12px;
     height: 12px;
     border-radius: 50%;
