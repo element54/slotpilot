@@ -5,8 +5,9 @@
 //! One line per entry, separated by tabs: the host time in UTC with
 //! milliseconds, the controller clock in milliseconds (empty for bytes and
 //! notes, which have none), and the text. Bytes are `→` sent and `←`
-//! received, in hex. Every line is written at once, so a crash loses
-//! nothing.
+//! received, in hex. Every clock sample the service takes from a
+//! controller is a line with its device time and round trip. Every line is
+//! written at once, so a crash loses nothing.
 
 use std::fs::{self, File};
 use std::io::{self, LineWriter, Write};
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::SystemTime;
 
-use slotpilot_cc::TrackEvent;
+use slotpilot_cc::{ClockSample, Controller, ControllerInfo, Drive, Io, Lights, TrackEvent};
 use slotpilot_cc_wiring::{InputEvent, Traffic};
 use slotpilot_core::{LockExt, Timestamp};
 use slotpilot_store::utc_timestamp;
@@ -152,6 +153,15 @@ impl ControllerLog {
         }
     }
 
+    /// `controller`, writing every clock sample the service takes from
+    /// it.
+    pub fn controller(&self, controller: Arc<dyn Controller>) -> Arc<dyn Controller> {
+        Arc::new(LoggedController {
+            inner: controller,
+            log: self.clone(),
+        })
+    }
+
     fn entry(&self, clock_ms: Option<u64>, text: &str) {
         let clock = clock_ms.map(|ms| ms.to_string()).unwrap_or_default();
         let prefix = self.prefix.as_deref().unwrap_or("");
@@ -175,6 +185,57 @@ impl ControllerLog {
             );
         }
     }
+}
+
+/// A controller whose clock samples go to the log as they are taken.
+struct LoggedController {
+    inner: Arc<dyn Controller>,
+    log: ControllerLog,
+}
+
+impl Controller for LoggedController {
+    fn now(&self) -> Timestamp {
+        self.inner.now()
+    }
+
+    fn set_power(&self, power: &[bool]) {
+        self.inner.set_power(power);
+    }
+
+    fn set_drive(&self, drive: Drive) {
+        self.inner.set_drive(drive);
+    }
+
+    fn set_lights(&self, lights: Lights) {
+        self.inner.set_lights(lights);
+    }
+
+    fn io(&self) -> Option<Io> {
+        self.inner.io()
+    }
+
+    fn info(&self) -> ControllerInfo {
+        self.inner.info()
+    }
+
+    fn clock_sample(&self) -> Option<ClockSample> {
+        let sample = self.inner.clock_sample()?;
+        let (clock, text) = sample_text(&sample);
+        self.log.entry(clock, &text);
+        Some(sample)
+    }
+}
+
+/// The controller clock in milliseconds of a clock sample, and its round
+/// trip.
+fn sample_text(sample: &ClockSample) -> (Option<u64>, String) {
+    (
+        Some(sample.device.as_millis()),
+        format!(
+            "clock sample, round trip {} µs",
+            sample.round_trip().as_micros()
+        ),
+    )
 }
 
 /// `controller-<UTC start time>.log`, without colons, which Windows does

@@ -1413,7 +1413,7 @@ fn logged_legacy_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
     });
     let connection = Connection {
         events: log.relay(legacy.connection.events),
-        controller: legacy.connection.controller,
+        controller: log.controller(legacy.connection.controller),
     };
     Opened::from(due::LegacyDue {
         connection,
@@ -1435,7 +1435,7 @@ fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
     });
     let connection = Connection {
         events: log.relay(device.connection.events),
-        controller: device.connection.controller,
+        controller: log.controller(device.connection.controller),
     };
     Opened::from(osrp::Osrp {
         connection,
@@ -1461,7 +1461,7 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
     });
     let connection = Connection {
         events: log.relay(usb_box.connection.events),
-        controller: usb_box.connection.controller,
+        controller: log.controller(usb_box.connection.controller),
     };
     Opened::from(usbbox::LegacyUsbBox {
         connection,
@@ -2612,6 +2612,11 @@ pub(crate) mod tests {
             Ok(TrackEvent::Pass { lane: 0, .. })
         ));
         log_with(&log, "\tpass, lane 1\n");
+        let sample = opened.connection.controller.clock_sample().unwrap();
+        log_with(
+            &log,
+            &format!("\t{}\tclock sample, round trip ", sample.device.as_millis()),
+        );
         state.lock().unwrap().unplugged = true;
         assert_eq!(
             opened.connection.events.recv_timeout(WAIT).err(),
