@@ -1,7 +1,7 @@
 //! The host's side of the OSRP session vectors: every conversation in the
 //! specification's `test-vectors/sessions` that is meant for hosts is
-//! played to the connector, which plays the device, as the README there
-//! says (as of the specification's commit `c01d1ec`).
+//! played to the connector, which plays the device, with the directives
+//! of the README there.
 
 use std::collections::{HashMap, VecDeque};
 use std::fs;
