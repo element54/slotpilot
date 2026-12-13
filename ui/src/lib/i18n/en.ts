@@ -1396,6 +1396,11 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.speech_unavailable': 'The service has no speech output installed.',
   'connector_test.page': 'Test connector',
   'connector_test.title': 'Test a connector',
+  'connector_test.of_device':
+    'Testing the device “{name}” of the track profile as it is set up there.',
+  'connector_test.of_device_changed':
+    'The fields differ from the device “{name}” of the track profile; what is entered is tested.',
+  'connector_test.device': 'Device {device}',
   'connector_test.intro':
     "Connect a connector with settings typed in freely and follow what it reports: every change of level with the controller's time. An OSRP device's pins can each be set up as an input or an output. Passes and chaos buttons are tested on the page Test track profile. In setup only. A test of the Legacy Arduino Due or the Legacy USB-Box takes its connection: the service drops its own connection and connects again after the test; until then no run can start.",
   'connector_test.kind': 'Connector',

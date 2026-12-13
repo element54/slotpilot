@@ -14,6 +14,7 @@
   import { isLightProblem } from './lib/startLightList';
   import { deviceStatuses } from './lib/deviceStatus';
   import { devicesSummary } from './lib/devices';
+  import { deviceTestUrl } from './lib/connectorTest';
   import type { DeviceStatus } from './lib/protocol';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { sameEditor, type Editor } from './lib/menu';
@@ -49,6 +50,8 @@
     trackProblems,
     trackTabs,
     hasWiredDevice,
+    connectionFile,
+    type DeviceForm,
     type LaneForm,
     type TrackTab,
     type RaceTab,
@@ -271,6 +274,18 @@
     return summary.others === 0
       ? main
       : t('profiles.devices.summary_more', { main, count: summary.others });
+  }
+
+  /** Opens the connector test with the device's fields filled in, in a
+   * new tab, so the form keeps what was changed and not saved yet. */
+  function testDevice(device: DeviceForm) {
+    const url = deviceTestUrl({
+      device: device.id,
+      name: device.name.trim() || device.id,
+      connection: connectionFile(device),
+      lanes: track.lanes.length,
+    });
+    window.open(url, '_blank', 'noopener');
   }
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
@@ -1008,6 +1023,7 @@
             bind:track
             known={knownPins}
             status={trackStatus}
+            ontest={testDevice}
             {onloginchange}
           />
           <section class="occupancy">

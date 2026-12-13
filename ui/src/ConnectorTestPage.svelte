@@ -4,7 +4,7 @@
   // wanted) in a table of its pins: an OSRP device's pins set up as
   // chosen, a legacy controller's as they are; switch outputs, press the
   // simulator's buttons. Administrators only, in setup only.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import {
     type Api,
     type ConnectorLogEntry,
@@ -19,7 +19,9 @@
     pinChoices,
     pinRows,
     pinsChanged,
+    namesDevice,
     testSpec,
+    type DeviceTest,
     type PinDraft,
     type PinRow,
   } from './lib/connectorTest';
@@ -34,7 +36,7 @@
   import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
-  import { SIMULATOR_LANES } from './lib/profiles';
+  import { SIMULATOR_LANES, connectionFormFrom } from './lib/profiles';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
@@ -46,25 +48,38 @@
     t: (key: MessageKey, params?: Params) => string;
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
+    /** A device of a track profile to test, its fields filled in from it
+     * (the track profile editor opens the page so); they may still be
+     * changed freely. */
+    test?: DeviceTest | null;
   }
 
-  let { api, t, onloginchange }: Props = $props();
+  let { api, t, onloginchange, test = null }: Props = $props();
 
   /** How often the status and the log are fetched. */
   const POLL_MS = 200;
 
+  /** A device handed over to be tested, its fields filled in once. */
+  const handed = untrack(() => test);
+  const given = handed === null ? null : connectionFormFrom(handed.connection);
+
   // The settings, as typed in.
-  let kind = $state<ConnectionKind>('legacy_arduino_due');
+  let kind = $state<ConnectionKind>(given?.kind ?? 'legacy_arduino_due');
   // An OSRP device on the network.
-  let tcpBy = $state<'address' | 'uid'>('uid');
-  let host = $state('');
-  let tcpPort = $state<number | null>(null);
-  let uid = $state('');
-  let port = $state('');
+  let tcpBy = $state<'address' | 'uid'>(given?.tcpBy ?? 'uid');
+  let host = $state(given?.host ?? '');
+  let tcpPort = $state<number | null>(given?.tcpPort ?? null);
+  let uid = $state(given?.uid ?? '');
+  let port = $state(given?.port ?? '');
   /** `null`: the only box plugged in. */
-  let boxNumber = $state<number | null>(null);
-  let simLanes = $state(2);
+  let boxNumber = $state<number | null>(given?.boxNumber ?? null);
+  let simLanes = $state(handed === null ? 2 : Math.min(handed.lanes, SIMULATOR_LANES));
   let raw = $state(false);
+
+  /** Whether the fields still name the device handed over. */
+  const ofDevice = $derived(
+    namesDevice({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }, handed),
+  );
 
   let status = $state<ConnectorTestStatus | null>(null);
   let log = $state<ConnectorLogEntry[]>([]);
@@ -120,8 +135,9 @@
 
   void (async () => {
     await ask();
-    // Settings of a test under way, so that they show what runs.
-    if (status?.kind) {
+    // Settings of a test under way, so that they show what runs, unless a
+    // device was handed over to be tested.
+    if (status?.kind && handed === null) {
       kind = status.kind;
       if (status.port !== null && status.kind !== 'osrp_tcp' && status.kind !== 'osrp_ble') {
         port = status.port;
@@ -144,7 +160,12 @@
   }
 
   function connect() {
-    const spec = testSpec({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }, simLanes, raw);
+    const spec = testSpec(
+      { kind, port, tcpBy, host, tcpPort, uid, boxNumber },
+      simLanes,
+      raw,
+      handed,
+    );
     log = [];
     draft = {};
     void act(() => api.startConnectorTest(spec));
@@ -201,6 +222,13 @@
 <section class="panel wide">
   <h2>{t('connector_test.title')}</h2>
   <p class="muted">{t('connector_test.intro')}</p>
+  {#if handed}
+    <p class="hint">
+      {t(ofDevice ? 'connector_test.of_device' : 'connector_test.of_device_changed', {
+        name: handed.name,
+      })}
+    </p>
+  {/if}
 
   <form
     class="settings"
@@ -262,6 +290,9 @@
         >
           {t(`connector_test.state.${status.state}`)}
         </span>
+        {#if status.device}
+          {t('connector_test.device', { device: status.device })} ·
+        {/if}
         {#if status.kind}
           {t(controllerKindKey(status.kind))}{#if status.port}
             · <code>{status.port}</code>{/if}{#if status.box_number !== null}

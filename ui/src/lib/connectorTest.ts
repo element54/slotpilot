@@ -2,8 +2,15 @@
 // connect, the pin table (what each pin can be and is set up as, its level)
 // and the log, on screen and as a text file to download.
 
-import type { ConnectorLogEntry, ConnectorTestSpec, ConnectorTestStatus } from './api';
-import { controllerFile, type ConnectionForm } from './controllerConnection';
+import type {
+  ConnectorLogEntry,
+  ConnectorTestSpec,
+  ConnectorTestStatus,
+  TrackController,
+} from './api';
+import { connectionKinds, controllerFile, type ConnectionForm } from './controllerConnection';
+import { pageUrl } from './menu';
+import { DEVICE_ID, connectionFormFrom } from './profiles';
 import type { components } from './api-types';
 import { pad } from './format';
 import { pinText, type PinName } from './wiring';
@@ -16,11 +23,78 @@ type Schemas = components['schemas'];
 type PinMode = Schemas['TestPinMode'];
 type PinPull = Schemas['TestPinPull'];
 
+/** A device of a track profile to test, as the track profile editor hands
+ * it to the connector test page: its id and name, its connection as the
+ * profile names it, and the track's lanes (for the simulator). */
+export interface DeviceTest {
+  device: string;
+  name: string;
+  connection: TrackController;
+  lanes: number;
+}
+
+/** The address of the connector test page with `test` chosen. */
+export function deviceTestUrl(test: DeviceTest): string {
+  const params = new URLSearchParams({
+    device: test.device,
+    name: test.name,
+    connection: JSON.stringify(test.connection),
+    lanes: String(test.lanes),
+  });
+  return `${pageUrl('connector_test')}?${params}`;
+}
+
+/** The device to test that an address's query names (`deviceTestUrl`);
+ * `null` for none or one that does not read as such. */
+export function deviceTestFrom(search: string): DeviceTest | null {
+  const params = new URLSearchParams(search);
+  const device = params.get('device');
+  const raw = params.get('connection');
+  const lanes = Number(params.get('lanes') ?? '');
+  if (device === null || !DEVICE_ID.test(device) || raw === null) return null;
+  if (!Number.isInteger(lanes) || lanes < 1) return null;
+  let connection: unknown;
+  try {
+    connection = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof connection !== 'object' || connection === null || !('kind' in connection)) {
+    return null;
+  }
+  if (!(connectionKinds as readonly unknown[]).includes(connection.kind)) return null;
+  return {
+    device,
+    name: params.get('name') ?? device,
+    connection: connection as TrackController,
+    lanes,
+  };
+}
+
+/** Whether the fields still name the device to test, as filled in from it. */
+export function namesDevice(form: ConnectionForm, test: DeviceTest | null): boolean {
+  if (test === null) return false;
+  const named = controllerFile(connectionFormFrom(test.connection));
+  return JSON.stringify(controllerFile(form)) === JSON.stringify(named);
+}
+
 /** What the service is asked to test: the connection the fields name, as
- * a track profile's device names it, with `lanes` for the simulator only. */
-export function testSpec(form: ConnectionForm, lanes: number, raw: boolean): ConnectorTestSpec {
-  const connection = controllerFile(form);
-  return connection.kind === 'simulator' ? { connection, lanes, raw } : { connection, raw };
+ * a track profile's device names it, with `lanes` for the simulator only.
+ * While the fields name the device `test` of a track profile, its whole
+ * connection (with the watchdog time, the simulator's options) and its
+ * id. */
+export function testSpec(
+  form: ConnectionForm,
+  lanes: number,
+  raw: boolean,
+  test: DeviceTest | null = null,
+): ConnectorTestSpec {
+  const named = namesDevice(form, test) ? test : null;
+  const connection = named?.connection ?? controllerFile(form);
+  const device = named ? { device: named.device } : {};
+  return connection.kind === 'simulator'
+    ? { connection, lanes, ...device, raw }
+    : { connection, ...device, raw };
 }
 
 /** A row of the pin table: what a pin can be set up as, what it is and its

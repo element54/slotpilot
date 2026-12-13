@@ -9,10 +9,15 @@ import {
   pinRows,
   pinsChanged,
   testSpec,
+  deviceTestFrom,
+  deviceTestUrl,
+  namesDevice,
+  type DeviceTest,
   type PinRow,
   LOG_LIMIT,
 } from './connectorTest';
 import { translate } from './i18n';
+import { connectionFile, connectionFormFrom, newDeviceForm } from './profiles';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -44,6 +49,75 @@ describe('testSpec', () => {
       raw: false,
     });
     expect(testSpec({ ...fields, kind: 'legacy_usb_box' }, 3, false)).not.toHaveProperty('lanes');
+  });
+});
+
+describe('testing a device of a track profile', () => {
+  const relays = {
+    ...newDeviceForm('relays', 'Relays', 'osrp_serial'),
+    port: 'COM4',
+    watchdogS: 5,
+  };
+  const test: DeviceTest = {
+    device: 'relays',
+    name: 'Relays',
+    connection: connectionFile(relays),
+    lanes: 4,
+  };
+
+  it('goes to the connector test with the device in the address', () => {
+    const url = deviceTestUrl(test);
+    expect(url.startsWith('/connector-test?')).toBe(true);
+    expect(deviceTestFrom(url.slice(url.indexOf('?')))).toEqual(test);
+  });
+
+  it('reads no device from an address without one or with nonsense', () => {
+    expect(deviceTestFrom('')).toBeNull();
+    expect(deviceTestFrom('?device=relays&connection=nope&lanes=2')).toBeNull();
+    expect(
+      deviceTestFrom('?device=Bad%20Id&connection=%7B%22kind%22%3A%22simulator%22%7D&lanes=2'),
+    ).toBeNull();
+    expect(
+      deviceTestFrom('?device=x&connection=%7B%22kind%22%3A%22toaster%22%7D&lanes=2'),
+    ).toBeNull();
+    expect(
+      deviceTestFrom('?device=x&connection=%7B%22kind%22%3A%22simulator%22%7D&lanes=0'),
+    ).toBeNull();
+  });
+
+  it('sends the whole connection and the device while the fields name it', () => {
+    const form = connectionFormFrom(test.connection);
+    expect(namesDevice(form, test)).toBe(true);
+    expect(testSpec(form, 2, false, test)).toEqual({
+      connection: { kind: 'osrp_serial', port: 'COM4', watchdog_s: 5 },
+      device: 'relays',
+      raw: false,
+    });
+  });
+
+  it('tests what is typed once the fields name another connection', () => {
+    const form = { ...connectionFormFrom(test.connection), port: 'COM5' };
+    expect(namesDevice(form, test)).toBe(false);
+    expect(testSpec(form, 2, false, test)).toEqual({
+      connection: { kind: 'osrp_serial', port: 'COM5' },
+      raw: false,
+    });
+  });
+
+  it('gives the simulator of a track profile its options and lanes', () => {
+    const simulator = { ...newDeviceForm('sim', 'Simulator', 'simulator'), simHalts: true };
+    const sim: DeviceTest = {
+      device: 'sim',
+      name: 'Simulator',
+      connection: connectionFile(simulator),
+      lanes: 4,
+    };
+    expect(testSpec(connectionFormFrom(sim.connection), 4, true, sim)).toEqual({
+      connection: { kind: 'simulator', halts: true },
+      lanes: 4,
+      device: 'sim',
+      raw: true,
+    });
   });
 });
 

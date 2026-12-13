@@ -67,6 +67,7 @@
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
   import { deviceLabel, deviceLevel } from './lib/deviceStatus';
+  import { deviceTestFrom } from './lib/connectorTest';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
   import {
@@ -89,6 +90,11 @@
   const startPlace = placeFromPath(window.location.pathname);
   /** The page shown, chosen in the side menu; links name it by its path. */
   let page = $state<Page>(startPlace.page);
+  /** A device of a track profile handed to the connector test in the
+   * address (the track profile editor opens it so), read before the
+   * address loses its query. */
+  const deviceTest =
+    startPlace.page === 'connector_test' ? deviceTestFrom(window.location.search) : null;
   /** The form a list page shows instead of its table (`null`: the table);
    * it has a path of its own too. */
   let editor = $state<Editor | null>(startPlace.editor);
@@ -625,7 +631,7 @@
     {:else if page === 'track_test' && me?.state === 'logged_in'}
       <TrackTestPage {api} {t} onloginchange={recheckLogin} />
     {:else if page === 'connector_test' && me?.state === 'logged_in'}
-      <ConnectorTestPage {api} {t} onloginchange={recheckLogin} />
+      <ConnectorTestPage {api} {t} onloginchange={recheckLogin} test={deviceTest} />
     {:else if page === 'backup' && me?.state === 'logged_in'}
       <BackupPage
         {api}

@@ -1412,6 +1412,11 @@ const de = {
   'api_error.speech_unavailable': 'Im Dienst ist keine Sprachausgabe installiert.',
   'connector_test.page': 'Connector testen',
   'connector_test.title': 'Connector testen',
+  'connector_test.of_device':
+    'Getestet wird das Gerät „{name}“ des Bahnprofils, wie es dort eingestellt ist.',
+  'connector_test.of_device_changed':
+    'Die Felder weichen vom Gerät „{name}“ des Bahnprofils ab; getestet wird, was eingetragen ist.',
+  'connector_test.device': 'Gerät {device}',
   'connector_test.intro':
     'Einen Connector mit frei eingetragenen Einstellungen verbinden und mitlesen, was er meldet: jede Pegeländerung mit der Zeit der Zentrale. Bei einem OSRP-Gerät lässt sich jeder Pin als Eingang oder Ausgang einrichten. Durchfahrten und Chaos-Taster prüft die Seite „Bahnprofil testen“. Nur in der Vorbereitung. Ein Test des Legacy Arduino Due oder der Legacy USB-Box übernimmt deren Anschluss: Der Dienst trennt seine eigene Verbindung und verbindet sich nach dem Test wieder; so lange kann kein Lauf starten.',
   'connector_test.kind': 'Connector',

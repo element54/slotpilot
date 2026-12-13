@@ -585,6 +585,12 @@ export function trackFormFrom(file: TrackFile): TrackForm {
   };
 }
 
+/** The fields of a device with the connection `connection` (a device
+ * file's), e.g. to fill the connector test's fields. */
+export function connectionFormFrom(connection: ControllerFile): DeviceForm {
+  return deviceForm({ id: '', name: '', connection });
+}
+
 /** A device's form from its file. */
 function deviceForm(file: DeviceFile): DeviceForm {
   const connection = file.connection;
@@ -727,7 +733,7 @@ function tcpForm(
 
 /** A device's connection, with what only a track profile sets: the
  * simulator's options, an OSRP device's watchdog time unless the usual. */
-function connectionFile(device: DeviceForm): ControllerFile {
+export function connectionFile(device: DeviceForm): ControllerFile {
   if (device.kind === 'simulator') {
     return {
       kind: 'simulator',
