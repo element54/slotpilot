@@ -1227,6 +1227,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.fuel_low': 'The warning level must be from 0 to 100 %.',
   'profiles.problem.fuel_refuel':
     'The refuel amount must be above 0, a fixed amount at most 100 %.',
+  'profiles.problem.lights_roll_out': 'The grace time after a pause must not be negative.',
   'profiles.problem.fuel_delay': 'The delay must not be negative.',
   'profiles.problem.fuel_penalty': 'The penalty must be above 0 seconds.',
   'profiles.problem.penalty_stand': 'The stop and go must stand for more than 0 seconds.',
@@ -1257,6 +1258,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.lights_race': 'Before every race and every heat',
   'profiles.lights_qualifying': 'Before every qualifying run',
   'profiles.lights_resume': 'Before resuming after a pause or chaos',
+  'profiles.lights_power': 'Track power on while the lights count down',
+  'profiles.lights_power_hint':
+    'On: whoever leaves too early makes a false start. Off: the power comes only with the start.',
+  'profiles.lights_roll_out': 'Grace time after a pause (s)',
+  'profiles.lights_roll_out_hint':
+    'For this long after a pause or chaos began, a pass while resuming is no false start, since the cars still roll out.',
   'profiles.lights_false_start': 'False start (pass on red)',
   'profiles.lights_false_start.abort': 'Call off the start',
   'profiles.lights_false_start.report': 'Only announce it, the start goes ahead',

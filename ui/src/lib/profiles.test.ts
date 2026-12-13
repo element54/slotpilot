@@ -1296,8 +1296,22 @@ describe('start lights', () => {
 
   it('survive the form unchanged', () => {
     const lights: RaceFile['start_lights'][] = [
-      { race: true, qualifying: true, resume: true, false_start: 'abort' },
-      { race: true, qualifying: false, resume: false, false_start: 'report' },
+      {
+        race: true,
+        qualifying: true,
+        resume: true,
+        power: true,
+        roll_out_s: 2,
+        false_start: 'abort',
+      },
+      {
+        race: true,
+        qualifying: false,
+        resume: false,
+        power: false,
+        roll_out_s: 0,
+        false_start: 'report',
+      },
     ];
     for (const start_lights of lights) {
       const file = { ...raceFile, start_lights };
@@ -1311,8 +1325,20 @@ describe('start lights', () => {
       race: true,
       qualifying: true,
       resume: true,
+      power: true,
+      roll_out_s: 2,
       false_start: 'abort',
     });
+  });
+
+  it('refuse a grace time that is missing or negative', () => {
+    const form = raceFormFrom({ ...raceFile, start_lights: {} });
+    const keys = () => raceProblems(form).map((p) => p.key);
+    expect(keys()).not.toContain('profiles.problem.lights_roll_out');
+    for (const wrong of [null, -1]) {
+      form.lightsRollOutS = wrong;
+      expect(keys()).toContain('profiles.problem.lights_roll_out');
+    }
   });
 });
 

@@ -335,10 +335,6 @@ pub struct SetupChoices {
     pub qualifying_result: Option<Vec<i64>>,
 }
 
-/// How long after a pause began the cars may still roll over
-/// start/finish without making a false start of the resume.
-const ROLL_OUT: Duration = Duration::from_secs(2);
-
 /// A command that waits for the start lights.
 struct Countdown {
     /// `Start` or `Resume`.
@@ -2836,13 +2832,17 @@ impl Session {
     /// out. A controller with start lights of its own says so itself.
     ///
     /// A countdown to resume may begin while the cars still roll out, e.g.
-    /// after a chaos switch that was on only for a moment: within
-    /// [`ROLL_OUT`] of the pause a pass is none.
+    /// after a chaos switch that was on only for a moment: for as long
+    /// after the pause began as the race profile says, a pass is none.
     fn false_start(&mut self, lane: usize, at: Timestamp) {
+        let roll_out = self
+            .profile()
+            .start_lights
+            .map_or(Duration::ZERO, |lights| lights.roll_out);
         let rolling_out = self
             .paused_at
             .and_then(|paused| at.since(paused))
-            .is_some_and(|since| since < ROLL_OUT);
+            .is_some_and(|since| since < roll_out);
         if self.countdown.as_ref().is_some_and(|c| {
             matches!(c.lights, Sequence::Own(_)) && !(c.command == Command::Resume && rolling_out)
         }) {
@@ -3982,12 +3982,17 @@ impl Session {
                 _ => Vec::new(),
             },
             track_power: self.recovery.is_none()
-                && self.countdown.is_none()
                 && self.chaos_switches.is_empty()
-                && matches!(
-                    state,
-                    RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
-                ),
+                && if self.countdown.is_some() {
+                    self.profile()
+                        .start_lights
+                        .is_some_and(|lights| lights.power)
+                } else {
+                    matches!(
+                        state,
+                        RaceStatus::Setup | RaceStatus::BetweenRuns | RaceStatus::Running
+                    )
+                },
             chaos_switches: {
                 let mut on: Vec<_> = self.chaos_switches.iter().map(|&(_, lane)| lane).collect();
                 on.sort();
@@ -7434,8 +7439,28 @@ mod tests {
     }
 
     #[test]
-    fn track_power_is_off_while_the_start_lights_count_down() {
+    fn track_power_stays_on_while_the_start_lights_count_down() {
         let mut setup = with_lights(FalseStart::Abort);
+        setup.command_at(0, Command::Start).unwrap();
+        assert!(power(&setup));
+        // Called off, before a start: cars can drive to the grid again.
+        setup.command_at(1_000, Command::Pause).unwrap();
+        assert!(power(&setup));
+        setup.command_at(2_000, Command::Start).unwrap();
+        tick_at(&mut setup, 6_200);
+        setup.command_at(7_000, Command::Pause).unwrap();
+        assert!(!power(&setup));
+        setup.command_at(10_000, Command::Resume).unwrap();
+        assert!(power(&setup));
+        // A false start calls the resume off: still paused, so no power.
+        setup.pass(0, 11_000);
+        assert!(!setup.session.counting_down());
+        assert!(!power(&setup));
+    }
+
+    #[test]
+    fn track_power_can_wait_for_the_start_lights_to_go_out() {
+        let mut setup = with_late_power(FalseStart::Abort);
         setup.command_at(0, Command::Start).unwrap();
         assert!(!power(&setup));
         tick_at(&mut setup, 4_200);
@@ -7820,15 +7845,29 @@ mod tests {
             race: true,
             qualifying: true,
             resume: true,
+            power: true,
             false_start,
+            roll_out: Duration::from_secs(2),
         }
     }
 
     /// A two-lane session whose starts wait for the start lights; the
     /// lights go out 4.2 s after the countdown begins.
     fn with_lights(false_start: FalseStart) -> Setup {
+        with_light_settings(lights(false_start))
+    }
+
+    /// `with_lights`, the track power coming only with the start.
+    fn with_late_power(false_start: FalseStart) -> Setup {
+        with_light_settings(StartLightSettings {
+            power: false,
+            ..lights(false_start)
+        })
+    }
+
+    fn with_light_settings(lights: StartLightSettings) -> Setup {
         let mut profile = race_profile("r", RaceMode::Laps(10));
-        profile.start_lights = Some(lights(false_start));
+        profile.start_lights = Some(lights);
         let mut setup = with_profile(profile);
         setup.session.hold = || 0.0;
         setup
@@ -7979,6 +8018,22 @@ mod tests {
                 aborted: true
             }]
         );
+    }
+
+    #[test]
+    fn the_race_profile_says_how_long_cars_may_roll_out() {
+        for (roll_out, counting) in [(0, false), (1_900, false), (1_901, true)] {
+            let mut setup = with_light_settings(StartLightSettings {
+                roll_out: Duration::from_millis(roll_out),
+                ..lights(FalseStart::Abort)
+            });
+            setup.command_at(0, Command::Start).unwrap();
+            tick_at(&mut setup, 4_200);
+            setup.command_at(10_000, Command::Pause).unwrap();
+            setup.command_at(10_100, Command::Resume).unwrap();
+            setup.pass(1, 11_900);
+            assert_eq!(setup.session.counting_down(), counting, "{roll_out} ms");
+        }
     }
 
     #[test]
@@ -8212,7 +8267,9 @@ mod tests {
             race: true,
             qualifying: false,
             resume: false,
+            power: true,
             false_start: FalseStart::Abort,
+            roll_out: Duration::from_secs(2),
         });
         let mut setup = with_profile(profile);
         setup.session.hold = || 0.0;
@@ -8914,7 +8971,7 @@ mod tests {
 
     #[test]
     fn the_start_lights_are_logged_before_the_start() {
-        let mut setup = with_lights(FalseStart::Report);
+        let mut setup = with_late_power(FalseStart::Report);
         setup.command_at(1_000, Command::Start).unwrap();
         setup.pass(1, 3_000);
         tick_at(&mut setup, 5_200);
@@ -8934,7 +8991,7 @@ mod tests {
 
     #[test]
     fn a_countdown_called_off_and_a_run_thrown_away_come_before_the_next_start() {
-        let mut setup = with_lights(FalseStart::Abort);
+        let mut setup = with_late_power(FalseStart::Abort);
         setup.command_at(0, Command::Start).unwrap();
         tick_at(&mut setup, 4_200);
         setup.command_at(5_000, Command::Discard).unwrap();

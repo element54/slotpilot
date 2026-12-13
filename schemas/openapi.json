@@ -6466,6 +6466,10 @@
                       "report"
                     ]
                   },
+                  "power": {
+                    "description": "Whether the lanes have track power while the lights count down, so a driver can start too early. false: the power comes with the start. Default: true.",
+                    "type": "boolean"
+                  },
                   "qualifying": {
                     "description": "Count down before every qualifying run. Default: true.",
                     "type": "boolean"
@@ -6477,6 +6481,11 @@
                   "resume": {
                     "description": "Count down before a race or qualifying continues after a pause or chaos. Default: true.",
                     "type": "boolean"
+                  },
+                  "roll_out_s": {
+                    "description": "How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2.",
+                    "minimum": 0,
+                    "type": "number"
                   }
                 },
                 "type": "object"
@@ -8791,7 +8800,7 @@
             "description": "The track profile of the race, or chosen for the next one."
           },
           "track_power": {
-            "description": "Whether the track power should be on: in setup and between runs,\nso cars can drive to the grid, and while a run runs; off while the\nstart lights count down, during a pause, after the end and while an\ninterrupted run is offered.",
+            "description": "Whether the track power should be on: in setup and between runs,\nso cars can drive to the grid, while a run runs and, unless the race\nprofile says otherwise, while the start lights count down; off\nduring a pause, after the end and while an interrupted run is\noffered.",
             "type": "boolean"
           }
         },

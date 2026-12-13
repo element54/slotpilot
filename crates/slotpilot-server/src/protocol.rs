@@ -456,9 +456,10 @@ pub struct Snapshot {
     #[schema(required = true)]
     pub start_lights: Option<StartLightsDto>,
     /// Whether the track power should be on: in setup and between runs,
-    /// so cars can drive to the grid, and while a run runs; off while the
-    /// start lights count down, during a pause, after the end and while an
-    /// interrupted run is offered.
+    /// so cars can drive to the grid, while a run runs and, unless the race
+    /// profile says otherwise, while the start lights count down; off
+    /// during a pause, after the end and while an interrupted run is
+    /// offered.
     pub track_power: bool,
     /// Lanes without power for a while after a driver change, while the
     /// rest of the track has it.

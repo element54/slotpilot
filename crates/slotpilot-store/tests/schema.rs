@@ -897,6 +897,8 @@ fn schema_and_parser_agree_on_start_lights() {
             "false_start": "report",
         })),
         lights(json!({"false_start": "abort"})),
+        lights(json!({"power": false, "roll_out_s": 0})),
+        lights(json!({"power": true, "roll_out_s": 3.5})),
     ] {
         kind.agree(&valid, true);
     }
@@ -906,6 +908,9 @@ fn schema_and_parser_agree_on_start_lights() {
         lights(json!({"resume": 1})),
         lights(json!({"false_start": "penalty"})),
         lights(json!({"green_s": 3})),
+        lights(json!({"power": "on"})),
+        lights(json!({"roll_out_s": -1})),
+        lights(json!({"roll_out_s": null})),
     ] {
         kind.agree(&invalid, false);
     }

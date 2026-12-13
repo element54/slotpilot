@@ -178,6 +178,15 @@
               "description": "Count down before a race or qualifying continues after a pause or chaos. Default: true.",
               "type": "boolean"
             },
+            "power": {
+              "description": "Whether the lanes have track power while the lights count down, so a driver can start too early. false: the power comes with the start. Default: true.",
+              "type": "boolean"
+            },
+            "roll_out_s": {
+              "description": "How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2.",
+              "type": "number",
+              "minimum": 0
+            },
             "false_start": {
               "description": "A car passing start/finish while the lights are red. abort: the countdown stops and race control starts again. report: it is announced and the start goes ahead. Default: abort.",
               "enum": ["abort", "report"]

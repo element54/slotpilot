@@ -1672,6 +1672,11 @@
                 <input type="checkbox" bind:checked={race.lightsResume} />
                 <span>{t('profiles.lights_resume')}</span>
               </label>
+              <label class="check">
+                <input type="checkbox" bind:checked={race.lightsPower} />
+                <span>{t('profiles.lights_power')}</span>
+              </label>
+              <p class="hint">{t('profiles.lights_power_hint')}</p>
               <label>
                 <span>{t('profiles.lights_false_start')}</span>
                 <select bind:value={race.lightsFalseStart}>
@@ -1679,6 +1684,19 @@
                   <option value="report">{t('profiles.lights_false_start.report')}</option>
                 </select>
               </label>
+              {#if race.lightsResume}
+                <label>
+                  <span>{t('profiles.lights_roll_out')}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    value={race.lightsRollOutS ?? ''}
+                    oninput={(e) => (race.lightsRollOutS = numberOf(e.currentTarget))}
+                  />
+                </label>
+                <p class="hint">{t('profiles.lights_roll_out_hint')}</p>
+              {/if}
             {/if}
           </fieldset>
         {:else if raceTab === 'penalties'}

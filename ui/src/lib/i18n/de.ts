@@ -1241,6 +1241,7 @@ const de = {
   'profiles.problem.fuel_low': 'Die Warnschwelle muss zwischen 0 und 100 % liegen.',
   'profiles.problem.fuel_refuel':
     'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
+  'profiles.problem.lights_roll_out': 'Die Schonzeit nach einer Pause darf nicht negativ sein.',
   'profiles.problem.fuel_delay': 'Die Wartezeit darf nicht negativ sein.',
   'profiles.problem.fuel_penalty': 'Die Strafzeit muss über 0 Sekunden liegen.',
   'profiles.problem.penalty_stand': 'Die Standzeit des Stop and Go muss über 0 Sekunden liegen.',
@@ -1271,6 +1272,12 @@ const de = {
   'profiles.lights_race': 'Vor jedem Rennen und jedem Lauf',
   'profiles.lights_qualifying': 'Vor jedem Qualifying-Durchgang',
   'profiles.lights_resume': 'Vor dem Fortsetzen nach Pause oder Chaos',
+  'profiles.lights_power': 'Fahrstrom schon während der Ampel an',
+  'profiles.lights_power_hint':
+    'An: Wer zu früh losfährt, macht einen Fehlstart. Aus: Der Strom kommt erst mit dem Start.',
+  'profiles.lights_roll_out': 'Schonzeit nach einer Pause (s)',
+  'profiles.lights_roll_out_hint':
+    'So lange nach Beginn einer Pause oder eines Chaos ist eine Durchfahrt beim Fortsetzen kein Fehlstart, weil die Autos noch ausrollen.',
   'profiles.lights_false_start': 'Fehlstart (Durchfahrt bei Rot)',
   'profiles.lights_false_start.abort': 'Start abbrechen',
   'profiles.lights_false_start.report': 'Nur melden, Start läuft weiter',

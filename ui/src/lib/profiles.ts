@@ -337,6 +337,8 @@ export interface RaceForm {
   lightsRace: boolean;
   lightsQualifying: boolean;
   lightsResume: boolean;
+  lightsPower: boolean;
+  lightsRollOutS: NumberField;
   lightsFalseStart: FalseStart;
   /** Seconds a car stands for a stop-and-go. */
   penaltyStandS: NumberField;
@@ -1394,6 +1396,8 @@ export function newRaceForm(): RaceForm {
     lightsRace: true,
     lightsQualifying: true,
     lightsResume: true,
+    lightsPower: true,
+    lightsRollOutS: 2,
     lightsFalseStart: 'abort',
     penaltyStandS: STOP_AND_GO.stand_s,
     penaltyWithinLaps: STOP_AND_GO.within_laps,
@@ -1728,6 +1732,13 @@ function pitStopProblems(form: RaceForm): Problem[] {
   return problems;
 }
 
+function startLightsProblems(form: RaceForm): Problem[] {
+  const rollOut = form.lightsRollOutS;
+  return form.startLights && (rollOut === null || !Number.isFinite(rollOut) || rollOut < 0)
+    ? [{ key: 'profiles.problem.lights_roll_out' }]
+    : [];
+}
+
 function startLightsForm(file: StartLightsFile | null | undefined): Partial<RaceForm> {
   if (!file) return {};
   return {
@@ -1735,6 +1746,8 @@ function startLightsForm(file: StartLightsFile | null | undefined): Partial<Race
     lightsRace: file.race ?? true,
     lightsQualifying: file.qualifying ?? true,
     lightsResume: file.resume ?? true,
+    lightsPower: file.power ?? true,
+    lightsRollOutS: file.roll_out_s ?? 2,
     lightsFalseStart: file.false_start ?? 'abort',
   };
 }
@@ -1745,6 +1758,8 @@ function startLightsFile(form: RaceForm): StartLightsFile | null {
     race: form.lightsRace,
     qualifying: form.lightsQualifying,
     resume: form.lightsResume,
+    power: form.lightsPower,
+    roll_out_s: roundSeconds(form.lightsRollOutS ?? 0),
     false_start: form.lightsFalseStart,
   };
 }
@@ -1962,6 +1977,7 @@ export function raceProblems(form: RaceForm): Problem[] {
   return [
     ...problems,
     ...fuelProblems(form),
+    ...startLightsProblems(form),
     ...penaltyProblems(form),
     ...pitStopProblems(form),
     ...driverChangeProblems(form),

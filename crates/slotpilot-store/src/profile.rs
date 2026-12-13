@@ -922,7 +922,14 @@ pub struct StartLightSettings {
     pub qualifying: bool,
     /// Before a race or qualifying continues after a pause or chaos.
     pub resume: bool,
+    /// Whether the lanes have track power while the lights count down, so
+    /// that a driver can start too early; off, the power comes with the
+    /// start.
+    pub power: bool,
     pub false_start: FalseStart,
+    /// How long after a pause began a pass makes no false start while the
+    /// lights count down to resume, since the cars may still roll out.
+    pub roll_out: Duration,
 }
 
 /// A race set up without a race profile, for a quick start: its length,
@@ -1389,12 +1396,7 @@ impl RaceProfile {
             practice,
             qualifying,
             meeting,
-            start_lights: file.start_lights.map(|lights| StartLightSettings {
-                race: lights.race,
-                qualifying: lights.qualifying,
-                resume: lights.resume,
-                false_start: lights.false_start,
-            }),
+            start_lights: file.start_lights.map(start_lights).transpose()?,
             rules: RaceRules {
                 stop_and_go,
                 mode,
@@ -1503,7 +1505,9 @@ impl RaceProfile {
                 race: lights.race,
                 qualifying: lights.qualifying,
                 resume: lights.resume,
+                power: lights.power,
                 false_start: lights.false_start,
+                roll_out_s: lights.roll_out.as_secs_f64(),
             }),
             penalties: penalties_file(rules.stop_and_go, &self.penalties),
             scale: self.scale,
@@ -2638,8 +2642,33 @@ struct StartLightsFile {
     qualifying: bool,
     #[serde(default = "yes")]
     resume: bool,
+    #[serde(default = "yes")]
+    power: bool,
     #[serde(default = "abort")]
     false_start: FalseStart,
+    #[serde(default = "default_roll_out")]
+    roll_out_s: f64,
+}
+
+fn default_roll_out() -> f64 {
+    2.0
+}
+
+fn start_lights(file: StartLightsFile) -> Result<StartLightSettings, ProfileError> {
+    let roll_out = if file.roll_out_s == 0.0 {
+        Duration::ZERO
+    } else {
+        positive_seconds(file.roll_out_s)
+            .ok_or_else(|| invalid("start_lights: roll_out_s must be 0 or more"))?
+    };
+    Ok(StartLightSettings {
+        race: file.race,
+        qualifying: file.qualifying,
+        resume: file.resume,
+        power: file.power,
+        false_start: file.false_start,
+        roll_out,
+    })
 }
 
 fn yes() -> bool {
@@ -4857,7 +4886,9 @@ mod tests {
                 race: true,
                 qualifying: true,
                 resume: true,
+                power: true,
                 false_start: FalseStart::Abort,
+                roll_out: Duration::from_secs(2),
             })
         );
     }
@@ -4869,7 +4900,9 @@ mod tests {
             "race": true,
             "qualifying": false,
             "resume": false,
+            "power": false,
             "false_start": "report",
+            "roll_out_s": 0.5,
         });
         assert_eq!(
             race(value).unwrap().start_lights,
@@ -4877,7 +4910,9 @@ mod tests {
                 race: true,
                 qualifying: false,
                 resume: false,
+                power: false,
                 false_start: FalseStart::Report,
+                roll_out: Duration::from_millis(500),
             })
         );
     }
@@ -4887,6 +4922,8 @@ mod tests {
         for lights in [
             json!({}),
             json!({"race": false, "qualifying": true, "resume": false, "false_start": "report"}),
+            json!({"power": false, "roll_out_s": 0}),
+            json!({"roll_out_s": 3.5}),
         ] {
             let mut value = race_json();
             value["start_lights"] = lights;

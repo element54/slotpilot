@@ -4833,12 +4833,16 @@ export interface components {
          * @enum {unknown}
          */
         false_start?: 'abort' | 'report';
+        /** @description Whether the lanes have track power while the lights count down, so a driver can start too early. false: the power comes with the start. Default: true. */
+        power?: boolean;
         /** @description Count down before every qualifying run. Default: true. */
         qualifying?: boolean;
         /** @description Count down before a race and before every heat of a race in heats. Default: true. */
         race?: boolean;
         /** @description Count down before a race or qualifying continues after a pause or chaos. Default: true. */
         resume?: boolean;
+        /** @description How many seconds after a pause began a car passing start/finish makes no false start while the lights count down to resume, since it may still roll out. 0: every pass on red is one. Default: 2. */
+        roll_out_s?: number;
       };
       /** @constant */
       version: 1;
@@ -5658,9 +5662,10 @@ export interface components {
       track: components['schemas']['Track'];
       /**
        * @description Whether the track power should be on: in setup and between runs,
-       *     so cars can drive to the grid, and while a run runs; off while the
-       *     start lights count down, during a pause, after the end and while an
-       *     interrupted run is offered.
+       *     so cars can drive to the grid, while a run runs and, unless the race
+       *     profile says otherwise, while the start lights count down; off
+       *     during a pause, after the end and while an interrupted run is
+       *     offered.
        */
       track_power: boolean;
     };
