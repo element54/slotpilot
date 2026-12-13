@@ -1059,7 +1059,7 @@ describe('start lights on devices', () => {
     form.devices[0].startLights[1].yellow.number = 9;
     expect(trackProblems(form)).toEqual([]);
     form = removeStartLight(form, 'due', 0);
-    expect(trackLights(form).map((light) => light.light.yellow.number)).toEqual([9]);
+    expect(trackLights(form).map((light) => light.light?.yellow.number)).toEqual([9]);
   });
 
   it('are listed together over all devices, at most 16', () => {
@@ -1744,6 +1744,78 @@ describe('timing points and speed traps', () => {
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.problem.trap_points', params: { number: 2 } },
     ]);
+  });
+});
+
+describe('an LED light', () => {
+  function withLeds(): TrackForm {
+    const form = { ...newTrackForm(), name: 'Lit' };
+    const leds = { ...newDeviceForm('leds', 'LED bar', 'adalight'), port: 'COM3' };
+    return { ...form, devices: [...form.devices, { ...leds, onFailure: 'warn' }] };
+  }
+
+  it('is a device with one start light, written and read back', () => {
+    const form = withLeds();
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackLights(form)).toMatchObject([{ number: 1, index: 0, light: null }]);
+    const file = trackFileFrom(form);
+    expect(file.devices[1]).toMatchObject({
+      on_failure: 'warn',
+      connection: { kind: 'adalight', port: 'COM3' },
+      start_lights: [{ kind: 'leds', shape: { kind: 'strip', leds: 50 }, brightness: 50 }],
+    });
+    expect(file.devices[1].connection).toEqual({ kind: 'adalight', port: 'COM3' });
+    expect(trackFormFrom(file)).toEqual(form);
+    form.devices[1].baud = 921600;
+    form.devices[1].switchWled = true;
+    const fast = trackFileFrom(form);
+    expect(fast.devices[1].connection).toMatchObject({ baud: 921600, switch_wled: true });
+    expect(trackFormFrom(fast)).toEqual(form);
+  });
+
+  it('is no main device and has no pins', () => {
+    const form = withLeds();
+    form.lanes[0].power = { device: 'leds', number: 1, level: 'high' };
+    form.lanes[1].sensor = { device: 'leds', number: 1, level: 'low' };
+    form.devices[0].main = false;
+    form.devices[1].main = true;
+    expect(trackProblems(form).map((problem) => problem.key)).toEqual(
+      expect.arrayContaining([
+        'profiles.devices.problem.main_clock',
+        'profiles.devices.problem.no_pins',
+      ]),
+    );
+    expect(
+      trackProblems(form).filter((p) => p.key === 'profiles.devices.problem.no_pins'),
+    ).toHaveLength(1);
+  });
+
+  it('needs a port, a size, an LED, a brightness and a speed WLED knows', () => {
+    const keys = (change: (device: TrackForm['devices'][number]) => void) => {
+      const form = withLeds();
+      change(form.devices[1]);
+      return trackProblems(form).map((problem) => problem.key);
+    };
+    expect(keys((device) => (device.port = ' '))).toEqual(['profiles.devices.problem.port']);
+    expect(keys((device) => (device.ledLight.leds = 1025))).toEqual([
+      'profiles.lights.problem.leds',
+    ]);
+    expect(
+      keys((device) => (device.ledLight.lamps = { red: [[], []], green: [], yellow: [] })),
+    ).toEqual(['profiles.lights.problem.no_led']);
+    expect(keys((device) => (device.ledLight.brightness = 0))).toEqual([
+      'profiles.lights.problem.brightness',
+    ]);
+    expect(
+      keys((device) => {
+        device.baud = 2000000;
+        device.switchWled = true;
+      }),
+    ).toEqual(['profiles.devices.problem.wled_baud']);
+  });
+
+  it('has the start lights tab, but no chaos buttons', () => {
+    expect(trackTabs(withLeds())).toEqual(['general', 'devices', 'lanes', 'lights']);
   });
 });
 

@@ -2344,6 +2344,7 @@ dependencies = [
  "serialport",
  "sha2",
  "slotpilot-cc",
+ "slotpilot-cc-adalight",
  "slotpilot-cc-legacy",
  "slotpilot-cc-osrp",
  "slotpilot-cc-rpigpio",

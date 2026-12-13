@@ -122,6 +122,12 @@ describe('proposedMain', () => {
 });
 
 describe('proposedOnFailure', () => {
+  it('only warns for an LED light', () => {
+    const form = newTrackForm();
+    form.devices.push(newDeviceForm('leds', 'LEDs', 'adalight'));
+    expect(proposedOnFailure(form, 'leds')).toBe('warn');
+  });
+
   it('pauses for a device with start/finish sensors, refuel inputs or lane power', () => {
     const form = twoDevices();
     expect(proposedOnFailure(form, 'relay-board')).toBe('pause');

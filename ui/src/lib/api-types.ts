@@ -896,6 +896,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/diagnostics/track/lights': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Light a lamp of an LED start light
+     * @description Alone, to see which LEDs it has, in setup only; the lights of the race
+     *     take over when it leaves setup.
+     *
+     *     Role: administrator.
+     */
+    post: operations['testStartLight'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/diagnostics/track/power': {
     parameters: {
       query?: never;
@@ -3341,7 +3364,8 @@ export interface components {
       | 'osrp_serial'
       | 'osrp_tcp'
       | 'osrp_ble'
-      | 'rpi_gpio';
+      | 'rpi_gpio'
+      | 'adalight';
     /** @description The name to give the OSRP device. */
     ControllerName: {
       /**
@@ -3496,7 +3520,7 @@ export interface components {
      *     times the race.
      * @enum {string}
      */
-    DeviceClock: 'main' | 'synced' | 'syncing' | 'unsynced';
+    DeviceClock: 'main' | 'synced' | 'syncing' | 'unsynced' | 'none';
     /**
      * @description A device of the track profile as the page for testing it shows it. Only
      *     a connected device has a clock, levels and information.
@@ -3510,6 +3534,7 @@ export interface components {
       device: components['schemas']['DeviceDto'];
       info: components['schemas']['ControllerInfoDto'] | null;
       io: components['schemas']['IoDto'] | null;
+      test_lamp: components['schemas']['TestLamp'] | null;
     };
     /**
      * @description A device of the chosen track profile and how the connection to it
@@ -3586,6 +3611,11 @@ export interface components {
        *     connected device.
        */
       can_switch: boolean;
+      /**
+       * @description Whether the lamps of an LED start light may be lit now: in setup,
+       *     with one connected.
+       */
+      can_test_lamps: boolean;
       /** @description The devices of the track profile, in its order. */
       devices: components['schemas']['DeviceDiagnosticsDto'][];
       /** @description How long passes took to show, per display. */
@@ -4230,6 +4260,12 @@ export interface components {
        * @description When the device was connected last, in seconds since the Unix epoch.
        */
       seen_at_s: number;
+    };
+    /** @description A lamp of an LED start light to light. */
+    LampTest: {
+      /** @description The LED start light's id in the track profile. */
+      device: components['schemas']['DeviceId'];
+      lamp: components['schemas']['TestLamp'] | null;
     };
     Lane: {
       car: components['schemas']['CarRef'] | null;
@@ -6108,6 +6144,11 @@ export interface components {
       /** @description How announcements say the name; `None`: as written. */
       spoken_name: string | null;
     };
+    /**
+     * @description A lamp of a start light, to light it alone.
+     * @enum {string}
+     */
+    TestLamp: 'red_1' | 'red_2' | 'red_3' | 'red_4' | 'red_5' | 'green' | 'yellow';
     /** @description The outputs of the controller under test. */
     TestOutputs: {
       /** @description Every output's level, `true` high; `null` hands them back. */
@@ -6227,7 +6268,7 @@ export interface components {
     };
     /**
      * SlotPilot track profile, format version 2
-     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16); no input or output of a device is used twice; and all devices together have at most 16 start lights.
+     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice; and all devices together have at most 16 start lights.
      */
     TrackProfile: {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
@@ -6263,7 +6304,7 @@ export interface components {
        */
       kind?: 'button' | 'switch';
     };
-    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. */
+    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port. */
     TrackProfileController:
       | {
           /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
@@ -6321,6 +6362,33 @@ export interface components {
       | {
           /** @constant */
           kind: 'rpi_gpio';
+        }
+      | {
+          /**
+           * @description The speed of the serial port. Missing: 115200.
+           * @default 115200
+           * @enum {unknown}
+           */
+          baud?:
+            | 115200
+            | 230400
+            | 250000
+            | 460800
+            | 500000
+            | 576000
+            | 921600
+            | 1000000
+            | 1500000
+            | 2000000;
+          /** @constant */
+          kind: 'adalight';
+          /** @description The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank. */
+          port: string;
+          /**
+           * @description Whether the controller runs WLED and is switched to baud on connecting, which WLED can for every speed but 250000 and 2000000. Missing: false, it must listen at baud by itself.
+           * @default false
+           */
+          switch_wled?: boolean;
         };
     /** @description A device the track is wired to: how the service connects to it, and the start lights on its outputs. */
     TrackProfileDevice: {
@@ -6329,7 +6397,7 @@ export interface components {
       /** @description Unique among the profile's devices (checked by the service). */
       id: components['schemas']['TrackProfileDeviceId'];
       /**
-       * @description Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock (checked by the service; every connection kind so far has one). Missing: false.
+       * @description Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock: every connection kind but adalight has one. Missing: false.
        * @default false
        */
       main?: boolean;
@@ -6342,7 +6410,7 @@ export interface components {
        */
       on_failure?: 'pause' | 'warn';
       /**
-       * @description Start lights on this device, switched in step with the start lights on screen. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.
+       * @description Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.
        * @default []
        */
       start_lights?: components['schemas']['TrackProfileStartLight'][];
@@ -6398,6 +6466,28 @@ export interface components {
       /** @description Timing points between start/finish and start/finish in the direction of travel; timing point n ends sector n, and the last sector ends at start/finish. Missing: none. */
       timing_points?: components['schemas']['TrackProfileTimingPoint'][];
     };
+    /** @description The LEDs of a lamp, each once. */
+    TrackProfileLedLamp: number[];
+    /** @description How the LEDs are laid out and wired, told apart by kind. */
+    TrackProfileLedShape:
+      | {
+          /** @constant */
+          kind: 'strip';
+          leds: number;
+        }
+      | {
+          columns: number;
+          /** @constant */
+          kind: 'matrix';
+          rows: number;
+          /**
+           * @description The corner the first LED is in, seen from the front.
+           * @enum {unknown}
+           */
+          start: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right';
+          /** @description Whether every other row is wired the other way; else all rows run the same way. */
+          zigzag: boolean;
+        };
     /** @enum {unknown} */
     TrackProfileLevel: 'low' | 'high';
     /** @description A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. On import it is stored as an uploaded logo: a raster image upright, without metadata and at most 1024 pixels wide and high; an SVG image with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read is refused. */
@@ -6455,7 +6545,32 @@ export interface components {
           sector: number;
         };
     /** @description A start light, told apart by kind. */
-    TrackProfileStartLight: components['schemas']['TrackProfileStartLightOutputs'];
+    TrackProfileStartLight:
+      | components['schemas']['TrackProfileStartLightOutputs']
+      | components['schemas']['TrackProfileStartLightLeds'];
+    /** @description A start light of addressable LEDs, the only one of an LED light (connection kind adalight). Each lamp is a list of LEDs, numbered from 1 as seen from the front, row by row from the top left (a strip from its start), however they are wired; an LED may belong to several lamps. At least one lamp has an LED (checked by the service). The colours are fixed. */
+    TrackProfileStartLightLeds: {
+      /**
+       * @description In percent of full brightness. Missing: 50.
+       * @default 50
+       */
+      brightness?: number;
+      /** @description On for a few seconds after the start. */
+      green?: components['schemas']['TrackProfileLedLamp'];
+      /** @constant */
+      kind: 'leds';
+      /** @description The LEDs of each red light in the order they come on, one per second during the countdown; all go out at the start. An empty list is a red light without LEDs. Missing: none. */
+      red?: components['schemas']['TrackProfileLedLamp'][];
+      /** @description How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag. */
+      shape: components['schemas']['TrackProfileLedShape'];
+      /** @description On during a pause or chaos. */
+      yellow?: components['schemas']['TrackProfileLedLamp'];
+      /**
+       * @description Whether yellow flashes once a second rather than staying on. Missing: it flashes.
+       * @default true
+       */
+      yellow_blinks?: boolean;
+    };
     /** @description A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed. */
     TrackProfileStartLightOutputs: {
       /** @description On for a few seconds after the start. */
@@ -9007,7 +9122,7 @@ export interface operations {
           };
         };
       };
-      /** @description Not in setup (`not_in_setup`), or a test runs (`test_running`) */
+      /** @description Not in setup (`not_in_setup`), a test runs (`test_running`), or the connector has no test, as an LED start light (`unsupported`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -9015,7 +9130,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'not_in_setup' | 'test_running';
+            error?: 'not_in_setup' | 'test_running' | 'unsupported';
           };
         };
       };
@@ -9706,6 +9821,81 @@ export interface operations {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
             error?: 'forbidden';
+          };
+        };
+      };
+    };
+  };
+  testStartLight: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LampTest'];
+      };
+    };
+    responses: {
+      /** @description The track test after switching */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Diagnostics'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'forbidden';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`), the device is not connected (`not_connected`), or it is no LED start light of the track profile (`unsupported`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'] & {
+            /** @enum {string} */
+            error?: 'not_in_setup' | 'not_connected' | 'unsupported';
           };
         };
       };

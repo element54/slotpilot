@@ -80,7 +80,11 @@ pub fn device_list(
         .devices
         .iter()
         .map(|device| {
-            let (clock, accuracy_ms) = group.clock(&device.id);
+            let (clock, accuracy_ms) = if device.connection.has_clock() {
+                group.clock(&device.id)
+            } else {
+                (DeviceClock::None, None)
+            };
             let listed = DeviceDto {
                 clock,
                 timing_inputs: has_timing_inputs(track, device.id),
@@ -127,8 +131,10 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         uid: wired.as_ref().and_then(|d| d.uid()).map(str::to_owned),
         clock: if device.main {
             DeviceClock::Main
-        } else {
+        } else if device.connection.has_clock() {
             DeviceClock::Syncing
+        } else {
+            DeviceClock::None
         },
         timing_inputs: false,
         accuracy_ms: None,

@@ -533,6 +533,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.controller.osrp_tcp': 'OSRP (network)',
   'profiles.controller.osrp_ble': 'OSRP (Bluetooth LE)',
   'profiles.controller.rpi_gpio': 'Raspberry Pi GPIO',
+  'profiles.controller.adalight': 'LED start light (Adalight, WLED)',
   'profiles.tcp_by': 'Find the device',
   'profiles.tcp_by.uid': 'On the network by its uid (recommended)',
   'profiles.tcp_by.address': 'At a fixed address',
@@ -727,6 +728,9 @@ const en: Record<keyof typeof de, Message> = {
     '{device}: the OSRP device needs an address (name or IP, without spaces).',
   'profiles.devices.problem.tcp_port': '{device}: the TCP port must be between 1 and 65535.',
   'profiles.devices.problem.uid': '{device}: the uid is 1 to 32 hex digits.',
+  'profiles.devices.problem.wled_baud': '{device}: WLED cannot be switched to this speed.',
+  'profiles.devices.problem.no_pins':
+    '{device} is an LED start light and has no inputs or outputs, but a pin names it.',
   'profiles.devices.problem.watchdog':
     '{device}: the watchdog time must be between 1.5 and 60 seconds.',
   'profiles.devices.problem.box_number':
@@ -772,16 +776,56 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.lights.add': 'Add start light',
   'profiles.lights.remove': 'Remove start light',
   'profiles.lights.hint':
-    "Start lights at the devices; all of them show the same as the start lights on screen. The lamps are outputs of their light's device. With fewer than five reds, the last stays on until the start. Empty: no lamp.",
+    "Start lights at the devices; all of them show the same as the start lights on screen. The lamps are outputs of their light's device, or the LEDs of an LED start light. With fewer than five reds, the last stays on until the start. Empty: no lamp.",
   'profiles.lights.title': 'Start light {number} · {device}',
   'profiles.lights.kind.outputs': 'Lamps at outputs',
+  'profiles.lights.kind.leds': 'Addressable LEDs',
   'profiles.lights.lamps': 'Lamps of start light {number}',
   'profiles.lights.none': 'No start lights connected yet.',
   'profiles.lights.device': 'Device of the new start light',
-  'profiles.lights.no_device': 'Start lights need a device with outputs; the simulator has none.',
+  'profiles.leds.shape': 'Shape',
+  'profiles.leds.strip': 'Strip',
+  'profiles.leds.matrix': 'Matrix',
+  'profiles.leds.leds': 'LEDs',
+  'profiles.leds.rows': 'Rows',
+  'profiles.leds.columns': 'Columns',
+  'profiles.leds.start': 'First LED',
+  'profiles.leds.start.top_left': 'top left',
+  'profiles.leds.start.top_right': 'top right',
+  'profiles.leds.start.bottom_left': 'bottom left',
+  'profiles.leds.start.bottom_right': 'bottom right',
+  'profiles.leds.zigzag': 'Zigzag: every other row is wired the other way',
+  'profiles.leds.matrix_hint':
+    'The LEDs are wired row by row from the first LED on, all seen from the front. If they are wired column by column, enter the matrix turned by 90°.',
+  'profiles.leds.brightness': 'Brightness (%)',
+  'profiles.leds.brightness_hint':
+    'Many LEDs at full brightness need more current than a USB port gives.',
+  'profiles.leds.lamp': 'Lamp to give LEDs to',
+  'profiles.leds.hint':
+    'Choose a lamp, then click or drag over the LEDs it should light; starting on one of its LEDs takes them away. An LED may belong to several lamps; the dots show their colours.',
+  'profiles.leds.grid': 'LEDs of the lamp {lamp}',
+  'profiles.leds.led': 'LED {number}',
+  'profiles.leds.no_lamp': 'no lamp',
+  'profiles.leds.distribute': 'Distribute again',
+  'profiles.leds.device_hint':
+    'This start light is a device of its own; it is removed in the Devices tab.',
+  'profiles.leds.baud': 'Speed (baud)',
+  'profiles.leds.baud_hint':
+    'The speed the LED controller listens at; WLED at 115200 unless its settings say otherwise.',
+  'profiles.leds.switch_wled': 'Switch WLED to this speed',
+  'profiles.leds.switch_wled_hint':
+    'SlotPilot connects at 115200 baud and moves WLED to the speed chosen, also each time it connects again. WLED does not know 250000 and 2000000 baud.',
+  'profiles.leds.delay':
+    'A picture for {leds} LEDs takes {ms} ms to send; the light comes that much later.',
+  'profiles.leds.setup_hint': 'The number of LEDs and the lamps are in the Start lights tab.',
+  'profiles.lights.no_device':
+    'Lamps at outputs need a device with outputs. An LED start light is added as a device of its own.',
   'profiles.lights.full': 'All devices together already have the most start lights, {max}.',
   'profiles.lights.problem.count': 'All devices together have at most {max} start lights.',
   'profiles.lights.problem.no_lamp': 'Start light {number}: wire at least one lamp.',
+  'profiles.lights.problem.no_led': 'Start light {number}: give at least one lamp an LED.',
+  'profiles.lights.problem.leds': 'Start light {number}: it has 1 to {max} LEDs in all.',
+  'profiles.lights.problem.brightness': 'Start light {number}: the brightness is 1 to 100 %.',
   'profiles.lights.problem.output': 'Start light {number}: outputs on {device} are 1 to {max}.',
   'profiles.level.active': 'active when',
   'profiles.level.on': 'on when',
@@ -1578,6 +1622,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.kind.osrp_tcp': 'OSRP device (network)',
   'wiring.kind.osrp_ble': 'OSRP device (Bluetooth LE)',
   'wiring.kind.rpi_gpio': 'Raspberry Pi GPIO',
+  'wiring.kind.adalight': 'LED start light',
   'wiring.device_kind': 'Kind',
   'wiring.level': 'Level',
   'wiring.state': 'Connection',
@@ -1632,6 +1677,9 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.use.trap_entry': 'Speed trap entry {lane}',
   'wiring.use.trap_exit': 'Speed trap exit {lane}',
   'wiring.lights': 'Start lights',
+  'wiring.lamp_test_hint':
+    'Lights one lamp alone to show which LEDs it has. Only in setup and with the device connected; the race takes the light over at the start.',
+  'wiring.lamp_test_off': 'All off',
   'wiring.refuel': 'Refuelling',
   'wiring.latency': 'Time until a pass shows',
   'wiring.latency_hint':

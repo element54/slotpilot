@@ -27,7 +27,12 @@
     type PinRow,
   } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
-  import { connectionValid, offeredKinds, type ConnectionKind } from './lib/controllerConnection';
+  import {
+    connectionValid,
+    offeredKinds,
+    testKinds,
+    type ConnectionKind,
+  } from './lib/controllerConnection';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { formatRaceClock } from './lib/format';
   import type { PinName } from './lib/wiring';
@@ -100,7 +105,9 @@
   const connected = $derived(status?.state === 'connected');
   /** The kinds offered: the simulator last, as it needs no hardware. */
   const kinds = $derived([
-    ...offeredKinds(onPi === true, kind).filter((each) => each !== 'simulator'),
+    ...testKinds.filter(
+      (each) => each !== 'simulator' && offeredKinds(onPi === true, kind).includes(each),
+    ),
     'simulator' as const,
   ]);
   const settingsValid = $derived(

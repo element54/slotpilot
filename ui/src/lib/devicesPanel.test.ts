@@ -18,8 +18,9 @@ function twoDevices(): TrackForm {
 }
 
 describe('kindsFor', () => {
-  it('offers every kind to the only device', () => {
-    expect(kindsFor(newTrackForm(), 'simulator', true)).toEqual(connectionKinds);
+  it('offers every kind with a clock to the only device', () => {
+    const timed = connectionKinds.filter((kind) => kind !== 'adalight');
+    expect(kindsFor(newTrackForm(), 'simulator', true)).toEqual(timed);
   });
 
   it('offers no simulator to a device when another one is the simulator', () => {

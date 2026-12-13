@@ -650,6 +650,8 @@ pub enum DeviceClock {
     /// Its clock cannot be matched, as it (or the main device) gives no
     /// clock samples: its events count as of when they arrive.
     Unsynced,
+    /// It has none and reports no events: an LED start light.
+    None,
 }
 
 /// How the connection to a device stands.

@@ -4426,7 +4426,7 @@ impl Session {
         let first = std::iter::once(main)
             .chain(others)
             .find_map(|device| device.start_lights.first());
-        let Some(StartLight::Outputs { yellow_blinks, .. }) = first else {
+        let Some(yellow_blinks) = first.map(StartLight::yellow_blinks) else {
             return Lights::default();
         };
         let now = self.now();

@@ -93,7 +93,7 @@ impl TestSpec {
                 ..
             } => (Some(format!("uid {uid}")), None),
             TestSpec::Hardware {
-                device: Device::LegacyDue(port) | Device::Osrp(port),
+                device: Device::LegacyDue(port) | Device::Osrp(port) | Device::Adalight(port),
                 ..
             } => (Some(port.clone()), None),
             TestSpec::Hardware {
@@ -642,6 +642,12 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
         Device::RpiGpio => slotpilot_cc_rpigpio::open(config)
             .map(Opened::from)
             .map_err(Failure::from),
+        // `start` refuses it.
+        Device::Adalight(_) => Err(Failure {
+            error: crate::protocol::ControllerError::Wiring,
+            detail: None,
+            kept: None,
+        }),
     })
 }
 
@@ -768,11 +774,19 @@ impl ConnectorTest {
         raw: bool,
         device: Option<DeviceId>,
     ) -> Result<(), TestError> {
+        // Its test is the lamps on the track test page.
+        if let TestSpec::Hardware {
+            device: Device::Adalight(_),
+            ..
+        } = &spec
+        {
+            return Err(TestError::Unsupported);
+        }
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
             TestSpec::Hardware { device, .. } => match device {
                 Device::LegacyDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
-                Device::OsrpTcp(_) => true,
+                Device::OsrpTcp(_) | Device::Adalight(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
                 Device::LegacyUsbBox(number) => *number != Some(0),
                 Device::RpiGpio => true,
@@ -1450,6 +1464,7 @@ pub(crate) mod tests {
                         .map(Opened::from)
                         .map_err(Failure::from);
                 }
+                Device::Adalight(_) => unreachable!("an LED light has no test"),
                 Device::Osrp(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => {
                     let (fake, state) = slotpilot_cc_osrp::fake::FakeDevice::new();
                     // Two relays, which can only be outputs, beside pins

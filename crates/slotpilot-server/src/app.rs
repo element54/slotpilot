@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use slotpilot_cc::{Controller, Drive, Lights, TrackEvent};
+use slotpilot_cc_adalight::Lamp;
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::{
@@ -25,7 +26,7 @@ use crate::command_log;
 use crate::connector::{Link, LinkStatus, Links, Target};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
 use crate::profile_api::track_logo_url;
@@ -115,6 +116,9 @@ pub struct Diagnostics {
     /// Whether relays may be switched now: in setup, with a relay on a
     /// connected device.
     pub can_switch: bool,
+    /// Whether the lamps of an LED start light may be lit now: in setup,
+    /// with one connected.
+    pub can_test_lamps: bool,
     /// How long passes took to show, per display.
     pub latency: Vec<DisplayLatency>,
     /// Whether passes are measured: off until an administrator switches it
@@ -137,6 +141,59 @@ pub struct DeviceDiagnosticsDto {
     /// What the device is and can do; `None` while not connected.
     #[schema(required = true)]
     pub info: Option<ControllerInfoDto>,
+    /// The lamp of an LED start light lit for a test; `None` if none is.
+    #[schema(required = true)]
+    pub test_lamp: Option<TestLamp>,
+}
+
+/// A lamp of a start light, to light it alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TestLamp {
+    #[serde(rename = "red_1")]
+    Red1,
+    #[serde(rename = "red_2")]
+    Red2,
+    #[serde(rename = "red_3")]
+    Red3,
+    #[serde(rename = "red_4")]
+    Red4,
+    #[serde(rename = "red_5")]
+    Red5,
+    Green,
+    Yellow,
+}
+
+impl From<TestLamp> for Lamp {
+    fn from(lamp: TestLamp) -> Lamp {
+        match lamp {
+            TestLamp::Red1 => Lamp::Red(1),
+            TestLamp::Red2 => Lamp::Red(2),
+            TestLamp::Red3 => Lamp::Red(3),
+            TestLamp::Red4 => Lamp::Red(4),
+            TestLamp::Red5 => Lamp::Red(5),
+            TestLamp::Green => Lamp::Green,
+            TestLamp::Yellow => Lamp::Yellow,
+        }
+    }
+}
+
+impl TestLamp {
+    const ALL: [TestLamp; 7] = [
+        TestLamp::Red1,
+        TestLamp::Red2,
+        TestLamp::Red3,
+        TestLamp::Red4,
+        TestLamp::Red5,
+        TestLamp::Green,
+        TestLamp::Yellow,
+    ];
+
+    fn of(lamp: Lamp) -> Option<TestLamp> {
+        TestLamp::ALL
+            .into_iter()
+            .find(|&test| Lamp::from(test) == lamp)
+    }
 }
 
 /// What a controller is and can do, as it says.
@@ -249,6 +306,16 @@ pub enum PowerTestError {
     UnknownLane,
     /// The lane has no relay in the track profile.
     NoRelay,
+}
+
+/// Why a lamp cannot be lit for a test.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LampTestError {
+    /// Only in setup, not while a run is under way or offered for recovery.
+    NotInSetup,
+    NotConnected,
+    /// The device is no LED start light of the track profile.
+    Unsupported,
 }
 
 /// Why a backup could not be restored.
@@ -845,6 +912,9 @@ impl App {
                 session.waits_in_setup(),
             )
         };
+        if !waits {
+            self.end_lamp_tests();
+        }
         let power = self.wanted_power(&snapshot, waits);
         self.switch_power(&devices, power);
         self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
@@ -979,7 +1049,14 @@ impl App {
             let latency = self.latency.lock_or_recover();
             (latency.report(), latency.is_on())
         };
+        let can_test_lamps = waits
+            && self
+                .links
+                .all()
+                .iter()
+                .any(|(_, link)| link.leds().is_some());
         Diagnostics {
+            can_test_lamps,
             track: ProfileRef {
                 id: snapshot.track.id.clone(),
                 name: snapshot.track.name.clone(),
@@ -990,8 +1067,14 @@ impl App {
                     let controller = group
                         .controller(&device.id)
                         .filter(|_| device.state == DeviceState::Connected);
+                    let leds = self.links.get(&device.id).and_then(|link| link.leds());
                     DeviceDiagnosticsDto {
-                        clock_ms: controller.map(|controller| controller.now().as_millis()),
+                        test_lamp: leds
+                            .and_then(|leds| leds.shown_lamp())
+                            .and_then(TestLamp::of),
+                        clock_ms: controller
+                            .filter(|_| device.clock != DeviceClock::None)
+                            .map(|controller| controller.now().as_millis()),
                         info: controller.map(|controller| controller.info().into()),
                         io: controller
                             .and_then(|controller| controller.io())
@@ -1089,6 +1172,45 @@ impl App {
         }
         self.publish();
         Ok(())
+    }
+
+    /// Lights `lamp` of the LED start light `device` alone, to test which
+    /// LEDs it has, or ends that (`None`: all dark); only in setup. Leaving
+    /// setup ends it.
+    pub fn test_lamp(
+        &self,
+        device: &DeviceId,
+        lamp: Option<TestLamp>,
+    ) -> Result<(), LampTestError> {
+        // Held until the lamp is lit: no start comes between.
+        let session = self.session();
+        if !session
+            .track()
+            .devices
+            .iter()
+            .any(|wanted| wanted.id == *device && wanted.connection.is_led_light())
+        {
+            return Err(LampTestError::Unsupported);
+        }
+        if !session.waits_in_setup() {
+            return Err(LampTestError::NotInSetup);
+        }
+        let leds = self
+            .links
+            .get(device)
+            .and_then(|link| link.leds())
+            .ok_or(LampTestError::NotConnected)?;
+        leds.show_lamp(lamp.map(Lamp::from));
+        Ok(())
+    }
+
+    /// Ends the tests of every LED start light's lamps.
+    fn end_lamp_tests(&self) {
+        for (_, link) in self.links.all() {
+            if let Some(leds) = link.leds() {
+                leds.show_lamp(None);
+            }
+        }
     }
 
     /// The run under way, or just over, as its result so far with its race
@@ -3166,6 +3288,152 @@ pub(crate) mod tests {
             app.set_lane_power(0, false),
             Err(PowerTestError::NotInSetup)
         );
+    }
+
+    type LedBoard = Arc<Mutex<slotpilot_cc_adalight::fake::FakeState>>;
+
+    /// `app` on a simulated track with an LED light on a fake board, whose
+    /// state comes out of the channel each time it is opened.
+    fn app_with_led_light(
+        change: impl FnOnce(String) -> String,
+    ) -> (App, TempDir, std::sync::mpsc::Receiver<LedBoard>) {
+        let (app, _events, folder) = app();
+        let (sender, boards) = std::sync::mpsc::channel();
+        let thread_app = app.clone();
+        app.links().spawn_with(move |_id, link| {
+            let (app, link) = (thread_app.clone(), link.clone());
+            let open = crate::connector::tests::fake_led_opener(sender.clone());
+            std::thread::spawn(move || {
+                let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
+                crate::connector::run(
+                    &link,
+                    &app,
+                    &sim,
+                    &simulator.into(),
+                    open,
+                    Duration::from_millis(50),
+                );
+            });
+        });
+        let track = change(crate::connector::tests::led_track().to_json());
+        fs::write(folder.path().join("tracks/leds.json"), track).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"leds"}"#, STAFF)
+            .unwrap();
+        (app, folder, boards)
+    }
+
+    fn led_id() -> DeviceId {
+        DeviceId::new("leds").unwrap()
+    }
+
+    /// Waits until the board's LEDs, in the order they are wired, show
+    /// `colors`: `r`, `g`, `y` or `.`.
+    fn wait_for_leds(app: &App, board: &LedBoard, colors: &str) {
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            app.switch_lights();
+            let shown: String =
+                board
+                    .lock()
+                    .unwrap()
+                    .frames
+                    .last()
+                    .map_or_else(String::new, |frame| {
+                        frame
+                            .iter()
+                            .map(|led| match led {
+                                [0, 0, 0] => '.',
+                                [_, 0, 0] => 'r',
+                                [0, _, 0] => 'g',
+                                _ => 'y',
+                            })
+                            .collect()
+                    });
+            if shown == colors {
+                return;
+            }
+            assert!(Instant::now() < until, "{shown} instead of {colors}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn an_led_light_follows_the_start_and_needs_no_clock() {
+        // Even one that pauses the race does not wait for a clock.
+        let (app, _folder, boards) = app_with_led_light(|track| {
+            let pausing = track.replace("\"on_failure\": \"warn\"", "\"on_failure\": \"pause\"");
+            assert_ne!(pausing, track);
+            pausing
+        });
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        let status = wait_for_status(&app, all_connected);
+        assert_eq!(status["devices"][1]["kind"], "adalight");
+        assert_eq!(status["devices"][1]["clock"], "none");
+        assert_eq!(status["devices"][1]["port"], "COM7");
+        let device = &app.diagnostics().devices[1];
+        assert_eq!((device.clock_ms, device.test_lamp), (None, None));
+        let info = device.info.as_ref().unwrap();
+        assert_eq!(info.firmware.as_deref(), Some("WLED 0.15.0"));
+        wait_for_leds(&app, &board, "......");
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        wait_for_snapshot(&app, |s| s["state"] == "running");
+        app.handle(r#"{"type":"pause"}"#, STAFF).unwrap();
+        app.links().stop();
+    }
+
+    #[test]
+    fn the_lamps_of_an_led_light_are_tested_in_setup_only() {
+        let (app, _folder, boards) = app_with_led_light(|track| track);
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_status(&app, all_connected);
+        assert!(app.diagnostics().can_test_lamps);
+        let lamp = || app.diagnostics().devices[1].test_lamp;
+        for (test, colors) in [
+            (Some(TestLamp::Red1), "...r.."),
+            (Some(TestLamp::Red2), "....r."),
+            (Some(TestLamp::Red3), "......"),
+            (Some(TestLamp::Green), "..gg.."),
+            (Some(TestLamp::Yellow), "y....."),
+            (None, "......"),
+        ] {
+            assert_eq!(app.test_lamp(&led_id(), test), Ok(()));
+            wait_for_leds(&app, &board, colors);
+            assert_eq!(lamp(), test);
+        }
+        // Other changes in setup leave the lamp lit.
+        app.test_lamp(&led_id(), Some(TestLamp::Green)).unwrap();
+        app.handle(r#"{"type":"select_kind","kind":"practice"}"#, STAFF)
+            .unwrap();
+        assert_eq!(lamp(), Some(TestLamp::Green));
+        assert_eq!(
+            app.test_lamp(&DeviceId::new("sim").unwrap(), None),
+            Err(LampTestError::Unsupported)
+        );
+        // The start hands the lights back to the race.
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        assert_eq!(lamp(), None);
+        assert!(!app.diagnostics().can_test_lamps);
+        assert_eq!(
+            app.test_lamp(&led_id(), Some(TestLamp::Green)),
+            Err(LampTestError::NotInSetup)
+        );
+        app.links().stop();
+    }
+
+    #[test]
+    fn an_unplugged_led_light_that_only_warns_leaves_the_race_running() {
+        let (app, _folder, boards) = app_with_led_light(|track| track);
+        let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_status(&app, all_connected);
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        wait_for_snapshot(&app, |s| s["state"] == "running");
+        board.lock().unwrap().unplugged = true;
+        // It is found out with the next picture, and opened again.
+        boards.recv_timeout(Duration::from_secs(5)).unwrap();
+        wait_for_status(&app, all_connected);
+        assert_eq!(snapshot(&app)["state"], "running");
+        app.links().stop();
     }
 
     #[test]

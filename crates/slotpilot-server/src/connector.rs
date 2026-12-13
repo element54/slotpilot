@@ -1,7 +1,8 @@
 //! The connections to the devices the chosen track profile names: the
 //! simulator, the legacy controller on a serial port, the legacy USB box, an
-//! OSRP device on a serial port, on the network or over Bluetooth LE, or the
-//! GPIO pins of the Raspberry Pi the service runs on.
+//! OSRP device on a serial port, on the network or over Bluetooth LE, the
+//! GPIO pins of the Raspberry Pi the service runs on, or an LED start light
+//! on a serial port.
 //!
 //! Each device has a [`Link`] of its own, kept in [`Links`], and a thread
 //! ([`run`]) that opens its controller, hands its events to the service and
@@ -15,6 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc_adalight as adalight;
 use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_cc_rpigpio as rpigpio;
@@ -25,11 +27,12 @@ pub use crate::osrp_ble::OsrpBluetooth;
 pub use crate::osrp_net::OsrpNetwork;
 use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_cc_wiring::{
-    ChaosButton, LaneConfig, RefuelInputs, SpeedTrapInputs, StartLightOutputs, Tap, WiringConfig,
+    ChaosButton, LaneConfig, LedLamps, LedLight, RefuelInputs, SpeedTrapInputs, StartLightOutputs,
+    Tap, WiringConfig,
 };
 use slotpilot_store::{
-    ChaosInput, ChaosKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, SpeedTrap,
-    StartLight, TrackProfile,
+    ChaosInput, ChaosKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, MAX_RED_LIGHTS,
+    SpeedTrap, StartLight, TrackProfile,
 };
 
 use crate::controller_log::ControllerLog;
@@ -57,6 +60,8 @@ pub enum Device {
     OsrpBle(String),
     /// The GPIO pins of the Raspberry Pi the service runs on.
     RpiGpio,
+    /// An LED start light on this serial port.
+    Adalight(String),
 }
 
 impl Device {
@@ -69,13 +74,14 @@ impl Device {
             Device::OsrpTcp(_) => ControllerKind::OsrpTcp,
             Device::OsrpBle(_) => ControllerKind::OsrpBle,
             Device::RpiGpio => ControllerKind::RpiGpio,
+            Device::Adalight(_) => ControllerKind::Adalight,
         }
     }
 
     /// The serial port, for a device on one.
     pub fn port(&self) -> Option<&str> {
         match self {
-            Device::LegacyDue(port) | Device::Osrp(port) => Some(port),
+            Device::LegacyDue(port) | Device::Osrp(port) | Device::Adalight(port) => Some(port),
             Device::LegacyUsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) | Device::RpiGpio => {
                 None
             }
@@ -101,14 +107,17 @@ impl Device {
 
     /// How the device is named, to keep a session with it: `serial:<port>`,
     /// `tcp:<uid>` or `tcp:<host>:<port>` (an IPv6 address in brackets),
-    /// `ble:<uid>`; `None` for a legacy controller and the Raspberry Pi's
-    /// own pins, which have no session.
+    /// `ble:<uid>`; `None` for a device of another protocol and the
+    /// Raspberry Pi's own pins, which have no session.
     pub fn link(&self) -> Option<String> {
         match self {
             Device::Osrp(port) => Some(format!("serial:{port}")),
             Device::OsrpTcp(target) => Some(format!("tcp:{target}")),
             Device::OsrpBle(uid) => Some(format!("ble:{uid}")),
-            Device::LegacyDue(_) | Device::LegacyUsbBox(_) | Device::RpiGpio => None,
+            Device::LegacyDue(_)
+            | Device::LegacyUsbBox(_)
+            | Device::RpiGpio
+            | Device::Adalight(_) => None,
         }
     }
 
@@ -244,6 +253,7 @@ impl Attach {
                 (Device::OsrpBle(uid.clone()), watchdog(watchdog_ms))
             }
             ControllerChoice::RpiGpio => (Device::RpiGpio, None),
+            ControllerChoice::Adalight { port, .. } => (Device::Adalight(port.clone()), None),
         };
         Attach::Device { device, watchdog }
     }
@@ -280,6 +290,16 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
         Attach::Simulator(options) => return Wanted::Simulator(options),
         Attach::Device { device, watchdog } => (device, watchdog),
     };
+    if profile.connection.is_led_light() {
+        // It has no pins, so a change of the lanes leaves it connected.
+        let mut config = WiringConfig::new(Vec::new());
+        config.led_light = led_light(profile);
+        return Wanted::Hardware {
+            device,
+            config,
+            watchdog,
+        };
+    }
     // On real hardware every timing input must be wired, on whichever
     // device; a simulated track needs none.
     let real = track.main_device().connection.is_hardware();
@@ -365,14 +385,16 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
     config.start_lights = profile
         .start_lights
         .iter()
-        .map(|light| match light {
+        .filter_map(|light| match light {
             StartLight::Outputs {
                 red, green, yellow, ..
-            } => StartLightOutputs {
+            } => Some(StartLightOutputs {
                 red: red.iter().copied().map(pins::lamp).collect(),
                 green: green.map(pins::lamp),
                 yellow: yellow.map(pins::lamp),
-            },
+            }),
+            // Only an LED light has one.
+            StartLight::Leds(_) => None,
         })
         .collect();
     // The track profile keeps pins in each device's range; what is left to
@@ -385,6 +407,48 @@ fn wanted_device(track: &TrackProfile, profile: &DeviceProfile) -> Wanted {
         config,
         watchdog,
     }
+}
+
+/// The LED start light of `profile`, its LEDs in the order they are wired;
+/// `None` if it has none, which the parser refuses.
+fn led_light(profile: &DeviceProfile) -> Option<LedLight> {
+    let ControllerChoice::Adalight {
+        baud, switch_wled, ..
+    } = profile.connection
+    else {
+        return None;
+    };
+    let light = profile.start_lights.iter().find_map(|light| match light {
+        StartLight::Leds(light) => Some(light),
+        StartLight::Outputs { .. } => None,
+    })?;
+    let mut cells = vec![LedLamps::default(); light.shape.count()];
+    let mut mark = |lamp: &[u16], set: &dyn Fn(&mut LedLamps)| {
+        for &cell in lamp {
+            if let Some(cell) = usize::from(cell)
+                .checked_sub(1)
+                .and_then(|index| cells.get_mut(index))
+            {
+                set(cell);
+            }
+        }
+    };
+    for (index, lamp) in light.red.iter().enumerate().take(MAX_RED_LIGHTS) {
+        mark(lamp, &|cell| cell.red[index] = true);
+    }
+    mark(&light.green, &|cell| cell.green = true);
+    mark(&light.yellow, &|cell| cell.yellow = true);
+    Some(LedLight {
+        leds: light
+            .shape
+            .wired_cells()
+            .into_iter()
+            .map(|cell| cells[usize::from(cell) - 1])
+            .collect(),
+        brightness: light.brightness,
+        baud,
+        switch_wled,
+    })
 }
 
 /// Turns the pins of a stored track profile into the wiring's runtime
@@ -506,6 +570,22 @@ impl From<rpigpio::OpenError> for Failure {
     }
 }
 
+impl From<adalight::OpenError> for Failure {
+    fn from(error: adalight::OpenError) -> Failure {
+        use adalight::OpenError;
+        let code = match &error {
+            OpenError::Port(_) => ControllerError::Port,
+            OpenError::Io(_) => ControllerError::Io,
+            OpenError::NoLeds => ControllerError::Wiring,
+        };
+        Failure {
+            error: code,
+            detail: Some(error.to_string()),
+            kept: None,
+        }
+    }
+}
+
 impl From<osrp::OpenError> for Failure {
     fn from(error: osrp::OpenError) -> Failure {
         use osrp::{BleError, OpenError};
@@ -575,6 +655,9 @@ struct Inner {
     /// the connection thread and the race have let go of it; cleared too as
     /// soon as something else is wanted or a connector test runs.
     osrp: Option<Weak<osrp::OsrpController>>,
+    /// The LED start light connected now, to test its lamps; held and
+    /// cleared like `osrp`.
+    leds: Option<Weak<adalight::AdalightController>>,
 }
 
 /// How the connection to the wanted device stands, with where it is: as
@@ -615,6 +698,7 @@ impl Default for Link {
                     wanted: Wanted::Simulator(SimOptions::default()),
                     found: Found::default(),
                     osrp: None,
+                    leds: None,
                     generation: 0,
                     state: State::Connected,
                     stopped: false,
@@ -639,6 +723,7 @@ impl Link {
                     wanted,
                     found: Found::default(),
                     osrp: None,
+                    leds: None,
                     generation: 0,
                     state: State::Connecting,
                     stopped: false,
@@ -691,6 +776,7 @@ impl Link {
         inner.wanted = wanted;
         inner.generation += 1;
         inner.osrp = None;
+        inner.leds = None;
         if !inner.suspended {
             inner.state = State::Connecting;
         }
@@ -707,6 +793,7 @@ impl Link {
         inner.suspended = suspended;
         inner.generation += 1;
         inner.osrp = None;
+        inner.leds = None;
         inner.state = if suspended {
             State::Suspended
         } else {
@@ -843,10 +930,29 @@ impl Link {
         if inner.generation == generation {
             if state != State::Connected {
                 inner.osrp = None;
+                inner.leds = None;
             }
             inner.state = state;
             inner.found = found;
         }
+    }
+
+    /// Keeps the LED start light connected for `generation`.
+    fn set_leds(&self, generation: u64, leds: Option<Arc<adalight::AdalightController>>) {
+        let mut inner = self.lock();
+        if inner.generation == generation {
+            inner.leds = leds.as_ref().map(Arc::downgrade);
+        }
+    }
+
+    /// The LED start light the chosen track profile names, while it is
+    /// connected.
+    pub fn leds(&self) -> Option<Arc<adalight::AdalightController>> {
+        let inner = self.lock();
+        let connected = inner.state == State::Connected && !inner.suspended;
+        connected
+            .then(|| inner.leds.as_ref().and_then(Weak::upgrade))
+            .flatten()
     }
 
     /// Keeps the OSRP device connected for `generation`.
@@ -1134,6 +1240,24 @@ pub struct Opened {
     pub close: Box<dyn Fn() + Send>,
     /// An OSRP device, for its information and settings.
     pub osrp: Option<Arc<osrp::OsrpController>>,
+    /// An LED start light, to test its lamps.
+    pub leds: Option<Arc<adalight::AdalightController>>,
+}
+
+impl From<adalight::Adalight> for Opened {
+    fn from(light: adalight::Adalight) -> Opened {
+        let controller = light.controller;
+        let closed = controller.clone();
+        Opened {
+            connection: light.connection,
+            box_number: None,
+            address: None,
+            leds: Some(controller.clone()),
+            ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            close: Box::new(move || closed.close()),
+            osrp: None,
+        }
+    }
 }
 
 impl From<due::LegacyDue> for Opened {
@@ -1147,6 +1271,7 @@ impl From<due::LegacyDue> for Opened {
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
             osrp: None,
+            leds: None,
         }
     }
 }
@@ -1163,6 +1288,7 @@ impl From<usbbox::LegacyUsbBox> for Opened {
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
             osrp: None,
+            leds: None,
         }
     }
 }
@@ -1176,6 +1302,7 @@ impl From<osrp::Osrp> for Opened {
             box_number: None,
             address: None,
             osrp: Some(controller.clone()),
+            leds: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
         }
@@ -1191,6 +1318,7 @@ impl From<rpigpio::RpiGpio> for Opened {
             box_number: None,
             address: None,
             osrp: None,
+            leds: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
             close: Box::new(move || closed.close()),
         }
@@ -1363,6 +1491,9 @@ pub fn hardware_opener(
             Device::RpiGpio => rpigpio::open(config)
                 .map(Opened::from)
                 .map_err(Failure::from),
+            Device::Adalight(port) => adalight::open(port, config.led_light)
+                .map(Opened::from)
+                .map_err(Failure::from),
         });
     };
     Box::new(move |device, config, watchdog, session| {
@@ -1394,6 +1525,7 @@ pub fn hardware_opener(
                 .map(|device| logged_osrp(device, &log))
                 .map_err(Failure::from)
             }
+            Device::Adalight(path) => open_logged_adalight(path, config, &log),
             Device::OsrpBle(uid) => {
                 let again = log.clone();
                 let timing = osrp_timing(watchdog);
@@ -1459,6 +1591,32 @@ fn logged_legacy_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
         controller: legacy.controller,
         inputs: std::sync::mpsc::channel().1,
     })
+}
+
+/// Opens the LED start light on the serial port `path`, what is said with
+/// it written to `log`, but no picture sent again unchanged.
+fn open_logged_adalight(
+    path: &str,
+    config: WiringConfig,
+    log: &ControllerLog,
+) -> Result<Opened, Failure> {
+    let light = config.led_light.ok_or(adalight::OpenError::NoLeds)?;
+    let port = adalight::open_port(path, &light)?;
+    let sink = crate::controller_log::without_repeats(log.sink());
+    let light = adalight::start(Tap::new(port, sink), light, adalight::Timing::default())?;
+    log.note(&match light.controller.info().firmware {
+        Some(firmware) => format!("connected: {firmware}"),
+        None => "connected".to_owned(),
+    });
+    let controller = light.controller.clone();
+    log.watch(light.inputs, move || {
+        controller.ended().map(|ended| ended.to_string())
+    });
+    Ok(Opened::from(adalight::Adalight {
+        connection: light.connection,
+        controller: light.controller,
+        inputs: std::sync::mpsc::channel().1,
+    }))
 }
 
 /// An OSRP device whose events go to `log`.
@@ -1613,6 +1771,7 @@ pub fn run(
                     ended,
                     close,
                     osrp,
+                    leds,
                 }) if link.is_current(generation) => {
                     match (box_number, &address) {
                         (Some(number), _) => {
@@ -1634,6 +1793,7 @@ pub fn run(
                     link.set_state_found(generation, State::Connected, found);
                     let device_session = osrp.clone();
                     link.set_osrp(generation, osrp);
+                    link.set_leds(generation, leds);
                     target.changed();
                     // The session is kept as it goes on (each resume gives
                     // it a new id), so a restart of the service finds it.
@@ -1824,6 +1984,107 @@ pub(crate) mod tests {
             osrp_timing(None).watchdog,
             Duration::from_millis(u64::from(OSRP_WATCHDOG_MS))
         );
+    }
+
+    #[test]
+    fn track_profiles_switch_wled_to_the_speeds_it_knows() {
+        // The store cannot depend on the connector, so it keeps its own.
+        for baud in slotpilot_store::LED_BAUDS {
+            assert_eq!(
+                adalight::wled::command(baud).is_some(),
+                slotpilot_store::WLED_BAUDS.contains(&baud),
+                "{baud}"
+            );
+        }
+        assert_eq!(
+            adalight::wled::SPEEDS.len(),
+            slotpilot_store::WLED_BAUDS.len()
+        );
+        assert!(usize::from(slotpilot_store::MAX_LEDS) <= adalight::MAX_FRAME_LEDS);
+    }
+
+    /// A simulated track with an LED light of a matrix of 2 rows of 3 LEDs
+    /// wired from the bottom right and back.
+    pub(crate) fn led_track() -> TrackProfile {
+        TrackProfile::from_json(
+            "leds",
+            r##"{
+                "format": "slotpilot.track", "version": 2, "name": "LEDs",
+                "grid": "past_line",
+                "devices": [
+                    {"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}},
+                    {"id": "leds", "name": "LED bar", "on_failure": "warn",
+                     "connection": {"kind": "adalight", "port": "COM7", "baud": 500000,
+                                    "switch_wled": true},
+                     "start_lights": [{
+                        "kind": "leds", "brightness": 100,
+                        "shape": {"kind": "matrix", "rows": 2, "columns": 3,
+                                  "start": "bottom_right", "zigzag": true},
+                        "red": [[1], [2]], "green": [4, 1], "yellow": [6]}]}
+                ],
+                "lanes": [{"color": "#3b82f6", "min_lap_s": 1},
+                          {"color": "#ef4444", "min_lap_s": 1}]
+            }"##,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_track_hands_its_led_light_over_in_the_order_it_is_wired() {
+        let wanted = wanted_devices(&led_track());
+        assert_eq!(wanted.len(), 2);
+        let (device, config) = hardware(&wanted[1].1);
+        assert_eq!(device, &Device::Adalight("COM7".into()));
+        assert_eq!(device.port(), Some("COM7"));
+        assert_eq!(device.link(), None);
+        assert!(config.lanes.is_empty());
+        let light = config.led_light.as_ref().unwrap();
+        assert_eq!((light.baud, light.switch_wled), (500_000, true));
+        assert_eq!(light.brightness, 100);
+        // Wired: 6 5 4, then 1 2 3.
+        let lamps = |led: usize| {
+            let lamps = light.leds[led];
+            let red: Vec<usize> = (0..5).filter(|&i| lamps.red[i]).map(|i| i + 1).collect();
+            (red, lamps.green, lamps.yellow)
+        };
+        assert_eq!(light.leds.len(), 6);
+        assert_eq!(lamps(0), (vec![], false, true));
+        assert_eq!(lamps(1), (vec![], false, false));
+        assert_eq!(lamps(2), (vec![], true, false));
+        assert_eq!(lamps(3), (vec![1], true, false));
+        assert_eq!(lamps(4), (vec![2], false, false));
+        assert_eq!(lamps(5), (vec![], false, false));
+    }
+
+    /// Opens LED lights on fake boards, handing each board's state to
+    /// `boards`.
+    pub(crate) fn fake_led_opener(
+        boards: mpsc::Sender<Arc<Mutex<adalight::fake::FakeState>>>,
+    ) -> Opener {
+        use adalight::fake::{Board, FakePort};
+        Box::new(move |device, config, _watchdog, _session| {
+            assert!(matches!(device, Device::Adalight(_)), "{device:?}");
+            let light = config.led_light.ok_or(adalight::OpenError::NoLeds)?;
+            let (port, state) = FakePort::new(Board::wled(115_200));
+            let light = adalight::start(port, light, adalight::Timing::quick())?;
+            let _ = boards.send(state);
+            Ok(Opened::from(light))
+        })
+    }
+
+    #[test]
+    fn says_why_an_led_light_cannot_be_opened() {
+        let mut open = hardware_opener(None, OsrpNetwork::default(), no_bluetooth());
+        let wanted = wanted_devices(&led_track());
+        let (_, config) = hardware(&wanted[1].1);
+        let missing = Device::Adalight("/dev/no-such-port".into());
+        let failure = open(&missing, config.clone(), None, None).err().unwrap();
+        assert_eq!(failure.error, ControllerError::Port);
+        let failure = open(&missing, WiringConfig::new(vec![]), None, None)
+            .err()
+            .unwrap();
+        assert_eq!(failure.error, ControllerError::Wiring);
     }
 
     #[test]

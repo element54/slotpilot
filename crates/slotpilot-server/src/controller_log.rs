@@ -298,6 +298,22 @@ fn redact_set(line: &[u8]) -> Vec<u8> {
     format!("{number} SET {key}=<redacted>\n").into_bytes()
 }
 
+/// `sink` without bytes sent again just as they were the last time, as an
+/// LED light's picture is every second.
+pub fn without_repeats(
+    mut sink: impl FnMut(Traffic) + Send + 'static,
+) -> impl FnMut(Traffic) + Send + 'static {
+    let mut last: Vec<u8> = Vec::new();
+    move |traffic| match traffic {
+        Traffic::Sent(bytes) if bytes == last => {}
+        Traffic::Sent(bytes) => {
+            last.clone_from(&bytes);
+            sink(Traffic::Sent(bytes));
+        }
+        received => sink(received),
+    }
+}
+
 /// `→` or `←` and the bytes in hex.
 pub fn traffic_text(traffic: &Traffic) -> String {
     let (arrow, bytes) = match traffic {
@@ -555,6 +571,28 @@ mod tests {
                 Traffic::Sent(b"C8 SET END *ABCD\n".to_vec()),
                 Traffic::Sent(b"C9 KEY set <redacted>\n".to_vec()),
                 Traffic::Received(b"R7 OK *0000\n".to_vec()),
+            ]
+        );
+    }
+
+    #[test]
+    fn bytes_sent_again_unchanged_are_left_out() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let into = log.clone();
+        let mut sink = without_repeats(move |traffic| into.lock().unwrap().push(traffic));
+        for bytes in [b"a", b"a", b"b", b"a"] {
+            sink(Traffic::Sent(bytes.to_vec()));
+        }
+        sink(Traffic::Received(b"a".to_vec()));
+        sink(Traffic::Received(b"a".to_vec()));
+        assert_eq!(
+            *log.lock().unwrap(),
+            [
+                Traffic::Sent(b"a".to_vec()),
+                Traffic::Sent(b"b".to_vec()),
+                Traffic::Sent(b"a".to_vec()),
+                Traffic::Received(b"a".to_vec()),
+                Traffic::Received(b"a".to_vec()),
             ]
         );
     }

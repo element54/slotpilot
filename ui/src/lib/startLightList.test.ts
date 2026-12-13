@@ -20,6 +20,8 @@ import {
   proposedLightDevice,
   setLamp,
   setYellowBlinks,
+  testLamp,
+  updateLedLight,
 } from './startLightList';
 
 /** A track whose main device is a Due, with a USB box beside it. */
@@ -77,11 +79,11 @@ describe('setLamp', () => {
     form = setLamp(form, 'box', 0, { color: 'red', index: 2 }, { number: 7 });
     form = setLamp(form, 'box', 0, { color: 'green' }, { number: 8, level: 'high' });
     const [due, box] = trackLights(form);
-    expect(lampOf(box.light, { color: 'red', index: 2 })).toEqual({ number: 7, level: 'low' });
-    expect(lampOf(box.light, { color: 'green' })).toEqual({ number: 8, level: 'high' });
-    expect(lampOf(box.light, { color: 'red', index: 1 }).number).toBeNull();
-    expect(lampOf(box.light, { color: 'yellow' }).number).toBeNull();
-    expect(LAMP_SLOTS.every((slot) => lampOf(due.light, slot).number === null)).toBe(true);
+    expect(lampOf(box.light!, { color: 'red', index: 2 })).toEqual({ number: 7, level: 'low' });
+    expect(lampOf(box.light!, { color: 'green' })).toEqual({ number: 8, level: 'high' });
+    expect(lampOf(box.light!, { color: 'red', index: 1 }).number).toBeNull();
+    expect(lampOf(box.light!, { color: 'yellow' }).number).toBeNull();
+    expect(LAMP_SLOTS.every((slot) => lampOf(due.light!, slot).number === null)).toBe(true);
   });
 
   it('changes nothing for a light that does not exist', () => {
@@ -94,7 +96,7 @@ describe('setYellowBlinks', () => {
   it('sets whether yellow flashes for one light', () => {
     let form = addStartLight(addStartLight(dueAndBox(), 'due'), 'due');
     form = setYellowBlinks(form, 'due', 1, false);
-    expect(trackLights(form).map((l) => l.light.yellowBlinks)).toEqual([true, false]);
+    expect(trackLights(form).map((l) => l.light?.yellowBlinks)).toEqual([true, false]);
   });
 });
 
@@ -124,5 +126,43 @@ describe('lightProblems', () => {
     ];
     expect(lightProblems(all, null)).toEqual([all[0]]);
     expect(lightProblems(all, 1)).toEqual([]);
+  });
+});
+
+describe('an LED light', () => {
+  function withLeds(): TrackForm {
+    const form = dueAndBox();
+    return { ...form, devices: [...form.devices, newDeviceForm('leds', 'LEDs', 'adalight')] };
+  }
+
+  it('is listed with the others, but takes no further light', () => {
+    const form = addStartLight(withLeds(), 'due');
+    expect(trackLights(form).map(({ device, number }) => [device.id, number])).toEqual([
+      ['due', 1],
+      ['leds', 2],
+    ]);
+    expect(lampDevices(form).map((device) => device.id)).not.toContain('leds');
+  });
+
+  it('is changed at its device', () => {
+    let form = withLeds();
+    form = setYellowBlinks(form, 'leds', 0, false);
+    form = updateLedLight(form, 'leds', (light) => ({ ...light, brightness: 10 }));
+    expect(form.devices.find((device) => device.id === 'leds')?.ledLight).toMatchObject({
+      yellowBlinks: false,
+      brightness: 10,
+    });
+  });
+
+  it('names its lamps for a test as the service does', () => {
+    expect(LAMP_SLOTS.map(testLamp)).toEqual([
+      'red_1',
+      'red_2',
+      'red_3',
+      'red_4',
+      'red_5',
+      'green',
+      'yellow',
+    ]);
   });
 });

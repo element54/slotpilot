@@ -87,6 +87,11 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'chaosButtons' | 'devi
   );
   let light = 0;
   for (const device of form.devices) {
+    if (device.kind === 'adalight') {
+      // Its one light is of LEDs and has no pins.
+      light += 1;
+      continue;
+    }
     for (const lights of device.startLights) {
       light += 1;
       const lamp = (number: number | null, purpose: PinPurpose) =>

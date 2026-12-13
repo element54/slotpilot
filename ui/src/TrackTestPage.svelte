@@ -4,9 +4,16 @@
   // for and its level, the levels of every input and output, inputs that
   // change although the profile does not use them), what the levels mean
   // for each lane and start light, and the lanes' relays switched by hand
-  // in setup, each on a relay whose device is connected. The levels of
+  // in setup, each on a relay whose device is connected, and the lamps of
+  // LED start lights, lit one at a time. The levels of
   // every connected device show. Administrators only.
-  import { type Api, type DeviceDiagnostics, type TrackDiagnostics, failureText } from './lib/api';
+  import {
+    type Api,
+    type DeviceDiagnostics,
+    type TestLamp,
+    type TrackDiagnostics,
+    failureText,
+  } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
   import { clockText, deviceLevel, deviceStateText } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
@@ -14,8 +21,9 @@
   import { laneNumber } from './lib/lanes';
   import { occupancy, purposeText, type OccupiedPin } from './lib/occupancy';
   import { pinOptionText } from './lib/pinChoice';
-  import { trackFormFrom, type SeenDevicePins, type TrackFile } from './lib/profiles';
+  import { trackFormFrom, trackLights, type SeenDevicePins, type TrackFile } from './lib/profiles';
   import { poll } from './lib/poll';
+  import { LAMP_SLOTS, testLamp, type LampSlot } from './lib/startLightList';
   import {
     changedInputs,
     featureList,
@@ -156,6 +164,31 @@
         )
       : [],
   );
+
+  /** The LED start lights with their numbers among all start lights. */
+  const ledLights = $derived(
+    track
+      ? trackLights(trackFormFrom(track)).flatMap(({ device, number, light }) => {
+          const entry = devices.find((each) => each.device.id === device.id);
+          return light === null && entry ? [{ entry, number }] : [];
+        })
+      : [],
+  );
+
+  function slotName(slot: LampSlot): string {
+    return slot.color === 'red'
+      ? t('profiles.light_red', { number: slot.index + 1 })
+      : t(slot.color === 'green' ? 'profiles.light_green' : 'profiles.light_yellow');
+  }
+
+  async function lightLamp(device: string, lamp: TestLamp | null) {
+    try {
+      diagnostics = await api.testStartLight(device, lamp);
+      error = null;
+    } catch (reason) {
+      failed(reason);
+    }
+  }
 
   function lampName(lamp: { kind: LightKind; light: number; lamp: number | null }) {
     return t(`profiles.occupancy.${lamp.kind}`, {
@@ -314,7 +347,7 @@
         </dd>
       {/if}
     </dl>
-    {#if !entry.io}
+    {#if !entry.io && device.kind !== 'adalight'}
       <p class="muted">
         {t(device.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
       </p>
@@ -351,7 +384,7 @@
           </tbody>
         </table>
       </div>
-    {:else if track}
+    {:else if track && device.kind !== 'adalight'}
       <p class="muted">{t('profiles.occupancy.unused', { device: deviceName(entry) })}</p>
     {/if}
 
@@ -486,6 +519,30 @@
       </section>
     {/if}
   {/if}
+
+  {#each ledLights as { entry, number } (entry.device.id)}
+    {@const enabled = diagnostics.can_test_lamps && entry.device.state === 'connected'}
+    <section class="panel">
+      <h3>{t('profiles.lights.title', { number, device: deviceName(entry) })}</h3>
+      <p class="muted">{t('wiring.lamp_test_hint')}</p>
+      <div class="buttons">
+        {#each LAMP_SLOTS as slot (testLamp(slot))}
+          {@const lamp = testLamp(slot)}
+          <button
+            class:primary={entry.test_lamp === lamp}
+            aria-pressed={entry.test_lamp === lamp}
+            disabled={!enabled}
+            onclick={() => lightLamp(entry.device.id, lamp)}
+          >
+            {slotName(slot)}
+          </button>
+        {/each}
+        <button disabled={!enabled} onclick={() => lightLamp(entry.device.id, null)}>
+          {t('wiring.lamp_test_off')}
+        </button>
+      </div>
+    </section>
+  {/each}
 
   <section class="panel latency">
     <h3>{t('wiring.latency')}</h3>

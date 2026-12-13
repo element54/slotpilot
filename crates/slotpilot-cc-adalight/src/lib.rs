@@ -26,14 +26,14 @@ mod picture;
 pub mod wled;
 
 use std::io::{self, ErrorKind, Read, Write};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serialport::SerialPort;
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Features, Lights, TrackEvent};
-use slotpilot_cc_wiring::{Ended, LedLight, Tap};
+use slotpilot_cc_wiring::{Ended, InputEvent, LedLight, Tap};
 use slotpilot_core::{CondvarExt, LockExt, Timestamp};
 
 use picture::Picture;
@@ -144,6 +144,8 @@ pub struct Adalight {
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
     pub controller: Arc<AdalightController>,
+    /// None come; it ends with the connection, as every connector's does.
+    pub inputs: Receiver<InputEvent>,
 }
 
 /// Opens the LED start light `light` on the serial port `path` (e.g.
@@ -208,10 +210,19 @@ pub fn start<P: Port + 'static>(
         firmware: firmware.map(|version| format!("WLED {version}")),
     });
     let (sender, events) = mpsc::channel();
+    let (inputs_sender, inputs) = mpsc::channel();
     let thread_shared = shared.clone();
     thread::Builder::new()
         .name("adalight".into())
-        .spawn(move || run(port, &light, &thread_shared, &timing, sender))?;
+        .spawn(move || {
+            run(
+                port,
+                &light,
+                &thread_shared,
+                &timing,
+                (sender, inputs_sender),
+            )
+        })?;
     let controller = Arc::new(AdalightController { shared });
     Ok(Adalight {
         connection: Connection {
@@ -219,6 +230,7 @@ pub fn start<P: Port + 'static>(
             events,
         },
         controller,
+        inputs,
     })
 }
 
@@ -319,14 +331,14 @@ impl Controller for AdalightController {
     }
 }
 
-/// Shows what is wanted until the connection ends. `events` is only held,
-/// so that it ends with the connection.
+/// Shows what is wanted until the connection ends. `events` are only held,
+/// so that they end with the connection.
 fn run(
     mut port: impl Port,
     light: &LedLight,
     shared: &Shared,
     timing: &Timing,
-    events: Sender<TrackEvent>,
+    events: (Sender<TrackEvent>, Sender<InputEvent>),
 ) {
     let ended = match show(&mut port, light, shared, timing) {
         Ok(()) => Ended::Closed,
@@ -531,6 +543,7 @@ mod tests {
         assert_eq!(state.frames.last(), Some(&vec![DARK, DARK]));
         assert_eq!(device.controller.ended(), Some(Ended::Closed));
         assert!(device.connection.events.recv().is_err());
+        assert!(device.inputs.recv().is_err());
     }
 
     #[test]

@@ -2480,7 +2480,8 @@
           "osrp_serial",
           "osrp_tcp",
           "osrp_ble",
-          "rpi_gpio"
+          "rpi_gpio",
+          "adalight"
         ],
         "type": "string"
       },
@@ -2840,7 +2841,8 @@
           "main",
           "synced",
           "syncing",
-          "unsynced"
+          "unsynced",
+          "none"
         ],
         "type": "string"
       },
@@ -2880,13 +2882,25 @@
                 "type": "null"
               }
             ]
+          },
+          "test_lamp": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestLamp",
+                "description": "The lamp of an LED start light lit for a test; `None` if none is."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "device",
           "clock_ms",
           "io",
-          "info"
+          "info",
+          "test_lamp"
         ],
         "type": "object"
       },
@@ -3049,6 +3063,10 @@
             "description": "Whether relays may be switched now: in setup, with a relay on a\nconnected device.",
             "type": "boolean"
           },
+          "can_test_lamps": {
+            "description": "Whether the lamps of an LED start light may be lit now: in setup,\nwith one connected.",
+            "type": "boolean"
+          },
           "devices": {
             "description": "The devices of the track profile, in its order.",
             "items": {
@@ -3083,6 +3101,7 @@
           "devices",
           "power",
           "can_switch",
+          "can_test_lamps",
           "latency",
           "latency_on"
         ],
@@ -4247,6 +4266,32 @@
           "device_id",
           "pins",
           "seen_at_s"
+        ],
+        "type": "object"
+      },
+      "LampTest": {
+        "additionalProperties": false,
+        "description": "A lamp of an LED start light to light.",
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceId",
+            "description": "The LED start light's id in the track profile."
+          },
+          "lamp": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestLamp",
+                "description": "The lamp to light alone; `null` turns all LEDs off."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "device",
+          "lamp"
         ],
         "type": "object"
       },
@@ -9718,6 +9763,19 @@
         ],
         "type": "object"
       },
+      "TestLamp": {
+        "description": "A lamp of a start light, to light it alone.",
+        "enum": [
+          "red_1",
+          "red_2",
+          "red_3",
+          "red_4",
+          "red_5",
+          "green",
+          "yellow"
+        ],
+        "type": "string"
+      },
       "TestOutputs": {
         "additionalProperties": false,
         "description": "The outputs of the controller under test.",
@@ -10189,7 +10247,7 @@
             }
           }
         ],
-        "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16); no input or output of a device is used twice; and all devices together have at most 16 start lights.",
+        "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice; and all devices together have at most 16 start lights.",
         "properties": {
           "chaos_buttons": {
             "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
@@ -10338,7 +10396,7 @@
         "type": "object"
       },
       "TrackProfileController": {
-        "description": "How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
+        "description": "How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port.",
         "oneOf": [
           {
             "additionalProperties": false,
@@ -10503,12 +10561,104 @@
               "kind"
             ],
             "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A start light of addressable LEDs behind a controller that speaks the Adalight protocol, such as WLED. It has no inputs, no outputs and no clock, so it cannot be the main device.",
+            "if": {
+              "properties": {
+                "switch_wled": {
+                  "const": true
+                }
+              },
+              "required": [
+                "switch_wled"
+              ]
+            },
+            "properties": {
+              "baud": {
+                "default": 115200,
+                "description": "The speed of the serial port. Missing: 115200.",
+                "enum": [
+                  115200,
+                  230400,
+                  250000,
+                  460800,
+                  500000,
+                  576000,
+                  921600,
+                  1000000,
+                  1500000,
+                  2000000
+                ]
+              },
+              "kind": {
+                "const": "adalight"
+              },
+              "port": {
+                "description": "The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "switch_wled": {
+                "default": false,
+                "description": "Whether the controller runs WLED and is switched to baud on connecting, which WLED can for every speed but 250000 and 2000000. Missing: false, it must listen at baud by itself.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "port"
+            ],
+            "then": {
+              "properties": {
+                "baud": {
+                  "enum": [
+                    115200,
+                    230400,
+                    460800,
+                    500000,
+                    576000,
+                    921600,
+                    1000000,
+                    1500000
+                  ]
+                }
+              }
+            },
+            "type": "object"
           }
         ]
       },
       "TrackProfileDevice": {
         "additionalProperties": false,
         "description": "A device the track is wired to: how the service connects to it, and the start lights on its outputs.",
+        "else": {
+          "properties": {
+            "start_lights": {
+              "items": {
+                "$ref": "#/components/schemas/TrackProfileStartLightOutputs"
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "connection": {
+              "properties": {
+                "kind": {
+                  "const": "adalight"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          },
+          "required": [
+            "connection"
+          ]
+        },
         "properties": {
           "connection": {
             "$ref": "#/components/schemas/TrackProfileController",
@@ -10520,7 +10670,7 @@
           },
           "main": {
             "default": false,
-            "description": "Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock (checked by the service; every connection kind so far has one). Missing: false.",
+            "description": "Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock: every connection kind but adalight has one. Missing: false.",
             "type": "boolean"
           },
           "name": {
@@ -10538,7 +10688,7 @@
           },
           "start_lights": {
             "default": [],
-            "description": "Start lights on this device, switched in step with the start lights on screen. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
+            "description": "Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
             "items": {
               "$ref": "#/components/schemas/TrackProfileStartLight"
             },
@@ -10551,6 +10701,23 @@
           "name",
           "connection"
         ],
+        "then": {
+          "properties": {
+            "main": {
+              "const": false
+            },
+            "start_lights": {
+              "items": {
+                "$ref": "#/components/schemas/TrackProfileStartLightLeds"
+              },
+              "maxItems": 1,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "start_lights"
+          ]
+        },
         "type": "object"
       },
       "TrackProfileDeviceId": {
@@ -10687,6 +10854,80 @@
           "min_lap_s"
         ],
         "type": "object"
+      },
+      "TrackProfileLedLamp": {
+        "description": "The LEDs of a lamp, each once.",
+        "items": {
+          "maximum": 1024,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxItems": 1024,
+        "type": "array",
+        "uniqueItems": true
+      },
+      "TrackProfileLedShape": {
+        "description": "How the LEDs are laid out and wired, told apart by kind.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "strip"
+              },
+              "leds": {
+                "maximum": 1024,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "leds"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "At most 1024 LEDs in all (checked by the service).",
+            "properties": {
+              "columns": {
+                "maximum": 1024,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "matrix"
+              },
+              "rows": {
+                "maximum": 1024,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "start": {
+                "description": "The corner the first LED is in, seen from the front.",
+                "enum": [
+                  "top_left",
+                  "top_right",
+                  "bottom_left",
+                  "bottom_right"
+                ]
+              },
+              "zigzag": {
+                "description": "Whether every other row is wired the other way; else all rows run the same way.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind",
+              "rows",
+              "columns",
+              "start",
+              "zigzag"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "TrackProfileLevel": {
         "enum": [
@@ -10874,8 +11115,57 @@
         "oneOf": [
           {
             "$ref": "#/components/schemas/TrackProfileStartLightOutputs"
+          },
+          {
+            "$ref": "#/components/schemas/TrackProfileStartLightLeds"
           }
         ]
+      },
+      "TrackProfileStartLightLeds": {
+        "additionalProperties": false,
+        "description": "A start light of addressable LEDs, the only one of an LED light (connection kind adalight). Each lamp is a list of LEDs, numbered from 1 as seen from the front, row by row from the top left (a strip from its start), however they are wired; an LED may belong to several lamps. At least one lamp has an LED (checked by the service). The colours are fixed.",
+        "properties": {
+          "brightness": {
+            "default": 50,
+            "description": "In percent of full brightness. Missing: 50.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "green": {
+            "$ref": "#/components/schemas/TrackProfileLedLamp",
+            "description": "On for a few seconds after the start."
+          },
+          "kind": {
+            "const": "leds"
+          },
+          "red": {
+            "description": "The LEDs of each red light in the order they come on, one per second during the countdown; all go out at the start. An empty list is a red light without LEDs. Missing: none.",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileLedLamp"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/TrackProfileLedShape",
+            "description": "How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag."
+          },
+          "yellow": {
+            "$ref": "#/components/schemas/TrackProfileLedLamp",
+            "description": "On during a pause or chaos."
+          },
+          "yellow_blinks": {
+            "default": true,
+            "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "shape"
+        ],
+        "type": "object"
       },
       "TrackProfileStartLightOutputs": {
         "additionalProperties": false,
@@ -15580,7 +15870,8 @@
                         "error": {
                           "enum": [
                             "not_in_setup",
-                            "test_running"
+                            "test_running",
+                            "unsupported"
                           ],
                           "type": "string"
                         }
@@ -15591,7 +15882,7 @@
                 }
               }
             },
-            "description": "Not in setup (`not_in_setup`), or a test runs (`test_running`)"
+            "description": "Not in setup (`not_in_setup`), a test runs (`test_running`), or the connector has no test, as an LED start light (`unsupported`)"
           }
         },
         "security": [
@@ -16736,6 +17027,149 @@
           }
         ],
         "summary": "The track test",
+        "tags": [
+          "diagnostics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/diagnostics/track/lights": {
+      "post": {
+        "description": "Alone, to see which LEDs it has, in setup only; the lights of the race\ntake over when it leaves setup.\n\nRole: administrator.",
+        "operationId": "testStartLight",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LampTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagnostics"
+                }
+              }
+            },
+            "description": "The track test after switching"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not the expected JSON (`bad_request`)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "not_in_setup",
+                            "not_connected",
+                            "unsupported"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Not in setup (`not_in_setup`), the device is not connected (`not_connected`), or it is no LED start light of the track profile (`unsupported`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Light a lamp of an LED start light",
         "tags": [
           "diagnostics"
         ],

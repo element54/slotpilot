@@ -17,7 +17,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
-use crate::app::{App, Diagnostics, KnownPinsDto, PowerTestError};
+use crate::app::{App, Diagnostics, KnownPinsDto, LampTestError, PowerTestError, TestLamp};
 use crate::auth::Auth;
 use crate::connector::{Attach, OsrpBluetooth, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, PinChoice, SimAction, TestError, TestSpec, TestStatus};
@@ -44,6 +44,7 @@ pub(crate) fn routes() -> OpenApiRouter<DiagState> {
     OpenApiRouter::new()
         .routes(routes!(track))
         .routes(routes!(power))
+        .routes(routes!(lights))
         .routes(routes!(ports))
         .routes(routes!(host))
         .routes(routes!(osrp_devices))
@@ -251,6 +252,60 @@ async fn power(
                 PowerTestError::NotConnected => ErrorCode::NotConnected,
                 PowerTestError::UnknownLane => ErrorCode::UnknownLane,
                 PowerTestError::NoRelay => ErrorCode::NoRelay,
+            })
+        })?;
+        Ok(Json(app.diagnostics()))
+    })
+    .await
+}
+
+/// A lamp of an LED start light to light.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = LampTest)]
+struct LampBody {
+    /// The LED start light's id in the track profile.
+    device: DeviceId,
+    /// The lamp to light alone; `null` turns all LEDs off.
+    #[schema(required = true)]
+    lamp: Option<TestLamp>,
+}
+
+/// Light a lamp of an LED start light
+///
+/// Alone, to see which LEDs it has, in setup only; the lights of the race
+/// take over when it leaves setup.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/track/lights",
+    tag = "diagnostics",
+    operation_id = "testStartLight",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = LampBody,
+    responses(
+        (status = OK, description = "The track test after switching", body = Diagnostics),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), the device is not \
+                                           connected (`not_connected`), or it is no LED start \
+                                           light of the track profile (`unsupported`)"),
+        NeedsLogin,
+    )
+)]
+async fn lights(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<LampBody>, JsonRejection>,
+) -> ApiResult<Json<Diagnostics>> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        let app = &state.app;
+        app.test_lamp(&body.device, body.lamp).map_err(|error| {
+            ApiError::Code(match error {
+                LampTestError::NotInSetup => ErrorCode::NotInSetup,
+                LampTestError::NotConnected => ErrorCode::NotConnected,
+                LampTestError::Unsupported => ErrorCode::Unsupported,
             })
         })?;
         Ok(Json(app.diagnostics()))
@@ -612,8 +667,9 @@ fn test_error(error: TestError) -> ApiError {
         (status = NO_CONTENT, description = "Started; `GET` tells how it goes"),
         (status = BAD_REQUEST, description = "Not the expected JSON, or settings that make no \
                                               sense (`bad_request`)"),
-        (status = CONFLICT, description = "Not in setup (`not_in_setup`), or a test runs \
-                                           (`test_running`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), a test runs \
+                                           (`test_running`), or the connector has no test, as \
+                                           an LED start light (`unsupported`)"),
         NeedsLogin,
     )
 )]
@@ -1522,6 +1578,44 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn only_the_lamps_of_a_connected_led_light_can_be_tested() {
+        let f = fixture();
+        let path = "/api/diagnostics/track/lights";
+        let lamp = |device: &str, lamp: &str| Some(json!({"device": device, "lamp": lamp}));
+        let (status, _) = f
+            .send(
+                Some(&f.race_control),
+                Method::POST,
+                path,
+                lamp("simulator", "red_1"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let admin = Some(f.admin.as_str());
+        let (status, json) = f
+            .send(admin, Method::POST, path, lamp("simulator", "red_1"))
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(json["error"], "unsupported");
+        let (status, _) = f
+            .send(admin, Method::POST, path, lamp("simulator", "red_6"))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        // No connector test of its own.
+        let start = json!({"connection": {"kind": "adalight", "port": "COM3"}});
+        let (status, json) = f
+            .send(
+                admin,
+                Method::POST,
+                "/api/diagnostics/connector",
+                Some(start),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(json["error"], "unsupported");
     }
 
     #[tokio::test]

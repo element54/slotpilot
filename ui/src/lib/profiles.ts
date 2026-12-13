@@ -13,6 +13,19 @@ import {
   type ConnectionForm,
   type ConnectionKind,
 } from './controllerConnection';
+import { RED_LIGHTS } from './lamps';
+import {
+  LED_BAUDS,
+  MAX_LEDS,
+  hasLed,
+  ledLightFile,
+  ledLightForm,
+  ledSize,
+  newLedLight,
+  wledBaud,
+  type LedBaud,
+  type LedLightForm,
+} from './ledLight';
 import { trackPins, type PinPurpose } from './occupancy';
 import { OSRP_TCP_PORT, isOsrp, validHost, validTcpPort, validUid } from './osrp';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from './rpiGpio';
@@ -38,7 +51,8 @@ const LEGACY_MAX_OUTPUT = 16;
 const USB_BOX_MAX_PIN = 16;
 export { MAX_BOX_NUMBER, hasPort } from './controllerConnection';
 
-/** The highest input and output numbers the controller may have. */
+/** The highest input and output numbers the controller may have; 0 for an
+ * LED light, which has no pins. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
   switch (controller) {
     case 'legacy_usb_box':
@@ -47,6 +61,8 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
       return { input: LEGACY_MAX_INPUT, output: LEGACY_MAX_OUTPUT };
     case 'rpi_gpio':
       return { input: RPI_GPIO_LAST, output: RPI_GPIO_LAST };
+    case 'adalight':
+      return { input: 0, output: 0 };
     default:
       return { input: MAX_INPUT, output: MAX_OUTPUT };
   }
@@ -104,8 +120,7 @@ export const OSRP_WATCHDOG_MAX_S = 60;
 
 export type TrackFile = Schemas['TrackProfile'];
 
-/** The most red lights start lights have. */
-export const RED_LIGHTS = 5;
+export { RED_LIGHTS };
 
 /** The most devices a track profile may have, and the most start lights
  * all of them together, as the service allows. */
@@ -114,7 +129,7 @@ export const MAX_START_LIGHTS = 16;
 
 /** A start light on a device's outputs; each lamp optional, at least one
  * needed. */
-type StartLightFile = Schemas['TrackProfileStartLight'];
+type StartLightFile = Schemas['TrackProfileStartLightOutputs'];
 
 /** A lamp of a start light: an output of the light's device. */
 export type LampFile = Schemas['TrackProfileLampOutput'];
@@ -277,7 +292,14 @@ export interface DeviceForm extends ConnectionForm {
   /** Whether the simulator runs start lights of its own instead of the
    * service timing them. */
   simOwnLights: boolean;
+  /** An LED light's speed, and whether it runs WLED and is switched to
+   * it on connecting. */
+  baud: LedBaud;
+  switchWled: boolean;
+  /** The start lights on its outputs; an LED light has none of them but
+   * `ledLight`, which counts for that kind only. */
   startLights: StartLightForm[];
+  ledLight: LedLightForm;
 }
 
 /** A start light on its device's outputs as the form edits it: five red
@@ -550,7 +572,10 @@ export function newDeviceForm(id: string, name: string, kind: ConnectionKind): D
     watchdogS: null,
     simHalts: false,
     simOwnLights: false,
+    baud: LED_BAUDS[0],
+    switchWled: false,
     startLights: [],
+    ledLight: newLedLight(),
   };
 }
 
@@ -608,7 +633,9 @@ function deviceForm(file: DeviceFile): DeviceForm {
     main: file.main === true,
     onFailure: file.on_failure ?? 'pause',
     port:
-      connection.kind === 'legacy_arduino_due' || connection.kind === 'osrp_serial'
+      connection.kind === 'legacy_arduino_due' ||
+      connection.kind === 'osrp_serial' ||
+      connection.kind === 'adalight'
         ? connection.port
         : '',
     boxNumber: connection.kind === 'legacy_usb_box' ? (connection.box_number ?? null) : null,
@@ -621,8 +648,20 @@ function deviceForm(file: DeviceFile): DeviceForm {
         : null,
     simHalts: connection.kind === 'simulator' && connection.halts === true,
     simOwnLights: connection.kind === 'simulator' && connection.own_start_lights === true,
-    startLights: (file.start_lights ?? []).map(startLightForm),
+    ...(connection.kind === 'adalight'
+      ? { baud: connection.baud ?? LED_BAUDS[0], switchWled: connection.switch_wled === true }
+      : {}),
+    startLights: (file.start_lights ?? []).flatMap((light) =>
+      light.kind === 'outputs' ? [startLightForm(light)] : [],
+    ),
+    ...ledLightOf(file),
   };
+}
+
+/** The LED light of a device that has one. */
+function ledLightOf(file: DeviceFile): { ledLight?: LedLightForm } {
+  const light = (file.start_lights ?? []).find((light) => light.kind === 'leds');
+  return light ? { ledLight: ledLightForm(light) } : {};
 }
 
 /** The timing fields of a lane's form. */
@@ -695,15 +734,17 @@ export function trackFileFrom(form: TrackForm): TrackFile {
 /** A device's file: `main` and `on_failure` only where they differ from
  * the default, start lights only if it has any. */
 function deviceFile(device: DeviceForm): DeviceFile {
+  const lights =
+    device.kind === 'adalight'
+      ? [ledLightFile(device.ledLight)]
+      : device.startLights.map(startLightFile);
   return {
     id: device.id,
     name: device.name.trim(),
     ...(device.main ? { main: true } : {}),
     ...(device.onFailure === 'pause' ? {} : { on_failure: device.onFailure }),
     connection: connectionFile(device),
-    ...(device.startLights.length > 0
-      ? { start_lights: device.startLights.map(startLightFile) }
-      : {}),
+    ...(lights.length > 0 ? { start_lights: lights } : {}),
   };
 }
 
@@ -741,7 +782,8 @@ function tcpForm(
 }
 
 /** A device's connection, with what only a track profile sets: the
- * simulator's options, an OSRP device's watchdog time unless the usual. */
+ * simulator's options, an OSRP device's watchdog time and an LED light's
+ * speed unless the usual. */
 export function connectionFile(device: DeviceForm): ControllerFile {
   if (device.kind === 'simulator') {
     return {
@@ -751,6 +793,13 @@ export function connectionFile(device: DeviceForm): ControllerFile {
     };
   }
   const controller = controllerFile(device);
+  if (controller.kind === 'adalight') {
+    return {
+      ...controller,
+      ...(device.baud === LED_BAUDS[0] ? {} : { baud: device.baud }),
+      ...(device.switchWled ? { switch_wled: true } : {}),
+    };
+  }
   return isOsrp(controller.kind) ? { ...controller, ...watchdogFile(device) } : controller;
 }
 
@@ -889,14 +938,17 @@ export interface TrackLight {
   device: DeviceForm;
   index: number;
   number: number;
-  light: StartLightForm;
+  /** `null` for the LEDs of an LED light (`device.ledLight`). */
+  light: StartLightForm | null;
 }
 
 /** Every start light of the track, device by device in their order. */
 export function trackLights(form: Pick<TrackForm, 'devices'>): TrackLight[] {
   let number = 0;
-  return form.devices.flatMap((device) =>
-    device.startLights.map((light, index) => ({ device, index, number: ++number, light })),
+  return form.devices.flatMap((device): TrackLight[] =>
+    device.kind === 'adalight'
+      ? [{ device, index: 0, number: ++number, light: null }]
+      : device.startLights.map((light, index) => ({ device, index, number: ++number, light })),
   );
 }
 
@@ -977,7 +1029,7 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
 }
 
 /** Whether a device of the kind has a clock of its own, so that it can
- * be the main device; every kind so far has one. */
+ * be the main device; every kind but the LED light has one. */
 export function hasClock(kind: ConnectionKind): boolean {
   return CLOCKS[kind];
 }
@@ -992,6 +1044,7 @@ const CLOCKS = {
   osrp_tcp: true,
   osrp_ble: true,
   rpi_gpio: true,
+  adalight: false,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** What a device id must look like, as the track schema states. */
@@ -1178,7 +1231,7 @@ const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
 
 /** What is missing from a device's connection fields: the legacy
  * controller's port, the USB box's box number, an OSRP device's address
- * or uid and its watchdog time. */
+ * or uid and its watchdog time; or a speed WLED lacks. */
 function connectionProblems(device: DeviceForm): Problem[] {
   const problems: Problem[] = [];
   const params = { device: device.name.trim() || device.id };
@@ -1204,19 +1257,41 @@ function connectionProblems(device: DeviceForm): Problem[] {
   if (device.kind === 'legacy_usb_box' && !validBoxNumber(device.boxNumber)) {
     problems.push({ key: 'profiles.devices.problem.box_number', params });
   }
+  if (device.kind === 'adalight' && device.switchWled && !wledBaud(device.baud)) {
+    problems.push({ key: 'profiles.devices.problem.wled_baud', params });
+  }
   return problems;
 }
 
 /** The start lights: at most `MAX_START_LIGHTS` over all devices, each
- * with at least one lamp (the form has room for no more than five reds). */
+ * with at least one lamp (the form has room for no more than five reds),
+ * an LED light also with a size and brightness the service takes. */
 function lightProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
   const lights = trackLights(form);
   if (lights.length > MAX_START_LIGHTS) {
     problems.push({ key: 'profiles.lights.problem.count', params: { max: MAX_START_LIGHTS } });
   }
-  for (const { number, light } of lights) {
-    if (!hasLamp(light))
+  for (const { device, number, light } of lights) {
+    if (light === null) {
+      const { brightness } = device.ledLight;
+      if (ledSize(device.ledLight) === null) {
+        problems.push({
+          key: 'profiles.lights.problem.leds',
+          params: { number, max: MAX_LEDS },
+        });
+      } else if (!hasLed(device.ledLight)) {
+        problems.push({ key: 'profiles.lights.problem.no_led', params: { number } });
+      }
+      if (
+        brightness === null ||
+        !Number.isInteger(brightness) ||
+        brightness < 1 ||
+        brightness > 100
+      ) {
+        problems.push({ key: 'profiles.lights.problem.brightness', params: { number } });
+      }
+    } else if (!hasLamp(light))
       problems.push({ key: 'profiles.lights.problem.no_lamp', params: { number } });
   }
   return problems;
@@ -1265,6 +1340,8 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
   const devices = new Map(form.devices.map((device) => [device.id, device]));
   const used = new Set<string>();
   const unknown = new Set<string>();
+  /** The devices without pins that pins are on. */
+  const pinless = new Set<string>();
   let unnamed = false;
   /** The pins in range a device lacks, by device and use. */
   const missing: { device: DeviceForm; use: 'input' | 'output'; number: number }[] = [];
@@ -1292,6 +1369,13 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
         key: 'profiles.devices.problem.gpio_pin',
         params: { device: name, pin: pin.number, min: RPI_GPIO_FIRST, max: RPI_GPIO_LAST },
       });
+      continue;
+    }
+    if (max === 0) {
+      if (!pinless.has(device.id)) {
+        pinless.add(device.id);
+        problems.push({ key: 'profiles.devices.problem.no_pins', params: { device: name } });
+      }
       continue;
     }
     if (!(Number.isInteger(pin.number) && pin.number >= 1 && pin.number <= max)) {
@@ -2040,20 +2124,28 @@ export function raceProblems(form: RaceForm): Problem[] {
 }
 
 /** The tabs of the track profile form; chaos buttons without a lane and
- * start lights only where a device has inputs and outputs to wire (any
- * but the simulator). */
+ * start lights only where a device has inputs and outputs to wire, start
+ * lights also with an LED light. */
 export type TrackTab = 'general' | 'devices' | 'lanes' | 'chaos' | 'lights';
 
 export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
-  return hasWiredDevice(form)
-    ? ['general', 'devices', 'lanes', 'chaos', 'lights']
-    : ['general', 'devices', 'lanes'];
+  const wired = hasWiredDevice(form);
+  return [
+    'general',
+    'devices',
+    'lanes',
+    ...(wired ? (['chaos'] as const) : []),
+    ...(wired || form.devices.some((device) => device.kind === 'adalight')
+      ? (['lights'] as const)
+      : []),
+  ];
 }
 
 /** Whether a device of the track has pins to wire: any but the
- * simulator, which plays its sensors, buttons and lamps itself. */
+ * simulator, which plays its sensors, buttons and lamps itself, and an LED
+ * light, which has none. */
 export function hasWiredDevice(form: Pick<TrackForm, 'devices'>): boolean {
-  return form.devices.some((device) => device.kind !== 'simulator');
+  return form.devices.some((device) => device.kind !== 'simulator' && device.kind !== 'adalight');
 }
 
 /** Which of the rows that only some lanes need the lane table shows:

@@ -21,14 +21,14 @@ export interface PinOption {
  * with their names, a legacy controller's numbers alone); without them,
  * nothing for an OSRP device (nobody knows which it has) and the numbers
  * 1 to the limit for a legacy controller; the Raspberry Pi's pins, always
- * the same, whether seen or not; nothing for the simulator,
- * nor for a direction the device has no pin for. */
+ * the same, whether seen or not; nothing for the simulator and an LED
+ * light, nor for a direction the device has no pin for. */
 export function pinOptions(
   controller: ConnectionKind,
   pins: PinName[],
   use: 'input' | 'output',
 ): PinOption[] | null {
-  if (controller === 'simulator') return null;
+  if (controller === 'simulator' || controller === 'adalight') return null;
   if (controller === 'rpi_gpio') {
     return Array.from({ length: RPI_GPIO_LAST - RPI_GPIO_FIRST + 1 }, (_, index) => ({
       number: RPI_GPIO_FIRST + index,

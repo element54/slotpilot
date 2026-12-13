@@ -44,6 +44,8 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
       return 'wiring.kind.osrp_ble';
     case 'rpi_gpio':
       return 'wiring.kind.rpi_gpio';
+    case 'adalight':
+      return 'wiring.kind.adalight';
   }
 }
 

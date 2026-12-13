@@ -66,8 +66,9 @@ export function proposedMain(devices: readonly DeviceForm[]): string | null {
  * input, power or a chaos input is on it (a race cannot go on fairly
  * without them, nor safely without chaos), only warn if just timing
  * points, speed trap sensors or start lights are (the software start
- * lights go on), and pause while nothing is wired. */
+ * lights go on) or it is an LED light, and pause while nothing is wired. */
 export function proposedOnFailure(form: TrackForm, device: string): OnFailure {
+  if (form.devices.some((d) => d.id === device && d.kind === 'adalight')) return 'warn';
   const purposes = trackPins(form)
     .filter((pin) => pin.device === device && pin.number !== null)
     .map((pin) => pin.purpose.kind);

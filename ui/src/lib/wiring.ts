@@ -78,7 +78,7 @@ function lamps(track: TrackFile, device: string): Lamp[] {
   return track.devices.flatMap((each) =>
     (each.start_lights ?? []).flatMap((lights) => {
       light += 1;
-      if (each.id !== device) return [];
+      if (each.id !== device || lights.kind !== 'outputs') return [];
       const lamp = (kind: LightKind, lamp: number | null, pin: LampFile | undefined): Lamp[] =>
         pin ? [{ kind, light, lamp, pin }] : [];
       return [

@@ -543,6 +543,7 @@ const de = {
   'profiles.controller.osrp_tcp': 'OSRP (Netzwerk)',
   'profiles.controller.osrp_ble': 'OSRP (Bluetooth LE)',
   'profiles.controller.rpi_gpio': 'Raspberry Pi GPIO',
+  'profiles.controller.adalight': 'LED-Startampel (Adalight, WLED)',
   'profiles.tcp_by': 'Gerät finden',
   'profiles.tcp_by.uid': 'Im Netzwerk an seiner uid (empfohlen)',
   'profiles.tcp_by.address': 'An einer festen Adresse',
@@ -737,6 +738,10 @@ const de = {
     '{device}: Das OSRP-Gerät braucht eine Adresse (Name oder IP, ohne Leerzeichen).',
   'profiles.devices.problem.tcp_port': '{device}: Der TCP-Port muss zwischen 1 und 65535 liegen.',
   'profiles.devices.problem.uid': '{device}: Die uid besteht aus 1 bis 32 Hex-Ziffern.',
+  'profiles.devices.problem.wled_baud':
+    '{device}: WLED lässt sich nicht auf diese Geschwindigkeit umstellen.',
+  'profiles.devices.problem.no_pins':
+    '{device} ist eine LED-Startampel ohne Ein- und Ausgänge, aber ein Pin nennt sie.',
   'profiles.devices.problem.watchdog':
     '{device}: Die Watchdog-Zeit muss zwischen 1,5 und 60 Sekunden liegen.',
   'profiles.devices.problem.box_number':
@@ -783,18 +788,57 @@ const de = {
   'profiles.lights.add': 'Startampel hinzufügen',
   'profiles.lights.remove': 'Startampel entfernen',
   'profiles.lights.hint':
-    'Startampeln an den Geräten; alle zeigen dasselbe wie die Ampel auf dem Bildschirm. Die Lampen sind Ausgänge des Geräts ihrer Ampel. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
+    'Startampeln an den Geräten; alle zeigen dasselbe wie die Ampel auf dem Bildschirm. Die Lampen sind Ausgänge des Geräts ihrer Ampel oder die LEDs einer LED-Startampel. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
   'profiles.lights.title': 'Startampel {number} · {device}',
   'profiles.lights.kind.outputs': 'Lampen an Ausgängen',
+  'profiles.lights.kind.leds': 'Adressierbare LEDs',
   'profiles.lights.lamps': 'Lampen von Startampel {number}',
   'profiles.lights.none': 'Noch keine Startampel angeschlossen.',
   'profiles.lights.device': 'Gerät der neuen Startampel',
+  'profiles.leds.shape': 'Form',
+  'profiles.leds.strip': 'Streifen',
+  'profiles.leds.matrix': 'Matrix',
+  'profiles.leds.leds': 'LEDs',
+  'profiles.leds.rows': 'Zeilen',
+  'profiles.leds.columns': 'Spalten',
+  'profiles.leds.start': 'Erste LED',
+  'profiles.leds.start.top_left': 'oben links',
+  'profiles.leds.start.top_right': 'oben rechts',
+  'profiles.leds.start.bottom_left': 'unten links',
+  'profiles.leds.start.bottom_right': 'unten rechts',
+  'profiles.leds.zigzag': 'Zickzack: jede zweite Zeile läuft andersherum',
+  'profiles.leds.matrix_hint':
+    'Die LEDs sind ab der ersten LED Zeile für Zeile verdrahtet, alles von vorne gesehen. Sind sie spaltenweise verdrahtet, die Matrix um 90° gedreht eingeben.',
+  'profiles.leds.brightness': 'Helligkeit (%)',
+  'profiles.leds.brightness_hint':
+    'Viele LEDs mit voller Helligkeit brauchen mehr Strom, als ein USB-Anschluss liefert.',
+  'profiles.leds.lamp': 'Lampe, die LEDs bekommt',
+  'profiles.leds.hint':
+    'Eine Lampe wählen, dann auf die LEDs klicken oder über sie ziehen, die sie schalten soll; beginnt man auf einer ihrer LEDs, werden sie weggenommen. Eine LED darf zu mehreren Lampen gehören; die Punkte zeigen deren Farben.',
+  'profiles.leds.grid': 'LEDs der Lampe {lamp}',
+  'profiles.leds.led': 'LED {number}',
+  'profiles.leds.no_lamp': 'keine Lampe',
+  'profiles.leds.distribute': 'Neu verteilen',
+  'profiles.leds.device_hint':
+    'Diese Startampel ist ein eigenes Gerät; entfernt wird sie im Reiter „Geräte“.',
+  'profiles.leds.baud': 'Geschwindigkeit (Baud)',
+  'profiles.leds.baud_hint':
+    'Die Geschwindigkeit, mit der der LED-Controller empfängt; bei WLED 115200, wenn in seinen Einstellungen nichts anderes steht.',
+  'profiles.leds.switch_wled': 'WLED auf diese Geschwindigkeit umstellen',
+  'profiles.leds.switch_wled_hint':
+    'SlotPilot verbindet sich mit 115200 Baud und stellt WLED auf die gewählte Geschwindigkeit um, auch bei jedem neuen Verbinden. 250000 und 2000000 Baud kennt WLED nicht.',
+  'profiles.leds.delay':
+    'Ein Bild für {leds} LEDs braucht {ms} ms für die Übertragung; um so viel später schaltet die Ampel.',
+  'profiles.leds.setup_hint': 'Die Zahl der LEDs und die Lampen stehen im Reiter „Startampel“.',
   'profiles.lights.no_device':
-    'Startampeln brauchen ein Gerät mit Ausgängen; der Simulator hat keine.',
+    'Lampen an Ausgängen brauchen ein Gerät mit Ausgängen. Eine LED-Startampel wird als eigenes Gerät hinzugefügt.',
   'profiles.lights.full':
     'Alle Geräte zusammen haben schon die höchstens möglichen {max} Startampeln.',
   'profiles.lights.problem.count': 'Alle Geräte zusammen haben höchstens {max} Startampeln.',
   'profiles.lights.problem.no_lamp': 'Startampel {number}: Mindestens eine Lampe anschließen.',
+  'profiles.lights.problem.no_led': 'Startampel {number}: Mindestens einer Lampe LEDs zuordnen.',
+  'profiles.lights.problem.leds': 'Startampel {number}: Insgesamt 1 bis {max} LEDs.',
+  'profiles.lights.problem.brightness': 'Startampel {number}: Die Helligkeit ist 1 bis 100 %.',
   'profiles.lights.problem.output': 'Startampel {number}: Ausgänge an {device} sind 1 bis {max}.',
   'profiles.level.active': 'aktiv bei',
   'profiles.level.on': 'an bei',
@@ -1595,6 +1639,7 @@ const de = {
   'wiring.kind.osrp_tcp': 'OSRP-Gerät (Netzwerk)',
   'wiring.kind.osrp_ble': 'OSRP-Gerät (Bluetooth LE)',
   'wiring.kind.rpi_gpio': 'Raspberry Pi GPIO',
+  'wiring.kind.adalight': 'LED-Startampel',
   'wiring.device_kind': 'Art',
   'wiring.level': 'Pegel',
   'wiring.state': 'Verbindung',
@@ -1650,6 +1695,9 @@ const de = {
   'wiring.use.trap_entry': 'Speedtrap Eingang {lane}',
   'wiring.use.trap_exit': 'Speedtrap Ausgang {lane}',
   'wiring.lights': 'Startampel',
+  'wiring.lamp_test_hint':
+    'Schaltet eine Lampe allein ein, um ihre LEDs zu sehen. Nur in der Einrichtung und mit verbundenem Gerät; beim Start übernimmt das Rennen die Ampel.',
+  'wiring.lamp_test_off': 'Alle aus',
   'wiring.refuel': 'Tanken',
   'wiring.latency': 'Zeit bis zur Anzeige einer Durchfahrt',
   'wiring.latency_hint':

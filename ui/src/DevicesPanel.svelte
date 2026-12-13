@@ -23,6 +23,7 @@
   import type { ConnectionKind } from './lib/controllerConnection';
   import { formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
+  import { LED_BAUDS, ledSize, pictureMs, wledBaud } from './lib/ledLight';
   import { isOsrp } from './lib/osrp';
   import {
     MAX_DEVICES,
@@ -85,6 +86,16 @@
   const shownIndex = $derived(track.devices.findIndex((device) => device.id === shownId));
   const shown = $derived<DeviceForm | undefined>(track.devices[shownIndex]);
   const shownKnown = $derived(shown ? known[shown.id] : undefined);
+
+  /** How many LEDs the LED light shown has and how long a picture for
+   * them takes to send; `null` for another kind or without a size. */
+  const picture = $derived.by(() => {
+    const size = shown?.kind === 'adalight' ? ledSize(shown.ledLight) : null;
+    if (!shown || size === null) return null;
+    const leds = size.rows * size.columns;
+    const ms = pictureMs(leds, shown.baud).toLocaleString(language, { maximumFractionDigits: 1 });
+    return { leds, ms };
+  });
 
   const removable = $derived(canRemoveDevice(track));
 
@@ -196,7 +207,7 @@
                 label={t('profiles.devices.show_settings', { name })}
                 onclick={() => (chosen = device.id)}
               />
-              {#if ontest}
+              {#if ontest && device.kind !== 'adalight'}
                 <IconButton
                   icon={Plug}
                   label={t('profiles.devices.test', { name })}
@@ -250,6 +261,27 @@
         <span>{t('profiles.sim_own_lights')}</span>
       </label>
       <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
+    {/if}
+    {#if shown.kind === 'adalight'}
+      <label class="narrow">
+        <span>{t('profiles.leds.baud')}</span>
+        <select bind:value={track.devices[shownIndex].baud}>
+          {#each LED_BAUDS as baud (baud)}
+            <option value={baud} disabled={shown.switchWled && !wledBaud(baud)}>{baud}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" bind:checked={track.devices[shownIndex].switchWled} />
+        <span>{t('profiles.leds.switch_wled')}</span>
+      </label>
+      <p class="hint">
+        {t(shown.switchWled ? 'profiles.leds.switch_wled_hint' : 'profiles.leds.baud_hint')}
+      </p>
+      {#if picture !== null}
+        <p class="hint">{t('profiles.leds.delay', picture)}</p>
+      {/if}
+      <p class="hint">{t('profiles.leds.setup_hint')}</p>
     {/if}
     {#if isOsrp(shown.kind)}
       <label class="narrow">

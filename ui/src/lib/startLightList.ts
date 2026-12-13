@@ -1,13 +1,15 @@
 // The start lights tab of the track profile editor: every start light of
 // the track in one list, though each sits in its device in the file. A
-// light's lamps are outputs of its device; which devices can carry lamps,
+// light's lamps are outputs of its device, or LEDs (`ledLight.ts`); which devices can carry lamps,
 // which one a new light goes to, changing one lamp, and the problems of
 // one light.
 
+import type { TestLamp } from './api';
 import { deviceChoices, type DeviceChoice } from './devices';
+import type { LampSlot } from './lamps';
+import type { LedLightForm } from './ledLight';
 import {
   MAX_START_LIGHTS,
-  RED_LIGHTS,
   trackLights,
   type DeviceForm,
   type LampForm,
@@ -16,15 +18,7 @@ import {
   type TrackForm,
 } from './profiles';
 
-/** A lamp of a start light: red 1 to 5 (`index` from 0), green or yellow. */
-export type LampSlot = { color: 'red'; index: number } | { color: 'green' } | { color: 'yellow' };
-
-/** The lamps of a start light in the order the table lists them. */
-export const LAMP_SLOTS: readonly LampSlot[] = [
-  ...Array.from({ length: RED_LIGHTS }, (_, index) => ({ color: 'red' as const, index })),
-  { color: 'green' },
-  { color: 'yellow' },
-];
+export { LAMP_SLOTS, type LampSlot } from './lamps';
 
 /** The lamp `slot` of a light. */
 export function lampOf(light: StartLightForm, slot: LampSlot): LampForm {
@@ -32,9 +26,9 @@ export function lampOf(light: StartLightForm, slot: LampSlot): LampForm {
 }
 
 /** Whether a device can carry a start light's lamps: every kind with
- * outputs, so not the simulator. */
+ * outputs, so not the simulator, nor an LED light, which is one itself. */
 function hasLampOutputs(device: DeviceForm): boolean {
-  return device.kind !== 'simulator';
+  return device.kind !== 'simulator' && device.kind !== 'adalight';
 }
 
 /** The devices a new start light may go to, in the form's order. */
@@ -77,6 +71,20 @@ function updateStartLight(
   };
 }
 
+/** Changes the LEDs of the LED light with the id `device`. */
+export function updateLedLight(
+  form: TrackForm,
+  device: string,
+  update: (light: LedLightForm) => LedLightForm,
+): TrackForm {
+  return {
+    ...form,
+    devices: form.devices.map((d) =>
+      d.id === device ? { ...d, ledLight: update(d.ledLight) } : d,
+    ),
+  };
+}
+
 /** Sets the output number and/or level of lamp `slot` of start light
  * `index` of the device with the id `device`. */
 export function setLamp(
@@ -95,14 +103,22 @@ export function setLamp(
 }
 
 /** Sets whether yellow flashes (else stays steady) for start light
- * `index` of the device with the id `device`. */
+ * `index` of the device with the id `device` (an LED light has one). */
 export function setYellowBlinks(
   form: TrackForm,
   device: string,
   index: number,
   yellowBlinks: boolean,
 ): TrackForm {
-  return updateStartLight(form, device, index, (light) => ({ ...light, yellowBlinks }));
+  const leds = form.devices.some((d) => d.id === device && d.kind === 'adalight');
+  return leds
+    ? updateLedLight(form, device, (light) => ({ ...light, yellowBlinks }))
+    : updateStartLight(form, device, index, (light) => ({ ...light, yellowBlinks }));
+}
+
+/** The lamp `slot` as the service names it in a test. */
+export function testLamp(slot: LampSlot): TestLamp {
+  return slot.color === 'red' ? (`red_${slot.index + 1}` as TestLamp) : slot.color;
 }
 
 /** Whether a problem is about start lights, so the list shows it at its

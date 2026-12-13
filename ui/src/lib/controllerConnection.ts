@@ -25,6 +25,7 @@ export const connectionKinds = Object.keys({
   osrp_tcp: true,
   osrp_ble: true,
   rpi_gpio: true,
+  adalight: true,
 } satisfies Record<ConnectionKind, true>) as readonly ConnectionKind[];
 
 /** The kinds offered where a device is chosen, in their order: the
@@ -33,6 +34,10 @@ export const connectionKinds = Object.keys({
 export function offeredKinds(onPi: boolean, chosen: ConnectionKind | null): ConnectionKind[] {
   return connectionKinds.filter((kind) => kind !== 'rpi_gpio' || onPi || chosen === 'rpi_gpio');
 }
+
+/** The kinds the connector test can test: all but the LED light, whose
+ * lamps the track test lights. */
+export const testKinds = connectionKinds.filter((kind) => kind !== 'adalight');
 
 /** The kinds that speak OSRP, in the order they are offered. */
 export const osrpKinds = connectionKinds.filter(isOsrp);
@@ -50,7 +55,7 @@ export interface ConnectionForm extends TcpTargetForm {
 
 /** Whether the controller is found by its serial port. */
 export function hasPort(kind: ConnectionKind): boolean {
-  return kind === 'legacy_arduino_due' || kind === 'osrp_serial';
+  return kind === 'legacy_arduino_due' || kind === 'osrp_serial' || kind === 'adalight';
 }
 
 /** Whether a box number is one a USB box can have (`null`: any box). */
@@ -77,7 +82,8 @@ export function connectionValid(form: ConnectionForm): boolean {
 
 /** The controller as a track profile names it (its `controller`), from
  * the fields of the chosen kind; without what only a track profile sets
- * (an OSRP device's watchdog time, what the simulator plays). */
+ * (an OSRP device's watchdog time, what the simulator plays, the speed
+ * of an LED light). */
 export function controllerFile(form: ConnectionForm): TrackController {
   switch (form.kind) {
     case 'simulator':
@@ -92,6 +98,8 @@ export function controllerFile(form: ConnectionForm): TrackController {
       return { kind: 'osrp_tcp', ...tcpTarget(form) };
     case 'osrp_ble':
       return { kind: 'osrp_ble', uid: form.uid.trim().toUpperCase() };
+    case 'adalight':
+      return { kind: 'adalight', port: form.port.trim() };
     case 'legacy_usb_box':
       return {
         kind: 'legacy_usb_box',
