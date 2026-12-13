@@ -17,7 +17,6 @@
 
   let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const clock = $derived(raceClock(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));
@@ -83,7 +82,7 @@
           <span class="position mono">{ranked ? entry.position : ''}</span>
           <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
           <span class="name">
-            {laneLabel(snapshot.track.lanes, entry.lane, laneNumber)}
+            {laneLabel(snapshot.track.lanes, entry.lane, t)}
             {#if entry.finished}<span class="finished">{t('standing.finished')}</span>{/if}
           </span>
           <span class="mono">{entry.laps}</span>
@@ -162,9 +161,9 @@
       <div class="fastest-time mono">{formatLapTime(fastest?.ms ?? null)}</div>
       {#if fastest}
         <div class="detail">
-          {laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)}
+          {laneLabel(snapshot.track.lanes, fastest.lane, t)}
           {#if snapshot.track.lanes[fastest.lane]?.driver}
-            · {laneName(snapshot.track.lanes, fastest.lane, laneNumber)}
+            · {laneName(snapshot.track.lanes, fastest.lane, t)}
           {/if}
         </div>
       {/if}

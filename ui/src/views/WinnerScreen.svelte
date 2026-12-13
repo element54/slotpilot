@@ -10,6 +10,7 @@
   import Logo from '../Logo.svelte';
   import { formatLapTime } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
+  import { laneNumber } from '../lib/lanes';
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
   import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
@@ -44,7 +45,7 @@
   const name = (entry: PodiumEntry | null | undefined) =>
     entry?.team ??
     entry?.driver?.name ??
-    (entry?.lane != null ? t('lane.name', { number: entry.lane + 1 }) : '–');
+    (entry?.lane != null ? laneNumber(t, entry.lane + 1) : '–');
   const color = (entry: PodiumEntry) =>
     entry.lane !== null
       ? (snapshot.track.lanes[entry.lane]?.color ?? 'var(--accent)')
@@ -108,7 +109,7 @@
           {/if}
           <div class="who">
             {#if entry.lane !== null}
-              <div class="label">{t('lane.name', { number: entry.lane + 1 })}</div>
+              <div class="label">{laneNumber(t, entry.lane + 1)}</div>
             {/if}
             <div class="name">{name(entry)}</div>
             <div class="result mono">{result(entry)}</div>
@@ -165,7 +166,7 @@
             <div class="crown"><Trophy aria-hidden="true" />{title}</div>
             <div class="hero-name">{name(winner)}</div>
             {#if winner.lane !== null}
-              <div class="label">{t('lane.name', { number: winner.lane + 1 })}</div>
+              <div class="label">{laneNumber(t, winner.lane + 1)}</div>
             {/if}
           </div>
           {#if winner.driver?.photo}

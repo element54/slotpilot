@@ -2,9 +2,8 @@
 // lists. The service works the records out from the saved results.
 
 import type { RecordLap, TrackRecords } from './api';
-import type { MessageKey, Params } from './i18n';
-
-type Translate = (key: MessageKey, params?: Params) => string;
+import type { Translate } from './i18n';
+import { laneNumber } from './lanes';
 
 /** The lists of a track's records: best laps, then the best time of each
  * sector of each lane and the highest top speed of each driver. */
@@ -62,10 +61,10 @@ export function recordName(lap: RecordLap, list: RecordList, t: Translate): stri
     case 'cars':
       return lap.car?.name ?? '–';
     case 'lanes':
-      return lap.lane === null ? '–' : t('lane.name', { number: lap.lane });
+      return lap.lane === null ? '–' : laneNumber(t, lap.lane);
     case 'sectors':
       return t('records.sector_of', {
-        lane: lap.lane === null ? '–' : t('lane.name', { number: lap.lane }),
+        lane: lap.lane === null ? '–' : laneNumber(t, lap.lane),
         sector: lap.sector ?? 0,
       });
     case 'top_speeds':

@@ -101,7 +101,6 @@
   const shown = $derived(filterLog(events, { groups, lane, uncountedOnly }));
   const lanes = $derived(logLanes(events));
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   /** The track's lanes, if the result is of the track the service has. */
   const trackLanes = $derived(
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
@@ -110,7 +109,7 @@
     const entry = result?.entries.find((entry) => entry.lane === index + 1);
     return entry ? entryName(entry) : null;
   };
-  const nameOf = (index: number) => entryNameAt(index) ?? laneName(trackLanes, index, laneNumber);
+  const nameOf = (index: number) => entryNameAt(index) ?? laneName(trackLanes, index, t);
   const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)';
 
   type LogEvent = NonNullable<RaceResult['events']>[number];

@@ -4,10 +4,8 @@
 
 import type { PassStatus, ResultEvent } from './api';
 import { formatLapTime } from './format';
-import type { MessageKey, Params } from './i18n';
+import type { Translate } from './i18n';
 import { isForLanes } from './analysis';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 /** The groups the log page filters by, in their order. */
 export const LOG_GROUPS = [

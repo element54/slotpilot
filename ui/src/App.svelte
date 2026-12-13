@@ -286,11 +286,9 @@
   /** Whether the standings show tanks: in a race whose profile uses fuel. */
   const withFuel = $derived(snapshot != null && isRace(snapshot.kind) && snapshot.fuel);
 
-  const laneNumber = (number: number) => t('lane.name', { number });
-
   /** What the standings call a lane: its driver, else the lane's name. */
   function lane(index: number): string {
-    return laneLabel(snapshot?.track.lanes ?? [], index, laneNumber);
+    return laneLabel(snapshot?.track.lanes ?? [], index, t);
   }
 
   /** Drivers and cars to choose from for the lanes, loaded for race control
@@ -708,7 +706,7 @@
           {#each snapshot.track.lanes as entry, index (index)}
             <LaneAssign
               lane={entry}
-              name={laneName(snapshot.track.lanes, index, laneNumber)}
+              name={laneName(snapshot.track.lanes, index, t)}
               drivers={roster.drivers}
               teams={roster.teams}
               cars={roster.cars}

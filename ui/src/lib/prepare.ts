@@ -103,8 +103,7 @@ export function prepareItems(
   const items: PrepareItem[] = [];
   for (const language of languages) {
     const t = (key: MessageKey, params?: Params) => translate(language, key, params);
-    const name = (lane: number) =>
-      laneSpokenLabel(lanes, lane, (number) => t('lane.name', { number }));
+    const name = (lane: number) => laneSpokenLabel(lanes, lane, t);
     const voice = speech.voices[language] ?? null;
     const seen = new Set<string>();
     for (const event of wanted) {

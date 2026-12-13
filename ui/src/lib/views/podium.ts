@@ -3,10 +3,8 @@
 // podium; with more, the winner gets a large card beside the list of all.
 
 import { formatLapTime } from '../format';
-import type { MessageKey, Params } from '../i18n';
+import type { Translate } from '../i18n';
 import type { Lane, Podium, PodiumEntry } from '../protocol';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 /** The most drivers the podium shows; with more, the list. */
 const PODIUM_PLACES = 3;

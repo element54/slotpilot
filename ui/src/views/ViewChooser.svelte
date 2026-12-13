@@ -186,8 +186,6 @@
       linkField?.select();
     }
   }
-
-  const laneNumber = (number: number) => t('lane.name', { number });
 </script>
 
 <main>
@@ -218,7 +216,7 @@
               onchange={() => (lanes = toggleLane(lanes, lane, laneCount))}
             />
             <span class="swatch">{lane + 1}</span>
-            {laneLabel(trackLanes, lane, laneNumber)}
+            {laneLabel(trackLanes, lane, t)}
           </label>
         {/each}
       </div>

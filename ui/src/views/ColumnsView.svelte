@@ -26,8 +26,7 @@
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
-  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber);
+  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, t);
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
   const fastest = $derived(fastestLap(snapshot.standings));
@@ -53,7 +52,7 @@
         <section class="column" style:--lane-color={info?.color}>
           <header>
             <div class="head-top">
-              <div class="lane">{laneName(snapshot.track.lanes, lane, laneNumber)}</div>
+              <div class="lane">{laneName(snapshot.track.lanes, lane, t)}</div>
               {#if ranked && entry}
                 <div class="position mono">P{entry.position}</div>
               {/if}

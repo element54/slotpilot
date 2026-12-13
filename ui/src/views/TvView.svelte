@@ -20,7 +20,6 @@
 
   let { snapshot, lanes, speed, log, t }: LogViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const clock = $derived(raceClock(snapshot));
@@ -82,9 +81,9 @@
               <div class="names">
                 <!-- Lines stay when empty, so that all cards line up. -->
                 <div class="label">
-                  {info.driver ? laneName(snapshot.track.lanes, lane, laneNumber) : ' '}
+                  {info.driver ? laneName(snapshot.track.lanes, lane, t) : ' '}
                 </div>
-                <div class="name">{laneLabel(snapshot.track.lanes, lane, laneNumber)}</div>
+                <div class="name">{laneLabel(snapshot.track.lanes, lane, t)}</div>
                 <div class="car">
                   {#if entry?.finished}<span class="finished">{t('standing.finished')}</span>{/if}
                   {info.car?.name ?? ' '}
@@ -162,7 +161,7 @@
       <span>
         {t('view.fastest_lap')}:
         <b>
-          {laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)} · {formatLapTime(fastest.ms)} s
+          {laneLabel(snapshot.track.lanes, fastest.lane, t)} · {formatLapTime(fastest.ms)} s
         </b>
       </span>
     {/if}

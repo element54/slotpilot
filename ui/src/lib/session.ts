@@ -1,11 +1,9 @@
 // Texts about the running session, shared by race control and the views.
 
 import { formatLapTime } from './format';
-import type { MessageKey, Params } from './i18n';
+import type { Translate } from './i18n';
 import { heatLabel } from './meeting';
 import type { Gap, Mode, Snapshot } from './protocol';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 const minutes = (ms: number) => Math.round(ms / 60_000);
 

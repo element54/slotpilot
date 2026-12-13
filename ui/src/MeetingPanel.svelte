@@ -19,7 +19,6 @@
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const name = (driver: number) => {
     const entrant = entrantOf(meeting, driver);
     return entrant ? entrantName(entrant) : '–';
@@ -82,7 +81,7 @@
         <ul>
           {#each heat.seats as seat (seat.lane)}
             <li style:--lane-color={lanes[seat.lane]?.color}>
-              <span class="lane">{laneName(lanes, seat.lane, laneNumber)}</span>
+              <span class="lane">{laneName(lanes, seat.lane, t)}</span>
               {name(seat.driver)}
             </li>
           {/each}

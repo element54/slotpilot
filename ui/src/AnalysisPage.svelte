@@ -68,7 +68,6 @@
     api.result(resultId).then((saved) => show(saved.result), fail);
   });
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const entries = $derived(result ? analysisEntries(result.entries, null) : []);
   /** The lanes of the track the service has, if the result is of it. */
   const trackLanes = $derived(
@@ -79,10 +78,10 @@
     const row = entries.find((row) => row.lane === lane);
     return row ? entryName(row.entry) : null;
   };
-  const nameOf = (lane: number) => entryOf(lane) ?? laneName(trackLanes, lane, laneNumber);
+  const nameOf = (lane: number) => entryOf(lane) ?? laneName(trackLanes, lane, t);
   const labelOf = (lane: number) => {
     const driver = entryOf(lane);
-    const name = laneName(trackLanes, lane, laneNumber);
+    const name = laneName(trackLanes, lane, t);
     return driver ? `${driver} · ${name}` : name;
   };
   /** Lines differ by dashes too, not only by colour. */

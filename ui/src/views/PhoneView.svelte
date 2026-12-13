@@ -7,7 +7,7 @@
   import Logo from '../Logo.svelte';
   import FuelBar from '../FuelBar.svelte';
   import { formatLapTime } from '../lib/format';
-  import { laneLabel } from '../lib/lanes';
+  import { laneLabel, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitBadge } from '../lib/pits';
   import { changeBadge } from '../lib/teams';
@@ -35,7 +35,6 @@
     onchangelanes: (() => void) | null;
   } = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const clock = $derived(raceClock(snapshot));
   const ranked = $derived(snapshot.state !== 'setup');
@@ -70,11 +69,11 @@
       <div class="top">
         <div class="position mono">{ranked ? `P${entry.position}` : entry.lane + 1}</div>
         <div class="who">
-          <div class="name">{laneLabel(snapshot.track.lanes, entry.lane, laneNumber)}</div>
+          <div class="name">{laneLabel(snapshot.track.lanes, entry.lane, t)}</div>
           <div class="detail">
             {[
               // The name is the lane's own when nobody drives on it.
-              info?.driver ? laneNumber(entry.lane + 1) : null,
+              info?.driver ? laneNumber(t, entry.lane + 1) : null,
               entry.finished
                 ? t('standing.finished')
                 : ranked && isRace(snapshot.kind)
@@ -135,7 +134,7 @@
   {#each warnings as warning (warning.lane)}
     <p class="warning" role="alert">
       {t(fuelWarningKey(warning, snapshot.track.lanes[warning.lane]?.refuel ?? 'start_finish'), {
-        name: laneLabel(snapshot.track.lanes, warning.lane, laneNumber),
+        name: laneLabel(snapshot.track.lanes, warning.lane, t),
       })}
     </p>
   {/each}

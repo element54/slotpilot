@@ -1,10 +1,8 @@
 // The track controller in race control: whether the simulator is it, and
 // what to show while the connection to a real one is not up.
 
-import type { MessageKey, Params } from './i18n';
+import type { MessageKey, Translate } from './i18n';
 import type { ControllerStatus } from './protocol';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 /** Whether the simulator is the controller, so simulated passes and chaos
  * buttons work. */

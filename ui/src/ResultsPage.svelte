@@ -14,6 +14,7 @@
     failureText,
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
+  import { laneNumber } from './lib/lanes';
   import { can } from './lib/permissions';
   import { pageUrl, type Editor } from './lib/menu';
   import type { Column } from './lib/table';
@@ -126,7 +127,7 @@
   const entryNameOf = (entry: ResultEntry | undefined) => (entry ? entryName(entry) : null);
   const nameOf = (lane: number) =>
     entryNameOf(open?.result.entries.find((entry) => entry.lane === lane + 1)) ??
-    t('lane.name', { number: lane + 1 });
+    laneNumber(t, lane + 1);
   const mayDelete = $derived(can(role, 'delete_results'));
   const mayPenalize = $derived(can(role, 'give_penalties'));
   const mayCorrect = $derived(can(role, 'correct_laps'));

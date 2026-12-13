@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { laneLabel, laneName, laneSpokenLabel, suggestShortName } from './lanes';
+import { translate, type MessageKey, type Params } from './i18n';
+import { laneLabel, laneName, laneNumber, laneSpokenLabel, suggestShortName } from './lanes';
 import type { Lane } from './protocol';
 
 const lanes: Lane[] = [
@@ -26,16 +27,22 @@ const lanes: Lane[] = [
     drivers: [],
   },
 ];
-const fallback = (number: number) => `Lane ${number}`;
+const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+
+describe('laneNumber', () => {
+  it('names a lane by its number', () => {
+    expect(laneNumber(t, 3)).toBe('Lane 3');
+  });
+});
 
 describe('laneName', () => {
   it('uses the name from the track profile', () => {
-    expect(laneName(lanes, 0, fallback)).toBe('Left');
+    expect(laneName(lanes, 0, t)).toBe('Left');
   });
 
   it('falls back to the lane number, counting from 1', () => {
-    expect(laneName(lanes, 1, fallback)).toBe('Lane 2');
-    expect(laneName(lanes, 5, fallback)).toBe('Lane 6');
+    expect(laneName(lanes, 1, t)).toBe('Lane 2');
+    expect(laneName(lanes, 5, t)).toBe('Lane 6');
   });
 });
 
@@ -48,8 +55,8 @@ describe('laneLabel', () => {
       },
       lanes[1],
     ];
-    expect(laneLabel(withDriver, 0, fallback)).toBe('Anna Berg');
-    expect(laneLabel(withDriver, 1, fallback)).toBe('Lane 2');
+    expect(laneLabel(withDriver, 0, t)).toBe('Anna Berg');
+    expect(laneLabel(withDriver, 1, t)).toBe('Lane 2');
   });
 });
 
@@ -60,9 +67,9 @@ describe('laneSpokenLabel', () => {
       { ...lanes[0], driver: { ...driver, spoken_name: 'Jörg Östürk' } },
       { ...lanes[1], driver: { ...driver, spoken_name: null } },
     ];
-    expect(laneSpokenLabel(withDrivers, 0, fallback)).toBe('Jörg Östürk');
-    expect(laneSpokenLabel(withDrivers, 1, fallback)).toBe('Jörg Öztürk');
-    expect(laneSpokenLabel(lanes, 1, fallback)).toBe('Lane 2');
+    expect(laneSpokenLabel(withDrivers, 0, t)).toBe('Jörg Östürk');
+    expect(laneSpokenLabel(withDrivers, 1, t)).toBe('Jörg Öztürk');
+    expect(laneSpokenLabel(lanes, 1, t)).toBe('Lane 2');
   });
 });
 

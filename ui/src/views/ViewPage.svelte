@@ -178,12 +178,10 @@
   });
 
   /** What the view calls a lane: its driver, else the lane's name. */
-  const name = (lane: number) =>
-    laneLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }));
+  const name = (lane: number) => laneLabel(snapshot?.track.lanes ?? [], lane, t);
 
   /** How announcements say a lane: its driver's spoken name, else as shown. */
-  const spokenName = (lane: number) =>
-    laneSpokenLabel(snapshot?.track.lanes ?? [], lane, (number) => t('lane.name', { number }));
+  const spokenName = (lane: number) => laneSpokenLabel(snapshot?.track.lanes ?? [], lane, t);
 
   /** Whether announcements are spoken; `null`: not asked yet. */
   let soundOn = $state<boolean | null>(untrack(() => (settings.sound ? null : false)));
@@ -323,7 +321,7 @@
           onchange={() => (picked = toggleLane(picked, lane, laneCount))}
         />
         <span class="swatch">{lane + 1}</span>
-        {laneLabel(snapshot.track.lanes, lane, (number) => t('lane.name', { number }))}
+        {laneLabel(snapshot.track.lanes, lane, t)}
       </label>
     {/each}
     <label class="pick">

@@ -31,7 +31,6 @@
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const clock = $derived(raceClock(snapshot));
@@ -99,9 +98,9 @@
           <div class="top">
             <div class="who">
               <span class="swatch"></span>
-              <span class="name">{laneLabel(snapshot.track.lanes, lane, laneNumber)}</span>
+              <span class="name">{laneLabel(snapshot.track.lanes, lane, t)}</span>
               {#if info.driver}
-                <span class="lane">{laneName(snapshot.track.lanes, lane, laneNumber)}</span>
+                <span class="lane">{laneName(snapshot.track.lanes, lane, t)}</span>
               {/if}
             </div>
             {#if ranked && entry}

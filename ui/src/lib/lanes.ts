@@ -1,33 +1,27 @@
+import type { Translate } from './i18n';
 import type { Lane } from './protocol';
 
-/** The lane's name from the track profile, or `fallback(number)` for
- * lanes without one; lanes count from 1 for people. */
-export function laneName(
-  lanes: Lane[],
-  index: number,
-  fallback: (number: number) => string,
-): string {
-  return lanes[index]?.name ?? fallback(index + 1);
+/** A lane by its number ("Lane 2"); lanes count from 1 for people. */
+export function laneNumber(t: Translate, number: number): string {
+  return t('lane.name', { number });
+}
+
+/** The lane's name from the track profile, or its number for lanes
+ * without one. */
+export function laneName(lanes: Lane[], index: number, t: Translate): string {
+  return lanes[index]?.name ?? laneNumber(t, index + 1);
 }
 
 /** What a race view calls a lane: its driver, else the lane's name. */
-export function laneLabel(
-  lanes: Lane[],
-  index: number,
-  fallback: (number: number) => string,
-): string {
-  return lanes[index]?.driver?.name ?? laneName(lanes, index, fallback);
+export function laneLabel(lanes: Lane[], index: number, t: Translate): string {
+  return lanes[index]?.driver?.name ?? laneName(lanes, index, t);
 }
 
 /** How announcements say a lane: its driver's spoken name, else as
  * written, else the lane's name. */
-export function laneSpokenLabel(
-  lanes: Lane[],
-  index: number,
-  fallback: (number: number) => string,
-): string {
+export function laneSpokenLabel(lanes: Lane[], index: number, t: Translate): string {
   const driver = lanes[index]?.driver;
-  return driver?.spoken_name ?? laneLabel(lanes, index, fallback);
+  return driver?.spoken_name ?? laneLabel(lanes, index, t);
 }
 
 /** Letters and digits of `text`, uppercased ("ß" becomes "SS"). */

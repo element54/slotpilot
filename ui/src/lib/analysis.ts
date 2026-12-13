@@ -12,13 +12,11 @@ import type {
 } from './api';
 import { formatLapTime } from './format';
 import { formatModelSpeed } from './timing';
-import type { MessageKey, Params } from './i18n';
+import type { Params, Translate } from './i18n';
 import { resultCorrectionText } from './corrections';
 import { resultPenaltyText } from './penalties';
 import { pageUrl } from './menu';
 import type { Snapshot } from './protocol';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 /** The address of the analysis of saved result `result`. */
 export function analysisUrl(result: number): string {

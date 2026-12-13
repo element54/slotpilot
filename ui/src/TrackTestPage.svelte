@@ -7,6 +7,7 @@
   import { controllerKindKey, controllerNotice } from './lib/controller';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
+  import { laneNumber } from './lib/lanes';
   import type { TrackFile } from './lib/profiles';
   import { poll } from './lib/poll';
   import {
@@ -98,8 +99,7 @@
   );
   const notice = $derived(diagnostics ? controllerNotice(diagnostics.controller, t) : null);
 
-  const laneName = (lane: number) =>
-    track?.lanes[lane]?.name || t('lane.name', { number: lane + 1 });
+  const laneName = (lane: number) => track?.lanes[lane]?.name || laneNumber(t, lane + 1);
 
   /** The lamps of the start lights with their state, if the track has any. */
   const lights = $derived(

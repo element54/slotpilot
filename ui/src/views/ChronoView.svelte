@@ -29,7 +29,6 @@
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
@@ -95,9 +94,9 @@
       <section class="slot" style:--lane-color={info?.color}>
         <div class="who">
           {#if ranked && entry}<span class="position mono">P{entry.position}</span>{/if}
-          <span class="name">{laneLabel(snapshot.track.lanes, lane, laneNumber)}</span>
+          <span class="name">{laneLabel(snapshot.track.lanes, lane, t)}</span>
           <span class="details">
-            {#if info?.driver}{laneName(snapshot.track.lanes, lane, laneNumber)} ·{/if}
+            {#if info?.driver}{laneName(snapshot.track.lanes, lane, t)} ·{/if}
             {t('chrono.last')} <b class="mono">{formatLapTime(last)}</b> ·
             {t('chrono.best_short')} <b class="mono best-time">{formatLapTime(best)}</b>
             {#if speeds}

@@ -5,9 +5,8 @@
 import type { ConnectorLogEntry, ConnectorTestStatus } from './api';
 import type { components } from './api-types';
 import { pinText, type PinName } from './wiring';
-import type { MessageKey, Params } from './i18n';
-
-type Translate = (key: MessageKey, params?: Params) => string;
+import type { Translate } from './i18n';
+import { laneNumber } from './lanes';
 
 /** The most log entries the page keeps, as the service does. */
 export const LOG_LIMIT = 5_000;
@@ -146,7 +145,7 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
   const time = (entry.since_start_ms / 1_000).toFixed(3);
   const at = 'at_ms' in entry ? clockText(entry.at_ms) : null;
   const line = (text: string, tone: LogTone): LogLine => ({ time, clock: at, text, tone });
-  const lane = (index: number) => t('lane.name', { number: index + 1 });
+  const lane = (index: number) => laneNumber(t, index + 1);
   switch (entry.kind) {
     case 'connecting':
       if (entry.controller === 'legacy_usb_box') {

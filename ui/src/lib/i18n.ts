@@ -7,6 +7,9 @@ export type Language = (typeof languages)[number];
 export type MessageKey = keyof typeof de;
 export type Params = Record<string, string | number>;
 
+/** Gives the text for a key in the language chosen, as `translate` does. */
+export type Translate = (key: MessageKey, params?: Params) => string;
+
 const catalogs: Record<Language, Record<MessageKey, Message>> = { de, en };
 
 /** The text for `key` in `language`. A `count` parameter picks the plural form. */

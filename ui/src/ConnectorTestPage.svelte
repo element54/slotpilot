@@ -30,6 +30,7 @@
   import { formatRaceClock } from './lib/format';
   import type { PinName } from './lib/wiring';
   import type { MessageKey, Params } from './lib/i18n';
+  import { laneNumber } from './lib/lanes';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
@@ -298,7 +299,7 @@
       <div class="sim">
         {#each Array.from({ length: status.lanes }, (_, lane) => lane) as lane (lane)}
           <div class="sim-lane">
-            <strong>{t('lane.name', { number: lane + 1 })}</strong>
+            <strong>{laneNumber(t, lane + 1)}</strong>
             <button onclick={() => act(() => api.connectorTestSim('pass', lane))}>
               {t('connector_test.sim.pass')}
             </button>

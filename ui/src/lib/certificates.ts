@@ -10,11 +10,10 @@ import type {
   ResultEntry,
   SavedResult,
 } from './api';
-import type { Language, MessageKey, Params } from './i18n';
+import type { Language, Translate } from './i18n';
+import { laneNumber } from './lanes';
 import { formatSeconds, raceProfileName, resultTitle } from './results';
 import { entryName } from './teams';
-
-type Translate = (key: MessageKey, params?: Params) => string;
 
 /** Every design, in the order the print view offers them. */
 export const designs: readonly CertificateDesign[] = [
@@ -118,7 +117,7 @@ export function certificatesOf(
     return {
       index,
       place: entry.position,
-      name: entryName(entry) ?? (entry.lane === null ? '' : t('lane.name', { number: entry.lane })),
+      name: entryName(entry) ?? (entry.lane === null ? '' : laneNumber(t, entry.lane)),
       drivers: team ? (entry.drivers ?? []).map((driver) => driver.name) : [],
       team,
       car: carOf(entry),

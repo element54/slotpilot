@@ -2,9 +2,7 @@
 
 import type { ResultLength, ResultSummary } from './api';
 import { formatClock, formatLapTime } from './format';
-import type { MessageKey, Params } from './i18n';
-
-type Translate = (key: MessageKey, params?: Params) => string;
+import type { Translate } from './i18n';
 
 /** What a result is of, e.g. "Race in heats: heat 3". */
 export function resultTitle(

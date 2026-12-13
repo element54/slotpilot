@@ -10,6 +10,7 @@
   import { apiErrorText, type Api, type RecordLap, type TrackRecords } from './lib/api';
   import { formatLapTime, formatWhen } from './lib/format';
   import type { Language, MessageKey, Params } from './lib/i18n';
+  import { laneNumber } from './lib/lanes';
   import {
     listsLaps,
     recordName,
@@ -149,7 +150,7 @@
         {[
           fastest.driver?.name,
           fastest.car?.name,
-          fastest.lane === null ? null : t('lane.name', { number: fastest.lane }),
+          fastest.lane === null ? null : laneNumber(t, fastest.lane),
           formatWhen(fastest.started_at, language),
         ]
           .filter(Boolean)

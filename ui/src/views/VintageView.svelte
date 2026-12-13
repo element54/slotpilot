@@ -6,7 +6,7 @@
   // draft; panels scale with their share of the screen, two columns of
   // them from five lanes on.
   import { formatClock, formatLapTime } from '../lib/format';
-  import { laneLabel } from '../lib/lanes';
+  import { laneLabel, laneNumber } from '../lib/lanes';
   import type { ViewProps } from '../lib/views/props';
   import { gapLabel, sessionTitle } from '../lib/session';
   import { raceClock } from '../lib/views/clock';
@@ -27,7 +27,6 @@
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length));
@@ -102,8 +101,8 @@
         <div class="slot">
           <section class="lane-panel" style:--lane-color={info?.color}>
             <div class="who">
-              <div class="lane">{t('lane.name', { number: lane + 1 })}</div>
-              <div class="name">{laneLabel(snapshot.track.lanes, lane, laneNumber)}</div>
+              <div class="lane">{laneNumber(t, lane + 1)}</div>
+              <div class="name">{laneLabel(snapshot.track.lanes, lane, t)}</div>
               <div class="bar"></div>
               <div class="place">
                 {#if ranked && entry}
@@ -221,7 +220,7 @@
       <div class="fastest">
         {t('view.fastest_lap')}<br />
         <span class="mono">
-          {formatLapTime(fastest.ms)} · {laneLabel(snapshot.track.lanes, fastest.lane, laneNumber)}
+          {formatLapTime(fastest.ms)} · {laneLabel(snapshot.track.lanes, fastest.lane, t)}
         </span>
       </div>
     {/if}

@@ -6,7 +6,7 @@
   import { isRace } from '../lib/protocol';
   import { formatLapTime } from '../lib/format';
   import { fuelState } from '../lib/fuel';
-  import { laneLabel, laneName } from '../lib/lanes';
+  import { laneLabel, laneName, laneNumber } from '../lib/lanes';
   import { penaltyBadges } from '../lib/penalties';
   import { pitOpenHint } from '../lib/pits';
   import type { ViewProps } from '../lib/views/props';
@@ -26,8 +26,7 @@
 
   let { snapshot, lanes, speed, t }: ViewProps = $props();
 
-  const laneNumber = (number: number) => t('lane.name', { number });
-  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, laneNumber);
+  const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, t);
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
   const fastest = $derived(fastestLap(snapshot.standings));
@@ -49,7 +48,7 @@
     <div class="slot">
       <section class="seat" style:--lane-color={info?.color}>
         <header>
-          <div class="lane">{laneName(snapshot.track.lanes, lane, laneNumber)}</div>
+          <div class="lane">{laneName(snapshot.track.lanes, lane, t)}</div>
           <div class="name">{info?.driver ? name(lane) : ''}</div>
           <div class="caption">{t('view.lap')}</div>
           <div class="lap mono">
@@ -144,7 +143,7 @@
                 {#if ahead}
                   <div class="big mono">{gapLabel(ahead.gap, t) || '–'}</div>
                   <div class="hint small">
-                    {[name(ahead.lane), info?.driver ? laneNumber(ahead.lane + 1) : null]
+                    {[name(ahead.lane), info?.driver ? laneNumber(t, ahead.lane + 1) : null]
                       .filter(Boolean)
                       .join(' · ')}
                   </div>
