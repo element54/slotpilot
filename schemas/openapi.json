@@ -9599,7 +9599,7 @@
             "type": "array"
           },
           "controller": {
-            "description": "The track controller the service connects to: the Legacy Arduino Due on a serial port or the Legacy USB-Box. Missing: the simulator, with passes from the keyboard.",
+            "description": "The track controller the service connects to: the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. Missing: the simulator, with passes from the keyboard.",
             "oneOf": [
               {
                 "additionalProperties": false,

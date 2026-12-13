@@ -5590,7 +5590,7 @@ export interface components {
     TrackProfile: {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
-      /** @description The track controller the service connects to: the Legacy Arduino Due on a serial port or the Legacy USB-Box. Missing: the simulator, with passes from the keyboard. */
+      /** @description The track controller the service connects to: the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. Missing: the simulator, with passes from the keyboard. */
       controller?:
         | {
             /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
