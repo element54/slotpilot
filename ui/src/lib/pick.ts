@@ -35,3 +35,16 @@ export function pickFromText(entries: ComboOption[], text: string, current: stri
   const named = usable.find((entry) => entry.text.trim().toLocaleLowerCase() === wanted);
   return named ? named.value : current;
 }
+
+/** Entries for things with an id and a name (drivers, teams, cars): the
+ * value is the id after `prefix` (e.g. `driver:`), the text the name. */
+export function idEntries(
+  items: readonly { id: number; name: string }[],
+  options: { prefix?: string; group?: string } = {},
+): ComboOption[] {
+  return items.map((item) => ({
+    value: `${options.prefix ?? ''}${item.id}`,
+    text: item.name,
+    ...(options.group === undefined ? {} : { group: options.group }),
+  }));
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComboOption } from './combo';
-import { pickFromText, pickOptions, pickPlaceholder, pickText } from './pick';
+import { idEntries, pickFromText, pickOptions, pickPlaceholder, pickText } from './pick';
 
 const entries: ComboOption[] = [
   { value: '', text: '– no driver –' },
@@ -73,5 +73,27 @@ describe('pickFromText', () => {
   it('takes the empty choice for empty text when the list offers one', () => {
     expect(pickFromText(entries, '', 'driver:1')).toBe('');
     expect(pickFromText(entries.slice(1), ' ', 'driver:1')).toBe('driver:1');
+  });
+});
+
+describe('idEntries', () => {
+  const drivers = [
+    { id: 4, name: 'Anna' },
+    { id: 7, name: 'Bert' },
+  ];
+
+  it('keeps the id as the value and the name as the text', () => {
+    expect(idEntries(drivers)).toEqual([
+      { value: '4', text: 'Anna' },
+      { value: '7', text: 'Bert' },
+    ]);
+  });
+
+  it('puts a prefix before the id and the entries in a group', () => {
+    expect(idEntries(drivers, { prefix: 'driver:', group: 'Drivers' })[1]).toEqual({
+      value: 'driver:7',
+      text: 'Bert',
+      group: 'Drivers',
+    });
   });
 });

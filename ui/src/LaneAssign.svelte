@@ -1,7 +1,9 @@
 <script lang="ts">
   import IconButton from './IconButton.svelte';
+  import PickBox from './PickBox.svelte';
   import type { Car, Driver, Team } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
+  import { idEntries } from './lib/pick';
   import type { Lane } from './lib/protocol';
   import {
     addDriver,
@@ -35,43 +37,32 @@
   const assignment = $derived(assignmentOf(lane));
   const crew = $derived(crewOf(assignment));
   const idOf = (value: string) => (value === '' ? null : Number(value));
+
+  const whoEntries = $derived([
+    { value: '', text: t('setup.no_driver') },
+    ...idEntries(teams, { prefix: 'team:', group: t('teams.title') }),
+    ...idEntries(drivers, { prefix: 'driver:', group: t('roster.drivers') }),
+  ]);
+  const carEntries = $derived([{ value: '', text: t('setup.no_car') }, ...idEntries(cars)]);
+  const addEntries = $derived(idEntries(drivers.filter((d) => !crew.includes(d.id))));
 </script>
 
 <div class="assign-row" style:--lane-color={lane.color}>
   <span class="assign-lane">{name}</span>
-  <label>
-    <span class="visually-hidden">{t('setup.driver')}</span>
-    <select
-      value={choiceOf(assignment)}
-      onchange={(event) => onassign(choose(assignment, event.currentTarget.value, teams))}
-    >
-      <option value="">{t('setup.no_driver')}</option>
-      {#if teams.length > 0}
-        <optgroup label={t('teams.title')}>
-          {#each teams as team (team.id)}
-            <option value="team:{team.id}">{team.name}</option>
-          {/each}
-        </optgroup>
-      {/if}
-      <optgroup label={t('roster.drivers')}>
-        {#each drivers as driver (driver.id)}
-          <option value="driver:{driver.id}">{driver.name}</option>
-        {/each}
-      </optgroup>
-    </select>
-  </label>
-  <label>
-    <span class="visually-hidden">{t('setup.car')}</span>
-    <select
-      value={assignment.car ?? ''}
-      onchange={(event) => onassign({ ...assignment, car: idOf(event.currentTarget.value) })}
-    >
-      <option value="">{t('setup.no_car')}</option>
-      {#each cars as car (car.id)}
-        <option value={car.id}>{car.name}</option>
-      {/each}
-    </select>
-  </label>
+  <PickBox
+    value={choiceOf(assignment)}
+    entries={whoEntries}
+    label={`${name}: ${t('setup.driver')}`}
+    onchange={(value) => onassign(choose(assignment, value, teams))}
+    {t}
+  />
+  <PickBox
+    value={assignment.car === null ? '' : String(assignment.car)}
+    entries={carEntries}
+    label={`${name}: ${t('setup.car')}`}
+    onchange={(value) => onassign({ ...assignment, car: idOf(value) })}
+    {t}
+  />
   {#if assignment.driver !== null}
     <div class="crew">
       {#if isTeam(assignment)}
@@ -97,22 +88,18 @@
           {/each}
         </ol>
       {/if}
-      <label>
-        <span class="visually-hidden">{t('setup.add_driver')}</span>
-        <select
-          value=""
-          onchange={(event) => {
-            const id = idOf(event.currentTarget.value);
-            event.currentTarget.value = '';
-            if (id !== null) onassign(addDriver(assignment, id));
-          }}
-        >
-          <option value="">{t('setup.add_driver')}</option>
-          {#each drivers.filter((d) => !crew.includes(d.id)) as driver (driver.id)}
-            <option value={driver.id}>{driver.name}</option>
-          {/each}
-        </select>
-      </label>
+      <PickBox
+        value=""
+        entries={addEntries}
+        label={`${name}: ${t('setup.add_driver')}`}
+        placeholder={t('setup.add_driver')}
+        resets
+        onchange={(value) => {
+          const id = idOf(value);
+          if (id !== null) onassign(addDriver(assignment, id));
+        }}
+        {t}
+      />
     </div>
   {/if}
 </div>
@@ -132,8 +119,8 @@
     font-weight: 600;
   }
 
-  select {
-    min-width: 200px;
+  .assign-row :global(.combo) {
+    width: 200px;
   }
 
   .crew {
