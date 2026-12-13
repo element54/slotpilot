@@ -187,7 +187,7 @@ pub fn serve(described: OpenApiRouter) -> Router {
 const FILE_SCHEMAS: &[(&str, &str)] = &[
     (
         "TrackProfile",
-        include_str!("../../../schemas/slotpilot.track.v1.schema.json"),
+        include_str!("../../../schemas/slotpilot.track.v2.schema.json"),
     ),
     (
         "RaceProfile",

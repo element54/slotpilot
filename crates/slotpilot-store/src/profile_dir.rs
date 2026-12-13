@@ -14,8 +14,8 @@ use slotpilot_core::{
 
 use crate::atomic_file::{write_atomic, write_atomic_new};
 use crate::profile::{
-    ControllerChoice, Grid, LaneProfile, PracticeSettings, ProfileError, QualifyingSettings,
-    RaceProfile, TrackProfile,
+    ControllerChoice, DeviceId, DeviceProfile, Grid, LaneProfile, PracticeSettings, ProfileError,
+    QualifyingSettings, RaceProfile, TrackProfile,
 };
 
 /// All profiles found in the folder, each list sorted by name.
@@ -409,9 +409,15 @@ fn default_tracks() -> Vec<TrackProfile> {
         name: "2 lanes".to_owned(),
         grid: Grid::PastLine,
         lanes: vec![lane("#3b82f6"), lane("#ef4444")],
-        controller: ControllerChoice::default(),
+        devices: vec![DeviceProfile {
+            main: true,
+            ..DeviceProfile::new(
+                DeviceId::new("simulator").expect("a device id"),
+                "Simulator",
+                ControllerChoice::default(),
+            )
+        }],
         chaos_buttons: Vec::new(),
-        start_lights: None,
     }]
 }
 

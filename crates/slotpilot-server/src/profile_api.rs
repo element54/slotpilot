@@ -812,9 +812,12 @@ mod tests {
     fn track(name: &str) -> Value {
         json!({
             "format": "slotpilot.track",
-            "version": 1,
+            "version": 2,
             "name": name,
             "grid": "before_line",
+            "devices": [
+                {"id": "sim", "name": "Simulator", "main": true, "connection": {"kind": "simulator"}},
+            ],
             "lanes": [
                 {"name": "Inside", "color": "#22C55E", "min_lap_s": 1.25},
                 {"color": "#eab308", "min_lap_s": 2.0},

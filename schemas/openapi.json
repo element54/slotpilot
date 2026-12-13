@@ -9359,26 +9359,39 @@
         "additionalProperties": false,
         "allOf": [
           {
-            "description": "A controller other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
+            "description": "A main device other than the simulator needs a sensor on every lane, and the inputs of every refuel sensor and zone, timing point and speed trap.",
             "if": {
               "properties": {
-                "controller": {
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "legacy_arduino_due",
-                        "legacy_usb_box",
-                        "osrp_serial",
-                        "osrp_tcp",
-                        "osrp_ble"
-                      ]
-                    }
+                "devices": {
+                  "contains": {
+                    "properties": {
+                      "connection": {
+                        "properties": {
+                          "kind": {
+                            "enum": [
+                              "legacy_arduino_due",
+                              "legacy_usb_box",
+                              "osrp_serial",
+                              "osrp_tcp",
+                              "osrp_ble"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "main": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "main",
+                      "connection"
+                    ]
                   }
                 }
-              },
-              "required": [
-                "controller"
-              ]
+              }
             },
             "then": {
               "properties": {
@@ -9446,28 +9459,33 @@
             }
           },
           {
-            "description": "The simulator, also when no controller is given, has 8 lanes.",
+            "description": "With the simulator as the main device, the track has at most the simulator's 8 lanes.",
             "if": {
-              "anyOf": [
-                {
-                  "not": {
+              "properties": {
+                "devices": {
+                  "contains": {
+                    "properties": {
+                      "connection": {
+                        "properties": {
+                          "kind": {
+                            "const": "simulator"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "main": {
+                        "const": true
+                      }
+                    },
                     "required": [
-                      "controller"
+                      "main",
+                      "connection"
                     ]
                   }
-                },
-                {
-                  "properties": {
-                    "controller": {
-                      "properties": {
-                        "kind": {
-                          "const": "simulator"
-                        }
-                      }
-                    }
-                  }
                 }
-              ]
+              }
             },
             "then": {
               "properties": {
@@ -9478,7 +9496,7 @@
             }
           }
         ],
-        "description": "Everything about the track: lanes, minimum lap time per lane, grid position and how the track controller is wired. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. No input or output may be used twice, a Legacy USB-Box has no input or output above 16, and a Legacy Arduino Due no output above 16; the service checks that, this schema cannot.",
+        "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16); no input or output of a device is used twice; and all devices together have at most 16 start lights.",
         "properties": {
           "chaos_buttons": {
             "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
@@ -9487,9 +9505,50 @@
             },
             "type": "array"
           },
-          "controller": {
-            "$ref": "#/components/schemas/TrackProfileController",
-            "description": "The track controller the service connects to. Missing: the simulator, with passes from the keyboard."
+          "devices": {
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "main": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "main"
+                  ]
+                },
+                "description": "Exactly one main device.",
+                "maxContains": 1,
+                "minContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "connection": {
+                      "properties": {
+                        "kind": {
+                          "const": "simulator"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    }
+                  }
+                },
+                "description": "At most one simulator.",
+                "maxContains": 1,
+                "minContains": 0
+              }
+            ],
+            "description": "The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique (checked by the service).",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileDevice"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
           },
           "format": {
             "const": "slotpilot.track"
@@ -9515,57 +9574,8 @@
             "pattern": "\\S",
             "type": "string"
           },
-          "start_lights": {
-            "additionalProperties": false,
-            "allOf": [
-              {
-                "anyOf": [
-                  {
-                    "required": [
-                      "red"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "green"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "yellow"
-                    ]
-                  }
-                ]
-              }
-            ],
-            "description": "Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only.",
-            "properties": {
-              "green": {
-                "$ref": "#/components/schemas/TrackProfileOutput",
-                "description": "On for a few seconds after the start."
-              },
-              "red": {
-                "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start.",
-                "items": {
-                  "$ref": "#/components/schemas/TrackProfileOutput"
-                },
-                "maxItems": 5,
-                "minItems": 1,
-                "type": "array"
-              },
-              "yellow": {
-                "$ref": "#/components/schemas/TrackProfileOutput",
-                "description": "On during a pause or chaos."
-              },
-              "yellow_blinks": {
-                "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
-                "type": "boolean"
-              }
-            },
-            "type": "object"
-          },
           "version": {
-            "const": 1
+            "const": 2
           }
         },
         "required": [
@@ -9573,9 +9583,10 @@
           "version",
           "name",
           "grid",
+          "devices",
           "lanes"
         ],
-        "title": "SlotPilot track profile, format version 1",
+        "title": "SlotPilot track profile, format version 2",
         "type": "object"
       },
       "TrackProfileChaosInput": {
@@ -9585,8 +9596,12 @@
             "$ref": "#/components/schemas/TrackProfileLevel",
             "description": "The level at which the input counts as active: pressed, or switched on."
           },
+          "device": {
+            "$ref": "#/components/schemas/TrackProfileDeviceId",
+            "description": "The id of the device the input is on; it must be one of the profile's devices (checked by the service)."
+          },
           "input": {
-            "description": "Input number, counting from 1; whether the controller has it is checked when connecting.",
+            "description": "Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once.",
             "maximum": 128,
             "minimum": 1,
             "type": "integer"
@@ -9600,13 +9615,14 @@
           }
         },
         "required": [
+          "device",
           "input",
           "active"
         ],
         "type": "object"
       },
       "TrackProfileController": {
-        "description": "The track controller the service connects to: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
+        "description": "How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
         "oneOf": [
           {
             "additionalProperties": false,
@@ -9761,6 +9777,58 @@
           }
         ]
       },
+      "TrackProfileDevice": {
+        "additionalProperties": false,
+        "description": "A device the track is wired to: how the service connects to it, and the start lights on its outputs.",
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/TrackProfileController",
+            "description": "How the service connects to the device."
+          },
+          "id": {
+            "$ref": "#/components/schemas/TrackProfileDeviceId",
+            "description": "Unique among the profile's devices (checked by the service)."
+          },
+          "main": {
+            "default": false,
+            "description": "Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock (checked by the service; every connection kind so far has one). Missing: false.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Shown in the UI. Must not be blank, and unique among the profile's devices (checked by the service).",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "on_failure": {
+            "default": "pause",
+            "description": "What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. Missing: pause.",
+            "enum": [
+              "pause",
+              "warn"
+            ]
+          },
+          "start_lights": {
+            "default": [],
+            "description": "Start lights on this device, switched in step with the start lights on screen. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileStartLight"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "connection"
+        ],
+        "type": "object"
+      },
+      "TrackProfileDeviceId": {
+        "description": "A device's id: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. Made from the name when the device is added and not changed afterwards; pins refer to the device by it.",
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+        "type": "string"
+      },
       "TrackProfileImport": {
         "description": "A track profile file to import under the id it had.",
         "properties": {
@@ -9791,16 +9859,42 @@
             "$ref": "#/components/schemas/TrackProfileLevel",
             "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it."
           },
+          "device": {
+            "$ref": "#/components/schemas/TrackProfileDeviceId",
+            "description": "The id of the device the input is on; it must be one of the profile's devices (checked by the service)."
+          },
           "input": {
-            "description": "Input number, counting from 1; whether the controller has it is checked when connecting.",
+            "description": "Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once.",
             "maximum": 128,
             "minimum": 1,
             "type": "integer"
           }
         },
         "required": [
+          "device",
           "input",
           "active"
+        ],
+        "type": "object"
+      },
+      "TrackProfileLampOutput": {
+        "additionalProperties": false,
+        "description": "An output of the device the start light belongs to.",
+        "properties": {
+          "on": {
+            "$ref": "#/components/schemas/TrackProfileLevel",
+            "description": "The level that switches the lamp on."
+          },
+          "output": {
+            "description": "Output number, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once, also across the lanes' power relays.",
+            "maximum": 128,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "output",
+          "on"
         ],
         "type": "object"
       },
@@ -9881,18 +9975,23 @@
       "TrackProfileOutput": {
         "additionalProperties": false,
         "properties": {
+          "device": {
+            "$ref": "#/components/schemas/TrackProfileDeviceId",
+            "description": "The id of the device the output is on; it must be one of the profile's devices (checked by the service)."
+          },
           "on": {
             "$ref": "#/components/schemas/TrackProfileLevel",
             "description": "The level that switches the load on."
           },
           "output": {
-            "description": "Output number, counting from 1; whether the controller has it is checked when connecting.",
+            "description": "Output number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once.",
             "maximum": 128,
             "minimum": 1,
             "type": "integer"
           }
         },
         "required": [
+          "device",
           "output",
           "on"
         ],
@@ -10016,6 +10115,70 @@
             "type": "object"
           }
         ]
+      },
+      "TrackProfileStartLight": {
+        "description": "A start light, told apart by kind.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TrackProfileStartLightOutputs"
+          }
+        ]
+      },
+      "TrackProfileStartLightOutputs": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "red"
+                ]
+              },
+              {
+                "required": [
+                  "green"
+                ]
+              },
+              {
+                "required": [
+                  "yellow"
+                ]
+              }
+            ]
+          }
+        ],
+        "description": "A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed.",
+        "properties": {
+          "green": {
+            "$ref": "#/components/schemas/TrackProfileLampOutput",
+            "description": "On for a few seconds after the start."
+          },
+          "kind": {
+            "const": "outputs"
+          },
+          "red": {
+            "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. Missing: none.",
+            "items": {
+              "$ref": "#/components/schemas/TrackProfileLampOutput"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "yellow": {
+            "$ref": "#/components/schemas/TrackProfileLampOutput",
+            "description": "On during a pause or chaos."
+          },
+          "yellow_blinks": {
+            "default": true,
+            "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
       },
       "TrackProfileTimingPoint": {
         "additionalProperties": false,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import trackSchema from '../../../schemas/slotpilot.track.v1.schema.json';
+import trackSchema from '../../../schemas/slotpilot.track.v2.schema.json';
 import {
   MAX_INPUT,
   MAX_LANES,

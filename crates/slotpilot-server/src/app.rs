@@ -1667,17 +1667,18 @@ pub(crate) mod tests {
     /// A track on the legacy controller: sensors on inputs 1 and 2, relays
     /// on outputs 3 and 4, a chaos button on input 5 for lane 2.
     const LEGACY_DUE_TRACK: &str = r##"{
-        "format": "slotpilot.track", "version": 1, "name": "Club track",
+        "format": "slotpilot.track", "version": 2, "name": "Club track",
         "grid": "past_line",
-        "controller": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"},
+        "devices": [{"id": "due", "name": "Due", "main": true,
+                     "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}}],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
-             "sensor": {"input": 1, "active": "low"},
-             "power": {"output": 3, "on": "high"}},
+             "sensor": {"device": "due", "input": 1, "active": "low"},
+             "power": {"device": "due", "output": 3, "on": "high"}},
             {"color": "#ef4444", "min_lap_s": 0.05,
-             "sensor": {"input": 2, "active": "low"},
-             "power": {"output": 4, "on": "high"},
-             "chaos_button": {"input": 5, "active": "low"}}
+             "sensor": {"device": "due", "input": 2, "active": "low"},
+             "power": {"device": "due", "output": 4, "on": "high"},
+             "chaos_button": {"device": "due", "input": 5, "active": "low"}}
         ]
     }"##;
 
@@ -2371,8 +2372,10 @@ pub(crate) mod tests {
     /// A simulated track whose lane 1 has two timing points and a speed
     /// trap of sensors.
     const TIMED_TRACK: &str = r##"{
-        "format": "slotpilot.track", "version": 1, "name": "Timed",
+        "format": "slotpilot.track", "version": 2, "name": "Timed",
         "grid": "past_line",
+        "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}}],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05, "timing_points": [{}, {}],
              "speed_trap": {"kind": "sensors", "distance_cm": 40}},
@@ -2382,22 +2385,26 @@ pub(crate) mod tests {
 
     /// A simulated track whose lane 1 has a chaos switch.
     const SWITCH_TRACK: &str = r##"{
-        "format": "slotpilot.track", "version": 1, "name": "Switch",
+        "format": "slotpilot.track", "version": 2, "name": "Switch",
         "grid": "past_line",
+        "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}}],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
-             "chaos_button": {"input": 3, "active": "low", "kind": "switch"}},
+             "chaos_button": {"device": "sim", "input": 3, "active": "low", "kind": "switch"}},
             {"color": "#ef4444", "min_lap_s": 0.05}
         ]
     }"##;
 
     /// A simulated track with a relay on lane 1 only.
     const RELAY_TRACK: &str = r##"{
-        "format": "slotpilot.track", "version": 1, "name": "Relays",
+        "format": "slotpilot.track", "version": 2, "name": "Relays",
         "grid": "past_line",
+        "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}}],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
-             "power": {"output": 3, "on": "high"}},
+             "power": {"device": "sim", "output": 3, "on": "high"}},
             {"color": "#ef4444", "min_lap_s": 0.05}
         ]
     }"##;
@@ -2877,10 +2884,13 @@ pub(crate) mod tests {
         .unwrap();
         std::fs::write(
             folder.path().join("tracks/lamps.json"),
-            r##"{"format": "slotpilot.track", "version": 1, "name": "Lamps",
+            r##"{"format": "slotpilot.track", "version": 2, "name": "Lamps",
                 "grid": "past_line",
-                "lanes": [{"color": "#3b82f6", "min_lap_s": 0.05}],
-                "start_lights": {"red": [{"output": 1, "on": "high"}]}}"##,
+                "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                             "connection": {"kind": "simulator"},
+                             "start_lights": [{"kind": "outputs",
+                                               "red": [{"output": 1, "on": "high"}]}]}],
+                "lanes": [{"color": "#3b82f6", "min_lap_s": 0.05}]}"##,
         )
         .unwrap();
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));

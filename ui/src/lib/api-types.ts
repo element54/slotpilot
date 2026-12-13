@@ -5611,14 +5611,14 @@ export interface components {
       power_relays: boolean;
     };
     /**
-     * SlotPilot track profile, format version 1
-     * @description Everything about the track: lanes, minimum lap time per lane, grid position and how the track controller is wired. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. No input or output may be used twice, a Legacy USB-Box has no input or output above 16, and a Legacy Arduino Due no output above 16; the service checks that, this schema cannot.
+     * SlotPilot track profile, format version 2
+     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16); no input or output of a device is used twice; and all devices together have at most 16 start lights.
      */
     TrackProfile: {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
-      /** @description The track controller the service connects to. Missing: the simulator, with passes from the keyboard. */
-      controller?: components['schemas']['TrackProfileController'];
+      /** @description The devices the track is wired to, e.g. a controller with the lane sensors and a relay board for the track power. Exactly one is the main device, whose clock times the race; at most one is the simulator. Ids and names must be unique (checked by the service). */
+      devices: components['schemas']['TrackProfileDevice'][] & (unknown & unknown);
       /** @constant */
       format: 'slotpilot.track';
       /**
@@ -5630,24 +5630,15 @@ export interface components {
       lanes: components['schemas']['TrackProfileLane'][];
       /** @description Shown when choosing the profile. Must not be blank. */
       name: string;
-      /** @description Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only. */
-      start_lights?: {
-        /** @description On for a few seconds after the start. */
-        green?: components['schemas']['TrackProfileOutput'];
-        /** @description The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. */
-        red?: components['schemas']['TrackProfileOutput'][];
-        /** @description On during a pause or chaos. */
-        yellow?: components['schemas']['TrackProfileOutput'];
-        /** @description Whether yellow flashes once a second rather than staying on. Missing: it flashes. */
-        yellow_blinks?: boolean;
-      } & (unknown | unknown | unknown);
       /** @constant */
-      version: 1;
+      version: 2;
     } & (unknown & unknown);
     TrackProfileChaosInput: {
       /** @description The level at which the input counts as active: pressed, or switched on. */
       active: components['schemas']['TrackProfileLevel'];
-      /** @description Input number, counting from 1; whether the controller has it is checked when connecting. */
+      /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
+      device: components['schemas']['TrackProfileDeviceId'];
+      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
       input: number;
       /**
        * @description button: pressing it pauses what runs and race control resumes. switch: switching it on pauses what runs; switching it off resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.
@@ -5655,7 +5646,7 @@ export interface components {
        */
       kind?: 'button' | 'switch';
     };
-    /** @description The track controller the service connects to: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. */
+    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. */
     TrackProfileController:
       | {
           /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
@@ -5710,6 +5701,33 @@ export interface components {
           uid: string;
           watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
         };
+    /** @description A device the track is wired to: how the service connects to it, and the start lights on its outputs. */
+    TrackProfileDevice: {
+      /** @description How the service connects to the device. */
+      connection: components['schemas']['TrackProfileController'];
+      /** @description Unique among the profile's devices (checked by the service). */
+      id: components['schemas']['TrackProfileDeviceId'];
+      /**
+       * @description Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock (checked by the service; every connection kind so far has one). Missing: false.
+       * @default false
+       */
+      main?: boolean;
+      /** @description Shown in the UI. Must not be blank, and unique among the profile's devices (checked by the service). */
+      name: string;
+      /**
+       * @description What happens when the connection to this device fails during a race: pause pauses the race, warn only warns race control. Without effect on the main device, whose failure always pauses the race. Missing: pause.
+       * @default pause
+       * @enum {unknown}
+       */
+      on_failure?: 'pause' | 'warn';
+      /**
+       * @description Start lights on this device, switched in step with the start lights on screen. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.
+       * @default []
+       */
+      start_lights?: components['schemas']['TrackProfileStartLight'][];
+    };
+    /** @description A device's id: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. Made from the name when the device is added and not changed afterwards; pins refer to the device by it. */
+    TrackProfileDeviceId: string;
     /** @description A track profile file to import under the id it had. */
     TrackProfileImport: {
       /** @description The id to keep, from the file name: letters, digits, `-` and `_`. */
@@ -5725,8 +5743,17 @@ export interface components {
     TrackProfileInput: {
       /** @description The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it. */
       active: components['schemas']['TrackProfileLevel'];
-      /** @description Input number, counting from 1; whether the controller has it is checked when connecting. */
+      /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
+      device: components['schemas']['TrackProfileDeviceId'];
+      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
       input: number;
+    };
+    /** @description An output of the device the start light belongs to. */
+    TrackProfileLampOutput: {
+      /** @description The level that switches the lamp on. */
+      on: components['schemas']['TrackProfileLevel'];
+      /** @description Output number, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once, also across the lanes' power relays. */
+      output: number;
     };
     TrackProfileLane: {
       /** @description The driver's chaos button, which pauses the race. */
@@ -5758,9 +5785,11 @@ export interface components {
      */
     TrackProfileOsrpWatchdog: number;
     TrackProfileOutput: {
+      /** @description The id of the device the output is on; it must be one of the profile's devices (checked by the service). */
+      device: components['schemas']['TrackProfileDeviceId'];
       /** @description The level that switches the load on. */
       on: components['schemas']['TrackProfileLevel'];
-      /** @description Output number, counting from 1; whether the controller has it is checked when connecting. */
+      /** @description Output number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each output of a device is used once. */
       output: number;
     };
     TrackProfileRefuel:
@@ -5797,6 +5826,24 @@ export interface components {
           length_cm: number;
           sector: number;
         };
+    /** @description A start light, told apart by kind. */
+    TrackProfileStartLight: components['schemas']['TrackProfileStartLightOutputs'];
+    /** @description A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed. */
+    TrackProfileStartLightOutputs: {
+      /** @description On for a few seconds after the start. */
+      green?: components['schemas']['TrackProfileLampOutput'];
+      /** @constant */
+      kind: 'outputs';
+      /** @description The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start. Missing: none. */
+      red?: components['schemas']['TrackProfileLampOutput'][];
+      /** @description On during a pause or chaos. */
+      yellow?: components['schemas']['TrackProfileLampOutput'];
+      /**
+       * @description Whether yellow flashes once a second rather than staying on. Missing: it flashes.
+       * @default true
+       */
+      yellow_blinks?: boolean;
+    } & (unknown | unknown | unknown);
     TrackProfileTimingPoint: {
       sensor?: components['schemas']['TrackProfileInput'];
     };

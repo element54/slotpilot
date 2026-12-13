@@ -20,8 +20,12 @@ use slotpilot_core::{
 pub const TRACK_FORMAT: &str = "slotpilot.track";
 /// What `normalize_uid` takes, as a track profile's error says it.
 const UID_RULE: &str = "a uid is 2 to 16 hex digits, an even number of them";
+/// The format version of track profiles: 2 since tracks have a list of
+/// devices. Version 1 files are refused, not read.
+pub const TRACK_FORMAT_VERSION: u32 = 2;
 pub const RACE_FORMAT: &str = "slotpilot.race";
-pub const FORMAT_VERSION: u32 = 1;
+/// The format version of race profiles, apart from the track profiles'.
+pub const RACE_FORMAT_VERSION: u32 = 1;
 pub use slotpilot_core::MAX_LANES;
 /// Most lanes a track run by the simulator can have: as many as the
 /// simulator offers, `slotpilot_cc_sim::SIMULATOR_LANES`, which this crate
@@ -52,41 +56,185 @@ pub struct TrackProfile {
     pub name: String,
     pub grid: Grid,
     pub lanes: Vec<LaneProfile>,
-    /// The track controller the service connects to.
-    pub controller: ControllerChoice,
+    /// The devices the track is wired to, 1 to [`MAX_DEVICES`]; exactly
+    /// one of them is the main device.
+    pub devices: Vec<DeviceProfile>,
     /// Chaos buttons that belong to no lane, e.g. a marshal's.
     pub chaos_buttons: Vec<ChaosInput>,
-    /// Start lights on the controller's outputs, if wired.
-    pub start_lights: Option<StartLightWiring>,
 }
+
+/// The most devices a track profile may have.
+pub const MAX_DEVICES: usize = 16;
+
+/// The most start lights all devices of a track profile have together.
+pub const MAX_START_LIGHTS: usize = 16;
 
 /// The most red lights a start light has: those of the countdown.
 pub const MAX_RED_LIGHTS: usize = slotpilot_core::start_lights::RED_LIGHTS as usize;
 
-/// Start lights wired to the controller's outputs: the lamps it has, each
-/// optional. With fewer than five reds, red light `n` comes on with the
-/// `n`-th red of the countdown and all go out at the start.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StartLightWiring {
-    /// Up to [`MAX_RED_LIGHTS`], in the order they come on.
-    pub red: Vec<OutputPin>,
-    /// On for a few seconds after the start.
-    pub green: Option<OutputPin>,
-    /// On during a pause.
-    pub yellow: Option<OutputPin>,
-    /// Whether yellow flashes rather than staying on.
-    pub yellow_blinks: bool,
+/// What a device's id must look like, as errors say it.
+const DEVICE_ID_RULE: &str = "a device id is 1 to 32 lower-case letters, digits, '-' or '_', \
+                              starting with a letter or digit";
+
+/// The id of a device of a track profile: 1 to [`DeviceId::MAX_LEN`]
+/// lower-case ASCII letters, digits, `-` and `_`, starting with a letter
+/// or digit. Pins name their device by it. It is kept inline, so that it
+/// and the pins that carry it are `Copy`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct DeviceId {
+    len: u8,
+    bytes: [u8; DeviceId::MAX_LEN],
 }
 
-impl StartLightWiring {
-    /// Its outputs, each with what it is for in messages.
-    fn outputs(&self) -> impl Iterator<Item = (&'static str, OutputPin)> + '_ {
-        self.red
-            .iter()
-            .map(|pin| ("red start light", *pin))
-            .chain(self.green.map(|pin| ("green start light", pin)))
-            .chain(self.yellow.map(|pin| ("yellow start light", pin)))
+impl DeviceId {
+    /// The longest id, in characters.
+    pub const MAX_LEN: usize = 32;
+
+    /// `text` as a device id, if it is one.
+    pub fn new(text: &str) -> Option<DeviceId> {
+        let bytes = text.as_bytes();
+        let first = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
+        let other = |byte: &u8| first(byte) || *byte == b'-' || *byte == b'_';
+        if bytes.len() > Self::MAX_LEN
+            || !bytes.first().is_some_and(first)
+            || !bytes.iter().all(other)
+        {
+            return None;
+        }
+        let mut id = DeviceId {
+            len: bytes.len() as u8,
+            bytes: [0; Self::MAX_LEN],
+        };
+        id.bytes[..bytes.len()].copy_from_slice(bytes);
+        Some(id)
     }
+
+    pub fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..usize::from(self.len)]).expect("only ASCII")
+    }
+}
+
+impl TryFrom<String> for DeviceId {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        DeviceId::new(&text).ok_or_else(|| format!("\"{text}\": {DEVICE_ID_RULE}"))
+    }
+}
+
+impl From<DeviceId> for String {
+    fn from(id: DeviceId) -> String {
+        id.as_str().to_owned()
+    }
+}
+
+impl fmt::Display for DeviceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl fmt::Debug for DeviceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "DeviceId({:?})", self.as_str())
+    }
+}
+
+/// A device the track is wired to: how the service connects to it, and the
+/// start lights on its outputs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeviceProfile {
+    /// Unique among the profile's devices; pins name the device by it.
+    pub id: DeviceId,
+    /// Shown in the UI; unique among the profile's devices, ignoring case.
+    pub name: String,
+    /// Whether it is the main device, whose clock times the race.
+    pub main: bool,
+    /// What a failure of the device during a race does; without effect on
+    /// the main device, whose failure always pauses the race.
+    pub on_failure: OnFailure,
+    /// How the service connects to it.
+    pub connection: ControllerChoice,
+    /// The start lights on its outputs.
+    pub start_lights: Vec<StartLight>,
+}
+
+impl DeviceProfile {
+    /// A device that is not the main one, pauses the race when it fails,
+    /// and has no start lights.
+    pub fn new(id: DeviceId, name: impl Into<String>, connection: ControllerChoice) -> Self {
+        DeviceProfile {
+            id,
+            name: name.into(),
+            main: false,
+            on_failure: OnFailure::default(),
+            connection,
+            start_lights: Vec::new(),
+        }
+    }
+}
+
+/// What a device's failure during a race does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnFailure {
+    /// The race pauses.
+    #[default]
+    Pause,
+    /// Race control is only warned.
+    Warn,
+}
+
+impl OnFailure {
+    fn is_pause(&self) -> bool {
+        *self == OnFailure::Pause
+    }
+}
+
+/// A start light, switched in step with the start lights on screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StartLight {
+    /// Lamps on the outputs of the device it belongs to, each optional
+    /// (at least one is there). With fewer than five reds, red light `n`
+    /// comes on with the `n`-th red of the countdown and all go out at the
+    /// start.
+    Outputs {
+        /// Up to [`MAX_RED_LIGHTS`], in the order they come on.
+        red: Vec<LampOutput>,
+        /// On for a few seconds after the start.
+        green: Option<LampOutput>,
+        /// On during a pause.
+        yellow: Option<LampOutput>,
+        /// Whether yellow flashes rather than staying on.
+        yellow_blinks: bool,
+    },
+}
+
+impl StartLight {
+    /// Its outputs, each with what it is for in messages.
+    fn outputs(&self) -> Vec<(&'static str, LampOutput)> {
+        match self {
+            StartLight::Outputs {
+                red, green, yellow, ..
+            } => red
+                .iter()
+                .map(|lamp| ("red start light", *lamp))
+                .chain(green.map(|lamp| ("green start light", lamp)))
+                .chain(yellow.map(|lamp| ("yellow start light", lamp)))
+                .collect(),
+        }
+    }
+}
+
+/// An output of the device a start light belongs to, and the level that
+/// switches its lamp on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LampOutput {
+    /// Counting from 1.
+    pub output: u8,
+    pub on: Level,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -459,6 +607,20 @@ impl ControllerChoice {
         !matches!(self, ControllerChoice::Simulator(_))
     }
 
+    /// Whether it has a clock of its own, which the main device of a track
+    /// needs to time the race. Every kind so far has one.
+    pub fn has_clock(&self) -> bool {
+        matches!(
+            self,
+            ControllerChoice::Simulator(_)
+                | ControllerChoice::LegacyDue { .. }
+                | ControllerChoice::LegacyUsbBox { .. }
+                | ControllerChoice::OsrpSerial { .. }
+                | ControllerChoice::OsrpTcp { .. }
+                | ControllerChoice::OsrpBle { .. }
+        )
+    }
+
     /// The highest input number the controller may have.
     fn max_input(&self) -> u8 {
         match self {
@@ -490,21 +652,25 @@ pub enum Level {
     High,
 }
 
-/// A controller input and the level at which it counts as active, e.g.
+/// An input of a device and the level at which it counts as active, e.g.
 /// low for a sensor that pulls the input to ground while a car is over it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputPin {
+    /// The device the input is on.
+    pub device: DeviceId,
     /// Counting from 1.
     pub input: u8,
     pub active: Level,
 }
 
-/// A chaos input: the controller input, its active level and whether it
-/// is a button or a switch.
+/// A chaos input: the device and its input, its active level and whether
+/// it is a button or a switch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChaosInput {
+    /// The device the input is on.
+    pub device: DeviceId,
     /// Counting from 1.
     pub input: u8,
     pub active: Level,
@@ -514,9 +680,10 @@ pub struct ChaosInput {
 }
 
 impl ChaosInput {
-    /// A button on `input`.
-    pub fn button(input: u8, active: Level) -> ChaosInput {
+    /// A button on `input` of `device`.
+    pub fn button(device: DeviceId, input: u8, active: Level) -> ChaosInput {
         ChaosInput {
+            device,
             input,
             active,
             kind: ChaosKind::Button,
@@ -525,6 +692,7 @@ impl ChaosInput {
 
     pub fn pin(&self) -> InputPin {
         InputPin {
+            device: self.device,
             input: self.input,
             active: self.active,
         }
@@ -550,10 +718,12 @@ impl ChaosKind {
     }
 }
 
-/// A controller output and the level that switches its load on.
+/// An output of a device and the level that switches its load on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OutputPin {
+    /// The device the output is on.
+    pub device: DeviceId,
     /// Counting from 1.
     pub output: u8,
     pub on: Level,
@@ -776,7 +946,7 @@ impl MiniRace {
     pub fn profile(&self) -> Result<RaceProfile, ProfileError> {
         let mut file = serde_json::json!({
             "format": RACE_FORMAT,
-            "version": FORMAT_VERSION,
+            "version": RACE_FORMAT_VERSION,
             "name": "Mini",
             "mode": match self.length {
                 MiniLength::Laps { laps } => serde_json::json!({"kind": "laps", "laps": laps}),
@@ -880,6 +1050,9 @@ pub enum ProfileError {
     },
     /// The file was written by a newer or unknown version.
     UnsupportedVersion(u32),
+    /// A track profile of a format version that is no longer read: it has
+    /// to be created anew.
+    RetiredTrackVersion(u32),
     /// The content breaks a rule, e.g. no lanes.
     Invalid(String),
 }
@@ -894,6 +1067,12 @@ impl fmt::Display for ProfileError {
             ProfileError::UnsupportedVersion(version) => {
                 write!(f, "format version {version} is not supported")
             }
+            ProfileError::RetiredTrackVersion(version) => write!(
+                f,
+                "track profiles of format version {version} are no longer read \
+                 (format {TRACK_FORMAT_VERSION} has a list of devices); \
+                 create the profile anew"
+            ),
             ProfileError::Invalid(message) => write!(f, "{message}"),
         }
     }
@@ -904,7 +1083,12 @@ impl std::error::Error for ProfileError {}
 impl TrackProfile {
     /// Reads a track profile with the identifier `id` from JSON.
     pub fn from_json(id: &str, json: &str) -> Result<Self, ProfileError> {
-        let file: TrackFile = read(json, TRACK_FORMAT)?;
+        let file: TrackFile = match read(json, TRACK_FORMAT, TRACK_FORMAT_VERSION) {
+            Err(ProfileError::UnsupportedVersion(1)) => {
+                return Err(ProfileError::RetiredTrackVersion(1));
+            }
+            other => other?,
+        };
         let name = required_name(&file.name)?;
         if file.lanes.is_empty() || file.lanes.len() > MAX_LANES {
             return Err(ProfileError::Invalid(format!(
@@ -956,35 +1140,15 @@ impl TrackProfile {
                 .and_then(|lane| check_timing(number, lane))
             })
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
-        let controller = match file.controller {
-            None => ControllerChoice::default(),
-            Some(controller) => ControllerChoice::try_from(controller).map_err(invalid)?,
-        };
-        let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
-        if let Some(lights) = &start_lights {
-            if lights.red.len() > MAX_RED_LIGHTS {
-                return Err(invalid(format!(
-                    "start lights have at most {MAX_RED_LIGHTS} red lights"
-                )));
-            }
-            if lights.outputs().next().is_none() {
-                return Err(invalid("start lights need at least one light"));
-            }
-        }
-        check_wiring(
-            &lanes,
-            &file.chaos_buttons,
-            start_lights.as_ref(),
-            &controller,
-        )?;
+        let devices = check_devices(file.devices)?;
+        check_wiring(&lanes, &file.chaos_buttons, &devices)?;
         Ok(TrackProfile {
             id: id.to_owned(),
             name,
             grid: file.grid,
             lanes,
-            controller,
+            devices,
             chaos_buttons: file.chaos_buttons,
-            start_lights,
         })
     }
 
@@ -992,9 +1156,10 @@ impl TrackProfile {
     pub fn to_json(&self) -> String {
         write(&TrackFile {
             format: TRACK_FORMAT.to_owned(),
-            version: FORMAT_VERSION,
+            version: TRACK_FORMAT_VERSION,
             name: self.name.clone(),
             grid: self.grid,
+            devices: self.devices.iter().map(DeviceFile::of).collect(),
             lanes: self
                 .lanes
                 .iter()
@@ -1017,54 +1182,62 @@ impl TrackProfile {
                     speed_trap: lane.speed_trap.map(SpeedTrapFile::of),
                 })
                 .collect(),
-            controller: match &self.controller {
-                ControllerChoice::Simulator(options) if *options == SimulatorOptions::default() => {
-                    None
-                }
-                ControllerChoice::Simulator(options) => Some(ControllerFile::Simulator {
-                    halts: options.halts,
-                    own_start_lights: options.own_start_lights,
-                }),
-                ControllerChoice::LegacyDue { port } => {
-                    Some(ControllerFile::LegacyDue { port: port.clone() })
-                }
-                ControllerChoice::LegacyUsbBox { box_number } => {
-                    Some(ControllerFile::LegacyUsbBox {
-                        box_number: *box_number,
-                    })
-                }
-                ControllerChoice::OsrpSerial { port, watchdog_ms } => {
-                    Some(ControllerFile::OsrpSerial {
-                        port: port.clone(),
-                        watchdog_s: osrp_watchdog_s(*watchdog_ms),
-                    })
-                }
-                ControllerChoice::OsrpTcp {
-                    target: OsrpTarget::Address { host, port },
-                    watchdog_ms,
-                } => Some(ControllerFile::OsrpTcp {
-                    host: Some(host.clone()),
-                    port: (*port != OSRP_TCP_PORT).then_some(*port),
-                    uid: None,
-                    watchdog_s: osrp_watchdog_s(*watchdog_ms),
-                }),
-                ControllerChoice::OsrpTcp {
-                    target: OsrpTarget::Uid(uid),
-                    watchdog_ms,
-                } => Some(ControllerFile::OsrpTcp {
-                    host: None,
-                    port: None,
-                    uid: Some(uid.clone()),
-                    watchdog_s: osrp_watchdog_s(*watchdog_ms),
-                }),
-                ControllerChoice::OsrpBle { uid, watchdog_ms } => Some(ControllerFile::OsrpBle {
-                    uid: uid.clone(),
-                    watchdog_s: osrp_watchdog_s(*watchdog_ms),
-                }),
-            },
             chaos_buttons: self.chaos_buttons.clone(),
-            start_lights: self.start_lights.as_ref().map(StartLightsWiringFile::of),
         })
+    }
+
+    /// The main device, whose clock times the race.
+    ///
+    /// # Panics
+    ///
+    /// If the profile has none, which no profile read from a file does.
+    pub fn main_device(&self) -> &DeviceProfile {
+        self.devices
+            .iter()
+            .find(|device| device.main)
+            .expect("a track profile has a main device")
+    }
+
+    /// The main device, to change it.
+    ///
+    /// # Panics
+    ///
+    /// If the profile has none, which no profile read from a file does.
+    pub fn main_device_mut(&mut self) -> &mut DeviceProfile {
+        self.devices
+            .iter_mut()
+            .find(|device| device.main)
+            .expect("a track profile has a main device")
+    }
+
+    /// The device with the id `id`, if the profile has it.
+    pub fn device(&self, id: DeviceId) -> Option<&DeviceProfile> {
+        self.devices.iter().find(|device| device.id == id)
+    }
+
+    /// The devices that pins or start lights are on, each once, in the
+    /// order of the profile's devices.
+    pub fn devices_in_use(&self) -> Vec<DeviceId> {
+        let mut used: Vec<DeviceId> = Vec::new();
+        for lane in &self.lanes {
+            let chaos = lane.chaos_button.map(|button| button.pin());
+            let timing = lane.timing_points.iter().map(|point| point.sensor);
+            let trap = lane.speed_trap.into_iter().flat_map(SpeedTrap::inputs);
+            let inputs = [lane.sensor, chaos]
+                .into_iter()
+                .chain(lane.refuel.inputs().into_iter().map(|(_, pin)| pin))
+                .chain(timing)
+                .chain(trap.map(|(_, pin)| pin))
+                .flatten()
+                .map(|pin| pin.device);
+            used.extend(inputs.chain(lane.power.map(|pin| pin.device)));
+        }
+        used.extend(self.chaos_buttons.iter().map(|button| button.device));
+        self.devices
+            .iter()
+            .filter(|device| !device.start_lights.is_empty() || used.contains(&device.id))
+            .map(|device| device.id)
+            .collect()
     }
 
     /// The settings the race logic needs.
@@ -1089,7 +1262,7 @@ impl TrackProfile {
 impl RaceProfile {
     /// Reads a race profile with the identifier `id` from JSON.
     pub fn from_json(id: &str, json: &str) -> Result<Self, ProfileError> {
-        let file: RaceFile = read(json, RACE_FORMAT)?;
+        let file: RaceFile = read(json, RACE_FORMAT, RACE_FORMAT_VERSION)?;
         let name = required_name(&file.name)?;
         let mode = match file.mode {
             ModeFile::Laps { laps: 0 } => return Err(invalid("laps must be at least 1")),
@@ -1220,7 +1393,7 @@ impl RaceProfile {
         let rules = &self.rules;
         write(&RaceFile {
             format: RACE_FORMAT.to_owned(),
-            version: FORMAT_VERSION,
+            version: RACE_FORMAT_VERSION,
             name: self.name.clone(),
             mode: match rules.mode {
                 RaceMode::Laps(laps) => ModeFile::Laps { laps },
@@ -1300,46 +1473,87 @@ struct TrackFile {
     version: u32,
     name: String,
     grid: Grid,
+    devices: Vec<DeviceFile>,
     lanes: Vec<LaneFile>,
-    /// Missing: the simulator.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    controller: Option<ControllerFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     chaos_buttons: Vec<ChaosInput>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    start_lights: Option<StartLightsWiringFile>,
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct StartLightsWiringFile {
+struct DeviceFile {
+    id: DeviceId,
+    name: String,
+    /// Missing: not the main device.
+    #[serde(default, skip_serializing_if = "is_false")]
+    main: bool,
+    /// Missing: pause.
+    #[serde(default, skip_serializing_if = "OnFailure::is_pause")]
+    on_failure: OnFailure,
+    connection: ControllerFile,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    red: Vec<OutputPin>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    green: Option<OutputPin>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    yellow: Option<OutputPin>,
-    /// Missing: it blinks.
-    #[serde(default = "yes", skip_serializing_if = "is_true")]
-    yellow_blinks: bool,
+    start_lights: Vec<StartLightFile>,
 }
 
-impl StartLightsWiringFile {
-    fn wiring(self) -> StartLightWiring {
-        StartLightWiring {
-            red: self.red,
-            green: self.green,
-            yellow: self.yellow,
-            yellow_blinks: self.yellow_blinks,
+impl DeviceFile {
+    fn of(device: &DeviceProfile) -> DeviceFile {
+        DeviceFile {
+            id: device.id,
+            name: device.name.clone(),
+            main: device.main,
+            on_failure: device.on_failure,
+            connection: ControllerFile::of(&device.connection),
+            start_lights: device.start_lights.iter().map(StartLightFile::of).collect(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum StartLightFile {
+    Outputs {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        red: Vec<LampOutput>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        green: Option<LampOutput>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        yellow: Option<LampOutput>,
+        /// Missing: it blinks.
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        yellow_blinks: bool,
+    },
+}
+
+impl StartLightFile {
+    fn light(self) -> StartLight {
+        match self {
+            StartLightFile::Outputs {
+                red,
+                green,
+                yellow,
+                yellow_blinks,
+            } => StartLight::Outputs {
+                red,
+                green,
+                yellow,
+                yellow_blinks,
+            },
         }
     }
 
-    fn of(wiring: &StartLightWiring) -> StartLightsWiringFile {
-        StartLightsWiringFile {
-            red: wiring.red.clone(),
-            green: wiring.green,
-            yellow: wiring.yellow,
-            yellow_blinks: wiring.yellow_blinks,
+    fn of(light: &StartLight) -> StartLightFile {
+        match light {
+            StartLight::Outputs {
+                red,
+                green,
+                yellow,
+                yellow_blinks,
+            } => StartLightFile::Outputs {
+                red: red.clone(),
+                green: *green,
+                yellow: *yellow,
+                yellow_blinks: *yellow_blinks,
+            },
         }
     }
 }
@@ -1382,6 +1596,50 @@ enum ControllerFile {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         watchdog_s: Option<f64>,
     },
+}
+
+impl ControllerFile {
+    /// The section to write for `choice`, leaving out what is the default.
+    fn of(choice: &ControllerChoice) -> ControllerFile {
+        match choice {
+            ControllerChoice::Simulator(options) => ControllerFile::Simulator {
+                halts: options.halts,
+                own_start_lights: options.own_start_lights,
+            },
+            ControllerChoice::LegacyDue { port } => {
+                ControllerFile::LegacyDue { port: port.clone() }
+            }
+            ControllerChoice::LegacyUsbBox { box_number } => ControllerFile::LegacyUsbBox {
+                box_number: *box_number,
+            },
+            ControllerChoice::OsrpSerial { port, watchdog_ms } => ControllerFile::OsrpSerial {
+                port: port.clone(),
+                watchdog_s: osrp_watchdog_s(*watchdog_ms),
+            },
+            ControllerChoice::OsrpTcp {
+                target: OsrpTarget::Address { host, port },
+                watchdog_ms,
+            } => ControllerFile::OsrpTcp {
+                host: Some(host.clone()),
+                port: (*port != OSRP_TCP_PORT).then_some(*port),
+                uid: None,
+                watchdog_s: osrp_watchdog_s(*watchdog_ms),
+            },
+            ControllerChoice::OsrpTcp {
+                target: OsrpTarget::Uid(uid),
+                watchdog_ms,
+            } => ControllerFile::OsrpTcp {
+                host: None,
+                port: None,
+                uid: Some(uid.clone()),
+                watchdog_s: osrp_watchdog_s(*watchdog_ms),
+            },
+            ControllerChoice::OsrpBle { uid, watchdog_ms } => ControllerFile::OsrpBle {
+                uid: uid.clone(),
+                watchdog_s: osrp_watchdog_s(*watchdog_ms),
+            },
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1528,50 +1786,155 @@ impl RefuelPointFile {
     }
 }
 
-/// Checks that inputs and outputs are in range and used once each, and
-/// that a real controller has a sensor on every lane and the inputs of
-/// every refuel point, timing point and speed trap.
+/// Reads and checks the devices: their number, ids and names, exactly one
+/// main device with a clock, at most one simulator, and their start lights.
+fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileError> {
+    if files.is_empty() || files.len() > MAX_DEVICES {
+        return Err(invalid(format!(
+            "a track has 1 to {MAX_DEVICES} devices, not {}",
+            files.len()
+        )));
+    }
+    let mut devices: Vec<DeviceProfile> = Vec::with_capacity(files.len());
+    for file in files {
+        let id = file.id;
+        let name = required_name(&file.name)
+            .map_err(|_| invalid(format!("device \"{id}\": name must not be empty")))?;
+        if devices.iter().any(|device| device.id == id) {
+            return Err(invalid(format!("device id \"{id}\" is used twice")));
+        }
+        if devices
+            .iter()
+            .any(|device| device.name.to_lowercase() == name.to_lowercase())
+        {
+            return Err(invalid(format!("device name \"{name}\" is used twice")));
+        }
+        let connection = ControllerChoice::try_from(file.connection)
+            .map_err(|message| invalid(format!("device \"{id}\": {message}")))?;
+        let start_lights: Vec<StartLight> = file
+            .start_lights
+            .into_iter()
+            .map(StartLightFile::light)
+            .collect();
+        for (index, light) in start_lights.iter().enumerate() {
+            let number = index + 1;
+            let StartLight::Outputs { red, .. } = light;
+            if red.len() > MAX_RED_LIGHTS {
+                return Err(invalid(format!(
+                    "device \"{id}\": start light {number} has at most {MAX_RED_LIGHTS} red lights"
+                )));
+            }
+            if light.outputs().is_empty() {
+                return Err(invalid(format!(
+                    "device \"{id}\": start light {number} needs at least one light"
+                )));
+            }
+        }
+        devices.push(DeviceProfile {
+            id,
+            name,
+            main: file.main,
+            on_failure: file.on_failure,
+            connection,
+            start_lights,
+        });
+    }
+    let mains: Vec<&DeviceProfile> = devices.iter().filter(|device| device.main).collect();
+    let [main] = mains[..] else {
+        return Err(invalid(format!(
+            "exactly one device is the main device, not {}",
+            mains.len()
+        )));
+    };
+    if !main.connection.has_clock() {
+        return Err(invalid(format!(
+            "device \"{}\" has no clock and cannot be the main device",
+            main.id
+        )));
+    }
+    let simulators = devices
+        .iter()
+        .filter(|device| !device.connection.is_hardware())
+        .count();
+    if simulators > 1 {
+        return Err(invalid(format!(
+            "a track has at most one simulator, not {simulators}"
+        )));
+    }
+    let lights: usize = devices.iter().map(|device| device.start_lights.len()).sum();
+    if lights > MAX_START_LIGHTS {
+        return Err(invalid(format!(
+            "all devices together have at most {MAX_START_LIGHTS} start lights, not {lights}"
+        )));
+    }
+    Ok(devices)
+}
+
+/// Checks that every input and output is on a device of the track, in that
+/// device's range and used once, and that a main device other than the
+/// simulator has a sensor on every lane and the inputs of every refuel
+/// point, timing point and speed trap.
 fn check_wiring(
     lanes: &[LaneProfile],
     chaos_buttons: &[ChaosInput],
-    start_lights: Option<&StartLightWiring>,
-    controller: &ControllerChoice,
+    devices: &[DeviceProfile],
 ) -> Result<(), ProfileError> {
-    let mut inputs = Vec::new();
-    let mut outputs = Vec::new();
-    if !controller.is_hardware() && lanes.len() > SIMULATOR_LANES {
+    let main = devices
+        .iter()
+        .find(|device| device.main)
+        .expect("checked before");
+    let real = main.connection.is_hardware();
+    if !real && lanes.len() > SIMULATOR_LANES {
         return Err(invalid(format!(
             "the simulator has at most {SIMULATOR_LANES} lanes, not {}",
             lanes.len()
         )));
     }
-    let max_input = controller.max_input();
-    let max_output = controller.max_output();
+    let device = |id: DeviceId, what: &str| {
+        devices
+            .iter()
+            .find(|device| device.id == id)
+            .ok_or_else(|| invalid(format!("{what}: there is no device \"{id}\"")))
+    };
+    let mut inputs: Vec<(DeviceId, u8)> = Vec::new();
+    let mut outputs: Vec<(DeviceId, u8)> = Vec::new();
     let mut use_input = |pin: InputPin, what: &str| {
-        if !(1..=max_input).contains(&pin.input) {
-            return Err(invalid(format!("{what}: inputs are 1 to {max_input}")));
+        let max = device(pin.device, what)?.connection.max_input();
+        if !(1..=max).contains(&pin.input) {
+            return Err(invalid(format!(
+                "{what}: inputs of device \"{}\" are 1 to {max}",
+                pin.device
+            )));
         }
-        if inputs.contains(&pin.input) {
-            return Err(invalid(format!("input {} is used twice", pin.input)));
+        if inputs.contains(&(pin.device, pin.input)) {
+            return Err(invalid(format!(
+                "input {} of device \"{}\" is used twice",
+                pin.input, pin.device
+            )));
         }
-        inputs.push(pin.input);
+        inputs.push((pin.device, pin.input));
         Ok(())
     };
-    let mut use_output = |pin: OutputPin, what: &str| {
-        if !(1..=max_output).contains(&pin.output) {
-            return Err(invalid(format!("{what} output must be 1 to {max_output}")));
+    let mut use_output = |id: DeviceId, output: u8, what: &str| {
+        let max = device(id, what)?.connection.max_output();
+        if !(1..=max).contains(&output) {
+            return Err(invalid(format!(
+                "{what}: outputs of device \"{id}\" are 1 to {max}"
+            )));
         }
-        if outputs.contains(&pin.output) {
-            return Err(invalid(format!("output {} is used twice", pin.output)));
+        if outputs.contains(&(id, output)) {
+            return Err(invalid(format!(
+                "output {output} of device \"{id}\" is used twice"
+            )));
         }
-        outputs.push(pin.output);
+        outputs.push((id, output));
         Ok(())
     };
     for (index, lane) in lanes.iter().enumerate() {
         let number = index + 1;
-        if lane.sensor.is_none() && controller.is_hardware() {
+        if lane.sensor.is_none() && real {
             return Err(invalid(format!(
-                "lane {number}: the controller needs a sensor"
+                "lane {number}: needs a sensor, as the main device is not the simulator"
             )));
         }
         let chaos = lane.chaos_button.map(|button| button.pin());
@@ -1586,23 +1949,27 @@ fn check_wiring(
         for (what, pin) in lane.refuel.inputs().into_iter().chain(timing).chain(trap) {
             match pin {
                 Some(pin) => use_input(pin, &format!("lane {number}"))?,
-                None if controller.is_hardware() => {
+                None if real => {
                     return Err(invalid(format!(
-                        "lane {number}: the controller needs the {what}"
+                        "lane {number}: needs the {what}, as the main device is not the simulator"
                     )));
                 }
                 None => {}
             }
         }
         if let Some(pin) = lane.power {
-            use_output(pin, &format!("lane {number}: power"))?;
+            use_output(pin.device, pin.output, &format!("lane {number}: power"))?;
         }
     }
     for button in chaos_buttons {
         use_input(button.pin(), "chaos_buttons")?;
     }
-    for (what, pin) in start_lights.into_iter().flat_map(StartLightWiring::outputs) {
-        use_output(pin, what)?;
+    for device in devices {
+        for light in &device.start_lights {
+            for (what, lamp) in light.outputs() {
+                use_output(device.id, lamp.output, what)?;
+            }
+        }
     }
     Ok(())
 }
@@ -2472,6 +2839,7 @@ enum RaceClockFile {
 fn read<T: serde::de::DeserializeOwned>(
     json: &str,
     expected: &'static str,
+    version: u32,
 ) -> Result<T, ProfileError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(|error| ProfileError::Json(error.to_string()))?;
@@ -2483,7 +2851,7 @@ fn read<T: serde::de::DeserializeOwned>(
             found: header.format,
         });
     }
-    if header.version != FORMAT_VERSION {
+    if header.version != version {
         return Err(ProfileError::UnsupportedVersion(header.version));
     }
     T::deserialize(value).map_err(|error| ProfileError::Json(error.to_string()))
@@ -2532,14 +2900,22 @@ mod tests {
     fn track_json() -> Value {
         json!({
             "format": "slotpilot.track",
-            "version": 1,
+            "version": 2,
             "name": "Home track",
             "grid": "past_line",
+            "devices": [
+                {"id": "main", "name": "Main", "main": true, "connection": {"kind": "simulator"}},
+            ],
             "lanes": [
                 {"name": "Left", "color": "#3b82f6", "min_lap_s": 1.5},
                 {"color": "#EF4444", "min_lap_s": 2},
             ],
         })
+    }
+
+    /// The id of the main device of `track_json`.
+    fn main() -> DeviceId {
+        DeviceId::new("main").unwrap()
     }
 
     fn race_json() -> Value {
@@ -2588,17 +2964,23 @@ mod tests {
                 },
             ]
         );
-        // Without a controller section: the simulator.
-        assert_eq!(profile.controller, ControllerChoice::default());
+        assert_eq!(
+            profile.devices,
+            [DeviceProfile {
+                main: true,
+                ..DeviceProfile::new(main(), "Main", ControllerChoice::default())
+            }]
+        );
     }
 
     #[test]
     fn the_simulator_may_play_a_controller_that_halts_every_car() {
         let mut value = track_json();
-        value["controller"] = json!({"kind": "simulator", "halts": true, "own_start_lights": true});
+        value["devices"][0]["connection"] =
+            json!({"kind": "simulator", "halts": true, "own_start_lights": true});
         let profile = track(value).unwrap();
         assert_eq!(
-            profile.controller,
+            profile.main_device().connection,
             ControllerChoice::Simulator(SimulatorOptions {
                 halts: true,
                 own_start_lights: true
@@ -2608,20 +2990,28 @@ mod tests {
         assert!(written.contains("\"halts\": true"), "{written}");
         assert!(written.contains("\"own_start_lights\": true"), "{written}");
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
-        // The default simulator needs no controller section.
+        // The default simulator is written without options.
         let plain = track(track_json()).unwrap();
-        assert!(!plain.to_json().contains("controller"));
+        let written: Value = serde_json::from_str(&plain.to_json()).unwrap();
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "simulator"})
+        );
     }
 
     /// `track_json` wired to the legacy controller: sensors on inputs 1
     /// and 2, power relays on outputs 1 and 2, chaos buttons on 3 and 4.
     fn wired_track_json() -> Value {
         let mut value = track_json();
-        value["controller"] = json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
+        value["devices"][0]["connection"] =
+            json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
         for lane in 0..2 {
-            value["lanes"][lane]["sensor"] = json!({"input": lane + 1, "active": "low"});
-            value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
-            value["lanes"][lane]["chaos_button"] = json!({"input": lane + 3, "active": "low"});
+            value["lanes"][lane]["sensor"] =
+                json!({"device": "main", "input": lane + 1, "active": "low"});
+            value["lanes"][lane]["power"] =
+                json!({"device": "main", "output": lane + 1, "on": "high"});
+            value["lanes"][lane]["chaos_button"] =
+                json!({"device": "main", "input": lane + 3, "active": "low"});
         }
         value
     }
@@ -2637,8 +3027,8 @@ mod tests {
             json!({"kind": "osrp_ble", "uid": "AB"}),
         ] {
             let mut file = wired_track_json();
-            file["controller"] = controller.clone();
-            let kind = track(file).unwrap().controller.kind();
+            file["devices"][0]["connection"] = controller.clone();
+            let kind = track(file).unwrap().main_device().connection.kind();
             assert_eq!(serde_json::to_value(kind).unwrap(), controller["kind"]);
         }
     }
@@ -2676,16 +3066,17 @@ mod tests {
     fn an_osrp_device_has_a_watchdog_time_of_its_own() {
         let with = |controller: Value| {
             let mut file = wired_track_json();
-            file["controller"] = controller;
+            file["devices"][0]["connection"] = controller;
             track(file)
         };
         let written = |profile: &TrackProfile| {
-            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["controller"].clone()
+            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["devices"][0]["connection"]
+                .clone()
         };
         let serial =
             with(json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 3.25})).unwrap();
         assert_eq!(
-            serial.controller,
+            serial.main_device().connection,
             ControllerChoice::OsrpSerial {
                 port: "COM3".into(),
                 watchdog_ms: 3_250
@@ -2698,7 +3089,7 @@ mod tests {
         // Whole milliseconds.
         let tcp = with(json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 1.5004})).unwrap();
         assert!(matches!(
-            tcp.controller,
+            tcp.main_device().connection,
             ControllerChoice::OsrpTcp {
                 watchdog_ms: 1_500,
                 ..
@@ -2719,21 +3110,21 @@ mod tests {
     fn finds_an_osrp_device_over_bluetooth_by_its_uid() {
         let with = |controller: Value| {
             let mut file = wired_track_json();
-            file["controller"] = controller;
+            file["devices"][0]["connection"] = controller;
             track(file)
         };
         let found = with(json!({"kind": "osrp_ble", "uid": " 7c1f0a93d2e4 ", "watchdog_s": 3}));
         let found = found.unwrap();
         assert_eq!(
-            found.controller,
+            found.main_device().connection,
             ControllerChoice::OsrpBle {
                 uid: "7C1F0A93D2E4".into(),
                 watchdog_ms: 3_000
             }
         );
-        assert!(found.controller.is_hardware());
+        assert!(found.main_device().connection.is_hardware());
         assert_eq!(
-            serde_json::from_str::<Value>(&found.to_json()).unwrap()["controller"],
+            serde_json::from_str::<Value>(&found.to_json()).unwrap()["devices"][0]["connection"],
             json!({"kind": "osrp_ble", "uid": "7C1F0A93D2E4", "watchdog_s": 3.0})
         );
         for wrong in [
@@ -2751,7 +3142,7 @@ mod tests {
     fn finds_an_osrp_device_on_the_network_by_address_or_uid() {
         let with = |controller: Value| {
             let mut file = wired_track_json();
-            file["controller"] = controller;
+            file["devices"][0]["connection"] = controller;
             track(file)
         };
         let osrp = |target| ControllerChoice::OsrpTcp {
@@ -2759,13 +3150,14 @@ mod tests {
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
         let written = |profile: &TrackProfile| {
-            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["controller"].clone()
+            serde_json::from_str::<Value>(&profile.to_json()).unwrap()["devices"][0]["connection"]
+                .clone()
         };
 
         // An address, on the usual port unless another is given.
         let at = with(json!({"kind": "osrp_tcp", "host": " 192.168.1.20 "})).unwrap();
         assert_eq!(
-            at.controller,
+            at.main_device().connection,
             osrp(OsrpTarget::Address {
                 host: "192.168.1.20".into(),
                 port: OSRP_TCP_PORT
@@ -2784,7 +3176,7 @@ mod tests {
         // A uid, kept in upper case.
         let found = with(json!({"kind": "osrp_tcp", "uid": "7c1f0a93d2e4"})).unwrap();
         assert_eq!(
-            found.controller,
+            found.main_device().connection,
             osrp(OsrpTarget::Uid("7C1F0A93D2E4".into()))
         );
         assert_eq!(
@@ -2840,7 +3232,7 @@ mod tests {
     fn reads_how_the_track_is_wired() {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(
-            profile.controller,
+            profile.main_device().connection,
             ControllerChoice::LegacyDue {
                 port: "/dev/ttyACM0".into()
             }
@@ -2849,6 +3241,7 @@ mod tests {
         assert_eq!(
             lane.sensor,
             Some(InputPin {
+                device: main(),
                 input: 2,
                 active: Level::Low
             })
@@ -2856,11 +3249,15 @@ mod tests {
         assert_eq!(
             lane.power,
             Some(OutputPin {
+                device: main(),
                 output: 2,
                 on: Level::High
             })
         );
-        assert_eq!(lane.chaos_button, Some(ChaosInput::button(4, Level::Low)));
+        assert_eq!(
+            lane.chaos_button,
+            Some(ChaosInput::button(main(), 4, Level::Low))
+        );
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
     }
@@ -2869,7 +3266,8 @@ mod tests {
     fn chaos_inputs_are_buttons_or_switches() {
         let mut value = wired_track_json();
         value["lanes"][0]["chaos_button"]["kind"] = json!("switch");
-        value["chaos_buttons"] = json!([{"input": 7, "active": "low", "kind": "button"}]);
+        value["chaos_buttons"] =
+            json!([{"device": "main", "input": 7, "active": "low", "kind": "button"}]);
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.lanes[0].chaos_button.unwrap().kind,
@@ -2898,14 +3296,13 @@ mod tests {
                 .remove("chaos_button");
         }
         assert_eq!(track(value.clone()).unwrap().chaos_buttons, []);
-        value["chaos_buttons"] =
-            json!([{"input": 5, "active": "low"}, {"input": 6, "active": "high"}]);
+        value["chaos_buttons"] = json!([{"device": "main", "input": 5, "active": "low"}, {"device": "main", "input": 6, "active": "high"}]);
         let profile = track(value).unwrap();
         assert_eq!(
             profile.chaos_buttons,
             [
-                ChaosInput::button(5, Level::Low),
-                ChaosInput::button(6, Level::High)
+                ChaosInput::button(main(), 5, Level::Low),
+                ChaosInput::button(main(), 6, Level::High)
             ]
         );
         let written = profile.to_json();
@@ -2913,10 +3310,10 @@ mod tests {
 
         // Their inputs are not shared with the lanes' either.
         let mut shared = wired_track_json();
-        shared["chaos_buttons"] = json!([{"input": 1, "active": "low"}]);
+        shared["chaos_buttons"] = json!([{"device": "main", "input": 1, "active": "low"}]);
         assert!(invalid(track(shared)));
         let mut out_of_range = wired_track_json();
-        out_of_range["chaos_buttons"] = json!([{"input": 65, "active": "low"}]);
+        out_of_range["chaos_buttons"] = json!([{"device": "main", "input": 65, "active": "low"}]);
         assert!(invalid(track(out_of_range)));
     }
 
@@ -2942,40 +3339,44 @@ mod tests {
     #[test]
     fn reads_a_track_on_the_legacy_usb_box() {
         let mut value = wired_track_json();
-        value["controller"] = json!({"kind": "legacy_usb_box", "box_number": 2});
+        value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 2});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
-            profile.controller,
+            profile.main_device().connection,
             ControllerChoice::LegacyUsbBox {
                 box_number: Some(2)
             }
         );
-        assert!(profile.controller.is_hardware());
+        assert!(profile.main_device().connection.is_hardware());
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
         // Without a number: the only box plugged in, written as it was.
-        value["controller"] = json!({"kind": "legacy_usb_box"});
+        value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
-            profile.controller,
+            profile.main_device().connection,
             ControllerChoice::LegacyUsbBox { box_number: None }
         );
         let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
-        assert_eq!(written["controller"], json!({"kind": "legacy_usb_box"}));
+        assert_eq!(
+            written["devices"][0]["connection"],
+            json!({"kind": "legacy_usb_box"})
+        );
         for number in [json!(0), json!(256), json!(1.5)] {
-            value["controller"] = json!({"kind": "legacy_usb_box", "box_number": number});
+            value["devices"][0]["connection"] =
+                json!({"kind": "legacy_usb_box", "box_number": number});
             assert!(track(value.clone()).is_err(), "box {number}");
         }
 
         // It needs a sensor on every lane, as the Arduino Due does.
         let mut no_sensor = no_sensor_json();
-        no_sensor["controller"] = json!({"kind": "legacy_usb_box"});
+        no_sensor["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
         assert!(invalid(track(no_sensor)));
 
         // No box has more than 16 inputs or outputs.
         let mut wide = wired_track_json();
-        wide["controller"] = json!({"kind": "legacy_usb_box"});
+        wide["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
         wide["lanes"][0]["sensor"]["input"] = json!(16);
         wide["lanes"][0]["power"]["output"] = json!(16);
         assert!(track(wide.clone()).is_ok());
@@ -2983,16 +3384,17 @@ mod tests {
         input_17["lanes"][0]["sensor"]["input"] = json!(17);
         assert!(invalid(track(input_17.clone())));
         // The Arduino Due has more, up to 64.
-        input_17["controller"] = json!({"kind": "legacy_arduino_due", "port": "COM3"});
+        input_17["devices"][0]["connection"] =
+            json!({"kind": "legacy_arduino_due", "port": "COM3"});
         assert!(track(input_17.clone()).is_ok());
         // But no output above 16; an OSRP device may have up to 128.
         let mut output_17 = input_17;
         output_17["lanes"][0]["power"]["output"] = json!(17);
         assert!(invalid(track(output_17.clone())));
-        output_17["controller"] = json!({"kind": "osrp_serial", "port": " COM3 "});
+        output_17["devices"][0]["connection"] = json!({"kind": "osrp_serial", "port": " COM3 "});
         let osrp = track(output_17.clone()).unwrap();
         assert_eq!(
-            osrp.controller,
+            osrp.main_device().connection,
             ControllerChoice::OsrpSerial {
                 port: "COM3".into(),
                 watchdog_ms: OSRP_WATCHDOG_MS,
@@ -3000,14 +3402,15 @@ mod tests {
         );
         let written: Value = serde_json::from_str(&osrp.to_json()).unwrap();
         assert_eq!(
-            written["controller"],
+            written["devices"][0]["connection"],
             json!({"kind": "osrp_serial", "port": "COM3"})
         );
         output_17["lanes"][0]["power"]["output"] = json!(129);
         assert!(invalid(track(output_17.clone())));
         output_17["lanes"][0]["power"]["output"] = json!(128);
         output_17["lanes"][0]["sensor"]["input"] = json!(128);
-        output_17["controller"] = json!({"kind": "osrp_tcp", "host": "osrp-a1.local"});
+        output_17["devices"][0]["connection"] =
+            json!({"kind": "osrp_tcp", "host": "osrp-a1.local"});
         assert!(track(output_17.clone()).is_ok());
         output_17["lanes"][0]["sensor"]["input"] = json!(129);
         assert!(invalid(track(output_17.clone())));
@@ -3015,21 +3418,28 @@ mod tests {
         output_17["lanes"][0]["power"]["output"] = json!(129);
         assert!(invalid(track(output_17)));
         let mut chaos_17 = wide;
-        chaos_17["chaos_buttons"] = json!([{"input": 17, "active": "low"}]);
+        chaos_17["chaos_buttons"] = json!([{"device": "main", "input": 17, "active": "low"}]);
         assert!(invalid(track(chaos_17)));
     }
 
-    fn out(output: u8) -> OutputPin {
-        OutputPin {
+    fn lamp(output: u8) -> LampOutput {
+        LampOutput {
             output,
             on: Level::High,
         }
     }
 
-    #[test]
-    fn reads_the_start_lights_on_the_controller_outputs() {
+    /// `wired_track_json` with `lights` as the start lights of its device.
+    fn with_lights(lights: Value) -> Result<TrackProfile, ProfileError> {
         let mut value = wired_track_json();
-        value["start_lights"] = json!({
+        value["devices"][0]["start_lights"] = lights;
+        track(value)
+    }
+
+    #[test]
+    fn reads_the_start_lights_on_a_devices_outputs() {
+        let profile = with_lights(json!([{
+            "kind": "outputs",
             "red": [
                 {"output": 3, "on": "high"}, {"output": 4, "on": "high"},
                 {"output": 5, "on": "high"}, {"output": 6, "on": "high"},
@@ -3037,67 +3447,102 @@ mod tests {
             ],
             "green": {"output": 8, "on": "high"},
             "yellow": {"output": 9, "on": "high"}
-        });
-        let profile = track(value).unwrap();
+        }]))
+        .unwrap();
         assert_eq!(
-            profile.start_lights,
-            Some(StartLightWiring {
-                red: vec![out(3), out(4), out(5), out(6), out(7)],
-                green: Some(out(8)),
-                yellow: Some(out(9)),
+            profile.main_device().start_lights,
+            [StartLight::Outputs {
+                red: vec![lamp(3), lamp(4), lamp(5), lamp(6), lamp(7)],
+                green: Some(lamp(8)),
+                yellow: Some(lamp(9)),
                 yellow_blinks: true,
-            })
+            }]
         );
         let written = profile.to_json();
         let file: Value = serde_json::from_str(&written).unwrap();
         // Blinking is the default and not written.
-        assert!(file["start_lights"].get("yellow_blinks").is_none());
+        let light = &file["devices"][0]["start_lights"][0];
+        assert_eq!(light["kind"], "outputs");
+        assert!(light.get("yellow_blinks").is_none());
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
-        // Without the section: no lights on the controller.
-        assert_eq!(track(wired_track_json()).unwrap().start_lights, None);
+        // Without any: no lights on the device, and none written.
+        let plain = track(wired_track_json()).unwrap();
+        assert_eq!(plain.main_device().start_lights, []);
+        assert!(!plain.to_json().contains("start_lights"));
     }
 
     #[test]
     fn start_lights_may_have_fewer_lamps_and_a_steady_yellow() {
-        let mut value = wired_track_json();
-        value["start_lights"] = json!({
+        let profile = with_lights(json!([{
+            "kind": "outputs",
             "red": [{"output": 3, "on": "low"}],
             "yellow": {"output": 4, "on": "high"},
             "yellow_blinks": false
-        });
-        let profile = track(value).unwrap();
-        let lights = profile.start_lights.clone().unwrap();
+        }]))
+        .unwrap();
         assert_eq!(
-            lights.red,
-            [OutputPin {
-                output: 3,
-                on: Level::Low
+            profile.main_device().start_lights,
+            [StartLight::Outputs {
+                red: vec![LampOutput {
+                    output: 3,
+                    on: Level::Low
+                }],
+                green: None,
+                yellow: Some(lamp(4)),
+                yellow_blinks: false,
             }]
         );
-        assert_eq!(lights.green, None);
-        assert!(!lights.yellow_blinks);
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn a_device_may_have_several_start_lights() {
+        let profile = with_lights(json!([
+            {"kind": "outputs", "green": {"output": 5, "on": "high"}},
+            {"kind": "outputs", "green": {"output": 6, "on": "high"}},
+        ]))
+        .unwrap();
+        assert_eq!(profile.main_device().start_lights.len(), 2);
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
     }
 
     #[test]
     fn rejects_start_lights_that_cannot_work() {
-        let with = |lights: Value| {
-            let mut value = wired_track_json();
-            value["start_lights"] = lights;
-            track(value)
-        };
-        // An output of a power relay or another lamp.
-        assert!(invalid(with(json!({"green": {"output": 1, "on": "high"}}))));
-        assert!(invalid(with(json!({
+        let one = |light: Value| with_lights(json!([light]));
+        // An output of a power relay or another lamp, also of another light.
+        assert!(invalid(one(
+            json!({"kind": "outputs", "green": {"output": 1, "on": "high"}})
+        )));
+        assert!(invalid(one(json!({
+            "kind": "outputs",
             "green": {"output": 5, "on": "high"},
             "yellow": {"output": 5, "on": "high"}
         }))));
+        assert!(invalid(with_lights(json!([
+            {"kind": "outputs", "green": {"output": 5, "on": "high"}},
+            {"kind": "outputs", "red": [{"output": 5, "on": "high"}]},
+        ]))));
         // The legacy controller has no output above 16.
-        assert!(invalid(with(
-            json!({"green": {"output": 17, "on": "high"}})
+        assert!(invalid(one(
+            json!({"kind": "outputs", "green": {"output": 17, "on": "high"}})
         )));
+        // At least one lamp, at most five reds.
+        assert!(invalid(one(json!({"kind": "outputs"}))));
+        assert!(invalid(one(json!({"kind": "outputs", "red": []}))));
+        let reds: Vec<Value> = (3..9)
+            .map(|output| json!({"output": output, "on": "high"}))
+            .collect();
+        assert!(invalid(one(json!({"kind": "outputs", "red": reds}))));
+        // Lamps are on the light's own device: they name none.
+        assert!(
+            one(json!({"kind": "outputs", "green": {"device": "main", "output": 5, "on": "high"}}))
+                .is_err()
+        );
+        assert!(one(json!({"kind": "leds"})).is_err());
+        assert!(one(json!({"green": {"output": 5, "on": "high"}})).is_err());
     }
 
     fn no_sensor_json() -> Value {
@@ -3136,8 +3581,27 @@ mod tests {
             Err(ProfileError::WrongFormat { .. })
         ));
         let mut newer = track_json();
-        newer["version"] = json!(2);
-        assert_eq!(track(newer), Err(ProfileError::UnsupportedVersion(2)));
+        newer["version"] = json!(3);
+        assert_eq!(track(newer), Err(ProfileError::UnsupportedVersion(3)));
+    }
+
+    #[test]
+    fn refuses_track_profiles_of_format_version_1() {
+        let old = json!({
+            "format": "slotpilot.track",
+            "version": 1,
+            "name": "Old",
+            "grid": "past_line",
+            "lanes": [{"color": "#3b82f6", "min_lap_s": 1.5}],
+            "controller": {"kind": "simulator"},
+        });
+        let refused = track(old);
+        assert_eq!(refused, Err(ProfileError::RetiredTrackVersion(1)));
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            "track profiles of format version 1 are no longer read (format 2 has a list of \
+             devices); create the profile anew"
+        );
     }
 
     /// `count` lanes, each with a sensor of its own, on `controller`.
@@ -3145,11 +3609,417 @@ mod tests {
         let mut value = track_json();
         value["lanes"] = (1..=count)
             .map(|input| {
-                json!({"color": "#3b82f6", "min_lap_s": 1, "sensor": {"input": input, "active": "low"}})
+                json!({"color": "#3b82f6", "min_lap_s": 1, "sensor": {"device": "main", "input": input, "active": "low"}})
             })
             .collect();
-        value["controller"] = controller;
+        value["devices"][0]["connection"] = controller;
         value
+    }
+
+    fn add_device(track: &mut Value, device: Value) {
+        track["devices"].as_array_mut().unwrap().push(device);
+    }
+
+    /// `wired_track_json` with a second device, `relays`, an OSRP device
+    /// on the network that is not the main one.
+    fn two_devices_json() -> Value {
+        let mut value = wired_track_json();
+        add_device(
+            &mut value,
+            json!({"id": "relays", "name": "Relays",
+                   "connection": {"kind": "osrp_tcp", "host": "relays.local"}}),
+        );
+        value
+    }
+
+    #[test]
+    fn a_device_id_is_short_and_plain() {
+        for good in ["a", "due", "relay-board_2", "0", &"x".repeat(32)] {
+            let id = DeviceId::new(good).unwrap();
+            assert_eq!(id.as_str(), good);
+            assert_eq!(id.to_string(), good);
+        }
+        for bad in [
+            "",
+            "Due",
+            "-due",
+            "_due",
+            "due board",
+            "düe",
+            &"x".repeat(33),
+        ] {
+            assert_eq!(DeviceId::new(bad), None, "{bad}");
+        }
+        assert_eq!(
+            serde_json::to_value(DeviceId::new("due").unwrap()).unwrap(),
+            json!("due")
+        );
+        assert!(serde_json::from_value::<DeviceId>(json!("Due")).is_err());
+    }
+
+    #[test]
+    fn reads_and_writes_several_devices() {
+        let mut value = two_devices_json();
+        value["devices"][1]["on_failure"] = json!("warn");
+        value["lanes"][0]["power"]["device"] = json!("relays");
+        value["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
+        let profile = track(value).unwrap();
+        let relays = DeviceId::new("relays").unwrap();
+        assert_eq!(profile.devices.len(), 2);
+        assert_eq!(profile.main_device().id, main());
+        let second = profile.device(relays).unwrap();
+        assert!(!second.main);
+        assert_eq!(second.on_failure, OnFailure::Warn);
+        assert_eq!(profile.lanes[0].power.unwrap().device, relays);
+        assert_eq!(profile.chaos_buttons[0].device, relays);
+        // The same number on another device is another pin.
+        assert_eq!(profile.lanes[0].sensor.unwrap().input, 1);
+        assert_eq!(profile.lanes[1].power.unwrap().output, 2);
+        let written = profile.to_json();
+        let file: Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(file["devices"][1]["on_failure"], "warn");
+        assert!(file["devices"][1].get("main").is_none());
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn tells_which_devices_pins_and_start_lights_are_on() {
+        let relays = DeviceId::new("relays").unwrap();
+        assert_eq!(track(track_json()).unwrap().devices_in_use(), []);
+        assert_eq!(
+            track(two_devices_json()).unwrap().devices_in_use(),
+            [main()]
+        );
+        let pins = [
+            ("lanes/1/power/device", json!("relays")),
+            ("lanes/1/chaos_button/device", json!("relays")),
+            (
+                "lanes/1/timing_points",
+                json!([{"sensor": {"device": "relays", "input": 9, "active": "low"}}]),
+            ),
+            (
+                "lanes/1/refuel",
+                json!({"kind": "sensor", "sensor": {"device": "relays", "input": 9, "active": "low"}}),
+            ),
+            (
+                "lanes/1/speed_trap",
+                json!({"kind": "sensors", "distance_cm": 5,
+                       "entry": {"device": "main", "input": 9, "active": "low"},
+                       "exit": {"device": "relays", "input": 9, "active": "low"}}),
+            ),
+            (
+                "chaos_buttons",
+                json!([{"device": "relays", "input": 9, "active": "low"}]),
+            ),
+            (
+                "devices/1/start_lights",
+                json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]),
+            ),
+        ];
+        for (path, value) in pins {
+            let mut file = two_devices_json();
+            let mut target = &mut file;
+            for part in path.split('/') {
+                target = match part.parse::<usize>() {
+                    Ok(index) => &mut target[index],
+                    Err(_) => &mut target[part],
+                };
+            }
+            *target = value;
+            let profile = track(file).unwrap();
+            assert_eq!(profile.devices_in_use(), [main(), relays], "{path}");
+        }
+    }
+
+    #[test]
+    fn a_device_pauses_the_race_on_failure_unless_it_says_otherwise() {
+        let profile = track(two_devices_json()).unwrap();
+        assert!(
+            profile
+                .devices
+                .iter()
+                .all(|device| device.on_failure == OnFailure::Pause)
+        );
+        assert!(!profile.to_json().contains("on_failure"));
+        // The main device may say so too, without effect.
+        let mut value = two_devices_json();
+        value["devices"][0]["on_failure"] = json!("warn");
+        assert_eq!(
+            track(value.clone()).unwrap().main_device().on_failure,
+            OnFailure::Warn
+        );
+        value["devices"][0]["on_failure"] = json!("stop");
+        assert!(track(value).is_err());
+    }
+
+    #[test]
+    fn a_track_has_1_to_max_devices_devices() {
+        let mut none = track_json();
+        none["devices"] = json!([]);
+        assert_eq!(
+            track(none),
+            Err(ProfileError::Invalid(format!(
+                "a track has 1 to {MAX_DEVICES} devices, not 0"
+            )))
+        );
+        let mut most = track_json();
+        for number in 1..MAX_DEVICES {
+            add_device(
+                &mut most,
+                json!({"id": format!("d{number}"), "name": format!("D{number}"),
+                       "connection": {"kind": "legacy_usb_box", "box_number": number}}),
+            );
+        }
+        assert_eq!(track(most.clone()).unwrap().devices.len(), MAX_DEVICES);
+        add_device(
+            &mut most,
+            json!({"id": "one-more", "name": "One more",
+                   "connection": {"kind": "legacy_usb_box"}}),
+        );
+        assert!(invalid(track(most)));
+        let mut missing = track_json();
+        missing.as_object_mut().unwrap().remove("devices");
+        assert!(track(missing).is_err());
+    }
+
+    #[test]
+    fn device_ids_and_names_are_unique() {
+        let with = |id: &str, name: &str| {
+            let mut value = two_devices_json();
+            value["devices"][1]["id"] = json!(id);
+            value["devices"][1]["name"] = json!(name);
+            track(value)
+        };
+        assert!(with("relays", "Relays").is_ok());
+        assert_eq!(
+            with("main", "Relays"),
+            Err(ProfileError::Invalid(
+                "device id \"main\" is used twice".into()
+            ))
+        );
+        // Names ignore case and surrounding blanks.
+        assert_eq!(
+            with("relays", " mAIN "),
+            Err(ProfileError::Invalid(
+                "device name \"mAIN\" is used twice".into()
+            ))
+        );
+        assert!(invalid(with("relays", "  ")));
+        assert!(matches!(
+            with("Relays", "Relays"),
+            Err(ProfileError::Json(_))
+        ));
+        assert!(matches!(with("", "Relays"), Err(ProfileError::Json(_))));
+        let mut no_name = two_devices_json();
+        no_name["devices"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("name");
+        assert!(track(no_name).is_err());
+        let mut no_connection = two_devices_json();
+        no_connection["devices"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("connection");
+        assert!(track(no_connection).is_err());
+        let mut unknown = two_devices_json();
+        unknown["devices"][1]["port"] = json!("COM3");
+        assert!(track(unknown).is_err());
+    }
+
+    #[test]
+    fn exactly_one_device_is_the_main_device() {
+        let mut two = two_devices_json();
+        two["devices"][1]["main"] = json!(true);
+        assert_eq!(
+            track(two),
+            Err(ProfileError::Invalid(
+                "exactly one device is the main device, not 2".into()
+            ))
+        );
+        let mut none = two_devices_json();
+        none["devices"][0]["main"] = json!(false);
+        assert_eq!(
+            track(none),
+            Err(ProfileError::Invalid(
+                "exactly one device is the main device, not 0".into()
+            ))
+        );
+        // Any device with a clock may be: every kind so far has one.
+        let mut other = two_devices_json();
+        other["devices"][0]["main"] = json!(false);
+        other["devices"][1]["main"] = json!(true);
+        assert_eq!(track(other).unwrap().main_device().id.as_str(), "relays");
+        for controller in [
+            json!({"kind": "simulator"}),
+            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
+            json!({"kind": "legacy_usb_box"}),
+            json!({"kind": "osrp_serial", "port": "COM3"}),
+            json!({"kind": "osrp_tcp", "uid": "AB"}),
+            json!({"kind": "osrp_ble", "uid": "AB"}),
+        ] {
+            let choice: ControllerChoice = serde_json::from_value(controller).unwrap();
+            assert!(choice.has_clock(), "{choice:?}");
+        }
+    }
+
+    #[test]
+    fn a_track_has_at_most_one_simulator() {
+        let mut value = track_json();
+        add_device(
+            &mut value,
+            json!({"id": "sim2", "name": "Simulator 2", "connection": {"kind": "simulator"}}),
+        );
+        assert_eq!(
+            track(value),
+            Err(ProfileError::Invalid(
+                "a track has at most one simulator, not 2".into()
+            ))
+        );
+        // Beside real devices it may be the main device or not.
+        let mut beside = two_devices_json();
+        beside["devices"][1]["connection"] = json!({"kind": "simulator"});
+        assert!(track(beside).is_ok());
+    }
+
+    #[test]
+    fn every_pin_names_a_device_of_the_track() {
+        for (path, pin) in [
+            (
+                "sensor",
+                json!({"device": "nowhere", "input": 9, "active": "low"}),
+            ),
+            (
+                "power",
+                json!({"device": "nowhere", "output": 9, "on": "low"}),
+            ),
+            (
+                "chaos_button",
+                json!({"device": "nowhere", "input": 9, "active": "low"}),
+            ),
+        ] {
+            let mut value = two_devices_json();
+            value["lanes"][0][path] = pin;
+            assert_eq!(
+                track(value),
+                Err(ProfileError::Invalid(format!(
+                    "lane 1{}: there is no device \"nowhere\"",
+                    if path == "power" { ": power" } else { "" }
+                )))
+            );
+        }
+        let mut chaos = two_devices_json();
+        chaos["chaos_buttons"] = json!([{"device": "nowhere", "input": 9, "active": "low"}]);
+        assert!(invalid(track(chaos)));
+        let mut refuel = two_devices_json();
+        refuel["lanes"][0]["refuel"] = json!({"kind": "sensor",
+            "sensor": {"device": "nowhere", "input": 9, "active": "low"}});
+        assert!(invalid(track(refuel)));
+        // Every pin names one.
+        let mut unnamed = two_devices_json();
+        unnamed["lanes"][0]["sensor"] = json!({"input": 9, "active": "low"});
+        assert!(matches!(track(unnamed), Err(ProfileError::Json(_))));
+    }
+
+    #[test]
+    fn every_pin_lies_within_its_devices_range() {
+        // The Arduino Due has no input above 64 and no output above 16;
+        // the OSRP device beside it has up to 128 of each.
+        let mut value = two_devices_json();
+        value["lanes"][0]["sensor"] = json!({"device": "relays", "input": 128, "active": "low"});
+        value["lanes"][0]["power"] = json!({"device": "relays", "output": 128, "on": "high"});
+        assert!(track(value.clone()).is_ok());
+        value["lanes"][0]["sensor"]["device"] = json!("main");
+        assert_eq!(
+            track(value.clone()),
+            Err(ProfileError::Invalid(
+                "lane 1: inputs of device \"main\" are 1 to 64".into()
+            ))
+        );
+        value["lanes"][0]["sensor"]["input"] = json!(9);
+        value["lanes"][0]["power"]["device"] = json!("main");
+        assert_eq!(
+            track(value),
+            Err(ProfileError::Invalid(
+                "lane 1: power: outputs of device \"main\" are 1 to 16".into()
+            ))
+        );
+        // Lamps of a start light are in their own device's range.
+        let mut lamps = two_devices_json();
+        lamps["devices"][1]["start_lights"] =
+            json!([{"kind": "outputs", "green": {"output": 100, "on": "high"}}]);
+        assert!(track(lamps.clone()).is_ok());
+        lamps["devices"][0]["start_lights"] = lamps["devices"][1]["start_lights"].clone();
+        assert!(invalid(track(lamps)));
+    }
+
+    #[test]
+    fn each_pin_of_a_device_is_used_once() {
+        // The same number on two devices is fine.
+        let mut value = two_devices_json();
+        value["chaos_buttons"] = json!([{"device": "relays", "input": 1, "active": "low"}]);
+        value["devices"][1]["start_lights"] =
+            json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
+        assert!(track(value.clone()).is_ok());
+        // Twice on one is not.
+        value["chaos_buttons"][0]["device"] = json!("main");
+        assert_eq!(
+            track(value),
+            Err(ProfileError::Invalid(
+                "input 1 of device \"main\" is used twice".into()
+            ))
+        );
+        let mut lamp = two_devices_json();
+        lamp["lanes"][0]["power"]["device"] = json!("relays");
+        lamp["devices"][1]["start_lights"] =
+            json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
+        assert_eq!(
+            track(lamp),
+            Err(ProfileError::Invalid(
+                "output 1 of device \"relays\" is used twice".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn all_devices_together_have_at_most_max_start_lights_start_lights() {
+        let light =
+            |output: u8| json!({"kind": "outputs", "green": {"output": output, "on": "high"}});
+        let mut value = two_devices_json();
+        value["devices"][0]["start_lights"] = json!((3..=10).map(light).collect::<Vec<_>>());
+        value["devices"][1]["start_lights"] = json!((1..=8).map(light).collect::<Vec<_>>());
+        assert!(track(value.clone()).is_ok());
+        value["devices"][1]["start_lights"] = json!((1..=9).map(light).collect::<Vec<_>>());
+        assert_eq!(
+            track(value),
+            Err(ProfileError::Invalid(format!(
+                "all devices together have at most {MAX_START_LIGHTS} start lights, not 17"
+            )))
+        );
+    }
+
+    #[test]
+    fn the_main_device_decides_whether_sensors_are_needed() {
+        // A real main device needs a sensor on every lane, wherever it is.
+        let mut value = no_sensor_json();
+        value["lanes"][1]["sensor"] = json!({"device": "relays", "input": 2, "active": "low"});
+        add_device(
+            &mut value,
+            json!({"id": "relays", "name": "Relays", "connection": {"kind": "simulator"}}),
+        );
+        assert!(track(value.clone()).is_ok());
+        value["lanes"][1].as_object_mut().unwrap().remove("sensor");
+        assert_eq!(
+            track(value.clone()),
+            Err(ProfileError::Invalid(
+                "lane 2: needs a sensor, as the main device is not the simulator".into()
+            ))
+        );
+        // With the simulator as the main device none is, even beside a
+        // real device.
+        value["devices"][0]["main"] = json!(false);
+        value["devices"][1]["main"] = json!(true);
+        assert!(track(value).is_ok());
     }
 
     #[test]
@@ -3182,13 +4052,21 @@ mod tests {
             SIMULATOR_LANES + 1
         )));
         assert_eq!(
-            track(track_with_lanes(SIMULATOR_LANES + 1, simulator)),
+            track(track_with_lanes(SIMULATOR_LANES + 1, simulator.clone())),
             refused
         );
-        // Without a controller section the simulator runs the track too.
-        let mut plain = track_with_lanes(SIMULATOR_LANES + 1, Value::Null);
-        plain.as_object_mut().unwrap().remove("controller");
-        assert_eq!(track(plain), refused);
+        // Whatever the other devices are, as long as it is the main one.
+        let mut with_relays = track_with_lanes(SIMULATOR_LANES + 1, simulator.clone());
+        add_device(
+            &mut with_relays,
+            json!({"id": "relays", "name": "Relays",
+                   "connection": {"kind": "osrp_tcp", "host": "relays.local"}}),
+        );
+        assert_eq!(track(with_relays.clone()), refused);
+        // A real main device runs more, even with the simulator beside it.
+        with_relays["devices"][0]["main"] = json!(false);
+        with_relays["devices"][1]["main"] = json!(true);
+        assert!(track(with_relays).is_ok());
     }
 
     #[test]
@@ -3770,6 +4648,7 @@ mod tests {
 
     fn pin(input: u8) -> InputPin {
         InputPin {
+            device: main(),
             input,
             active: Level::Low,
         }
@@ -3789,9 +4668,9 @@ mod tests {
     fn reads_where_each_lane_refuels() {
         let mut value = wired_track_json();
         value["lanes"][0]["refuel"] =
-            json!({"kind": "sensor", "sensor": {"input": 9, "active": "low"}});
+            json!({"kind": "sensor", "sensor": {"device": "main", "input": 9, "active": "low"}});
         value["lanes"][1]["refuel"] = json!({"kind": "zone",
-            "entry": {"input": 10, "active": "low"}, "exit": {"input": 11, "active": "low"}});
+            "entry": {"device": "main", "input": 10, "active": "low"}, "exit": {"device": "main", "input": 11, "active": "low"}});
         let profile = track(value).unwrap();
         assert_eq!(
             profile.lanes[0].refuel,
@@ -3837,13 +4716,13 @@ mod tests {
         };
         // No input is used twice.
         assert!(invalid(with_refuel(
-            json!({"kind": "sensor", "sensor": {"input": 1, "active": "low"}})
+            json!({"kind": "sensor", "sensor": {"device": "main", "input": 1, "active": "low"}})
         )));
         assert!(invalid(with_refuel(json!({"kind": "zone",
-            "entry": {"input": 10, "active": "low"}, "exit": {"input": 10, "active": "high"}}))));
+            "entry": {"device": "main", "input": 10, "active": "low"}, "exit": {"device": "main", "input": 10, "active": "high"}}))));
         // The legacy controller has no input above 64.
         assert!(invalid(with_refuel(
-            json!({"kind": "sensor", "sensor": {"input": 65, "active": "low"}})
+            json!({"kind": "sensor", "sensor": {"device": "main", "input": 65, "active": "low"}})
         )));
         // The simulator does without inputs.
         let mut simulated = track_json();
@@ -3861,13 +4740,14 @@ mod tests {
     fn reads_timing_points_and_speed_traps() {
         let mut value = wired_track_json();
         value["lanes"][0]["timing_points"] = json!([
-            {"sensor": {"input": 9, "active": "low"}},
-            {"sensor": {"input": 10, "active": "high"}},
+            {"sensor": {"device": "main", "input": 9, "active": "low"}},
+            {"sensor": {"device": "main", "input": 10, "active": "high"}},
         ]);
         value["lanes"][0]["speed_trap"] = json!({"kind": "sensors",
-            "entry": {"input": 11, "active": "low"}, "exit": {"input": 12, "active": "low"},
+            "entry": {"device": "main", "input": 11, "active": "low"}, "exit": {"device": "main", "input": 12, "active": "low"},
             "distance_cm": 50});
-        value["lanes"][1]["timing_points"] = json!([{"sensor": {"input": 13, "active": "low"}}]);
+        value["lanes"][1]["timing_points"] =
+            json!([{"sensor": {"device": "main", "input": 13, "active": "low"}}]);
         value["lanes"][1]["speed_trap"] = json!({"kind": "sector", "sector": 2, "length_cm": 420});
         let profile = track(value).unwrap();
         assert_eq!(
@@ -3878,6 +4758,7 @@ mod tests {
                 },
                 TimingPoint {
                     sensor: Some(InputPin {
+                        device: main(),
                         input: 10,
                         active: Level::High
                     })
@@ -3920,16 +4801,16 @@ mod tests {
             }
             track(value)
         };
-        let one = json!([{"sensor": {"input": 9, "active": "low"}}]);
+        let one = json!([{"sensor": {"device": "main", "input": 9, "active": "low"}}]);
         // No input is used twice.
         assert!(invalid(with(
-            json!([{"sensor": {"input": 1, "active": "low"}}]),
+            json!([{"sensor": {"device": "main", "input": 1, "active": "low"}}]),
             Value::Null
         )));
         assert!(invalid(with(
             one.clone(),
-            json!({"kind": "sensors", "entry": {"input": 9, "active": "low"},
-                "exit": {"input": 12, "active": "low"}, "distance_cm": 5})
+            json!({"kind": "sensors", "entry": {"device": "main", "input": 9, "active": "low"},
+                "exit": {"device": "main", "input": 12, "active": "low"}, "distance_cm": 5})
         )));
         // The sector must exist, and a lane without timing points has none to measure.
         assert!(invalid(with(

@@ -273,7 +273,9 @@ mod tests {
     fn timing() -> LapTiming {
         let mut track = TrackProfile::from_json(
             "t",
-            r##"{"format": "slotpilot.track", "version": 1, "name": "T", "grid": "past_line",
+            r##"{"format": "slotpilot.track", "version": 2, "name": "T", "grid": "past_line",
+                "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                             "connection": {"kind": "simulator"}}],
                 "lanes": [{"color": "#000000", "min_lap_s": 1},
                           {"color": "#000000", "min_lap_s": 1},
                           {"color": "#000000", "min_lap_s": 1}]}"##,

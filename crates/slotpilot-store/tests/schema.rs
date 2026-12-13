@@ -3,8 +3,11 @@
 //! the parser checks is tested in `profile.rs`.
 //!
 //! Known gaps: JSON Schema counts `10.0` as an integer, the parser does
-//! not; and only the parser refuses an input or output used twice. No
-//! sample here relies on either. For drivers files, only the parser checks
+//! not; and only the parser checks the devices of a track profile against
+//! each other and the pins against the devices (unique ids and names, a
+//! device for every pin, pins within its range and used once; see
+//! `only_the_parser_checks_devices_against_each_other_and_their_pins`).
+//! No other sample here relies on either. For drivers files, only the parser checks
 //! that a photo decodes to an image of its type and size, and that a short
 //! name stays 3 characters when uppercased.
 
@@ -12,11 +15,12 @@ use std::fs;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    MAX_INPUT, MAX_LANES, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT,
-    OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile,
+    MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS,
+    MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir,
+    RaceProfile, SIMULATOR_LANES, TrackProfile,
 };
 
-const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
+const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
 const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
 
 fn validator(schema: &str) -> jsonschema::Validator {
@@ -60,9 +64,12 @@ impl Kind {
 fn track_sample() -> Value {
     json!({
         "format": "slotpilot.track",
-        "version": 1,
+        "version": 2,
         "name": "Home track",
         "grid": "past_line",
+        "devices": [
+            {"id": "main", "name": "Main", "main": true, "connection": {"kind": "simulator"}},
+        ],
         "lanes": [
             {"name": "Left", "color": "#3b82f6", "min_lap_s": 1.5},
             {"color": "#EF4444", "min_lap_s": 2},
@@ -177,14 +184,14 @@ fn schema_and_parser_agree_on_track_profiles() {
         json!(
             (1..=count)
                 .map(|input| json!({"color": "#000000", "min_lap_s": 1,
-                                    "sensor": {"input": input, "active": "low"}}))
+                                    "sensor": {"device": "main", "input": input, "active": "low"}}))
                 .collect::<Vec<_>>()
         )
     };
     let osrp = set(
         &set(
             &base,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3"}),
         ),
         "lanes",
@@ -195,7 +202,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "grid", json!("before_line")),
         set(&base, "lanes", lanes(SIMULATOR_LANES)),
         set(
-            &set(&base, "controller", json!({"kind": "simulator"})),
+            &set(&base, "devices/0/connection", json!({"kind": "simulator"})),
             "lanes",
             lanes(SIMULATOR_LANES),
         ),
@@ -207,54 +214,62 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "lanes/0/length_cm", json!(1)),
         set(&base, "lanes/0/length_cm", json!(1235)),
         set(&base, "lanes/0/length_cm", json!(u32::MAX)),
-        set(&base, "controller", json!({"kind": "simulator"})),
-        set(&base, "lanes/0/power", json!({"output": 16, "on": "low"})),
+        set(&base, "devices/0/connection", json!({"kind": "simulator"})),
+        set(
+            &base,
+            "lanes/0/power",
+            json!({"device": "main", "output": 16, "on": "low"}),
+        ),
         set(
             &base,
             "lanes/0/chaos_button",
-            json!({"input": 64, "active": "high"}),
+            json!({"device": "main", "input": 64, "active": "high"}),
         ),
         wired.clone(),
         without(&wired, "lanes/0/power"),
         without(&wired, "lanes/1/chaos_button"),
         set(
             &without(&wired, "lanes/0/sensor"),
-            "controller",
+            "devices/0/connection",
             json!({"kind": "simulator"}),
         ),
         set(
             &wired,
             "chaos_buttons",
-            json!([{"input": 5, "active": "low"}]),
+            json!([{"device": "main", "input": 5, "active": "low"}]),
         ),
         set(&wired, "chaos_buttons", json!([])),
         set(&wired, "lanes/0/chaos_button/kind", json!("switch")),
         set(&wired, "chaos_buttons/0/kind", json!("button")),
-        set(&wired, "controller", json!({"kind": "legacy_usb_box"})),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "legacy_usb_box"}),
+        ),
         set(
             &base,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "simulator", "halts": true, "own_start_lights": true}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "box_number": 1}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "box_number": 255}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "/dev/ttyACM0"}),
         ),
         set(
             &set(
                 &wired,
-                "controller",
+                "devices/0/connection",
                 json!({"kind": "osrp_serial", "port": "COM3"}),
             ),
             "lanes/0/power/output",
@@ -262,37 +277,37 @@ fn schema_and_parser_agree_on_track_profiles() {
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "192.168.1.20"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "osc.local", "port": 9000}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "7c1f0a93d2e4"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "7C1F", "watchdog_s": 1.5}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 60}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "7c1f0a93d2e4"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "7C1F", "watchdog_s": 5}),
         ),
     ] {
@@ -301,7 +316,8 @@ fn schema_and_parser_agree_on_track_profiles() {
     for invalid in [
         json!("not an object"),
         set(&base, "format", json!("slotpilot.race")),
-        set(&base, "version", json!(2)),
+        set(&base, "version", json!(1)),
+        set(&base, "version", json!(3)),
         without(&base, "format"),
         without(&base, "version"),
         without(&base, "name"),
@@ -313,7 +329,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&base, "lanes", json!([])),
         set(&base, "lanes", lanes(SIMULATOR_LANES + 1)),
         set(
-            &set(&base, "controller", json!({"kind": "simulator"})),
+            &set(&base, "devices/0/connection", json!({"kind": "simulator"})),
             "lanes",
             lanes(SIMULATOR_LANES + 1),
         ),
@@ -335,151 +351,159 @@ fn schema_and_parser_agree_on_track_profiles() {
         // Unknown fields are refused to catch typos.
         set(&base, "lanes/0/min_lap", json!(1.5)),
         set(&base, "colour", json!("red")),
-        set(&base, "$schema", json!("slotpilot.track.v1.schema.json")),
+        set(&base, "$schema", json!("slotpilot.track.v2.schema.json")),
         // Wiring.
-        set(&base, "controller", json!({"kind": "legacy_arduino_due"})),
         set(
             &base,
-            "controller",
+            "devices/0/connection",
+            json!({"kind": "legacy_arduino_due"}),
+        ),
+        set(
+            &base,
+            "devices/0/connection",
             json!({"kind": "legacy_arduino_due", "port": " "}),
         ),
         set(
             &base,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "simulator", "port": "COM3"}),
         ),
-        set(&base, "controller", json!({"kind": "digital"})),
-        set(&base, "controller", json!({"kind": "osrp_serial"})),
+        set(&base, "devices/0/connection", json!({"kind": "digital"})),
         set(
             &base,
-            "controller",
+            "devices/0/connection",
+            json!({"kind": "osrp_serial"}),
+        ),
+        set(
+            &base,
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": ""}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3"}),
         ),
-        set(&wired, "controller", json!({"kind": "osrp_tcp"})),
+        set(&wired, "devices/0/connection", json!({"kind": "osrp_tcp"})),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": " "}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "a b"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "a", "port": 0}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "a", "port": 65536}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "AB", "port": 7350}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "not hex"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 0}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "uid": "AB", "watchdog_s": 1.4}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": 61}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_serial", "port": "COM3", "watchdog_s": "2"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "watchdog_s": 2}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_tcp", "host": "a"}),
         ),
-        set(&wired, "controller", json!({"kind": "osrp_ble"})),
+        set(&wired, "devices/0/connection", json!({"kind": "osrp_ble"})),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "not hex"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "AB", "host": "a"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 0}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
-            "controller",
+            "devices/0/connection",
             json!({"kind": "osrp_ble", "uid": "AB"}),
         ),
         set(
             &base,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "simulator", "halts": "yes"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "halts": true}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "box_number": 0}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "box_number": 256}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "box_number": "1"}),
         ),
         set(
             &wired,
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box", "port": "/dev/ttyACM0"}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
-            "controller",
+            "devices/0/connection",
             json!({"kind": "legacy_usb_box"}),
         ),
         without(&wired, "lanes/0/sensor"),
@@ -496,14 +520,18 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "chaos_buttons",
-            json!({"input": 5, "active": "low"}),
+            json!({"device": "main", "input": 5, "active": "low"}),
         ),
         set(
             &wired,
             "chaos_buttons",
-            json!([{"input": 0, "active": "low"}]),
+            json!([{"device": "main", "input": 0, "active": "low"}]),
         ),
-        set(&wired, "chaos_buttons", json!([{"input": 5}])),
+        set(
+            &wired,
+            "chaos_buttons",
+            json!([{"device": "main", "input": 5}]),
+        ),
         set(&wired, "lanes/0/chaos_button/kind", json!("lever")),
     ] {
         kind.agree(&invalid, false);
@@ -513,20 +541,23 @@ fn schema_and_parser_agree_on_track_profiles() {
 /// `track_sample` wired to the legacy controller.
 fn wired_sample() -> Value {
     let mut value = track_sample();
-    value["controller"] = json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
+    value["devices"][0]["connection"] =
+        json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
     for lane in 0..2 {
-        value["lanes"][lane]["sensor"] = json!({"input": lane + 1, "active": "low"});
-        value["lanes"][lane]["power"] = json!({"output": lane + 1, "on": "high"});
-        value["lanes"][lane]["chaos_button"] = json!({"input": lane + 3, "active": "low"});
+        value["lanes"][lane]["sensor"] =
+            json!({"device": "main", "input": lane + 1, "active": "low"});
+        value["lanes"][lane]["power"] = json!({"device": "main", "output": lane + 1, "on": "high"});
+        value["lanes"][lane]["chaos_button"] =
+            json!({"device": "main", "input": lane + 3, "active": "low"});
     }
-    value["chaos_buttons"] = json!([{"input": 7, "active": "low"}]);
+    value["chaos_buttons"] = json!([{"device": "main", "input": 7, "active": "low"}]);
     value
 }
 
 #[test]
 fn written_wiring_matches_the_schema() {
     let mut on_usb_box = wired_sample();
-    on_usb_box["controller"] = json!({"kind": "legacy_usb_box", "box_number": 3});
+    on_usb_box["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 3});
     for sample in [wired_sample(), on_usb_box] {
         let profile = TrackProfile::from_json("x", &sample.to_string()).unwrap();
         track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
@@ -1550,9 +1581,10 @@ fn schema_and_parser_agree_on_refuel_points() {
     let kind = track();
     let base = track_sample();
     let wired = wired_sample();
-    let sensor = json!({"kind": "sensor", "sensor": {"input": 9, "active": "low"}});
-    let zone = json!({"kind": "zone", "entry": {"input": 10, "active": "low"},
-        "exit": {"input": 11, "active": "high"}});
+    let sensor =
+        json!({"kind": "sensor", "sensor": {"device": "main", "input": 9, "active": "low"}});
+    let zone = json!({"kind": "zone", "entry": {"device": "main", "input": 10, "active": "low"},
+        "exit": {"device": "main", "input": 11, "active": "high"}});
     for valid in [
         set(&base, "lanes/0/refuel", json!({"kind": "start_finish"})),
         set(&base, "lanes/0/refuel", json!({"kind": "none"})),
@@ -1573,12 +1605,12 @@ fn schema_and_parser_agree_on_refuel_points() {
         set(
             &base,
             "lanes/0/refuel",
-            json!({"kind": "none", "sensor": {"input": 9, "active": "low"}}),
+            json!({"kind": "none", "sensor": {"device": "main", "input": 9, "active": "low"}}),
         ),
         set(
             &base,
             "lanes/0/refuel",
-            json!({"kind": "sensor", "entry": {"input": 9, "active": "low"}}),
+            json!({"kind": "sensor", "entry": {"device": "main", "input": 9, "active": "low"}}),
         ),
         set(
             &base,
@@ -1609,9 +1641,9 @@ fn schema_and_parser_agree_on_timing_points_and_speed_traps() {
     let kind = track();
     let base = track_sample();
     let wired = wired_sample();
-    let points = json!([{"sensor": {"input": 9, "active": "low"}}, {"sensor": {"input": 10, "active": "high"}}]);
-    let trap = json!({"kind": "sensors", "entry": {"input": 11, "active": "low"},
-        "exit": {"input": 12, "active": "low"}, "distance_cm": 40});
+    let points = json!([{"sensor": {"device": "main", "input": 9, "active": "low"}}, {"sensor": {"device": "main", "input": 10, "active": "high"}}]);
+    let trap = json!({"kind": "sensors", "entry": {"device": "main", "input": 11, "active": "low"},
+        "exit": {"device": "main", "input": 12, "active": "low"}, "distance_cm": 40});
     let sector = json!({"kind": "sector", "sector": 2, "length_cm": 300});
     for valid in [
         set(&base, "lanes/0/timing_points", json!([])),
@@ -1633,7 +1665,11 @@ fn schema_and_parser_agree_on_timing_points_and_speed_traps() {
     }
     for invalid in [
         set(&base, "lanes/0/timing_points", json!({})),
-        set(&base, "lanes/0/timing_points", json!([{"input": 3}])),
+        set(
+            &base,
+            "lanes/0/timing_points",
+            json!([{"device": "main", "input": 3}]),
+        ),
         set(&base, "lanes/0/speed_trap", json!({"kind": "sensors"})),
         set(
             &base,
@@ -1689,18 +1725,90 @@ fn schema_and_parser_agree_on_start_light_wiring() {
     let wired = wired_sample();
     let out = |n: u8| json!({"output": n, "on": "high"});
     let reds = |n: u8| json!((3..3 + n).map(out).collect::<Vec<_>>());
+    let lights = |lights: Value| set(&wired, "devices/0/start_lights", lights);
+    let light = |light: Value| lights(json!([light]));
     for valid in [
+        light(json!({"kind": "outputs", "red": reds(5), "green": out(8), "yellow": out(9)})),
+        light(json!({"kind": "outputs", "red": reds(1)})),
+        light(json!({"kind": "outputs", "green": out(8)})),
+        light(json!({"kind": "outputs", "yellow": out(9), "yellow_blinks": false})),
+        lights(json!([])),
+        lights(json!([
+            {"kind": "outputs", "green": out(8)},
+            {"kind": "outputs", "green": out(9)},
+        ])),
+    ] {
+        kind.agree(&valid, true);
+        let profile = TrackProfile::from_json("x", &valid.to_string()).unwrap();
+        kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+    }
+    for invalid in [
+        light(json!({"kind": "outputs"})),
+        light(json!({"kind": "outputs", "red": []})),
+        light(json!({"kind": "outputs", "yellow_blinks": true})),
+        light(json!({"kind": "outputs", "red": reds(6)})),
+        light(json!({"kind": "outputs", "green": out(0)})),
+        light(json!({"kind": "outputs", "green": out(129)})),
+        light(json!({"kind": "outputs", "green": out(8), "blue": out(9)})),
+        light(json!({"kind": "outputs", "green": out(8), "yellow_blinks": "yes"})),
+        light(json!({"kind": "outputs", "green": {"output": 8}})),
+        light(json!({"kind": "outputs", "green": {"device": "main", "output": 8, "on": "high"}})),
+        light(json!({"kind": "leds", "green": out(8)})),
+        light(json!({"green": out(8)})),
+        lights(json!({"kind": "outputs", "green": out(8)})),
+        lights(json!(vec![json!({"kind": "outputs", "green": out(8)}); 17])),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+/// `wired_sample` with a second device, `relays`, an OSRP device on the
+/// network that is not the main one.
+fn two_devices_sample() -> Value {
+    let mut value = wired_sample();
+    value["devices"].as_array_mut().unwrap().push(json!({
+        "id": "relays",
+        "name": "Relays",
+        "connection": {"kind": "osrp_tcp", "host": "relays.local"},
+    }));
+    value
+}
+
+#[test]
+fn schema_and_parser_agree_on_devices() {
+    let kind = track();
+    let base = track_sample();
+    let two = two_devices_sample();
+    let device = |id: &str| json!({"id": id, "name": id.to_uppercase(), "connection": {"kind": "legacy_usb_box"}});
+    let devices = |count: usize| {
+        let mut value = base.clone();
+        let list = value["devices"].as_array_mut().unwrap();
+        list.extend((1..count).map(|number| device(&format!("d{number}"))));
+        value
+    };
+    for valid in [
+        two.clone(),
+        devices(16),
+        set(&two, "devices/1/on_failure", json!("warn")),
+        set(&two, "devices/1/on_failure", json!("pause")),
+        set(&two, "devices/0/on_failure", json!("warn")),
+        set(&two, "devices/1/main", json!(false)),
+        set(&two, "devices/1/id", json!("r")),
+        set(&two, "devices/1/id", json!("0-relay_board")),
+        set(&two, "devices/1/id", json!("x".repeat(32))),
+        set(&two, "devices/1/connection", json!({"kind": "simulator"})),
         set(
-            &wired,
-            "start_lights",
-            json!({"red": reds(5), "green": out(8), "yellow": out(9)}),
+            &set(&two, "devices/0/main", json!(false)),
+            "devices/1/main",
+            json!(true),
         ),
-        set(&wired, "start_lights", json!({"red": reds(1)})),
-        set(&wired, "start_lights", json!({"green": out(8)})),
+        set(&two, "lanes/0/power/device", json!("relays")),
+        set(&two, "chaos_buttons/0/device", json!("relays")),
+        set(&two, "lanes/0/sensor/device", json!("relays")),
         set(
-            &wired,
-            "start_lights",
-            json!({"yellow": out(9), "yellow_blinks": false}),
+            &two,
+            "devices/1/start_lights",
+            json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]),
         ),
     ] {
         kind.agree(&valid, true);
@@ -1708,25 +1816,89 @@ fn schema_and_parser_agree_on_start_light_wiring() {
         kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
     }
     for invalid in [
-        set(&wired, "start_lights", json!({})),
-        set(&wired, "start_lights", json!({"red": []})),
-        set(&wired, "start_lights", json!({"yellow_blinks": true})),
-        set(&wired, "start_lights", json!({"red": reds(6)})),
-        set(&wired, "start_lights", json!({"green": out(0)})),
-        set(&wired, "start_lights", json!({"green": out(129)})),
+        set(&base, "devices", json!([])),
+        set(&base, "devices", json!({})),
+        without(&base, "devices"),
+        devices(17),
+        set(&two, "devices/1/main", json!(true)),
+        set(&two, "devices/0/main", json!(false)),
+        without(&two, "devices/0/main"),
+        set(&two, "devices/0/main", json!("yes")),
+        set(&two, "devices/1/on_failure", json!("stop")),
+        without(&two, "devices/1/id"),
+        without(&two, "devices/1/name"),
+        without(&two, "devices/1/connection"),
+        set(&two, "devices/1/id", json!("")),
+        set(&two, "devices/1/id", json!("Relays")),
+        set(&two, "devices/1/id", json!("-relays")),
+        set(&two, "devices/1/id", json!("relay board")),
+        set(&two, "devices/1/id", json!("x".repeat(33))),
+        set(&two, "devices/1/name", json!(" ")),
+        set(&two, "devices/1/port", json!("COM3")),
+        set(&two, "devices/1/connection", json!({"kind": "osrp_tcp"})),
         set(
-            &wired,
-            "start_lights",
-            json!({"green": out(8), "blue": out(9)}),
+            &set(&two, "devices/0/connection", json!({"kind": "simulator"})),
+            "devices/1/connection",
+            json!({"kind": "simulator"}),
         ),
+        // Every pin names a device.
+        without(&two, "lanes/0/sensor/device"),
+        without(&two, "lanes/0/power/device"),
+        without(&two, "chaos_buttons/0/device"),
+        set(&two, "lanes/0/sensor/device", json!("Main")),
+        // A real main device needs the sensors, wherever they are.
         set(
-            &wired,
-            "start_lights",
-            json!({"green": out(8), "yellow_blinks": "yes"}),
+            &set(&two, "devices/0/connection", json!({"kind": "simulator"})),
+            "lanes",
+            json!(vec![
+                json!({"color": "#000000", "min_lap_s": 1});
+                SIMULATOR_LANES + 1
+            ]),
         ),
-        set(&wired, "start_lights", json!({"green": {"output": 8}})),
+        without(
+            &set(
+                &set(
+                    &set(&two, "devices/0/connection", json!({"kind": "simulator"})),
+                    "devices/0/main",
+                    json!(false),
+                ),
+                "devices/1/main",
+                json!(true),
+            ),
+            "lanes/0/sensor",
+        ),
     ] {
         kind.agree(&invalid, false);
+    }
+}
+
+/// What only the parser checks: unique ids and names, devices that pins
+/// name, and pins within their device's range used once.
+#[test]
+fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
+    let schema = track().validator;
+    let two = two_devices_sample();
+    for sample in [
+        set(&two, "devices/1/id", json!("main")),
+        set(&two, "devices/1/name", json!("main")),
+        set(&two, "lanes/0/sensor/device", json!("nowhere")),
+        set(&two, "lanes/0/sensor/input", json!(65)),
+        set(&two, "chaos_buttons/0/input", json!(1)),
+    ] {
+        assert!(schema.is_valid(&sample), "{sample:#}");
+        assert!(TrackProfile::from_json("x", &sample.to_string()).is_err());
+    }
+}
+
+#[test]
+fn the_example_track_profiles_match_the_schema() {
+    for example in [
+        include_str!("../../../schemas/examples/track.v2.minimal.json"),
+        include_str!("../../../schemas/examples/track.v2.full.json"),
+    ] {
+        track().agree(&serde_json::from_str(example).unwrap(), true);
+        let profile = TrackProfile::from_json("x", example).unwrap();
+        track().agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
     }
 }
 
@@ -1765,8 +1937,17 @@ fn the_track_schema_states_the_parsers_osrp_watchdog() {
 #[test]
 fn the_track_schema_states_the_parsers_most_red_lights() {
     let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
-    let red = &schema["properties"]["start_lights"]["properties"]["red"]["maxItems"];
+    let red = &schema["$defs"]["startLightOutputs"]["properties"]["red"]["maxItems"];
     assert_eq!(red.as_u64(), Some(MAX_RED_LIGHTS as u64));
+}
+
+#[test]
+fn the_track_schema_states_the_parsers_most_devices_and_start_lights() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let devices = &schema["properties"]["devices"]["maxItems"];
+    assert_eq!(devices.as_u64(), Some(MAX_DEVICES as u64));
+    let lights = &schema["$defs"]["device"]["properties"]["start_lights"]["maxItems"];
+    assert_eq!(lights.as_u64(), Some(MAX_START_LIGHTS as u64));
 }
 
 #[test]

@@ -25,7 +25,7 @@ use slotpilot_store::{
     PassStatus, PenaltySource, PitExcess, QualifyingStyle, RaceProfile, RaceResult, RefuelPlace,
     ResultCorrection, ResultCorrectionKind, ResultDriver, ResultEventKind, ResultKind,
     ResultLength, ResultPenalty, ResultPenaltyKind, ResultPenaltyStatus, ResultProfile, RuleBreach,
-    TrackProfile,
+    StartLight, TrackProfile,
 };
 
 use crate::protocol::{
@@ -3926,7 +3926,10 @@ impl Session {
     /// start lights as on screen, with yellow flashing unless the track
     /// profile wants it steady. All off when the track has none.
     pub fn lamps(&self) -> Lights {
-        let Some(wiring) = &self.track.start_lights else {
+        // Only the main device's first light is wired so far.
+        let Some(StartLight::Outputs { yellow_blinks, .. }) =
+            self.track.main_device().start_lights.first()
+        else {
             return Lights::default();
         };
         let now = self.now();
@@ -3938,7 +3941,7 @@ impl Session {
         Lights {
             red: shown.red,
             green: shown.green,
-            yellow: shown.yellow && (!wiring.yellow_blinks || flash_on),
+            yellow: shown.yellow && (!yellow_blinks || flash_on),
         }
     }
 
@@ -4674,8 +4677,8 @@ mod tests {
         RaceClockOnPause, RaceRules, RunningLapOnPause,
     };
     use slotpilot_store::{
-        Grid, LaneProfile, LaneRotationFile, MeetingFormatFile, OutputPin, PracticeSettings,
-        QualifyingSettings, QualifyingStyle, StartLightSettings, StartLightWiring,
+        DeviceProfile, Grid, LampOutput, LaneProfile, LaneRotationFile, MeetingFormatFile,
+        PracticeSettings, QualifyingSettings, QualifyingStyle, StartLightSettings,
     };
 
     use super::*;
@@ -4726,9 +4729,15 @@ mod tests {
                     ..LaneProfile::default()
                 })
                 .collect(),
-            controller: slotpilot_store::ControllerChoice::default(),
+            devices: vec![DeviceProfile {
+                main: true,
+                ..DeviceProfile::new(
+                    slotpilot_store::DeviceId::new("simulator").unwrap(),
+                    "Simulator",
+                    slotpilot_store::ControllerChoice::default(),
+                )
+            }],
             chaos_buttons: Vec::new(),
-            start_lights: None,
         }
     }
 
@@ -7872,16 +7881,16 @@ mod tests {
     /// if `yellow_blinks`.
     fn with_wired_lights(yellow_blinks: bool) -> Setup {
         let mut setup = with_lights(FalseStart::Abort);
-        let out = |output| OutputPin {
+        let out = |output| LampOutput {
             output,
             on: slotpilot_store::Level::High,
         };
-        setup.session.track.start_lights = Some(StartLightWiring {
+        setup.session.track.main_device_mut().start_lights = vec![StartLight::Outputs {
             red: vec![out(1)],
             green: None,
             yellow: Some(out(2)),
             yellow_blinks,
-        });
+        }];
         setup
     }
 

@@ -25,7 +25,9 @@ use slotpilot_cc_sim::{SimOptions, Simulator};
 use slotpilot_cc_wiring::{
     ChaosButton, LaneConfig, RefuelInputs, SpeedTrapInputs, StartLightOutputs, Tap, WiringConfig,
 };
-use slotpilot_store::{ChaosKind, ControllerChoice, LaneRefuel, SpeedTrap, TrackProfile};
+use slotpilot_store::{
+    ChaosKind, ControllerChoice, LaneRefuel, SpeedTrap, StartLight, TrackProfile,
+};
 
 use crate::controller_log::ControllerLog;
 use crate::devices::DeviceId;
@@ -200,9 +202,28 @@ impl Attach {
     }
 }
 
-/// The controller `track` asks for, with its wiring.
+/// The controller `track` asks for, with its wiring: its main device, the
+/// only one connected so far. A track with pins or start lights on another
+/// device, or with more than one start light, is unusable rather than run
+/// without them (a power relay or chaos button left out would be unsafe).
 pub fn wanted(track: &TrackProfile) -> Wanted {
-    let (device, watchdog) = match Attach::of(&track.controller) {
+    let main = track.main_device();
+    let refuse =
+        |detail: String| Wanted::Unusable(main.connection.kind(), ControllerError::Wiring, detail);
+    if let Some(other) = track.devices_in_use().into_iter().find(|id| *id != main.id) {
+        return refuse(format!(
+            "device \"{other}\" is not the main device: pins and start lights on further \
+             devices work from a later version"
+        ));
+    }
+    if main.start_lights.len() > 1 {
+        return refuse(format!(
+            "device \"{}\" has {} start lights: more than one works from a later version",
+            main.id,
+            main.start_lights.len()
+        ));
+    }
+    let (device, watchdog) = match Attach::of(&main.connection) {
         Attach::Simulator(options) => return Wanted::Simulator(options),
         Attach::Device { device, watchdog } => (device, watchdog),
     };
@@ -276,11 +297,14 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
             switch: button.kind == ChaosKind::Switch,
         }))
         .collect();
-    if let Some(lights) = &track.start_lights {
+    if let Some(StartLight::Outputs {
+        red, green, yellow, ..
+    }) = main.start_lights.first()
+    {
         config.start_lights = StartLightOutputs {
-            red: lights.red.iter().copied().map(pins::output).collect(),
-            green: lights.green.map(pins::output),
-            yellow: lights.yellow.map(pins::output),
+            red: red.iter().copied().map(pins::lamp).collect(),
+            green: green.map(pins::lamp),
+            yellow: yellow.map(pins::lamp),
         };
     }
     Wanted::Hardware {
@@ -298,7 +322,7 @@ pub fn wanted(track: &TrackProfile) -> Wanted {
 /// join them; these functions do it in one place.
 mod pins {
     use slotpilot_cc_wiring::{Input, Level, Output};
-    use slotpilot_store::{InputPin, OutputPin};
+    use slotpilot_store::{InputPin, LampOutput, OutputPin};
 
     pub(super) fn level(level: slotpilot_store::Level) -> Level {
         match level {
@@ -318,6 +342,13 @@ mod pins {
         Output {
             number: pin.output,
             on: level(pin.on),
+        }
+    }
+
+    pub(super) fn lamp(lamp: LampOutput) -> Output {
+        Output {
+            number: lamp.output,
+            on: level(lamp.on),
         }
     }
 }
@@ -1309,8 +1340,8 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_wiring::{Input, Level, Output};
     use slotpilot_store::{
-        ChaosInput, Grid, InputPin, LaneProfile, MAX_INPUT, MAX_OUTPUT, OSRP_WATCHDOG_MS,
-        OSRP_WATCHDOG_RANGE, OutputPin, SimulatorOptions, StartLightWiring,
+        ChaosInput, DeviceProfile, Grid, InputPin, LampOutput, LaneProfile, MAX_INPUT, MAX_OUTPUT,
+        OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, OutputPin, SimulatorOptions,
     };
 
     use super::*;
@@ -1387,8 +1418,14 @@ pub(crate) mod tests {
         }
     }
 
+    /// The id of the main device of `legacy_due_track`.
+    fn due() -> slotpilot_store::DeviceId {
+        slotpilot_store::DeviceId::new("due").unwrap()
+    }
+
     fn pin(input: u8) -> InputPin {
         InputPin {
+            device: due(),
             input,
             active: slotpilot_store::Level::Low,
         }
@@ -1402,6 +1439,7 @@ pub(crate) mod tests {
             min_lap: Duration::from_secs(1),
             sensor: Some(pin(sensor)),
             power: Some(OutputPin {
+                device: due(),
                 output: relay,
                 on: slotpilot_store::Level::High,
             }),
@@ -1410,16 +1448,22 @@ pub(crate) mod tests {
         let mut second = lane(2, 4);
         second.chaos_button = Some(ChaosInput {
             kind: ChaosKind::Switch,
-            ..ChaosInput::button(5, slotpilot_store::Level::Low)
+            ..ChaosInput::button(due(), 5, slotpilot_store::Level::Low)
         });
         TrackProfile {
             id: "t".into(),
             name: "Track".into(),
             grid: Grid::BeforeLine,
             lanes: vec![lane(1, 3), second],
-            controller: ControllerChoice::LegacyDue { port: port.into() },
-            chaos_buttons: vec![ChaosInput::button(6, slotpilot_store::Level::Low)],
-            start_lights: None,
+            devices: vec![DeviceProfile {
+                main: true,
+                ..DeviceProfile::new(
+                    due(),
+                    "Due",
+                    ControllerChoice::LegacyDue { port: port.into() },
+                )
+            }],
+            chaos_buttons: vec![ChaosInput::button(due(), 6, slotpilot_store::Level::Low)],
         }
     }
 
@@ -1430,16 +1474,16 @@ pub(crate) mod tests {
             panic!("hardware expected");
         };
         assert_eq!(config.start_lights, StartLightOutputs::default());
-        let out = |output| OutputPin {
+        let out = |output| LampOutput {
             output,
             on: slotpilot_store::Level::Low,
         };
-        track.start_lights = Some(StartLightWiring {
+        track.main_device_mut().start_lights = vec![StartLight::Outputs {
             red: vec![out(5), out(6)],
             green: Some(out(7)),
             yellow: None,
             yellow_blinks: true,
-        });
+        }];
         let Wanted::Hardware { config, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
@@ -1455,6 +1499,62 @@ pub(crate) mod tests {
                 yellow: None,
             }
         );
+    }
+
+    #[test]
+    fn pins_and_start_lights_on_further_devices_are_refused_not_left_out() {
+        let relays = slotpilot_store::DeviceId::new("relays").unwrap();
+        let with_relays = || {
+            let mut track = legacy_due_track("/dev/ttyACM0");
+            track.devices.push(DeviceProfile::new(
+                relays,
+                "Relays",
+                ControllerChoice::LegacyUsbBox { box_number: None },
+            ));
+            track
+        };
+        // A further device without pins does not stand in the way.
+        assert!(matches!(wanted(&with_relays()), Wanted::Hardware { .. }));
+        let refused = |track: &TrackProfile| match wanted(track) {
+            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, detail) => detail,
+            other => panic!("refusal expected, not {other:?}"),
+        };
+        let mut power = with_relays();
+        power.lanes[0].power.as_mut().unwrap().device = relays;
+        assert_eq!(
+            refused(&power),
+            "device \"relays\" is not the main device: pins and start lights on further \
+             devices work from a later version"
+        );
+        let mut chaos = with_relays();
+        chaos.chaos_buttons[0].device = relays;
+        refused(&chaos);
+        let mut lights = with_relays();
+        lights.devices[1].start_lights = vec![StartLight::Outputs {
+            red: Vec::new(),
+            green: Some(LampOutput {
+                output: 1,
+                on: slotpilot_store::Level::High,
+            }),
+            yellow: None,
+            yellow_blinks: true,
+        }];
+        refused(&lights);
+        // So is a second start light on the main device.
+        let mut two = with_relays();
+        let light = lights.devices[1].start_lights[0].clone();
+        two.main_device_mut().start_lights = vec![light.clone(), light];
+        assert_eq!(
+            refused(&two),
+            "device \"due\" has 2 start lights: more than one works from a later version"
+        );
+        // Also with the simulator as the main device.
+        let mut simulated = power;
+        simulated.main_device_mut().connection = ControllerChoice::default();
+        assert!(matches!(
+            wanted(&simulated),
+            Wanted::Unusable(ControllerKind::Simulator, ControllerError::Wiring, _)
+        ));
     }
 
     #[test]
@@ -1564,16 +1664,16 @@ pub(crate) mod tests {
             wanted(&track),
             Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
         ));
-        track.controller = ControllerChoice::LegacyUsbBox {
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
         };
         assert!(matches!(
             wanted(&track),
             Wanted::Unusable(ControllerKind::LegacyUsbBox, ControllerError::Wiring, _)
         ));
-        track.controller = ControllerChoice::default();
+        track.main_device_mut().connection = ControllerChoice::default();
         assert_eq!(wanted(&track), Wanted::Simulator(SimOptions::default()));
-        track.controller = ControllerChoice::Simulator(SimulatorOptions {
+        track.main_device_mut().connection = ControllerChoice::Simulator(SimulatorOptions {
             halts: true,
             own_start_lights: true,
         });
@@ -1589,7 +1689,7 @@ pub(crate) mod tests {
     #[test]
     fn a_track_on_the_legacy_usb_box_asks_for_the_box_by_its_number() {
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::LegacyUsbBox {
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
         };
         let Wanted::Hardware { device, config, .. } = wanted(&track) else {
@@ -1598,7 +1698,7 @@ pub(crate) mod tests {
         assert_eq!(device, Device::LegacyUsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.number, 2);
         // Without a number: whichever single box is plugged in.
-        track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
         let Wanted::Hardware { device, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
@@ -1720,7 +1820,7 @@ pub(crate) mod tests {
         );
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpBle {
+        track.main_device_mut().connection = ControllerChoice::OsrpBle {
             uid: "F00D".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
@@ -1760,7 +1860,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpBle {
+        track.main_device_mut().connection = ControllerChoice::OsrpBle {
             uid: "F00D".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
@@ -1797,7 +1897,7 @@ pub(crate) mod tests {
         );
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpTcp {
+        track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
                 port: address.port(),
@@ -1821,7 +1921,7 @@ pub(crate) mod tests {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = closed.local_addr().unwrap().port();
         drop(closed);
-        track.controller = ControllerChoice::OsrpTcp {
+        track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
                 port,
@@ -1844,7 +1944,7 @@ pub(crate) mod tests {
         );
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpTcp {
+        track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
                 port: address.port(),
@@ -1888,7 +1988,7 @@ pub(crate) mod tests {
     #[test]
     fn a_device_asked_for_by_its_uid_shows_it() {
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpTcp {
+        track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Uid("7C1F".into()),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
@@ -1906,7 +2006,7 @@ pub(crate) mod tests {
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_250,
         };
@@ -1932,7 +2032,7 @@ pub(crate) mod tests {
         ));
 
         // A device without a pin the wiring names does not fit.
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "small".into(),
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
@@ -2164,7 +2264,7 @@ pub(crate) mod tests {
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::LegacyUsbBox { box_number: None };
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
         harness.link.want(wanted(&track));
         // Without a number, the box's own shows once it is connected.
         assert_eq!(harness.link.status().box_number, None);
@@ -2183,7 +2283,7 @@ pub(crate) mod tests {
         ));
 
         // Another box number: none is plugged in.
-        track.controller = ControllerChoice::LegacyUsbBox {
+        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
             box_number: Some(2),
         };
         harness.link.want(wanted(&track));
@@ -2278,7 +2378,7 @@ pub(crate) mod tests {
     ) -> Arc<Mutex<osrp::fake::FakeState>> {
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_250,
         };
@@ -2350,7 +2450,7 @@ pub(crate) mod tests {
 
     fn osrp_track(port: &str) -> TrackProfile {
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: port.into(),
             watchdog_ms: 3_000,
         };
@@ -2448,7 +2548,7 @@ pub(crate) mod tests {
         let harness = Harness::with(same_osrp_device_opener(fake.clone()), mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_000,
         };
@@ -2466,7 +2566,7 @@ pub(crate) mod tests {
         let harness = Harness::with(same_osrp_device_opener(fake.clone()), mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
         let mut track = legacy_due_track("");
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 3_000,
         };
@@ -2475,7 +2575,7 @@ pub(crate) mod tests {
         harness.wait_for(Link::connected);
         // The wiring is edited: the same device is wanted with another
         // watchdog time, while the race still holds the old controller.
-        track.controller = ControllerChoice::OsrpSerial {
+        track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
             watchdog_ms: 4_000,
         };
