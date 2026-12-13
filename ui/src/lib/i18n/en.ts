@@ -2014,6 +2014,14 @@ const en: Record<keyof typeof de, Message> = {
   'osc_setting.wifi_ssid.help': 'Empty: the controller opens a setup access point of its own.',
   'osc_setting.wifi_password': 'Wi-Fi password',
   'osc_setting.wifi_password.help': 'Empty for an open network, else 8 to 63 bytes.',
+  'osc_group.ethernet': 'Network cable (Ethernet)',
+  'osc_setting.eth_address': 'Fixed IP address',
+  'osc_setting.eth_address.help':
+    'Empty: the controller gets its address from the router, or picks one itself without a router.',
+  'osc_setting.eth_netmask': 'Netmask',
+  'osc_setting.eth_netmask.help': 'Only used with a fixed IP address.',
+  'osc_setting.eth_gateway': 'Gateway',
+  'osc_setting.eth_gateway.help': 'Only used with a fixed IP address; empty for none.',
   'controller_page.key.stored': 'SlotPilot keeps the key of this controller.',
   'controller_page.key.none': 'SlotPilot keeps no key of this controller.',
   'controller_page.key.both':

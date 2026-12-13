@@ -2044,6 +2044,14 @@ const de = {
     'Leer: Die Zentrale öffnet einen eigenen Zugangspunkt zum Einrichten.',
   'osc_setting.wifi_password': 'WLAN-Passwort',
   'osc_setting.wifi_password.help': 'Leer für ein offenes WLAN, sonst 8 bis 63 Bytes.',
+  'osc_group.ethernet': 'Netzwerkkabel (Ethernet)',
+  'osc_setting.eth_address': 'Feste IP-Adresse',
+  'osc_setting.eth_address.help':
+    'Leer: Die Zentrale bekommt ihre Adresse vom Router oder wählt ohne Router selbst eine.',
+  'osc_setting.eth_netmask': 'Netzmaske',
+  'osc_setting.eth_netmask.help': 'Gilt nur mit fester IP-Adresse.',
+  'osc_setting.eth_gateway': 'Gateway',
+  'osc_setting.eth_gateway.help': 'Gilt nur mit fester IP-Adresse; leer heißt keins.',
   'controller_page.key.stored': 'SlotPilot kennt den Schlüssel dieser Zentrale.',
   'controller_page.key.none': 'SlotPilot kennt keinen Schlüssel dieser Zentrale.',
   'controller_page.key.both':

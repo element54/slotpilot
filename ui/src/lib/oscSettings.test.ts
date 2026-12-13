@@ -47,7 +47,8 @@ describe('settings of OSC', () => {
     expect(choiceLabel(radios, 'wifi', de)).toBe('WLAN');
     expect(choiceLabel(radios, 'ble', de)).toBe('Bluetooth LE');
     expect(groupLabel('Radio', de)).toBe('Funk');
-    for (const key of ['wifi_ssid', 'wifi_password']) {
+    expect(groupLabel('Ethernet', de)).toBe('Netzwerkkabel (Ethernet)');
+    for (const key of ['wifi_ssid', 'wifi_password', 'eth_address', 'eth_netmask', 'eth_gateway']) {
       const text = setting({ key, type: 'text', label: 'English', help: 'English help' });
       expect(settingLabel(text, de)).not.toBe('English');
       expect(settingHelp(text, de)).not.toBe('English help');

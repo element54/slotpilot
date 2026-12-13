@@ -16,7 +16,8 @@ interface Known {
   values?: Record<string, MessageKey>;
 }
 
-/** The settings of OSC (`radio_settings` in its core), by key. */
+/** The settings of OSC (`radio_settings` and `ethernet_settings` in its
+ * core), by key. */
 const known: Record<string, Known> = {
   radios: {
     label: 'osc_setting.radios',
@@ -25,11 +26,15 @@ const known: Record<string, Known> = {
   },
   wifi_ssid: { label: 'osc_setting.wifi_ssid', help: 'osc_setting.wifi_ssid.help' },
   wifi_password: { label: 'osc_setting.wifi_password', help: 'osc_setting.wifi_password.help' },
+  eth_address: { label: 'osc_setting.eth_address', help: 'osc_setting.eth_address.help' },
+  eth_netmask: { label: 'osc_setting.eth_netmask', help: 'osc_setting.eth_netmask.help' },
+  eth_gateway: { label: 'osc_setting.eth_gateway', help: 'osc_setting.eth_gateway.help' },
 };
 
 /** The groups OSC puts its settings under, by their English name. */
 const groups: Record<string, MessageKey> = {
   Radio: 'osc_group.radio',
+  Ethernet: 'osc_group.ethernet',
 };
 
 const own = (key: string): Known | undefined =>
