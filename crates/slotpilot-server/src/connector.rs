@@ -2290,6 +2290,10 @@ pub(crate) mod tests {
                 // A board with fewer outputs.
                 state.lock().unwrap().board = [0x0E, 0x0E];
             }
+            if port.contains("ahead") {
+                // Its clock began long before the others'.
+                state.lock().unwrap().now += 500_000;
+            }
             let _ = boards.send((port.clone(), state));
             start(board, config, timing())
                 .map(Opened::from)

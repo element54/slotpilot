@@ -2414,16 +2414,17 @@ pub(crate) mod tests {
 
     #[test]
     fn passes_of_a_renamed_device_stay_on_the_main_devices_clock() {
-        // Lane 2's sensor is on the relays' device.
-        let track = THREE_DUES_TRACK.replace(
-            r#""sensor": {"device": "due", "input": 2"#,
-            r#""sensor": {"device": "relays", "input": 2"#,
-        );
+        // Lane 2's sensor is on the relays' device, whose clock is far
+        // ahead of the main device's from the start: one that jumped while
+        // connected could leave the matching a sample from before.
+        let track = THREE_DUES_TRACK
+            .replace(
+                r#""sensor": {"device": "due", "input": 2"#,
+                r#""sensor": {"device": "relays", "input": 2"#,
+            )
+            .replace("/dev/ttyACM1", "/dev/ttyACM1-ahead");
         assert_ne!(track, THREE_DUES_TRACK);
-        let (app, _folder, board) = renamed_track(&track, ("relays", "power"), |_, board| {
-            // Its clock is far ahead of the main device's.
-            board["/dev/ttyACM1"].lock().unwrap().now += 500_000;
-        });
+        let (app, _folder, board) = renamed_track(&track, ("relays", "power"), |_, _| {});
         let deadline = Instant::now() + Duration::from_secs(20);
         while app.handle(r#"{"type":"start"}"#, STAFF).is_err() {
             assert!(Instant::now() < deadline, "not ready: {}", status(&app));
@@ -2431,7 +2432,7 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         std::thread::sleep(Duration::from_millis(200));
-        fake_pass(&board["/dev/ttyACM1"], 1);
+        fake_pass(&board["/dev/ttyACM1-ahead"], 1);
         let snapshot = wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
         assert_eq!(snapshot["standings"][0]["lane"], 1);
         let lap = snapshot["standings"][0]["last_lap_ms"].as_u64().unwrap();
