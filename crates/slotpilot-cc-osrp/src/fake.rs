@@ -16,8 +16,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 
 use crate::auth::{Action, Key};
 use crate::cfg::cfg_id;
-use crate::line::{Kind, Line};
-use crate::message::field;
+use crate::line::{Kind, Line, strip_checksum};
+use crate::message::{field, level_text, parse_level};
 
 /// How far the fake clock moves on each read without news, in µs.
 const IDLE_STEP_US: u64 = 1_000;
@@ -353,7 +353,9 @@ impl FakeState {
         let Ok(line) = Line::parse(text) else {
             return;
         };
-        self.received.push(text_without_checksum(text));
+        // Kept without its checksum; `Line::parse` checked it.
+        let content = strip_checksum(text).map_or(text, |(content, _)| content);
+        self.received.push(content.to_owned());
         if self.silent {
             return;
         }
@@ -1114,28 +1116,6 @@ impl FakeState {
     }
 }
 
-fn level_text(level: Level) -> &'static str {
-    match level {
-        Level::High => "H",
-        Level::Low => "L",
-    }
-}
-
-fn parse_level(text: &str) -> Option<Level> {
-    match text {
-        "H" => Some(Level::High),
-        "L" => Some(Level::Low),
-        _ => None,
-    }
-}
-
-fn text_without_checksum(text: &str) -> String {
-    match text.rsplit_once(" *") {
-        Some((content, crc)) if crc.len() == 4 => content.to_owned(),
-        _ => text.to_owned(),
-    }
-}
-
 /// The words of a received line after its kind and number.
 fn words_of(line: &str) -> &str {
     line.split_once(' ').map_or("", |(_, rest)| rest)
@@ -1261,7 +1241,8 @@ impl FakeDevice {
     }
 }
 
-fn broken() -> io::Error {
+/// The error of a stream whose connection is gone.
+pub(crate) fn broken() -> io::Error {
     io::Error::new(ErrorKind::ConnectionReset, "connection cut")
 }
 

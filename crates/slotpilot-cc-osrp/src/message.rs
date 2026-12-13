@@ -112,7 +112,8 @@ pub enum Command {
     UpdateApply,
 }
 
-fn level(level: Level) -> &'static str {
+/// A level as written on the wire.
+pub fn level_text(level: Level) -> &'static str {
     match level {
         Level::High => "H",
         Level::Low => "L",
@@ -156,8 +157,8 @@ impl Command {
                 "CFG".into(),
                 "OUT".into(),
                 pin.to_string(),
-                format!("init={}", level(*init)),
-                format!("safe={}", level(*safe)),
+                format!("init={}", level_text(*init)),
+                format!("safe={}", level_text(*safe)),
             ],
             Command::CfgLink {
                 input,
@@ -170,8 +171,8 @@ impl Command {
                 "LINK".into(),
                 input.to_string(),
                 output.to_string(),
-                format!("when={}", level(*when)),
-                format!("set={}", level(*set)),
+                format!("when={}", level_text(*when)),
+                format!("set={}", level_text(*set)),
                 format!("mode={}", if *latch { "latch" } else { "follow" }),
             ],
             Command::Release(outputs) => std::iter::once("RELEASE".to_owned())
@@ -190,7 +191,7 @@ impl Command {
                 .chain(
                     outputs
                         .iter()
-                        .map(|(pin, value)| format!("{pin}={}", level(*value))),
+                        .map(|(pin, value)| format!("{pin}={}", level_text(*value))),
                 )
                 .collect(),
             Command::Io => vec!["IO".into()],
@@ -312,7 +313,8 @@ pub enum FromDevice {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed(pub String);
 
-fn parse_level(text: &str) -> Option<Level> {
+/// A level as read from the wire.
+pub fn parse_level(text: &str) -> Option<Level> {
     match text {
         "H" => Some(Level::High),
         "L" => Some(Level::Low),

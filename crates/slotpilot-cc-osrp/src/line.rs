@@ -226,7 +226,7 @@ impl Line {
 /// The line without its checksum, which must match if there is one, and
 /// whether there was one. A last field outside quotes that begins with `*`
 /// is a checksum: four upper-case hex digits, else it is wrong.
-fn strip_checksum(text: &str) -> Result<(&str, bool), LineError> {
+pub(crate) fn strip_checksum(text: &str) -> Result<(&str, bool), LineError> {
     let Some(space) = last_space_outside_quotes(text) else {
         return Ok((text, false));
     };

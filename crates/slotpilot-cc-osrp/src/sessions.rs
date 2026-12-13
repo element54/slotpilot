@@ -16,6 +16,7 @@ use slotpilot_cc_wiring::{Input, LaneConfig, Level, Output, WiringConfig};
 
 use crate::cfg::cfg_id;
 use crate::device::{Osrp, Reopen, Timing, begin};
+use crate::fake::broken;
 use crate::line::{Kind, Line};
 
 /// How long to wait for the host to do what a file says.
@@ -40,10 +41,6 @@ struct Pipe {
 }
 
 struct End(Arc<Mutex<Pipe>>, u32);
-
-fn broken() -> io::Error {
-    io::Error::new(ErrorKind::ConnectionReset, "connection cut")
-}
 
 impl Read for End {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
