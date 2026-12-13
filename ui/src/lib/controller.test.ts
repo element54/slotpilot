@@ -109,6 +109,16 @@ describe('controllerNotice', () => {
     );
   });
 
+  it('leaves out where the device is when the status does not say', () => {
+    const nowhere = { ...legacy, port: null };
+    expect(controllerNotice({ ...nowhere, state: 'connecting' }, t)?.text).toBe(
+      'Connecting to Legacy Arduino Due …',
+    );
+    expect(controllerNotice({ ...nowhere, state: 'failed', error: 'wiring' }, t)?.text).toBe(
+      `Legacy Arduino Due: ${t('controller.error.wiring')} Trying again every few seconds.`,
+    );
+  });
+
   it('says how to pair a device over Bluetooth that refuses', () => {
     const ble: DeviceStatus = { ...legacy, kind: 'osrp_ble', port: null, uid: '7C1F' };
     expect(controllerNotice({ ...ble, state: 'connecting' }, t)?.text).toBe(

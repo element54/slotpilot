@@ -291,9 +291,11 @@ const en: Record<keyof typeof de, Message> = {
   'controller.testing':
     'An administrator is testing a connector. The track is connected again when the test ends.',
   'controller.connecting': 'Connecting to {device} at {place} …',
+  'controller.connecting_kind': 'Connecting to {device} …',
   'controller.connecting_uid': 'Looking for the OSRP device {uid} on the network …',
   'controller.connecting_ble': 'Looking for the OSRP device {uid} over Bluetooth …',
   'controller.failed': '{device} at {place}: {reason} Trying again every few seconds.',
+  'controller.failed_kind': '{device}: {reason} Trying again every few seconds.',
   'controller.failed_uid': 'OSRP device {uid}: {reason} Trying again every few seconds.',
   'controller.connecting_box': 'Connecting to Legacy USB-Box {box} …',
   'controller.failed_box': 'Legacy USB-Box {box}: {reason} Trying again every few seconds.',

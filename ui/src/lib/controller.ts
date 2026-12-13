@@ -63,7 +63,8 @@ export function controllerNotice(
   if (controller === null || controller.state === 'connected' || controller.state === 'inactive')
     return null;
   const device = t(controllerKindKey(controller.kind));
-  const place = controller.port ?? controller.address ?? '';
+  // None after e.g. a wiring failure, which comes before a port is opened.
+  const place = controller.port ?? controller.address ?? null;
   const box = controller.box_number;
   const uid = controller.uid;
   if (controller.state === 'testing') {
@@ -81,7 +82,9 @@ export function controllerNotice(
             ? controller.kind === 'osrp_ble'
               ? t('controller.connecting_ble', { uid })
               : t('controller.connecting_uid', { uid })
-            : t('controller.connecting', { device, place }),
+            : place === null
+              ? t('controller.connecting_kind', { device })
+              : t('controller.connecting', { device, place }),
       detail: null,
     };
   }
@@ -95,7 +98,9 @@ export function controllerNotice(
           : t('controller.failed_box', { box, reason })
         : uid !== null
           ? t('controller.failed_uid', { uid, reason })
-          : t('controller.failed', { device, place, reason }),
+          : place === null
+            ? t('controller.failed_kind', { device, reason })
+            : t('controller.failed', { device, place, reason }),
     detail: controller.detail,
   };
 }

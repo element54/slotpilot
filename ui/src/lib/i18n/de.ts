@@ -298,9 +298,11 @@ const de = {
   'controller.testing':
     'Connector-Test läuft: Ein Administrator testet einen Connector. Die Bahn wird danach wieder verbunden.',
   'controller.connecting': 'Verbinde mit {device} an {place} …',
+  'controller.connecting_kind': 'Verbinde mit {device} …',
   'controller.connecting_uid': 'Suche das OSRP-Gerät {uid} im Netzwerk …',
   'controller.connecting_ble': 'Suche das OSRP-Gerät {uid} über Bluetooth …',
   'controller.failed': '{device} an {place}: {reason} Neuer Versuch alle paar Sekunden.',
+  'controller.failed_kind': '{device}: {reason} Neuer Versuch alle paar Sekunden.',
   'controller.failed_uid': 'OSRP-Gerät {uid}: {reason} Neuer Versuch alle paar Sekunden.',
   'controller.connecting_box': 'Verbinde mit Legacy USB-Box {box} …',
   'controller.failed_box': 'Legacy USB-Box {box}: {reason} Neuer Versuch alle paar Sekunden.',

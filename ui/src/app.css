@@ -499,6 +499,12 @@ label.check {
   flex-wrap: wrap;
 }
 
+/* A select among buttons (e.g. which device to add to) is as wide as its
+   choices, also in a form, whose fields otherwise take the whole width. */
+.form .buttons select {
+  width: auto;
+}
+
 fieldset {
   display: flex;
   flex-direction: column;
@@ -660,6 +666,11 @@ ul.warning {
   gap: 6px;
   flex-wrap: wrap;
   justify-content: end;
+}
+
+/* Icon buttons that stay on one line however narrow the table gets. */
+.table-frame td .row-actions.nowrap {
+  flex-wrap: nowrap;
 }
 
 .table-frame td .row-actions button,
