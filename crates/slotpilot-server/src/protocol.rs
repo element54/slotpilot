@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{MiniRace, SpeechOutput};
+use slotpilot_store::{MiniRace, PenaltySource, ResultPenaltyStatus, SpeechOutput};
 use utoipa::ToSchema;
 
 // Each variant's comment ends with the role it needs, as `required_role`
@@ -257,35 +257,6 @@ pub enum PenaltyDto {
     Disqualified,
 }
 
-/// Where a penalty stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = PenaltyStatus)]
-pub enum PenaltyStatusDto {
-    Active,
-    /// A stop-and-go still to serve.
-    Pending,
-    Served,
-    /// A stop-and-go not served in time: its replacement time applies.
-    Replaced,
-    Revoked,
-}
-
-/// Who gave a penalty.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-#[schema(as = PenaltySource)]
-pub enum PenaltySourceDto {
-    RaceControl,
-    FalseStart,
-    Chaos,
-    /// A pit stop beyond the most allowed, or one missing of those
-    /// required.
-    PitStops,
-    /// A rule of driver changes broken.
-    DriverChanges,
-}
-
 /// A rule of driver changes in the race profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -311,12 +282,12 @@ pub struct PenaltyEntryDto {
     /// participant.
     pub lane: usize,
     pub penalty: PenaltyDto,
-    pub status: PenaltyStatusDto,
+    pub status: ResultPenaltyStatus,
     /// The driver's laps when it was given.
     pub lap: usize,
     #[schema(required = true)]
     pub name: Option<String>,
-    pub source: PenaltySourceDto,
+    pub source: PenaltySource,
 }
 
 /// The penalties of the chosen race profile.
@@ -1558,20 +1529,20 @@ mod tests {
                     heat: None,
                     lane: 1,
                     penalty: PenaltyDto::Laps { laps: 1 },
-                    status: PenaltyStatusDto::Active,
+                    status: ResultPenaltyStatus::Active,
                     lap: 1,
                     name: Some("Cutting".into()),
-                    source: PenaltySourceDto::RaceControl,
+                    source: PenaltySource::RaceControl,
                 },
                 PenaltyEntryDto {
                     id: 1,
                     heat: None,
                     lane: 1,
                     penalty: PenaltyDto::StopAndGo,
-                    status: PenaltyStatusDto::Pending,
+                    status: ResultPenaltyStatus::Pending,
                     lap: 1,
                     name: None,
-                    source: PenaltySourceDto::Chaos,
+                    source: PenaltySource::Chaos,
                 },
             ],
             chaos_switches: vec![Some(1), None],

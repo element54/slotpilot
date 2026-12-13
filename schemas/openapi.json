@@ -2222,7 +2222,7 @@
           "transport": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TransportDto"
+                "$ref": "#/components/schemas/Transport"
               },
               {
                 "type": "null"
@@ -3710,7 +3710,7 @@
             ]
           },
           "transport": {
-            "$ref": "#/components/schemas/TransportDto"
+            "$ref": "#/components/schemas/Transport"
           },
           "uid": {
             "description": "What `INFO` (or, over Bluetooth LE, the last search) said; `null`\nwhere it was not asked or did not answer.",
@@ -8146,10 +8146,10 @@
         "type": "object"
       },
       "Role": {
-        "description": "The role of a user: an administrator may do everything, race control\nruns races (and may do what needs race control).",
+        "description": "The role of a user: what they may do. Spectators and drivers have no\nuser.",
         "enum": [
-          "admin",
-          "race_control"
+          "race_control",
+          "admin"
         ],
         "type": "string"
       },
@@ -8697,61 +8697,29 @@
         "type": "string"
       },
       "SpeechSettings": {
-        "description": "The speech output of every display, and the engines found.",
-        "properties": {
-          "engines": {
-            "$ref": "#/components/schemas/SpeechEngines"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SpeechSettingsInput"
           },
-          "muted": {
-            "description": "The race event kinds no display speaks.",
-            "items": {
-              "type": "string"
+          {
+            "properties": {
+              "engines": {
+                "$ref": "#/components/schemas/SpeechEngines"
+              }
             },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "output": {
-            "$ref": "#/components/schemas/SpeechOutput"
-          },
-          "prepare": {
-            "description": "Whether the service prepares announcements ahead.",
-            "type": "boolean"
-          },
-          "short": {
-            "description": "The race event kinds spoken in their short form.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "voices": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The voice of each language, by language code.",
-            "propertyNames": {
-              "type": "string"
-            },
+            "required": [
+              "engines"
+            ],
             "type": "object"
           }
-        },
-        "required": [
-          "output",
-          "muted",
-          "short",
-          "prepare",
-          "voices",
-          "engines"
         ],
-        "type": "object"
+        "description": "The speech output of every display, and the engines found."
       },
       "SpeechSettingsInput": {
-        "additionalProperties": false,
-        "description": "The speech output of every display, as sent: `muted` race event kinds\nsuch as `fastest_lap`, `voices` by language code.",
+        "description": "The speech output for every display, as administrators set it.",
         "properties": {
           "muted": {
-            "description": "The race event kinds no display speaks (at most 64).",
+            "description": "The kinds of race event no display speaks, e.g. `fastest_lap`.",
             "items": {
               "type": "string"
             },
@@ -8759,14 +8727,15 @@
             "uniqueItems": true
           },
           "output": {
-            "$ref": "#/components/schemas/SpeechOutput"
+            "$ref": "#/components/schemas/SpeechOutput",
+            "description": "Who speaks announcements, if anyone; signal tones do not depend on\nit."
           },
           "prepare": {
-            "description": "Whether the service prepares announcements ahead.",
+            "description": "Whether announcements without times are prepared ahead for the\ndrivers on the track.",
             "type": "boolean"
           },
           "short": {
-            "description": "The race event kinds spoken in their short form (at most 64).",
+            "description": "The kinds of race event spoken in their short form: the drivers'\nnames but no times, positions or numbers.",
             "items": {
               "type": "string"
             },
@@ -8777,7 +8746,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The voice of each language, by language code: a Piper voice's id or\n`espeak-ng`; a language not listed gets its default voice.",
+            "description": "The voice of the service that speaks each language, by language\ncode (a Piper voice's id or `espeak-ng`); a language left out gets\nthe default voice.",
             "propertyNames": {
               "type": "string"
             },
@@ -10192,8 +10161,8 @@
         ],
         "type": "object"
       },
-      "TransportDto": {
-        "description": "How the service is connected to the device.",
+      "Transport": {
+        "description": "Which way the bytes go to the device.",
         "enum": [
           "serial",
           "tcp",
@@ -20651,7 +20620,7 @@
         "x-stability": "experimental"
       },
       "put": {
-        "description": "Every display follows them at once.\n\nRole: administrator.",
+        "description": "Every display follows them at once. At most 64 event kinds each in\n`muted` and `short`.\n\nRole: administrator.",
         "operationId": "setSpeechSettings",
         "requestBody": {
           "content": {

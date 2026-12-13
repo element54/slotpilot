@@ -16,7 +16,7 @@ slotpilot-cc.workspace = true
 slotpilot-cc-wiring.workspace = true
 slotpilot-cc-sim.workspace = true
 slotpilot-cc-legacy.workspace = true
-slotpilot-cc-osrp.workspace = true
+slotpilot-cc-osrp = { workspace = true, features = ["openapi"] }
 slotpilot-store = { workspace = true, features = ["openapi"] }
 argon2.workspace = true
 axum.workspace = true

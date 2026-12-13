@@ -2207,6 +2207,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "mdns-sd",
+ "serde",
  "serialport",
  "sha2",
  "slotpilot-cc",
@@ -2214,6 +2215,7 @@ dependencies = [
  "slotpilot-core",
  "tokio",
  "tracing",
+ "utoipa",
  "uuid",
 ]
 

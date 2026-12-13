@@ -7,11 +7,15 @@
 use std::fmt;
 
 use rusqlite::{OptionalExtension, Row, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 
-/// What a user may do. Spectators and drivers have no user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// The role of a user: what they may do. Spectators and drivers have no
+/// user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum Role {
     /// Runs races: race control, race profiles, drivers and cars.
     RaceControl,

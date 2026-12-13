@@ -129,41 +129,13 @@ fn session_cookie(token: &str, max_age_s: u64) -> HeaderValue {
     .expect("token and numbers are valid header text")
 }
 
-/// The role of a user: an administrator may do everything, race control
-/// runs races (and may do what needs race control).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[schema(as = Role)]
-#[serde(rename_all = "snake_case")]
-pub enum RoleDto {
-    Admin,
-    RaceControl,
-}
-
-impl From<Role> for RoleDto {
-    fn from(role: Role) -> Self {
-        match role {
-            Role::Admin => RoleDto::Admin,
-            Role::RaceControl => RoleDto::RaceControl,
-        }
-    }
-}
-
-impl From<RoleDto> for Role {
-    fn from(role: RoleDto) -> Self {
-        match role {
-            RoleDto::Admin => Role::Admin,
-            RoleDto::RaceControl => Role::RaceControl,
-        }
-    }
-}
-
 /// A user account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = User)]
 pub struct UserDto {
     pub id: i64,
     pub name: String,
-    pub role: RoleDto,
+    pub role: Role,
 }
 
 impl From<User> for UserDto {
@@ -171,7 +143,7 @@ impl From<User> for UserDto {
         Self {
             id: user.id,
             name: user.name,
-            role: user.role.into(),
+            role: user.role,
         }
     }
 }
@@ -182,7 +154,7 @@ impl From<User> for UserDto {
 pub struct TokenIdentity {
     pub id: i64,
     pub name: String,
-    pub role: RoleDto,
+    pub role: Role,
 }
 
 /// Where the browser stands: `GET /api/me`, and the answer to setup and
@@ -214,14 +186,14 @@ struct Credentials {
 struct NewUser {
     name: String,
     password: String,
-    role: RoleDto,
+    role: Role,
 }
 
 /// The new role of a user.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct RoleChange {
-    role: RoleDto,
+    role: Role,
 }
 
 /// One's own password, changed.
@@ -658,7 +630,7 @@ async fn me(State(auth): State<Auth>, headers: HeaderMap) -> ApiResult<Json<Me>>
             token: TokenIdentity {
                 id: token.id,
                 name: token.name,
-                role: token.role.into(),
+                role: token.role,
             },
         },
     }))
@@ -858,15 +830,9 @@ async fn create_user(
 ) -> ApiResult<(StatusCode, Json<UserDto>)> {
     let Json(body) = body?;
     let token = credential(&headers);
-    let user = blocking(move || {
-        auth.create_user(
-            token.as_deref(),
-            &body.name,
-            &body.password,
-            body.role.into(),
-        )
-    })
-    .await?;
+    let user =
+        blocking(move || auth.create_user(token.as_deref(), &body.name, &body.password, body.role))
+            .await?;
     Ok((StatusCode::CREATED, Json(user.into())))
 }
 
@@ -926,7 +892,7 @@ async fn set_role(
 ) -> ApiResult<Json<UserDto>> {
     let Json(body) = body?;
     let token = credential(&headers);
-    let user = blocking(move || auth.set_role(token.as_deref(), id, body.role.into())).await?;
+    let user = blocking(move || auth.set_role(token.as_deref(), id, body.role)).await?;
     Ok(Json(user.into()))
 }
 

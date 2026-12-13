@@ -40,7 +40,11 @@ pub enum SpeechOutput {
 
 /// The speech output for every display, as administrators set it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[cfg_attr(
+    feature = "openapi",
+    derive(utoipa::ToSchema),
+    schema(as = SpeechSettingsInput)
+)]
 pub struct SpeechSettings {
     /// Who speaks announcements, if anyone; signal tones do not depend on
     /// it.
@@ -54,7 +58,8 @@ pub struct SpeechSettings {
     /// drivers on the track.
     pub prepare: bool,
     /// The voice of the service that speaks each language, by language
-    /// code; a language left out gets the default voice.
+    /// code (a Piper voice's id or `espeak-ng`); a language left out gets
+    /// the default voice.
     pub voices: BTreeMap<String, String>,
 }
 
@@ -68,6 +73,17 @@ impl Default for SpeechSettings {
             voices: BTreeMap::new(),
         }
     }
+}
+
+/// The speech settings `stored`, each field missing taken from the
+/// defaults; `None` if they cannot be read.
+fn over_defaults(stored: serde_json::Value) -> Option<SpeechSettings> {
+    let serde_json::Value::Object(stored) = stored else {
+        return None;
+    };
+    let mut settings = serde_json::to_value(SpeechSettings::default()).ok()?;
+    settings.as_object_mut()?.extend(stored);
+    serde_json::from_value(settings).ok()
 }
 
 /// What the service opens in a browser on the machine it runs on, once it
@@ -142,11 +158,13 @@ impl Database {
     }
 
     /// The speech output for every display; the defaults (automatic, every event,
-    /// default voices) unless set or if what is stored cannot be read.
+    /// default voices) unless set or if what is stored cannot be read, and
+    /// for each field missing from what is stored.
     pub fn speech_settings(&self) -> Result<SpeechSettings, DbError> {
         Ok(self
             .setting(SPEECH_KEY)?
             .and_then(|json| serde_json::from_str(&json).ok())
+            .and_then(over_defaults)
             .unwrap_or_default())
     }
 

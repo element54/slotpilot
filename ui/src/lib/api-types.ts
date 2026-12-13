@@ -1659,7 +1659,8 @@ export interface paths {
     get: operations['getSpeechSettings'];
     /**
      * Change the speech output settings
-     * @description Every display follows them at once.
+     * @description Every display follows them at once. At most 64 event kinds each in
+     *     `muted` and `short`.
      *
      *     Role: administrator.
      */
@@ -2873,7 +2874,7 @@ export interface components {
       settings_changed: number;
       /** @description Why the settings could not be read, if so. */
       settings_error: string | null;
-      transport: components['schemas']['TransportDto'] | null;
+      transport: components['schemas']['Transport'] | null;
       /**
        * @description Whether the firmware it runs was applied by an update and is on
        *     trial, not kept yet: a restart now brings back the firmware before.
@@ -3620,7 +3621,7 @@ export interface components {
       profile: boolean;
       /** @description Whether it is in the safe state. */
       safe: boolean | null;
-      transport: components['schemas']['TransportDto'];
+      transport: components['schemas']['Transport'];
       /**
        * @description What `INFO` (or, over Bluetooth LE, the last search) said; `null`
        *     where it was not asked or did not answer.
@@ -5094,11 +5095,11 @@ export interface components {
       winner: components['schemas']['ResultDriver'] | null;
     };
     /**
-     * @description The role of a user: an administrator may do everything, race control
-     *     runs races (and may do what needs race control).
+     * @description The role of a user: what they may do. Spectators and drivers have no
+     *     user.
      * @enum {string}
      */
-    Role: 'admin' | 'race_control';
+    Role: 'race_control' | 'admin';
     /** @description The new role of a user. */
     RoleChange: {
       role: components['schemas']['Role'];
@@ -5299,35 +5300,32 @@ export interface components {
      */
     SpeechOutput: 'auto' | 'server' | 'browser' | 'off';
     /** @description The speech output of every display, and the engines found. */
-    SpeechSettings: {
+    SpeechSettings: components['schemas']['SpeechSettingsInput'] & {
       engines: components['schemas']['SpeechEngines'];
-      /** @description The race event kinds no display speaks. */
-      muted: string[];
-      output: components['schemas']['SpeechOutput'];
-      /** @description Whether the service prepares announcements ahead. */
-      prepare: boolean;
-      /** @description The race event kinds spoken in their short form. */
-      short: string[];
-      /** @description The voice of each language, by language code. */
-      voices: {
-        [key: string]: string;
-      };
     };
-    /**
-     * @description The speech output of every display, as sent: `muted` race event kinds
-     *     such as `fastest_lap`, `voices` by language code.
-     */
+    /** @description The speech output for every display, as administrators set it. */
     SpeechSettingsInput: {
-      /** @description The race event kinds no display speaks (at most 64). */
+      /** @description The kinds of race event no display speaks, e.g. `fastest_lap`. */
       muted: string[];
+      /**
+       * @description Who speaks announcements, if anyone; signal tones do not depend on
+       *     it.
+       */
       output: components['schemas']['SpeechOutput'];
-      /** @description Whether the service prepares announcements ahead. */
+      /**
+       * @description Whether announcements without times are prepared ahead for the
+       *     drivers on the track.
+       */
       prepare: boolean;
-      /** @description The race event kinds spoken in their short form (at most 64). */
+      /**
+       * @description The kinds of race event spoken in their short form: the drivers'
+       *     names but no times, positions or numbers.
+       */
       short: string[];
       /**
-       * @description The voice of each language, by language code: a Piper voice's id or
-       *     `espeak-ng`; a language not listed gets its default voice.
+       * @description The voice of the service that speaks each language, by language
+       *     code (a Piper voice's id or `espeak-ng`); a language left out gets
+       *     the default voice.
        */
       voices: {
         [key: string]: string;
@@ -5797,10 +5795,10 @@ export interface components {
       track: components['schemas']['ResultProfile'];
     };
     /**
-     * @description How the service is connected to the device.
+     * @description Which way the bytes go to the device.
      * @enum {string}
      */
-    TransportDto: 'serial' | 'tcp' | 'ble';
+    Transport: 'serial' | 'tcp' | 'ble';
     /**
      * @description How a firmware update stands.
      * @enum {string}

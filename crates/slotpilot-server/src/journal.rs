@@ -7,11 +7,9 @@
 //! on nothing else. The database keeps each entry as JSON.
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::ResultEventKind;
+use slotpilot_store::{PenaltySource, ResultEventKind};
 
-use crate::protocol::{
-    CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, PenaltySourceDto, SessionKind, StartOrder,
-};
+use crate::protocol::{CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder};
 use crate::session::Command;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -93,7 +91,7 @@ pub enum JournalEntry {
         heat: Option<usize>,
         penalty: PenaltyDto,
         name: Option<String>,
-        source: PenaltySourceDto,
+        source: PenaltySource,
         at_ms: u64,
     },
     /// Race control took penalty `id` (of heat `heat`) back.

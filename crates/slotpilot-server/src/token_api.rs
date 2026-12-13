@@ -12,12 +12,12 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{ApiToken, utc_timestamp};
+use slotpilot_store::{ApiToken, Role, utc_timestamp};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
-use crate::api::{ApiResult, RoleDto, blocking, credential, same_origin_only};
+use crate::api::{ApiResult, blocking, credential, same_origin_only};
 use crate::auth::Auth;
 
 pub fn router(auth: Auth) -> OpenApiRouter {
@@ -45,7 +45,7 @@ pub struct ApiTokenDto {
     /// What the token is for.
     pub name: String,
     /// The role a request with the token has.
-    pub role: RoleDto,
+    pub role: Role,
     /// When it was made, in UTC (RFC 3339).
     pub created_at: String,
     /// The name of the administrator who made it.
@@ -67,7 +67,7 @@ impl ApiTokenDto {
         Self {
             id: token.id,
             name: token.name,
-            role: token.role.into(),
+            role: token.role,
             created_at: utc(token.created_at),
             created_by: token.created_by,
             last_used_at: token.last_used_at.map(utc),
@@ -83,7 +83,7 @@ impl ApiTokenDto {
 struct NewTokenInput {
     /// What the token is for: 1 to 40 characters.
     name: String,
-    role: RoleDto,
+    role: Role,
     /// After how many days it expires: 1 to 3650; never if left out.
     #[serde(default)]
     #[schema(minimum = 1, maximum = 3650)]
@@ -168,7 +168,7 @@ async fn create_token(
         let made = auth.create_token(
             token.as_deref(),
             &body.name,
-            body.role.into(),
+            body.role,
             body.expires_in_days,
         )?;
         Ok((made, auth.now()))

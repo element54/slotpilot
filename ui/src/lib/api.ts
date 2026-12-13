@@ -21,7 +21,7 @@ export type Role = Schemas['Role'];
 export type ControllerKind = Schemas['ControllerKind'];
 
 /** How an OSRP device is reached. */
-export type Transport = Schemas['TransportDto'];
+export type Transport = Schemas['Transport'];
 
 export const roles: readonly Role[] = ['admin', 'race_control'];
 

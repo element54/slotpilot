@@ -28,6 +28,7 @@ pub enum ResultPenaltyKind {
 
 /// Where a penalty stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema), schema(as = PenaltyStatus))]
 #[serde(rename_all = "snake_case")]
 pub enum ResultPenaltyStatus {
     /// In force.
@@ -44,6 +45,7 @@ pub enum ResultPenaltyStatus {
 
 /// Who gave a penalty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum PenaltySource {
     RaceControl,

@@ -30,11 +30,11 @@ use crate::protocol::{
     AnnouncementDto, ChangeRuleDto, ControllerDto, CorrectionDto, CorrectionEntryDto, DriverRef,
     EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
     MeetingFormatDto, MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto,
-    PenaltyEntryDto, PenaltyRulesDto, PenaltySourceDto, PenaltyStatusDto, PodiumDto, PodiumRanking,
-    PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto,
-    RecordBeatenDto, RecoveryDto, RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto,
-    SeedingDto, SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
-    StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    PenaltyEntryDto, PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists,
+    ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto,
+    RefuelDto, RotationDto, RoundDto, RoundStandingsDto, SeatDto, SeedingDto, SessionKind,
+    Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto,
+    StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -265,7 +265,7 @@ pub struct Session {
     penalty_seen: HashMap<PenaltyKey, PenaltyStatus>,
     /// Penalties the race profile gives at the next start, e.g. for a
     /// false start: track lane, penalty and why.
-    pending_penalties: Vec<(usize, Penalty, PenaltySourceDto)>,
+    pending_penalties: Vec<(usize, Penalty, PenaltySource)>,
     /// The race clock when each correction of the run was made, by heat
     /// (in a race in heats) and id.
     correction_at: HashMap<PenaltyKey, u64>,
@@ -289,7 +289,7 @@ type PenaltyKey = (Option<usize>, usize);
 #[derive(Debug, Clone)]
 struct PenaltyMeta {
     name: Option<String>,
-    source: PenaltySourceDto,
+    source: PenaltySource,
     /// The race clock when it was given.
     at_ms: u64,
 }
@@ -1048,23 +1048,11 @@ impl Session {
                         Penalty::StopAndGo => ResultPenaltyKind::StopAndGo { replacement_s },
                         Penalty::Disqualified => ResultPenaltyKind::Disqualified {},
                     },
-                    status: match view.record.status {
-                        PenaltyStatus::Active => ResultPenaltyStatus::Active,
-                        PenaltyStatus::Pending { .. } => ResultPenaltyStatus::Pending,
-                        PenaltyStatus::Served => ResultPenaltyStatus::Served,
-                        PenaltyStatus::Replaced => ResultPenaltyStatus::Replaced,
-                        PenaltyStatus::Revoked => ResultPenaltyStatus::Revoked,
-                    },
+                    status: result_penalty_status(view.record.status),
                     lap: view.record.lap,
                     at_s: meta.map(|meta| meta.at_ms as f64 / 1_000.0),
                     name: meta.and_then(|meta| meta.name.clone()),
-                    source: match meta.map_or(PenaltySourceDto::RaceControl, |meta| meta.source) {
-                        PenaltySourceDto::RaceControl => PenaltySource::RaceControl,
-                        PenaltySourceDto::FalseStart => PenaltySource::FalseStart,
-                        PenaltySourceDto::Chaos => PenaltySource::Chaos,
-                        PenaltySourceDto::PitStops => PenaltySource::PitStops,
-                        PenaltySourceDto::DriverChanges => PenaltySource::DriverChanges,
-                    },
+                    source: meta.map_or(PenaltySource::RaceControl, |meta| meta.source),
                 };
                 (view, penalty)
             })
@@ -1469,14 +1457,7 @@ impl Session {
                 self.say_now(AnnouncementDto::DriverChangeRule { lane, rule, driver });
             }
             RuleBreach::Penalty(penalty) if self.replay.is_none() => {
-                let _ = self.penalize(
-                    lane,
-                    None,
-                    penalty,
-                    None,
-                    PenaltySourceDto::DriverChanges,
-                    at,
-                );
+                let _ = self.penalize(lane, None, penalty, None, PenaltySource::DriverChanges, at);
             }
             RuleBreach::Penalty(_) => {}
         }
@@ -1667,14 +1648,7 @@ impl Session {
             },
             // Journaled: a replay gives it from the journal.
             PitExcess::Penalty(penalty) if count > max.stops as usize && self.replay.is_none() => {
-                let _ = self.penalize(
-                    lane,
-                    driver.0,
-                    penalty,
-                    None,
-                    PenaltySourceDto::PitStops,
-                    at,
-                );
+                let _ = self.penalize(lane, driver.0, penalty, None, PenaltySource::PitStops, at);
             }
             _ => {}
         }
@@ -1715,14 +1689,7 @@ impl Session {
             return;
         }
         for lane in missing {
-            let _ = self.penalize(
-                lane,
-                heat,
-                min.penalty,
-                None,
-                PenaltySourceDto::PitStops,
-                at,
-            );
+            let _ = self.penalize(lane, heat, min.penalty, None, PenaltySource::PitStops, at);
         }
     }
 
@@ -1816,14 +1783,7 @@ impl Session {
         let name = name
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty());
-        self.penalize(
-            lane,
-            heat,
-            penalty,
-            name,
-            PenaltySourceDto::RaceControl,
-            now,
-        )
+        self.penalize(lane, heat, penalty, name, PenaltySource::RaceControl, now)
     }
 
     /// Hands the car of the team on `lane` (from 0) to `driver`, one of the
@@ -1898,7 +1858,7 @@ impl Session {
         heat: Option<usize>,
         penalty: Penalty,
         name: Option<String>,
-        source: PenaltySourceDto,
+        source: PenaltySource,
         at: Timestamp,
     ) -> Result<(), SessionError> {
         let (heat, id) = match &mut self.heat {
@@ -2760,7 +2720,7 @@ impl Session {
             && !self.pending_penalties.iter().any(|(l, _, _)| *l == lane)
         {
             self.pending_penalties
-                .push((lane, penalty, PenaltySourceDto::FalseStart));
+                .push((lane, penalty, PenaltySource::FalseStart));
         }
         match rule {
             FalseStart::Abort => {
@@ -3397,13 +3357,12 @@ impl Session {
             if let (Some(lane), Some(penalty)) = (lane, self.profile().penalties.chaos) {
                 match self.row_of_lane(lane) {
                     Some(row) if self.heat.is_some() && self.run.is_some() => {
-                        let _ =
-                            self.penalize(row, None, penalty, None, PenaltySourceDto::Chaos, now);
+                        let _ = self.penalize(row, None, penalty, None, PenaltySource::Chaos, now);
                     }
                     // During the countdown before a start: at the start.
                     _ => self
                         .pending_penalties
-                        .push((lane, penalty, PenaltySourceDto::Chaos)),
+                        .push((lane, penalty, PenaltySource::Chaos)),
                 }
             }
             return true;
@@ -3948,10 +3907,10 @@ impl Session {
                     heat: view.heat,
                     lane: view.row,
                     penalty: penalty_dto(view.record.penalty),
-                    status: penalty_status_dto(view.record.status),
+                    status: result_penalty_status(view.record.status),
                     lap: view.record.lap,
                     name: meta.and_then(|meta| meta.name.clone()),
-                    source: meta.map_or(PenaltySourceDto::RaceControl, |meta| meta.source),
+                    source: meta.map_or(PenaltySource::RaceControl, |meta| meta.source),
                 }
             })
             .collect()
@@ -4575,13 +4534,13 @@ fn penalty_of(penalty: PenaltyDto) -> Option<Penalty> {
     }
 }
 
-fn penalty_status_dto(status: PenaltyStatus) -> PenaltyStatusDto {
+fn result_penalty_status(status: PenaltyStatus) -> ResultPenaltyStatus {
     match status {
-        PenaltyStatus::Active => PenaltyStatusDto::Active,
-        PenaltyStatus::Pending { .. } => PenaltyStatusDto::Pending,
-        PenaltyStatus::Served => PenaltyStatusDto::Served,
-        PenaltyStatus::Replaced => PenaltyStatusDto::Replaced,
-        PenaltyStatus::Revoked => PenaltyStatusDto::Revoked,
+        PenaltyStatus::Active => ResultPenaltyStatus::Active,
+        PenaltyStatus::Pending { .. } => ResultPenaltyStatus::Pending,
+        PenaltyStatus::Served => ResultPenaltyStatus::Served,
+        PenaltyStatus::Replaced => ResultPenaltyStatus::Replaced,
+        PenaltyStatus::Revoked => ResultPenaltyStatus::Revoked,
     }
 }
 
@@ -6852,7 +6811,7 @@ mod tests {
         );
         let penalties = setup.session.snapshot().penalties;
         assert_eq!(penalties.len(), 1);
-        assert_eq!(penalties[0].source, PenaltySourceDto::DriverChanges);
+        assert_eq!(penalties[0].source, PenaltySource::DriverChanges);
         setup.pass(1, 12_000);
         setup.pass(1, 14_000);
         setup.pass(1, 16_000);
@@ -6875,10 +6834,7 @@ mod tests {
                 .iter()
                 .any(|e| e.kind == ResultEventKind::DriverChange && e.driver == Some(11))
         );
-        assert_eq!(
-            saved[0].penalties[0].source,
-            slotpilot_store::PenaltySource::DriverChanges
-        );
+        assert_eq!(saved[0].penalties[0].source, PenaltySource::DriverChanges);
         // The single driver is held to nothing.
         assert!(!events.iter().any(|e| e.lane == Some(2)
             && matches!(
@@ -9340,7 +9296,7 @@ mod tests {
         );
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.standings[0].lane, 0);
-        assert_eq!(snapshot.penalties[0].status, PenaltyStatusDto::Revoked);
+        assert_eq!(snapshot.penalties[0].status, ResultPenaltyStatus::Revoked);
         use ResultEventKind as K;
         assert_eq!(
             penalty_log(&setup),
@@ -9380,7 +9336,7 @@ mod tests {
         setup.leave(0, 12_500);
         let snapshot = setup.session.snapshot();
         assert_eq!(snapshot.standings[0].stop_and_go, None);
-        assert_eq!(snapshot.penalties[0].status, PenaltyStatusDto::Served);
+        assert_eq!(snapshot.penalties[0].status, ResultPenaltyStatus::Served);
         assert!(
             setup
                 .session
@@ -9407,7 +9363,7 @@ mod tests {
             setup.leave(0, lap * 3_000 + 100);
         }
         let snapshot = setup.session.snapshot();
-        assert_eq!(snapshot.penalties[0].status, PenaltyStatusDto::Replaced);
+        assert_eq!(snapshot.penalties[0].status, ResultPenaltyStatus::Replaced);
         assert_eq!(snapshot.standings[0].penalty_ms, 20_000);
         use ResultEventKind as K;
         assert_eq!(
@@ -9558,7 +9514,7 @@ mod tests {
         assert_eq!(snapshot.state, RaceStatus::Running);
         assert_eq!(snapshot.penalties.len(), 1, "once per lane");
         assert_eq!(snapshot.penalties[0].lane, 1);
-        assert_eq!(snapshot.penalties[0].source, PenaltySourceDto::FalseStart);
+        assert_eq!(snapshot.penalties[0].source, PenaltySource::FalseStart);
         let row = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
         assert_eq!(row.penalty_ms, 10_000);
     }
@@ -9584,7 +9540,7 @@ mod tests {
         assert_eq!(snapshot.state, RaceStatus::Paused);
         assert_eq!(snapshot.penalties.len(), 1);
         assert_eq!(snapshot.penalties[0].lane, 1);
-        assert_eq!(snapshot.penalties[0].source, PenaltySourceDto::Chaos);
+        assert_eq!(snapshot.penalties[0].source, PenaltySource::Chaos);
         assert_eq!(snapshot.penalties[0].penalty, PenaltyDto::StopAndGo);
     }
 
@@ -9915,7 +9871,7 @@ mod tests {
         let penalties = setup.session.snapshot().penalties;
         assert_eq!(penalties.len(), 1);
         assert_eq!(penalties[0].lane, 0);
-        assert_eq!(penalties[0].source, PenaltySourceDto::PitStops);
+        assert_eq!(penalties[0].source, PenaltySource::PitStops);
     }
 
     fn mandatory_stops() -> RaceProfile {
@@ -9969,7 +9925,7 @@ mod tests {
             snapshot
                 .penalties
                 .iter()
-                .all(|p| p.source == PenaltySourceDto::PitStops)
+                .all(|p| p.source == PenaltySource::PitStops)
         );
     }
 

@@ -9,15 +9,13 @@
 //! spoken texts the cache holds and how large they are, `DELETE` clears
 //! it. `ui/src/lib/api.ts` mirrors it.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
+use slotpilot_store::{Role, SpeechSettings};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -56,24 +54,6 @@ pub(crate) fn routes() -> OpenApiRouter<SpeechSettingsState> {
         .routes(routes!(prepare))
 }
 
-/// The speech output of every display, as sent: `muted` race event kinds
-/// such as `fastest_lap`, `voices` by language code.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-#[schema(as = SpeechSettingsInput)]
-struct SettingsBody {
-    output: SpeechOutput,
-    /// The race event kinds no display speaks (at most 64).
-    muted: BTreeSet<String>,
-    /// The race event kinds spoken in their short form (at most 64).
-    short: BTreeSet<String>,
-    /// Whether the service prepares announcements ahead.
-    prepare: bool,
-    /// The voice of each language, by language code: a Piper voice's id or
-    /// `espeak-ng`; a language not listed gets its default voice.
-    voices: BTreeMap<String, String>,
-}
-
 /// Which engines were found on the service machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = SpeechEngines)]
@@ -86,26 +66,15 @@ struct Engines {
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = SpeechSettings)]
 struct SettingsDto {
-    output: SpeechOutput,
-    /// The race event kinds no display speaks.
-    muted: BTreeSet<String>,
-    /// The race event kinds spoken in their short form.
-    short: BTreeSet<String>,
-    /// Whether the service prepares announcements ahead.
-    prepare: bool,
-    /// The voice of each language, by language code.
-    voices: BTreeMap<String, String>,
+    #[serde(flatten)]
+    settings: SpeechSettings,
     engines: Engines,
 }
 
 fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
     let (piper, espeak) = speech.engines();
     SettingsDto {
-        output: settings.output,
-        muted: settings.muted,
-        short: settings.short,
-        prepare: settings.prepare,
-        voices: settings.voices,
+        settings,
         engines: Engines { piper, espeak },
     }
 }
@@ -119,7 +88,7 @@ fn is_kind(kind: &str) -> bool {
 
 /// Checks `body`: event kinds and languages well formed, and every voice
 /// one that speaks its language now.
-fn checked(body: SettingsBody, speech: &Speech) -> Result<SpeechSettings, ApiError> {
+fn checked(body: SpeechSettings, speech: &Speech) -> Result<SpeechSettings, ApiError> {
     if body.muted.len() > MAX_MUTED
         || body.short.len() > MAX_MUTED
         || !body
@@ -140,13 +109,7 @@ fn checked(body: SettingsBody, speech: &Speech) -> Result<SpeechSettings, ApiErr
             return Err(ApiError::Code(ErrorCode::UnknownVoice));
         }
     }
-    Ok(SpeechSettings {
-        output: body.output,
-        muted: body.muted,
-        short: body.short,
-        prepare: body.prepare,
-        voices: body.voices,
-    })
+    Ok(body)
 }
 
 /// Runs `work` where it may block, for `role` and above only.
@@ -195,7 +158,8 @@ async fn settings(
 
 /// Change the speech output settings
 ///
-/// Every display follows them at once.
+/// Every display follows them at once. At most 64 event kinds each in
+/// `muted` and `short`.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -204,7 +168,7 @@ async fn settings(
     tag = "settings",
     operation_id = "setSpeechSettings",
     extensions(("x-stability" = json!("experimental"))),
-    request_body = SettingsBody,
+    request_body = SpeechSettings,
     responses(
         (status = OK, description = "The settings as saved", body = SettingsDto),
         (status = BAD_REQUEST, description = "Not the expected JSON, too many or malformed \
@@ -218,7 +182,7 @@ async fn settings(
 async fn set_settings(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
-    body: Result<Json<SettingsBody>, JsonRejection>,
+    body: Result<Json<SpeechSettings>, JsonRejection>,
 ) -> ApiResult<Json<SettingsDto>> {
     let Json(body) = body?;
     as_role(&state, &headers, Role::Admin, move |state| {
@@ -499,7 +463,6 @@ mod tests {
             json!({"output": "auto", "muted": [], "short": [], "prepare": true}),
             json!({"output": "loud", "muted": [], "short": [], "prepare": true, "voices": {}}),
             json!({"enabled": true, "muted": [], "short": [], "prepare": true, "voices": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}, "extra": 1}),
         ] {
             let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");

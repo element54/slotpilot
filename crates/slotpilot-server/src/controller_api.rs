@@ -296,15 +296,6 @@ pub struct ControllerPageDto {
     pub chosen: Option<String>,
 }
 
-/// How the service is connected to the device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum TransportDto {
-    Serial,
-    Tcp,
-    Ble,
-}
-
 /// What an OSRP device says about itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = ControllerDevice)]
@@ -319,7 +310,7 @@ pub struct OsrpDeviceDto {
     /// The id of this start of the device.
     pub boot: String,
     #[schema(required = true)]
-    pub transport: Option<TransportDto>,
+    pub transport: Option<Transport>,
     /// The serial port, for a device on one.
     #[schema(required = true)]
     pub port: Option<String>,
@@ -530,11 +521,7 @@ fn device_of(
         firmware: hello.firmware.clone(),
         proto: format!("{}.{}", hello.proto.0, hello.proto.1),
         boot: hello.boot.clone(),
-        transport: osrp.transport().map(|transport| match transport {
-            Transport::Serial => TransportDto::Serial,
-            Transport::Tcp => TransportDto::Tcp,
-            Transport::Ble => TransportDto::Ble,
-        }),
+        transport: osrp.transport(),
         port,
         address,
         conn: info.as_ref().map_or(hello.conn, |info| info.conn),
@@ -653,7 +640,7 @@ pub struct FoundDeviceDto {
     /// How it is reached, to name it in the other requests (`device`):
     /// `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or `ble:<uid>`.
     pub link: String,
-    pub transport: TransportDto,
+    pub transport: Transport,
     /// The serial port, for a device on one.
     #[schema(required = true)]
     pub port: Option<String>,
@@ -690,11 +677,7 @@ impl FoundDeviceDto {
     fn new(target: &SpareTarget) -> FoundDeviceDto {
         FoundDeviceDto {
             link: target.link(),
-            transport: match target.transport() {
-                Transport::Serial => TransportDto::Serial,
-                Transport::Tcp => TransportDto::Tcp,
-                Transport::Ble => TransportDto::Ble,
-            },
+            transport: target.transport(),
             port: match target {
                 SpareTarget::Serial(port) => Some(port.clone()),
                 _ => None,
