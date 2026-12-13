@@ -307,8 +307,12 @@ error_codes! {
     InvalidShortName = BAD_REQUEST,
     /// A car's scale is 1:1 to 1:1000.
     InvalidScale = BAD_REQUEST,
-    /// Photos must be JPEG, PNG or WebP.
+    /// Photos must be JPEG, PNG, WebP or SVG.
     UnsupportedPhoto = UNSUPPORTED_MEDIA_TYPE,
+    /// An SVG image the service cannot read as SVG or make safe: not
+    /// well-formed XML, no `svg` drawing, or a document type that declares
+    /// entities.
+    InvalidSvg = UNSUPPORTED_MEDIA_TYPE,
     /// The photo is larger than the service accepts.
     PhotoTooLarge = PAYLOAD_TOO_LARGE,
     /// No track or race profile with that id.

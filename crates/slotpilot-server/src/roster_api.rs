@@ -16,9 +16,9 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Car, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile, ImportCounts,
-    ImportError, Invalid, MAX_PHOTO_BYTES, PhotoError, RecordError, Replace, RosterFileError, Team,
-    TeamId, TeamInput, utc_timestamp,
+    Car, CarId, CarInput, CarsFile, Driver, DriverId, DriverInput, DriversFile, ImageType,
+    ImportCounts, ImportError, Invalid, MAX_PHOTO_BYTES, Photo, PhotoError, RecordError, Replace,
+    RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
 };
 
 use utoipa::ToSchema;
@@ -367,40 +367,92 @@ async fn delete_driver(
                                                      `photo` gives it; ignored"),
     ),
     responses(
-        (status = OK, description = "The photo", content(("image/jpeg"), ("image/png"), ("image/webp"))),
+        (status = OK, description = "The photo; an SVG image with a `Content-Security-Policy` \
+                                       that keeps it from running or loading anything",
+         content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))),
         (status = NOT_FOUND, description = "No such driver, or no photo (`unknown_driver`)"),
     )
 )]
 async fn photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Response {
     let app = state.app.clone();
     let photo = tokio::task::spawn_blocking(move || app.roster().photos().read(DriverId(id))).await;
+    photo_response(photo, ErrorCode::UnknownDriver)
+}
+
+/// The policy an SVG photo is served with: it may draw and style itself,
+/// nothing else (no scripts, nothing loaded), also when opened on its own.
+const SVG_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
+
+/// A photo read (on a blocking thread) as the answer: the image with its
+/// type, cacheable since its address carries a version; an SVG image
+/// with a policy that keeps it from running or loading anything.
+fn photo_response(
+    photo: Result<std::io::Result<Option<Photo>>, tokio::task::JoinError>,
+    unknown: ErrorCode,
+) -> Response {
     match photo {
-        Ok(Ok(Some(photo))) => (
-            [
-                (
-                    header::CONTENT_TYPE,
-                    HeaderValue::from_static(photo.image_type.content_type()),
-                ),
-                // The address carries a version, so a new photo gets a new one.
-                (
-                    header::CACHE_CONTROL,
-                    HeaderValue::from_static("public, max-age=86400"),
-                ),
-            ],
-            photo.bytes,
-        )
-            .into_response(),
-        Ok(Ok(None)) => ApiError::Code(ErrorCode::UnknownDriver).into_response(),
+        Ok(Ok(Some(photo))) => {
+            let mut response = (
+                [
+                    (
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static(photo.image_type.content_type()),
+                    ),
+                    // The address carries a version, so a new photo gets a new one.
+                    (
+                        header::CACHE_CONTROL,
+                        HeaderValue::from_static("public, max-age=86400"),
+                    ),
+                    (
+                        header::X_CONTENT_TYPE_OPTIONS,
+                        HeaderValue::from_static("nosniff"),
+                    ),
+                ],
+                photo.bytes,
+            )
+                .into_response();
+            if photo.image_type == ImageType::Svg {
+                response.headers_mut().insert(
+                    header::CONTENT_SECURITY_POLICY,
+                    HeaderValue::from_static(SVG_POLICY),
+                );
+            }
+            response
+        }
+        Ok(Ok(None)) => ApiError::Code(unknown).into_response(),
         Ok(Err(error)) => ApiError::Code(internal(error)).into_response(),
         Err(error) => ApiError::Code(internal(error)).into_response(),
     }
 }
 
+/// The body of a photo upload, or why it was refused.
+fn photo_body(body: Result<Bytes, BytesRejection>) -> Result<Bytes, ApiError> {
+    body.map_err(|rejection| {
+        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            ErrorCode::PhotoTooLarge
+        } else {
+            ErrorCode::BadRequest
+        })
+    })
+}
+
+/// Why a photo was not saved, as the browser sees it.
+fn photo_error(error: PhotoError) -> ApiError {
+    ApiError::Code(match error {
+        PhotoError::UnsupportedType | PhotoError::Unreadable => ErrorCode::UnsupportedPhoto,
+        PhotoError::Svg(_) => ErrorCode::InvalidSvg,
+        PhotoError::TooLarge => ErrorCode::PhotoTooLarge,
+        error => internal(error),
+    })
+}
+
 /// Replace a driver's photo
 ///
-/// The request body is the image: JPEG, PNG or WebP, up to 25 MiB. The
-/// service stores it upright, without metadata, at most 1024 pixels wide
-/// and high.
+/// The request body is the image: JPEG, PNG, WebP or SVG, up to 25 MiB.
+/// The service stores a raster image upright, without metadata, at most
+/// 1024 pixels wide and high, and an SVG image with only what draws (no
+/// scripts, event attributes, foreign objects or references outside the
+/// image).
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -412,15 +464,17 @@ async fn photo(State(state): State<RosterState>, Path(id): Path<i64>) -> Respons
     params(("id" = i64, Path, description = "The driver's id")),
     request_body(
         description = "The image",
-        content(("image/jpeg"), ("image/png"), ("image/webp"))
+        content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))
     ),
     responses(
         (status = OK, description = "The driver with the new photo", body = DriverDto),
         (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
         (status = PAYLOAD_TOO_LARGE, description = "Larger than 25 MiB (`photo_too_large`)"),
-        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JPEG, PNG or WebP image the \
+        (status = UNSUPPORTED_MEDIA_TYPE, description = "No JPEG, PNG, WebP or SVG image the \
                                                          service can read \
-                                                         (`unsupported_photo`)"),
+                                                         (`unsupported_photo`), or an SVG \
+                                                         image it cannot make safe \
+                                                         (`invalid_svg`)"),
         NeedsLogin,
     )
 )]
@@ -430,27 +484,13 @@ async fn upload_photo(
     Path(id): Path<i64>,
     body: Result<Bytes, BytesRejection>,
 ) -> ApiResult<Json<DriverDto>> {
-    let body = body.map_err(|rejection| {
-        ApiError::Code(if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            ErrorCode::PhotoTooLarge
-        } else {
-            ErrorCode::BadRequest
-        })
-    })?;
+    let body = photo_body(body)?;
     staff(&state, &headers, Access::Change, move |app| {
         let driver = find_driver(app, DriverId(id))?;
         app.roster()
             .photos()
             .save(driver.id, &body)
-            .map_err(|error| {
-                ApiError::Code(match error {
-                    PhotoError::UnsupportedType | PhotoError::Unreadable => {
-                        ErrorCode::UnsupportedPhoto
-                    }
-                    PhotoError::TooLarge => ErrorCode::PhotoTooLarge,
-                    error => internal(error),
-                })
-            })?;
+            .map_err(photo_error)?;
         Ok(Json(driver_dto(app, &driver)))
     })
     .await
@@ -1100,6 +1140,7 @@ mod tests {
     struct Reply {
         status: StatusCode,
         content_type: Option<String>,
+        headers: axum::http::HeaderMap,
         bytes: Vec<u8>,
     }
 
@@ -1134,6 +1175,7 @@ mod tests {
                     .headers
                     .get(header::CONTENT_TYPE)
                     .map(|value| value.to_str().unwrap().to_owned()),
+                headers: reply.headers.clone(),
                 bytes: reply.bytes.to_vec(),
             }
         }
@@ -1398,6 +1440,8 @@ mod tests {
         let reply = f.send(Method::GET, &photo, false, "", Vec::new()).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(reply.content_type.as_deref(), Some("image/png"));
+        assert_eq!(reply.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert!(!reply.headers.contains_key(header::CONTENT_SECURITY_POLICY));
         assert_eq!(reply.bytes, PNG);
 
         let reply = f.call(Method::DELETE, "/api/drivers/1/photo", None).await;
@@ -1406,6 +1450,55 @@ mod tests {
             .send(Method::GET, "/api/drivers/1/photo", false, "", Vec::new())
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn svg_photos_are_made_safe_and_served_with_a_strict_policy() {
+        let f = fixture();
+        f.call(
+            Method::POST,
+            "/api/drivers",
+            Some(json!({"name": "Anna", "short_name": "ANN"})),
+        )
+        .await;
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><circle r="4"/></svg>"#;
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/drivers/1/photo",
+                true,
+                "image/svg+xml",
+                svg.to_vec(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let photo = reply.json()["photo"].as_str().unwrap().to_owned();
+        let reply = f.send(Method::GET, &photo, false, "", Vec::new()).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.content_type.as_deref(), Some("image/svg+xml"));
+        assert_eq!(
+            String::from_utf8(reply.bytes.clone()).unwrap(),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>\n"
+        );
+        let policy = reply.headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(policy.starts_with("default-src 'none'"), "{policy}");
+        assert!(policy.contains("sandbox"), "{policy}");
+        assert_eq!(reply.headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+
+        let reply = f
+            .send(
+                Method::PUT,
+                "/api/drivers/1/photo",
+                true,
+                "image/svg+xml",
+                br#"<!DOCTYPE svg [<!ENTITY a "b">]><svg xmlns="http://www.w3.org/2000/svg"/>"#
+                    .to_vec(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert_eq!(reply.json(), json!({"error": "invalid_svg"}));
     }
 
     #[tokio::test]

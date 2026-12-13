@@ -1,15 +1,19 @@
-//! Driver photos: files in `<data dir>/photos/`, one per driver, named
-//! after the driver id with the extension of the image type, e.g. `7.jpg`.
+//! Driver and car photos: files in `<data dir>/photos/` (drivers) and
+//! `<data dir>/photos/cars/` (cars), one per driver or car, named after
+//! its id with the extension of the image type, e.g. `7.jpg`.
 
 use std::fmt;
 use std::fs;
 use std::io;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::atomic_file::write_atomic;
+use crate::cars::CarId;
 use crate::drivers::DriverId;
 use crate::photo_image::prepare;
+use crate::svg::SvgError;
 
 /// The largest photo accepted: 25 MiB, enough for a phone's camera. It is
 /// stored scaled down (see [`crate::photo_image`]).
@@ -18,11 +22,36 @@ pub const MAX_PHOTO_BYTES: usize = 25 * 1024 * 1024;
 /// The photo folder in the data folder.
 pub const PHOTOS_FOLDER: &str = "photos";
 
-/// The driver photos in a data folder.
-#[derive(Debug, Clone)]
-pub struct Photos {
-    folder: PathBuf,
+/// The folder of the car photos in the photo folder.
+pub const CAR_PHOTOS_FOLDER: &str = "cars";
+
+/// What a photo belongs to: a driver or a car, by id.
+pub trait PhotoOwner: Copy {
+    /// The id, as the photo's file name.
+    fn photo_key(self) -> i64;
 }
+
+impl PhotoOwner for DriverId {
+    fn photo_key(self) -> i64 {
+        self.0
+    }
+}
+
+impl PhotoOwner for CarId {
+    fn photo_key(self) -> i64 {
+        self.0
+    }
+}
+
+/// The photos of drivers (or, as [`CarPhotos`], of cars) in a data folder.
+#[derive(Debug, Clone)]
+pub struct Photos<Id = DriverId> {
+    folder: PathBuf,
+    owner: PhantomData<fn(Id)>,
+}
+
+/// The car photos in a data folder.
+pub type CarPhotos = Photos<CarId>;
 
 /// The image types accepted for photos, told apart by their first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +59,9 @@ pub enum ImageType {
     Jpeg,
     Png,
     Webp,
+    /// Kept as a drawing, written again with only harmless parts
+    /// ([`crate::svg`]).
+    Svg,
 }
 
 /// A photo read back, with its type.
@@ -49,8 +81,10 @@ pub struct PhotoFile {
 /// Why a photo was not saved.
 #[derive(Debug)]
 pub enum PhotoError {
-    /// Not a JPEG, PNG or WebP image.
+    /// Not a JPEG, PNG, WebP or SVG image.
     UnsupportedType,
+    /// An SVG image that cannot be made safe.
+    Svg(SvgError),
     /// Looks like one of those, but cannot be decoded.
     Unreadable,
     /// Larger than [`MAX_PHOTO_BYTES`].
@@ -59,10 +93,15 @@ pub enum PhotoError {
 }
 
 impl ImageType {
-    const ALL: [ImageType; 3] = [ImageType::Jpeg, ImageType::Png, ImageType::Webp];
+    const ALL: [ImageType; 4] = [
+        ImageType::Jpeg,
+        ImageType::Png,
+        ImageType::Webp,
+        ImageType::Svg,
+    ];
 
-    /// The type of an image from its first bytes; `None` for anything
-    /// other than JPEG, PNG and WebP.
+    /// The type of an image from its first bytes (an SVG from its text);
+    /// `None` for anything other than JPEG, PNG, WebP and SVG.
     pub fn detect(bytes: &[u8]) -> Option<Self> {
         if bytes.starts_with(b"\xff\xd8\xff") {
             Some(ImageType::Jpeg)
@@ -70,6 +109,8 @@ impl ImageType {
             Some(ImageType::Png)
         } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
             Some(ImageType::Webp)
+        } else if crate::svg::looks_like_svg(bytes) {
+            Some(ImageType::Svg)
         } else {
             None
         }
@@ -81,6 +122,7 @@ impl ImageType {
             ImageType::Jpeg => "image/jpeg",
             ImageType::Png => "image/png",
             ImageType::Webp => "image/webp",
+            ImageType::Svg => "image/svg+xml",
         }
     }
 
@@ -90,29 +132,43 @@ impl ImageType {
             ImageType::Jpeg => "jpg",
             ImageType::Png => "png",
             ImageType::Webp => "webp",
+            ImageType::Svg => "svg",
         }
     }
 }
 
-impl Photos {
-    /// The photos in `<data_dir>/photos/`. The folder is created when the
-    /// first photo is saved.
+impl Photos<DriverId> {
+    /// The driver photos in `<data_dir>/photos/`. The folder is created
+    /// when the first photo is saved.
     pub fn new(data_dir: &Path) -> Self {
         Photos {
             folder: data_dir.join(PHOTOS_FOLDER),
+            owner: PhantomData,
         }
     }
 
+    /// The car photos, in the folder `cars/` of this one (so a backup of
+    /// the photo folder holds them too).
+    pub fn cars(&self) -> CarPhotos {
+        Photos {
+            folder: self.folder.join(CAR_PHOTOS_FOLDER),
+            owner: PhantomData,
+        }
+    }
+}
+
+impl<Id: PhotoOwner> Photos<Id> {
     pub fn folder(&self) -> &Path {
         &self.folder
     }
 
-    /// Saves `bytes` as the photo of `driver`, replacing an older photo of
-    /// any type; large or turned photos are stored scaled down and upright
+    /// Saves `bytes` as the photo of `driver` (or car), replacing an
+    /// older photo of any type; large or turned photos are stored scaled
+    /// down and upright, SVG images with only their harmless parts
     /// ([`prepare`]). The file is written in full before it replaces the
     /// old one, so a crash never leaves half a photo. Does not check that
     /// the driver exists.
-    pub fn save(&self, driver: DriverId, bytes: &[u8]) -> Result<ImageType, PhotoError> {
+    pub fn save(&self, driver: Id, bytes: &[u8]) -> Result<ImageType, PhotoError> {
         if bytes.len() > MAX_PHOTO_BYTES {
             return Err(PhotoError::TooLarge);
         }
@@ -125,7 +181,7 @@ impl Photos {
     }
 
     /// Where the photo of `driver` is, if there is one.
-    pub fn find(&self, driver: DriverId) -> io::Result<Option<PhotoFile>> {
+    pub fn find(&self, driver: Id) -> io::Result<Option<PhotoFile>> {
         // Normally there is at most one file. After a crash during `save`
         // there may be two; the newer one is the photo.
         let mut newest: Option<(SystemTime, PhotoFile)> = None;
@@ -144,7 +200,7 @@ impl Photos {
     }
 
     /// The photo of `driver`, if there is one.
-    pub fn read(&self, driver: DriverId) -> io::Result<Option<Photo>> {
+    pub fn read(&self, driver: Id) -> io::Result<Option<Photo>> {
         let Some(file) = self.find(driver)? else {
             return Ok(None);
         };
@@ -160,16 +216,16 @@ impl Photos {
     }
 
     /// Deletes the photo of `driver`. No photo is not an error.
-    pub fn remove(&self, driver: DriverId) -> io::Result<()> {
+    pub fn remove(&self, driver: Id) -> io::Result<()> {
         for image_type in ImageType::ALL {
             remove_if_present(&self.path(driver, image_type))?;
         }
         Ok(())
     }
 
-    fn path(&self, driver: DriverId, image_type: ImageType) -> PathBuf {
+    fn path(&self, driver: Id, image_type: ImageType) -> PathBuf {
         self.folder
-            .join(format!("{}.{}", driver.0, image_type.extension()))
+            .join(format!("{}.{}", driver.photo_key(), image_type.extension()))
     }
 }
 
@@ -183,7 +239,10 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
 impl fmt::Display for PhotoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PhotoError::UnsupportedType => write!(f, "a photo must be a JPEG, PNG or WebP image"),
+            PhotoError::UnsupportedType => {
+                write!(f, "a photo must be a JPEG, PNG, WebP or SVG image")
+            }
+            PhotoError::Svg(error) => write!(f, "{error}"),
             PhotoError::Unreadable => {
                 write!(f, "the photo cannot be read; the file may be damaged")
             }
@@ -201,6 +260,7 @@ impl std::error::Error for PhotoError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             PhotoError::Io(error) => Some(error),
+            PhotoError::Svg(error) => Some(error),
             _ => None,
         }
     }
@@ -236,10 +296,13 @@ pub(crate) mod tests {
         image_bytes(8, 6, ImageFormat::WebP)
     }
 
+    /// The files in the photo folder (not the folders in it).
     fn files(photos: &Photos) -> Vec<String> {
         let mut names: Vec<_> = fs::read_dir(photos.folder())
             .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .map(|entry| entry.unwrap())
+            .filter(|entry| entry.file_type().unwrap().is_file())
+            .map(|entry| entry.file_name().into_string().unwrap())
             .collect();
         names.sort();
         names
@@ -253,7 +316,11 @@ pub(crate) mod tests {
         // A RIFF file that is not WebP, e.g. a WAV file.
         assert_eq!(ImageType::detect(b"RIFF\x24\0\0\0WAVEfmt "), None);
         assert_eq!(ImageType::detect(b"GIF89a"), None);
-        assert_eq!(ImageType::detect(b"<svg xmlns="), None);
+        assert_eq!(
+            ImageType::detect(b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            Some(ImageType::Svg)
+        );
+        assert_eq!(ImageType::detect(b"<html></html>"), None);
         assert_eq!(ImageType::detect(b"\x89PN"), None);
         assert_eq!(ImageType::detect(b""), None);
     }
@@ -358,6 +425,55 @@ pub(crate) mod tests {
         photos.save(DriverId(11), &png()).unwrap();
         photos.remove(DriverId(1)).unwrap();
         assert_eq!(files(&photos), ["11.png"]);
+    }
+
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><circle r="4"/></svg>"#;
+
+    #[test]
+    fn svg_images_are_stored_as_svg_without_what_could_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        photos.save(DriverId(1), &png()).unwrap();
+        assert_eq!(photos.save(DriverId(1), SVG).unwrap(), ImageType::Svg);
+        assert_eq!(files(&photos), ["1.svg"]);
+        let photo = photos.read(DriverId(1)).unwrap().unwrap();
+        assert_eq!(photo.image_type, ImageType::Svg);
+        assert_eq!(
+            String::from_utf8(photo.bytes).unwrap(),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>\n"
+        );
+    }
+
+    #[test]
+    fn svg_images_that_cannot_be_made_safe_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let photos = Photos::new(dir.path());
+        let result = photos.save(
+            DriverId(1),
+            b"<!DOCTYPE svg [<!ENTITY a \"b\">]><svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        );
+        assert!(
+            matches!(result, Err(PhotoError::Svg(SvgError::Declarations))),
+            "{result:?}"
+        );
+        assert_eq!(photos.find(DriverId(1)).unwrap(), None);
+    }
+
+    #[test]
+    fn car_photos_are_kept_apart_from_driver_photos() {
+        let dir = tempfile::tempdir().unwrap();
+        let drivers = Photos::new(dir.path());
+        let cars = drivers.cars();
+        drivers.save(DriverId(1), &png()).unwrap();
+        cars.save(CarId(1), &jpeg()).unwrap();
+        assert_eq!(
+            cars.find(CarId(1)).unwrap().unwrap().path,
+            dir.path().join("photos").join("cars").join("1.jpg")
+        );
+        assert_eq!(drivers.read(DriverId(1)).unwrap().unwrap().bytes, png());
+        cars.remove(CarId(1)).unwrap();
+        assert_eq!(cars.find(CarId(1)).unwrap(), None);
+        assert!(drivers.find(DriverId(1)).unwrap().is_some());
     }
 
     #[test]

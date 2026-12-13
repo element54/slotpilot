@@ -70,7 +70,8 @@ pub struct RosterDriver {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RosterPhoto {
-    /// The MIME type: `image/jpeg`, `image/png` or `image/webp`.
+    /// The MIME type: `image/jpeg`, `image/png`, `image/webp` or
+    /// `image/svg+xml`.
     #[serde(rename = "type")]
     pub mime: String,
     /// The image, Base64-encoded.
@@ -148,8 +149,9 @@ impl RosterPhoto {
         }
     }
 
-    /// The image, if it is a JPEG, PNG or WebP of the type it claims and
-    /// not larger than a photo may be.
+    /// The image, if it is a JPEG, PNG, WebP or SVG of the type it claims
+    /// (an SVG one that can be made safe) and not larger than a photo may
+    /// be.
     pub fn bytes(&self) -> Result<Vec<u8>, String> {
         // Base64 is 4 characters per 3 bytes: refuse before decoding.
         if self.data.len() / 4 * 3 > MAX_PHOTO_BYTES + 3 {
@@ -162,8 +164,12 @@ impl RosterPhoto {
             return Err("the photo is too large".to_owned());
         }
         match ImageType::detect(&bytes) {
+            Some(ImageType::Svg) if self.mime == ImageType::Svg.content_type() => {
+                crate::svg::sanitize(&bytes).map_err(|error| error.to_string())?;
+                Ok(bytes)
+            }
             Some(image_type) if image_type.content_type() == self.mime => Ok(bytes),
-            _ => Err("the photo is not a JPEG, PNG or WebP image of its type".to_owned()),
+            _ => Err("the photo is not a JPEG, PNG, WebP or SVG image of its type".to_owned()),
         }
     }
 }
@@ -625,6 +631,8 @@ mod tests {
             json!({"type": "image/png", "data": "not base64!"}),
             json!({"type": "image/jpeg", "data": BASE64.encode(png())}),
             json!({"type": "image/png", "data": BASE64.encode(b"text")}),
+            json!({"type": "image/png", "data": BASE64.encode(SVG)}),
+            json!({"type": "image/svg+xml", "data": BASE64.encode(b"<svg>")}),
         ] {
             let json = drivers_json(json!([{"name": "Anna", "short_name": "ANN", "photo": photo}]));
             assert!(
@@ -635,6 +643,28 @@ mod tests {
                 "{photo}"
             );
         }
+    }
+
+    const SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>"#;
+
+    #[test]
+    fn svg_photos_are_taken_and_made_safe() {
+        let json = drivers_json(json!([{"name": "Anna", "short_name": "ANN",
+            "photo": {"type": "image/svg+xml", "data": BASE64.encode(SVG)}}]));
+        let file = DriversFile::from_json(&json).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let photos = Photos::new(folder.path());
+        let db = Database::open_in_memory().unwrap();
+        db.import_drivers(&file, &Replace::default(), &photos)
+            .unwrap();
+        let anna = db.drivers().unwrap()[0].id;
+        let photo = photos.read(anna).unwrap().unwrap();
+        assert_eq!(photo.image_type, ImageType::Svg);
+        let written = db.export_drivers(&photos, "x").unwrap();
+        assert_eq!(
+            written.drivers[0].photo.as_ref().unwrap().mime,
+            "image/svg+xml"
+        );
     }
 
     #[test]

@@ -52,6 +52,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unsupported_photo':
     'The photo cannot be read. Photos must be JPEG, PNG, WebP or HEIC.',
   'api_error.photo_too_large': 'The photo is too large (at most {mib} MB).',
+  'api_error.invalid_svg':
+    'The SVG image cannot be read or made safe (no well-formed SVG drawing, or with declarations of its own).',
   'roster.drivers': 'Drivers',
   'roster.cars': 'Cars',
   'roster.no_drivers': 'No drivers yet.',

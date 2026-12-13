@@ -36,12 +36,12 @@
       }
     },
     "photo": {
-      "description": "A JPEG, PNG or WebP image of at most 25 MiB, of the type named.",
+      "description": "A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "data"],
       "properties": {
-        "type": { "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "type": { "enum": ["image/jpeg", "image/png", "image/webp", "image/svg+xml"] },
         "data": {
           "description": "The image, Base64-encoded (standard alphabet, with padding).",
           "type": "string",

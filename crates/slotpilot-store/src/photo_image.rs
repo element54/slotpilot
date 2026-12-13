@@ -3,7 +3,8 @@
 //! turn them, and with the place they were taken. A photo larger than
 //! [`MAX_PHOTO_EDGE`], turned by EXIF or carrying EXIF data at all is
 //! decoded, turned upright, scaled down and written again without the
-//! EXIF data; any other photo is kept byte for byte.
+//! EXIF data; any other photo is kept byte for byte. An SVG image is
+//! kept as a drawing, written again with only its harmless parts.
 
 use std::borrow::Cow;
 use std::io::Cursor;
@@ -22,13 +23,18 @@ pub const MAX_PHOTO_EDGE: u32 = 1024;
 const JPEG_QUALITY: u8 = 85;
 
 /// The photo as it is stored: `bytes` unchanged, or written again as a
-/// JPEG (or a PNG if it has transparency).
+/// JPEG (or a PNG if it has transparency), or an SVG image made safe.
 pub fn prepare(bytes: &[u8]) -> Result<(ImageType, Cow<'_, [u8]>), PhotoError> {
     let image_type = ImageType::detect(bytes).ok_or(PhotoError::UnsupportedType)?;
     let format = match image_type {
         ImageType::Jpeg => ImageFormat::Jpeg,
         ImageType::Png => ImageFormat::Png,
         ImageType::Webp => ImageFormat::WebP,
+        // A drawing scales by itself; it only has to be made safe.
+        ImageType::Svg => {
+            let cleaned = crate::svg::sanitize(bytes).map_err(PhotoError::Svg)?;
+            return Ok((ImageType::Svg, Cow::Owned(cleaned)));
+        }
     };
     let mut reader = ImageReader::new(Cursor::new(bytes));
     reader.set_format(format);

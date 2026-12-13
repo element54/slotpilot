@@ -51,6 +51,8 @@ const de = {
   'api_error.unsupported_photo':
     'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP oder HEIC sein.',
   'api_error.photo_too_large': 'Das Foto ist zu groß (höchstens {mib} MB).',
+  'api_error.invalid_svg':
+    'Das SVG-Bild lässt sich nicht lesen oder nicht sicher machen (keine gültige SVG-Zeichnung oder mit eigenen Deklarationen).',
   'roster.drivers': 'Fahrer',
   'roster.cars': 'Fahrzeuge',
   'roster.no_drivers': 'Noch keine Fahrer angelegt.',

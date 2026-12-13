@@ -9,7 +9,7 @@
 //! - API tokens for programs, stored by the hash of their secret
 //!   ([`ApiToken`]);
 //! - presets of race views in the database ([`Preset`]);
-//! - driver photos as files in `photos/` ([`Photos`]);
+//! - driver and car photos as files in `photos/` ([`Photos`]);
 //! - drivers and cars exported to and imported from a file each
 //!   ([`DriversFile`], [`CarsFile`]);
 //! - results of finished runs in the database, exported as JSON and CSV
@@ -42,6 +42,7 @@ pub mod results;
 pub mod roster_file;
 pub mod scale;
 pub mod settings;
+pub mod svg;
 pub mod teams;
 pub mod users;
 
@@ -58,7 +59,9 @@ pub use device_pins::{DevicePin, KnownDevice};
 pub use drivers::{Driver, DriverId, DriverInput};
 pub use lanes::LaneAssignment;
 pub use photo_image::MAX_PHOTO_EDGE;
-pub use photos::{ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, Photos};
+pub use photos::{
+    CarPhotos, ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, PhotoOwner, Photos,
+};
 pub use presets::{MAX_PRESET_NAME_CHARS, MAX_PRESET_SETTINGS_BYTES, Preset, PresetInput};
 pub use profile::{
     ChangePlan, ChangeProcedure, ChangeRule, ChaosInput, ChaosKind, ControllerChoice,
@@ -89,5 +92,6 @@ pub use roster_file::{
 };
 pub use scale::{SCALES, valid_scale};
 pub use settings::{BrowserStart, SpeechOutput, SpeechSettings};
+pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};
 pub use users::{Role, User, UserError};

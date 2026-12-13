@@ -960,9 +960,11 @@ export interface paths {
     get: operations['getDriverPhoto'];
     /**
      * Replace a driver's photo
-     * @description The request body is the image: JPEG, PNG or WebP, up to 25 MiB. The
-     *     service stores it upright, without metadata, at most 1024 pixels wide
-     *     and high.
+     * @description The request body is the image: JPEG, PNG, WebP or SVG, up to 25 MiB.
+     *     The service stores a raster image upright, without metadata, at most
+     *     1024 pixels wide and high, and an SVG image with only what draws (no
+     *     scripts, event attributes, foreign objects or references outside the
+     *     image).
      *
      *     Role: race control.
      */
@@ -3375,12 +3377,12 @@ export interface components {
     /** @description Not empty after trimming. */
     DriversFileName: string;
     DriversFileOptionalText: string | null;
-    /** @description A JPEG, PNG or WebP image of at most 25 MiB, of the type named. */
+    /** @description A JPEG, PNG, WebP or SVG image of at most 25 MiB, of the type named. An SVG image is stored with only its harmless parts (no scripts, event attributes, foreign objects or references outside the image); one that cannot be read as SVG is refused. */
     DriversFilePhoto: {
       /** @description The image, Base64-encoded (standard alphabet, with padding). */
       data: string;
       /** @enum {unknown} */
-      type: 'image/jpeg' | 'image/png' | 'image/webp';
+      type: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/svg+xml';
     };
     /**
      * @description Drivers to import: the file and which clashing names to replace (each
@@ -3462,7 +3464,8 @@ export interface components {
      *     - `empty_name` (400): A name must not be empty.
      *     - `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.
      *     - `invalid_scale` (400): A car's scale is 1:1 to 1:1000.
-     *     - `unsupported_photo` (415): Photos must be JPEG, PNG or WebP.
+     *     - `unsupported_photo` (415): Photos must be JPEG, PNG, WebP or SVG.
+     *     - `invalid_svg` (415): An SVG image the service cannot read as SVG or make safe: not well-formed XML, no `svg` drawing, or a document type that declares entities.
      *     - `photo_too_large` (413): The photo is larger than the service accepts.
      *     - `unknown_profile` (404): No track or race profile with that id.
      *     - `invalid_profile` (400): The profile breaks a rule of its file format.
@@ -3563,6 +3566,7 @@ export interface components {
       | 'invalid_short_name'
       | 'invalid_scale'
       | 'unsupported_photo'
+      | 'invalid_svg'
       | 'photo_too_large'
       | 'unknown_profile'
       | 'invalid_profile'
@@ -9483,7 +9487,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description The photo */
+      /** @description The photo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
       200: {
         headers: {
           [name: string]: unknown;
@@ -9491,6 +9495,7 @@ export interface operations {
         content: {
           'image/jpeg': unknown;
           'image/png': unknown;
+          'image/svg+xml': unknown;
           'image/webp': unknown;
         };
       };
@@ -9523,6 +9528,7 @@ export interface operations {
       content: {
         'image/jpeg': unknown;
         'image/png': unknown;
+        'image/svg+xml': unknown;
         'image/webp': unknown;
       };
     };
@@ -9587,7 +9593,7 @@ export interface operations {
           };
         };
       };
-      /** @description No JPEG, PNG or WebP image the service can read (`unsupported_photo`) */
+      /** @description No JPEG, PNG, WebP or SVG image the service can read (`unsupported_photo`), or an SVG image it cannot make safe (`invalid_svg`) */
       415: {
         headers: {
           [name: string]: unknown;
@@ -9595,7 +9601,7 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Error'] & {
             /** @enum {string} */
-            error?: 'unsupported_photo';
+            error?: 'unsupported_photo' | 'invalid_svg';
           };
         };
       };

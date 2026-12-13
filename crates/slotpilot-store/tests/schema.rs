@@ -1484,6 +1484,9 @@ const CARS_SCHEMA: &str = include_str!("../../../schemas/slotpilot.cars.v1.schem
 /// A PNG's first bytes, Base64-encoded: enough to count as a PNG.
 const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUg==";
 
+/// An empty SVG drawing, Base64-encoded.
+const SVG_BASE64: &str = "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=";
+
 fn drivers() -> Kind {
     Kind {
         validator: validator(DRIVERS_SCHEMA),
@@ -1546,6 +1549,14 @@ fn the_drivers_schema_and_parser_agree() {
     kind.agree(&base, true);
     kind.agree(&without(&base, "exported_at"), true);
     kind.agree(&set(&base, "drivers", json!([])), true);
+    kind.agree(
+        &set(
+            &base,
+            "drivers/0/photo",
+            json!({"type": "image/svg+xml", "data": SVG_BASE64}),
+        ),
+        true,
+    );
     for invalid in [
         set(&base, "format", json!("slotpilot.cars")),
         set(&base, "format", json!("slotpilot.roster")),

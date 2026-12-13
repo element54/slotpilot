@@ -93,6 +93,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   invalid_short_name: true,
   invalid_scale: true,
   unsupported_photo: true,
+  invalid_svg: true,
   photo_too_large: true,
   unknown_profile: true,
   invalid_profile: true,
