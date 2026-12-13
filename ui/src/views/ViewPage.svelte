@@ -372,7 +372,7 @@
   <TowerView {snapshot} {lanes} speed={settings.speed} {log} {t} />
 {/if}
 
-{#if snapshot?.start_lights && settings.lights && !choosing && !chaos && lanes.length > 0}
+{#if snapshot?.start_lights && settings.startLights && !choosing && !chaos && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
   <div class="start-lights" class:big={size === 'large'}>
     <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
