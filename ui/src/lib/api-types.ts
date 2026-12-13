@@ -3520,13 +3520,13 @@ export interface components {
     /**
      * @description What an image file says about itself, where it can be read: an ESP-IDF
      *     application image names its chip, its version and its project; an image
-     *     of the OSC firmware for the Raspberry Pi Pico 2 or the Arduino Due
-     *     carries a mark with its board and version.
+     *     of the OSC firmware (ESP32, Raspberry Pi Pico 2, Arduino Due) carries a
+     *     mark with its board and version.
      */
     FirmwareImage: {
       /**
        * @description The board it is built for, as the device names its board, if the
-       *     image carries the OSC firmware's board mark.
+       *     image carries the OSC firmware's image mark.
        */
       board: string | null;
       /** @description The chip it is built for, e.g. `esp32s3`, if the image says. */
@@ -6895,7 +6895,7 @@ export interface operations {
           };
         };
       };
-      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), the firmware it runs is still on trial (`firmware_on_trial`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
+      /** @description A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image mark names another board (`wrong_board`), the firmware it runs is still on trial (`firmware_on_trial`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`) */
       409: {
         headers: {
           [name: string]: unknown;

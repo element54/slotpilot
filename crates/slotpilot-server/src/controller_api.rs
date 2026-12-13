@@ -1668,7 +1668,7 @@ struct UpdateQuery {
         (status = CONFLICT, description = "A run is under way or the start lights count down \
             (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated \
             over the connection (`unsupported`), no key of it is kept (`no_device_key`), an \
-            update or another upload runs (`update_running`), the image's board mark names \
+            update or another upload runs (`update_running`), the image mark names \
             another board (`wrong_board`), the firmware it runs is still on trial \
             (`firmware_on_trial`), or the image cannot be sent as an update, as an \
             Arduino Due image linked to be flashed by cable (`not_update_image`). \
@@ -1693,7 +1693,7 @@ async fn update_firmware(
         if !checked.fits {
             return Err(ApiError::Code(ErrorCode::ImageTooLarge));
         }
-        // An image whose board mark names another board is refused; one
+        // An image whose image mark names another board is refused; one
         // of another chip only warned of.
         if checked.image.board.is_some() && checked.board_matches == Some(false) {
             return Err(ApiError::Code(ErrorCode::WrongBoard));

@@ -52,8 +52,8 @@ const INFO_WAIT: Duration = Duration::from_secs(2);
 
 /// What an image file says about itself, where it can be read: an ESP-IDF
 /// application image names its chip, its version and its project; an image
-/// of the OSC firmware for the Raspberry Pi Pico 2 or the Arduino Due
-/// carries a mark with its board and version.
+/// of the OSC firmware (ESP32, Raspberry Pi Pico 2, Arduino Due) carries a
+/// mark with its board and version.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = FirmwareImage)]
 pub struct ImageInfo {
@@ -67,7 +67,7 @@ pub struct ImageInfo {
     #[schema(required = true)]
     pub chip: Option<String>,
     /// The board it is built for, as the device names its board, if the
-    /// image carries the OSC firmware's board mark.
+    /// image carries the OSC firmware's image mark.
     #[schema(required = true)]
     pub board: Option<String>,
     /// For an image of the Arduino Due: whether it can be sent as an
@@ -78,13 +78,9 @@ pub struct ImageInfo {
     pub update_image: Option<bool>,
 }
 
-/// The OSC firmware's board mark in an ESP-IDF image: `OSCB` and the
-/// board's name (44 bytes) right after the application description.
-const ESP_BOARD_MARK_AT: usize = 24 + 8 + 256;
-/// The OSC firmware's image mark in an image for the Raspberry Pi Pico 2
-/// or the Arduino Due, anywhere in it (once): these 16 bytes, then the
-/// board as `HELLO` names it and the firmware version, 16 bytes each,
-/// zero-padded.
+/// The OSC firmware's image mark, anywhere in an image (once): these 16
+/// bytes, then the board as `HELLO` names it and the firmware version, 16
+/// bytes each, zero-padded.
 const IMAGE_MARK: &[u8; 16] = b"\x7fOSC image mark\x02";
 /// The board the Arduino Due names itself.
 const DUE_BOARD: &str = "arduino-due";
@@ -152,19 +148,21 @@ pub fn inspect(bytes: &[u8]) -> ImageInfo {
     }
     .map(str::to_owned);
     let described = bytes[32..36] == 0xABCD_5432u32.to_le_bytes();
+    let (board, marked_version) = image_mark(bytes).unwrap_or_default();
     ImageInfo {
-        version: described.then(|| text_at(bytes, 48, 32)).flatten(),
+        version: described
+            .then(|| text_at(bytes, 48, 32))
+            .flatten()
+            .or(marked_version),
         project: described.then(|| text_at(bytes, 80, 32)).flatten(),
         chip,
-        board: (bytes.get(ESP_BOARD_MARK_AT..ESP_BOARD_MARK_AT + 4) == Some(b"OSCB"))
-            .then(|| text_at(bytes, ESP_BOARD_MARK_AT + 4, 44))
-            .flatten(),
+        board,
         update_image: None,
     }
 }
 
 /// The variant of an ESP32 named in `text` (`s3` in `esp32-s3`,
-/// `waveshare-esp32-s3-eth`), empty for the plain ESP32; `None` if no
+/// `esp32-s3-8di-8ro`), empty for the plain ESP32; `None` if no
 /// ESP32 is named.
 fn esp32_variant(text: &str) -> Option<String> {
     let simple: String = text
@@ -183,7 +181,7 @@ fn esp32_variant(text: &str) -> Option<String> {
     })
 }
 
-/// Whether `image` is made for a device on `board`: its board mark must
+/// Whether `image` is made for a device on `board`: its image mark must
 /// name the board; without one, an ESP-IDF image's chip must be the
 /// board's. `None` if it cannot be told.
 pub fn fits_board(image: &ImageInfo, board: &str) -> Option<bool> {
@@ -954,10 +952,7 @@ pub(crate) mod tests {
     #[test]
     fn the_chip_is_held_against_the_board_exactly() {
         assert_eq!(fits_board(&chip("esp32s3"), "esp32-s3"), Some(true));
-        assert_eq!(
-            fits_board(&chip("esp32s3"), "waveshare-esp32-s3-eth-8di-8ro"),
-            Some(true)
-        );
+        assert_eq!(fits_board(&chip("esp32s3"), "esp32-s3-8di-8ro"), Some(true));
         assert_eq!(fits_board(&chip("esp32c3"), "esp32-s3"), Some(false));
         assert_eq!(fits_board(&chip("esp32"), "esp32-s3"), Some(false));
         assert_eq!(fits_board(&chip("esp32"), "esp32"), Some(true));
@@ -966,22 +961,25 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_board_mark_of_the_firmware_names_the_board() {
+    fn the_image_mark_of_an_esp_idf_image_names_the_board() {
         let mut esp = esp_image(9, "0.3.1", "osc");
-        esp.resize(400, 0);
-        esp[ESP_BOARD_MARK_AT..ESP_BOARD_MARK_AT + 4].copy_from_slice(b"OSCB");
-        let name = b"waveshare-esp32-s3-eth-8di-8ro";
-        esp[ESP_BOARD_MARK_AT + 4..ESP_BOARD_MARK_AT + 4 + name.len()].copy_from_slice(name);
+        esp.extend(marked_image("esp32-s3-8di-8ro", "0.3.1", 0));
         let info = inspect(&esp);
-        assert_eq!(
-            info.board.as_deref(),
-            Some("waveshare-esp32-s3-eth-8di-8ro")
-        );
-        assert_eq!(
-            fits_board(&info, "waveshare-esp32-s3-eth-8di-8ro"),
-            Some(true)
-        );
-        assert_eq!(fits_board(&info, "esp32-s3"), Some(false));
+        assert_eq!(info.chip.as_deref(), Some("esp32s3"));
+        assert_eq!(info.version.as_deref(), Some("0.3.1"));
+        assert_eq!(info.board.as_deref(), Some("esp32-s3-8di-8ro"));
+        assert_eq!(info.update_image, None);
+        assert_eq!(fits_board(&info, "esp32-s3-8di-8ro"), Some(true));
+        assert_eq!(fits_board(&info, "esp32s3"), Some(false));
+        // Without an app description the mark's version counts.
+        esp[32] = 0;
+        assert_eq!(inspect(&esp).version.as_deref(), Some("0.3.1"));
+        // Twice: no board.
+        let mut twice = esp_image(5, "0.3.1", "osc");
+        twice.extend(marked_image("esp32c3", "0.3.1", 0));
+        twice.extend(marked_image("esp32c3", "0.3.1", 0));
+        assert_eq!(inspect(&twice).board, None);
+        assert_eq!(inspect(&twice).chip.as_deref(), Some("esp32c3"));
     }
 
     /// An image with the OSC firmware's image mark for `board` and

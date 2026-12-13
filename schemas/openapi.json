@@ -3506,10 +3506,10 @@
         "type": "object"
       },
       "FirmwareImage": {
-        "description": "What an image file says about itself, where it can be read: an ESP-IDF\napplication image names its chip, its version and its project; an image\nof the OSC firmware for the Raspberry Pi Pico 2 or the Arduino Due\ncarries a mark with its board and version.",
+        "description": "What an image file says about itself, where it can be read: an ESP-IDF\napplication image names its chip, its version and its project; an image\nof the OSC firmware (ESP32, Raspberry Pi Pico 2, Arduino Due) carries a\nmark with its board and version.",
         "properties": {
           "board": {
-            "description": "The board it is built for, as the device names its board, if the\nimage carries the OSC firmware's board mark.",
+            "description": "The board it is built for, as the device names its board, if the\nimage carries the OSC firmware's image mark.",
             "type": [
               "string",
               "null"
@@ -12199,7 +12199,7 @@
                 }
               }
             },
-            "description": "A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image's board mark names another board (`wrong_board`), the firmware it runs is still on trial (`firmware_on_trial`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`)"
+            "description": "A run is under way or the start lights count down (`not_in_setup`), a firmware update runs (`update_running`), no OSRP device is connected (`not_connected`), it cannot be updated over the connection (`unsupported`), no key of it is kept (`no_device_key`), an update or another upload runs (`update_running`), the image mark names another board (`wrong_board`), the firmware it runs is still on trial (`firmware_on_trial`), or the image cannot be sent as an update, as an Arduino Due image linked to be flashed by cable (`not_update_image`). For a device found (`device`): another computer holds it (`device_held`), or it is the track profile's device (`profile_device`)"
           },
           "413": {
             "content": {
