@@ -35,6 +35,11 @@ mod controller_api;
 mod controller_log;
 mod cors;
 mod crews;
+#[expect(
+    dead_code,
+    reason = "the session takes the device group in the next step"
+)]
+mod devices;
 mod diag_api;
 mod firmware;
 mod journal;
