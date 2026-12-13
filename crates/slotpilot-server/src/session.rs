@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slotpilot_cc::{Controller, Lights, TrackEvent};
+use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, Correction, CorrectionId, CorrectionRecord, FuelGauge, Gap,
     GroupSeeding, LaneRotation, Meeting, MeetingFormat, MeetingPass, MeetingRejection,
@@ -487,7 +488,7 @@ impl Session {
     /// The race clock in milliseconds while a run is under way, for the
     /// journal: after a crash the run continues from there.
     pub fn journal_clock(&self) -> Option<u64> {
-        self.heat.as_ref().map(|_| millis_of(self.now()))
+        self.heat.as_ref().map(|_| self.now().as_millis())
     }
 
     fn journal(&mut self, entry: JournalEntry) {
@@ -791,7 +792,7 @@ impl Session {
             let utc = self.utc();
             self.journal(JournalEntry::Command {
                 command: Command::Pause,
-                at_ms: millis_of(last),
+                at_ms: last.as_millis(),
                 utc,
             });
         }
@@ -1557,7 +1558,7 @@ impl Session {
                 .and_then(|next| {
                     Some(NextChangeDto {
                         driver: crews::team_driver(&entry, next.driver)?.clone(),
-                        in_ms: millis(next.at.saturating_sub(clock)),
+                        in_ms: saturating_millis(next.at.saturating_sub(clock)),
                     })
                 });
         }
@@ -1647,7 +1648,7 @@ impl Session {
         self.log.pit_stop(lane, &stop, place, &moment);
         self.say_now(AnnouncementDto::PitStop {
             lane,
-            stood_ms: millis(stop.stood),
+            stood_ms: saturating_millis(stop.stood),
         });
         self.change_at_pit(lane, at);
         let Some(max) = pit_stops.max else {
@@ -1872,7 +1873,7 @@ impl Session {
         self.journal(JournalEntry::DriverChange {
             lane,
             driver,
-            at_ms: millis_of(at),
+            at_ms: at.as_millis(),
         });
         self.log
             .note_driver(ResultEventKind::DriverChange, lane, Some(driver), &moment);
@@ -1920,7 +1921,7 @@ impl Session {
             penalty: penalty_dto(penalty),
             name: name.clone(),
             source,
-            at_ms: millis_of(at),
+            at_ms: at.as_millis(),
         });
         self.penalty_meta.insert(
             (heat, id.0),
@@ -1987,7 +1988,7 @@ impl Session {
         self.journal(JournalEntry::PenaltyRevoked {
             heat,
             id: id.0,
-            at_ms: millis_of(at),
+            at_ms: at.as_millis(),
         });
         self.penalty_seen
             .insert((heat, id.0), PenaltyStatus::Revoked);
@@ -2091,7 +2092,7 @@ impl Session {
             lane: row,
             heat,
             correction: correction_dto(correction),
-            at_ms: millis_of(at),
+            at_ms: at.as_millis(),
         });
         self.correction_at
             .insert((heat, id.0), self.snapshot_at(at).elapsed_ms);
@@ -2134,7 +2135,7 @@ impl Session {
         self.journal(JournalEntry::CorrectionRevoked {
             heat,
             id: id.0,
-            at_ms: millis_of(at),
+            at_ms: at.as_millis(),
         });
         self.log_correction(ResultEventKind::CorrectionRevoked, heat, id, at);
         self.save_again(heat);
@@ -2256,7 +2257,7 @@ impl Session {
             self.journal_or_hold(JournalEntry::Logged {
                 kind,
                 lane,
-                at_ms: millis_of(at),
+                at_ms: at.as_millis(),
             });
         }
     }
@@ -2525,7 +2526,7 @@ impl Session {
             || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         if running && self.command_from(Command::Pause, at).is_ok() {
             self.journal_or_hold(JournalEntry::ConnectionLost {
-                at_ms: millis_of(at),
+                at_ms: at.as_millis(),
             });
             self.say(AnnouncementDto::ConnectionLost, at);
         }
@@ -2815,7 +2816,7 @@ impl Session {
             let utc = self.utc();
             self.journal(JournalEntry::Command {
                 command,
-                at_ms: millis_of(now),
+                at_ms: now.as_millis(),
                 utc,
             });
         }
@@ -3261,29 +3262,29 @@ impl Session {
             self.journal(match event {
                 TrackEvent::Pass { lane, at } => JournalEntry::Pass {
                     lane,
-                    at_ms: millis_of(at),
+                    at_ms: at.as_millis(),
                 },
                 TrackEvent::Leave { lane, at } => JournalEntry::Leave {
                     lane,
-                    at_ms: millis_of(at),
+                    at_ms: at.as_millis(),
                 },
                 TrackEvent::Sector { lane, sector, at } => JournalEntry::Sector {
                     lane,
                     sector,
-                    at_ms: millis_of(at),
+                    at_ms: at.as_millis(),
                 },
                 TrackEvent::SpeedTrap { lane, entered, at } => JournalEntry::SpeedTrap {
                     lane,
-                    entered_ms: millis_of(entered),
-                    at_ms: millis_of(at),
+                    entered_ms: entered.as_millis(),
+                    at_ms: at.as_millis(),
                 },
                 TrackEvent::RefuelEnter { lane, at } => JournalEntry::RefuelEnter {
                     lane,
-                    at_ms: millis_of(at),
+                    at_ms: at.as_millis(),
                 },
                 TrackEvent::RefuelExit { lane, at } => JournalEntry::RefuelExit {
                     lane,
-                    at_ms: millis_of(at),
+                    at_ms: at.as_millis(),
                 },
                 TrackEvent::Chaos { .. }
                 | TrackEvent::ChaosSwitch { .. }
@@ -3389,7 +3390,7 @@ impl Session {
         if running && self.command(Command::Pause).is_ok() {
             self.journal_or_hold(JournalEntry::Chaos {
                 lane,
-                at_ms: millis_of(now),
+                at_ms: now.as_millis(),
             });
             self.say(AnnouncementDto::ChaosCalled { lane }, now);
             if let (Some(lane), Some(penalty)) = (lane, self.profile().penalties.chaos) {
@@ -3680,7 +3681,7 @@ impl Session {
         let (elapsed_ms, standings) = match &self.heat {
             None => (0, (0..self.track.lanes.len()).map(empty_standing).collect()),
             Some(Heat::Practice { practice, .. }) => (
-                millis(practice.elapsed(now)),
+                saturating_millis(practice.elapsed(now)),
                 practice
                     .standings()
                     .iter()
@@ -3688,8 +3689,8 @@ impl Session {
                         let standing = StandingDto {
                             lane: s.lane,
                             laps: s.laps,
-                            last_lap_ms: s.last_lap.map(millis),
-                            best_lap_ms: s.best_lap.map(millis),
+                            last_lap_ms: s.last_lap.map(saturating_millis),
+                            best_lap_ms: s.best_lap.map(saturating_millis),
                             finished: s.finished,
                             ..empty_standing(s.lane)
                         };
@@ -3698,7 +3699,7 @@ impl Session {
                     .collect(),
             ),
             Some(Heat::Qualifying { qualifying, .. }) => (
-                millis(qualifying.run_elapsed(now)),
+                saturating_millis(qualifying.run_elapsed(now)),
                 qualifying
                     .standings()
                     .iter()
@@ -3706,8 +3707,8 @@ impl Session {
                         let lane = s.participant.0 as usize;
                         let standing = StandingDto {
                             laps: s.laps,
-                            last_lap_ms: s.last_lap.map(millis),
-                            best_lap_ms: s.best_lap.map(millis),
+                            last_lap_ms: s.last_lap.map(saturating_millis),
+                            best_lap_ms: s.best_lap.map(saturating_millis),
                             laps_deducted: s.struck_laps,
                             disqualified: s.disqualified,
                             ..empty_standing(lane)
@@ -3717,7 +3718,7 @@ impl Session {
                     .collect(),
             ),
             Some(Heat::Race { race, .. }) => (
-                millis(race.elapsed(now)),
+                saturating_millis(race.elapsed(now)),
                 race.standings()
                     .iter()
                     .map(|s| {
@@ -3728,7 +3729,7 @@ impl Session {
                     .collect(),
             ),
             Some(Heat::Meeting { meeting, .. }) => (
-                millis(meeting.heat_elapsed(now)),
+                saturating_millis(meeting.heat_elapsed(now)),
                 shown_standings(meeting, now),
             ),
         };
@@ -3785,14 +3786,14 @@ impl Session {
                 },
                 time_limit_ms: match profile.practice.end {
                     PracticeEnd::Open => None,
-                    PracticeEnd::TimeLimit(limit) => Some(millis(limit)),
+                    PracticeEnd::TimeLimit(limit) => Some(saturating_millis(limit)),
                 },
             },
             qualifying: QualifyingDto {
                 length: match profile.qualifying.length {
                     QualifyingLength::Laps(laps) => Mode::Laps { laps },
                     QualifyingLength::Time(duration) => Mode::Time {
-                        duration_ms: millis(duration),
+                        duration_ms: saturating_millis(duration),
                     },
                 },
                 lane: match profile.qualifying.style {
@@ -3868,9 +3869,9 @@ impl Session {
                     })
                     .collect(),
                 stop_and_go: StopAndGoRulesDto {
-                    stand_ms: millis(profile.rules.stop_and_go.stand),
+                    stand_ms: saturating_millis(profile.rules.stop_and_go.stand),
                     within_laps: profile.rules.stop_and_go.within_laps,
-                    replacement_ms: millis(profile.rules.stop_and_go.replacement),
+                    replacement_ms: saturating_millis(profile.rules.stop_and_go.replacement),
                 },
             },
             profiles: ProfileLists {
@@ -3967,8 +3968,7 @@ impl Session {
         let Some(shown) = self.start_lights_dto(state, now) else {
             return Lights::default();
         };
-        let since_origin = now.since(Timestamp::from_millis(0)).unwrap_or_default();
-        let flash_on = (since_origin.as_millis() / FLASH_MS).is_multiple_of(2);
+        let flash_on = (now.since_origin().as_millis() / FLASH_MS).is_multiple_of(2);
         Lights {
             red: shown.red,
             green: shown.green,
@@ -4059,8 +4059,8 @@ impl Session {
         let standing = |s: &MeetingStanding| MeetingStandingDto {
             driver: driver(s.participant),
             laps: s.laps,
-            time_ms: millis(s.time),
-            best_lap_ms: s.best_lap.map(millis),
+            time_ms: saturating_millis(s.time),
+            best_lap_ms: s.best_lap.map(saturating_millis),
             finalist: s.finalist,
             heats: s.heats,
         };
@@ -4210,7 +4210,7 @@ fn correction_dto(correction: Correction) -> CorrectionDto {
         Correction::RemoveLap { lap } => CorrectionDto::RemoveLap { lap },
         Correction::SetLapTime { lap, time } => CorrectionDto::SetLapTime {
             lap,
-            time_ms: millis(time),
+            time_ms: saturating_millis(time),
         },
         Correction::AdjustLaps(laps) => CorrectionDto::AdjustLaps { laps },
     }
@@ -4299,11 +4299,6 @@ fn lane_rejection(why: Rejection) -> PassStatus {
         Rejection::TooSoon => PassStatus::TooSoon,
         Rejection::OutOfOrder => PassStatus::OutOfOrder,
     }
-}
-
-fn millis_of(at: Timestamp) -> u64 {
-    at.since(Timestamp::from_millis(0))
-        .map_or(0, |since| since.as_millis() as u64)
 }
 
 /// A new random id for a run.
@@ -4462,10 +4457,10 @@ fn shown_standings(meeting: &Meeting, now: Timestamp) -> Vec<StandingDto> {
         .map(|(_, result)| {
             let standing = StandingDto {
                 laps: result.laps,
-                last_lap_ms: result.last_lap.map(millis),
-                best_lap_ms: result.best_lap.map(millis),
+                last_lap_ms: result.last_lap.map(saturating_millis),
+                best_lap_ms: result.best_lap.map(saturating_millis),
                 finished: result.finished,
-                penalty_ms: millis(result.penalty),
+                penalty_ms: saturating_millis(result.penalty),
                 laps_deducted: result.laps_deducted,
                 disqualified: result.disqualified,
                 ..empty_standing(result.lane)
@@ -4531,10 +4526,6 @@ fn profile_ref(id: &str, name: &str) -> ProfileRef {
     }
 }
 
-fn millis(duration: Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-}
-
 fn empty_standing(lane: usize) -> StandingDto {
     StandingDto {
         lane,
@@ -4560,7 +4551,7 @@ fn empty_standing(lane: usize) -> StandingDto {
 fn with_stand(standing: StandingDto, stand: Option<Duration>) -> StandingDto {
     StandingDto {
         stop_and_go: standing.stop_and_go.map(|due| StopAndGoDto {
-            stand_ms: stand.map(millis),
+            stand_ms: stand.map(saturating_millis),
             ..due
         }),
         ..standing
@@ -4570,7 +4561,7 @@ fn with_stand(standing: StandingDto, stand: Option<Duration>) -> StandingDto {
 fn penalty_dto(penalty: Penalty) -> PenaltyDto {
     match penalty {
         Penalty::Time(time) => PenaltyDto::Time {
-            time_ms: millis(time),
+            time_ms: saturating_millis(time),
         },
         Penalty::Laps(laps) => PenaltyDto::Laps { laps },
         Penalty::StopAndGo => PenaltyDto::StopAndGo,
@@ -4612,8 +4603,8 @@ fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
     let recent = &laps[laps.len().saturating_sub(RECENT_LAPS)..];
     let before_last = &laps[..laps.len().saturating_sub(1)];
     StandingDto {
-        recent_laps_ms: recent.iter().copied().map(millis).collect(),
-        previous_best_lap_ms: before_last.iter().copied().min().map(millis),
+        recent_laps_ms: recent.iter().copied().map(saturating_millis).collect(),
+        previous_best_lap_ms: before_last.iter().copied().min().map(saturating_millis),
         ..standing
     }
 }
@@ -4636,15 +4627,17 @@ fn standing_dto(standing: &Standing) -> StandingDto {
     StandingDto {
         lane: standing.lane,
         laps: standing.laps,
-        last_lap_ms: standing.last_lap.map(millis),
-        best_lap_ms: standing.best_lap.map(millis),
+        last_lap_ms: standing.last_lap.map(saturating_millis),
+        best_lap_ms: standing.best_lap.map(saturating_millis),
         finished: standing.finished,
         gap: standing.gap.map(|gap| match gap {
             Gap::Laps(laps) => GapDto::Laps { laps },
-            Gap::Time(time) => GapDto::Time { ms: millis(time) },
+            Gap::Time(time) => GapDto::Time {
+                ms: saturating_millis(time),
+            },
         }),
         fuel: None,
-        penalty_ms: millis(standing.penalty),
+        penalty_ms: saturating_millis(standing.penalty),
         recent_laps_ms: Vec::new(),
         previous_best_lap_ms: None,
         laps_deducted: standing.laps_deducted,
@@ -4660,7 +4653,7 @@ fn mode(mode: RaceMode) -> Mode {
     match mode {
         RaceMode::Laps(laps) => Mode::Laps { laps },
         RaceMode::Time(duration) => Mode::Time {
-            duration_ms: millis(duration),
+            duration_ms: saturating_millis(duration),
         },
     }
 }
@@ -4679,7 +4672,7 @@ fn qualifying_announcement_dto(event: QualifyingAnnouncement) -> AnnouncementDto
         QualifyingAnnouncement::Discarded => AnnouncementDto::RaceDiscarded,
         QualifyingAnnouncement::FastestLap { participant, time } => AnnouncementDto::FastestLap {
             lane: lane(participant),
-            time_ms: millis(time),
+            time_ms: saturating_millis(time),
         },
         QualifyingAnnouncement::RunOver {
             participant,
@@ -4708,15 +4701,15 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Annou
         Announcement::LapCompleted { lane: l, lap, time } => AnnouncementDto::LapCompleted {
             lane: lane(l),
             lap,
-            time_ms: millis(time),
+            time_ms: saturating_millis(time),
         },
         Announcement::PersonalBest { lane: l, time } => AnnouncementDto::PersonalBest {
             lane: lane(l),
-            time_ms: millis(time),
+            time_ms: saturating_millis(time),
         },
         Announcement::FastestLap { lane: l, time } => AnnouncementDto::FastestLap {
             lane: lane(l),
-            time_ms: millis(time),
+            time_ms: saturating_millis(time),
         },
         Announcement::LeadChange { lane: l } => AnnouncementDto::LeadChange { lane: lane(l) },
         Announcement::FinalLap { lane: l } => AnnouncementDto::FinalLap { lane: lane(l) },

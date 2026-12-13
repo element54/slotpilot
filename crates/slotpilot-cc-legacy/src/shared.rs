@@ -47,8 +47,7 @@ impl Shared {
     }
 
     pub(crate) fn set_now(&self, now: Timestamp) {
-        let nanos = now.since(Timestamp::from_millis(0)).unwrap_or_default();
-        let nanos = u64::try_from(nanos.as_nanos()).unwrap_or(u64::MAX);
+        let nanos = u64::try_from(now.since_origin().as_nanos()).unwrap_or(u64::MAX);
         self.now_nanos.store(nanos, Ordering::Relaxed);
     }
 

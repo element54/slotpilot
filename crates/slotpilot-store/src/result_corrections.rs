@@ -215,7 +215,7 @@ impl RaceResult {
             entry.lap_drivers = laps
                 .iter()
                 .filter_map(|lap| {
-                    let end = lap.end.since(Timestamp::from_millis(0)).unwrap_or_default();
+                    let end = lap.end.since_origin();
                     entry.driver_at(seconds(end))
                 })
                 .collect();
@@ -228,7 +228,7 @@ impl RaceResult {
             }
             _ => {
                 entry.time_s = laps.last().map(|lap| {
-                    let end = lap.end.since(Timestamp::from_millis(0)).unwrap_or_default();
+                    let end = lap.end.since_origin();
                     round_ms(seconds(end) + entry.penalty_s)
                 });
             }

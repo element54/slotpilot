@@ -6,7 +6,6 @@ use std::time::{Duration, SystemTime};
 
 use slotpilot_core::{
     Meeting, MeetingStanding, ParticipantId, Practice, Qualifying, Race, RaceMode, Round, TimedLap,
-    Timestamp,
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver, ResultDriverChange,
@@ -178,9 +177,7 @@ fn result(
                         .iter()
                         .map(|lap| ResultTimedLap {
                             time_s: seconds(lap.time),
-                            end_s: seconds(
-                                lap.end.since(Timestamp::from_millis(0)).unwrap_or_default(),
-                            ),
+                            end_s: seconds(lap.end.since_origin()),
                         })
                         .collect(),
                     laps_deducted: row.laps_deducted,

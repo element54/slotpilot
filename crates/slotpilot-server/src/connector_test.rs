@@ -26,7 +26,8 @@ use slotpilot_cc_legacy::{
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_sim::Simulator;
 use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
-use slotpilot_core::Timestamp;
+
+use slotpilot_core::time::saturating_millis;
 
 use crate::app::{IoDto, PinNameDto};
 use crate::connector::{Device, Failure, Link, OsrpBluetooth, OsrpNetwork};
@@ -647,7 +648,7 @@ struct Inner {
 
 impl Inner {
     fn push(&mut self, item: LogItem) {
-        let since_start_ms = millis(self.started.elapsed());
+        let since_start_ms = saturating_millis(self.started.elapsed());
         self.log.push_back(LogEntry {
             seq: self.next_seq,
             since_start_ms,
@@ -932,7 +933,7 @@ impl ConnectorTest {
             direct_outputs: inner.direct_outputs,
             clock_ms: controller
                 .filter(|_| connected)
-                .map(|controller| clock_ms(controller.now())),
+                .map(|controller| controller.now().as_millis()),
             raw: self.raw.load(Ordering::Relaxed),
             entries,
             next,
@@ -1079,7 +1080,7 @@ impl ConnectorTest {
                     // An OSRP device cut the power on its own (its
                     // watchdog).
                     Ok(TrackEvent::PowerCut { at }) => self.log(LogItem::PowerCut {
-                        at_ms: clock_ms(at),
+                        at_ms: at.as_millis(),
                     }),
                     // The test wires no lanes and no chaos buttons, so none
                     // of these come.
@@ -1159,21 +1160,21 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
     Some(match event {
         TrackEvent::Pass { lane, at } => LogItem::Pass {
             lane,
-            at_ms: clock_ms(at),
+            at_ms: at.as_millis(),
         },
         TrackEvent::Leave { lane, at } => LogItem::Leave {
             lane,
-            at_ms: clock_ms(at),
+            at_ms: at.as_millis(),
         },
         TrackEvent::Chaos {
             lane: Some(lane),
             at,
         } => LogItem::Chaos {
             lane,
-            at_ms: clock_ms(at),
+            at_ms: at.as_millis(),
         },
         TrackEvent::PowerCut { at } => LogItem::PowerCut {
-            at_ms: clock_ms(at),
+            at_ms: at.as_millis(),
         },
         TrackEvent::Sector { .. }
         | TrackEvent::SpeedTrap { .. }
@@ -1202,7 +1203,7 @@ fn legacy_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogI
             *inputs = now;
             Some(LogItem::Inputs {
                 changed,
-                at_ms: clock_ms(at),
+                at_ms: at.as_millis(),
             })
         }
         InputEvent::EventsLost { count } => Some(LogItem::EventsLost { count }),
@@ -1225,14 +1226,6 @@ fn hex(bytes: &[u8]) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn millis(duration: Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-}
-
-fn clock_ms(at: Timestamp) -> u64 {
-    millis(at.since(Timestamp::from_millis(0)).unwrap_or_default())
 }
 
 #[cfg(test)]

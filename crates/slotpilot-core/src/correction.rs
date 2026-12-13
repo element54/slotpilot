@@ -221,8 +221,7 @@ fn apply(laps: &mut Vec<TimedLap>, correction: Correction) {
 
 /// `by` before `at`, or the clock's origin.
 fn shifted_back(at: Timestamp, by: Duration) -> Timestamp {
-    let since_origin = at.since(Timestamp::from_millis(0)).unwrap_or_default();
-    Timestamp::from_duration(since_origin.saturating_sub(by))
+    Timestamp::from_duration(at.since_origin().saturating_sub(by))
 }
 
 #[cfg(test)]

@@ -232,10 +232,7 @@ pub fn traffic_text(traffic: &Traffic) -> String {
 /// The controller clock in milliseconds, if the event has one, and what
 /// happened; lanes and buttons count from 1.
 pub fn event_text(event: &InputEvent) -> (Option<u64>, String) {
-    let ms = |at: &Timestamp| {
-        let since = at.since(Timestamp::from_millis(0)).unwrap_or_default();
-        Some(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
-    };
+    let ms = |at: &Timestamp| Some(at.as_millis());
     match event {
         InputEvent::Pass { lane, at } => (ms(at), format!("pass, lane {}", lane + 1)),
         InputEvent::SensorFree { lane, at } => (ms(at), format!("sensor free, lane {}", lane + 1)),

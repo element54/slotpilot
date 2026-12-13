@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use axum::Json;
 use axum::body::Body;
@@ -29,7 +29,7 @@ use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
-use crate::auth::Auth;
+use crate::auth::{Auth, unix_now};
 use crate::connector::Device;
 use crate::firmware::{
     FirmwareUpdates, ImageInfo, MAX_IMAGE_BYTES, Source, UpdateJob, UpdateStatus, fits_board,
@@ -1152,18 +1152,12 @@ fn key_found(db: &Mutex<Database>, uid: &str, key: &Key) {
         .iter()
         .any(|pending| Key::from_hex(pending).as_ref() == Some(key))
     {
-        if let Err(error) = db.confirm_device_key(uid, &key.to_hex(), now_s()) {
+        if let Err(error) = db.confirm_device_key(uid, &key.to_hex(), unix_now()) {
             tracing::error!("{error}");
         } else {
             tracing::info!("OSRP device {uid}: the key on its way is the one it has");
         }
     }
-}
-
-fn now_s() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 /// Runs `action` with each key the device may have until one is the
@@ -1193,9 +1187,7 @@ fn with_keys<T>(
 }
 
 fn keep_key(state: &ControllerState, uid: &str, key: &Key) -> Result<(), ApiError> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64);
+    let now = unix_now();
     let db = state
         .db
         .lock()
@@ -1297,7 +1289,7 @@ async fn set_key(
                 .db
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            db.add_pending_device_key(&uid, &new.to_hex(), now_s())
+            db.add_pending_device_key(&uid, &new.to_hex(), unix_now())
                 .map_err(|error| {
                     tracing::error!("{error}");
                     ApiError::Code(ErrorCode::Internal)
@@ -1319,7 +1311,7 @@ async fn set_key(
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let stored = match &result {
-            Ok(()) => db.confirm_device_key(&uid, &new.to_hex(), now_s()),
+            Ok(()) => db.confirm_device_key(&uid, &new.to_hex(), unix_now()),
             // Unknown whether it took it: both stay known.
             Err(SettingsError::Request(RequestError::NoAnswer | RequestError::Closed)) => {
                 tracing::warn!(

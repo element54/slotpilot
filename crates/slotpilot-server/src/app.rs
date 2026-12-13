@@ -835,7 +835,7 @@ impl App {
                 name: snapshot.track.name.clone(),
             },
             controller: self.link.status(),
-            clock_ms: connected.then(|| millis(controller.now())),
+            clock_ms: connected.then(|| controller.now().as_millis()),
             info: connected.then(|| controller.info().into()),
             io: controller.io().filter(|_| connected).map(|io| IoDto {
                 inputs: io.inputs,
@@ -1207,11 +1207,7 @@ impl App {
                 output: pin.output,
             })
             .collect();
-        let seen_at_s = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |since| {
-                i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
-            });
+        let seen_at_s = crate::auth::unix_now();
         if let Err(error) = self
             .roster
             .db()
@@ -1377,14 +1373,6 @@ fn wanted_drive(snapshot: &Snapshot, counting_down: bool) -> Drive {
     } else {
         Drive::Halted
     }
-}
-
-/// A controller time in ms since its clock began.
-fn millis(at: slotpilot_core::Timestamp) -> u64 {
-    let since = at
-        .since(slotpilot_core::Timestamp::from_millis(0))
-        .unwrap_or_default();
-    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
 }
 
 /// The least role that may send `message`; `None`: anyone, also without

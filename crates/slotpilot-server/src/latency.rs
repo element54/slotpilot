@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use slotpilot_core::time::saturating_millis;
 
 /// What a pass may take until it shows.
 pub const LIMIT: Duration = Duration::from_millis(200);
@@ -84,10 +85,6 @@ pub struct Latency {
     displays: BTreeMap<String, Display>,
 }
 
-fn millis(duration: Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-}
-
 impl Latency {
     /// Whether passes are measured.
     pub fn is_on(&self) -> bool {
@@ -116,8 +113,8 @@ impl Latency {
             id,
             lane,
             sent,
-            controller_ms: millis(age),
-            service_ms: millis(sent.saturating_duration_since(received)),
+            controller_ms: saturating_millis(age),
+            service_ms: saturating_millis(sent.saturating_duration_since(received)),
         });
         id
     }
@@ -131,7 +128,7 @@ impl Latency {
             return None;
         }
         let display: String = display.trim().chars().take(MAX_DISPLAY_NAME).collect();
-        let round_trip_ms = millis(round_trip);
+        let round_trip_ms = saturating_millis(round_trip);
         let measurement = Measurement {
             display: display.clone(),
             lane: probe.lane,
@@ -144,7 +141,7 @@ impl Latency {
             let kept = self.displays.entry(display).or_default();
             kept.count += 1;
             kept.max_ms = kept.max_ms.max(measurement.total_ms);
-            if measurement.total_ms > millis(LIMIT) {
+            if measurement.total_ms > saturating_millis(LIMIT) {
                 kept.over_limit += 1;
             }
             if kept.recent.len() >= KEPT_PER_DISPLAY {
