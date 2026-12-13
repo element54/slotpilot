@@ -16,6 +16,13 @@ type Schemas = components['schemas'];
 
 export type Role = Schemas['Role'];
 
+/** The kinds of controller a track profile, the connector test or the OSRP
+ * devices page can name. */
+export type ControllerKind = Schemas['ControllerKind'];
+
+/** How an OSRP device is reached. */
+export type Transport = Schemas['TransportDto'];
+
 export const roles: readonly Role[] = ['admin', 'race_control'];
 
 /** The shortest password the service accepts. */

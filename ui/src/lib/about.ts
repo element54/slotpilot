@@ -2,37 +2,26 @@
 // what SlotPilot ships, in the browser UI (`/licenses.json`, written by
 // `build/licenses.ts`) and in the service (`/api/about/licenses`).
 
-/** What `GET /api/about` says. Written out rather than taken from
- * `api-types.ts`: the UI build's own scripts (`build/licenses.ts`) read this
- * file with Node's module resolution; `Api.about` gives the generated type,
- * which is the same. */
-export interface About {
-  version: string;
-  /** The commit the service was built from; `null` if unknown. */
-  commit: string | null;
-  repository: string;
-}
+// With its extension: the UI build's own scripts (`build/licenses.ts`) read
+// this file with Node's module resolution.
+import type { components } from './api-types.ts';
 
-export interface LicenseFile {
-  name: string;
-  /** The index of the text in `texts`. */
-  text: number;
-}
+type Schemas = components['schemas'];
 
-export interface LicensedPackage {
-  name: string;
+/** What `GET /api/about` says. */
+export type About = Schemas['About'];
+
+/** A package as the service's list (`/api/about/licenses`) has it; in the
+ * UI build's own list (`build/licenses.ts`) a package may have no version. */
+export type LicensedPackage = Omit<Schemas['LicensedPackage'], 'version'> & {
   version: string | null;
-  license: string | null;
-  repository: string | null;
-  files: LicenseFile[];
-}
+};
 
 /** A list of licences as the service and the UI build write it: identical
  * texts are kept once. */
-export interface LicenseList {
+export type LicenseList = Omit<Schemas['Licenses'], 'packages'> & {
   packages: LicensedPackage[];
-  texts: string[];
-}
+};
 
 /** A package with its licence texts. */
 export interface LicenseEntry {

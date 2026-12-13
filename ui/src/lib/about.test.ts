@@ -1,12 +1,5 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
-import { filterLicenses, licenseEntries, versionLabel, type About } from './about';
-import type { components } from './api-types';
-
-describe('About', () => {
-  it('is what the specification says the service sends', () => {
-    expectTypeOf<About>().toEqualTypeOf<components['schemas']['About']>();
-  });
-});
+import { describe, expect, it } from 'vitest';
+import { filterLicenses, licenseEntries, versionLabel } from './about';
 
 describe('versionLabel', () => {
   it('adds the commit when the service knows it', () => {

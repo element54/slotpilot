@@ -2,21 +2,22 @@
 // (`ControllerConnectionFields.svelte`) wherever one is chosen: the track
 // profile editor, the connector test and the OSRP devices page.
 
+import type { ControllerKind } from './api';
 import { OSRP_TCP_PORT, isOsrp, tcpTargetValid, validUid, type TcpTargetForm } from './osrp';
 
 /** The kinds of controller a connection can be entered for. */
-export type ConnectionKind =
-  'simulator' | 'legacy_arduino_due' | 'legacy_usb_box' | 'osrp_serial' | 'osrp_tcp' | 'osrp_ble';
+export type ConnectionKind = ControllerKind;
 
-/** Every kind, in the order they are offered. */
-export const connectionKinds: readonly ConnectionKind[] = [
-  'simulator',
-  'legacy_arduino_due',
-  'legacy_usb_box',
-  'osrp_serial',
-  'osrp_tcp',
-  'osrp_ble',
-];
+/** Every kind, in the order they are offered (a kind the API adds and this
+ * misses fails the type check). */
+export const connectionKinds = Object.keys({
+  simulator: true,
+  legacy_arduino_due: true,
+  legacy_usb_box: true,
+  osrp_serial: true,
+  osrp_tcp: true,
+  osrp_ble: true,
+} satisfies Record<ConnectionKind, true>) as readonly ConnectionKind[];
 
 /** The kinds that speak OSRP, in the order they are offered. */
 export const osrpKinds = connectionKinds.filter(isOsrp);

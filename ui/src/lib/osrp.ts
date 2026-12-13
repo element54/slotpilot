@@ -2,15 +2,21 @@
 // is named and where it is, and whether the fields that name one make
 // sense.
 
-import type { BleDevice, OsrpDevice } from './api';
+import type { BleDevice, ControllerKind, OsrpDevice } from './api';
 
 /** The kinds of controller that speak OSRP. */
-type OsrpKind = 'osrp_serial' | 'osrp_tcp' | 'osrp_ble';
+export type OsrpKind = Extract<ControllerKind, `osrp_${string}`>;
+
+const osrpKinds = {
+  osrp_serial: true,
+  osrp_tcp: true,
+  osrp_ble: true,
+} satisfies Record<OsrpKind, true>;
 
 /** Whether a kind of controller speaks OSRP, so it names its pins and
  * has a watchdog time. */
 export function isOsrp(kind: string): kind is OsrpKind {
-  return kind === 'osrp_serial' || kind === 'osrp_tcp' || kind === 'osrp_ble';
+  return Object.hasOwn(osrpKinds, kind);
 }
 
 /** The port an OSRP device listens on unless configured otherwise; the

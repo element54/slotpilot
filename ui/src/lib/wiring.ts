@@ -17,17 +17,20 @@ type ControllerFeatures = Schemas['FeaturesDto'];
 /** A pin a controller offers, with the name it gives it (e.g. `DI1`). */
 export type PinName = Schemas['PinNameDto'];
 
-const FEATURES = [
-  'lane_power',
-  'halts',
-  'start_lights',
-  'own_start_lights',
-  'sectors',
-  'speed_trap',
-  'refuel_points',
-  'chaos',
-] as const;
-type Feature = (typeof FEATURES)[number];
+type Feature = keyof ControllerFeatures;
+
+/** Every feature, in a fixed order (one the API adds and this misses fails
+ * the type check). */
+const FEATURES = Object.keys({
+  lane_power: true,
+  halts: true,
+  start_lights: true,
+  own_start_lights: true,
+  sectors: true,
+  speed_trap: true,
+  refuel_points: true,
+  chaos: true,
+} satisfies Record<Feature, true>) as Feature[];
 
 /** The features a controller has, in a fixed order. */
 export function featureList(features: ControllerFeatures): Feature[] {

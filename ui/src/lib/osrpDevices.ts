@@ -3,15 +3,12 @@
 // remembers), each opened at `/osrp-devices/<id>/manage`, where `id` is
 // the device's link or `profile` for the track profile's device.
 
-import type { ControllerPage, FoundDevice } from './api';
+import type { ControllerPage, FoundDevice, Transport } from './api';
 import { sortFoundDevices } from './controllerPage';
-import { isOsrp } from './osrp';
+import { isOsrp, type OsrpKind } from './osrp';
 
 /** The id of the track profile's device in the page's addresses. */
 export const PROFILE_ID = 'profile';
-
-/** How the device is reached. */
-type Transport = 'serial' | 'tcp' | 'ble';
 
 /** A device as the list shows it. */
 export interface DeviceRow {
@@ -43,23 +40,21 @@ export function linkOf(id: string): string | null {
   return id === PROFILE_ID ? null : id;
 }
 
-/** How a link reaches its device, and what it names there. */
-export function parseLink(link: string): { transport: Transport; where: string } | null {
-  const at = link.indexOf(':');
-  if (at < 0) return null;
-  const transport = link.slice(0, at);
-  const where = link.slice(at + 1);
-  if (where === '' || (transport !== 'serial' && transport !== 'tcp' && transport !== 'ble')) {
-    return null;
-  }
-  return { transport, where };
-}
-
-const transports: Record<string, Transport> = {
+const transports: Record<OsrpKind, Transport> = {
   osrp_serial: 'serial',
   osrp_tcp: 'tcp',
   osrp_ble: 'ble',
 };
+
+/** How a link reaches its device, and what it names there. */
+export function parseLink(link: string): { transport: Transport; where: string } | null {
+  const at = link.indexOf(':');
+  if (at < 0) return null;
+  const transport = Object.values(transports).find((known) => known === link.slice(0, at));
+  const where = link.slice(at + 1);
+  if (transport === undefined || where === '') return null;
+  return { transport, where };
+}
 
 /** Where this browser keeps the devices entered by hand. */
 export const REMEMBERED_KEY = 'osrp-devices';
