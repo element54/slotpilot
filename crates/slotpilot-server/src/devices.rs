@@ -1,22 +1,63 @@
 //! The devices of the track: the controllers the chosen track profile
 //! connects, one of them the main device. The main device's clock is the
-//! clock of the race; events of the others are put on it. Each device is
-//! a [`Controller`] of its own; the group is not one, it hands every
-//! switch to all of them.
+//! clock of the race; events of the others are put on it, matched by
+//! clock samples ([`ClockSync`]) or, until their clocks are matched, as
+//! of when they arrive. Each device is a [`Controller`] of its own; the
+//! group is not one, it hands every switch to all of them.
 //!
 //! Devices go by the ids the track profile gives them; a group holds the
 //! devices connected, the main one always (until its device connects,
 //! the controller that stood in for it).
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Controller, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 pub use slotpilot_store::DeviceId;
-use slotpilot_store::{DeviceProfile, TrackProfile};
+use slotpilot_store::{DeviceProfile, LaneRefuel, SpeedTrap, TrackProfile};
 
+use crate::clock_sync::{Added, ClockSync, SyncState};
 use crate::connector::{Attach, Device, LinkStatus};
-use crate::protocol::{DeviceDto, DeviceState};
+use crate::protocol::{DeviceClock, DeviceDto, DeviceState};
+
+/// A device that has given no clock sample this long after it was
+/// attached gives none: its events count as of when they arrive.
+const NO_SAMPLES_AFTER: Duration = Duration::from_secs(5);
+
+/// The host time all clock samples are measured from, fixed for the
+/// whole process.
+fn origin() -> Instant {
+    static ORIGIN: OnceLock<Instant> = OnceLock::new();
+    *ORIGIN.get_or_init(Instant::now)
+}
+
+/// `at` in ns since [`origin`]; `None` before it.
+fn host_ns(at: Instant) -> Option<u64> {
+    at.checked_duration_since(origin())
+        .map(|since| u64::try_from(since.as_nanos()).unwrap_or(u64::MAX))
+}
+
+/// Whether device `id` of `track` has timing inputs: a lane's
+/// start/finish, refuel, timing point or speed trap sensor.
+pub fn has_timing_inputs(track: &TrackProfile, id: DeviceId) -> bool {
+    track.lanes.iter().any(|lane| {
+        let refuel = match lane.refuel {
+            LaneRefuel::Sensor { sensor } => vec![sensor],
+            LaneRefuel::Zone { entry, exit } => vec![entry, exit],
+            LaneRefuel::StartFinish | LaneRefuel::Nowhere => Vec::new(),
+        };
+        let trap = match lane.speed_trap {
+            Some(SpeedTrap::Sensors { entry, exit, .. }) => vec![entry, exit],
+            None | Some(SpeedTrap::Sector { .. }) => Vec::new(),
+        };
+        std::iter::once(lane.sensor)
+            .chain(refuel)
+            .chain(lane.timing_points.iter().map(|point| point.sensor))
+            .chain(trap)
+            .any(|pin| pin.is_some_and(|pin| pin.device == id))
+    })
+}
 
 /// The id the simulator has while it stands in before the chosen track
 /// profile is wanted, e.g. on starting: the id the default track profile
@@ -28,13 +69,25 @@ pub fn stand_in() -> DeviceId {
 
 /// The devices of `track` as status and diagnostics show them, in the
 /// profile's order, each with its connection as its link in `links`
-/// says it stands (a device without a link yet is connecting).
-pub fn device_list(track: &TrackProfile, links: &[(DeviceId, LinkStatus)]) -> Vec<DeviceDto> {
+/// says it stands (a device without a link yet is connecting) and its
+/// clock as `group` matches it.
+pub fn device_list(
+    track: &TrackProfile,
+    links: &[(DeviceId, LinkStatus)],
+    group: &DeviceGroup,
+) -> Vec<DeviceDto> {
     track
         .devices
         .iter()
-        .map(
-            |device| match links.iter().find(|(id, _)| *id == device.id) {
+        .map(|device| {
+            let (clock, accuracy_ms) = group.clock(&device.id);
+            let listed = DeviceDto {
+                clock,
+                timing_inputs: has_timing_inputs(track, device.id),
+                accuracy_ms,
+                ..unlinked(device)
+            };
+            match links.iter().find(|(id, _)| *id == device.id) {
                 Some((_, link)) => DeviceDto {
                     kind: link.kind,
                     port: link.port.clone(),
@@ -44,15 +97,16 @@ pub fn device_list(track: &TrackProfile, links: &[(DeviceId, LinkStatus)]) -> Ve
                     state: link.state,
                     error: link.error,
                     detail: link.detail.clone(),
-                    ..unlinked(device)
+                    ..listed
                 },
-                None => unlinked(device),
-            },
-        )
+                None => listed,
+            }
+        })
         .collect()
 }
 
-/// `device` connecting, where its track profile says to find it.
+/// `device` connecting, where its track profile says to find it, its
+/// clock not matched yet.
 fn unlinked(device: &DeviceProfile) -> DeviceDto {
     let wired = match Attach::of(&device.connection) {
         Attach::Simulator(_) => None,
@@ -71,6 +125,12 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         box_number: wired.as_ref().and_then(|d| d.box_number()),
         address: wired.as_ref().and_then(|d| d.address()),
         uid: wired.as_ref().and_then(|d| d.uid()).map(str::to_owned),
+        clock: if device.main {
+            DeviceClock::Main
+        } else {
+            DeviceClock::Syncing
+        },
+        timing_inputs: false,
         accuracy_ms: None,
     }
 }
@@ -159,52 +219,42 @@ pub enum ClockMap {
     /// The main device's own clock.
     #[default]
     Own,
-    /// Another device's: its events count as of when they arrive, on the
-    /// main device's clock (good enough for chaos and a power cut, which
-    /// is all such a device reports so far).
+    /// Another device's, matched to the main device's: its times are put
+    /// on the main device's clock through both clocks' samples.
+    Synced,
+    /// Another device's, not matched (yet): its events count as of when
+    /// they arrive, on the main device's clock.
     Arrival,
 }
 
-impl ClockMap {
-    /// `at` on the device's clock as a time on the main device's clock,
-    /// whose time is `now`.
-    fn map(self, at: Timestamp, now: Timestamp) -> Timestamp {
-        match self {
-            ClockMap::Own => at,
-            ClockMap::Arrival => now,
-        }
-    }
-
-    /// `event` with every time in it on the main device's clock.
-    fn event(self, event: TrackEvent, now: Timestamp) -> TrackEvent {
-        use TrackEvent as E;
-        let map = |at| self.map(at, now);
-        match event {
-            E::Pass { lane, at } => E::Pass { lane, at: map(at) },
-            E::Leave { lane, at } => E::Leave { lane, at: map(at) },
-            E::Sector { lane, sector, at } => E::Sector {
-                lane,
-                sector,
-                at: map(at),
-            },
-            E::SpeedTrap { lane, entered, at } => E::SpeedTrap {
-                lane,
-                entered: map(entered),
-                at: map(at),
-            },
-            E::RefuelEnter { lane, at } => E::RefuelEnter { lane, at: map(at) },
-            E::RefuelExit { lane, at } => E::RefuelExit { lane, at: map(at) },
-            E::Chaos { lane, at } => E::Chaos { lane, at: map(at) },
-            E::StartLights { red, at } => E::StartLights { red, at: map(at) },
-            E::LightsOut { at } => E::LightsOut { at: map(at) },
-            E::FalseStart { lane, at } => E::FalseStart { lane, at: map(at) },
-            E::ChaosSwitch { lane, on, at } => E::ChaosSwitch {
-                lane,
-                on,
-                at: map(at),
-            },
-            E::PowerCut { at } => E::PowerCut { at: map(at) },
-        }
+/// `event` with every time in it passed through `map`.
+fn map_times(event: TrackEvent, map: impl Fn(Timestamp) -> Timestamp) -> TrackEvent {
+    use TrackEvent as E;
+    match event {
+        E::Pass { lane, at } => E::Pass { lane, at: map(at) },
+        E::Leave { lane, at } => E::Leave { lane, at: map(at) },
+        E::Sector { lane, sector, at } => E::Sector {
+            lane,
+            sector,
+            at: map(at),
+        },
+        E::SpeedTrap { lane, entered, at } => E::SpeedTrap {
+            lane,
+            entered: map(entered),
+            at: map(at),
+        },
+        E::RefuelEnter { lane, at } => E::RefuelEnter { lane, at: map(at) },
+        E::RefuelExit { lane, at } => E::RefuelExit { lane, at: map(at) },
+        E::Chaos { lane, at } => E::Chaos { lane, at: map(at) },
+        E::StartLights { red, at } => E::StartLights { red, at: map(at) },
+        E::LightsOut { at } => E::LightsOut { at: map(at) },
+        E::FalseStart { lane, at } => E::FalseStart { lane, at: map(at) },
+        E::ChaosSwitch { lane, on, at } => E::ChaosSwitch {
+            lane,
+            on,
+            at: map(at),
+        },
+        E::PowerCut { at } => E::PowerCut { at: map(at) },
     }
 }
 
@@ -215,6 +265,79 @@ pub struct Member {
     pub id: DeviceId,
     pub controller: Arc<dyn Controller>,
     pub clock: ClockMap,
+    /// Its clock matched to the host's, from its samples.
+    sync: ClockSync,
+    /// Host time (ns) of the first poll since it was attached, to tell
+    /// when it gives no samples.
+    polled_since: Option<u64>,
+    /// Whether it gave a sample since it was attached.
+    sampled: bool,
+    /// How status shows its clock: the state and accuracy in ms.
+    shown: (DeviceClock, Option<u32>),
+}
+
+impl Member {
+    fn new(id: DeviceId, controller: Arc<dyn Controller>, main: bool) -> Self {
+        Self {
+            id,
+            controller,
+            clock: if main {
+                ClockMap::Own
+            } else {
+                ClockMap::Arrival
+            },
+            sync: ClockSync::new(),
+            polled_since: None,
+            sampled: false,
+            shown: (
+                if main {
+                    DeviceClock::Main
+                } else {
+                    DeviceClock::Syncing
+                },
+                None,
+            ),
+        }
+    }
+
+    /// Forgets its clock, as for a new connection, which may bring a new
+    /// one.
+    fn forget_clock(&mut self) {
+        self.sync.reset();
+        self.polled_since = None;
+        self.sampled = false;
+    }
+
+    /// Takes its newest clock sample, if any.
+    fn poll(&mut self, now: u64) {
+        self.polled_since.get_or_insert(now);
+        let Some(sample) = self.controller.clock_sample() else {
+            return;
+        };
+        let (Some(sent), Some(received)) = (host_ns(sample.sent), host_ns(sample.received)) else {
+            return;
+        };
+        match self.sync.add(sent, sample.device, received) {
+            Added::Rejected => {}
+            Added::Kept => self.sampled = true,
+            Added::Reset => {
+                self.sampled = true;
+                tracing::info!(
+                    "the clock of device \"{}\" went back; matching it anew",
+                    self.id
+                );
+            }
+        }
+    }
+
+    /// Whether it gives clock samples, as far as known at host time
+    /// `now` (ns).
+    fn gives_samples(&self, now: u64) -> bool {
+        self.sampled
+            || self
+                .polled_since
+                .is_none_or(|since| now.saturating_sub(since) < NO_SAMPLES_AFTER.as_nanos() as u64)
+    }
 }
 
 /// The devices of the track. Cloned, it shares their controllers.
@@ -239,12 +362,10 @@ impl DeviceGroup {
     /// A group of one device, `id`, the main device, connected as the
     /// simulator (which stands in until a track profile's devices are).
     pub fn single(id: DeviceId, controller: Arc<dyn Controller>) -> Self {
+        // Fixed before the first clock sample is taken.
+        origin();
         Self {
-            members: vec![Member {
-                id,
-                controller,
-                clock: ClockMap::Own,
-            }],
+            members: vec![Member::new(id, controller, true)],
             main: id,
             devices: vec![(id, None)],
         }
@@ -264,9 +385,9 @@ impl DeviceGroup {
     }
 
     /// What the devices can do: switching lane power, start light lamps,
-    /// halting cars and chaos inputs if any device can; start lights of
-    /// its own and timing inputs only as the main device can, which alone
-    /// has timing inputs so far.
+    /// halting cars, chaos inputs and timing inputs if any device can;
+    /// start lights of their own only as the main device can, which starts
+    /// the race.
     pub fn features(&self) -> Features {
         let main = self.main().info().features;
         self.members
@@ -278,6 +399,9 @@ impl DeviceGroup {
                 halts: all.halts || other.halts,
                 start_lights: all.start_lights || other.start_lights,
                 chaos: all.chaos || other.chaos,
+                sectors: all.sectors || other.sectors,
+                speed_trap: all.speed_trap || other.speed_trap,
+                refuel_points: all.refuel_points || other.refuel_points,
                 ..all
             })
     }
@@ -316,7 +440,7 @@ impl DeviceGroup {
     /// controller of the main device before, as the race needs a clock.
     pub fn set_track(&mut self, track: &TrackProfile) {
         let matching = match_devices(&self.devices, self.main, &track.devices);
-        let old_main = self.member(&self.main).map(|main| main.controller.clone());
+        let old_main = self.member(&self.main).cloned();
         let mut members = Vec::with_capacity(self.members.len());
         for (from, to) in matching.kept {
             if let Some(at) = self.members.iter().position(|member| member.id == from) {
@@ -327,18 +451,15 @@ impl DeviceGroup {
         }
         self.main = track.main_device().id;
         if !members.iter().any(|member| member.id == self.main)
-            && let Some(controller) = old_main
+            && let Some(old_main) = old_main
         {
             members.push(Member {
                 id: self.main,
-                controller,
-                clock: ClockMap::Own,
+                ..old_main
             });
         }
-        for member in &mut members {
-            member.clock = self.clock_of(&member.id);
-        }
         self.members = members;
+        self.match_clocks(host_ns(Instant::now()).unwrap_or_default());
         self.devices = track
             .devices
             .iter()
@@ -356,36 +477,94 @@ impl DeviceGroup {
     }
 
     /// Takes `controller` as device `id` from now on, e.g. after
-    /// reconnecting; a device not in the group yet joins it. Whether it is
-    /// the main device, whose clock the race runs on.
+    /// reconnecting; a device not in the group yet joins it. Its clock is
+    /// matched anew, as a new connection may bring a new clock. Whether it
+    /// is the main device, whose clock the race runs on.
     pub fn attach(&mut self, id: DeviceId, controller: Arc<dyn Controller>) -> bool {
         let main = id == self.main;
         match self.members.iter_mut().find(|member| member.id == id) {
-            Some(member) => member.controller = controller,
-            None => self.members.push(Member {
-                id,
-                controller,
-                clock: self.clock_of(&id),
-            }),
+            Some(member) => {
+                member.controller = controller;
+                member.forget_clock();
+            }
+            None => self.members.push(Member::new(id, controller, main)),
         }
+        self.match_clocks(host_ns(Instant::now()).unwrap_or_default());
         main
     }
 
-    /// How the clock of device `id` maps onto the main device's.
-    fn clock_of(&self, id: &DeviceId) -> ClockMap {
-        if *id == self.main {
-            ClockMap::Own
-        } else {
-            ClockMap::Arrival
+    /// Takes a clock sample from every device, if it has one, to match
+    /// its clock; `host_now` is the host time now. Whether what status
+    /// shows of the clocks changed.
+    pub fn sync(&mut self, host_now: Instant) -> bool {
+        let Some(now) = host_ns(host_now) else {
+            return false;
+        };
+        for member in &mut self.members {
+            member.poll(now);
+        }
+        self.match_clocks(now)
+    }
+
+    /// How each device's clock maps onto the main device's, and how status
+    /// shows it, at host time `now` (ns). Whether what status shows
+    /// changed.
+    fn match_clocks(&mut self, now: u64) -> bool {
+        let Some(main) = self.member(&self.main).cloned() else {
+            return false;
+        };
+        let main_synced = main.sync.state() == SyncState::Synced;
+        let mut changed = false;
+        for member in &mut self.members {
+            let (clock, shown) = if member.id == self.main {
+                (ClockMap::Own, (DeviceClock::Main, None))
+            } else if !member.gives_samples(now) || !main.gives_samples(now) {
+                (ClockMap::Arrival, (DeviceClock::Unsynced, None))
+            } else if main_synced && member.sync.state() == SyncState::Synced {
+                let accuracy = member
+                    .sync
+                    .accuracy_on_main_ms(&main.sync, now)
+                    .map(|ms| u32::try_from(ms).unwrap_or(u32::MAX));
+                (ClockMap::Synced, (DeviceClock::Synced, accuracy))
+            } else {
+                (ClockMap::Arrival, (DeviceClock::Syncing, None))
+            };
+            member.clock = clock;
+            changed |= member.shown != shown;
+            member.shown = shown;
+        }
+        changed
+    }
+
+    /// How status shows the clock of device `id`: how it is matched and
+    /// how closely (ms); a device not connected is still being matched.
+    pub fn clock(&self, id: &DeviceId) -> (DeviceClock, Option<u32>) {
+        match self.member(id) {
+            Some(member) => member.shown,
+            None if *id == self.main => (DeviceClock::Main, None),
+            None => (DeviceClock::Syncing, None),
         }
     }
 
     /// `event` of device `device` with its times on the main device's
-    /// clock.
+    /// clock: as they are for the main device, matched for a device whose
+    /// clock is, otherwise as of now, when it arrives.
     pub fn race_event(&self, device: &DeviceId, event: TrackEvent) -> TrackEvent {
         let now = self.now();
-        self.member(device)
-            .map_or(event, |member| member.clock.event(event, now))
+        let Some(member) = self.member(device) else {
+            return event;
+        };
+        match member.clock {
+            ClockMap::Own => event,
+            ClockMap::Arrival => map_times(event, |_| now),
+            ClockMap::Synced => {
+                let main = &self
+                    .member(&self.main)
+                    .expect("the main device is a member")
+                    .sync;
+                map_times(event, |at| member.sync.to_main(main, at).unwrap_or(now))
+            }
+        }
     }
 
     fn member(&self, id: &DeviceId) -> Option<&Member> {
@@ -397,16 +576,18 @@ impl DeviceGroup {
 mod tests {
     use std::sync::Mutex;
 
-    use slotpilot_cc::ControllerInfo;
+    use slotpilot_cc::{ClockSample, ControllerInfo};
 
     use super::*;
 
-    /// A controller at a fixed time that keeps what it was told.
+    /// A controller at a fixed time that keeps what it was told, and
+    /// hands out the clock sample it was given last.
     #[derive(Default)]
     struct Fake {
         at: u64,
         own_start_lights: bool,
         told: Mutex<Vec<String>>,
+        sample: Mutex<Option<ClockSample>>,
     }
 
     impl Fake {
@@ -419,6 +600,16 @@ mod tests {
 
         fn told(&self) -> Vec<String> {
             self.told.lock().unwrap().clone()
+        }
+
+        /// Asked for its time at host time `sent`, it answers within
+        /// `width` with its clock `ahead` of the host's (since `base`).
+        fn answer(&self, base: Instant, sent: Duration, width: Duration, ahead: Duration) {
+            *self.sample.lock().unwrap() = Some(ClockSample {
+                sent: base + sent,
+                device: Timestamp::from_duration(sent + width / 2 + ahead),
+                received: base + sent + width,
+            });
         }
     }
 
@@ -446,6 +637,9 @@ mod tests {
                 },
                 ..Default::default()
             }
+        }
+        fn clock_sample(&self) -> Option<ClockSample> {
+            self.sample.lock().unwrap().take()
         }
     }
 
@@ -670,14 +864,16 @@ mod tests {
     #[test]
     fn the_main_device_shows_how_its_connection_stands() {
         let track = track_with(Vec::new());
-        let devices = device_list(&track, &[(main_id(), failed_due())]);
+        let group = DeviceGroup::single(main_id(), Fake::at(0));
+        let devices = device_list(&track, &[(main_id(), failed_due())], &group);
         assert_eq!(
             serde_json::to_value(&devices).unwrap(),
             serde_json::json!([{
                 "id": "due", "name": "Due", "kind": "legacy_arduino_due", "main": true,
                 "on_failure": "pause", "state": "failed", "error": "port",
                 "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
-                "address": null, "uid": null, "accuracy_ms": null,
+                "address": null, "uid": null, "clock": "main", "timing_inputs": true,
+                "accuracy_ms": null,
             }])
         );
     }
@@ -707,9 +903,13 @@ mod tests {
             error: None,
             detail: None,
         };
+        let mut group = DeviceGroup::single(main_id(), Fake::at(0));
+        group.set_track(&track);
+        group.attach(id("relays"), Fake::at(0));
         let devices = device_list(
             &track,
             &[(main_id(), failed_due()), (id("relays"), connected)],
+            &group,
         );
         assert_eq!(devices.len(), 3);
         assert_eq!(devices[0].state, DeviceState::Failed);
@@ -722,6 +922,8 @@ mod tests {
         assert_eq!(relays.state, DeviceState::Connected);
         assert_eq!((relays.error, relays.detail.as_deref()), (None, None));
         assert_eq!(relays.box_number, Some(2));
+        assert_eq!(relays.clock, DeviceClock::Syncing);
+        assert!(!relays.timing_inputs);
         assert_eq!(relays.accuracy_ms, None);
         // Without a link yet, a device is connecting where its profile
         // puts it.
@@ -746,7 +948,7 @@ mod tests {
     }
 
     #[test]
-    fn the_group_can_do_what_any_device_can_but_time_as_the_main_device() {
+    fn the_group_can_do_what_any_device_can_but_start_lights_of_its_own() {
         struct Can(Features);
         impl Controller for Can {
             fn now(&self) -> Timestamp {
@@ -788,8 +990,171 @@ mod tests {
                 chaos: true,
                 own_start_lights: true,
                 sectors: true,
+                speed_trap: true,
                 ..Default::default()
             }
+        );
+    }
+
+    const MS: Duration = Duration::from_millis(1);
+
+    /// Lets `seconds` of host time pass from `base`, every 250 ms each
+    /// device in `clocks` answering within `width` with its clock ahead of
+    /// the host's by its offset, and the group taking the samples.
+    fn run_clocks(
+        group: &mut DeviceGroup,
+        base: Instant,
+        from: Duration,
+        seconds: u64,
+        width: Duration,
+        clocks: &[(&Fake, Duration)],
+    ) -> bool {
+        let mut changed = false;
+        let mut at = from;
+        while at < from + Duration::from_secs(seconds) {
+            for (fake, ahead) in clocks {
+                fake.answer(base, at, width, *ahead);
+            }
+            changed |= group.sync(base + at + width);
+            at += 250 * MS;
+        }
+        changed
+    }
+
+    #[test]
+    fn a_pass_on_another_device_is_put_on_the_main_device_clock_once_both_are_matched() {
+        let (main, lights) = (Fake::at(2_000), Fake::at(0));
+        let mut group = DeviceGroup::single(main_id(), main.clone());
+        group.attach(other(), lights.clone());
+        let base = Instant::now();
+        // The main device's clock is 10 s ahead of the host's, the other
+        // one's 50 s: 40 s ahead of the main device's.
+        let clocks = [
+            (&*main, Duration::from_secs(10)),
+            (&*lights, Duration::from_secs(50)),
+        ];
+        let pass = |at| TrackEvent::Pass { lane: 1, at };
+        let on_other = Timestamp::from_millis(51_000);
+        // Until matched, as of its arrival.
+        run_clocks(&mut group, base, Duration::ZERO, 1, 2 * MS, &clocks);
+        assert_eq!(group.clock(&other()), (DeviceClock::Syncing, None));
+        assert_eq!(
+            group.race_event(&other(), pass(on_other)),
+            pass(Timestamp::from_millis(2_000))
+        );
+        assert!(run_clocks(
+            &mut group,
+            base,
+            Duration::from_secs(1),
+            3,
+            2 * MS,
+            &clocks
+        ));
+        let TrackEvent::Pass { at, .. } = group.race_event(&other(), pass(on_other)) else {
+            panic!("a pass expected");
+        };
+        let expected = Timestamp::from_millis(11_000);
+        let off = at.since(expected).or(expected.since(at)).unwrap();
+        assert!(off <= MS, "{at:?} is {off:?} off");
+        // Each clock to within half its round trip: 1 ms each.
+        assert_eq!(group.clock(&other()), (DeviceClock::Synced, Some(2)));
+        assert_eq!(group.clock(&main_id()), (DeviceClock::Main, None));
+        // The main device's own times stay as they are.
+        assert_eq!(group.race_event(&main_id(), pass(on_other)), pass(on_other));
+        // Nothing to show changes while the samples stay alike.
+        assert!(!run_clocks(
+            &mut group,
+            base,
+            Duration::from_secs(4),
+            2,
+            2 * MS,
+            &clocks
+        ));
+    }
+
+    #[test]
+    fn a_device_attached_again_is_matched_anew() {
+        let (main, lights) = (Fake::at(2_000), Fake::at(0));
+        let mut group = DeviceGroup::single(main_id(), main.clone());
+        group.attach(other(), lights.clone());
+        let base = Instant::now();
+        let clocks = [(&*main, Duration::ZERO), (&*lights, Duration::from_secs(5))];
+        run_clocks(&mut group, base, Duration::ZERO, 4, 2 * MS, &clocks);
+        assert_eq!(group.clock(&other()).0, DeviceClock::Synced);
+        // It may come back with another clock.
+        group.attach(other(), lights.clone());
+        assert_eq!(group.clock(&other()), (DeviceClock::Syncing, None));
+        let chaos = TrackEvent::Chaos {
+            lane: None,
+            at: Timestamp::from_millis(9_000),
+        };
+        assert_eq!(
+            group.race_event(&other(), chaos),
+            TrackEvent::Chaos {
+                lane: None,
+                at: Timestamp::from_millis(2_000)
+            }
+        );
+        // So does the main device, and the others' times wait for it.
+        run_clocks(&mut group, base, Duration::from_secs(4), 4, 2 * MS, &clocks);
+        assert_eq!(group.clock(&other()).0, DeviceClock::Synced);
+        group.attach(main_id(), main.clone());
+        assert_eq!(group.clock(&other()), (DeviceClock::Syncing, None));
+    }
+
+    #[test]
+    fn a_device_without_clock_samples_counts_as_of_arrival() {
+        let (main, lights) = (Fake::at(2_000), Fake::at(0));
+        let mut group = DeviceGroup::single(main_id(), main.clone());
+        group.attach(other(), lights.clone());
+        let base = Instant::now();
+        // Only the main device answers.
+        let clocks = [(&*main, Duration::ZERO)];
+        run_clocks(&mut group, base, Duration::ZERO, 4, 2 * MS, &clocks);
+        assert_eq!(group.clock(&other()).0, DeviceClock::Syncing);
+        assert!(run_clocks(
+            &mut group,
+            base,
+            Duration::from_secs(4),
+            2,
+            2 * MS,
+            &clocks
+        ));
+        assert_eq!(group.clock(&other()), (DeviceClock::Unsynced, None));
+        // One that starts to answer is matched after all.
+        let clocks = [(&*main, Duration::ZERO), (&*lights, Duration::ZERO)];
+        run_clocks(&mut group, base, Duration::from_secs(6), 4, 2 * MS, &clocks);
+        assert_eq!(group.clock(&other()).0, DeviceClock::Synced);
+    }
+
+    #[test]
+    fn devices_say_whether_they_have_timing_inputs() {
+        let track = track_with(vec![usb_box("relays", 2), usb_box("gate", 3)]);
+        let mut timed = track.clone();
+        timed.lanes[0].timing_points = vec![slotpilot_store::TimingPoint {
+            sensor: Some(slotpilot_store::InputPin {
+                device: id("gate"),
+                ..track.lanes[0].sensor.unwrap()
+            }),
+        }];
+        assert!(has_timing_inputs(&timed, main_id()));
+        assert!(!has_timing_inputs(&timed, id("relays")));
+        assert!(has_timing_inputs(&timed, id("gate")));
+        assert!(!has_timing_inputs(&track, id("gate")));
+        let mut group = DeviceGroup::single(main_id(), Fake::at(0));
+        group.set_track(&timed);
+        let listed = device_list(&timed, &[], &group);
+        let shown: Vec<_> = listed
+            .iter()
+            .map(|device| (device.clock, device.timing_inputs))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (DeviceClock::Main, true),
+                (DeviceClock::Syncing, false),
+                (DeviceClock::Syncing, true)
+            ]
         );
     }
 }

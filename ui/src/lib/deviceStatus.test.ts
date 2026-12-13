@@ -31,6 +31,8 @@ const due: DeviceStatus = {
   state: 'connected',
   error: null,
   detail: null,
+  clock: 'main',
+  timing_inputs: true,
   accuracy_ms: null,
 };
 
@@ -41,6 +43,7 @@ const relays: DeviceStatus = {
   kind: 'osrp_tcp',
   main: false,
   on_failure: 'warn',
+  clock: 'synced',
   port: null,
   state: 'connecting',
 };

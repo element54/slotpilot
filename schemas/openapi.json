@@ -2624,6 +2624,16 @@
         ],
         "type": "object"
       },
+      "DeviceClock": {
+        "description": "How a device's clock is matched to the main device's, whose clock\ntimes the race.",
+        "enum": [
+          "main",
+          "synced",
+          "syncing",
+          "unsynced"
+        ],
+        "type": "string"
+      },
       "DeviceDiagnosticsDto": {
         "description": "A device of the track profile as the page for testing it shows it. Only\na connected device has a clock, levels and information.",
         "properties": {
@@ -2674,7 +2684,7 @@
         "description": "A device of the chosen track profile and how the connection to it\nstands.",
         "properties": {
           "accuracy_ms": {
-            "description": "How closely its times are put on the main device's clock, in ms\n(plus or minus); `None` for the main device, and for now for every\ndevice, as no other device's clock is used yet.",
+            "description": "How closely its times are put on the main device's clock, in ms\n(plus or minus), once its clock is matched: its own error and the\nmain device's added; `None` for the main device and for a device\nwhose clock is not matched.",
             "format": "int32",
             "minimum": 0,
             "type": [
@@ -2697,6 +2707,10 @@
               "integer",
               "null"
             ]
+          },
+          "clock": {
+            "$ref": "#/components/schemas/DeviceClock",
+            "description": "How its clock is matched to the main device's."
           },
           "detail": {
             "description": "The system's own words about the failure, for finding the cause.",
@@ -2745,6 +2759,10 @@
           "state": {
             "$ref": "#/components/schemas/DeviceState"
           },
+          "timing_inputs": {
+            "description": "Whether it has timing inputs (start/finish, refuel, timing point or\nspeed trap sensors), whose times depend on its clock.",
+            "type": "boolean"
+          },
           "uid": {
             "description": "The uid of a device the track profile names by it.",
             "type": [
@@ -2766,6 +2784,8 @@
           "box_number",
           "address",
           "uid",
+          "clock",
+          "timing_inputs",
           "accuracy_ms"
         ],
         "type": "object"

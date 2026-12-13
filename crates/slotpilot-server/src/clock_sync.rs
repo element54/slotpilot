@@ -28,9 +28,6 @@
 //! device's counter. Everything here is plain arithmetic, so it is tested
 //! without devices.
 
-// Nothing calls it yet: the device group takes it up next.
-#![allow(dead_code)]
-
 use std::time::Duration;
 
 use slotpilot_core::Timestamp;
@@ -218,6 +215,7 @@ impl ClockSync {
 
     /// The accuracy to show at host time `now`: the worst over the last
     /// 10 s, rounded up to whole ms; `None` before the first sample.
+    #[cfg(test)]
     pub fn accuracy_ms(&self, now: u64) -> Option<u64> {
         self.published(now).map(ceil_ms)
     }

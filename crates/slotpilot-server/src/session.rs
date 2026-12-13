@@ -2535,6 +2535,12 @@ impl Session {
         &self.devices
     }
 
+    /// Matches the devices' clocks to the main device's with their
+    /// newest clock samples; see [`DeviceGroup::sync`].
+    pub fn sync_clocks(&mut self, host_now: std::time::Instant) -> bool {
+        self.devices.sync(host_now)
+    }
+
     /// Device `id` is no longer connected for now; see
     /// [`DeviceGroup::detach`].
     pub fn detach_device(&mut self, id: &DeviceId) {
@@ -3995,7 +4001,7 @@ impl Session {
         let profile = self.profile();
         Status {
             speech,
-            devices: crate::devices::device_list(&self.track, links),
+            devices: crate::devices::device_list(&self.track, links, &self.devices),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             mini: self.mini,
             penalty_rules: PenaltyRulesDto {

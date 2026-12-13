@@ -614,11 +614,35 @@ pub struct DeviceDto {
     /// The uid of a device the track profile names by it.
     #[schema(required = true)]
     pub uid: Option<String>,
+    /// How its clock is matched to the main device's.
+    pub clock: DeviceClock,
+    /// Whether it has timing inputs (start/finish, refuel, timing point or
+    /// speed trap sensors), whose times depend on its clock.
+    pub timing_inputs: bool,
     /// How closely its times are put on the main device's clock, in ms
-    /// (plus or minus); `None` for the main device, and for now for every
-    /// device, as no other device's clock is used yet.
+    /// (plus or minus), once its clock is matched: its own error and the
+    /// main device's added; `None` for the main device and for a device
+    /// whose clock is not matched.
     #[schema(required = true)]
     pub accuracy_ms: Option<u32>,
+}
+
+/// How a device's clock is matched to the main device's, whose clock
+/// times the race.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceClock {
+    /// It is the main device.
+    Main,
+    /// Its times are put on the main device's clock.
+    Synced,
+    /// Its clock is being matched (a few seconds after it connects, or
+    /// while it is not connected); its events count as of when they
+    /// arrive until then.
+    Syncing,
+    /// Its clock cannot be matched, as it (or the main device) gives no
+    /// clock samples: its events count as of when they arrive.
+    Unsynced,
 }
 
 /// How the connection to a device stands.
@@ -1641,6 +1665,8 @@ mod tests {
                     box_number: None,
                     address: None,
                     uid: None,
+                    clock: DeviceClock::Main,
+                    timing_inputs: true,
                     accuracy_ms: None,
                 },
                 DeviceDto {
@@ -1656,7 +1682,9 @@ mod tests {
                     box_number: None,
                     address: Some("10.0.0.5:7350".into()),
                     uid: None,
-                    accuracy_ms: None,
+                    clock: DeviceClock::Synced,
+                    timing_inputs: true,
+                    accuracy_ms: Some(2),
                 },
             ],
             speech: SpeechDto {
@@ -1716,6 +1744,8 @@ mod tests {
                         "box_number": null,
                         "address": null,
                         "uid": null,
+                        "clock": "main",
+                        "timing_inputs": true,
                         "accuracy_ms": null
                     },
                     {
@@ -1731,7 +1761,9 @@ mod tests {
                         "box_number": null,
                         "address": "10.0.0.5:7350",
                         "uid": null,
-                        "accuracy_ms": null
+                        "clock": "synced",
+                        "timing_inputs": true,
+                        "accuracy_ms": 2
                     }
                 ],
                 "speech": {

@@ -126,6 +126,9 @@ const LIVE_INTERVAL: Duration = Duration::from_millis(100);
 /// How often the start lights on the controller are brought up to date, so
 /// that they go out within milliseconds of the start.
 const LIGHTS_INTERVAL: Duration = Duration::from_millis(10);
+/// How often the devices' clocks are matched with their newest clock
+/// samples, also in setup, so they are matched before the start.
+const SYNC_INTERVAL: Duration = Duration::from_millis(250);
 /// How long a shutdown waits for the answers under way and for the
 /// controller to close.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
@@ -397,6 +400,16 @@ async fn serve(
         loop {
             interval.tick().await;
             lights_app.switch_lights();
+        }
+    });
+
+    let sync_app = app.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(SYNC_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            sync_app.sync_clocks();
         }
     });
 

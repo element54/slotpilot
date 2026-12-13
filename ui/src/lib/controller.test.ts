@@ -25,6 +25,8 @@ const legacy: DeviceStatus = {
   state: 'connected',
   error: null,
   detail: null,
+  clock: 'main',
+  timing_inputs: true,
   accuracy_ms: null,
 };
 

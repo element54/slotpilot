@@ -3306,6 +3306,12 @@ export interface components {
       password: string;
     };
     /**
+     * @description How a device's clock is matched to the main device's, whose clock
+     *     times the race.
+     * @enum {string}
+     */
+    DeviceClock: 'main' | 'synced' | 'syncing' | 'unsynced';
+    /**
      * @description A device of the track profile as the page for testing it shows it. Only
      *     a connected device has a clock, levels and information.
      */
@@ -3327,8 +3333,9 @@ export interface components {
       /**
        * Format: int32
        * @description How closely its times are put on the main device's clock, in ms
-       *     (plus or minus); `None` for the main device, and for now for every
-       *     device, as no other device's clock is used yet.
+       *     (plus or minus), once its clock is matched: its own error and the
+       *     main device's added; `None` for the main device and for a device
+       *     whose clock is not matched.
        */
       accuracy_ms: number | null;
       /**
@@ -3342,6 +3349,8 @@ export interface components {
        *     the one found once connected.
        */
       box_number: number | null;
+      /** @description How its clock is matched to the main device's. */
+      clock: components['schemas']['DeviceClock'];
       /** @description The system's own words about the failure, for finding the cause. */
       detail: string | null;
       error: components['schemas']['ControllerError'] | null;
@@ -3360,6 +3369,11 @@ export interface components {
       /** @description The serial port of a controller that has one. */
       port: string | null;
       state: components['schemas']['DeviceState'];
+      /**
+       * @description Whether it has timing inputs (start/finish, refuel, timing point or
+       *     speed trap sensors), whose times depend on its clock.
+       */
+      timing_inputs: boolean;
       /** @description The uid of a device the track profile names by it. */
       uid: string | null;
     };

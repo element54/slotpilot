@@ -740,6 +740,16 @@ impl App {
         to_json(&ServerMessage::Status(Box::new(self.status())))
     }
 
+    /// Matches the devices' clocks to the main device's with their
+    /// newest clock samples, and sends the status if what it shows of
+    /// them changed. Called every 250 ms, also in setup.
+    pub fn sync_clocks(&self) {
+        let changed = self.session().sync_clocks(Instant::now());
+        if changed {
+            self.publish_status();
+        }
+    }
+
     /// Sends the status to every browser if it changed since it was last
     /// sent.
     fn publish_status(&self) {
@@ -892,7 +902,7 @@ impl App {
                 id: snapshot.track.id.clone(),
                 name: snapshot.track.name.clone(),
             },
-            devices: device_list(&track, &self.link_statuses())
+            devices: device_list(&track, &self.link_statuses(), &group)
                 .into_iter()
                 .map(|device| {
                     let controller = group
@@ -1860,6 +1870,8 @@ pub(crate) mod tests {
                 "box_number": null,
                 "address": null,
                 "uid": null,
+                "clock": "main",
+                "timing_inputs": true,
                 "accuracy_ms": null
             }])
         );
@@ -2293,18 +2305,14 @@ pub(crate) mod tests {
     #[test]
     fn start_waits_for_a_device_refused_for_its_wiring() {
         let (app, _events, folder) = app();
-        // A sensor on the lights' device works from a later version.
-        let track = THREE_DUES_TRACK.replacen(
-            r#""sensor": {"device": "due", "input": 2"#,
-            r#""sensor": {"device": "lights", "input": 2"#,
-            1,
-        );
+        // The lights' board has too few outputs for its lamps.
+        let track = THREE_DUES_TRACK.replacen("/dev/ttyACM2", "/dev/small", 1);
         fs::write(folder.path().join("tracks/three.json"), track).unwrap();
         app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
         app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
             .unwrap();
         let boards = spawn_fake_dues(&app);
-        boards_by_port(&boards, 2);
+        boards_by_port(&boards, 3);
         let status = wait_for_status(&app, |s| {
             s["devices"][0]["state"] == "connected"
                 && s["devices"][1]["state"] == "connected"
@@ -2968,7 +2976,7 @@ pub(crate) mod tests {
                 "id": "relays", "name": "Relays", "kind": "osrp_tcp", "main": false,
                 "on_failure": "warn", "state": "connecting", "error": null, "detail": null,
                 "port": null, "box_number": null, "address": "10.0.0.5:7350", "uid": null,
-                "accuracy_ms": null
+                "clock": "syncing", "timing_inputs": false, "accuracy_ms": null
             })
         );
         // A device that only warns when it fails does not hold the start.
