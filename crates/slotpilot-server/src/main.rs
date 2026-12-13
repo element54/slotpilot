@@ -310,6 +310,7 @@ async fn serve(controller_log_folder: Option<PathBuf>, open_browser: bool) {
         .name("controller".into())
         .spawn(move || {
             connector::run(
+                &DeviceId::main(),
                 link_app.link(),
                 &link_app,
                 &sim,

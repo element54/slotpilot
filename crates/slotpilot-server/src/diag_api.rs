@@ -977,7 +977,7 @@ mod tests {
         let at = slotpilot_core::Timestamp::from_millis(clock_ms);
         let mut updates = f.app.subscribe();
         f.app
-            .track_event(slotpilot_cc::TrackEvent::Pass { lane: 0, at });
+            .main_event(slotpilot_cc::TrackEvent::Pass { lane: 0, at });
         let _snapshot = updates.try_recv().unwrap();
         let probe: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         let ack = json!({"type": "probe_ack", "id": probe["id"], "display": "tv"});

@@ -104,7 +104,7 @@ mod tests {
         app.handle(r#"{"type":"start"}"#, staff).unwrap();
         app.handle(r#"{"type":"sim_pass","lane":0}"#, staff)
             .unwrap();
-        app.track_event(events.try_recv().unwrap());
+        app.main_event(events.try_recv().unwrap());
         app.handle(r#"{"type":"pause"}"#, staff).unwrap();
 
         let (status, body) = get_run(&service).await;
@@ -131,7 +131,7 @@ mod tests {
         app.handle(r#"{"type":"start"}"#, staff).unwrap();
         app.handle(r#"{"type":"sim_pass","lane":0}"#, staff)
             .unwrap();
-        app.track_event(events.try_recv().unwrap());
+        app.main_event(events.try_recv().unwrap());
         let (status, body) = get_run(&service).await;
         assert_eq!(status, StatusCode::OK);
         crate::openapi::assert_matches(json!({"$ref": "#/components/schemas/LiveRun"}), &body);

@@ -25,7 +25,7 @@ use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
-use crate::devices::{DeviceGroup, DeviceId};
+use crate::devices::{DeviceEvent, DeviceGroup, DeviceId};
 use crate::protocol::{
     ClientMessage, ControllerDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
     Snapshot, SpeechDto, Status,
@@ -996,10 +996,22 @@ impl App {
             )
     }
 
-    pub fn track_event(&self, event: TrackEvent) {
+    /// Hands a track event of the main device to the race.
+    #[cfg(test)]
+    pub(crate) fn main_event(&self, event: TrackEvent) {
+        self.track_event(DeviceEvent {
+            device: &DeviceId::main(),
+            event,
+        });
+    }
+
+    /// Hands a device's track event to the race, its times put on the
+    /// main device's clock.
+    pub fn track_event(&self, DeviceEvent { device, event }: DeviceEvent) {
         let received = Instant::now();
         let pass = {
             let mut session = self.session();
+            let event = session.devices().race_event(device, event);
             // The controller clock of its latest answer, which brought it.
             let now = session.devices().now();
             session.track_event(event);
@@ -1251,11 +1263,11 @@ impl App {
 }
 
 impl Target for App {
-    fn attach(&self, controller: Arc<dyn Controller>) {
+    fn attach(&self, device: &DeviceId, controller: Arc<dyn Controller>) {
         let info = controller.info();
         let track = {
             let mut session = self.session();
-            session.attach_device(DeviceId::main(), controller);
+            session.attach_device(device.clone(), controller);
             session.track().id.clone()
         };
         self.remember_pins(&info, Some(&track));
@@ -1267,8 +1279,8 @@ impl Target for App {
         self.publish();
     }
 
-    fn event(&self, event: TrackEvent) {
-        self.track_event(event);
+    fn event(&self, device: &DeviceId, event: TrackEvent) {
+        self.track_event(DeviceEvent { device, event });
     }
 
     fn lost(&self) {
@@ -1571,14 +1583,14 @@ pub(crate) mod tests {
     fn the_pins_of_a_device_are_known_after_it_connected() {
         let (app, _events, _folder) = app();
         assert_eq!(app.known_pins(Some("standard"), None), None);
-        app.attach(Arc::new(NamedPins));
+        app.attach(&DeviceId::main(), Arc::new(NamedPins));
         let by_track = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(by_track.device_id, "F00D");
         assert_eq!(by_track.pins[0].label, "DI1");
         assert_eq!(app.known_pins(None, Some("F00D")), Some(by_track));
         assert_eq!(app.known_pins(None, Some("BEEF")), None);
         // The simulator names none and changes nothing.
-        app.attach(Simulator::new(2).1.controller);
+        app.attach(&DeviceId::main(), Simulator::new(2).1.controller);
         assert!(app.known_pins(Some("standard"), None).is_some());
     }
 
@@ -1599,7 +1611,7 @@ pub(crate) mod tests {
             max_missed: 3,
         };
         let usb_box = usbbox::start(fake, WiringConfig::new(vec![]), timing).unwrap();
-        app.attach(usb_box.controller.clone());
+        app.attach(&DeviceId::main(), usb_box.controller.clone());
         let known = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(known.device_id, "legacy-usb-box:3");
         assert_eq!(known.pins.len(), 12);
@@ -1627,7 +1639,7 @@ pub(crate) mod tests {
             due::Timing::default(),
         )
         .unwrap();
-        app.attach(legacy.controller.clone());
+        app.attach(&DeviceId::main(), legacy.controller.clone());
         let known = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(known.device_id, "legacy-due:/dev/ttyACM0");
         assert_eq!(known.pins.len(), 47);
@@ -1637,7 +1649,7 @@ pub(crate) mod tests {
     #[test]
     fn diagnostics_carry_the_names_of_the_pins() {
         let (app, _events, _folder) = app();
-        app.attach(Arc::new(NamedPins));
+        app.attach(&DeviceId::main(), Arc::new(NamedPins));
         let info = app.diagnostics().info.unwrap();
         assert_eq!(info.device_id.as_deref(), Some("F00D"));
         assert_eq!(info.pins[0].label, "DI1");
@@ -1763,6 +1775,7 @@ pub(crate) mod tests {
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
+                &DeviceId::main(),
                 thread_app.link(),
                 &thread_app,
                 &sim,
@@ -1846,7 +1859,7 @@ pub(crate) mod tests {
         assert!(!app.diagnostics().latency_on);
         let mut updates = app.subscribe();
         let at = app.session().devices().now();
-        app.track_event(TrackEvent::Pass { lane: 1, at });
+        app.main_event(TrackEvent::Pass { lane: 1, at });
         let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(first["type"], "snapshot");
         assert!(updates.try_recv().is_err());
@@ -1855,7 +1868,7 @@ pub(crate) mod tests {
         // longer count.
         app.set_latency(true);
         assert!(app.diagnostics().latency_on);
-        app.track_event(TrackEvent::Pass { lane: 1, at });
+        app.main_event(TrackEvent::Pass { lane: 1, at });
         let _snapshot = updates.try_recv().unwrap();
         let probe: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         app.set_latency(false);
@@ -1871,7 +1884,7 @@ pub(crate) mod tests {
         app.set_latency(true);
         let mut updates = app.subscribe();
         let at = app.session().devices().now();
-        app.track_event(TrackEvent::Pass { lane: 1, at });
+        app.main_event(TrackEvent::Pass { lane: 1, at });
         let first: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
         assert_eq!(first["type"], "snapshot");
         let probe: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
@@ -1974,7 +1987,7 @@ pub(crate) mod tests {
         for lane in [0, 1, 0, 1] {
             let pass = json!({"type": "sim_pass", "lane": lane});
             app.handle(&pass.to_string(), STAFF).unwrap();
-            app.track_event(events.try_recv().unwrap());
+            app.main_event(events.try_recv().unwrap());
         }
         let penalty = json!({"type": "give_penalty", "lane": 0, "name": "Pushing",
                              "penalty": {"kind": "time", "time_ms": 5000}});
@@ -2013,7 +2026,7 @@ pub(crate) mod tests {
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         app.handle(r#"{"type":"sim_pass","lane":1}"#, STAFF)
             .unwrap();
-        app.track_event(events.try_recv().unwrap());
+        app.main_event(events.try_recv().unwrap());
         app.tick();
         assert!(db.lock().unwrap().journal().unwrap().len() >= 4);
         assert!(db.lock().unwrap().journal_clock().unwrap().is_some());
@@ -2260,7 +2273,7 @@ pub(crate) mod tests {
         // A chaos button stops the track.
         app.handle(r#"{"type":"sim_chaos","lane":1}"#, STAFF)
             .unwrap();
-        app.track_event(events.try_recv().unwrap());
+        app.main_event(events.try_recv().unwrap());
         let state = snapshot(&app);
         assert_eq!(state["state"], "paused");
         assert_eq!(state["track_power"], false);
@@ -2284,7 +2297,7 @@ pub(crate) mod tests {
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         app.handle(r#"{"type":"sim_chaos","lane":0}"#, STAFF)
             .unwrap();
-        app.track_event(events.try_recv().unwrap());
+        app.main_event(events.try_recv().unwrap());
         let state = snapshot(&app);
         assert_eq!(state["state"], "paused");
         assert_eq!(state["chaos_switches"], json!([0]));
@@ -2294,7 +2307,7 @@ pub(crate) mod tests {
         );
         app.handle(r#"{"type":"sim_chaos","lane":0}"#, STAFF)
             .unwrap();
-        app.track_event(events.try_recv().unwrap());
+        app.main_event(events.try_recv().unwrap());
         let state = snapshot(&app);
         assert_eq!(state["state"], "running");
         assert_eq!(state["chaos_switches"], json!([]));
@@ -2440,6 +2453,7 @@ pub(crate) mod tests {
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
+                &DeviceId::main(),
                 thread_app.link(),
                 &thread_app,
                 &sim,

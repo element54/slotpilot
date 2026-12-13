@@ -28,6 +28,7 @@ use slotpilot_cc_wiring::{
 use slotpilot_store::{ChaosKind, ControllerChoice, LaneRefuel, SpeedTrap, TrackProfile};
 
 use crate::controller_log::ControllerLog;
+use crate::devices::DeviceId;
 use crate::protocol::{ControllerDto, ControllerError, ControllerState};
 
 /// How long to wait between attempts to open a controller that failed.
@@ -663,9 +664,11 @@ impl Link {
 /// Where the connection thread sends what it learns; the service's
 /// [`crate::app::App`].
 pub trait Target: Send + 'static {
-    /// The controller is connected; its events and time count from now on.
-    fn attach(&self, controller: Arc<dyn Controller>);
-    fn event(&self, event: TrackEvent);
+    /// The controller of `device` is connected; its events and time count
+    /// from now on.
+    fn attach(&self, device: &DeviceId, controller: Arc<dyn Controller>);
+    /// `device` reported `event`, on its own clock.
+    fn event(&self, device: &DeviceId, event: TrackEvent);
     /// The connection broke.
     fn lost(&self);
     /// The state of the connection changed.
@@ -1061,10 +1064,12 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
     })
 }
 
-/// Keeps the connection to the wanted controller until `link` is stopped.
-/// `sim` and `simulator` are the simulator and its connection, used
-/// whenever it is wanted; `retry` is how long to wait after a failure.
+/// Keeps the connection to the wanted controller, device `id` of the
+/// track, until `link` is stopped. `sim` and `simulator` are the
+/// simulator and its connection, used whenever it is wanted; `retry` is
+/// how long to wait after a failure.
 pub fn run(
+    id: &DeviceId,
     link: &Link,
     target: &impl Target,
     sim: &Simulator,
@@ -1080,7 +1085,7 @@ pub fn run(
             // simulator, so that the controller it had closes.
             tracing::info!("controller handed to the connector test");
             last_failure = None;
-            target.attach(simulator.controller.clone());
+            target.attach(id, simulator.controller.clone());
             target.changed();
             link.wait_for_change(generation, None);
             continue;
@@ -1090,10 +1095,10 @@ pub fn run(
                 tracing::info!("controller: simulator, {options:?}");
                 sim.configure(options);
                 last_failure = None;
-                target.attach(simulator.controller.clone());
+                target.attach(id, simulator.controller.clone());
                 link.set_state(generation, State::Connected);
                 target.changed();
-                read(link, generation, &simulator.events, target, &mut || {});
+                read(id, link, generation, &simulator.events, target, &mut || {});
             }
             Wanted::Unusable(kind, error, detail) => {
                 tracing::warn!(
@@ -1131,7 +1136,7 @@ pub fn run(
                         (None, None) => tracing::info!("controller connected: {device:?}"),
                     }
                     last_failure = None;
-                    target.attach(connection.controller.clone());
+                    target.attach(id, connection.controller.clone());
                     let found = Found {
                         box_number,
                         address,
@@ -1151,7 +1156,7 @@ pub fn run(
                         }
                     };
                     keep();
-                    let how = read(link, generation, &connection.events, target, &mut keep);
+                    let how = read(id, link, generation, &connection.events, target, &mut keep);
                     if let Some(osrp) = &device_session {
                         // Another controller is wanted, or this one is gone:
                         // BYE, so the device is safe and free to be greeted
@@ -1269,6 +1274,7 @@ enum Read {
 /// Hands the events over until another controller is wanted or the
 /// connection ends.
 fn read(
+    device: &DeviceId,
     link: &Link,
     generation: u64,
     events: &Receiver<TrackEvent>,
@@ -1280,7 +1286,7 @@ fn read(
         match events.recv_timeout(CHECK_EVERY) {
             Ok(event) => {
                 tracing::debug!("track event: {event:?}");
-                target.event(event);
+                target.event(device, event);
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return Read::Lost,
@@ -1360,11 +1366,11 @@ pub(crate) mod tests {
     );
 
     impl Target for Recorder {
-        fn attach(&self, controller: Arc<dyn Controller>) {
+        fn attach(&self, _device: &DeviceId, controller: Arc<dyn Controller>) {
             *self.1.lock().unwrap() = Some(controller);
             let _ = self.0.lock().unwrap().send(Report::Attached);
         }
-        fn event(&self, event: TrackEvent) {
+        fn event(&self, _device: &DeviceId, event: TrackEvent) {
             let _ = self.0.lock().unwrap().send(Report::Event(event));
         }
         fn lost(&self) {
@@ -2052,6 +2058,7 @@ pub(crate) mod tests {
             let thread = thread::spawn(move || {
                 let target = Recorder(Mutex::new(sender), Mutex::new(None), thread_kept);
                 run(
+                    &DeviceId::main(),
                     &thread_link,
                     &target,
                     &thread_sim,
