@@ -49,6 +49,11 @@ uuid = "1"
 # libdbus, which btleplug uses on Linux, compiled from bundled sources, so
 # no libdbus-1-dev or pkg-config is needed (as SQLite with `bundled`).
 dbus = { version = "0.9", features = ["vendored"] }
+# The Raspberry Pi's GPIO pins through Linux' character device, in pure Rust
+# (no libgpiod), and the clock of its edge times.
+gpiocdev = "0.8"
+gpiocdev-uapi = "0.7"
+rustix = { version = "1", features = ["time"] }
 jsonschema = { version = "0.64", default-features = false }
 qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
 # Pure Rust deflate, so it builds anywhere without a C compiler.

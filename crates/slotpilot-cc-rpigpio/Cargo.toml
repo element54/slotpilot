@@ -1,0 +1,28 @@
+[package]
+name = "slotpilot-cc-rpigpio"
+description = "Circuit Connector for the GPIO pins of the Raspberry Pi the service runs on."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+slotpilot-core.workspace = true
+slotpilot-cc.workspace = true
+slotpilot-cc-wiring.workspace = true
+tracing.workspace = true
+
+# The pins are reached through Linux' GPIO character device; on every other
+# system the crate builds too, and opening says that there are none.
+[target.'cfg(target_os = "linux")'.dependencies]
+gpiocdev.workspace = true
+gpiocdev-uapi.workspace = true
+rustix.workspace = true
+
+[features]
+# Fake pins, for tests of crates that use this connector.
+fake = []
