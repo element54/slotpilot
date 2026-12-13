@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import trackSchema from '../../../schemas/slotpilot.track.v1.schema.json';
 import type { BleDevice, OsrpDevice } from './api';
 import {
+  OSRP_TCP_PORT,
   bleDeviceName,
   isOsrp,
   sortBleDevices,
@@ -92,5 +94,14 @@ describe('devices over Bluetooth LE', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('OSRP_TCP_PORT', () => {
+  it('is the default the track schema states, as the service has it', () => {
+    const atAddress = trackSchema.properties.controller.oneOf.find(
+      (choice) => choice.properties.kind.const === 'osrp_tcp' && 'host' in choice.properties,
+    );
+    expect(atAddress?.properties).toMatchObject({ port: { default: OSRP_TCP_PORT } });
   });
 });

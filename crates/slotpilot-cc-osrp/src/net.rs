@@ -8,9 +8,6 @@ use slotpilot_cc_wiring::WiringConfig;
 
 use crate::device::{OpenError, Osrp, Timing, start_resuming};
 
-/// The port a device listens on unless configured otherwise.
-pub const TCP_PORT: u16 = 7350;
-
 /// How long one attempt to connect to an address may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 

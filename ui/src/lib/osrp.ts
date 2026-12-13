@@ -13,7 +13,9 @@ export function isOsrp(kind: string): kind is OsrpKind {
   return kind === 'osrp_serial' || kind === 'osrp_tcp' || kind === 'osrp_ble';
 }
 
-/** The port an OSRP device listens on unless configured otherwise. */
+/** The port an OSRP device listens on unless configured otherwise; the
+ * same as `OSRP_TCP_PORT` in the store (Rust), tested against the track
+ * schema's `default` for it. */
 export const OSRP_TCP_PORT = 7350;
 
 /** How an OSRP device on the network is named: at an address or by uid. */

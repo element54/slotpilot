@@ -213,7 +213,10 @@ pub enum ControllerChoice {
     OsrpBle { uid: String, watchdog_ms: u32 },
 }
 
-/// The port an OSRP device listens on unless configured otherwise.
+/// The port an OSRP device listens on unless configured otherwise
+/// (section 3 of the OSRP specification). The only one in the service;
+/// the track schema's `default` and the UI's `OSRP_TCP_PORT` are tested
+/// against it.
 pub const OSRP_TCP_PORT: u16 = 7350;
 
 /// How long an OSRP device waits without a word from the service before

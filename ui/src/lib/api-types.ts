@@ -5624,7 +5624,10 @@ export interface components {
             host: string;
             /** @constant */
             kind: 'osrp_tcp';
-            /** @description Default 7350. */
+            /**
+             * @description Default 7350.
+             * @default 7350
+             */
             port?: number;
             watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
           }

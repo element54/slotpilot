@@ -9691,6 +9691,7 @@
                     "const": "osrp_tcp"
                   },
                   "port": {
+                    "default": 7350,
                     "description": "Default 7350.",
                     "maximum": 65535,
                     "minimum": 1,

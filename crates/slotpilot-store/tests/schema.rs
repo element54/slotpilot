@@ -10,7 +10,7 @@
 use std::fs;
 
 use serde_json::{Value, json};
-use slotpilot_store::{ProfileDir, RaceProfile, TrackProfile};
+use slotpilot_store::{OSRP_TCP_PORT, ProfileDir, RaceProfile, TrackProfile};
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
 const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
@@ -1663,4 +1663,22 @@ fn schema_and_parser_agree_on_start_light_wiring() {
     ] {
         kind.agree(&invalid, false);
     }
+}
+
+#[test]
+fn the_track_schema_states_the_usual_osrp_port() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let at_address = schema["properties"]["controller"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|choice| {
+            choice["properties"]["kind"]["const"] == "osrp_tcp"
+                && choice["properties"]["host"].is_object()
+        })
+        .unwrap();
+    assert_eq!(
+        at_address["properties"]["port"]["default"],
+        json!(OSRP_TCP_PORT)
+    );
 }
