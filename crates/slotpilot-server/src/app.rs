@@ -20,7 +20,7 @@ use slotpilot_store::{
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::connector::{self, Link, Target};
+use crate::connector::{Link, Links, Target};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
@@ -37,8 +37,9 @@ use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices}
 pub struct App {
     session: Arc<Mutex<Session>>,
     sim: Simulator,
-    /// Which track controller is wanted and how the connection stands.
-    link: Link,
+    /// Which devices of the track are wanted and how their connections
+    /// stand.
+    links: Links,
     profile_dir: Arc<ProfileDir>,
     roster: Roster,
     updates: broadcast::Sender<String>,
@@ -291,7 +292,7 @@ impl App {
         let app = Self {
             session: Arc::new(Mutex::new(session)),
             sim,
-            link: Link::default(),
+            links: Links::default(),
             profile_dir: Arc::new(profile_dir),
             roster,
             updates,
@@ -659,8 +660,15 @@ impl App {
         self.firmware_updating.clone()
     }
 
-    pub fn link(&self) -> &Link {
-        &self.link
+    /// The link to the track's main device.
+    pub fn link(&self) -> Link {
+        self.links.main()
+    }
+
+    /// The links to every device of the track, for the threads that keep
+    /// them.
+    pub fn links(&self) -> &Links {
+        &self.links
     }
 
     /// The current snapshot as JSON.
@@ -672,7 +680,7 @@ impl App {
     /// What changes rarely, with the state of the controller connection
     /// and the speech settings.
     fn status(&self) -> Status {
-        let link = self.link.status();
+        let link = self.link().status();
         let speech = {
             let speech = self.speech.lock_or_recover();
             SpeechDto {
@@ -711,8 +719,7 @@ impl App {
             let mut session = self.session();
             // A track chosen or changed in setup may name another controller.
             let track = session.track();
-            self.link
-                .want(track.main_device().id, connector::wanted(track));
+            self.links.want(track);
             (
                 session.snapshot(),
                 session.take_announcements(),
@@ -824,7 +831,7 @@ impl App {
                 relays,
             )
         };
-        let connected = self.link.connected();
+        let connected = self.link().connected();
         let lanes = snapshot.track.lanes.len();
         let power = self
             .power_switched
@@ -843,7 +850,7 @@ impl App {
                 id: snapshot.track.id.clone(),
                 name: snapshot.track.name.clone(),
             },
-            devices: device_list(&track, &self.link.status())
+            devices: device_list(&track, &self.link().status())
                 .into_iter()
                 .map(|device| {
                     let connected = connected && device.main;
@@ -923,7 +930,7 @@ impl App {
             if !session.waits_in_setup() {
                 return Err(PowerTestError::NotInSetup);
             }
-            if !self.link.connected() {
+            if !self.link().connected() {
                 return Err(PowerTestError::NotConnected);
             }
             match relay {
@@ -1086,7 +1093,7 @@ impl App {
                 | ClientMessage::SimSector { .. }
                 | ClientMessage::SimChaos { .. }
         );
-        if simulated && !self.link.simulated() {
+        if simulated && !self.link().simulated() {
             return Err(ErrorCode::NotSimulated);
         }
         // The device answers nothing else while it checks a new image.
@@ -1095,7 +1102,8 @@ impl App {
         {
             return Err(ErrorCode::UpdateRunning);
         }
-        if matches!(message, ClientMessage::Start | ClientMessage::Resume) && !self.link.connected()
+        if matches!(message, ClientMessage::Start | ClientMessage::Resume)
+            && !self.link().connected()
         {
             return Err(ErrorCode::NotConnected);
         }
@@ -1220,6 +1228,20 @@ impl App {
         self.change(|session| session.command(command))
     }
 
+    /// The connection to device `device` of the track broke. Losing the
+    /// main device pauses what runs, as race control would, since no
+    /// passes arrive any more; for any other device its link shows it
+    /// failed.
+    pub fn device_lost(&self, device: &DeviceId) {
+        {
+            let mut session = self.session();
+            if session.track().main_device().id == *device {
+                session.connection_lost();
+            }
+        }
+        self.publish();
+    }
+
     /// Keeps the pins a connected device names, and with `track` that this
     /// track profile uses it, so the track profile editor can name the
     /// pins while the device is away. Controllers without an id or names
@@ -1306,8 +1328,12 @@ impl Target for App {
         self.track_event(DeviceEvent { device, event });
     }
 
-    fn lost(&self) {
-        self.session().connection_lost();
+    fn lost(&self, device: &DeviceId) {
+        self.device_lost(device);
+    }
+
+    fn detach(&self, device: &DeviceId) {
+        self.session().detach_device(device);
         self.publish();
     }
 
@@ -1315,32 +1341,35 @@ impl Target for App {
         self.publish();
     }
 
-    /// So far the service connects one OSRP device, so at most one
-    /// session is kept (by its link).
-    fn kept_session(&self) -> Option<crate::connector::KeptSession> {
-        let sessions = self.roster.db().osrp_sessions().unwrap_or_else(|error| {
-            tracing::error!("{error}");
-            Default::default()
-        });
-        let json = sessions.into_values().next()?;
+    /// The session kept with the OSRP device reached as `link`.
+    fn kept_session(&self, link: &str) -> Option<crate::connector::KeptSession> {
+        let json = self
+            .roster
+            .db()
+            .osrp_session(link)
+            .unwrap_or_else(|error| {
+                tracing::error!("{error}");
+                None
+            })?;
         serde_json::from_str(&json)
             .inspect_err(|error| tracing::warn!("the OSRP session kept cannot be read: {error}"))
             .ok()
     }
 
-    /// Keeps `session` as the only one, or forgets every session kept.
-    fn keep_session(&self, session: Option<&crate::connector::KeptSession>) {
+    /// Keeps `session` with the OSRP device reached as `link`, or forgets
+    /// the one kept with it.
+    fn keep_session(&self, link: &str, session: Option<&crate::connector::KeptSession>) {
         let mut db = self.roster.db();
-        let kept = db.forget_osrp_sessions().and_then(|()| match session {
+        let kept = match session {
             Some(session) => match serde_json::to_string(session) {
-                Ok(json) => db.set_osrp_session(&session.device, &json),
+                Ok(json) => db.set_osrp_session(link, &json),
                 Err(error) => {
                     tracing::error!("{error}");
                     Ok(())
                 }
             },
-            None => Ok(()),
-        });
+            None => db.forget_osrp_session(link),
+        };
         if let Err(error) = kept {
             tracing::error!("cannot keep the OSRP session: {error}");
         }
@@ -1603,16 +1632,24 @@ pub(crate) mod tests {
     #[test]
     fn the_osrp_session_is_kept_in_the_database() {
         let (app, _events, _folder) = app();
-        assert_eq!(app.kept_session(), None);
+        let link = "serial:/dev/ttyACM0";
+        assert_eq!(app.kept_session(link), None);
         let session = crate::connector::KeptSession {
-            device: "serial:/dev/ttyACM0".into(),
+            device: link.into(),
             uid: "F00D".into(),
             session: "5E55000000000001".into(),
         };
-        app.keep_session(Some(&session));
-        assert_eq!(app.kept_session(), Some(session));
-        app.keep_session(None);
-        assert_eq!(app.kept_session(), None);
+        let other = crate::connector::KeptSession {
+            device: "ble:BEEF".into(),
+            ..session.clone()
+        };
+        app.keep_session(link, Some(&session));
+        app.keep_session("ble:BEEF", Some(&other));
+        assert_eq!(app.kept_session(link), Some(session));
+        // Forgetting one keeps the other.
+        app.keep_session(link, None);
+        assert_eq!(app.kept_session(link), None);
+        assert_eq!(app.kept_session("ble:BEEF"), Some(other));
     }
 
     #[test]
@@ -1817,10 +1854,10 @@ pub(crate) mod tests {
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
-                thread_app.link(),
+                &thread_app.link(),
                 &thread_app,
                 &sim,
-                &simulator,
+                &simulator.into(),
                 opener,
                 Duration::from_millis(50),
             );
@@ -2551,10 +2588,10 @@ pub(crate) mod tests {
         let thread_app = app.clone();
         let thread = std::thread::spawn(move || {
             crate::connector::run(
-                thread_app.link(),
+                &thread_app.link(),
                 &thread_app,
                 &sim,
-                &simulator,
+                &simulator.into(),
                 opener,
                 Duration::from_millis(50),
             );

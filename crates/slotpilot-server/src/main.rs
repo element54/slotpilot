@@ -80,6 +80,8 @@ use std::future::IntoFuture;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+
+use slotpilot_core::LockExt;
 use std::time::Duration;
 
 use axum::Router;
@@ -347,24 +349,34 @@ async fn serve(
         std::sync::Arc::new(move || app.in_setup())
     });
 
-    // The controller the chosen track names is opened, and its blocking
-    // event channel read, on a thread of its own.
+    // Each device the chosen track names is opened, and its blocking event
+    // channel read, on a thread of its own.
+    let simulator = Arc::new(connector::SimulatorConnection::from(connection));
     let link_app = app.clone();
     let link_network = osrp_network.clone();
     let link_bluetooth = osrp_bluetooth.clone();
-    let controller_thread = std::thread::Builder::new()
-        .name("controller".into())
-        .spawn(move || {
-            connector::run(
-                link_app.link(),
-                &link_app,
-                &sim,
-                &connection,
-                connector::hardware_opener(controller_log, link_network, link_bluetooth),
-                connector::RETRY,
-            );
-        })
-        .expect("the controller thread starts");
+    // The threads, to wait for at the shutdown.
+    let controller_threads: Arc<Mutex<Vec<std::thread::JoinHandle<()>>>> = Arc::default();
+    let threads = controller_threads.clone();
+    app.links().spawn_with(move |id, link| {
+        let (app, sim, simulator, link) = (
+            link_app.clone(),
+            sim.clone(),
+            simulator.clone(),
+            link.clone(),
+        );
+        let log = controller_log
+            .as_ref()
+            .map(|log| log.for_device(id.as_str()));
+        let open = connector::hardware_opener(log, link_network.clone(), link_bluetooth.clone());
+        let spawned = std::thread::Builder::new()
+            .name(format!("controller-{id}"))
+            .spawn(move || connector::run(&link, &app, &sim, &simulator, open, connector::RETRY));
+        match spawned {
+            Ok(thread) => threads.lock_or_recover().push(thread),
+            Err(error) => tracing::error!("cannot start the thread of device {id}: {error}"),
+        }
+    });
 
     let live_app = app.clone();
     tokio::spawn(async move {
@@ -537,15 +549,25 @@ async fn serve(
     drop(server);
     let action = shutdown.asked().unwrap_or(shutdown::Action::Stop);
     tracing::info!("shutting down: {action:?}");
-    // The controller is closed (an OSRP device gets `BYE`) by the thread
-    // that keeps the connection, once it is stopped.
-    app.link().stop();
+    // Each device is closed (an OSRP device gets `BYE`) by the thread
+    // that keeps its connection, once its link is stopped.
+    app.links().stop();
+    let finished = || {
+        controller_threads
+            .lock_or_recover()
+            .iter()
+            .all(std::thread::JoinHandle::is_finished)
+    };
     let until = std::time::Instant::now() + SHUTDOWN_WAIT;
-    while !controller_thread.is_finished() && std::time::Instant::now() < until {
+    while !finished() && std::time::Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    if !controller_thread.is_finished() {
-        tracing::warn!("the controller connection did not close in time");
+    if finished() {
+        for thread in controller_threads.lock_or_recover().drain(..) {
+            let _ = thread.join();
+        }
+    } else {
+        tracing::warn!("a controller connection did not close in time");
     }
     action
 }

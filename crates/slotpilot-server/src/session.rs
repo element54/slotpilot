@@ -415,7 +415,7 @@ impl Session {
         let (Some(track), Some(race_profile)) = (tracks.first(), races.first()) else {
             return Err(SessionError::NoProfiles);
         };
-        devices.set_main(track.main_device().id);
+        devices.set_track(track);
         Ok(Self {
             track: track.clone(),
             race_profile: race_profile.clone(),
@@ -2515,10 +2515,16 @@ impl Session {
         &self.devices
     }
 
+    /// Device `id` is no longer connected for now; see
+    /// [`DeviceGroup::detach`].
+    pub fn detach_device(&mut self, id: &DeviceId) {
+        self.devices.detach(id);
+    }
+
     /// The chosen track profile is `track` from now on; the devices go by
     /// its ids.
     fn set_track(&mut self, track: TrackProfile) {
-        self.devices.set_main(track.main_device().id);
+        self.devices.set_track(&track);
         self.track = track;
     }
 

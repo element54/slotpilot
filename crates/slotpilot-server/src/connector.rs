@@ -31,7 +31,7 @@ use slotpilot_store::{
 };
 
 use crate::controller_log::ControllerLog;
-use crate::devices::DeviceId;
+use crate::devices::{DeviceId, connection_of, match_devices};
 use crate::protocol::{ControllerError, DeviceState};
 
 /// How long to wait between attempts to open a controller that failed.
@@ -562,6 +562,9 @@ struct Inner {
     stopped: bool,
     /// A connector test runs: no controller is opened meanwhile.
     suspended: bool,
+    /// Whether the device is the track's main device, for which the
+    /// simulator stands in while a connector test runs.
+    main: bool,
     /// The OSRP device connected now, for its information and settings.
     /// Held weakly, so that it never keeps a device's session alive once
     /// the connection thread and the race have let go of it; cleared too as
@@ -608,6 +611,7 @@ impl Default for Link {
                     state: State::Connected,
                     stopped: false,
                     suspended: false,
+                    main: true,
                 }),
                 Condvar::new(),
             )),
@@ -616,8 +620,39 @@ impl Default for Link {
 }
 
 impl Link {
+    /// A link to device `device` of the track, the main device if `main`,
+    /// connecting as `wanted` says once a thread keeps it.
+    pub fn new(device: DeviceId, wanted: Wanted, main: bool) -> Link {
+        Link {
+            inner: Arc::new((
+                Mutex::new(Inner {
+                    device,
+                    wanted,
+                    found: Found::default(),
+                    osrp: None,
+                    generation: 0,
+                    state: State::Connecting,
+                    stopped: false,
+                    suspended: false,
+                    main,
+                }),
+                Condvar::new(),
+            )),
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.0.lock_or_recover()
+    }
+
+    /// Whether the device is the track's main device.
+    pub fn is_main(&self) -> bool {
+        self.lock().main
+    }
+
+    /// Makes the device the track's main device, or not.
+    fn set_main(&self, main: bool) {
+        self.lock().main = main;
     }
 
     /// Asks for another controller, device `device` of the track. If it
@@ -671,8 +706,8 @@ impl Link {
     }
 
     /// Ends the thread that keeps the connection, which closes the
-    /// controller (an OSRP device's session with `BYE`): when the service
-    /// shuts down, and at the end of a test.
+    /// controller (an OSRP device's session with `BYE`): the device is no
+    /// longer wanted, the service shuts down, or a test is over.
     pub fn stop(&self) {
         let mut inner = self.lock();
         inner.stopped = true;
@@ -805,25 +840,157 @@ impl Link {
     }
 }
 
-/// Where the connection thread sends what it learns; the service's
-/// [`crate::app::App`].
-pub trait Target: Send + 'static {
+/// Starts the thread that keeps the connection of a link, to device `id`
+/// of the track ([`run`]).
+pub type Spawner = Arc<dyn Fn(&DeviceId, &Link) + Send + Sync>;
+
+/// The links to the devices of the chosen track profile, one per device,
+/// each kept by a thread of its own once [`Links::spawn_with`] says how to
+/// start one. Before a track profile is wanted, the simulator stands in as
+/// the main device.
+#[derive(Clone, Default)]
+pub struct Links {
+    inner: Arc<Mutex<LinksInner>>,
+}
+
+struct LinksInner {
+    /// Each device's id, connection and link, in the profile's order.
+    links: Vec<(DeviceId, Option<Device>, Link)>,
+    main: DeviceId,
+    spawn: Option<Spawner>,
+}
+
+impl Default for LinksInner {
+    fn default() -> LinksInner {
+        let id = crate::devices::stand_in();
+        LinksInner {
+            links: vec![(id, None, Link::default())],
+            main: id,
+            spawn: None,
+        }
+    }
+}
+
+impl Links {
+    /// Starts a thread with `spawn` for every link there is and every
+    /// one made from now on.
+    pub fn spawn_with(&self, spawn: impl Fn(&DeviceId, &Link) + Send + Sync + 'static) {
+        let spawn: Spawner = Arc::new(spawn);
+        let mut inner = self.inner.lock_or_recover();
+        for (id, _, link) in &inner.links {
+            spawn(id, link);
+        }
+        inner.spawn = Some(spawn);
+    }
+
+    /// Asks for the devices of `track`, matched with those wanted before
+    /// as [`match_devices`] does: a device that stays keeps its link under
+    /// its new id (connected anew only if it is wanted otherwise), a new
+    /// device gets a link of its own, and the link of a device no longer
+    /// wanted is stopped. So far only the main device is connected.
+    pub fn want(&self, track: &TrackProfile) {
+        let main = track.main_device();
+        self.want_devices(std::slice::from_ref(main), vec![(main.id, wanted(track))]);
+    }
+
+    /// Asks for `devices`, each wanted as `wanted` says.
+    fn want_devices(&self, devices: &[DeviceProfile], mut wanted: Vec<(DeviceId, Wanted)>) {
+        let mut inner = self.inner.lock_or_recover();
+        let old: Vec<(DeviceId, Option<Device>)> = inner
+            .links
+            .iter()
+            .map(|(id, connection, _)| (*id, connection.clone()))
+            .collect();
+        let matching = match_devices(&old, inner.main, devices);
+        let mut links = std::mem::take(&mut inner.links);
+        links.retain(|(id, _, link)| {
+            let gone = matching.gone.contains(id);
+            if gone {
+                tracing::info!("device {id} is no longer wanted");
+                link.stop();
+            }
+            !gone
+        });
+        for device in devices {
+            let Some(at) = wanted.iter().position(|(id, _)| *id == device.id) else {
+                continue;
+            };
+            let (id, wanted) = wanted.swap_remove(at);
+            let from = matching
+                .kept
+                .iter()
+                .find(|(_, to)| *to == id)
+                .and_then(|(from, _)| links.iter().position(|(old, ..)| old == from));
+            let link = match from {
+                Some(at) => {
+                    let (.., link) = links.swap_remove(at);
+                    link.set_main(device.main);
+                    link.want(id, wanted);
+                    link
+                }
+                None => {
+                    let link = Link::new(id, wanted, device.main);
+                    if let Some(spawn) = &inner.spawn {
+                        spawn(&id, &link);
+                    }
+                    link
+                }
+            };
+            inner.links.push((id, connection_of(device), link));
+            if device.main {
+                inner.main = id;
+            }
+        }
+    }
+
+    /// The link to the main device.
+    pub fn main(&self) -> Link {
+        let inner = self.inner.lock_or_recover();
+        inner
+            .links
+            .iter()
+            .find(|(id, ..)| *id == inner.main)
+            .map(|(.., link)| link.clone())
+            .expect("the main device has a link")
+    }
+
+    /// Ends the threads of every link, which close their controllers,
+    /// and starts no more: when the service shuts down, and at the end of
+    /// a test.
+    pub fn stop(&self) {
+        let mut inner = self.inner.lock_or_recover();
+        inner.spawn = None;
+        for (.., link) in &inner.links {
+            link.stop();
+        }
+    }
+}
+
+/// Where the connection threads send what they learn; the service's
+/// [`crate::app::App`]. Each thread keeps one device of the track, named
+/// by its id in the track profile.
+pub trait Target: Send + Sync + 'static {
     /// The controller of `device` is connected; its events and time count
     /// from now on.
     fn attach(&self, device: &DeviceId, controller: Arc<dyn Controller>);
     /// `device` reported `event`, on its own clock.
     fn event(&self, device: &DeviceId, event: TrackEvent);
-    /// The connection broke.
-    fn lost(&self);
-    /// The state of the connection changed.
+    /// The connection to `device` broke.
+    fn lost(&self, device: &DeviceId);
+    /// `device`, not the main device, is not connected while a connector
+    /// test has it (the simulator stands in for the main device instead).
+    fn detach(&self, device: &DeviceId);
+    /// The state of a connection changed.
     fn changed(&self);
-    /// The session with an OSRP device kept from before, e.g. before the
-    /// service restarted.
-    fn kept_session(&self) -> Option<KeptSession> {
+    /// The session with the OSRP device reached as `link`
+    /// ([`Device::link`]) kept from before, e.g. before the service
+    /// restarted.
+    fn kept_session(&self, _link: &str) -> Option<KeptSession> {
         None
     }
-    /// Keeps the session with the OSRP device now, or forgets it.
-    fn keep_session(&self, _session: Option<&KeptSession>) {}
+    /// Keeps the session with the OSRP device reached as `link` now, or
+    /// forgets it; the sessions with other devices stay kept.
+    fn keep_session(&self, _link: &str, _session: Option<&KeptSession>) {}
 }
 
 /// The session the service has with its OSRP device, kept (in the
@@ -1208,6 +1375,23 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
     })
 }
 
+/// The simulator's connection, shared by the threads of the links: a
+/// track has at most one simulator, so one thread at a time reads its
+/// events.
+pub struct SimulatorConnection {
+    controller: Arc<dyn Controller>,
+    events: Mutex<Receiver<TrackEvent>>,
+}
+
+impl From<Connection> for SimulatorConnection {
+    fn from(connection: Connection) -> SimulatorConnection {
+        SimulatorConnection {
+            controller: connection.controller,
+            events: Mutex::new(connection.events),
+        }
+    }
+}
+
 /// Keeps the connection to the wanted controller, under the id the link
 /// gives its device, until `link` is stopped. `sim` and `simulator` are the
 /// simulator and its connection, used whenever it is wanted; `retry` is
@@ -1216,7 +1400,7 @@ pub fn run(
     link: &Link,
     target: &impl Target,
     sim: &Simulator,
-    simulator: &Connection,
+    simulator: &SimulatorConnection,
     mut open: Opener,
     retry: Duration,
 ) {
@@ -1226,10 +1410,15 @@ pub fn run(
         let id = &id;
         let Some(wanted) = wanted else {
             // A connector test has the port: hand the session the
-            // simulator, so that the controller it had closes.
-            tracing::info!("controller handed to the connector test");
+            // simulator for the main device (other devices are detached),
+            // so that the controller it had closes.
+            tracing::info!("controller {id} handed to the connector test");
             last_failure = None;
-            target.attach(id, simulator.controller.clone());
+            if link.is_main() {
+                target.attach(id, simulator.controller.clone());
+            } else {
+                target.detach(id);
+            }
             target.changed();
             link.wait_for_change(generation, None);
             continue;
@@ -1242,7 +1431,8 @@ pub fn run(
                 target.attach(id, simulator.controller.clone());
                 link.set_state(generation, State::Connected);
                 target.changed();
-                read(id, link, generation, &simulator.events, target, &mut || {});
+                let events = simulator.events.lock_or_recover();
+                read(id, link, generation, &events, target, &mut || {});
             }
             Wanted::Unusable(kind, error, detail) => {
                 tracing::warn!(
@@ -1327,7 +1517,7 @@ pub fn run(
                         };
                         last_failure = Some((device, failure.clone()));
                         link.set_state(generation, State::Failed(failure));
-                        target.lost();
+                        target.lost(id);
                         link.wait_for_change(generation, Some(retry));
                     }
                 }
@@ -1341,11 +1531,14 @@ pub fn run(
                     // A session resumed but not set up goes on: kept with
                     // its new id, to resume next time.
                     if let (Some(kept), Some(link)) = (&error.kept, device.link()) {
-                        target.keep_session(Some(&KeptSession {
-                            device: link,
-                            uid: kept.uid.clone(),
-                            session: kept.session.clone(),
-                        }));
+                        target.keep_session(
+                            &link,
+                            Some(&KeptSession {
+                                device: link.clone(),
+                                uid: kept.uid.clone(),
+                                session: kept.session.clone(),
+                            }),
+                        );
                     }
                     let again = (device.clone(), error.clone());
                     if last_failure.as_ref() == Some(&again) {
@@ -1369,19 +1562,13 @@ pub fn run(
 }
 
 /// The session kept with `device`, to go on with (only if the device has
-/// the uid it had then); a session kept with another device is forgotten
-/// (the track profile changed).
+/// the uid it had then).
 fn session_for(device: &Device, target: &impl Target) -> Option<osrp::PriorSession> {
-    let kept = target.kept_session()?;
-    if device.link().as_deref() == Some(kept.device.as_str()) {
-        Some(osrp::PriorSession {
-            uid: kept.uid,
-            session: kept.session,
-        })
-    } else {
-        target.keep_session(None);
-        None
-    }
+    let kept = target.kept_session(&device.link()?)?;
+    Some(osrp::PriorSession {
+        uid: kept.uid,
+        session: kept.session,
+    })
 }
 
 /// Keeps the session with the OSRP device `osrp` as it stands now, or
@@ -1393,16 +1580,16 @@ fn keep_session(
     osrp: &osrp::OsrpController,
     kept: &mut Option<KeptSession>,
 ) {
-    let now = device
-        .link()
-        .zip(osrp.session())
-        .map(|(link, session)| KeptSession {
-            device: link,
-            uid: osrp.hello().uid,
-            session,
-        });
+    let Some(link) = device.link() else {
+        return;
+    };
+    let now = osrp.session().map(|session| KeptSession {
+        device: link.clone(),
+        uid: osrp.hello().uid,
+        session,
+    });
     if now != *kept {
-        target.keep_session(now.as_ref());
+        target.keep_session(&link, now.as_ref());
         *kept = now;
     }
 }
@@ -1495,6 +1682,7 @@ pub(crate) mod tests {
     #[derive(Debug)]
     enum Report {
         Attached,
+        Detached,
         Event(TrackEvent),
         Lost,
         Changed,
@@ -1517,17 +1705,29 @@ pub(crate) mod tests {
         fn event(&self, _device: &DeviceId, event: TrackEvent) {
             let _ = self.0.lock().unwrap().send(Report::Event(event));
         }
-        fn lost(&self) {
+        fn lost(&self, _device: &DeviceId) {
             let _ = self.0.lock().unwrap().send(Report::Lost);
+        }
+        fn detach(&self, _device: &DeviceId) {
+            *self.1.lock().unwrap() = None;
+            let _ = self.0.lock().unwrap().send(Report::Detached);
         }
         fn changed(&self) {
             let _ = self.0.lock().unwrap().send(Report::Changed);
         }
-        fn kept_session(&self) -> Option<KeptSession> {
-            self.2.lock().unwrap().clone()
+        /// One session is kept, the last one, as for a single device.
+        fn kept_session(&self, link: &str) -> Option<KeptSession> {
+            self.2
+                .lock()
+                .unwrap()
+                .clone()
+                .filter(|kept| kept.device == link)
         }
-        fn keep_session(&self, session: Option<&KeptSession>) {
-            *self.2.lock().unwrap() = session.cloned();
+        fn keep_session(&self, link: &str, session: Option<&KeptSession>) {
+            let mut kept = self.2.lock().unwrap();
+            if session.is_some() || kept.as_ref().is_some_and(|kept| kept.device == link) {
+                *kept = session.cloned();
+            }
         }
     }
 
@@ -2415,7 +2615,7 @@ pub(crate) mod tests {
                     &thread_link,
                     &target,
                     &thread_sim,
-                    &connection,
+                    &SimulatorConnection::from(connection),
                     opener,
                     Duration::from_millis(50),
                 );
@@ -2460,6 +2660,55 @@ pub(crate) mod tests {
                 thread.join().unwrap();
             }
         }
+    }
+
+    fn same_link(a: &Link, b: &Link) -> bool {
+        Arc::ptr_eq(&a.inner, &b.inner)
+    }
+
+    #[test]
+    fn links_go_on_with_the_main_device_as_a_single_link_did() {
+        let links = Links::default();
+        let spawned = Arc::new(Mutex::new(Vec::new()));
+        let thread_spawned = spawned.clone();
+        links.spawn_with(move |id, _link| thread_spawned.lock().unwrap().push(*id));
+        // The simulator stands in until a track is wanted.
+        assert_eq!(*spawned.lock().unwrap(), [crate::devices::stand_in()]);
+        let stand_in = links.main();
+        assert!(stand_in.simulated());
+
+        let track = legacy_due_track("/dev/ttyACM0");
+        links.want(&track);
+        let main = links.main();
+        assert!(same_link(&main, &stand_in));
+        let (id, wanted, generation) = main.current().unwrap();
+        assert_eq!((id, wanted), (due(), Some(super::wanted(&track))));
+        assert!(main.is_main());
+
+        // The same device under another id stays connected.
+        let mut renamed = track.clone();
+        renamed.devices[0].id = slotpilot_store::DeviceId::new("main").unwrap();
+        renamed.lanes.iter_mut().for_each(|lane| {
+            lane.sensor.as_mut().unwrap().device = renamed.devices[0].id;
+            lane.power.as_mut().unwrap().device = renamed.devices[0].id;
+        });
+        renamed.lanes[1].chaos_button.as_mut().unwrap().device = renamed.devices[0].id;
+        renamed.chaos_buttons[0].device = renamed.devices[0].id;
+        links.want(&renamed);
+        assert!(same_link(&links.main(), &stand_in));
+        let (id, _, unchanged) = main.current().unwrap();
+        assert_eq!((id.as_str(), unchanged), ("main", generation));
+
+        // Another device is connected anew on the same link.
+        links.want(&legacy_due_track("/dev/ttyACM1"));
+        assert!(same_link(&links.main(), &stand_in));
+        let (id, _, next) = main.current().unwrap();
+        assert_eq!(id, due());
+        assert_ne!(next, generation);
+        // No thread was started but the first.
+        assert_eq!(spawned.lock().unwrap().len(), 1);
+        links.stop();
+        assert_eq!(main.current(), None);
     }
 
     #[test]
@@ -2817,7 +3066,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_session_kept_with_another_device_is_forgotten() {
+    fn a_session_kept_with_another_device_is_not_resumed() {
         let (_, fake) = osrp::fake::FakeDevice::new();
         let kept = KeptSession {
             device: "serial:/dev/ttyUSB9".into(),

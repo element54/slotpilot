@@ -193,10 +193,12 @@ fn is_profile_uid(app: &App, uid: &str) -> bool {
         .link()
         .osrp()
         .is_some_and(|osrp| osrp.hello().uid.eq_ignore_ascii_case(uid));
-    let kept = crate::connector::Target::kept_session(app).is_some_and(|kept| {
-        let wanted = app.link().wanted_device().and_then(|device| device.link());
-        wanted.as_deref() == Some(kept.device.as_str()) && kept.uid.eq_ignore_ascii_case(uid)
-    });
+    let kept = app
+        .link()
+        .wanted_device()
+        .and_then(|device| device.link())
+        .and_then(|link| crate::connector::Target::kept_session(app, &link))
+        .is_some_and(|kept| kept.uid.eq_ignore_ascii_case(uid));
     named || connected || kept
 }
 

@@ -28,6 +28,9 @@ use crate::bytes::spaced_hex;
 #[derive(Clone)]
 pub struct ControllerLog {
     inner: Arc<Inner>,
+    /// What every entry starts with: the device it is about, once there
+    /// may be several.
+    prefix: Option<Arc<str>>,
 }
 
 struct Inner {
@@ -62,12 +65,22 @@ impl ControllerLog {
                 file: Mutex::new(LineWriter::new(file)),
                 failed: AtomicBool::new(false),
             }),
+            prefix: None,
         };
         log.write(&format!(
             "# SlotPilot {}, controller log; host time (UTC)\tcontroller clock (ms)\ttext",
             env!("CARGO_PKG_VERSION")
         ));
         Ok(log)
+    }
+
+    /// The same log, each entry of it marked with the device `device` of
+    /// the track profile, as several devices write to it.
+    pub fn for_device(&self, device: &str) -> ControllerLog {
+        ControllerLog {
+            inner: self.inner.clone(),
+            prefix: Some(format!("[{device}] ").into()),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -141,8 +154,9 @@ impl ControllerLog {
 
     fn entry(&self, clock_ms: Option<u64>, text: &str) {
         let clock = clock_ms.map(|ms| ms.to_string()).unwrap_or_default();
+        let prefix = self.prefix.as_deref().unwrap_or("");
         self.write(&format!(
-            "{}\t{clock}\t{text}",
+            "{}\t{clock}\t{prefix}{text}",
             host_time(SystemTime::now())
         ));
     }
@@ -296,6 +310,18 @@ mod tests {
                 .path()
                 .ends_with("controller-2026-12-08T19-39-54Z-2.log")
         );
+    }
+
+    #[test]
+    fn entries_of_a_device_name_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::create(folder.path(), UNIX_EPOCH).unwrap();
+        log.note("opening");
+        log.for_device("relays").note("opening");
+        let text = fs::read_to_string(log.path()).unwrap();
+        let lines: Vec<&str> = text.lines().skip(1).collect();
+        assert!(lines[0].ends_with("\t\topening"), "{text}");
+        assert!(lines[1].ends_with("\t\t[relays] opening"), "{text}");
     }
 
     #[test]
