@@ -258,8 +258,12 @@ async fn power(
 /// Serial ports
 ///
 /// The serial ports of the service machine, to choose one for a test; USB
-/// ports first, each with what its USB descriptors say. Only listed, never
-/// opened: what device answers on a port is known only once it is.
+/// ports first, each with what its USB descriptors say. On Linux each port
+/// is followed by its links in `/dev/serial/by-id` (e.g.
+/// `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00`), with the
+/// same USB details: names that stay the same when the board is plugged in
+/// again. Only listed, never opened: what device answers on a port is known
+/// only once it is.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -275,8 +279,7 @@ async fn ports(
     headers: HeaderMap,
 ) -> ApiResult<Json<Vec<SerialPortDto>>> {
     admin(&state, &headers, |_| {
-        let mut ports = serial::ports();
-        sort_ports(&mut ports);
+        let ports = listed_ports(serial::ports(), &serial::by_id_links());
         Ok(Json(ports.iter().map(SerialPortDto::of).collect()))
     })
     .await
@@ -286,7 +289,8 @@ async fn ports(
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = SerialPort)]
 pub struct SerialPortDto {
-    /// Its name, as a track profile names it, e.g. `/dev/ttyACM0` or `COM3`.
+    /// Its name, as a track profile names it, e.g. `/dev/ttyACM0`,
+    /// `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00` or `COM3`.
     pub name: String,
     /// It is a USB port, where a board is plugged in.
     pub usb: bool,
@@ -459,6 +463,13 @@ async fn ble_search_start(
 
 /// Sorts ports as people look for them: USB ports first, where a board
 /// is plugged in, and numbers in their order (`ttyS2` before `ttyS10`).
+/// `ports` in the order to offer them (see [`sort_ports`]), each followed by
+/// the stable `links` (path, port it resolves to) that lead to it.
+fn listed_ports(mut ports: Vec<PortName>, links: &[(String, String)]) -> Vec<PortName> {
+    sort_ports(&mut ports);
+    serial::with_links(ports, links)
+}
+
 fn sort_ports(ports: &mut [PortName]) {
     fn key(port: &PortName) -> (bool, String, u64) {
         let name = &port.name;
@@ -1358,6 +1369,40 @@ mod tests {
                 "/dev/ttyS2",
                 "/dev/ttyS10",
                 "COM3"
+            ]
+        );
+    }
+
+    #[test]
+    fn stable_links_follow_their_ports_once_these_are_sorted() {
+        let ports: Vec<PortName> = [
+            ("/dev/ttyS0", false),
+            ("/dev/ttyACM1", true),
+            ("/dev/ttyACM0", true),
+        ]
+        .map(|(name, usb)| PortName {
+            name: name.into(),
+            usb,
+            device: None,
+        })
+        .into();
+        let by_id = |name: &str, target: &str| (format!("/dev/serial/by-id/{name}"), target.into());
+        let links = [
+            by_id("usb-B_2-if00", "/dev/ttyACM1"),
+            by_id("usb-A_1-if00", "/dev/ttyACM0"),
+        ];
+        let listed = listed_ports(ports, &links);
+        assert_eq!(
+            listed
+                .iter()
+                .map(|port| (port.name.as_str(), port.usb))
+                .collect::<Vec<_>>(),
+            [
+                ("/dev/ttyACM0", true),
+                ("/dev/serial/by-id/usb-A_1-if00", true),
+                ("/dev/ttyACM1", true),
+                ("/dev/serial/by-id/usb-B_2-if00", true),
+                ("/dev/ttyS0", false),
             ]
         );
     }

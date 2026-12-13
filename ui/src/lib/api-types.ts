@@ -761,8 +761,12 @@ export interface paths {
     /**
      * Serial ports
      * @description The serial ports of the service machine, to choose one for a test; USB
-     *     ports first, each with what its USB descriptors say. Only listed, never
-     *     opened: what device answers on a port is known only once it is.
+     *     ports first, each with what its USB descriptors say. On Linux each port
+     *     is followed by its links in `/dev/serial/by-id` (e.g.
+     *     `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00`), with the
+     *     same USB details: names that stay the same when the board is plugged in
+     *     again. Only listed, never opened: what device answers on a port is known
+     *     only once it is.
      *
      *     Role: administrator.
      */
@@ -5166,7 +5170,10 @@ export interface components {
     /** @description A serial port of the service machine. */
     SerialPort: {
       device: components['schemas']['UsbDevice'] | null;
-      /** @description Its name, as a track profile names it, e.g. `/dev/ttyACM0` or `COM3`. */
+      /**
+       * @description Its name, as a track profile names it, e.g. `/dev/ttyACM0`,
+       *     `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00` or `COM3`.
+       */
       name: string;
       /** @description It is a USB port, where a board is plugged in. */
       usb: boolean;

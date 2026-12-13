@@ -8178,7 +8178,7 @@
             ]
           },
           "name": {
-            "description": "Its name, as a track profile names it, e.g. `/dev/ttyACM0` or `COM3`.",
+            "description": "Its name, as a track profile names it, e.g. `/dev/ttyACM0`,\n`/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00` or `COM3`.",
             "type": "string"
           },
           "usb": {
@@ -15101,7 +15101,7 @@
     },
     "/api/diagnostics/ports": {
       "get": {
-        "description": "The serial ports of the service machine, to choose one for a test; USB\nports first, each with what its USB descriptors say. Only listed, never\nopened: what device answers on a port is known only once it is.\n\nRole: administrator.",
+        "description": "The serial ports of the service machine, to choose one for a test; USB\nports first, each with what its USB descriptors say. On Linux each port\nis followed by its links in `/dev/serial/by-id` (e.g.\n`/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00`), with the\nsame USB details: names that stay the same when the board is plugged in\nagain. Only listed, never opened: what device answers on a port is known\nonly once it is.\n\nRole: administrator.",
         "operationId": "listSerialPorts",
         "responses": {
           "200": {

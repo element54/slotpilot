@@ -969,7 +969,8 @@ export class Api {
   }
 
   /** The serial ports of the service machine (USB first), each with what
-   * its USB descriptors say; listed, never opened. */
+   * its USB descriptors say and, on Linux, followed by its stable links in
+   * `/dev/serial/by-id`; listed, never opened. */
   serialPorts(): Promise<SerialPort[]> {
     return this.#request('GET', '/api/diagnostics/ports');
   }

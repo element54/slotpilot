@@ -47,4 +47,17 @@ describe('serialPortOptions', () => {
       { value: '/dev/ttyS0', text: '/dev/ttyS0' },
     ]);
   });
+
+  it('keeps a stable by-id link right after its port, with the same USB device', () => {
+    const pico = usb({ manufacturer: 'Raspberry Pi', product: 'Pico 2' });
+    const byId = '/dev/serial/by-id/usb-Raspberry_Pi_Pico_2_E6614103E7-if00';
+    const ports: SerialPort[] = [
+      { name: '/dev/ttyACM0', usb: true, device: pico },
+      { name: byId, usb: true, device: pico },
+    ];
+    expect(serialPortOptions(ports, serial)).toEqual([
+      { value: '/dev/ttyACM0', text: '/dev/ttyACM0', detail: 'Raspberry Pi · Pico 2' },
+      { value: byId, text: byId, detail: 'Raspberry Pi · Pico 2' },
+    ]);
+  });
 });
