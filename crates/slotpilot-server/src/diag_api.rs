@@ -1261,6 +1261,7 @@ mod tests {
         .map(|(name, usb)| PortName {
             name: name.into(),
             usb,
+            device: None,
         })
         .into();
         sort_ports(&mut ports);

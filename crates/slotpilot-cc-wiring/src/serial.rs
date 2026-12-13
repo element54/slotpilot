@@ -1,9 +1,10 @@
 //! Serial ports: opening one for a controller, and listing those of this
-//! machine with whether each is a USB port.
+//! machine with whether each is a USB port and, for one, what its USB
+//! descriptors say (read from the system, never by opening the port).
 
 use std::time::Duration;
 
-use serialport::{SerialPort, SerialPortType};
+use serialport::{SerialPort, SerialPortType, UsbPortInfo};
 
 /// Opens the serial port `path` at `baud`, 8N1 without flow control, with
 /// reads giving up after 20 ms. With `raise_dtr` DTR goes high on opening
@@ -32,6 +33,39 @@ pub struct PortName {
     pub name: String,
     /// It is a USB port, where a board is plugged in.
     pub usb: bool,
+    /// What the USB device's descriptors say, where the system tells.
+    pub device: Option<UsbDevice>,
+}
+
+/// The USB device behind a serial port, as its descriptors say. It names
+/// the chip the port is on, which need not be the board's own (e.g. a
+/// USB-to-UART chip), so it never tells which OSRP device answers there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsbDevice {
+    pub vid: u16,
+    pub pid: u16,
+    pub manufacturer: Option<String>,
+    pub product: Option<String>,
+    pub serial_number: Option<String>,
+}
+
+impl From<&UsbPortInfo> for UsbDevice {
+    fn from(info: &UsbPortInfo) -> UsbDevice {
+        let text = |value: &Option<String>| {
+            value
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        };
+        UsbDevice {
+            vid: info.vid,
+            pid: info.pid,
+            manufacturer: text(&info.manufacturer),
+            product: text(&info.product),
+            serial_number: text(&info.serial_number),
+        }
+    }
 }
 
 /// The serial ports of this machine, each once (see [`port_names`]).
@@ -49,7 +83,7 @@ pub fn ports() -> Vec<PortName> {
 }
 
 /// The ports worth offering among `ports`, each with whether it is a USB
-/// port: by the type the system gives a port where it gives one, else by
+/// port and its USB descriptors where the system gives them: by the type the system gives a port where it gives one, else by
 /// the names USB serial ports have (`ttyUSB*`, `ttyACM*`, macOS's
 /// `*.usb*`); built-in, PCI and Bluetooth ports are not. macOS lists every
 /// port twice, as `/dev/cu.*` (for calling out, which is what a program
@@ -71,6 +105,10 @@ pub fn port_names(ports: Vec<(String, SerialPortType)>) -> Vec<PortName> {
                 SerialPortType::Unknown => usb_by_name(name),
                 SerialPortType::PciPort | SerialPortType::BluetoothPort => false,
             },
+            device: match kind {
+                SerialPortType::UsbPort(info) => Some(UsbDevice::from(info)),
+                _ => None,
+            },
         })
         .collect()
 }
@@ -86,7 +124,6 @@ fn usb_by_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serialport::UsbPortInfo;
 
     fn usb() -> SerialPortType {
         SerialPortType::UsbPort(UsbPortInfo {
@@ -136,6 +173,43 @@ mod tests {
                 "/dev/cu.usbmodem1101",
                 "/dev/cu.usbserial-10"
             ]
+        );
+    }
+
+    #[test]
+    fn usb_ports_keep_what_their_descriptors_say() {
+        let ports = port_names(vec![
+            (
+                "/dev/ttyACM0".into(),
+                SerialPortType::UsbPort(UsbPortInfo {
+                    vid: 0x2E8A,
+                    pid: 0x0009,
+                    serial_number: Some("E6614103E7".into()),
+                    manufacturer: Some("Raspberry Pi".into()),
+                    product: Some(" Pico 2 ".into()),
+                }),
+            ),
+            ("/dev/ttyUSB0".into(), SerialPortType::Unknown),
+            ("COM5".into(), usb()),
+        ]);
+        assert_eq!(
+            ports[0].device,
+            Some(UsbDevice {
+                vid: 0x2E8A,
+                pid: 0x0009,
+                manufacturer: Some("Raspberry Pi".into()),
+                product: Some("Pico 2".into()),
+                serial_number: Some("E6614103E7".into()),
+            })
+        );
+        // Known as USB by its name alone: nothing more is known.
+        assert_eq!((ports[1].usb, &ports[1].device), (true, &None));
+        assert_eq!(
+            ports[2]
+                .device
+                .as_ref()
+                .map(|device| (device.vid, device.pid)),
+            Some((0x2E8A, 0x000A))
         );
     }
 
