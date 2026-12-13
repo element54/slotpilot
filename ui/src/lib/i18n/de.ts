@@ -462,6 +462,7 @@ const de = {
   'profiles.tab.lanes': 'Spuren',
   'profiles.tab.chaos': 'Chaos',
   'profiles.tab.lights': 'Startampel',
+  'profiles.wiring_more': 'Weitere Sensoren',
   'profiles.wiring': 'Verdrahtung',
   'profiles.timing_points_row': 'Messpunkte',
   'profiles.race_tabs': 'Bereiche des Rennprofils',

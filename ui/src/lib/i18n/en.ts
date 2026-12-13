@@ -452,6 +452,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.tab.lanes': 'Lanes',
   'profiles.tab.chaos': 'Chaos',
   'profiles.tab.lights': 'Start lights',
+  'profiles.wiring_more': 'More sensors',
   'profiles.wiring': 'Wiring',
   'profiles.timing_points_row': 'Timing points',
   'profiles.race_tabs': 'Parts of the race profile',

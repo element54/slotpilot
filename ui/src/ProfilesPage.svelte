@@ -536,7 +536,7 @@
 {/snippet}
 
 {#snippet pinHead(label: string, level: MessageKey)}
-  <th scope="row">
+  <th scope="col">
     {label}
     <small>{pinHeading} · {t(level)}</small>
   </th>
@@ -546,123 +546,100 @@
   <td class="not-used">–</td>
 {/snippet}
 
-{#snippet pinRow(label: string, level: MessageKey, pinOf: (lane: LaneForm) => PinForm | undefined)}
-  <tr>
-    {@render pinHead(label, level)}
-    {#each track.lanes as lane, index (index)}
-      {@const form = pinOf(lane)}
-      {#if form}
-        <td>
-          {@render pinCell(form, `${t('profiles.lane', { number: index + 1 })}, ${label}`, level)}
-        </td>
-      {:else}
-        {@render notUsed()}
-      {/if}
-    {/each}
-  </tr>
+{#snippet laneHead(lane: LaneForm, index: number)}
+  <!-- The lane a row is about; stays in view when the table scrolls. -->
+  <th scope="row">
+    <span class="lane-head">
+      <span class="lane-swatch" style:--lane-color={lane.color}></span>
+      {t('profiles.lane', { number: index + 1 })}
+    </span>
+  </th>
 {/snippet}
 
-{#snippet laneTable()}
-  <!-- One column per lane, one row per setting; rows only some lanes
-       need show as soon as one does. -->
-  {@const rows = laneRows(track.lanes)}
-  {@const wired = hasWiredDevice(track)}
+{#snippet lanePin(form: PinForm | undefined, index: number, name: string)}
+  <!-- An input of a lane; a dash where the lane does not use it. -->
+  {#if form}
+    <td class="pin">
+      {@render pinCell(
+        form,
+        `${t('profiles.lane', { number: index + 1 })}, ${name}`,
+        'profiles.level.active',
+      )}
+    </td>
+  {:else}
+    {@render notUsed()}
+  {/if}
+{/snippet}
+
+{#snippet laneSettings(rows: ReturnType<typeof laneRows>)}
   <div class="table-frame">
     <table class="lane-table">
       <thead>
         <tr>
-          <td></td>
-          {#each track.lanes as lane, index (index)}
-            <th scope="col">
-              <span class="lane-head">
-                <span class="lane-swatch" style:--lane-color={lane.color}></span>
-                {t('profiles.lane', { number: index + 1 })}
-                <IconButton
-                  icon={Trash}
-                  label={t('profiles.remove_lane')}
-                  disabled={track.lanes.length <= 1}
-                  onclick={() => (track = removeLane(track, index))}
-                />
-              </span>
-            </th>
-          {/each}
+          <th scope="col">{t('column.lane')}</th>
+          <th scope="col">{t('profiles.lane_name')}</th>
+          <th scope="col">{t('profiles.lane_color')}</th>
+          <th scope="col">{t('profiles.min_lap_s')}</th>
+          <th scope="col">{t('profiles.length_cm')}</th>
+          <th scope="col">{t('profiles.refuel')}</th>
+          <th scope="col">{t('profiles.timing_points_row')}</th>
+          <th scope="col">{t('profiles.speed_trap')}</th>
+          {#if rows.trapSensors}<th scope="col">{t('profiles.trap_distance_cm')}</th>{/if}
+          {#if rows.trapSector}
+            <th scope="col">{t('profiles.trap_sector')}</th>
+            <th scope="col">{t('profiles.trap_length_cm')}</th>
+          {/if}
+          <th scope="col"><span class="visually-hidden">{t('profiles.remove_lane')}</span></th>
         </tr>
       </thead>
       <tbody>
-        <tr>
-          <th scope="row">{t('profiles.lane_name')}</th>
-          {#each track.lanes as lane, index (index)}
-            <td>
+        {#each track.lanes as lane, index (index)}
+          {@const label = t('profiles.lane', { number: index + 1 })}
+          <tr>
+            {@render laneHead(lane, index)}
+            <td class="name">
               <input
                 bind:value={lane.name}
-                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.lane_name')}`}
+                aria-label={`${label}: ${t('profiles.lane_name')}`}
                 placeholder={t('profiles.lane_name_hint', { number: index + 1 })}
                 autocomplete="off"
               />
             </td>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="row">{t('profiles.lane_color')}</th>
-          {#each track.lanes as lane, index (index)}
             <td>
               <input
                 type="color"
                 bind:value={lane.color}
-                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.lane_color')}`}
+                aria-label={`${label}: ${t('profiles.lane_color')}`}
               />
             </td>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="row">{t('profiles.min_lap_s')}</th>
-          {#each track.lanes as lane, index (index)}
             <td>
               <input
                 type="number"
                 min="0.001"
                 step="any"
-                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.min_lap_s')}`}
+                aria-label={`${label}: ${t('profiles.min_lap_s')}`}
                 value={lane.minLapS ?? ''}
                 oninput={(e) => (lane.minLapS = numberOf(e.currentTarget))}
               />
             </td>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="row">{t('profiles.length_cm')}</th>
-          {#each track.lanes as lane, index (index)}
             <td>
               <input
                 type="number"
                 min="1"
                 step="1"
-                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.length_cm')}`}
-                value={lane.lengthCm ?? ''}
                 placeholder={t('profiles.length_cm_hint')}
+                aria-label={`${label}: ${t('profiles.length_cm')}`}
+                value={lane.lengthCm ?? ''}
                 oninput={(e) => (lane.lengthCm = numberOf(e.currentTarget))}
               />
             </td>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="row">{t('profiles.refuel')}</th>
-          {#each track.lanes as lane, index (index)}
-            <td>
-              <select
-                bind:value={lane.refuel}
-                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.refuel')}`}
-              >
+            <td class="choice">
+              <select bind:value={lane.refuel} aria-label={`${label}: ${t('profiles.refuel')}`}>
                 {#each REFUEL_KINDS as kind (kind)}
                   <option value={kind}>{t(`profiles.refuel.${kind}`)}</option>
                 {/each}
               </select>
             </td>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="row">{t('profiles.timing_points_row')}</th>
-          {#each track.lanes as lane, index (index)}
             <td>
               <span class="stepper">
                 <IconButton
@@ -681,34 +658,21 @@
                 />
               </span>
             </td>
-          {/each}
-        </tr>
-        <tr>
-          <th scope="row">{t('profiles.speed_trap')}</th>
-          {#each track.lanes as lane, index (index)}
-            <td>
-              <select
-                bind:value={lane.trap}
-                aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.speed_trap')}`}
-              >
+            <td class="choice">
+              <select bind:value={lane.trap} aria-label={`${label}: ${t('profiles.speed_trap')}`}>
                 {#each SPEED_TRAP_KINDS as kind (kind)}
                   <option value={kind}>{t(`profiles.speed_trap.${kind}`)}</option>
                 {/each}
               </select>
             </td>
-          {/each}
-        </tr>
-        {#if rows.trapSensors}
-          <tr>
-            <th scope="row">{t('profiles.trap_distance_cm')}</th>
-            {#each track.lanes as lane, index (index)}
+            {#if rows.trapSensors}
               {#if lane.trap === 'sensors'}
                 <td>
                   <input
                     type="number"
                     min="1"
                     step="1"
-                    aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.trap_distance_cm')}`}
+                    aria-label={`${label}: ${t('profiles.trap_distance_cm')}`}
                     value={lane.trapDistanceCm ?? ''}
                     oninput={(e) => (lane.trapDistanceCm = numberOf(e.currentTarget))}
                   />
@@ -716,13 +680,8 @@
               {:else}
                 {@render notUsed()}
               {/if}
-            {/each}
-          </tr>
-        {/if}
-        {#if rows.trapSector}
-          <tr>
-            <th scope="row">{t('profiles.trap_sector')}</th>
-            {#each track.lanes as lane, index (index)}
+            {/if}
+            {#if rows.trapSector}
               {#if lane.trap === 'sector'}
                 <td>
                   <input
@@ -730,7 +689,7 @@
                     min="1"
                     max={lane.timingPoints.length + 1}
                     step="1"
-                    aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.trap_sector')}`}
+                    aria-label={`${label}: ${t('profiles.trap_sector')}`}
                     value={lane.trapSector ?? ''}
                     oninput={(e) => (lane.trapSector = numberOf(e.currentTarget))}
                   />
@@ -738,18 +697,13 @@
               {:else}
                 {@render notUsed()}
               {/if}
-            {/each}
-          </tr>
-          <tr>
-            <th scope="row">{t('profiles.trap_length_cm')}</th>
-            {#each track.lanes as lane, index (index)}
               {#if lane.trap === 'sector'}
                 <td>
                   <input
                     type="number"
                     min="1"
                     step="1"
-                    aria-label={`${t('profiles.lane', { number: index + 1 })}: ${t('profiles.trap_length_cm')}`}
+                    aria-label={`${label}: ${t('profiles.trap_length_cm')}`}
                     value={lane.trapLengthCm ?? ''}
                     oninput={(e) => (lane.trapLengthCm = numberOf(e.currentTarget))}
                   />
@@ -757,66 +711,137 @@
               {:else}
                 {@render notUsed()}
               {/if}
-            {/each}
+            {/if}
+            <td>
+              <div class="row-actions">
+                <IconButton
+                  icon={Trash}
+                  label={`${label}: ${t('profiles.remove_lane')}`}
+                  disabled={track.lanes.length <= 1}
+                  onclick={() => (track = removeLane(track, index))}
+                />
+              </div>
+            </td>
           </tr>
-        {/if}
-        {#if wired}
-          <tr class="group">
-            <th scope="rowgroup" colspan={track.lanes.length + 1}>{t('profiles.wiring')}</th>
-          </tr>
-          {@render pinRow(t('profiles.sensor'), 'profiles.level.active', (lane) => lane.sensor)}
-          {@render pinRow(t('profiles.power'), 'profiles.level.on', (lane) => lane.power)}
-          <tr>
-            {@render pinHead(t('profiles.chaos'), 'profiles.level.active')}
-            {#each track.lanes as lane, index (index)}
-              {@const label = `${t('profiles.lane', { number: index + 1 })}, ${t('profiles.chaos')}`}
-              <td>
-                {@render pinCell(lane.chaos, label, 'profiles.level.active')}
-                <select
-                  class="chaos-kind"
-                  value={lane.chaos.switch ? 'switch' : 'button'}
-                  onchange={(e) => (lane.chaos.switch = e.currentTarget.value === 'switch')}
-                  aria-label={`${label}: ${t('profiles.chaos_kind')}`}
-                  title={t('profiles.chaos_kind_hint')}
-                >
-                  <option value="button">{t('profiles.chaos_kind.button')}</option>
-                  <option value="switch">{t('profiles.chaos_kind.switch')}</option>
-                </select>
-              </td>
-            {/each}
-          </tr>
-          {#if rows.refuelSensor}
-            {@render pinRow(t('profiles.refuel_sensor'), 'profiles.level.active', (lane) =>
-              lane.refuel === 'sensor' ? lane.refuelSensor : undefined,
-            )}
-          {/if}
-          {#if rows.refuelZone}
-            {@render pinRow(t('profiles.refuel_entry'), 'profiles.level.active', (lane) =>
-              lane.refuel === 'zone' ? lane.refuelEntry : undefined,
-            )}
-            {@render pinRow(t('profiles.refuel_exit'), 'profiles.level.active', (lane) =>
-              lane.refuel === 'zone' ? lane.refuelExit : undefined,
-            )}
-          {/if}
-          {#each { length: rows.timingPoints }, p (p)}
-            {@render pinRow(
-              t('profiles.timing_point', { number: p + 1 }),
-              'profiles.level.active',
-              (lane) => lane.timingPoints[p],
-            )}
-          {/each}
-          {#if rows.trapSensors}
-            {@render pinRow(t('profiles.trap_entry'), 'profiles.level.active', (lane) =>
-              lane.trap === 'sensors' ? lane.trapEntry : undefined,
-            )}
-            {@render pinRow(t('profiles.trap_exit'), 'profiles.level.active', (lane) =>
-              lane.trap === 'sensors' ? lane.trapExit : undefined,
-            )}
-          {/if}
-        {/if}
+        {/each}
       </tbody>
     </table>
   </div>
+{/snippet}
+
+{#snippet laneWiring()}
+  <div class="table-frame">
+    <table class="lane-table">
+      <thead>
+        <tr>
+          <th scope="col">{t('column.lane')}</th>
+          {@render pinHead(t('profiles.sensor'), 'profiles.level.active')}
+          {@render pinHead(t('profiles.power'), 'profiles.level.on')}
+          {@render pinHead(t('profiles.chaos'), 'profiles.level.active')}
+          <th scope="col">{t('profiles.chaos_kind')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each track.lanes as lane, index (index)}
+          {@const label = t('profiles.lane', { number: index + 1 })}
+          <tr>
+            {@render laneHead(lane, index)}
+            {@render lanePin(lane.sensor, index, t('profiles.sensor'))}
+            <td class="pin">
+              {@render pinCell(lane.power, `${label}, ${t('profiles.power')}`, 'profiles.level.on')}
+            </td>
+            {@render lanePin(lane.chaos, index, t('profiles.chaos'))}
+            <td class="chaos-kind">
+              <select
+                value={lane.chaos.switch ? 'switch' : 'button'}
+                onchange={(e) => (lane.chaos.switch = e.currentTarget.value === 'switch')}
+                aria-label={`${label}, ${t('profiles.chaos')}: ${t('profiles.chaos_kind')}`}
+                title={t('profiles.chaos_kind_hint')}
+              >
+                <option value="button">{t('profiles.chaos_kind.button')}</option>
+                <option value="switch">{t('profiles.chaos_kind.switch')}</option>
+              </select>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/snippet}
+
+{#snippet laneMoreSensors(rows: ReturnType<typeof laneRows>)}
+  <div class="table-frame">
+    <table class="lane-table">
+      <thead>
+        <tr>
+          <th scope="col">{t('column.lane')}</th>
+          {#if rows.refuelSensor}
+            {@render pinHead(t('profiles.refuel_sensor'), 'profiles.level.active')}
+          {/if}
+          {#if rows.refuelZone}
+            {@render pinHead(t('profiles.refuel_entry'), 'profiles.level.active')}
+            {@render pinHead(t('profiles.refuel_exit'), 'profiles.level.active')}
+          {/if}
+          {#each { length: rows.timingPoints }, p (p)}
+            {@render pinHead(
+              t('profiles.timing_point', { number: p + 1 }),
+              'profiles.level.active',
+            )}
+          {/each}
+          {#if rows.trapSensors}
+            {@render pinHead(t('profiles.trap_entry'), 'profiles.level.active')}
+            {@render pinHead(t('profiles.trap_exit'), 'profiles.level.active')}
+          {/if}
+        </tr>
+      </thead>
+      <tbody>
+        {#each track.lanes as lane, index (index)}
+          {@const zone = lane.refuel === 'zone'}
+          {@const trap = lane.trap === 'sensors'}
+          <tr>
+            {@render laneHead(lane, index)}
+            {#if rows.refuelSensor}
+              {@render lanePin(
+                lane.refuel === 'sensor' ? lane.refuelSensor : undefined,
+                index,
+                t('profiles.refuel_sensor'),
+              )}
+            {/if}
+            {#if rows.refuelZone}
+              {@render lanePin(
+                zone ? lane.refuelEntry : undefined,
+                index,
+                t('profiles.refuel_entry'),
+              )}
+              {@render lanePin(
+                zone ? lane.refuelExit : undefined,
+                index,
+                t('profiles.refuel_exit'),
+              )}
+            {/if}
+            {#each { length: rows.timingPoints }, p (p)}
+              {@render lanePin(
+                lane.timingPoints[p],
+                index,
+                t('profiles.timing_point', { number: p + 1 }),
+              )}
+            {/each}
+            {#if rows.trapSensors}
+              {@render lanePin(trap ? lane.trapEntry : undefined, index, t('profiles.trap_entry'))}
+              {@render lanePin(trap ? lane.trapExit : undefined, index, t('profiles.trap_exit'))}
+            {/if}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/snippet}
+
+{#snippet laneTable()}
+  <!-- One row per lane, so that many lanes stay readable: their settings,
+       their wiring and, once a lane has any, its further sensors. -->
+  {@const rows = laneRows(track.lanes)}
+  {@render laneSettings(rows)}
   {#if rows.timingPoints > 0 || rows.trapSensors || rows.trapSector}
     <p class="hint">{t('profiles.timing_hint')}</p>
   {/if}
@@ -829,6 +854,14 @@
       <Plus />{t('profiles.add_lane')}
     </button>
   </div>
+  {#if hasWiredDevice(track)}
+    <h3 class="subhead">{t('profiles.wiring')}</h3>
+    {@render laneWiring()}
+    {#if rows.refuelSensor || rows.refuelZone || rows.timingPoints > 0 || rows.trapSensors}
+      <h3 class="subhead">{t('profiles.wiring_more')}</h3>
+      {@render laneMoreSensors(rows)}
+    {/if}
+  {/if}
 {/snippet}
 
 {#snippet amountCell(
@@ -2040,26 +2073,56 @@
     padding-top: 12px;
   }
 
-  .lane-table th[scope='row'] {
-    color: inherit;
-    white-space: nowrap;
+  .lane-table thead th {
+    vertical-align: bottom;
   }
 
-  .lane-table th[scope='row'] small {
+  .lane-table thead th small {
     display: block;
     color: var(--muted);
     font-size: var(--text-xs);
     font-weight: normal;
   }
 
-  .lane-table td {
+  /* The lane stays in view when the table scrolls sideways. */
+  .lane-table tr > th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+  }
+
+  .lane-table tbody tr:hover > th:first-child {
+    background: var(--row-hover);
+  }
+
+  .lane-table tbody th {
+    color: inherit;
+  }
+
+  /* Holds the hidden heading inside the frame that scrolls. */
+  .lane-table thead th {
+    position: relative;
+  }
+
+  .lane-table td input[type='number'] {
+    min-width: 7.5em;
+  }
+
+  .lane-table td.name {
+    min-width: 11em;
+  }
+
+  .lane-table td.choice {
+    min-width: 13em;
+  }
+
+  .lane-table td.pin {
     min-width: 14em;
   }
 
-  .lane-table tr.group th {
-    padding-top: 16px;
-    color: var(--fg);
-    font-size: var(--text-base);
+  .lane-table td.chaos-kind {
+    min-width: 8em;
   }
 
   .lane-head {
@@ -2085,10 +2148,6 @@
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: 6px;
-  }
-
-  .chaos-kind {
-    margin-top: 6px;
   }
 
   .stepper {
