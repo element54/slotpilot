@@ -112,10 +112,6 @@ impl PenaltyBook {
         }
     }
 
-    pub fn stop_and_go_rules(&self) -> StopAndGoRules {
-        self.stop_and_go
-    }
-
     /// Every penalty given, in order, also those taken back.
     pub fn records(&self) -> &[PenaltyRecord] {
         &self.records
