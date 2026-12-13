@@ -2789,7 +2789,6 @@
       "DeviceState": {
         "description": "How the connection to a device stands.",
         "enum": [
-          "inactive",
           "connecting",
           "connected",
           "failed",
@@ -15779,7 +15778,7 @@
         "operationId": "getKnownPins",
         "parameters": [
           {
-            "description": "A track profile's id: the device it connected to last.",
+            "description": "A track profile's id: the device its main device connected to\nlast, or with `device` the device that one of its devices did.",
             "in": "query",
             "name": "track",
             "required": false,
@@ -15788,7 +15787,7 @@
             }
           },
           {
-            "description": "A device's id, e.g. an OSRP device's uid, `legacy-due:<port>` or\n`legacy-usb-box:<box number>`; before `track`.",
+            "description": "With `track`, the id of a device of that track profile; else, or\nif that device never connected, a device's own id, e.g. an OSRP\ndevice's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.",
             "in": "query",
             "name": "device",
             "required": false,

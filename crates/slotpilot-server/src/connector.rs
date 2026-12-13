@@ -208,26 +208,10 @@ impl Attach {
     }
 }
 
-/// The controller `track` asks for, with its wiring: its main device, the
-/// only one connected so far. A track with pins or start lights on another
-/// device is unusable rather than run without them (a power relay or chaos
-/// button left out would be unsafe).
+/// What the main device of `track` comes to, as [`wanted_devices`] says.
+#[cfg(test)]
 pub fn wanted(track: &TrackProfile) -> Wanted {
-    let main = track.main_device();
-    if let Some(other) = track.devices_in_use().into_iter().find(|id| *id != main.id) {
-        return Wanted::Unusable(
-            main.connection.kind(),
-            ControllerError::Wiring,
-            format!(
-                "device \"{other}\" is not the main device: pins and start lights on further \
-                 devices work from a later version"
-            ),
-        );
-    }
-    wanted_devices(track)
-        .into_iter()
-        .find_map(|(id, wanted)| (id == main.id).then_some(wanted))
-        .expect("the main device is a device of the track")
+    wanted_device(track, track.main_device())
 }
 
 /// Every device `track` asks for, in the profile's order, each with its
@@ -581,7 +565,6 @@ pub struct LinkStatus {
     pub box_number: Option<u8>,
     pub address: Option<String>,
     pub uid: Option<String>,
-    /// Never [`DeviceState::Inactive`].
     pub state: DeviceState,
     /// Why it is not connected, if it failed.
     pub error: Option<ControllerError>,
@@ -887,10 +870,9 @@ impl Links {
     /// as [`match_devices`] does: a device that stays keeps its link under
     /// its new id (connected anew only if it is wanted otherwise), a new
     /// device gets a link of its own, and the link of a device no longer
-    /// wanted is stopped. So far only the main device is connected.
+    /// wanted is stopped.
     pub fn want(&self, track: &TrackProfile) {
-        let main = track.main_device();
-        self.want_devices(std::slice::from_ref(main), vec![(main.id, wanted(track))]);
+        self.want_devices(&track.devices, wanted_devices(track));
     }
 
     /// Asks for `devices`, each wanted as `wanted` says.
@@ -952,6 +934,27 @@ impl Links {
             .find(|(id, ..)| *id == inner.main)
             .map(|(.., link)| link.clone())
             .expect("the main device has a link")
+    }
+
+    /// The link to device `id`, if it is wanted.
+    #[cfg(test)]
+    pub fn get(&self, id: &DeviceId) -> Option<Link> {
+        let inner = self.inner.lock_or_recover();
+        inner
+            .links
+            .iter()
+            .find(|(device, ..)| device == id)
+            .map(|(.., link)| link.clone())
+    }
+
+    /// Every link with its device's id, in the track profile's order.
+    pub fn all(&self) -> Vec<(DeviceId, Link)> {
+        let inner = self.inner.lock_or_recover();
+        inner
+            .links
+            .iter()
+            .map(|(id, _, link)| (*id, link.clone()))
+            .collect()
     }
 
     /// Ends the threads of every link, which close their controllers,
@@ -1975,43 +1978,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn pins_and_start_lights_on_further_devices_are_refused_not_left_out() {
-        // A further device without pins does not stand in the way.
-        assert!(matches!(wanted(&with_relays()), Wanted::Hardware { .. }));
-        let refused = |track: &TrackProfile| match wanted(track) {
-            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, detail) => detail,
-            other => panic!("refusal expected, not {other:?}"),
-        };
-        let mut power = with_relays();
-        power.lanes[0].power.as_mut().unwrap().device = relays();
-        assert_eq!(
-            refused(&power),
-            "device \"relays\" is not the main device: pins and start lights on further \
-             devices work from a later version"
-        );
-        let mut chaos = with_relays();
-        chaos.chaos_buttons[0].device = relays();
-        refused(&chaos);
-        let mut lights = with_relays();
-        lights.devices[1].start_lights = vec![green_light(1)];
-        refused(&lights);
-        // Several start lights on the main device are fine.
-        let mut two = with_relays();
-        two.main_device_mut().start_lights = vec![green_light(7), green_light(8)];
-        let Wanted::Hardware { config, .. } = wanted(&two) else {
-            panic!("hardware expected");
-        };
-        assert_eq!(config.start_lights.len(), 2);
-        // Also with the simulator as the main device.
-        let mut simulated = power;
-        simulated.main_device_mut().connection = ControllerChoice::default();
-        assert!(matches!(
-            wanted(&simulated),
-            Wanted::Unusable(ControllerKind::Simulator, ControllerError::Wiring, _)
-        ));
-    }
-
-    #[test]
     fn a_track_asks_for_its_controller_and_wiring() {
         let mut track = legacy_due_track("/dev/ttyACM0");
         let Wanted::Hardware { device, config, .. } = wanted(&track) else {
@@ -2206,6 +2172,23 @@ pub(crate) mod tests {
                 .map_err(Failure::from)
         });
         (opener, boards)
+    }
+
+    /// Opens a fake legacy controller on every port, each fake's port and
+    /// state sent to `boards`.
+    pub(crate) fn fake_legacy_due_opener_to(
+        boards: mpsc::Sender<(String, Arc<Mutex<FakeState>>)>,
+    ) -> Opener {
+        Box::new(move |device, config, _watchdog, _session| {
+            let Device::LegacyDue(port) = device else {
+                return Err(usbbox::OpenError::NotFound.into());
+            };
+            let (board, state) = FakeBoard::new();
+            let _ = boards.send((port.clone(), state));
+            start(board, config, timing())
+                .map(Opened::from)
+                .map_err(Failure::from)
+        })
     }
 
     /// Opens a fake USB box with box number 1, asked for by its number or
@@ -2709,6 +2692,41 @@ pub(crate) mod tests {
         assert_eq!(spawned.lock().unwrap().len(), 1);
         links.stop();
         assert_eq!(main.current(), None);
+    }
+
+    #[test]
+    fn links_follow_the_devices_of_the_track() {
+        let links = Links::default();
+        let spawned = Arc::new(Mutex::new(Vec::new()));
+        let thread_spawned = spawned.clone();
+        links.spawn_with(move |id, _link| thread_spawned.lock().unwrap().push(*id));
+        let mut track = with_relays();
+        links.want(&track);
+        assert_eq!(
+            *spawned.lock().unwrap(),
+            [crate::devices::stand_in(), relays()]
+        );
+        let relay_link = links.get(&relays()).unwrap();
+        assert!(!relay_link.is_main());
+        assert!(links.main().is_main());
+        let (id, wanted, generation) = relay_link.current().unwrap();
+        assert_eq!(id, relays());
+        assert_eq!(hardware(&wanted.unwrap()).0, &Device::LegacyUsbBox(Some(2)));
+
+        // Renamed, the box keeps its link and stays connected.
+        let power = slotpilot_store::DeviceId::new("power").unwrap();
+        track.devices[1].id = power;
+        links.want(&track);
+        assert!(links.get(&relays()).is_none());
+        assert!(same_link(&links.get(&power).unwrap(), &relay_link));
+        assert_eq!(relay_link.current().unwrap().2, generation);
+        assert_eq!(spawned.lock().unwrap().len(), 2);
+
+        // A track without it stops its link.
+        links.want(&legacy_due_track("/dev/ttyACM0"));
+        assert_eq!(relay_link.current(), None);
+        let ids: Vec<_> = links.all().into_iter().map(|(id, _)| id).collect();
+        assert_eq!(ids, [due()]);
     }
 
     #[test]

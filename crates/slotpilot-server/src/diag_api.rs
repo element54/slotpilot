@@ -98,10 +98,12 @@ async fn track(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct PinsQuery {
-    /// A track profile's id: the device it connected to last.
+    /// A track profile's id: the device its main device connected to
+    /// last, or with `device` the device that one of its devices did.
     track: Option<String>,
-    /// A device's id, e.g. an OSRP device's uid, `legacy-due:<port>` or
-    /// `legacy-usb-box:<box number>`; before `track`.
+    /// With `track`, the id of a device of that track profile; else, or
+    /// if that device never connected, a device's own id, e.g. an OSRP
+    /// device's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.
     device: Option<String>,
 }
 

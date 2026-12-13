@@ -3300,7 +3300,7 @@ export interface components {
      * @description How the connection to a device stands.
      * @enum {string}
      */
-    DeviceState: 'inactive' | 'connecting' | 'connected' | 'failed' | 'testing';
+    DeviceState: 'connecting' | 'connected' | 'failed' | 'testing';
     /** @description What the page for testing the track profile shows. */
     Diagnostics: {
       /**
@@ -9073,11 +9073,15 @@ export interface operations {
   getKnownPins: {
     parameters: {
       query?: {
-        /** @description A track profile's id: the device it connected to last. */
+        /**
+         * @description A track profile's id: the device its main device connected to
+         *     last, or with `device` the device that one of its devices did.
+         */
         track?: string;
         /**
-         * @description A device's id, e.g. an OSRP device's uid, `legacy-due:<port>` or
-         *     `legacy-usb-box:<box number>`; before `track`.
+         * @description With `track`, the id of a device of that track profile; else, or
+         *     if that device never connected, a device's own id, e.g. an OSRP
+         *     device's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.
          */
         device?: string;
       };

@@ -2564,6 +2564,7 @@ impl Session {
     /// The connection to the main device broke: pauses what runs or
     /// counts down, as race control would, since no passes arrive any
     /// more.
+    #[cfg(test)]
     pub fn connection_lost(&mut self) {
         let main = self.track.main_device().id;
         let now = self.now();
@@ -3259,6 +3260,7 @@ impl Session {
 
     /// Applies an event from the track's main device; its time is on the
     /// controller clock.
+    #[cfg(test)]
     pub fn track_event(&mut self, event: TrackEvent) {
         let main = self.track.main_device().id;
         self.device_event(&main, event);
@@ -3934,14 +3936,14 @@ impl Session {
         }
     }
 
-    /// What changes rarely, with the track's devices (the main device's
-    /// connection as `link` says it stands) and the speech settings the
+    /// What changes rarely, with the track's devices (each connection as
+    /// its link in `links` says it stands) and the speech settings the
     /// service keeps.
-    pub fn status(&self, link: &LinkStatus, speech: SpeechDto) -> Status {
+    pub fn status(&self, links: &[(DeviceId, LinkStatus)], speech: SpeechDto) -> Status {
         let profile = self.profile();
         Status {
             speech,
-            devices: crate::devices::device_list(&self.track, link),
+            devices: crate::devices::device_list(&self.track, links),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             mini: self.mini,
             penalty_rules: PenaltyRulesDto {
@@ -4046,10 +4048,14 @@ impl Session {
     /// start lights as on screen, with yellow flashing unless the track
     /// profile wants it steady. All off when the track has none.
     pub fn lamps(&self) -> Lights {
-        // Only the main device's first light is wired so far.
-        let Some(StartLight::Outputs { yellow_blinks, .. }) =
-            self.track.main_device().start_lights.first()
-        else {
+        // Every light shows the same; whether yellow flashes is as the
+        // first light says, the main device's if it has one.
+        let main = self.track.main_device();
+        let others = self.track.devices.iter().filter(|device| !device.main);
+        let first = std::iter::once(main)
+            .chain(others)
+            .find_map(|device| device.start_lights.first());
+        let Some(StartLight::Outputs { yellow_blinks, .. }) = first else {
             return Lights::default();
         };
         let now = self.now();
@@ -4831,7 +4837,7 @@ mod tests {
                 prepare: false,
                 voices: Default::default(),
             };
-            self.status(&link, speech)
+            self.status(&[(self.track.main_device().id, link)], speech)
         }
     }
 

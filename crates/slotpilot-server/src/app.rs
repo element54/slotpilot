@@ -20,15 +20,15 @@ use slotpilot_store::{
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
-use crate::connector::{Link, Links, Target};
+use crate::connector::{Link, LinkStatus, Links, Target};
 use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list};
 use crate::protocol::{
-    ClientMessage, DeviceDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
-    Snapshot, SpeechDto, Status,
+    ClientMessage, DeviceDto, DeviceState, EntrantInput, ErrorCode, ProfileRef, RaceStatus,
+    ServerMessage, Snapshot, SpeechDto, Status,
 };
 use crate::roster::{EntrantError, Roster};
 use crate::session::{Command, ResultChange, Session, SessionError, SetupChoices};
@@ -680,7 +680,7 @@ impl App {
     /// What changes rarely, with the state of the controller connection
     /// and the speech settings.
     fn status(&self) -> Status {
-        let link = self.link().status();
+        let links = self.link_statuses();
         let speech = {
             let speech = self.speech.lock_or_recover();
             SpeechDto {
@@ -691,7 +691,16 @@ impl App {
                 voices: speech.voices.clone(),
             }
         };
-        self.session().status(&link, speech)
+        self.session().status(&links, speech)
+    }
+
+    /// How the connection to each device wanted stands, by its id.
+    fn link_statuses(&self) -> Vec<(DeviceId, LinkStatus)> {
+        self.links
+            .all()
+            .into_iter()
+            .map(|(id, link)| (id, link.status()))
+            .collect()
     }
 
     /// The current status as JSON.
@@ -815,7 +824,7 @@ impl App {
 
     /// What the page for testing the track profile shows.
     pub fn diagnostics(&self) -> Diagnostics {
-        let (snapshot, track, controller, waits, relays) = {
+        let (snapshot, track, group, waits, relays) = {
             let session = self.session();
             let relays: Vec<bool> = session
                 .track()
@@ -826,7 +835,7 @@ impl App {
             (
                 session.snapshot(),
                 session.track().clone(),
-                session.devices().main().clone(),
+                session.devices().clone(),
                 session.waits_in_setup(),
                 relays,
             )
@@ -850,17 +859,21 @@ impl App {
                 id: snapshot.track.id.clone(),
                 name: snapshot.track.name.clone(),
             },
-            devices: device_list(&track, &self.link().status())
+            devices: device_list(&track, &self.link_statuses())
                 .into_iter()
                 .map(|device| {
-                    let connected = connected && device.main;
+                    let controller = group
+                        .controller(&device.id)
+                        .filter(|_| device.state == DeviceState::Connected);
                     DeviceDiagnosticsDto {
-                        clock_ms: connected.then(|| controller.now().as_millis()),
-                        info: connected.then(|| controller.info().into()),
-                        io: controller.io().filter(|_| connected).map(|io| IoDto {
-                            inputs: io.inputs,
-                            outputs: io.outputs,
-                        }),
+                        clock_ms: controller.map(|controller| controller.now().as_millis()),
+                        info: controller.map(|controller| controller.info().into()),
+                        io: controller
+                            .and_then(|controller| controller.io())
+                            .map(|io| IoDto {
+                                inputs: io.inputs,
+                                outputs: io.outputs,
+                            }),
                         device,
                     }
                 })
@@ -1042,7 +1055,7 @@ impl App {
             let event = session.devices().race_event(device, event);
             // The controller clock of its latest answer, which brought it.
             let now = session.devices().now();
-            session.track_event(event);
+            session.device_event(device, event);
             match event {
                 TrackEvent::Pass { lane, at } => Some((lane, now.since(at).unwrap_or_default())),
                 _ => None,
@@ -1228,16 +1241,14 @@ impl App {
         self.change(|session| session.command(command))
     }
 
-    /// The connection to device `device` of the track broke. Losing the
-    /// main device pauses what runs, as race control would, since no
-    /// passes arrive any more; for any other device its link shows it
-    /// failed.
+    /// The connection to device `device` of the track broke: losing the
+    /// main device or one whose profile says so pauses what runs, as race
+    /// control would; losing another is logged and shown.
     pub fn device_lost(&self, device: &DeviceId) {
         {
             let mut session = self.session();
-            if session.track().main_device().id == *device {
-                session.connection_lost();
-            }
+            let at = session.now();
+            session.device_lost(device, at);
         }
         self.publish();
     }
@@ -1273,13 +1284,40 @@ impl App {
         }
     }
 
-    /// The pins of the device with id `device_id`, else of the device the
-    /// track profile `track` connected to last, as last seen.
-    pub fn known_pins(&self, track: Option<&str>, device_id: Option<&str>) -> Option<KnownPinsDto> {
+    /// Keeps that device `profile_device` of the track profile `track`
+    /// connected to the device `info` names by its own id, if it has one.
+    fn remember_track_device(
+        &self,
+        info: &slotpilot_cc::ControllerInfo,
+        track: &str,
+        profile_device: DeviceId,
+    ) {
+        let Some(device_id) = &info.device_id else {
+            return;
+        };
+        if let Err(error) = self
+            .roster
+            .db()
+            .remember_track_device(track, profile_device, device_id)
+        {
+            tracing::warn!(%error, device_id, "could not keep the device of the track");
+        }
+    }
+
+    /// The pins, as last seen, of the device that device `device` of the
+    /// track profile `track` connected to last; else of the device with
+    /// the own id `device`; else of the device the track profile's main
+    /// device connected to last.
+    pub fn known_pins(&self, track: Option<&str>, device: Option<&str>) -> Option<KnownPinsDto> {
         let db = self.roster.db();
-        let device_id = match device_id {
-            Some(id) => id.to_owned(),
-            None => db.track_device(track?).ok()??,
+        let of_profile = || {
+            let profile_device = DeviceId::new(device?)?;
+            db.track_profile_device(track?, profile_device).ok()?
+        };
+        let device_id = match (of_profile(), device) {
+            (Some(id), _) => id,
+            (None, Some(id)) => id.to_owned(),
+            (None, None) => db.track_device(track?).ok()??,
         };
         let known = db.device_pins(&device_id).ok()??;
         Some(KnownPinsDto {
@@ -1308,14 +1346,16 @@ impl App {
 impl Target for App {
     fn attach(&self, device: &DeviceId, controller: Arc<dyn Controller>) {
         let info = controller.info();
-        let track = {
+        let (track, main) = {
             let mut session = self.session();
             if !session.attach_device(*device, controller) {
                 return;
             }
-            session.track().id.clone()
+            let main = session.track().main_device().id == *device;
+            (session.track().id.clone(), main)
         };
-        self.remember_pins(&info, Some(&track));
+        self.remember_pins(&info, main.then_some(track.as_str()));
+        self.remember_track_device(&info, &track, *device);
         // The new controller does not know the power switched or the
         // lights shown before.
         *self.power_switched.lock_or_recover() = None;
@@ -1660,10 +1700,16 @@ pub(crate) mod tests {
         let by_track = app.known_pins(Some("standard"), None).unwrap();
         assert_eq!(by_track.device_id, "F00D");
         assert_eq!(by_track.pins[0].label, "DI1");
-        assert_eq!(app.known_pins(None, Some("F00D")), Some(by_track));
+        assert_eq!(app.known_pins(None, Some("F00D")), Some(by_track.clone()));
         assert_eq!(app.known_pins(None, Some("BEEF")), None);
+        // So is the device of the track profile's device.
+        let main = main_id(&app);
+        assert_eq!(
+            app.known_pins(Some("standard"), Some(main.as_str())),
+            Some(by_track.clone())
+        );
         // The simulator names none and changes nothing.
-        app.attach(&main_id(&app), Simulator::new(2).1.controller);
+        app.attach(&main, Simulator::new(2).1.controller);
         assert!(app.known_pins(Some("standard"), None).is_some());
     }
 
@@ -1830,7 +1876,11 @@ pub(crate) mod tests {
     ) {
         let deadline = Instant::now() + Duration::from_secs(5);
         while !condition(&board.lock().unwrap()) {
-            assert!(Instant::now() < deadline, "the board did not get there");
+            assert!(
+                Instant::now() < deadline,
+                "the board did not get there: {:?}",
+                board.lock().unwrap().outputs
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -1910,6 +1960,197 @@ pub(crate) mod tests {
 
         app.link().stop();
         thread.join().unwrap();
+    }
+
+    /// A track on three legacy controllers: the main one with the
+    /// sensors and lane 1's relay (output 3), "relays" (pausing the race
+    /// when it fails) with lane 2's relay (output 4), and "lights" (only
+    /// warning) with a start light's red lamps on outputs 1 to 5.
+    const THREE_DUES_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Three devices",
+        "grid": "past_line",
+        "devices": [
+            {"id": "due", "name": "Due", "main": true,
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}},
+            {"id": "relays", "name": "Relays",
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM1"}},
+            {"id": "lights", "name": "Lights", "on_failure": "warn",
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM2"},
+             "start_lights": [{"kind": "outputs",
+                               "red": [{"output": 1, "on": "high"}, {"output": 2, "on": "high"},
+                                       {"output": 3, "on": "high"}, {"output": 4, "on": "high"},
+                                       {"output": 5, "on": "high"}]}]}
+        ],
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "sensor": {"device": "due", "input": 1, "active": "low"},
+             "power": {"device": "due", "output": 3, "on": "high"}},
+            {"color": "#ef4444", "min_lap_s": 0.05,
+             "sensor": {"device": "due", "input": 2, "active": "low"},
+             "power": {"device": "relays", "output": 4, "on": "high"}}
+        ]
+    }"##;
+
+    type Board = Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>;
+
+    /// `app` with a thread per device as the service has, each opening
+    /// fake legacy controllers, whose ports and states come out of the
+    /// channel.
+    fn spawn_fake_dues(app: &App) -> std::sync::mpsc::Receiver<(String, Board)> {
+        let (sender, boards) = std::sync::mpsc::channel();
+        let thread_app = app.clone();
+        app.links().spawn_with(move |_id, link| {
+            let (app, link) = (thread_app.clone(), link.clone());
+            let open = crate::connector::tests::fake_legacy_due_opener_to(sender.clone());
+            std::thread::spawn(move || {
+                let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
+                crate::connector::run(
+                    &link,
+                    &app,
+                    &sim,
+                    &simulator.into(),
+                    open,
+                    Duration::from_millis(50),
+                );
+            });
+        });
+        boards
+    }
+
+    /// The boards of `count` devices, by port.
+    fn boards_by_port(
+        boards: &std::sync::mpsc::Receiver<(String, Board)>,
+        count: usize,
+    ) -> std::collections::HashMap<String, Board> {
+        (0..count)
+            .map(|_| boards.recv_timeout(Duration::from_secs(5)).unwrap())
+            .collect()
+    }
+
+    fn choose_three_dues_track(app: &App, folder: &TempDir) {
+        fs::write(folder.path().join("tracks/three.json"), THREE_DUES_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+            .unwrap();
+    }
+
+    fn all_connected(status: &Value) -> bool {
+        status["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|device| device["state"] == "connected")
+    }
+
+    #[test]
+    fn every_device_of_the_track_is_connected_and_switched() {
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        choose_three_dues_track(&app, &folder);
+        let board = boards_by_port(&boards, 3);
+        let status = wait_for_status(&app, all_connected);
+        let ids: Vec<&str> = status["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|device| device["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["due", "relays", "lights"]);
+        let diagnostics = app.diagnostics();
+        assert!(
+            diagnostics
+                .devices
+                .iter()
+                .all(|device| device.clock_ms.is_some() && device.io.is_some())
+        );
+
+        // The start lights count down on the lights' device.
+        let races = folder.path().join("races");
+        fs::write(
+            races.join("lights.json"),
+            r#"{"format": "slotpilot.race", "version": 1, "name": "Lights",
+                "mode": {"kind": "laps", "laps": 10}, "finish": "each_driver",
+                "pause": {"running_lap": "continue", "race_clock": "runs"},
+                "start_lights": {}}"#,
+        )
+        .unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_race","id":"lights"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        wait_for_legacy_due(&board["/dev/ttyACM2"], |b| {
+            b.outputs.last().is_some_and(|mask| mask & 1 != 0)
+        });
+        app.handle(r#"{"type":"chaos"}"#, STAFF).unwrap();
+        wait_for_legacy_due(&board["/dev/ttyACM2"], |b| b.outputs.last() == Some(&0));
+        app.handle(r#"{"type":"select_race","id":"laps-10"}"#, STAFF)
+            .unwrap();
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        // Each lane gets power from the device that has its relay.
+        wait_for_legacy_due(&board["/dev/ttyACM0"], |b| b.outputs.last() == Some(&0b100));
+        wait_for_legacy_due(&board["/dev/ttyACM1"], |b| {
+            b.outputs.last() == Some(&0b1000)
+        });
+        fake_pass(&board["/dev/ttyACM0"], 0);
+        wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
+        app.links().stop();
+    }
+
+    #[test]
+    fn a_device_that_warns_does_not_pause_the_race_but_one_that_pauses_does() {
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        choose_three_dues_track(&app, &folder);
+        let board = boards_by_port(&boards, 3);
+        wait_for_status(&app, all_connected);
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        wait_for_snapshot(&app, |s| s["state"] == "running");
+
+        board["/dev/ttyACM2"].lock().unwrap().unplugged = true;
+        wait_for_status(&app, |s| s["devices"][2]["state"] == "failed");
+        assert_eq!(snapshot(&app)["state"], "running");
+
+        board["/dev/ttyACM1"].lock().unwrap().unplugged = true;
+        wait_for_snapshot(&app, |s| s["state"] == "paused");
+        assert_eq!(status(&app)["devices"][1]["error"], "lost");
+        app.links().stop();
+    }
+
+    #[test]
+    fn a_device_renamed_by_another_track_stays_connected() {
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        choose_three_dues_track(&app, &folder);
+        boards_by_port(&boards, 3);
+        wait_for_status(&app, all_connected);
+        // The same controllers, the relays as "power" and without the
+        // lights.
+        let renamed = THREE_DUES_TRACK
+            .replace("\"Three devices\"", "\"Renamed\"")
+            .replace("\"relays\"", "\"power\"")
+            .replace(
+                r#"{"id": "lights", "name": "Lights", "on_failure": "warn",
+             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM2"},
+             "start_lights": [{"kind": "outputs",
+                               "red": [{"output": 1, "on": "high"}, {"output": 2, "on": "high"},
+                                       {"output": 3, "on": "high"}, {"output": 4, "on": "high"},
+                                       {"output": 5, "on": "high"}]}]}"#,
+                "",
+            )
+            .replace(
+                r#""port": "/dev/ttyACM1"}},"#,
+                r#""port": "/dev/ttyACM1"}}"#,
+            );
+        fs::write(folder.path().join("tracks/renamed.json"), renamed).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"renamed"}"#, STAFF)
+            .unwrap();
+        let status = wait_for_status(&app, |s| s["devices"].as_array().unwrap().len() == 2);
+        assert_eq!(status["devices"][1]["id"], "power");
+        assert!(all_connected(&status));
+        // Neither is opened again.
+        assert!(boards.recv_timeout(Duration::from_millis(300)).is_err());
+        app.links().stop();
     }
 
     #[test]
@@ -2547,7 +2788,7 @@ pub(crate) mod tests {
     }"##;
 
     #[test]
-    fn further_devices_of_the_track_are_listed_as_inactive() {
+    fn further_devices_of_the_track_are_listed_with_their_connections() {
         let (app, _events, folder) = app();
         fs::write(folder.path().join("tracks/two.json"), TWO_DEVICES_TRACK).unwrap();
         app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
@@ -2560,12 +2801,12 @@ pub(crate) mod tests {
             devices[1],
             json!({
                 "id": "relays", "name": "Relays", "kind": "osrp_tcp", "main": false,
-                "on_failure": "warn", "state": "inactive", "error": null, "detail": null,
+                "on_failure": "warn", "state": "connecting", "error": null, "detail": null,
                 "port": null, "box_number": null, "address": "10.0.0.5:7350", "uid": null,
                 "accuracy_ms": null
             })
         );
-        // The race runs on the main device alone.
+        // A device that only warns when it fails does not hold the start.
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
 
         let diagnostics = app.diagnostics();
@@ -2573,7 +2814,7 @@ pub(crate) mod tests {
             panic!("two devices: {:?}", diagnostics.devices);
         };
         assert!(main.device.main && main.clock_ms.is_some() && main.info.is_some());
-        assert_eq!(relays.device.state, DeviceState::Inactive);
+        assert_eq!(relays.device.state, DeviceState::Connecting);
         assert_eq!(
             (relays.clock_ms, &relays.io, &relays.info),
             (None, &None, &None)

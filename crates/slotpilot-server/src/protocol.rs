@@ -625,9 +625,6 @@ pub struct DeviceDto {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceState {
-    /// The service does not connect it: in this version only the main
-    /// device is connected.
-    Inactive,
     Connecting,
     Connected,
     /// It failed and is tried again every few seconds.
@@ -1652,7 +1649,7 @@ mod tests {
                     kind: ControllerKind::OsrpTcp,
                     main: false,
                     on_failure: OnFailure::Warn,
-                    state: DeviceState::Inactive,
+                    state: DeviceState::Connected,
                     error: None,
                     detail: None,
                     port: None,
@@ -1727,7 +1724,7 @@ mod tests {
                         "kind": "osrp_tcp",
                         "main": false,
                         "on_failure": "warn",
-                        "state": "inactive",
+                        "state": "connected",
                         "error": null,
                         "detail": null,
                         "port": null,

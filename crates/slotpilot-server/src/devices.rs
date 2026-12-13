@@ -4,8 +4,9 @@
 //! a [`Controller`] of its own; the group is not one, it hands every
 //! switch to all of them.
 //!
-//! Devices go by the ids the track profile gives them. For now a group
-//! holds exactly one device, the main one.
+//! Devices go by the ids the track profile gives them; a group holds the
+//! devices connected, the main one always (until its device connects,
+//! the controller that stood in for it).
 
 use std::sync::Arc;
 
@@ -26,16 +27,15 @@ pub fn stand_in() -> DeviceId {
 }
 
 /// The devices of `track` as status and diagnostics show them, in the
-/// profile's order: the main device with its connection as `link` says it
-/// stands, the others inactive, since only the main device is connected
-/// so far.
-pub fn device_list(track: &TrackProfile, link: &LinkStatus) -> Vec<DeviceDto> {
+/// profile's order, each with its connection as its link in `links`
+/// says it stands (a device without a link yet is connecting).
+pub fn device_list(track: &TrackProfile, links: &[(DeviceId, LinkStatus)]) -> Vec<DeviceDto> {
     track
         .devices
         .iter()
-        .map(|device| {
-            if device.main {
-                DeviceDto {
+        .map(
+            |device| match links.iter().find(|(id, _)| *id == device.id) {
+                Some((_, link)) => DeviceDto {
                     kind: link.kind,
                     port: link.port.clone(),
                     box_number: link.box_number,
@@ -44,17 +44,16 @@ pub fn device_list(track: &TrackProfile, link: &LinkStatus) -> Vec<DeviceDto> {
                     state: link.state,
                     error: link.error,
                     detail: link.detail.clone(),
-                    ..inactive(device)
-                }
-            } else {
-                inactive(device)
-            }
-        })
+                    ..unlinked(device)
+                },
+                None => unlinked(device),
+            },
+        )
         .collect()
 }
 
-/// `device` not connected, where its track profile says to find it.
-fn inactive(device: &DeviceProfile) -> DeviceDto {
+/// `device` connecting, where its track profile says to find it.
+fn unlinked(device: &DeviceProfile) -> DeviceDto {
     let wired = match Attach::of(&device.connection) {
         Attach::Simulator(_) => None,
         Attach::Device { device, .. } => Some(device),
@@ -65,7 +64,7 @@ fn inactive(device: &DeviceProfile) -> DeviceDto {
         kind: device.connection.kind(),
         main: device.main,
         on_failure: device.on_failure,
-        state: DeviceState::Inactive,
+        state: DeviceState::Connecting,
         error: None,
         detail: None,
         port: wired.as_ref().and_then(|d| d.port()).map(str::to_owned),
@@ -154,21 +153,32 @@ pub fn match_devices(
     matching
 }
 
-/// Puts the times of a device's clock on the main device's clock. For now
-/// every clock is the main device's own.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ClockMap;
+/// Puts the times of a device's clock on the main device's clock.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ClockMap {
+    /// The main device's own clock.
+    #[default]
+    Own,
+    /// Another device's: its events count as of when they arrive, on the
+    /// main device's clock (good enough for chaos and a power cut, which
+    /// is all such a device reports so far).
+    Arrival,
+}
 
 impl ClockMap {
-    /// `at` on the device's clock as a time on the main device's clock.
-    fn map(self, at: Timestamp) -> Timestamp {
-        at
+    /// `at` on the device's clock as a time on the main device's clock,
+    /// whose time is `now`.
+    fn map(self, at: Timestamp, now: Timestamp) -> Timestamp {
+        match self {
+            ClockMap::Own => at,
+            ClockMap::Arrival => now,
+        }
     }
 
     /// `event` with every time in it on the main device's clock.
-    fn event(self, event: TrackEvent) -> TrackEvent {
+    fn event(self, event: TrackEvent, now: Timestamp) -> TrackEvent {
         use TrackEvent as E;
-        let map = |at| self.map(at);
+        let map = |at| self.map(at, now);
         match event {
             E::Pass { lane, at } => E::Pass { lane, at: map(at) },
             E::Leave { lane, at } => E::Leave { lane, at: map(at) },
@@ -233,7 +243,7 @@ impl DeviceGroup {
             members: vec![Member {
                 id,
                 controller,
-                clock: ClockMap,
+                clock: ClockMap::Own,
             }],
             main: id,
             devices: vec![(id, None)],
@@ -253,9 +263,28 @@ impl DeviceGroup {
         self.main().now()
     }
 
-    /// What the devices can do: for now the main device's features.
+    /// What the devices can do: switching lane power, start light lamps,
+    /// halting cars and chaos inputs if any device can; start lights of
+    /// its own and timing inputs only as the main device can, which alone
+    /// has timing inputs so far.
     pub fn features(&self) -> Features {
-        self.main().info().features
+        let main = self.main().info().features;
+        self.members
+            .iter()
+            .filter(|member| member.id != self.main)
+            .map(|member| member.controller.info().features)
+            .fold(main, |all, other| Features {
+                lane_power: all.lane_power || other.lane_power,
+                halts: all.halts || other.halts,
+                start_lights: all.start_lights || other.start_lights,
+                chaos: all.chaos || other.chaos,
+                ..all
+            })
+    }
+
+    /// The controller of device `id`, if it is connected.
+    pub fn controller(&self, id: &DeviceId) -> Option<&Arc<dyn Controller>> {
+        self.member(id).map(|member| &member.controller)
     }
 
     /// Switches the track power on every device.
@@ -303,8 +332,11 @@ impl DeviceGroup {
             members.push(Member {
                 id: self.main,
                 controller,
-                clock: ClockMap,
+                clock: ClockMap::Own,
             });
+        }
+        for member in &mut members {
+            member.clock = self.clock_of(&member.id);
         }
         self.members = members;
         self.devices = track
@@ -333,17 +365,27 @@ impl DeviceGroup {
             None => self.members.push(Member {
                 id,
                 controller,
-                clock: ClockMap,
+                clock: self.clock_of(&id),
             }),
         }
         main
     }
 
+    /// How the clock of device `id` maps onto the main device's.
+    fn clock_of(&self, id: &DeviceId) -> ClockMap {
+        if *id == self.main {
+            ClockMap::Own
+        } else {
+            ClockMap::Arrival
+        }
+    }
+
     /// `event` of device `device` with its times on the main device's
     /// clock.
     pub fn race_event(&self, device: &DeviceId, event: TrackEvent) -> TrackEvent {
+        let now = self.now();
         self.member(device)
-            .map_or(event, |member| member.clock.event(event))
+            .map_or(event, |member| member.clock.event(event, now))
     }
 
     fn member(&self, id: &DeviceId) -> Option<&Member> {
@@ -628,7 +670,7 @@ mod tests {
     #[test]
     fn the_main_device_shows_how_its_connection_stands() {
         let track = track_with(Vec::new());
-        let devices = device_list(&track, &failed_due());
+        let devices = device_list(&track, &[(main_id(), failed_due())]);
         assert_eq!(
             serde_json::to_value(&devices).unwrap(),
             serde_json::json!([{
@@ -641,46 +683,113 @@ mod tests {
     }
 
     #[test]
-    fn further_devices_are_inactive_where_the_profile_puts_them() {
+    fn every_device_shows_how_its_own_connection_stands() {
         use slotpilot_store::{ControllerChoice, OnFailure};
         let relays = DeviceProfile {
             on_failure: OnFailure::Warn,
-            ..DeviceProfile::new(
-                DeviceId::new("relays").unwrap(),
-                "Relays",
-                ControllerChoice::LegacyUsbBox {
-                    box_number: Some(2),
-                },
-            )
+            ..usb_box("relays", 2)
         };
-        let track = track_with(vec![relays]);
-        let devices = device_list(&track, &failed_due());
-        assert_eq!(devices.len(), 2);
+        let lights = DeviceProfile::new(
+            id("lights"),
+            "Lights",
+            ControllerChoice::LegacyUsbBox {
+                box_number: Some(3),
+            },
+        );
+        let track = track_with(vec![relays, lights]);
+        let connected = LinkStatus {
+            kind: slotpilot_store::ControllerKind::LegacyUsbBox,
+            port: None,
+            box_number: Some(2),
+            address: None,
+            uid: None,
+            state: DeviceState::Connected,
+            error: None,
+            detail: None,
+        };
+        let devices = device_list(
+            &track,
+            &[(main_id(), failed_due()), (id("relays"), connected)],
+        );
+        assert_eq!(devices.len(), 3);
         assert_eq!(devices[0].state, DeviceState::Failed);
         let relays = &devices[1];
-        assert_eq!(relays.id, DeviceId::new("relays").unwrap());
-        assert_eq!(relays.name, "Relays");
+        assert_eq!(relays.id, id("relays"));
+        assert_eq!(relays.name, "relays");
         assert_eq!(relays.kind, slotpilot_store::ControllerKind::LegacyUsbBox);
         assert!(!relays.main);
         assert_eq!(relays.on_failure, OnFailure::Warn);
-        assert_eq!(relays.state, DeviceState::Inactive);
+        assert_eq!(relays.state, DeviceState::Connected);
         assert_eq!((relays.error, relays.detail.as_deref()), (None, None));
         assert_eq!(relays.box_number, Some(2));
         assert_eq!(relays.accuracy_ms, None);
+        // Without a link yet, a device is connecting where its profile
+        // puts it.
+        assert_eq!(devices[2].state, DeviceState::Connecting);
+        assert_eq!(devices[2].box_number, Some(3));
     }
 
     #[test]
-    fn race_events_keep_their_times_for_now() {
-        let mut group = DeviceGroup::single(main_id(), Fake::at(0));
+    fn events_of_other_devices_count_as_of_their_arrival() {
+        let mut group = DeviceGroup::single(main_id(), Fake::at(2_000));
         group.attach(other(), Fake::at(5_000));
         let at = Timestamp::from_millis(1_234);
-        let trap = TrackEvent::SpeedTrap {
-            lane: 1,
-            entered: Timestamp::from_millis(1_200),
-            at,
-        };
         let pass = TrackEvent::Pass { lane: 0, at };
         assert_eq!(group.race_event(&main_id(), pass), pass);
-        assert_eq!(group.race_event(&other(), trap), trap);
+        assert_eq!(
+            group.race_event(&other(), TrackEvent::Chaos { lane: None, at }),
+            TrackEvent::Chaos {
+                lane: None,
+                at: Timestamp::from_millis(2_000)
+            }
+        );
+    }
+
+    #[test]
+    fn the_group_can_do_what_any_device_can_but_time_as_the_main_device() {
+        struct Can(Features);
+        impl Controller for Can {
+            fn now(&self) -> Timestamp {
+                Timestamp::from_millis(0)
+            }
+            fn set_power(&self, _: &[bool]) {}
+            fn set_drive(&self, _: Drive) {}
+            fn set_lights(&self, _: Lights) {}
+            fn info(&self) -> ControllerInfo {
+                ControllerInfo {
+                    features: self.0,
+                    ..Default::default()
+                }
+            }
+        }
+        let mut group = DeviceGroup::single(
+            main_id(),
+            Arc::new(Can(Features {
+                own_start_lights: true,
+                sectors: true,
+                ..Default::default()
+            })),
+        );
+        group.attach(
+            other(),
+            Arc::new(Can(Features {
+                lane_power: true,
+                start_lights: true,
+                chaos: true,
+                speed_trap: true,
+                ..Default::default()
+            })),
+        );
+        assert_eq!(
+            group.features(),
+            Features {
+                lane_power: true,
+                start_lights: true,
+                chaos: true,
+                own_start_lights: true,
+                sectors: true,
+                ..Default::default()
+            }
+        );
     }
 }
