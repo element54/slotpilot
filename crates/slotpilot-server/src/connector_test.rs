@@ -29,6 +29,7 @@ use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, 
 use slotpilot_core::LockExt;
 
 use slotpilot_core::time::saturating_millis;
+use slotpilot_store::ControllerKind;
 
 use crate::app::{IoDto, PinNameDto};
 use crate::bytes::spaced_hex;
@@ -62,29 +63,10 @@ pub enum TestSpec {
 }
 
 impl TestSpec {
-    fn kind(&self) -> TestKind {
+    fn kind(&self) -> ControllerKind {
         match self {
-            TestSpec::Simulator { .. } => TestKind::Simulator,
-            TestSpec::Legacy {
-                device: Device::Serial(_),
-                ..
-            } => TestKind::LegacyArduinoDue,
-            TestSpec::Legacy {
-                device: Device::UsbBox(_),
-                ..
-            } => TestKind::LegacyUsbBox,
-            TestSpec::Legacy {
-                device: Device::Osrp(_),
-                ..
-            } => TestKind::OsrpSerial,
-            TestSpec::Legacy {
-                device: Device::OsrpTcp(_),
-                ..
-            } => TestKind::OsrpTcp,
-            TestSpec::Legacy {
-                device: Device::OsrpBle(_),
-                ..
-            } => TestKind::OsrpBle,
+            TestSpec::Simulator { .. } => ControllerKind::Simulator,
+            TestSpec::Legacy { device } => device.kind(),
         }
     }
 
@@ -139,17 +121,6 @@ pub enum TestError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum TestKind {
-    Simulator,
-    LegacyArduinoDue,
-    LegacyUsbBox,
-    OsrpSerial,
-    OsrpTcp,
-    OsrpBle,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
 pub enum TestState {
     /// No test has run yet.
     Idle,
@@ -181,7 +152,7 @@ pub struct PinLevel {
 pub enum LogItem {
     /// `box_number` is the one asked for, if any.
     Connecting {
-        controller: TestKind,
+        controller: ControllerKind,
         #[schema(required = true)]
         port: Option<String>,
         #[schema(required = true)]
@@ -358,7 +329,7 @@ pub struct LogEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TestStatus {
     #[schema(required = true)]
-    pub kind: Option<TestKind>,
+    pub kind: Option<ControllerKind>,
     /// The serial port, or where a device on the network is.
     #[schema(required = true)]
     pub port: Option<String>,
@@ -1367,7 +1338,7 @@ mod tests {
         let fake = devices.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
-        assert_eq!(status.kind, Some(TestKind::OsrpSerial));
+        assert_eq!(status.kind, Some(ControllerKind::OsrpSerial));
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
         let io = status.io.as_ref().unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 10));
@@ -1503,7 +1474,7 @@ mod tests {
         let board = boards.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
-        assert_eq!(status.kind, Some(TestKind::LegacyArduinoDue));
+        assert_eq!(status.kind, Some(ControllerKind::LegacyArduinoDue));
         assert_eq!(status.lanes, 0);
         let io = status.io.unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
@@ -1515,7 +1486,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 &LogItem::Connecting {
-                    controller: TestKind::LegacyArduinoDue,
+                    controller: ControllerKind::LegacyArduinoDue,
                     port: Some("/dev/ttyACM0".into()),
                     box_number: None,
                 },
@@ -1576,13 +1547,13 @@ mod tests {
         let fake = boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
-        assert_eq!(status.kind, Some(TestKind::LegacyUsbBox));
+        assert_eq!(status.kind, Some(ControllerKind::LegacyUsbBox));
         assert_eq!((status.port.as_deref(), status.box_number), (None, Some(1)));
         let io = status.io.as_ref().unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
-                controller: TestKind::LegacyUsbBox,
+                controller: ControllerKind::LegacyUsbBox,
                 port: None,
                 box_number: Some(1)
             }));
@@ -1626,7 +1597,7 @@ mod tests {
         assert_eq!(status.box_number, Some(1));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
-                controller: TestKind::LegacyUsbBox,
+                controller: ControllerKind::LegacyUsbBox,
                 port: None,
                 box_number: None
             }));

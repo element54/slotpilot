@@ -17,7 +17,7 @@ use slotpilot_cc::{Connection, Controller, TrackEvent};
 use slotpilot_cc_legacy::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_core::LockExt;
-use slotpilot_store::OsrpTarget;
+use slotpilot_store::{ControllerKind, OsrpTarget};
 
 pub use crate::osrp_ble::OsrpBluetooth;
 pub use crate::osrp_net::OsrpNetwork;
@@ -31,7 +31,7 @@ use slotpilot_store::{
 };
 
 use crate::controller_log::ControllerLog;
-use crate::protocol::{ControllerDto, ControllerError, ControllerKind, ControllerState};
+use crate::protocol::{ControllerDto, ControllerError, ControllerState};
 
 /// How long to wait between attempts to open a controller that failed.
 pub const RETRY: Duration = Duration::from_secs(3);
@@ -55,7 +55,8 @@ pub enum Device {
 }
 
 impl Device {
-    fn kind(&self) -> ControllerKind {
+    /// What kind of controller it is.
+    pub fn kind(&self) -> ControllerKind {
         match self {
             Device::Serial(_) => ControllerKind::LegacyArduinoDue,
             Device::UsbBox(_) => ControllerKind::LegacyUsbBox,

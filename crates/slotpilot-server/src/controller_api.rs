@@ -23,7 +23,7 @@ use slotpilot_cc_osrp::auth::Key;
 use slotpilot_cc_osrp::settings::{Kind, Setting};
 use slotpilot_cc_osrp::{OsrpController, RequestError, SettingsError, Transport, message};
 use slotpilot_core::LockExt;
-use slotpilot_store::{Database, OsrpTarget, Role};
+use slotpilot_store::{ControllerKind, Database, OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -37,7 +37,6 @@ use crate::firmware::{
     inspect, link_source,
 };
 use crate::openapi::NeedsLogin;
-use crate::protocol::ControllerKind;
 use crate::spare::{Reach, SpareTarget, Spares};
 
 /// How long `INFO` may take when the page asks.

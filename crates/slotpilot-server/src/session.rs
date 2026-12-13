@@ -4712,7 +4712,7 @@ mod tests {
         /// settings, which the service fills in.
         fn status_now(&self) -> Status {
             let controller = ControllerDto {
-                kind: crate::protocol::ControllerKind::Simulator,
+                kind: slotpilot_store::ControllerKind::Simulator,
                 port: None,
                 box_number: None,
                 address: None,

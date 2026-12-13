@@ -1494,7 +1494,7 @@ pub(crate) mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::protocol::ControllerKind;
+    use slotpilot_store::ControllerKind;
 
     /// Race control: may do everything on the WebSocket.
     const STAFF: Option<Role> = Some(Role::RaceControl);

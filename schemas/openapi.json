@@ -2416,6 +2416,7 @@
         "type": "object"
       },
       "ControllerKind": {
+        "description": "What kind of controller it is, named as a track profile's `controller`\nnames it in `kind`.",
         "enum": [
           "simulator",
           "legacy_arduino_due",
@@ -4266,7 +4267,7 @@
                 ]
               },
               "controller": {
-                "$ref": "#/components/schemas/TestKind"
+                "$ref": "#/components/schemas/ControllerKind"
               },
               "kind": {
                 "enum": [
@@ -9151,17 +9152,6 @@
         ],
         "type": "object"
       },
-      "TestKind": {
-        "enum": [
-          "simulator",
-          "legacy_arduino_due",
-          "legacy_usb_box",
-          "osrp_serial",
-          "osrp_tcp",
-          "osrp_ble"
-        ],
-        "type": "string"
-      },
       "TestOutputs": {
         "additionalProperties": false,
         "description": "The outputs of the controller under test.",
@@ -9354,7 +9344,7 @@
           "kind": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TestKind"
+                "$ref": "#/components/schemas/ControllerKind"
               },
               {
                 "type": "null"

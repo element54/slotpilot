@@ -223,6 +223,25 @@ pub enum ControllerChoice {
     OsrpBle { uid: String, watchdog_ms: u32 },
 }
 
+/// What kind of controller it is, named as a track profile's `controller`
+/// names it in `kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ControllerKind {
+    Simulator,
+    /// The legacy controller (Arduino Due) on a serial port.
+    LegacyArduinoDue,
+    /// The legacy USB box.
+    LegacyUsbBox,
+    /// A device that speaks OSRP on a serial port.
+    OsrpSerial,
+    /// A device that speaks OSRP over TCP.
+    OsrpTcp,
+    /// A device that speaks OSRP over Bluetooth LE.
+    OsrpBle,
+}
+
 /// The port an OSRP device listens on unless configured otherwise
 /// (section 3 of the OSRP specification). The only one in the service;
 /// the track schema's `default` and the UI's `OSRP_TCP_PORT` are tested
@@ -363,6 +382,18 @@ pub struct SimulatorOptions {
 }
 
 impl ControllerChoice {
+    /// What kind of controller it is.
+    pub fn kind(&self) -> ControllerKind {
+        match self {
+            ControllerChoice::Simulator(_) => ControllerKind::Simulator,
+            ControllerChoice::LegacyArduinoDue { .. } => ControllerKind::LegacyArduinoDue,
+            ControllerChoice::LegacyUsbBox { .. } => ControllerKind::LegacyUsbBox,
+            ControllerChoice::OsrpSerial { .. } => ControllerKind::OsrpSerial,
+            ControllerChoice::OsrpTcp { .. } => ControllerKind::OsrpTcp,
+            ControllerChoice::OsrpBle { .. } => ControllerKind::OsrpBle,
+        }
+    }
+
     /// Whether it is real hardware, which needs every lane wired.
     pub fn is_hardware(&self) -> bool {
         !matches!(self, ControllerChoice::Simulator(_))
@@ -2532,6 +2563,23 @@ mod tests {
             value["lanes"][lane]["chaos_button"] = json!({"input": lane + 3, "active": "low"});
         }
         value
+    }
+
+    #[test]
+    fn the_kind_of_a_controller_is_named_as_in_the_track_profile() {
+        for controller in [
+            json!({"kind": "simulator", "halts": true}),
+            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
+            json!({"kind": "legacy_usb_box"}),
+            json!({"kind": "osrp_serial", "port": "COM3"}),
+            json!({"kind": "osrp_tcp", "uid": "AB"}),
+            json!({"kind": "osrp_ble", "uid": "AB"}),
+        ] {
+            let mut file = wired_track_json();
+            file["controller"] = controller.clone();
+            let kind = track(file).unwrap().controller.kind();
+            assert_eq!(serde_json::to_value(kind).unwrap(), controller["kind"]);
+        }
     }
 
     #[test]

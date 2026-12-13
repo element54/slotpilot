@@ -2940,7 +2940,11 @@ export interface components {
       /** @description The pins it offers with their names; empty if it names none. */
       pins: components['schemas']['PinNameDto'][];
     };
-    /** @enum {string} */
+    /**
+     * @description What kind of controller it is, named as a track profile's `controller`
+     *     names it in `kind`.
+     * @enum {string}
+     */
     ControllerKind:
       | 'simulator'
       | 'legacy_arduino_due'
@@ -3818,7 +3822,7 @@ export interface components {
       | {
           /** Format: int32 */
           box_number: number | null;
-          controller: components['schemas']['TestKind'];
+          controller: components['schemas']['ControllerKind'];
           /** @enum {string} */
           kind: 'connecting';
           port: string | null;
@@ -5471,14 +5475,6 @@ export interface components {
       /** @description How announcements say the name; `None`: as written. */
       spoken_name: string | null;
     };
-    /** @enum {string} */
-    TestKind:
-      | 'simulator'
-      | 'legacy_arduino_due'
-      | 'legacy_usb_box'
-      | 'osrp_serial'
-      | 'osrp_tcp'
-      | 'osrp_ble';
     /** @description The outputs of the controller under test. */
     TestOutputs: {
       /** @description Every output's level, `true` high; `null` hands them back. */
@@ -5543,7 +5539,7 @@ export interface components {
       direct_outputs: boolean;
       entries: components['schemas']['LogEntry'][];
       io: components['schemas']['IoDto'] | null;
-      kind: components['schemas']['TestKind'] | null;
+      kind: components['schemas']['ControllerKind'] | null;
       /** @description The simulator's lanes; 0 for a controller. */
       lanes: number;
       /**

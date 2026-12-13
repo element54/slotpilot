@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::{MiniRace, PenaltySource, ResultPenaltyStatus, SpeechOutput};
+use slotpilot_store::{ControllerKind, MiniRace, PenaltySource, ResultPenaltyStatus, SpeechOutput};
 use utoipa::ToSchema;
 
 // Each variant's comment ends with the role it needs, as `required_role`
@@ -600,22 +600,6 @@ pub struct ControllerDto {
     /// The system's own words about the failure, for finding the cause.
     #[schema(required = true)]
     pub detail: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ControllerKind {
-    Simulator,
-    /// The legacy controller (Arduino Due) on a serial port.
-    LegacyArduinoDue,
-    /// The legacy USB box.
-    LegacyUsbBox,
-    /// A device that speaks OSRP on a serial port.
-    OsrpSerial,
-    /// A device that speaks OSRP over TCP.
-    OsrpTcp,
-    /// A device that speaks OSRP over Bluetooth LE.
-    OsrpBle,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
