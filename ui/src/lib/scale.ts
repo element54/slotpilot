@@ -16,3 +16,23 @@ export function validScale(denominator: number): boolean {
 export function formatScale(denominator: number): string {
   return `1:${denominator}`;
 }
+
+/** The scales a scale field offers: the common ones and those of the cars
+ * given (`null`: a car without one; invalid ones left out), each once,
+ * smallest denominator first. */
+export function offeredScales(carScales: readonly (number | null)[] = []): number[] {
+  const all = new Set<number>(COMMON_SCALES);
+  for (const scale of carScales) if (scale !== null && validScale(scale)) all.add(scale);
+  return [...all].sort((a, b) => a - b);
+}
+
+/** The denominator typed in a scale field: `32` or `1:32` (spaces
+ * allowed); `null` for nothing typed, `NaN` for text that is no number.
+ * Whether the number is a valid scale is left to `validScale`. */
+export function scaleFromText(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  const denominator = trimmed.replace(/^1\s*:\s*/, '');
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(denominator)) return Number.NaN;
+  return Number(denominator);
+}
