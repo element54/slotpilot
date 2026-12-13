@@ -5,6 +5,7 @@
 
 import type { Announcement } from '../protocol';
 import type { Clip } from '../speech';
+import { kindChoice } from './choice';
 import { sayKinds, type SayKind } from './say';
 
 /** The sounds of the signal tones, made in `../tones.ts`. */
@@ -63,31 +64,20 @@ export const defaultTones: readonly ToneKind[] = toneKinds.filter(
   (kind) => kind !== 'lap_completed',
 );
 
+const toneChoice = kindChoice<ToneKind>(toneKinds, defaultTones);
+
 /** The kinds with a tone among `values`, in list order, without duplicates. */
-export function tonesFrom(values: readonly unknown[]): ToneKind[] {
-  return toneKinds.filter((kind) => values.includes(kind));
-}
+export const tonesFrom = toneChoice.from;
 
 /** The `tones` parameter of a link: kinds separated by commas, empty for
  * none; `null` (not given) means the defaults. */
-export function parseTones(text: string | null): ToneKind[] {
-  if (text === null) return [...defaultTones];
-  return tonesFrom(text.split(',').map((part) => part.trim()));
-}
+export const parseTones = toneChoice.parse;
 
 /** The `tones` parameter for `tones`; `null` when it is the defaults. */
-export function formatTones(tones: readonly ToneKind[]): string | null {
-  const sorted = tonesFrom(tones);
-  const isDefault =
-    sorted.length === defaultTones.length &&
-    sorted.every((kind, index) => kind === defaultTones[index]);
-  return isDefault ? null : sorted.join(',');
-}
+export const formatTones = toneChoice.format;
 
 /** `tones` with `kind` switched on or off. */
-export function toggleTone(tones: readonly ToneKind[], kind: ToneKind): ToneKind[] {
-  return tones.includes(kind) ? tones.filter((k) => k !== kind) : tonesFrom([...tones, kind]);
-}
+export const toggleTone = toneChoice.toggle;
 
 /** The tone a display with `tones` plays for `event`, if any. */
 export function eventTone(event: Announcement, tones: readonly ToneKind[]): Tone | null {

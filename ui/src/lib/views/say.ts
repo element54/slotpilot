@@ -3,6 +3,7 @@
 // the choice is part of the view link and of presets.
 
 import type { Announcement, SpeechSettings } from '../protocol';
+import { kindChoice } from './choice';
 
 /** A race event, or the tones of the start lights. */
 export type SayKind = Announcement['kind'] | 'start_lights';
@@ -51,31 +52,20 @@ void allKindsListed;
 /** Announced unless chosen otherwise: everything but every single lap time. */
 export const defaultSay: readonly SayKind[] = sayKinds.filter((kind) => kind !== 'lap_completed');
 
+const sayChoice = kindChoice<SayKind>(sayKinds, defaultSay);
+
 /** The known kinds among `values`, in list order, without duplicates. */
-export function sayFrom(values: readonly unknown[]): SayKind[] {
-  return sayKinds.filter((kind) => values.includes(kind));
-}
+export const sayFrom = sayChoice.from;
 
 /** The `say` parameter of a link: kinds separated by commas, empty for
  * none; `null` (not given) means the defaults. */
-export function parseSay(text: string | null): SayKind[] {
-  if (text === null) return [...defaultSay];
-  return sayFrom(text.split(',').map((part) => part.trim()));
-}
+export const parseSay = sayChoice.parse;
 
 /** The `say` parameter for `say`; `null` when it is the defaults. */
-export function formatSay(say: readonly SayKind[]): string | null {
-  const sorted = sayFrom(say);
-  const isDefault =
-    sorted.length === defaultSay.length &&
-    sorted.every((kind, index) => kind === defaultSay[index]);
-  return isDefault ? null : sorted.join(',');
-}
+export const formatSay = sayChoice.format;
 
 /** `say` with `kind` switched on or off. */
-export function toggleSay(say: readonly SayKind[], kind: SayKind): SayKind[] {
-  return say.includes(kind) ? say.filter((k) => k !== kind) : sayFrom([...say, kind]);
-}
+export const toggleSay = sayChoice.toggle;
 
 /** The race events administrators switch on or off for every display:
  * all but the start lights, which only beep. */
