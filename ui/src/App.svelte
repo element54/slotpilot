@@ -73,7 +73,14 @@
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
-  import { blocksStart, deviceLabel, deviceLevel, missingDevicesNotices } from './lib/deviceStatus';
+  import {
+    blocksStart,
+    clockNotices,
+    deviceLabel,
+    deviceLevel,
+    missingDevices,
+    missingDevicesNotices,
+  } from './lib/deviceStatus';
   import { deviceTestFrom } from './lib/connectorTest';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
@@ -288,9 +295,17 @@
     });
   });
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0);
-  /** The devices not connected: those a run cannot start or resume
-   * without, and those it goes on without. */
-  const deviceNotices = $derived(missingDevicesNotices(devices, t));
+  /** Whether a run is under way, so a clock still being matched no longer
+   * holds anything back and is only warned of. */
+  const running = $derived(snapshot?.state === 'running');
+  /** The devices not connected or still matching their clocks: those a run
+   * cannot start or resume without, and those it goes on without. */
+  const deviceNotices = $derived(missingDevicesNotices(devices, t, running));
+  /** Whether devices a run cannot start without are not connected (rather
+   * than only matching their clocks), for the state badge. */
+  const devicesAbsent = $derived(missingDevices(devices).blocking.length > 0);
+  /** The devices whose times are not closely on the main device's clock. */
+  const deviceClockNotices = $derived(clockNotices(devices, running, t));
   /** What race control is told while chaos switches are on. */
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
   /** Why a command is held back now (devices not connected, chaos
@@ -490,7 +505,7 @@
         <div class="mode">
           {snapshot.track.name} · {sessionTitle(snapshot, t)}
         </div>
-        {@const badge = stateBadge(snapshot.state, deviceNotices.blocking !== null)}
+        {@const badge = stateBadge(snapshot.state, devicesAbsent)}
         <div
           class="state-badge"
           class:running={badge.look === 'running'}
@@ -541,6 +556,9 @@
       {#if deviceNotices.missing}
         <p class="notice" role="status">{deviceNotices.missing}</p>
       {/if}
+      {#each deviceClockNotices as clockNotice (clockNotice)}
+        <p class="notice" role="status">{clockNotice}</p>
+      {/each}
       {#each devices as device (device.id)}
         {@const notice = controllerNotice(device, t)}
         {#if notice}

@@ -6,6 +6,9 @@ import {
   deviceStateText,
   deviceStatuses,
   blocksStart,
+  clockIssue,
+  clockNotices,
+  clockText,
   missingDevices,
   missingDevicesNotices,
 } from './deviceStatus';
@@ -65,6 +68,18 @@ describe('deviceLevel', () => {
       'warn',
     );
   });
+
+  it('warns of a clock still being matched or not matched', () => {
+    expect(deviceLevel({ ...relays, state: 'connected', clock: 'syncing' })).toBe('warn');
+    expect(deviceLevel({ ...relays, state: 'connected', clock: 'unsynced' })).toBe('warn');
+  });
+
+  it('never warns of the clock of a device without timing inputs', () => {
+    const lights = { ...relays, state: 'connected' as const, timing_inputs: false };
+    expect(deviceLevel({ ...lights, clock: 'unsynced' })).toBe('ok');
+    expect(deviceLevel({ ...lights, clock: 'syncing' })).toBe('ok');
+    expect(deviceLevel({ ...lights, accuracy_ms: 40 })).toBe('ok');
+  });
 });
 
 describe('deviceStateText', () => {
@@ -84,7 +99,10 @@ describe('deviceLabel', () => {
 
   it('adds how closely its times are put on the main clock', () => {
     expect(deviceLabel({ ...relays, state: 'connected', accuracy_ms: 8 }, t)).toBe(
-      'Relays: Connected (±8 ms)',
+      'Relays: Connected (Clock matched · ±8 ms)',
+    );
+    expect(deviceLabel({ ...relays, state: 'connected', clock: 'syncing' }, t)).toBe(
+      'Relays: Connected (Matching clock …)',
     );
   });
 
@@ -111,13 +129,14 @@ describe('missingDevices', () => {
       { ...relays, state: 'connected' as const },
       { ...lights, state: 'connected' as const },
     ];
-    expect(missingDevices(all)).toEqual({ blocking: [], missing: [] });
-    expect(missingDevices([])).toEqual({ blocking: [], missing: [] });
+    expect(missingDevices(all)).toEqual({ blocking: [], syncing: [], missing: [] });
+    expect(missingDevices([])).toEqual({ blocking: [], syncing: [], missing: [] });
   });
 
   it('names the main device and those that pause as blocking, those that warn as missing', () => {
     expect(missingDevices([{ ...due, state: 'failed' }, relays, lights])).toEqual({
       blocking: ['Due', 'lights'],
+      syncing: [],
       missing: ['Relays'],
     });
   });
@@ -134,12 +153,13 @@ describe('missingDevices', () => {
         { ...due, state: 'testing' },
         { ...relays, state: retired },
       ]),
-    ).toEqual({ blocking: ['Due'], missing: ['Relays'] });
+    ).toEqual({ blocking: ['Due'], syncing: [], missing: ['Relays'] });
   });
 
   it('counts a device whose wiring was refused as blocking, even one that only warns', () => {
     expect(missingDevices([due, { ...relays, state: 'failed', error: 'wiring' }])).toEqual({
       blocking: ['Relays'],
+      syncing: [],
       missing: [],
     });
   });
@@ -151,6 +171,32 @@ describe('blocksStart', () => {
     expect(blocksStart({ ...relays, on_failure: 'pause' })).toBe(true);
     expect(blocksStart({ ...relays, error: 'wiring' })).toBe(true);
     expect(blocksStart(relays)).toBe(false);
+  });
+});
+
+describe('missingDevices with clocks', () => {
+  const matching: DeviceStatus = { ...relays, state: 'connected', clock: 'syncing' };
+
+  it('holds the start for a connected device with timing inputs matching its clock', () => {
+    expect(missingDevices([due, matching])).toEqual({
+      blocking: [],
+      syncing: ['Relays'],
+      missing: [],
+    });
+  });
+
+  it('never holds it for an unmatched clock or a device without timing inputs', () => {
+    expect(
+      missingDevices([
+        due,
+        { ...matching, clock: 'unsynced' },
+        { ...matching, id: 'lights', timing_inputs: false },
+      ]),
+    ).toEqual({ blocking: [], syncing: [], missing: [] });
+  });
+
+  it('lets a running race go on while a clock is matched', () => {
+    expect(missingDevices([due, matching], true).syncing).toEqual([]);
   });
 });
 
@@ -166,5 +212,76 @@ describe('missingDevicesNotices', () => {
       blocking: 'A run cannot start until these devices are connected: Lights.',
       missing: 'Not connected, the run goes on without them: Relays, Spare.',
     });
+  });
+
+  it('names a device matching its clock among those the start waits for', () => {
+    const lights: DeviceStatus = { ...relays, id: 'lights', name: 'Lights', on_failure: 'pause' };
+    const matching: DeviceStatus = { ...relays, state: 'connected', clock: 'syncing' };
+    expect(missingDevicesNotices([due, lights, matching], t).blocking).toBe(
+      'A run cannot start until these devices are ready: Lights, Relays (matching its clock …).',
+    );
+    expect(missingDevicesNotices([due, matching], t, true).blocking).toBeNull();
+  });
+});
+
+describe('clockIssue', () => {
+  const connected: DeviceStatus = { ...relays, state: 'connected', accuracy_ms: 2 };
+
+  it('has none for the main device or a closely matched clock', () => {
+    expect(clockIssue(due)).toBeNull();
+    expect(clockIssue(connected)).toBeNull();
+    expect(clockIssue({ ...connected, accuracy_ms: ACCURACY_WARN_MS })).toBeNull();
+  });
+
+  it('names a loose, a matching and an unmatched clock', () => {
+    expect(clockIssue({ ...connected, accuracy_ms: ACCURACY_WARN_MS + 1 })).toBe('loose');
+    expect(clockIssue({ ...connected, clock: 'syncing', accuracy_ms: null })).toBe('syncing');
+    expect(clockIssue({ ...connected, clock: 'unsynced', accuracy_ms: null })).toBe('unsynced');
+  });
+
+  it('has none for a device without timing inputs or not connected', () => {
+    expect(clockIssue({ ...connected, clock: 'unsynced', timing_inputs: false })).toBeNull();
+    expect(clockIssue({ ...relays, clock: 'syncing' })).toBeNull();
+  });
+});
+
+describe('clockText', () => {
+  it('says how the clock is matched and how closely', () => {
+    expect(clockText({ ...relays, state: 'connected', accuracy_ms: 2 }, t)).toBe(
+      'Clock matched · ±2 ms',
+    );
+    expect(clockText({ ...relays, state: 'connected', clock: 'unsynced' }, t)).toBe(
+      'Clock not matched',
+    );
+  });
+
+  it('says nothing for the main device, one without timing inputs or not connected', () => {
+    expect(clockText(due, t)).toBeNull();
+    expect(clockText({ ...relays, state: 'connected', timing_inputs: false }, t)).toBeNull();
+    expect(clockText(relays, t)).toBeNull();
+  });
+});
+
+describe('clockNotices', () => {
+  const loose: DeviceStatus = { ...relays, state: 'connected', accuracy_ms: 9 };
+  const matching: DeviceStatus = {
+    ...relays,
+    id: 'lap',
+    name: 'Lap box',
+    state: 'connected',
+    clock: 'syncing',
+  };
+  const unmatched: DeviceStatus = { ...matching, id: 'pit', name: 'Pit', clock: 'unsynced' };
+
+  it('warns of each device whose times are not closely on the main clock', () => {
+    expect(clockNotices([due, loose, unmatched], false, t)).toEqual([
+      'Relays: times only to ±9 ms',
+      'Pit: clock not matched, times as they arrive',
+    ]);
+  });
+
+  it('warns of a clock being matched only during a run, else the start waits for it', () => {
+    expect(clockNotices([matching], false, t)).toEqual([]);
+    expect(clockNotices([matching], true, t)).toEqual(['Lap box: matching its clock …']);
   });
 });

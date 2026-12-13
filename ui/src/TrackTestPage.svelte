@@ -8,7 +8,7 @@
   // every connected device show. Administrators only.
   import { type Api, type DeviceDiagnostics, type TrackDiagnostics, failureText } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
-  import { deviceLevel, deviceStateText } from './lib/deviceStatus';
+  import { clockText, deviceLevel, deviceStateText } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -260,9 +260,13 @@
       <span class="status-dot" data-level={deviceLevel(device)} aria-hidden="true"></span>
       <strong>{deviceName(entry)}</strong>
       <span class="muted">
-        {device.main
-          ? `${t(controllerKindKey(device.kind))} · ${t('profiles.devices.main')}`
-          : t(controllerKindKey(device.kind))}
+        {[
+          t(controllerKindKey(device.kind)),
+          device.main ? t('profiles.devices.main') : null,
+          clockText(device, t),
+        ]
+          .filter((part) => part !== null)
+          .join(' · ')}
       </span>
     </summary>
     <dl class="facts flow">

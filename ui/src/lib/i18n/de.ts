@@ -299,6 +299,9 @@ const de = {
   'devices.state.testing': 'Im Test',
   'devices.state.off': 'Nicht verbunden',
   'devices.accuracy': '±{ms} ms',
+  'devices.clock.synced': 'Uhr abgeglichen',
+  'devices.clock.syncing': 'Uhr wird abgeglichen …',
+  'devices.clock.unsynced': 'Uhr nicht abgeglichen',
   'devices.label': '{name}: {state}',
   'devices.title': 'Geräte',
   'controller.testing':
@@ -1763,6 +1766,12 @@ const de = {
   'race.at_controller': 'Am Regler',
   'race.devices.blocking':
     'Ein Lauf kann erst starten, wenn diese Geräte verbunden sind: {devices}.',
+  'race.devices.blocking_ready':
+    'Ein Lauf kann erst starten, wenn diese Geräte bereit sind: {devices}.',
+  'race.devices.syncing_name': '{name} (Uhr wird abgeglichen …)',
+  'race.devices.loose': '{device}: Zeiten nur auf ±{ms} ms genau',
+  'race.devices.syncing': '{device}: Uhr wird abgeglichen …',
+  'race.devices.unsynced': '{device}: Uhr nicht abgeglichen, es zählt die Ankunftszeit',
   'race.devices.missing': 'Nicht verbunden, der Lauf geht ohne sie weiter: {devices}.',
   'announce.driver_change': 'Fahrerwechsel: {name} übernimmt',
   'view.say.driver_change': 'Fahrerwechsel',

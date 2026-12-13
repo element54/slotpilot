@@ -7,18 +7,39 @@ import type { MessageKey, Params } from './i18n';
 import type { DeviceState, DeviceStatus } from './protocol';
 
 /** How a device's dot looks: green (connected), yellow (connecting, under
- * test, or timed less closely than `ACCURACY_WARN_MS`), red (failed), grey
- * (not connected in any other way, e.g. a state this UI does not know). */
+ * test, or a device with timing inputs whose clock is not closely matched,
+ * `clockIssue`), red (failed), grey (not connected in any other way, e.g.
+ * a state this UI does not know). */
 export type DeviceLevel = 'ok' | 'warn' | 'error' | 'off';
 
 /** Beyond this many milliseconds (plus or minus) a device's times are put
  * on the main device's clock too loosely for timing, so it is warned of. */
 export const ACCURACY_WARN_MS = 5;
 
-export function deviceLevel(device: Pick<DeviceStatus, 'state' | 'accuracy_ms'>): DeviceLevel {
+type ClockFields = 'state' | 'clock' | 'timing_inputs' | 'accuracy_ms';
+
+/** What is amiss with the clock of a connected device with timing inputs:
+ * its times only to more than `ACCURACY_WARN_MS` (`loose`), its clock still
+ * being matched (`syncing`), or not matched at all, its passes timed as they
+ * arrive (`unsynced`); `null` for none. A device without timing inputs
+ * times nothing, so its clock never matters. */
+export type ClockIssue = 'loose' | 'syncing' | 'unsynced';
+
+export function clockIssue(device: Pick<DeviceStatus, ClockFields>): ClockIssue | null {
+  if (device.state !== 'connected' || !device.timing_inputs) return null;
+  switch (device.clock) {
+    case 'syncing':
+    case 'unsynced':
+      return device.clock;
+    default:
+      return device.accuracy_ms !== null && device.accuracy_ms > ACCURACY_WARN_MS ? 'loose' : null;
+  }
+}
+
+export function deviceLevel(device: Pick<DeviceStatus, ClockFields>): DeviceLevel {
   switch (device.state) {
     case 'connected':
-      return device.accuracy_ms !== null && device.accuracy_ms > ACCURACY_WARN_MS ? 'warn' : 'ok';
+      return clockIssue(device) === null ? 'ok' : 'warn';
     case 'connecting':
     case 'testing':
       return 'warn';
@@ -47,16 +68,40 @@ export function deviceStateText(
   return t(STATE_KEYS[state] ?? 'devices.state.off');
 }
 
-/** A device's state in words, with its name and, where known, how closely
- * its times are put on the main device's clock: `Due: connected (±1 ms)`. */
+const CLOCK_KEYS: Partial<Record<string, MessageKey>> = {
+  synced: 'devices.clock.synced',
+  syncing: 'devices.clock.syncing',
+  unsynced: 'devices.clock.unsynced',
+};
+
+/** How a connected device's clock is matched to the main device's and,
+ * once it is, how closely: `Clock matched · ±2 ms`; `null` for the main
+ * device, one without timing inputs and one not connected. */
+export function clockText(
+  device: Pick<DeviceStatus, ClockFields | 'main'>,
+  t: (key: MessageKey, params?: Params) => string,
+): string | null {
+  const key = CLOCK_KEYS[device.clock];
+  if (device.main || !device.timing_inputs || device.state !== 'connected' || key === undefined) {
+    return null;
+  }
+  return device.accuracy_ms === null
+    ? t(key)
+    : `${t(key)} · ${t('devices.accuracy', { ms: device.accuracy_ms })}`;
+}
+
+/** A device's state in words, with its name and, where it matters, how its
+ * clock is matched: `Box: Connected (Clock matched · ±1 ms)`. */
 export function deviceLabel(
-  device: Pick<DeviceStatus, 'name' | 'id' | 'state' | 'accuracy_ms'>,
+  device: Pick<DeviceStatus, 'name' | 'id' | 'main' | ClockFields>,
   t: (key: MessageKey, params?: Params) => string,
 ): string {
   const state = deviceStateText(device.state, t);
-  const accuracy =
-    device.accuracy_ms === null ? '' : ` (${t('devices.accuracy', { ms: device.accuracy_ms })})`;
-  return t('devices.label', { name: device.name.trim() || device.id, state: state + accuracy });
+  const clock = clockText(device, t);
+  return t('devices.label', {
+    name: shownName(device),
+    state: clock === null ? state : `${state} (${clock})`,
+  });
 }
 
 /** The dots of the devices by id, for the devices table. */
@@ -84,34 +129,70 @@ export function blocksStart(device: Pick<DeviceStatus, 'main' | 'on_failure' | '
   return device.main || device.on_failure !== 'warn' || device.error === 'wiring';
 }
 
-/** The devices of the track not connected, by name in the list's order:
- * `blocking` those a run cannot start without (the main device, those
- * that pause the run when they fail, and those whose wiring was refused),
- * `missing` those it goes on without (those that only warn). Under test
- * or in a state this UI does not know counts as not connected. */
-export function missingDevices(devices: readonly DeviceStatus[]): {
-  blocking: string[];
-  missing: string[];
-} {
+/** The devices a run waits for or goes on without, by name in the list's
+ * order: `blocking` those not connected that a run cannot start without
+ * (the main device, those that pause the run when they fail, and those
+ * whose wiring was refused), `syncing` those connected with timing inputs
+ * whose clock is still being matched (as the service, a run neither starts
+ * nor resumes before; while one is `running` it goes on, so none), and
+ * `missing` those not connected it goes on without (those that only warn).
+ * Under test or in a state this UI does not know counts as not connected. */
+export function missingDevices(
+  devices: readonly DeviceStatus[],
+  running = false,
+): { blocking: string[]; syncing: string[]; missing: string[] } {
   const absent = devices.filter((device) => device.state !== 'connected');
   return {
     blocking: absent.filter(blocksStart).map(shownName),
+    syncing: running
+      ? []
+      : devices.filter((device) => clockIssue(device) === 'syncing').map(shownName),
     missing: absent.filter((device) => !blocksStart(device)).map(shownName),
   };
 }
 
-/** What race control says of the devices not connected (`missingDevices`):
- * which keep a run from starting, which it goes on without; `null` for
- * none. */
+/** What race control says of the devices a run waits for or goes on
+ * without (`missingDevices`): which keep a run from starting, which it goes
+ * on without; `null` for none. */
 export function missingDevicesNotices(
   devices: readonly DeviceStatus[],
   t: (key: MessageKey, params?: Params) => string,
+  running = false,
 ): { blocking: string | null; missing: string | null } {
-  const { blocking, missing } = missingDevices(devices);
+  const { blocking, syncing, missing } = missingDevices(devices, running);
+  const waiting = [...blocking, ...syncing.map((name) => t('race.devices.syncing_name', { name }))];
   return {
     blocking:
-      blocking.length === 0 ? null : t('race.devices.blocking', { devices: blocking.join(', ') }),
+      waiting.length === 0
+        ? null
+        : t(syncing.length === 0 ? 'race.devices.blocking' : 'race.devices.blocking_ready', {
+            devices: waiting.join(', '),
+          }),
     missing:
       missing.length === 0 ? null : t('race.devices.missing', { devices: missing.join(', ') }),
   };
+}
+
+const CLOCK_NOTICE_KEYS: Record<ClockIssue, MessageKey> = {
+  loose: 'race.devices.loose',
+  syncing: 'race.devices.syncing',
+  unsynced: 'race.devices.unsynced',
+};
+
+/** What race control warns of the devices whose times are not closely on
+ * the main device's clock (`clockIssue`), one notice each. A clock still
+ * being matched is warned of only while a run is `running`; otherwise the
+ * start waits for it and `missingDevicesNotices` says so. */
+export function clockNotices(
+  devices: readonly DeviceStatus[],
+  running: boolean,
+  t: (key: MessageKey, params?: Params) => string,
+): string[] {
+  return devices.flatMap((device) => {
+    const issue = clockIssue(device);
+    if (issue === null || (issue === 'syncing' && !running)) return [];
+    return [
+      t(CLOCK_NOTICE_KEYS[issue], { device: shownName(device), ms: device.accuracy_ms ?? 0 }),
+    ];
+  });
 }
