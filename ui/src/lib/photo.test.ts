@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { fitWithin, MAX_PHOTO_EDGE, photoKind, photoPlan, SHRINK_ABOVE_BYTES } from './photo';
+import {
+  fitWithin,
+  MAX_PHOTO_EDGE,
+  photoKind,
+  photoPlan,
+  photoProblemKey,
+  SHRINK_ABOVE_BYTES,
+} from './photo';
 import { MAX_PHOTO_BYTES } from './api';
 
 const bytes = (text: string) => new Uint8Array([...text].map((c) => c.charCodeAt(0)));
@@ -31,9 +38,19 @@ describe('photoKind', () => {
     expect(photoKind('photo', 'image/heif-sequence', new Uint8Array())).toBe('heic');
   });
 
+  it('knows SVG drawings by their type or name and their text', () => {
+    expect(photoKind('logo.svg', '', bytes('<svg xmlns="http'))).toBe('svg');
+    expect(photoKind('logo', 'image/svg+xml', bytes('<?xml version='))).toBe('svg');
+    expect(photoKind('logo.SVG', '', bytes('\xef\xbb\xbf\n  <!-- by'))).toBe('svg');
+    // Named SVG, but no text: no drawing.
+    expect(photoKind('logo.svg', 'image/svg+xml', PNG)).toBe('png');
+    expect(photoKind('logo.svg', '', bytes('GIF89a'))).toBeNull();
+    // Markup that does not say SVG.
+    expect(photoKind('page.html', 'text/html', bytes('<html>'))).toBeNull();
+  });
+
   it('refuses anything else', () => {
     expect(photoKind('a.gif', 'image/gif', bytes('GIF89a'))).toBeNull();
-    expect(photoKind('a.svg', 'image/svg+xml', bytes('<svg'))).toBeNull();
     expect(photoKind('a.jpg', 'image/jpeg', new Uint8Array())).toBeNull();
   });
 });
@@ -57,6 +74,15 @@ describe('photoPlan', () => {
   it('always converts HEIC to JPEG, which every browser shows', () => {
     expect(photoPlan('heic', 1000)).toEqual({ action: 'convert', type: 'image/jpeg' });
     expect(photoPlan('heic', MAX_PHOTO_BYTES)).toEqual({ action: 'convert', type: 'image/jpeg' });
+  });
+
+  it('sends SVG drawings as they are, never converted or scaled', () => {
+    expect(photoPlan('svg', 100)).toEqual({ action: 'send' });
+    expect(photoPlan('svg', MAX_PHOTO_BYTES)).toEqual({ action: 'send' });
+    expect(photoPlan('svg', MAX_PHOTO_BYTES + 1)).toEqual({
+      action: 'refuse',
+      reason: 'too_large',
+    });
   });
 
   it('sends small photos as they are', () => {
@@ -91,5 +117,13 @@ describe('fitWithin', () => {
       width: MAX_PHOTO_EDGE,
       height: MAX_PHOTO_EDGE,
     });
+  });
+});
+
+describe('photoProblemKey', () => {
+  it('names a text for every problem', () => {
+    expect(photoProblemKey('too_large')).toBe('api_error.photo_too_large');
+    expect(photoProblemKey('unsupported')).toBe('api_error.unsupported_photo');
+    expect(photoProblemKey('convert_failed')).toBe('roster.photo_convert_failed');
   });
 });

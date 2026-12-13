@@ -49,7 +49,7 @@ const de = {
   'api_error.invalid_short_name': 'Das Kürzel muss genau 3 Zeichen ohne Leerzeichen haben.',
   'api_error.invalid_scale': 'Der Maßstab muss zwischen 1:1 und 1:1000 liegen.',
   'api_error.unsupported_photo':
-    'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP oder HEIC sein.',
+    'Das Foto lässt sich nicht lesen. Fotos müssen JPEG, PNG, WebP, HEIC oder SVG sein.',
   'api_error.photo_too_large': 'Das Foto ist zu groß (höchstens {mib} MB).',
   'api_error.invalid_svg':
     'Das SVG-Bild lässt sich nicht lesen oder nicht sicher machen (keine gültige SVG-Zeichnung oder mit eigenen Deklarationen).',

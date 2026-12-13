@@ -3,6 +3,8 @@
 // in the browser, with a decoder shipped with the app (libheif, loaded only
 // when a HEIC file is chosen), and large photos are scaled down before they
 // are sent. The service scales down again whatever is still too large.
+// SVG drawings are sent as they are: they scale by themselves, and the
+// service makes them safe.
 
 import { MAX_PHOTO_BYTES } from './api';
 
@@ -15,7 +17,7 @@ export const SHRINK_ABOVE_BYTES = 2 * 1024 * 1024;
 /** The JPEG quality of a converted photo. */
 const JPEG_QUALITY = 0.85;
 
-type PhotoKind = 'jpeg' | 'png' | 'webp' | 'heic';
+type PhotoKind = 'jpeg' | 'png' | 'webp' | 'heic' | 'svg';
 
 type PhotoPlan =
   | { action: 'send' }
@@ -24,6 +26,18 @@ type PhotoPlan =
 
 /** How many bytes of a file `photoKind` looks at. */
 const HEAD_BYTES = 16;
+
+/** What a file input offers to choose: the photos `photoKind` knows. */
+export const PHOTO_ACCEPT =
+  'image/jpeg,image/png,image/webp,image/svg+xml,.svg,image/heic,image/heif,.heic,.heif';
+
+/** Whether `head` begins (after a byte order mark and blanks) with `<`,
+ * as an SVG file does. */
+function startsAsMarkup(head: Uint8Array): boolean {
+  let at = startsWith(head, [0xef, 0xbb, 0xbf]) ? 3 : 0;
+  while (at < head.length && [0x20, 0x09, 0x0a, 0x0d].includes(head[at])) at++;
+  return head[at] === 0x3c;
+}
 
 /** Brands of ISO media files that hold HEIF images (HEIC is HEIF with HEVC). */
 const HEIF_BRANDS = [
@@ -49,7 +63,9 @@ const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
 /**
  * What a file is, from its first bytes (`head`, at least `HEAD_BYTES`),
  * else for HEIC from its type or name, since browsers often give HEIC
- * files no type; `null` for anything that is no photo.
+ * files no type; an SVG drawing is text beginning with `<` whose type or
+ * name says SVG (the service checks it); `null` for anything that is no
+ * photo.
  */
 export function photoKind(name: string, type: string, head: Uint8Array): PhotoKind | null {
   if (startsWith(head, [0xff, 0xd8, 0xff])) return 'jpeg';
@@ -58,6 +74,9 @@ export function photoKind(name: string, type: string, head: Uint8Array): PhotoKi
   if (startsWith(head, ascii('ftyp'), 4)) {
     const brand = String.fromCharCode(...head.slice(8, 12));
     return HEIF_BRANDS.includes(brand) ? 'heic' : null;
+  }
+  if (startsAsMarkup(head)) {
+    return type.toLowerCase() === 'image/svg+xml' || /\.svgz?$/i.test(name) ? 'svg' : null;
   }
   if (head.length < HEAD_BYTES) {
     if (HEIF_TYPES.includes(type.toLowerCase()) || /\.hei[cf]$/i.test(name)) return 'heic';
@@ -70,6 +89,8 @@ export function photoPlan(kind: PhotoKind | null, size: number): PhotoPlan {
   if (size > MAX_PHOTO_BYTES) return { action: 'refuse', reason: 'too_large' };
   if (kind === null) return { action: 'refuse', reason: 'unsupported' };
   if (kind === 'heic') return { action: 'convert', type: 'image/jpeg' };
+  // A drawing is never decoded or scaled here.
+  if (kind === 'svg') return { action: 'send' };
   if (size <= SHRINK_ABOVE_BYTES) return { action: 'send' };
   return { action: 'convert', type: kind === 'png' ? 'image/png' : 'image/jpeg' };
 }
@@ -150,7 +171,12 @@ export async function preparePhoto(file: File): Promise<Blob> {
   const kind = photoKind(file.name, file.type, head);
   const plan = photoPlan(kind, file.size);
   if (plan.action === 'refuse') throw new PhotoProblem(plan.reason);
-  if (plan.action === 'send') return file;
+  if (plan.action === 'send') {
+    // Sent with its type, so the service and the address say SVG.
+    return kind === 'svg' && file.type !== 'image/svg+xml'
+      ? new Blob([file], { type: 'image/svg+xml' })
+      : file;
+  }
 
   let decoded: Decoded;
   try {
@@ -176,4 +202,13 @@ export async function preparePhoto(file: File): Promise<Blob> {
   } finally {
     decoded.close();
   }
+}
+
+/** The text key of why a photo was not prepared. */
+export function photoProblemKey(
+  reason: PhotoProblem['reason'],
+): 'api_error.photo_too_large' | 'api_error.unsupported_photo' | 'roster.photo_convert_failed' {
+  if (reason === 'too_large') return 'api_error.photo_too_large';
+  if (reason === 'unsupported') return 'api_error.unsupported_photo';
+  return 'roster.photo_convert_failed';
 }

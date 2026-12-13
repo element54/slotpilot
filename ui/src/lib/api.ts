@@ -499,7 +499,7 @@ export class Api {
     return this.#request('DELETE', `/api/drivers/${id}`);
   }
 
-  /** Replaces the driver's photo with `photo` (JPEG, PNG or WebP). */
+  /** Replaces the driver's photo with `photo` (JPEG, PNG, WebP or SVG). */
   uploadPhoto(id: number, photo: Blob): Promise<Driver> {
     return this.#send('PUT', `/api/drivers/${id}/photo`, {
       headers: { 'Content-Type': photo.type || 'application/octet-stream' },

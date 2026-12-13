@@ -9,7 +9,6 @@
   import { carClasses, carMakers, carModels, matchingValues } from './lib/carChoice';
   import type { ComboOption } from './lib/combo';
   import {
-    MAX_PHOTO_BYTES,
     rosterExportUrl,
     type Api,
     type Car,
@@ -31,15 +30,13 @@
     type ClashChoice,
     type RosterKind,
   } from './lib/transfer';
-  import { preparePhoto, PhotoProblem } from './lib/photo';
   import type { Column } from './lib/table';
   import IconButton from './IconButton.svelte';
+  import ImageUpload from './ImageUpload.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
   import FileBraces from '@lucide/svelte/icons/file-braces';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
-  import ImageOff from '@lucide/svelte/icons/image-off';
-  import ImageUp from '@lucide/svelte/icons/image-up';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
@@ -269,32 +266,8 @@
     void change(() => api.deleteDriver(existing.id));
   }
 
-  /** The driver whose photo is being converted, if any. */
-  let preparingPhoto = $state<number | null>(null);
-
-  async function uploadPhoto(existing: Driver, input: HTMLInputElement) {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    error = null;
-    preparingPhoto = existing.id;
-    let photo: Blob;
-    try {
-      photo = await preparePhoto(file);
-    } catch (reason) {
-      const problem = reason instanceof PhotoProblem ? reason.reason : 'convert_failed';
-      error =
-        problem === 'too_large'
-          ? t('api_error.photo_too_large', { mib: MAX_PHOTO_BYTES / 1024 / 1024 })
-          : problem === 'unsupported'
-            ? t('api_error.unsupported_photo')
-            : t('roster.photo_convert_failed');
-      return;
-    } finally {
-      preparingPhoto = null;
-    }
-    void change(() => api.uploadPhoto(existing.id, photo));
-  }
+  /** Whether a photo is being prepared, so no other may be chosen meanwhile. */
+  let preparingPhoto = $state(false);
 
   /** Fills the car form with `existing` (`null`: a new car). */
   function fillCar(existing: Car | null) {
@@ -414,32 +387,18 @@
             {existing.spoken_name ?? ''}
           {:else}
             <div class="row-actions">
-              <label
-                class="button"
-                class:icon-only={preparingPhoto !== existing.id}
-                title={t('roster.photo_choose')}
-              >
-                <ImageUp />
-                <span class:visually-hidden={preparingPhoto !== existing.id}>
-                  {preparingPhoto === existing.id
-                    ? t('roster.photo_preparing')
-                    : t('roster.photo_choose')}
-                </span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
-                  hidden
-                  disabled={preparingPhoto !== null}
-                  onchange={(event) => void uploadPhoto(existing, event.currentTarget)}
-                />
-              </label>
-              {#if existing.photo}
-                <IconButton
-                  icon={ImageOff}
-                  label={t('roster.photo_remove')}
-                  onclick={() => change(() => api.deletePhoto(existing.id))}
-                />
-              {/if}
+              <ImageUpload
+                {t}
+                compact
+                image={existing.photo}
+                chooseLabel={t('roster.photo_choose')}
+                removeLabel={t('roster.photo_remove')}
+                disabled={preparingPhoto}
+                onbusy={(busy) => (preparingPhoto = busy)}
+                onerror={(text) => (error = text)}
+                onpick={(photo) => void change(() => api.uploadPhoto(existing.id, photo))}
+                onremove={() => change(() => api.deletePhoto(existing.id))}
+              />
               <IconButton
                 icon={Pencil}
                 label={t('roster.edit')}
