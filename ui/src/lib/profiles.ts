@@ -1081,12 +1081,15 @@ function sharedConnections(devices: readonly DeviceForm[]): Problem[] {
   return problems;
 }
 
-/** What each device may carry: inputs that time laps (start/finish and
- * refuel sensors, timing points, speed traps) only on the main device; a
- * device switching lane power must pause the run when it fails. Warnings:
- * chaos inputs on a device that only warns, and lanes whose chaos input
- * and power are on different devices (a link in hardware from one to the
- * other only works within one device). */
+/** What each device may carry: a device switching lane power must pause
+ * the run when it fails, and a speed trap's two sensors and a refuel
+ * zone's entry and exit are on one device, which times both. Warnings:
+ * inputs that time laps (start/finish and refuel sensors, timing points,
+ * speed traps) on a Legacy USB-Box other than the main device, whose clock
+ * is matched to the main device's only roughly; chaos inputs on a device
+ * that only warns; and lanes whose chaos input and power are on different
+ * devices (a link in hardware from one to the other only works within one
+ * device). */
 function roleProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
   const main = mainDevice(form);
@@ -1115,11 +1118,24 @@ function roleProblems(form: TrackForm): Problem[] {
         devices.has(lane.power.device),
     )
     .map(({ number }) => number);
+  const wired = (pin: PinForm) =>
+    pin.number !== null && !Number.isNaN(pin.number) && devices.has(pin.device);
+  const split = (entry: PinForm, exit: PinForm) =>
+    wired(entry) && wired(exit) && entry.device !== exit.device;
+  form.lanes.forEach((lane, index) => {
+    const params = { lane: index + 1 };
+    if (lane.refuel === 'zone' && split(lane.refuelEntry, lane.refuelExit)) {
+      problems.push({ key: 'profiles.devices.problem.zone_split', params });
+    }
+    if (lane.trap === 'sensors' && split(lane.trapEntry, lane.trapExit)) {
+      problems.push({ key: 'profiles.devices.problem.trap_split', params });
+    }
+  });
   const warnings: Problem[] = [];
   for (const device of form.devices) {
     const params = { device: device.name.trim() || device.id };
-    if (timed.has(device.id)) {
-      problems.push({ key: 'profiles.devices.problem.timing_main', params });
+    if (timed.has(device.id) && device.kind === 'legacy_usb_box') {
+      warnings.push({ key: 'profiles.devices.warning.usb_box_timing', params, warning: true });
     }
     if (device.main || device.onFailure !== 'warn') continue;
     if (relays.has(device.id)) {
@@ -1139,8 +1155,7 @@ function roleProblems(form: TrackForm): Problem[] {
   return [...problems, ...warnings];
 }
 
-/** The purposes of inputs that time laps, so far only on the main
- * device. */
+/** The purposes of inputs that time laps. */
 const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
   'sensor',
   'refuel_sensor',

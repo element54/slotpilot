@@ -538,20 +538,63 @@ describe('devices connected side by side', () => {
     expect(trackProblems(form)).toEqual([]);
   });
 
-  it('allow inputs that time laps only on the main device, naming the device', () => {
+  it('allow inputs that time laps on any device', () => {
     const form = twoDevices();
     form.lanes[0].timingPoints = [{ device: 'relays', number: 1, level: 'low' }];
     form.lanes[1].sensor.device = 'relays';
     form.lanes[1].trap = 'sensors';
     form.lanes[1].trapDistanceCm = 50;
-    form.lanes[1].trapEntry = { device: 'due', number: 5, level: 'low' };
+    form.lanes[1].trapEntry = { device: 'relays', number: 5, level: 'low' };
     form.lanes[1].trapExit = { device: 'relays', number: 6, level: 'low' };
     form.lanes[1].refuel = 'zone';
-    form.lanes[1].refuelEntry = { device: 'relays', number: 7, level: 'low' };
-    form.lanes[1].refuelExit = { device: 'due', number: 12, level: 'low' };
-    expect(trackProblems(form)).toEqual([
-      { key: 'profiles.devices.problem.timing_main', params: { device: 'Relays' } },
+    form.lanes[1].refuelEntry = { device: 'due', number: 20, level: 'low' };
+    form.lanes[1].refuelExit = { device: 'due', number: 21, level: 'low' };
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it("refuse a speed trap's or a refuel zone's sensors on two devices, naming the lane", () => {
+    const form = twoDevices();
+    form.lanes[1].trap = 'sensors';
+    form.lanes[1].trapDistanceCm = 50;
+    form.lanes[1].trapEntry = { device: 'due', number: 20, level: 'low' };
+    form.lanes[1].trapExit = { device: 'relays', number: 6, level: 'low' };
+    form.lanes[0].refuel = 'zone';
+    form.lanes[0].refuelEntry = { device: 'relays', number: 7, level: 'low' };
+    form.lanes[0].refuelExit = { device: 'due', number: 21, level: 'low' };
+    const problems = trackProblems(form);
+    expect(problems).toEqual([
+      { key: 'profiles.devices.problem.zone_split', params: { lane: 1 } },
+      { key: 'profiles.devices.problem.trap_split', params: { lane: 2 } },
     ]);
+    expect(blocking(problems)).toEqual(problems);
+    form.lanes[1].trapExit.device = 'due';
+    form.lanes[0].refuelExit.device = 'relays';
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('warn that a USB box times laps only roughly unless it is the main device', () => {
+    const form = twoDevices();
+    form.devices[1].kind = 'legacy_usb_box';
+    form.lanes[0].timingPoints = [{ device: 'relays', number: 1, level: 'low' }];
+    const problems = trackProblems(form);
+    expect(problems).toEqual([
+      {
+        key: 'profiles.devices.warning.usb_box_timing',
+        params: { device: 'Relays' },
+        warning: true,
+      },
+    ]);
+    expect(blocking(problems)).toEqual([]);
+    // Lane power and chaos inputs on it are no timing.
+    form.lanes[0].timingPoints = [];
+    expect(trackProblems(form)).toEqual([]);
+    // As the main device it is the race clock.
+    form.lanes[0].timingPoints = [{ device: 'relays', number: 1, level: 'low' }];
+    form.devices[0].main = false;
+    form.devices[1].main = true;
+    expect(trackProblems(form).map((problem) => problem.key)).not.toContain(
+      'profiles.devices.warning.usb_box_timing',
+    );
   });
 
   it('allow lane power, start lights and chaos inputs on any device', () => {

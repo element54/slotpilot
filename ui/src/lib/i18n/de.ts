@@ -695,8 +695,12 @@ const de = {
   'profiles.devices.problem.same_connection': '{device} nutzt dieselbe Verbindung wie {other}.',
   'profiles.devices.problem.relay_warn':
     '{device} schaltet Spurstrom und muss deshalb bei Ausfall den Lauf pausieren.',
-  'profiles.devices.problem.timing_main':
-    '{device}: Eingänge für die Zeitnahme (Start/Ziel, Tanken, Messpunkte, Speedtraps) gehen bisher nur am Hauptgerät.',
+  'profiles.devices.problem.trap_split':
+    'Spur {lane}: Die beiden Sensoren der Speedtrap müssen am selben Gerät liegen.',
+  'profiles.devices.problem.zone_split':
+    'Spur {lane}: Einfahrt und Ausfahrt der Tankzone müssen am selben Gerät liegen.',
+  'profiles.devices.warning.usb_box_timing':
+    '{device} ist eine Legacy USB-Box und nicht das Hauptgerät: Ihre Zeiten werden nur auf etwa ±30 ms an die Uhr des Hauptgeräts angeglichen.',
   'profiles.devices.warning.chaos_warn':
     '{device} hat Chaos-Eingänge, warnt bei Ausfall aber nur; „Lauf pausieren“ ist sicherer.',
   'profiles.devices.warning.chaos_relay': {

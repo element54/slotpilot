@@ -685,8 +685,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.same_connection': '{device} uses the same connection as {other}.',
   'profiles.devices.problem.relay_warn':
     '{device} switches lane power, so it must pause the run when it fails.',
-  'profiles.devices.problem.timing_main':
-    '{device}: inputs that time laps (start/finish, refuel, timing points, speed traps) work only on the main device so far.',
+  'profiles.devices.problem.trap_split':
+    'Lane {lane}: both sensors of the speed trap must be on the same device.',
+  'profiles.devices.problem.zone_split':
+    'Lane {lane}: the entry and exit of the refuel zone must be on the same device.',
+  'profiles.devices.warning.usb_box_timing':
+    '{device} is a Legacy USB-Box and not the main device: its times are matched to the main device’s clock only to about ±30 ms.',
   'profiles.devices.warning.chaos_warn':
     '{device} has chaos inputs but only warns when it fails; “Pause the run” is safer.',
   'profiles.devices.warning.chaos_relay': {
