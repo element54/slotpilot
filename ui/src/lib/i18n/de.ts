@@ -464,6 +464,8 @@ const de = {
   'profiles.min_lap_s': 'Mindestrundenzeit (s)',
   'profiles.scale': 'Maßstab aller Fahrzeuge',
   'profiles.scale_hint': 'je Fahrzeug',
+  'scale.list': 'Maßstäbe',
+  'scale.show': 'Maßstäbe anzeigen',
   'profiles.length_cm': 'Bahnlänge (cm)',
   'profiles.length_cm_hint': 'unbekannt',
   'profiles.add_lane': 'Spur hinzufügen',

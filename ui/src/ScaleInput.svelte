@@ -1,49 +1,76 @@
 <script lang="ts">
-  // A scale typed as the denominator after a fixed "1:", with the common
-  // scales offered; empty means none.
-  import { COMMON_SCALES, MAX_SCALE, MIN_SCALE } from './lib/scale';
+  // A scale typed in as `32` or `1:32`, or picked from the list: the
+  // common scales and those of the cars already entered, shown as `1:32`.
+  // The form keeps only the denominator (`null`: none, `NaN`: text that
+  // is no number, which the caller's validation rejects).
+  import { untrack } from 'svelte';
+  import ComboBox from './ComboBox.svelte';
+  import type { MessageKey, Params } from './lib/i18n';
+  import { formatScale, offeredScales, scaleFromText } from './lib/scale';
 
-  let {
-    value = $bindable(),
-    placeholder = '',
-    id,
-  }: { value: number | null; placeholder?: string; id: string } = $props();
+  type WithScale = { scale: number | null };
+
+  interface Props {
+    t: (key: MessageKey, params?: Params) => string;
+    value: number | null;
+    id: string;
+    placeholder?: string;
+    /** The cars whose scales the list offers, where the page has them. */
+    cars?: readonly WithScale[];
+    /** Otherwise: loads the cars the first time the list opens. */
+    loadCars?: () => Promise<readonly WithScale[]>;
+  }
+
+  let { t, value = $bindable(), id, placeholder = '', cars, loadCars }: Props = $props();
+
+  const textOf = (scale: number | null) =>
+    scale === null || Number.isNaN(scale) ? '' : formatScale(scale);
+
+  let text = $state(untrack(() => textOf(value)));
+  let loaded = $state<readonly WithScale[] | null>(null);
+  let loading = false;
+
+  // A value set from elsewhere (another car or profile opened) replaces the text.
+  $effect.pre(() => {
+    const wanted = value;
+    untrack(() => {
+      if (!Object.is(scaleFromText(text), wanted)) text = textOf(wanted);
+    });
+  });
+
+  const scales = $derived(offeredScales((cars ?? loaded ?? []).map((car) => car.scale)));
+
+  function typed(typedText: string) {
+    text = typedText;
+    value = scaleFromText(typedText);
+  }
+
+  /** On leaving the field, a number shows as `1:n`. */
+  function settle() {
+    const scale = scaleFromText(text);
+    if (scale !== null && !Number.isNaN(scale)) text = formatScale(scale);
+  }
+
+  async function opened() {
+    if (cars || !loadCars || loaded || loading) return;
+    loading = true;
+    try {
+      loaded = await loadCars();
+    } catch {
+      // The common scales are offered all the same.
+    } finally {
+      loading = false;
+    }
+  }
 </script>
 
-<span class="scale">
-  <span class="prefix" aria-hidden="true">1:</span>
-  <input
-    {id}
-    type="number"
-    min={MIN_SCALE}
-    max={MAX_SCALE}
-    step="1"
-    list="{id}-common"
-    value={value ?? ''}
-    {placeholder}
-    oninput={(e) =>
-      (value = Number.isNaN(e.currentTarget.valueAsNumber) ? null : e.currentTarget.valueAsNumber)}
-  />
-  <datalist id="{id}-common">
-    {#each COMMON_SCALES as scale (scale)}
-      <option value={scale}></option>
-    {/each}
-  </datalist>
-</span>
-
-<style>
-  .scale {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .prefix {
-    color: var(--muted);
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-  }
-</style>
+<ComboBox
+  bind:value={() => text, typed}
+  {id}
+  options={() => scales.map((scale) => ({ value: formatScale(scale), text: formatScale(scale) }))}
+  listLabel={t('scale.list')}
+  buttonLabel={t('scale.show')}
+  {placeholder}
+  onopen={opened}
+  onchange={settle}
+/>

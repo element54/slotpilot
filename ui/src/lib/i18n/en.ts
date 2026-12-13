@@ -454,6 +454,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.min_lap_s': 'Minimum lap time (s)',
   'profiles.scale': 'Scale of every car',
   'profiles.scale_hint': 'each car’s own',
+  'scale.list': 'Scales',
+  'scale.show': 'Show the scales',
   'profiles.length_cm': 'Lap length (cm)',
   'profiles.length_cm_hint': 'unknown',
   'profiles.add_lane': 'Add lane',

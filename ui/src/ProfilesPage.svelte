@@ -1114,9 +1114,11 @@
           <label>
             <span>{t('profiles.scale')}</span>
             <ScaleInput
+              {t}
               id="race-scale"
               bind:value={race.scale}
               placeholder={t('profiles.scale_hint')}
+              loadCars={() => api.cars()}
             />
           </label>
         {:else if raceTab === 'race'}

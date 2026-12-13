@@ -563,7 +563,7 @@
     <div class="pair">
       <label>
         <span>{t('car.scale')}</span>
-        <ScaleInput id="car-scale" bind:value={car.scale} placeholder="32" />
+        <ScaleInput {t} id="car-scale" bind:value={car.scale} {cars} placeholder="1:32" />
       </label>
       <label>
         <span>{t('car.class')}</span>
