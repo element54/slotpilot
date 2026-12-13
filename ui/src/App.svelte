@@ -503,7 +503,7 @@
                 aria-pressed={openedDevice === device.id}
                 onclick={() => (openedDevice = openedDevice === device.id ? null : device.id)}
               >
-                <span class="status-dot {deviceLevel(device)}"></span>
+                <span class="status-dot" data-level={deviceLevel(device)}></span>
               </button>
             {/each}
           </div>

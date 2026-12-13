@@ -97,6 +97,9 @@
   const devices = $derived(diagnostics?.devices ?? []);
   /** The main device, whose clock times the race. */
   const main = $derived(devices.find((entry) => entry.device.main) ?? null);
+  /** Which device sections were opened or closed, by device id; the main
+   * device's is open at first. */
+  let opened = $state<Record<string, boolean>>({});
   /** Whether pins are shown with their device's name. */
   const several = $derived(devices.length > 1);
   /** The pins each connected device names, by id, for the pins' names. */
@@ -241,13 +244,18 @@
   {@const place = placeOf(entry)}
   {@const pins = used.get(device.id) ?? []}
   {@const stray = strays[device.id] ?? []}
-  <details class="panel device" open={device.main}>
+  <details
+    class="panel device"
+    open={opened[device.id] ?? device.main}
+    ontoggle={(event) => (opened[device.id] = event.currentTarget.open)}
+  >
     <summary>
-      <span class="status-dot {deviceLevel(device)}" aria-hidden="true"></span>
+      <span class="status-dot" data-level={deviceLevel(device)} aria-hidden="true"></span>
       <strong>{deviceName(entry)}</strong>
       <span class="muted">
-        {t(controllerKindKey(device.kind))}{#if device.main}
-          · {t('profiles.devices.main')}{/if}
+        {device.main
+          ? `${t(controllerKindKey(device.kind))} · ${t('profiles.devices.main')}`
+          : t(controllerKindKey(device.kind))}
       </span>
     </summary>
     <dl class="facts flow">
@@ -547,6 +555,11 @@
 
   details[open] > summary {
     margin-bottom: 12px;
+  }
+
+  /* The parts of a device's section apart from each other. */
+  .device > :not(summary) + :not(summary) {
+    margin-top: 12px;
   }
 
   /* The narrower boxes stay at the left, under the wide ones. */

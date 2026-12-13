@@ -760,7 +760,8 @@ dl.facts .state-badge {
   color: var(--paused-fg);
 }
 
-/* A device's connection as a dot (lib/deviceStatus.ts): green connected,
+/* A device's connection as a dot (lib/deviceStatus.ts), its `data-level`
+   (not a class, as `.error` and `.warning` are notices): green connected,
    yellow connecting or under test, red failed, grey not connected. The
    devices table of the track profile editor, race control's status line
    and the track test share it. */
@@ -773,15 +774,15 @@ dl.facts .state-badge {
   background: var(--faint);
 }
 
-.status-dot.ok {
+.status-dot[data-level='ok'] {
   background: var(--running-dot);
 }
 
-.status-dot.warn {
+.status-dot[data-level='warn'] {
   background: var(--fuel-low);
 }
 
-.status-dot.error {
+.status-dot[data-level='error'] {
   background: var(--fuel-empty);
 }
 

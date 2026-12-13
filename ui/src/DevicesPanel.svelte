@@ -173,7 +173,8 @@
             <td>
               {#if reported}
                 <span
-                  class="status-dot {reported.level}"
+                  class="status-dot"
+                  data-level={reported.level}
                   role="img"
                   title={reported.label}
                   aria-label={reported.label}
