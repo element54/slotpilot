@@ -31,13 +31,13 @@ use slotpilot_store::{
 };
 
 use crate::protocol::{
-    AnnouncementDto, ChangeRuleDto, CorrectionDto, CorrectionEntryDto, DriverRef, EntrantDto,
-    EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingStandingDto,
-    Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PodiumDto,
-    PodiumRanking, PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus,
-    RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto,
-    SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
-    StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    AnnouncementDto, CarRef, ChangeRuleDto, CorrectionDto, CorrectionEntryDto, DriverRef,
+    EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
+    MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
+    PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
+    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
+    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
+    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -209,6 +209,8 @@ pub struct Session {
     kind: SessionKind,
     /// What runs; `None` in setup.
     heat: Option<Heat>,
+    /// Where the logos of the track profiles are served, by profile id.
+    track_logos: HashMap<String, String>,
     /// Drivers and cars by lane; lanes past the end have none.
     lane_entries: Vec<LaneEntry>,
     /// Who drives in a race in heats, in the order race control chose.
@@ -441,6 +443,7 @@ impl Session {
             races,
             kind: SessionKind::Race,
             heat: None,
+            track_logos: HashMap::new(),
             lane_entries: Vec::new(),
             entrants: Vec::new(),
             order: StartOrder::default(),
@@ -2598,6 +2601,21 @@ impl Session {
         Ok(())
     }
 
+    /// The ids of the track profiles there are, the chosen one's included.
+    pub fn track_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.tracks.iter().map(|track| track.id.clone()).collect();
+        if !ids.contains(&self.track.id) {
+            ids.push(self.track.id.clone());
+        }
+        ids
+    }
+
+    /// Where the logos of the track profiles are served, by profile id;
+    /// without those that have none. Only shown, so at any time.
+    pub fn set_track_logos(&mut self, logos: HashMap<String, String>) {
+        self.track_logos = logos;
+    }
+
     /// The devices of the track, e.g. to switch their power.
     pub fn devices(&self) -> &DeviceGroup {
         &self.devices
@@ -4166,6 +4184,7 @@ impl Session {
             track: TrackDto {
                 id: self.track.id.clone(),
                 name: self.track.name.clone(),
+                logo: self.track_logos.get(&self.track.id).cloned(),
                 lanes: self
                     .track
                     .lanes
@@ -4336,6 +4355,11 @@ impl Session {
             .iter()
             .filter_map(|entry| entry.driver.clone())
             .collect();
+        let mut cars: Vec<CarRef> = run
+            .lanes
+            .iter()
+            .filter_map(|entry| entry.car.clone())
+            .collect();
         let mut record = run.record.clone();
         let (ranking, result) = match heat {
             Heat::Practice { .. } => return None,
@@ -4357,6 +4381,7 @@ impl Session {
                 meeting, entrants, ..
             } => {
                 drivers.extend(entrants.iter().map(|entrant| entrant.driver.clone()));
+                cars.extend(entrants.iter().filter_map(|entrant| entrant.car.clone()));
                 // Drivers changed lanes from heat to heat.
                 if let Some(record) = &mut record {
                     record.lane = None;
@@ -4367,7 +4392,7 @@ impl Session {
                 )
             }
         };
-        Some(podium::podium(ranking, &result, &drivers, record))
+        Some(podium::podium(ranking, &result, &drivers, &cars, record))
     }
 
     /// The penalties of the run for the browsers.
@@ -5679,6 +5704,7 @@ mod tests {
                 id: id * 10,
                 name: format!("Car {id}"),
                 scale: None,
+                photo: Some(format!("/api/cars/{id}/photo?v=1")),
             }),
             team: None,
             drivers: Vec::new(),
@@ -6417,6 +6443,7 @@ mod tests {
             id: 3,
             name: "GT3".into(),
             scale: Some(24),
+            photo: Some("/api/cars/3/photo?v=1".into()),
         };
         // An entry for every possible lane; the track has two.
         let mut entries = vec![LaneEntry::default(); 8];
@@ -6444,6 +6471,7 @@ mod tests {
                 id: 3,
                 name: "GT3".into(),
                 scale,
+                photo: None,
             }),
             ..LaneEntry::default()
         };
@@ -6476,6 +6504,7 @@ mod tests {
             TrackDto {
                 id: "a".into(),
                 name: "Track a".into(),
+                logo: None,
                 lanes: vec![
                     LaneDto {
                         name: Some("Left".into()),

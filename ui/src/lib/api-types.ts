@@ -2807,6 +2807,11 @@ export interface components {
       id: number;
       name: string;
       /**
+       * @description Where the car's image is served, with a version so browsers reload
+       *     a new one; `None` without an image.
+       */
+      photo: string | null;
+      /**
        * Format: int32
        * @description The car's own scale as the denominator of 1:n, if it has one.
        */
@@ -4713,6 +4718,7 @@ export interface components {
     PodiumEntry: {
       /** Format: int64 */
       best_lap_ms: number | null;
+      car: components['schemas']['CarRef'] | null;
       disqualified: boolean;
       driver: components['schemas']['DriverRef'] | null;
       /** @description Counting from 0; `None` in the overall result of a race in heats. */
@@ -6171,6 +6177,11 @@ export interface components {
       chaos_buttons: boolean;
       id: string;
       lanes: components['schemas']['Lane'][];
+      /**
+       * @description Where the track's logo is served, with a version so browsers reload
+       *     a new one; `None` without a logo.
+       */
+      logo: string | null;
       name: string;
       /**
        * @description Whether the controller can switch the track power, as it says

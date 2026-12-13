@@ -1049,6 +1049,13 @@
           "name": {
             "type": "string"
           },
+          "photo": {
+            "description": "Where the car's image is served, with a version so browsers reload\na new one; `None` without an image.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "scale": {
             "description": "The car's own scale as the denominator of 1:n, if it has one.",
             "format": "int32",
@@ -1062,7 +1069,8 @@
         "required": [
           "id",
           "name",
-          "scale"
+          "scale",
+          "photo"
         ],
         "type": "object"
       },
@@ -5817,6 +5825,17 @@
               "null"
             ]
           },
+          "car": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CarRef",
+                "description": "The car driven, with its image."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "disqualified": {
             "type": "boolean"
           },
@@ -5869,6 +5888,7 @@
           "lane",
           "driver",
           "team",
+          "car",
           "laps",
           "time_ms",
           "best_lap_ms",
@@ -9985,6 +10005,13 @@
             },
             "type": "array"
           },
+          "logo": {
+            "description": "Where the track's logo is served, with a version so browsers reload\na new one; `None` without a logo.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -9996,6 +10023,7 @@
         "required": [
           "id",
           "name",
+          "logo",
           "lanes",
           "power_relays",
           "chaos_buttons"

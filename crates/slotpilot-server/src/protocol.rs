@@ -541,6 +541,9 @@ pub struct PodiumEntryDto {
     /// The team's name, if a team drove; `driver` then started.
     #[schema(required = true)]
     pub team: Option<String>,
+    /// The car driven, with its image.
+    #[schema(required = true)]
+    pub car: Option<CarRef>,
     pub laps: usize,
     /// When the last counted lap was completed, penalties included; the
     /// heats added up in a race in heats. `None` before the first lap and
@@ -825,6 +828,10 @@ pub struct RoundStandingsDto {
 pub struct TrackDto {
     pub id: String,
     pub name: String,
+    /// Where the track's logo is served, with a version so browsers reload
+    /// a new one; `None` without a logo.
+    #[schema(required = true)]
+    pub logo: Option<String>,
     pub lanes: Vec<LaneDto>,
     /// Whether the controller can switch the track power, as it says
     /// (`Features`), so it is worth showing; the simulator can.
@@ -906,6 +913,11 @@ pub struct CarRef {
     #[serde(default)]
     #[schema(required = true)]
     pub scale: Option<u32>,
+    /// Where the car's image is served, with a version so browsers reload
+    /// a new one; `None` without an image.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub photo: Option<String>,
 }
 
 /// The driver and car assigned to a lane. With a team, `driver` is the
@@ -1379,6 +1391,12 @@ mod tests {
     }
 
     #[test]
+    fn a_car_of_an_older_journal_has_no_image() {
+        let car: CarRef = serde_json::from_value(json!({"id": 3, "name": "GT3"})).unwrap();
+        assert_eq!((car.scale, car.photo), (None, None));
+    }
+
+    #[test]
     fn rejects_unknown_commands() {
         let message = serde_json::from_value::<ClientMessage>(json!({"type": "fly"}));
         assert!(message.is_err());
@@ -1392,6 +1410,7 @@ mod tests {
             track: TrackDto {
                 id: "home".into(),
                 name: "Home".into(),
+                logo: Some("/api/tracks/home/logo?v=1".into()),
                 lanes: vec![
                     LaneDto {
                         name: Some("Left".into()),
@@ -1407,6 +1426,7 @@ mod tests {
                             id: 3,
                             name: "GT3".into(),
                             scale: Some(24),
+                            photo: Some("/api/cars/3/photo?v=1".into()),
                         }),
                         refuel: RefuelDto::StartFinish,
                         length_cm: Some(1235),
@@ -1564,6 +1584,7 @@ mod tests {
                     lane: Some(1),
                     driver: None,
                     team: Some("Racers".into()),
+                    car: None,
                     laps: 40,
                     time_ms: Some(245_312),
                     best_lap_ms: Some(5_874),
@@ -1585,11 +1606,11 @@ mod tests {
                 "type": "snapshot",
                 "kind": "race",
                 "state": "running",
-                "track": {"id": "home", "name": "Home", "lanes": [
+                "track": {"id": "home", "name": "Home", "logo": "/api/tracks/home/logo?v=1", "lanes": [
                     {"name": "Left", "color": "#3b82f6",
                      "driver": {"id": 7, "name": "Anna", "short_name": "ANN",
                                 "spoken_name": "Anna", "photo": null},
-                     "car": {"id": 3, "name": "GT3", "scale": 24},
+                     "car": {"id": 3, "name": "GT3", "scale": 24, "photo": "/api/cars/3/photo?v=1"},
                      "refuel": "start_finish", "length_cm": 1235, "scale": 32,
                      "team": {"id": 4, "name": "Racers", "short_name": "RAC",
                               "spoken_name": null},
@@ -1647,7 +1668,7 @@ mod tests {
                 ],
                 "podium": {
                     "ranking": "race",
-                    "entries": [{"position": 1, "lane": 1, "driver": null, "team": "Racers",
+                    "entries": [{"position": 1, "car": null, "lane": 1, "driver": null, "team": "Racers",
                                  "laps": 40,
                                  "time_ms": 245312, "best_lap_ms": 5874, "disqualified": false}],
                     "track_record": {"lane": 1, "driver": null, "time_ms": 5874,

@@ -47,6 +47,16 @@ impl Roster {
         photo_version(&self.car_photos, car).map(|v| car_photo_url(car.0, v))
     }
 
+    /// The car as race views show it, with the address of its image.
+    fn car_ref(&self, car: &Car) -> CarRef {
+        CarRef {
+            id: car.id.0,
+            name: car.name.clone(),
+            scale: car.scale,
+            photo: self.car_photo(car.id),
+        }
+    }
+
     /// The driver as race views show them, with the address of their photo.
     pub fn driver_ref(&self, driver: &Driver) -> DriverRef {
         DriverRef {
@@ -86,7 +96,7 @@ impl Roster {
             let car = match entrant.car {
                 None => None,
                 Some(id) => match cars.iter().find(|c| c.id.0 == id) {
-                    Some(car) => Some(car_ref(car)),
+                    Some(car) => Some(self.car_ref(car)),
                     None if lenient => None,
                     None => return Err(EntrantError::UnknownCar),
                 },
@@ -149,7 +159,10 @@ impl Roster {
                 };
                 LaneEntry {
                     driver: crew.first().cloned(),
-                    car: assignment.car.and_then(|id| cars.get(&id)).map(car_ref),
+                    car: assignment
+                        .car
+                        .and_then(|id| cars.get(&id))
+                        .map(|car| self.car_ref(car)),
                     drivers: if team.is_some() { crew } else { Vec::new() },
                     team,
                 }
@@ -197,15 +210,6 @@ pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
         name,
         short_name,
         spoken_name: Some(spoken),
-    }
-}
-
-/// A car as race views show it.
-fn car_ref(car: &Car) -> CarRef {
-    CarRef {
-        id: car.id.0,
-        name: car.name.clone(),
-        scale: car.scale,
     }
 }
 
@@ -490,8 +494,14 @@ pub mod tests {
                 id: car.id.0,
                 name: "BMW M4".into(),
                 scale: car.scale,
+                photo: None,
             })
         );
+        roster.car_photos().save(car.id, PNG).unwrap();
+        let entries = roster.lane_entries().unwrap();
+        let photo = entries[1].car.as_ref().unwrap().photo.clone();
+        assert!(photo.is_some());
+        assert_eq!(photo, roster.car_photo(car.id));
     }
 
     fn driver_named(roster: &Roster, name: &str) -> slotpilot_store::DriverId {

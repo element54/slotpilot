@@ -28,6 +28,7 @@ use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
+use crate::profile_api::track_logo_url;
 use crate::protocol::{
     ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState, EntrantInput, ErrorCode,
     ProfileRef, RaceStatus, ServerMessage, Snapshot, SpeechDto, Status,
@@ -337,6 +338,7 @@ impl App {
             speech: Arc::default(),
             status_sent: Arc::default(),
         };
+        app.read_track_logos(&mut app.session());
         app.load_speech_settings();
         app.restore_choices();
         app.refresh_lanes();
@@ -506,6 +508,8 @@ impl App {
         let result = work(&self.profile_dir, &chosen)?;
         self.profiles_changed.store(true, Ordering::SeqCst);
         self.apply_changed_profiles(&mut session);
+        // A logo may have changed during a run too.
+        self.read_track_logos(&mut session);
         drop(session);
         self.publish();
         Ok(result)
@@ -520,7 +524,26 @@ impl App {
             if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
                 tracing::error!("cannot use the changed profiles: {error:?}");
             }
+            self.read_track_logos(session);
         }
+    }
+
+    /// Tells the session where the logos of its track profiles are served.
+    /// They are files beside the profiles, so this is done whenever those
+    /// may have changed, not for each snapshot.
+    fn read_track_logos(&self, session: &mut Session) {
+        let logos = session.track_ids().into_iter().filter_map(|id| {
+            let address = track_logo_url(&self.profile_dir, &id)?;
+            Some((id, address))
+        });
+        session.set_track_logos(logos.collect());
+    }
+
+    /// Shows changed logos of track profiles, also during a run: they
+    /// decide nothing.
+    pub fn track_logos_changed(&self) {
+        self.read_track_logos(&mut self.session());
+        self.publish();
     }
 
     /// The data folder: profiles, database, photos and voices.
@@ -575,6 +598,7 @@ impl App {
             if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
                 tracing::error!("cannot use the restored profiles: {error:?}");
             }
+            self.read_track_logos(&mut session);
             *self.choices_written.lock_or_recover() = None;
             *self.power_test.lock_or_recover() = None;
             safety
@@ -1301,8 +1325,11 @@ impl App {
                 }
                 let profiles = self.profile_dir.load();
                 report_problems(&profiles);
-                return self
-                    .change(|session| session.set_profiles(profiles.tracks, profiles.races));
+                return self.change(|session| {
+                    session.set_profiles(profiles.tracks, profiles.races)?;
+                    self.read_track_logos(session);
+                    Ok(())
+                });
             }
             ClientMessage::AssignLane {
                 lane,

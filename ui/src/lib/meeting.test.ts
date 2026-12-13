@@ -20,7 +20,7 @@ import type { Entrant, Heat, Meeting } from './protocol';
 
 const entrant = (id: number, car: number | null = null): Entrant => ({
   driver: { id, name: `Driver ${id}`, short_name: 'DRV', spoken_name: null, photo: null },
-  car: car === null ? null : { id: car, name: `Car ${car}`, scale: null },
+  car: car === null ? null : { id: car, name: `Car ${car}`, scale: null, photo: null },
   team: null,
   drivers: [],
 });

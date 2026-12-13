@@ -149,10 +149,7 @@ impl Kind for TrackProfile {
         &chosen.track
     }
     fn logo(dir: &ProfileDir, id: &str) -> Option<Option<String>> {
-        let address = TrackLogo::of(id).and_then(|owner| {
-            photo_version(&dir.track_logos(), owner).map(|version| logo_url(id, version))
-        });
-        Some(address)
+        Some(track_logo_url(dir, id))
     }
     fn imported_logo(file: &Value) -> Result<Option<Vec<u8>>, ApiError> {
         let invalid = |_| ApiError::Code(ErrorCode::InvalidProfile);
@@ -176,6 +173,12 @@ impl Kind for TrackProfile {
     fn copy_logo(dir: &ProfileDir, from: &str, to: &str) -> Result<(), ApiError> {
         dir.copy_track_logo(from, to).map_err(internal)
     }
+}
+
+/// Where the logo of the track profile `id` is served; `None` without one.
+pub fn track_logo_url(dir: &ProfileDir, id: &str) -> Option<String> {
+    let owner = TrackLogo::of(id)?;
+    photo_version(&dir.track_logos(), owner).map(|version| logo_url(id, version))
 }
 
 /// Where the logo of the track profile `id` is served: the id
@@ -763,6 +766,7 @@ async fn upload_track_logo(
         let profile: TrackProfile = find(dir, &id)?;
         let owner = TrackLogo::of(&id).ok_or(ApiError::Code(ErrorCode::UnknownProfile))?;
         dir.track_logos().save(owner, &body).map_err(photo_error)?;
+        app.track_logos_changed();
         Ok(Json(dto(&profile, dir)))
     })
     .await
@@ -797,6 +801,7 @@ async fn delete_track_logo(
         let _: TrackProfile = find(dir, &id)?;
         let owner = TrackLogo::of(&id).ok_or(ApiError::Code(ErrorCode::UnknownProfile))?;
         dir.track_logos().remove(owner).map_err(internal)?;
+        app.track_logos_changed();
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1249,6 +1254,26 @@ mod tests {
             )
             .await;
         assert_eq!(reply.json(), json!({"error": "unknown_profile"}));
+    }
+
+    #[tokio::test]
+    async fn race_views_get_the_logo_of_the_chosen_track_also_once_it_changes() {
+        let f = fixture();
+        let shown = || {
+            let snapshot: Value = serde_json::from_str(&f.app.snapshot_json()).unwrap();
+            snapshot["track"]["logo"].clone()
+        };
+        assert_eq!(shown(), Value::Null);
+        // During a run too: a logo decides nothing.
+        f.app
+            .handle(r#"{"type":"start"}"#, Some(Role::RaceControl))
+            .unwrap();
+        let path = "/api/tracks/standard/logo";
+        let reply = f.raw(As::User(&f.admin), Method::PUT, path, PNG).await;
+        assert_eq!(shown(), reply.json()["logo"]);
+        assert!(shown().as_str().unwrap().contains("?v="));
+        f.raw(As::User(&f.admin), Method::DELETE, path, b"").await;
+        assert_eq!(shown(), Value::Null);
     }
 
     #[tokio::test]

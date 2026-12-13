@@ -58,7 +58,9 @@ describe('driverName', () => {
 describe('assignmentOf', () => {
   it('reads a single driver and a team from the snapshot', () => {
     expect(
-      assignmentOf(lane({ driver: driver(1), car: { id: 9, name: 'GT', scale: null } })),
+      assignmentOf(
+        lane({ driver: driver(1), car: { id: 9, name: 'GT', scale: null, photo: null } }),
+      ),
     ).toEqual(single);
     const team = lane({
       driver: driver(2),

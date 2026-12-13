@@ -3,14 +3,18 @@
 
 use slotpilot_store::RaceResult;
 
-use crate::protocol::{DriverRef, PodiumDto, PodiumEntryDto, PodiumRanking, RecordBeatenDto};
+use crate::protocol::{
+    CarRef, DriverRef, PodiumDto, PodiumEntryDto, PodiumRanking, RecordBeatenDto,
+};
 
 /// The classification of `result`, with the drivers as the race views
-/// show them (photos included) taken from `drivers` by id.
+/// show them (photos included) taken from `drivers` by id, the cars from
+/// `cars`.
 pub fn podium(
     ranking: PodiumRanking,
     result: &RaceResult,
     drivers: &[DriverRef],
+    cars: &[CarRef],
     track_record: Option<RecordBeatenDto>,
 ) -> PodiumDto {
     let entries = result
@@ -33,6 +37,17 @@ pub fn podium(
                     })
             }),
             team: entry.team.as_ref().map(|team| team.name.clone()),
+            car: entry.car.as_ref().map(|car| {
+                cars.iter()
+                    .find(|known| known.id == car.id)
+                    .cloned()
+                    .unwrap_or_else(|| CarRef {
+                        id: car.id,
+                        name: car.name.clone(),
+                        scale: entry.scale,
+                        photo: None,
+                    })
+            }),
             laps: entry.laps,
             time_ms: entry.time_s.map(millis),
             best_lap_ms: entry.best_lap_s.map(millis),
@@ -52,7 +67,7 @@ fn millis(seconds: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use slotpilot_store::{ResultDriver, ResultEntry, ResultKind, ResultProfile};
+    use slotpilot_store::{ResultCar, ResultDriver, ResultEntry, ResultKind, ResultProfile};
 
     use super::*;
 
@@ -129,6 +144,7 @@ mod tests {
                 entry(3, None, None),
             ]),
             std::slice::from_ref(&known),
+            &[],
             None,
         );
         let first = &podium.entries[0];
@@ -141,5 +157,35 @@ mod tests {
         assert_eq!((second.name.as_str(), &second.photo), ("Saved 8", &None));
         assert_eq!(podium.entries[2].lane, None);
         assert!(podium.entries[2].disqualified);
+    }
+
+    #[test]
+    fn takes_the_cars_with_their_images() {
+        let known = CarRef {
+            id: 3,
+            name: "GT3".into(),
+            scale: Some(24),
+            photo: Some("/api/cars/3/photo?v=1".into()),
+        };
+        let with_car = |position, id| ResultEntry {
+            car: Some(ResultCar {
+                id,
+                name: format!("Saved {id}"),
+            }),
+            scale: Some(32),
+            ..entry(position, Some(position), None)
+        };
+        let podium = podium(
+            PodiumRanking::Race,
+            &result(vec![with_car(1, 3), with_car(2, 4), entry(3, None, None)]),
+            &[],
+            std::slice::from_ref(&known),
+            None,
+        );
+        assert_eq!(podium.entries[0].car, Some(known));
+        // A car no longer known keeps the saved name, without an image.
+        let second = podium.entries[1].car.as_ref().unwrap();
+        assert_eq!((second.name.as_str(), &second.photo), ("Saved 4", &None));
+        assert_eq!(podium.entries[2].car, None);
     }
 }

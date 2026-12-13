@@ -9,7 +9,7 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
 const base: Snapshot = {
   kind: 'race',
   state: 'setup',
-  track: { id: 't', name: 'Track', lanes: [], power_relays: true, chaos_buttons: true },
+  track: { id: 't', name: 'Track', logo: null, lanes: [], power_relays: true, chaos_buttons: true },
   race_profile: { id: 'r', name: 'Race' },
   mode: { kind: 'laps', laps: 40 },
   fuel: false,
