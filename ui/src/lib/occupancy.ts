@@ -1,0 +1,180 @@
+// What each pin of a track's devices is used for (the read-only
+// "occupancy" of a device in the track profile editor): every input and
+// output the form wires, by device, with its purposes, and whether one is
+// used more than once.
+
+import type { MessageKey, Params } from './i18n';
+import type { DeviceForm, LaneForm, PinForm, SeenDevicePins, TrackForm } from './profiles';
+
+/** What a pin is for. Lanes, chaos buttons without a lane, start lights
+ * and their red lamps count from 1. */
+export type PinPurpose =
+  | {
+      kind:
+        | 'sensor'
+        | 'power'
+        | 'chaos'
+        | 'refuel_sensor'
+        | 'refuel_entry'
+        | 'refuel_exit'
+        | 'trap_entry'
+        | 'trap_exit';
+      lane: number;
+    }
+  | { kind: 'timing_point'; lane: number; point: number }
+  | { kind: 'chaos_button'; button: number }
+  | { kind: 'light_red'; light: number; lamp: number }
+  | { kind: 'light_green' | 'light_yellow'; light: number };
+
+/** A pin field of the form: the device it is on, input or output, its
+ * number as the form holds it (`null`: not wired, `NaN`: text naming no
+ * pin) and what it is for. */
+export interface TrackPin {
+  device: string;
+  use: 'input' | 'output';
+  number: number | null;
+  purpose: PinPurpose;
+}
+
+/** The inputs of a lane's refuel point of the chosen kind. */
+function refuelPins(lane: LaneForm): [PinForm, PinPurpose['kind']][] {
+  switch (lane.refuel) {
+    case 'sensor':
+      return [[lane.refuelSensor, 'refuel_sensor']];
+    case 'zone':
+      return [
+        [lane.refuelEntry, 'refuel_entry'],
+        [lane.refuelExit, 'refuel_exit'],
+      ];
+    default:
+      return [];
+  }
+}
+
+/** Every pin field the form uses, wired or not, in the order of the form:
+ * the lanes (sensor, chaos, refuel inputs of the chosen kind, timing
+ * points, speed trap sensors if the trap has them, power), the chaos
+ * buttons without a lane, then the start lights device by device (reds,
+ * green, yellow), each lamp on its light's device. */
+export function trackPins(form: Pick<TrackForm, 'lanes' | 'chaosButtons' | 'devices'>): TrackPin[] {
+  const pins: TrackPin[] = [];
+  const input = (pin: PinForm, purpose: PinPurpose) =>
+    pins.push({ device: pin.device, use: 'input', number: pin.number, purpose });
+  form.lanes.forEach((lane, index) => {
+    const number = index + 1;
+    input(lane.sensor, { kind: 'sensor', lane: number });
+    input(lane.chaos, { kind: 'chaos', lane: number });
+    for (const [pin, kind] of refuelPins(lane)) {
+      input(pin, { kind, lane: number } as PinPurpose);
+    }
+    lane.timingPoints.forEach((pin, point) =>
+      input(pin, { kind: 'timing_point', lane: number, point: point + 1 }),
+    );
+    if (lane.trap === 'sensors') {
+      input(lane.trapEntry, { kind: 'trap_entry', lane: number });
+      input(lane.trapExit, { kind: 'trap_exit', lane: number });
+    }
+    pins.push({
+      device: lane.power.device,
+      use: 'output',
+      number: lane.power.number,
+      purpose: { kind: 'power', lane: number },
+    });
+  });
+  form.chaosButtons.forEach((pin, index) =>
+    input(pin, { kind: 'chaos_button', button: index + 1 }),
+  );
+  let light = 0;
+  for (const device of form.devices) {
+    for (const lights of device.startLights) {
+      light += 1;
+      const lamp = (number: number | null, purpose: PinPurpose) =>
+        pins.push({ device: device.id, use: 'output', number, purpose });
+      lights.red.forEach((pin, index) =>
+        lamp(pin.number, { kind: 'light_red', light, lamp: index + 1 }),
+      );
+      lamp(lights.green.number, { kind: 'light_green', light });
+      lamp(lights.yellow.number, { kind: 'light_yellow', light });
+    }
+  }
+  return pins;
+}
+
+/** A pin of a device in use: its number, the device's name for it if
+ * known, everything it is used for, and whether that is more than one
+ * thing. */
+export interface OccupiedPin {
+  use: 'input' | 'output';
+  number: number;
+  label: string | null;
+  purposes: PinPurpose[];
+  twice: boolean;
+}
+
+/** The pins of a device in use, inputs first, each by number. */
+export interface DeviceOccupancy {
+  device: DeviceForm;
+  pins: OccupiedPin[];
+  /** Whether any pin of the device is used twice. */
+  twice: boolean;
+}
+
+/** What each device's wired pins are for, device by device in the form's
+ * order; pins not wired, text naming no pin and pins on a device the
+ * track does not have are left out (the profile's problems report them).
+ * `seen` gives the pins' names where a device's pins are known. */
+export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOccupancy[] {
+  const pins = trackPins(form);
+  return form.devices.map((device) => {
+    const known = seen[device.id]?.pins ?? [];
+    const byPin = new Map<string, OccupiedPin>();
+    for (const pin of pins) {
+      if (pin.device !== device.id || pin.number === null || !Number.isInteger(pin.number)) {
+        continue;
+      }
+      const key = `${pin.use}:${pin.number}`;
+      const entry = byPin.get(key);
+      if (entry) {
+        entry.purposes.push(pin.purpose);
+        entry.twice = true;
+      } else {
+        const label = known.find((p) => p.number === pin.number)?.label || null;
+        byPin.set(key, {
+          use: pin.use,
+          number: pin.number,
+          label,
+          purposes: [pin.purpose],
+          twice: false,
+        });
+      }
+    }
+    const sorted = [...byPin.values()].sort(
+      (a, b) => (a.use === b.use ? 0 : a.use === 'input' ? -1 : 1) || a.number - b.number,
+    );
+    return { device, pins: sorted, twice: sorted.some((pin) => pin.twice) };
+  });
+}
+
+/** How the UI names a purpose, as a text of the catalogue, e.g. "Lane 2:
+ * start/finish sensor" or "Start light 1: red 3". */
+export function purposeText(purpose: PinPurpose): { key: MessageKey; params: Params } {
+  switch (purpose.kind) {
+    case 'timing_point':
+      return {
+        key: 'profiles.occupancy.timing_point',
+        params: { lane: purpose.lane, point: purpose.point },
+      };
+    case 'chaos_button':
+      return { key: 'profiles.occupancy.chaos_button', params: { button: purpose.button } };
+    case 'light_red':
+      return {
+        key: 'profiles.occupancy.light_red',
+        params: { light: purpose.light, lamp: purpose.lamp },
+      };
+    case 'light_green':
+    case 'light_yellow':
+      return { key: `profiles.occupancy.${purpose.kind}`, params: { light: purpose.light } };
+    default:
+      return { key: `profiles.occupancy.${purpose.kind}`, params: { lane: purpose.lane } };
+  }
+}

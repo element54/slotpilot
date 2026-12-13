@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { matchingPins, pinFromText, pinOptionText, pinOptions, type PinOption } from './pinChoice';
+import {
+  devicePinFromText,
+  devicePinOptions,
+  devicePinText,
+  matchingDevicePins,
+  matchingPins,
+  pinFromText,
+  pinOptionText,
+  pinOptions,
+  type PinOption,
+} from './pinChoice';
+import { newDeviceForm, newTrackForm } from './profiles';
 import type { PinName } from './wiring';
 
 const pins: PinName[] = [
@@ -126,5 +137,75 @@ describe('pinFromText', () => {
     expect(pinFromText('1.5', inputs)).toBeNaN();
     expect(pinFromText('-3', inputs)).toBeNaN();
     expect(pinFromText('DI1', null)).toBeNaN();
+  });
+});
+
+describe('pins of every device', () => {
+  const form = newTrackForm();
+  form.devices.push(newDeviceForm('esp', 'ESP32 Kurve', 'osrp_tcp'));
+  form.devices.push(newDeviceForm('box', 'Box', 'legacy_usb_box'));
+  const seen = { esp: { pins, seen: '' } };
+
+  it('are offered device by device as "device · pin", by name where known', () => {
+    const options = devicePinOptions(form, seen, 'input');
+    // The simulator offers no list; the box its numbers 1 to 16.
+    expect(options.slice(0, 4).map((option) => option.text)).toEqual([
+      'ESP32 Kurve · DI1',
+      'ESP32 Kurve · DI2',
+      'ESP32 Kurve · GPIO40',
+      'Box · 1',
+    ]);
+    expect(options).toHaveLength(3 + 16);
+    expect(options[0]).toEqual({
+      number: 4,
+      label: 'DI1',
+      device: 'esp',
+      deviceName: 'ESP32 Kurve',
+      text: 'ESP32 Kurve · DI1',
+    });
+    expect(devicePinText('Due', { number: 7, label: null })).toBe('Due · 7');
+  });
+
+  it('narrow by any part of the text or the number', () => {
+    const options = devicePinOptions(form, seen, 'input');
+    expect(matchingDevicePins(options, 'kurve di').map((o) => o.number)).toEqual([4, 5]);
+    expect(matchingDevicePins(options, '4').map((o) => [o.device, o.number])).toEqual([
+      ['esp', 4],
+      ['esp', 40],
+      ['box', 4],
+      ['box', 14],
+    ]);
+    expect(matchingDevicePins(options, ' ')).toBe(options);
+  });
+
+  it('read a typed text as a pin of the device it names, else of the field’s device', () => {
+    const options = devicePinOptions(form, seen, 'input');
+    expect(devicePinFromText('', form, options, 'esp')).toBeNull();
+    expect(devicePinFromText('esp32 kurve · di2', form, options, 'box')).toEqual({
+      device: 'esp',
+      number: 5,
+    });
+    expect(devicePinFromText('Box · 12', form, options, 'esp')).toEqual({
+      device: 'box',
+      number: 12,
+    });
+    expect(devicePinFromText('box·3', form, options, 'esp')).toEqual({ device: 'box', number: 3 });
+    expect(devicePinFromText('DI1', form, options, 'esp')).toEqual({ device: 'esp', number: 4 });
+    expect(devicePinFromText('7', form, options, 'simulator')).toEqual({
+      device: 'simulator',
+      number: 7,
+    });
+    expect(devicePinFromText('Nowhere · 1', form, options, 'esp')).toEqual({
+      device: 'esp',
+      number: NaN,
+    });
+    expect(devicePinFromText('Box · DI1', form, options, 'esp')).toEqual({
+      device: 'box',
+      number: NaN,
+    });
+    expect(devicePinFromText('Box ·', form, options, 'esp')).toEqual({
+      device: 'box',
+      number: NaN,
+    });
   });
 });

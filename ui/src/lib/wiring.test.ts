@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrackFile, TrackForm } from './profiles';
+import type { DeviceForm, TrackFile } from './profiles';
 import {
   changedInputs,
   featureList,
@@ -19,21 +19,28 @@ import {
 
 const track: TrackFile = {
   format: 'slotpilot.track',
-  version: 1,
+  version: 2,
   name: 'Club',
   grid: 'past_line',
-  controller: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+  devices: [
+    {
+      id: 'due',
+      name: 'Due',
+      main: true,
+      connection: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+    },
+  ],
   lanes: [
     {
       color: '#3b82f6',
       min_lap_s: 1.5,
-      sensor: { input: 1, active: 'low' },
-      power: { output: 3, on: 'high' },
-      chaos_button: { input: 5, active: 'low' },
+      sensor: { device: 'due', input: 1, active: 'low' },
+      power: { device: 'due', output: 3, on: 'high' },
+      chaos_button: { device: 'due', input: 5, active: 'low' },
     },
-    { color: '#ef4444', min_lap_s: 1.5, sensor: { input: 2, active: 'high' } },
+    { color: '#ef4444', min_lap_s: 1.5, sensor: { device: 'due', input: 2, active: 'high' } },
   ],
-  chaos_buttons: [{ input: 7, active: 'low' }],
+  chaos_buttons: [{ device: 'due', input: 7, active: 'low' }],
 };
 
 /** All inputs high (open), but those listed low. */
@@ -73,11 +80,11 @@ describe('timing points and speed traps', () => {
     lanes: [
       {
         ...track.lanes[0],
-        timing_points: [{ sensor: { input: 10, active: 'low' } }, {}],
+        timing_points: [{ sensor: { device: 'due', input: 10, active: 'low' } }, {}],
         speed_trap: {
           kind: 'sensors',
-          entry: { input: 11, active: 'high' },
-          exit: { input: 12, active: 'low' },
+          entry: { device: 'due', input: 11, active: 'high' },
+          exit: { device: 'due', input: 12, active: 'low' },
           distance_cm: 40,
         },
       },
@@ -119,13 +126,21 @@ describe('ioLabels', () => {
 
 const lit: TrackFile = {
   ...track,
-  start_lights: {
-    red: [
-      { output: 1, on: 'high' },
-      { output: 2, on: 'low' },
-    ],
-    yellow: { output: 4, on: 'high' },
-  },
+  devices: [
+    {
+      ...track.devices[0],
+      start_lights: [
+        {
+          kind: 'outputs',
+          red: [
+            { output: 1, on: 'high' },
+            { output: 2, on: 'low' },
+          ],
+          yellow: { output: 4, on: 'high' },
+        },
+      ],
+    },
+  ],
 };
 
 describe('start lights on the controller', () => {
@@ -148,6 +163,20 @@ describe('start lights on the controller', () => {
   });
 });
 
+describe('start lights on other devices', () => {
+  it('are not tested yet, as only the main device is connected', () => {
+    const other: TrackFile = {
+      ...lit,
+      devices: [
+        { ...lit.devices[0], main: false },
+        { id: 'main', name: 'Main', main: true, connection: { kind: 'simulator' } },
+      ],
+    };
+    expect(lightStates(other, { inputs: [], outputs: [true] })).toEqual([]);
+    expect(ioLabels(other).outputs.has(1)).toBe(false);
+  });
+});
+
 describe('changedInputs', () => {
   it('lists the inputs whose level changed, counting from 1', () => {
     expect(changedInputs(inputs(8), inputs(8, [2, 6]))).toEqual([2, 6]);
@@ -163,13 +192,16 @@ describe('refuel points', () => {
   const refuelling: TrackFile = {
     ...track,
     lanes: [
-      { ...track.lanes[0], refuel: { kind: 'sensor', sensor: { input: 9, active: 'low' } } },
+      {
+        ...track.lanes[0],
+        refuel: { kind: 'sensor', sensor: { device: 'due', input: 9, active: 'low' } },
+      },
       {
         ...track.lanes[1],
         refuel: {
           kind: 'zone',
-          entry: { input: 10, active: 'low' },
-          exit: { input: 11, active: 'high' },
+          entry: { device: 'due', input: 10, active: 'low' },
+          exit: { device: 'due', input: 11, active: 'high' },
         },
       },
     ],
@@ -280,9 +312,9 @@ describe('pins in the track profile editor', () => {
   ];
 
   const form = (
-    controller: TrackForm['controller'],
-    fields: Partial<Pick<TrackForm, 'tcpBy' | 'uid' | 'port' | 'boxNumber'>> = {},
-  ) => ({ controller, tcpBy: 'uid' as const, uid: '', port: '', boxNumber: null, ...fields });
+    kind: DeviceForm['kind'],
+    fields: Partial<Pick<DeviceForm, 'tcpBy' | 'uid' | 'port' | 'boxNumber'>> = {},
+  ) => ({ kind, tcpBy: 'uid' as const, uid: '', port: '', boxNumber: null, ...fields });
 
   it('asks for a device by its uid, else for the device the track used last', () => {
     expect(pinsQuery(form('osrp_tcp', { uid: ' F00D ' }), 'club')).toEqual({ device: 'F00D' });

@@ -2,7 +2,7 @@
 // controller is for, and what the levels the controller reports mean.
 
 import type { components } from './api-types';
-import type { InputFile, LaneFile, Level, OutputFile, TrackFile, TrackForm } from './profiles';
+import type { DeviceForm, InputFile, LampFile, LaneFile, Level, TrackFile } from './profiles';
 import { validBoxNumber } from './controllerConnection';
 import { isOsrp, validUid } from './osrp';
 
@@ -51,11 +51,12 @@ export type PinUse =
 /** A lamp of the start lights on the controller. */
 export type LightKind = 'light_red' | 'light_green' | 'light_yellow';
 
-/** The lamps of the track's start lights, in order: the reds, green, yellow. */
-function lamps(track: TrackFile): { kind: LightKind; light: number | null; pin: OutputFile }[] {
-  const lights = track.start_lights;
-  if (!lights) return [];
-  return [
+/** The lamps of the start lights on the track's main device, in order:
+ * the reds, green, yellow of each light. Only the main device is
+ * connected so far, so only its lamps can be tested. */
+function lamps(track: TrackFile): { kind: LightKind; light: number | null; pin: LampFile }[] {
+  const main = track.devices.find((device) => device.main);
+  return (main?.start_lights ?? []).flatMap((lights) => [
     ...(lights.red ?? []).map((pin, index) => ({
       kind: 'light_red' as const,
       light: index + 1,
@@ -63,7 +64,7 @@ function lamps(track: TrackFile): { kind: LightKind; light: number | null; pin: 
     })),
     ...(lights.green ? [{ kind: 'light_green' as const, light: null, pin: lights.green }] : []),
     ...(lights.yellow ? [{ kind: 'light_yellow' as const, light: null, pin: lights.yellow }] : []),
-  ];
+  ]);
 }
 
 /** Each lamp of the start lights with its output and whether it is on;
@@ -265,18 +266,19 @@ export function pinText(pins: PinName[], number: number): string {
   return label === null ? String(number) : `${number} (${label})`;
 }
 
-/** What to ask the service for the pins of the device a track profile in
- * the editor uses: the device by its id if the profile names it (an OSRP
+/** What to ask the service for the pins of a device of a track profile in
+ * the editor: the device by its id if its fields name it (an OSRP
  * device's uid, the Legacy Arduino Due's port as `legacy-due:<port>`, the
  * USB box's number as `legacy-usb-box:<number>`), else the device the
- * saved profile `id` connected to last; `null` for the simulator or a
- * profile not saved yet. */
+ * saved profile `id` connected to last (pass `null` for any device but
+ * the main one, the only one connected so far); `null` for the simulator
+ * or a profile not saved yet. */
 export function pinsQuery(
-  form: Pick<TrackForm, 'controller' | 'tcpBy' | 'uid' | 'port' | 'boxNumber'>,
+  form: Pick<DeviceForm, 'kind' | 'tcpBy' | 'uid' | 'port' | 'boxNumber'>,
   id: string | null,
 ): { track: string } | { device: string } | null {
   const byTrack = id === null ? null : { track: id };
-  switch (form.controller) {
+  switch (form.kind) {
     case 'simulator':
       return null;
     case 'legacy_arduino_due': {
@@ -288,10 +290,9 @@ export function pinsQuery(
       return box !== null && validBoxNumber(box) ? { device: `legacy-usb-box:${box}` } : byTrack;
     }
   }
-  if (!isOsrp(form.controller)) return null;
+  if (!isOsrp(form.kind)) return null;
   const uid = form.uid.trim();
-  const byUid =
-    form.controller === 'osrp_ble' || (form.controller === 'osrp_tcp' && form.tcpBy === 'uid');
+  const byUid = form.kind === 'osrp_ble' || (form.kind === 'osrp_tcp' && form.tcpBy === 'uid');
   if (byUid && validUid(uid)) {
     return { device: uid };
   }

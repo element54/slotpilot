@@ -6,14 +6,21 @@
 
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
-import { controllerFile, hasPort, validBoxNumber } from './controllerConnection';
+import {
+  controllerFile,
+  hasPort,
+  validBoxNumber,
+  type ConnectionForm,
+  type ConnectionKind,
+} from './controllerConnection';
+import { trackPins, type PinPurpose } from './occupancy';
 import { isOsrp, validHost, validTcpPort, validUid } from './osrp';
 import { scaleProblem } from './scale';
 import type { PinName } from './wiring';
 
 export const MAX_LANES = 16;
-/** The most lanes a track the simulator runs can have, as many as it offers
- * (also when the track names no controller). */
+/** The most lanes a track whose main device is the simulator can have, as
+ * many as it offers. */
 export const SIMULATOR_LANES = 8;
 
 type Schemas = components['schemas'];
@@ -74,8 +81,15 @@ type RefuelKind = LaneRefuelFile['kind'];
 /** The kinds of refuel point, in the order the form offers them. */
 export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none'];
 
-/** The track controller; missing: the simulator, as an analog track. */
-type ControllerFile = NonNullable<TrackFile['controller']>;
+/** How the service connects to a device of the track. */
+type ControllerFile = Schemas['TrackProfileController'];
+
+/** A device of the track: its connection and the start lights on it. */
+export type DeviceFile = Schemas['TrackProfileDevice'];
+
+/** What happens when a device fails during a race: the race pauses, or
+ * race control is only warned (no effect on the main device). */
+export type OnFailure = NonNullable<DeviceFile['on_failure']>;
 
 /** An OSRP device's watchdog time unless the track profile says
  * otherwise, and the range it may have, in seconds: those of the store
@@ -90,9 +104,17 @@ export type TrackFile = Schemas['TrackProfile'];
 /** The most red lights start lights have. */
 export const RED_LIGHTS = 5;
 
-/** Start lights wired to the controller; each lamp optional, at least one
+/** The most devices a track profile may have, and the most start lights
+ * all of them together, as the service allows. */
+export const MAX_DEVICES = 16;
+export const MAX_START_LIGHTS = 16;
+
+/** A start light on a device's outputs; each lamp optional, at least one
  * needed. */
-type StartLightsWiringFile = NonNullable<TrackFile['start_lights']>;
+type StartLightFile = Schemas['TrackProfileStartLight'];
+
+/** A lamp of a start light: an output of the light's device. */
+export type LampFile = Schemas['TrackProfileLampOutput'];
 
 type LengthFile = Schemas['RaceProfileLength'];
 
@@ -161,17 +183,24 @@ export interface Profile<File> {
 /** A form field holding a number; `null` while empty. */
 type NumberField = number | null;
 
-/** An input or output as the form edits it; `number` is `null` while
- * nothing is wired and `NaN` while the field holds text that names no
- * pin (`pinFromText`), which `trackProblems` reports. */
-export interface PinForm {
+/** A lamp of a start light as the form edits it, on the light's device;
+ * `number` is `null` while nothing is wired and `NaN` while the field
+ * holds text that names no pin (`pinFromText`), which `trackProblems`
+ * reports. */
+export interface LampForm {
   number: NumberField;
   level: Level;
 }
 
+/** An input or output as the form edits it: a lamp's fields and the id
+ * of the device it is on (kept while nothing is wired). */
+export interface PinForm extends LampForm {
+  device: string;
+}
+
 /** A chaos input as the form edits it: a pin, and whether it is a switch
  * rather than a button. */
-interface ChaosForm extends PinForm {
+export interface ChaosForm extends PinForm {
   switch: boolean;
 }
 
@@ -217,22 +246,25 @@ export interface TrackForm {
   name: string;
   grid: Grid;
   lanes: LaneForm[];
-  controller: ControllerFile['kind'];
-  /** The legacy controller's serial port; kept while another controller
-   * is chosen. */
-  port: string;
-  /** The USB box's box number; `null` for the only box plugged in. Kept
-   * while another controller is chosen. */
-  boxNumber: NumberField;
-  /** How an OSRP device on the network is found: at an address or by its
-   * uid. The fields below are kept while the other way is chosen. */
-  tcpBy: 'address' | 'uid';
-  host: string;
-  /** `null`: the usual port. */
-  tcpPort: NumberField;
-  uid: string;
+  /** The devices the track is wired to, in the file's order. */
+  devices: DeviceForm[];
+  /** Chaos buttons without a lane; empty ones are left out. */
+  chaosButtons: ChaosForm[];
+}
+
+/** A device as the form edits it: the connection's fields (of every
+ * kind, those of kinds not chosen kept for switching back), what only a
+ * track profile sets, and the start lights on its outputs. */
+export interface DeviceForm extends ConnectionForm {
+  /** Made from the name when the device is added (`deviceIdFrom`) and
+   * never changed afterwards; pins refer to the device by it. */
+  id: string;
+  name: string;
+  /** Whether its clock times the race; exactly one device is. */
+  main: boolean;
+  onFailure: OnFailure;
   /** An OSRP device's watchdog time in seconds; `null` for the usual.
-   * Kept while another controller is chosen. */
+   * Kept while another kind is chosen. */
   watchdogS: NumberField;
   /** Whether the simulator stops all cars at once, as a digital system,
    * instead of switching a relay per lane. */
@@ -240,17 +272,15 @@ export interface TrackForm {
   /** Whether the simulator runs start lights of its own instead of the
    * service timing them. */
   simOwnLights: boolean;
-  /** Chaos buttons without a lane; empty ones are left out. */
-  chaosButtons: ChaosForm[];
-  startLights: TrackLightsForm;
+  startLights: StartLightForm[];
 }
 
-/** Start lights on the controller as the form edits them: five red slots
- * whose empty ones are left out, green and yellow. */
-interface TrackLightsForm {
-  red: PinForm[];
-  green: PinForm;
-  yellow: PinForm;
+/** A start light on its device's outputs as the form edits it: five red
+ * slots whose empty ones are left out, green and yellow. */
+export interface StartLightForm {
+  red: LampForm[];
+  green: LampForm;
+  yellow: LampForm;
   yellowBlinks: boolean;
 }
 
@@ -357,12 +387,16 @@ export function blocking(problems: Problem[]): Problem[] {
   return problems.filter((problem) => !problem.warning);
 }
 
-/** The pins of the device a track profile uses, as last seen when it was
- * connected (`seen`: when, as shown). */
+/** The pins of a device of the track, as last seen when it was connected
+ * (`seen`: when, as shown). */
 export interface SeenPins {
   pins: PinName[];
   seen: string;
 }
+
+/** The pins last seen of the track's devices, by device id; a device
+ * missing is one whose pins are unknown. */
+export type SeenDevicePins = Readonly<Partial<Record<string, SeenPins>>>;
 
 /** Lane colours offered for new lanes, one per lane. */
 const laneColors: readonly string[] = [
@@ -405,13 +439,16 @@ const seconds = (minutes: number) => roundSeconds(minutes * 60);
 
 // --- Tracks ------------------------------------------------------------------
 
-/** Nothing wired; sensors and buttons usually pull their input low. */
-const unwired = (): PinForm => ({ number: null, level: 'low' });
+/** Nothing wired on `device`; sensors and buttons usually pull their
+ * input low. */
+const unwired = (device: string): PinForm => ({ device, number: null, level: 'low' });
 
-const noChaos = (): ChaosForm => ({ ...unwired(), switch: false });
+const noLamp = (): LampForm => ({ number: null, level: 'low' });
 
-const chaosForm = (input?: ChaosInputFile): ChaosForm => ({
-  ...inputForm(input),
+const noChaos = (device: string): ChaosForm => ({ ...unwired(device), switch: false });
+
+const chaosForm = (device: string, input?: ChaosInputFile): ChaosForm => ({
+  ...inputForm(device, input),
   switch: input?.kind === 'switch',
 });
 
@@ -420,48 +457,81 @@ const chaosFile = (form: ChaosForm): ChaosInputFile | undefined => {
   return input && form.switch ? { ...input, kind: 'switch' } : input;
 };
 
-const outputForm = (pin?: OutputFile): PinForm =>
-  pin ? { number: pin.output, level: pin.on } : unwired();
+/** A pin read from the file; one not wired is on `device`. */
+const inputForm = (device: string, pin?: InputFile): PinForm =>
+  pin ? { device: pin.device, number: pin.input, level: pin.active } : unwired(device);
 
-function trackLightsForm(file?: StartLightsWiringFile): TrackLightsForm {
+const outputForm = (device: string, pin?: OutputFile): PinForm =>
+  pin ? { device: pin.device, number: pin.output, level: pin.on } : unwired(device);
+
+const lampForm = (pin?: LampFile): LampForm =>
+  pin ? { number: pin.output, level: pin.on } : noLamp();
+
+/** A start light with no lamp wired yet. */
+export function newStartLight(): StartLightForm {
+  return startLightForm();
+}
+
+function startLightForm(file?: StartLightFile): StartLightForm {
   const red = file?.red ?? [];
   return {
-    red: Array.from({ length: RED_LIGHTS }, (_, index) => outputForm(red[index])),
-    green: outputForm(file?.green),
-    yellow: outputForm(file?.yellow),
+    red: Array.from({ length: RED_LIGHTS }, (_, index) => lampForm(red[index])),
+    green: lampForm(file?.green),
+    yellow: lampForm(file?.yellow),
     yellowBlinks: file?.yellow_blinks ?? true,
   };
 }
 
-function newLane(index: number): LaneForm {
+/** The id of the device that pins not wired yet are on: the main
+ * device, else the first; `''` without devices. */
+export function defaultDevice(form: Pick<TrackForm, 'devices'>): string {
+  return (form.devices.find((device) => device.main) ?? form.devices[0])?.id ?? '';
+}
+
+/** The device marked as the main device (the first, should several be). */
+export function mainDevice(form: Pick<TrackForm, 'devices'>): DeviceForm | undefined {
+  return form.devices.find((device) => device.main);
+}
+
+/** Whether the main device is real hardware (not the simulator), which
+ * needs every lane's sensor and the inputs of what the lanes use. */
+function realMain(form: TrackForm): boolean {
+  const main = mainDevice(form);
+  return main !== undefined && main.kind !== 'simulator';
+}
+
+function newLane(index: number, device: string): LaneForm {
   return {
     name: '',
     color: laneColors[index % laneColors.length],
     minLapS: DEFAULT_MIN_LAP_S,
     lengthCm: null,
-    sensor: unwired(),
-    power: unwired(),
-    chaos: noChaos(),
+    sensor: unwired(device),
+    power: unwired(device),
+    chaos: noChaos(device),
     refuel: 'start_finish',
-    refuelSensor: unwired(),
-    refuelEntry: unwired(),
-    refuelExit: unwired(),
+    refuelSensor: unwired(device),
+    refuelEntry: unwired(device),
+    refuelExit: unwired(device),
     timingPoints: [],
     trap: 'none',
-    trapEntry: unwired(),
-    trapExit: unwired(),
+    trapEntry: unwired(device),
+    trapExit: unwired(device),
     trapDistanceCm: null,
     trapSector: 1,
     trapLengthCm: null,
   };
 }
 
-export function newTrackForm(): TrackForm {
+/** A device of `kind` with the fields of every other kind empty, not the
+ * main device, pausing the race when it fails. */
+export function newDeviceForm(id: string, name: string, kind: ConnectionKind): DeviceForm {
   return {
-    name: '',
-    grid: 'past_line',
-    lanes: [newLane(0), newLane(1)],
-    controller: 'simulator',
+    id,
+    name,
+    main: false,
+    onFailure: 'pause',
+    kind,
     port: '',
     boxNumber: null,
     tcpBy: 'uid',
@@ -471,15 +541,25 @@ export function newTrackForm(): TrackForm {
     watchdogS: null,
     simHalts: false,
     simOwnLights: false,
-    chaosButtons: [],
-    startLights: trackLightsForm(),
+    startLights: [],
   };
 }
 
-const inputForm = (pin?: InputFile): PinForm =>
-  pin ? { number: pin.input, level: pin.active } : unwired();
+/** A new track: two lanes and the simulator as its only, main device. */
+export function newTrackForm(): TrackForm {
+  const simulator = { ...newDeviceForm('simulator', 'Simulator', 'simulator'), main: true };
+  return {
+    name: '',
+    grid: 'past_line',
+    lanes: [newLane(0, simulator.id), newLane(1, simulator.id)],
+    devices: [simulator],
+    chaosButtons: [],
+  };
+}
 
 export function trackFormFrom(file: TrackFile): TrackForm {
+  const devices = file.devices.map(deviceForm);
+  const device = defaultDevice({ devices });
   return {
     name: file.name,
     grid: file.grid,
@@ -488,39 +568,51 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       color: lane.color,
       minLapS: lane.min_lap_s,
       lengthCm: lane.length_cm ?? null,
-      sensor: inputForm(lane.sensor),
-      power: outputForm(lane.power),
-      chaos: chaosForm(lane.chaos_button),
+      sensor: inputForm(device, lane.sensor),
+      power: outputForm(device, lane.power),
+      chaos: chaosForm(device, lane.chaos_button),
       refuel: lane.refuel?.kind ?? 'start_finish',
-      refuelSensor: inputForm(lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined),
-      refuelEntry: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.entry : undefined),
-      refuelExit: inputForm(lane.refuel?.kind === 'zone' ? lane.refuel.exit : undefined),
-      ...timingForm(lane),
+      refuelSensor: inputForm(
+        device,
+        lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined,
+      ),
+      refuelEntry: inputForm(device, lane.refuel?.kind === 'zone' ? lane.refuel.entry : undefined),
+      refuelExit: inputForm(device, lane.refuel?.kind === 'zone' ? lane.refuel.exit : undefined),
+      ...timingForm(device, lane),
     })),
-    controller: file.controller?.kind ?? 'simulator',
+    devices,
+    chaosButtons: (file.chaos_buttons ?? []).map((button) => chaosForm(device, button)),
+  };
+}
+
+/** A device's form from its file. */
+function deviceForm(file: DeviceFile): DeviceForm {
+  const connection = file.connection;
+  return {
+    ...newDeviceForm(file.id, file.name, connection.kind),
+    main: file.main === true,
+    onFailure: file.on_failure ?? 'pause',
     port:
-      file.controller?.kind === 'legacy_arduino_due' || file.controller?.kind === 'osrp_serial'
-        ? file.controller.port
+      connection.kind === 'legacy_arduino_due' || connection.kind === 'osrp_serial'
+        ? connection.port
         : '',
-    boxNumber:
-      file.controller?.kind === 'legacy_usb_box' ? (file.controller.box_number ?? null) : null,
-    ...tcpForm(file.controller),
+    boxNumber: connection.kind === 'legacy_usb_box' ? (connection.box_number ?? null) : null,
+    ...tcpForm(connection),
     watchdogS:
-      file.controller?.kind === 'osrp_serial' ||
-      file.controller?.kind === 'osrp_tcp' ||
-      file.controller?.kind === 'osrp_ble'
-        ? (file.controller.watchdog_s ?? null)
+      connection.kind === 'osrp_serial' ||
+      connection.kind === 'osrp_tcp' ||
+      connection.kind === 'osrp_ble'
+        ? (connection.watchdog_s ?? null)
         : null,
-    simHalts: file.controller?.kind === 'simulator' && file.controller.halts === true,
-    simOwnLights:
-      file.controller?.kind === 'simulator' && file.controller.own_start_lights === true,
-    chaosButtons: (file.chaos_buttons ?? []).map(chaosForm),
-    startLights: trackLightsForm(file.start_lights),
+    simHalts: connection.kind === 'simulator' && connection.halts === true,
+    simOwnLights: connection.kind === 'simulator' && connection.own_start_lights === true,
+    startLights: (file.start_lights ?? []).map(startLightForm),
   };
 }
 
 /** The timing fields of a lane's form. */
 function timingForm(
+  device: string,
   lane: LaneFile,
 ): Pick<
   LaneForm,
@@ -536,10 +628,10 @@ function timingForm(
   const sensors = trap?.kind === 'sensors' ? trap : undefined;
   const sector = trap?.kind === 'sector' ? trap : undefined;
   return {
-    timingPoints: (lane.timing_points ?? []).map((point) => inputForm(point.sensor)),
+    timingPoints: (lane.timing_points ?? []).map((point) => inputForm(device, point.sensor)),
     trap: trap?.kind ?? 'none',
-    trapEntry: inputForm(sensors?.entry),
-    trapExit: inputForm(sensors?.exit),
+    trapEntry: inputForm(device, sensors?.entry),
+    trapExit: inputForm(device, sensors?.exit),
     trapDistanceCm: sensors?.distance_cm ?? null,
     trapSector: sector?.sector ?? 1,
     trapLengthCm: sector?.length_cm ?? null,
@@ -547,18 +639,23 @@ function timingForm(
 }
 
 const inputFile = (pin: PinForm): InputFile | undefined =>
-  pin.number === null ? undefined : { input: pin.number, active: pin.level };
+  pin.number === null ? undefined : { device: pin.device, input: pin.number, active: pin.level };
 
 const outputFile = (pin: PinForm): OutputFile | undefined =>
+  pin.number === null ? undefined : { device: pin.device, output: pin.number, on: pin.level };
+
+const lampFile = (pin: LampForm): LampFile | undefined =>
   pin.number === null ? undefined : { output: pin.number, on: pin.level };
 
 /** The file for a form without problems. */
 export function trackFileFrom(form: TrackForm): TrackFile {
+  const simulator = mainDevice(form)?.kind === 'simulator';
   return {
     format: 'slotpilot.track',
-    version: 1,
+    version: 2,
     name: form.name.trim(),
     grid: form.grid,
+    devices: form.devices.map(deviceFile),
     lanes: form.lanes.map((lane) => {
       const name = lane.name.trim();
       const sensor = inputFile(lane.sensor);
@@ -573,68 +670,79 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...(power ? { power } : {}),
         ...(chaos ? { chaos_button: chaos } : {}),
         ...refuelFile(lane),
-        ...timingFile(lane, form.controller === 'simulator'),
+        ...timingFile(lane, simulator),
       };
     }),
-    ...trackControllerFile(form),
     ...chaosButtonsFile(form.chaosButtons),
-    ...trackLightsFile(form.startLights),
   };
 }
 
-/** The start lights section: none without any lamp wired. */
-function trackLightsFile(form: TrackLightsForm): Pick<TrackFile, 'start_lights'> {
-  const red = form.red.map(outputFile).filter((pin) => pin !== undefined);
-  const green = outputFile(form.green);
-  const yellow = outputFile(form.yellow);
-  if (red.length === 0 && !green && !yellow) return {};
+/** A device's file: `main` and `on_failure` only where they differ from
+ * the default, start lights only if it has any. */
+function deviceFile(device: DeviceForm): DeviceFile {
   return {
-    start_lights: {
-      ...(red.length > 0 ? { red } : {}),
-      ...(green ? { green } : {}),
-      ...(yellow ? { yellow } : {}),
-      ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
-    },
+    id: device.id,
+    name: device.name.trim(),
+    ...(device.main ? { main: true } : {}),
+    ...(device.onFailure === 'pause' ? {} : { on_failure: device.onFailure }),
+    connection: connectionFile(device),
+    ...(device.startLights.length > 0
+      ? { start_lights: device.startLights.map(startLightFile) }
+      : {}),
   };
+}
+
+/** A start light's file: the reds in order, empty ones left out, and
+ * whether yellow blinks only when it does not. */
+function startLightFile(form: StartLightForm): StartLightFile {
+  const red = form.red.map(lampFile).filter((pin) => pin !== undefined);
+  const green = lampFile(form.green);
+  const yellow = lampFile(form.yellow);
+  return {
+    kind: 'outputs',
+    ...(red.length > 0 ? { red } : {}),
+    ...(green ? { green } : {}),
+    ...(yellow ? { yellow } : {}),
+    ...(form.yellowBlinks ? {} : { yellow_blinks: false }),
+  } as StartLightFile;
+}
+
+/** Whether a start light has at least one lamp wired. */
+export function hasLamp(light: StartLightForm): boolean {
+  return [...light.red, light.green, light.yellow].some((pin) => pin.number !== null);
 }
 
 /** The fields of an OSRP device on the network or over Bluetooth LE. */
 function tcpForm(
-  controller: ControllerFile | undefined,
-): Pick<TrackForm, 'tcpBy' | 'host' | 'tcpPort' | 'uid'> {
-  if (controller?.kind === 'osrp_ble') {
+  controller: ControllerFile,
+): Pick<DeviceForm, 'tcpBy' | 'host' | 'tcpPort' | 'uid'> {
+  if (controller.kind === 'osrp_ble') {
     return { tcpBy: 'uid', host: '', tcpPort: null, uid: controller.uid };
   }
-  if (controller?.kind !== 'osrp_tcp') return { tcpBy: 'uid', host: '', tcpPort: null, uid: '' };
+  if (controller.kind !== 'osrp_tcp') return { tcpBy: 'uid', host: '', tcpPort: null, uid: '' };
   return 'uid' in controller
     ? { tcpBy: 'uid', host: '', tcpPort: null, uid: controller.uid }
     : { tcpBy: 'address', host: controller.host, tcpPort: controller.port ?? null, uid: '' };
 }
 
-/** The controller section: none for the simulator as an analog track,
- * the default. */
-function trackControllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
-  if (form.controller === 'simulator') {
-    return form.simHalts || form.simOwnLights
-      ? {
-          controller: {
-            kind: 'simulator',
-            ...(form.simHalts ? { halts: true } : {}),
-            ...(form.simOwnLights ? { own_start_lights: true } : {}),
-          },
-        }
-      : {};
+/** A device's connection, with what only a track profile sets: the
+ * simulator's options, an OSRP device's watchdog time unless the usual. */
+function connectionFile(device: DeviceForm): ControllerFile {
+  if (device.kind === 'simulator') {
+    return {
+      kind: 'simulator',
+      ...(device.simHalts ? { halts: true } : {}),
+      ...(device.simOwnLights ? { own_start_lights: true } : {}),
+    };
   }
-  const controller = controllerFile({ ...form, kind: form.controller });
-  return {
-    controller: isOsrp(controller.kind) ? { ...controller, ...watchdogFile(form) } : controller,
-  };
+  const controller = controllerFile(device);
+  return isOsrp(controller.kind) ? { ...controller, ...watchdogFile(device) } : controller;
 }
 
 /** An OSRP device's watchdog time: left out if it is the usual. */
-function watchdogFile(form: TrackForm): { watchdog_s?: number } {
-  if (form.watchdogS === null) return {};
-  const watchdog = roundSeconds(form.watchdogS);
+function watchdogFile(device: DeviceForm): { watchdog_s?: number } {
+  if (device.watchdogS === null) return {};
+  const watchdog = roundSeconds(device.watchdogS);
   return watchdog === OSRP_WATCHDOG_S ? {} : { watchdog_s: watchdog };
 }
 
@@ -670,8 +778,9 @@ function refuelFile(lane: LaneForm): Pick<LaneFile, 'refuel'> {
   }
 }
 
-/** A lane's timing points and speed trap; none without them. The
- * simulator keeps timing points without an input, as it needs none. */
+/** A lane's timing points and speed trap; none without them. With the
+ * simulator as the main device, timing points without an input are kept,
+ * as it needs none. */
 function timingFile(
   lane: LaneForm,
   simulator: boolean,
@@ -715,7 +824,7 @@ export function addTimingPoint(form: TrackForm, index: number): TrackForm {
     lanes: form.lanes.map((lane, i) =>
       i !== index || lane.timingPoints.length >= MAX_TIMING_POINTS
         ? lane
-        : { ...lane, timingPoints: [...lane.timingPoints, unwired()] },
+        : { ...lane, timingPoints: [...lane.timingPoints, unwired(defaultDevice(form))] },
     ),
   };
 }
@@ -751,11 +860,52 @@ function chaosButtonsFile(buttons: ChaosForm[]): Pick<TrackFile, 'chaos_buttons'
 
 /** Adds a chaos button without a lane, not yet wired. */
 export function addChaosButton(form: TrackForm): TrackForm {
-  return { ...form, chaosButtons: [...form.chaosButtons, noChaos()] };
+  return { ...form, chaosButtons: [...form.chaosButtons, noChaos(defaultDevice(form))] };
 }
 
 export function removeChaosButton(form: TrackForm, index: number): TrackForm {
   return { ...form, chaosButtons: form.chaosButtons.filter((_, i) => i !== index) };
+}
+
+/** A start light of the track, with the device it is on: `index` its
+ * place among the device's lights, `number` its place among all the
+ * track's lights (counting from 1), as the start lights tab lists them. */
+export interface TrackLight {
+  device: DeviceForm;
+  index: number;
+  number: number;
+  light: StartLightForm;
+}
+
+/** Every start light of the track, device by device in their order. */
+export function trackLights(form: Pick<TrackForm, 'devices'>): TrackLight[] {
+  let number = 0;
+  return form.devices.flatMap((device) =>
+    device.startLights.map((light, index) => ({ device, index, number: ++number, light })),
+  );
+}
+
+/** Adds a start light without lamps to the device with the id `device`;
+ * none beyond `MAX_START_LIGHTS` over all devices. */
+export function addStartLight(form: TrackForm, device: string): TrackForm {
+  if (trackLights(form).length >= MAX_START_LIGHTS) return form;
+  return {
+    ...form,
+    devices: form.devices.map((d) =>
+      d.id === device ? { ...d, startLights: [...d.startLights, newStartLight()] } : d,
+    ),
+  };
+}
+
+/** Removes start light `index` (from 0) of the device with the id
+ * `device`. */
+export function removeStartLight(form: TrackForm, device: string, index: number): TrackForm {
+  return {
+    ...form,
+    devices: form.devices.map((d) =>
+      d.id === device ? { ...d, startLights: d.startLights.filter((_, i) => i !== index) } : d,
+    ),
+  };
 }
 
 /** Adds a lane after the last, in a colour no lane has yet; at most
@@ -766,7 +916,7 @@ export function addLane(form: TrackForm): TrackForm {
   const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0];
   const last = form.lanes[form.lanes.length - 1];
   const lane = {
-    ...newLane(form.lanes.length),
+    ...newLane(form.lanes.length, defaultDevice(form)),
     color,
     minLapS: last?.minLapS ?? DEFAULT_MIN_LAP_S,
     lengthCm: last?.lengthCm ?? null,
@@ -780,15 +930,16 @@ export function removeLane(form: TrackForm, index: number): TrackForm {
   return { ...form, lanes: form.lanes.filter((_, i) => i !== index) };
 }
 
-/** What is wrong with a track form; with `device`, also warnings of
- * pins the device lacked when it was last connected (it may have changed
- * since, so they do not keep the profile from being saved). */
-export function trackProblems(form: TrackForm, device: SeenPins | null = null): Problem[] {
+/** What is wrong with a track form; with the pins last seen of its
+ * devices (`seen`, by device id), also warnings of pins a device lacked
+ * when it was last connected (it may have changed since, so they do not
+ * keep the profile from being saved). */
+export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Problem[] {
   const problems: Problem[] = [];
   if (!form.name.trim()) problems.push({ key: 'profiles.problem.name' });
   if (form.lanes.length < 1 || form.lanes.length > MAX_LANES) {
     problems.push({ key: 'profiles.problem.lane_count', params: { max: MAX_LANES } });
-  } else if (form.controller === 'simulator' && form.lanes.length > SIMULATOR_LANES) {
+  } else if (mainDevice(form)?.kind === 'simulator' && form.lanes.length > SIMULATOR_LANES) {
     problems.push({ key: 'profiles.problem.simulator_lanes', params: { max: SIMULATOR_LANES } });
   }
   form.lanes.forEach((lane, index) => {
@@ -803,90 +954,137 @@ export function trackProblems(form: TrackForm, device: SeenPins | null = null): 
       problems.push({ key: 'profiles.problem.length', params: { number } });
     }
   });
-  problems.push(...wiringProblems(form, device));
+  problems.push(...deviceProblems(form));
+  problems.push(...lightProblems(form));
+  problems.push(...wiringProblems(form, seen));
   return problems;
 }
 
-/** Inputs and outputs in range and used once each; real hardware needs
- * a sensor on every lane and the inputs of every refuel point, the legacy
- * controller a port and the USB box a box number. Pins in range that
- * `device` lacked for their use are warnings. */
-function wiringProblems(form: TrackForm, device: SeenPins | null): Problem[] {
+/** Whether a device of the kind has a clock of its own, so that it can
+ * be the main device; every kind so far has one. */
+export function hasClock(kind: ConnectionKind): boolean {
+  return CLOCKS[kind];
+}
+
+/** Which kinds of device have a clock (a kind the API adds and this
+ * misses fails the type check). */
+const CLOCKS = {
+  simulator: true,
+  legacy_arduino_due: true,
+  legacy_usb_box: true,
+  osrp_serial: true,
+  osrp_tcp: true,
+  osrp_ble: true,
+} satisfies Record<ConnectionKind, boolean>;
+
+/** What a device id must look like, as the track schema states. */
+export const DEVICE_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+/** The devices: 1 to `MAX_DEVICES`, ids valid and unique, names not
+ * blank and unique in any case, exactly one main device with a clock, at
+ * most one simulator, and each device's connection fields. */
+function deviceProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
-  const legacy = form.controller !== 'simulator';
-  const limits = pinLimits(form.controller);
-  if (hasPort(form.controller) && !form.port.trim()) {
-    problems.push({ key: 'profiles.problem.port' });
+  const devices = form.devices;
+  if (devices.length < 1 || devices.length > MAX_DEVICES) {
+    problems.push({ key: 'profiles.devices.problem.count', params: { max: MAX_DEVICES } });
   }
-  if (form.controller === 'osrp_tcp') {
-    if (form.tcpBy === 'uid') {
-      if (!validUid(form.uid)) problems.push({ key: 'profiles.problem.uid' });
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  devices.forEach((device, index) => {
+    const name = device.name.trim();
+    if (!DEVICE_ID.test(device.id)) {
+      problems.push({ key: 'profiles.devices.problem.id', params: { id: device.id } });
+    } else if (ids.has(device.id)) {
+      problems.push({ key: 'profiles.devices.problem.id_twice', params: { id: device.id } });
+    }
+    ids.add(device.id);
+    if (name === '') {
+      problems.push({ key: 'profiles.devices.problem.name', params: { number: index + 1 } });
+    } else if (names.has(name.toLowerCase())) {
+      problems.push({ key: 'profiles.devices.problem.name_twice', params: { name } });
+    }
+    names.add(name.toLowerCase());
+  });
+  const mains = devices.filter((device) => device.main);
+  if (devices.length > 0 && mains.length !== 1) {
+    problems.push({ key: 'profiles.devices.problem.main' });
+  }
+  for (const main of mains) {
+    if (!hasClock(main.kind)) {
+      problems.push({ key: 'profiles.devices.problem.main_clock', params: { device: main.name } });
+    }
+  }
+  if (devices.filter((device) => device.kind === 'simulator').length > 1) {
+    problems.push({ key: 'profiles.devices.problem.simulators' });
+  }
+  for (const device of devices) problems.push(...connectionProblems(device));
+  return problems;
+}
+
+/** What is missing from a device's connection fields: the legacy
+ * controller's port, the USB box's box number, an OSRP device's address
+ * or uid and its watchdog time. */
+function connectionProblems(device: DeviceForm): Problem[] {
+  const problems: Problem[] = [];
+  const params = { device: device.name.trim() || device.id };
+  if (hasPort(device.kind) && !device.port.trim()) {
+    problems.push({ key: 'profiles.devices.problem.port', params });
+  }
+  if (device.kind === 'osrp_tcp') {
+    if (device.tcpBy === 'uid') {
+      if (!validUid(device.uid)) problems.push({ key: 'profiles.devices.problem.uid', params });
     } else {
-      if (!validHost(form.host)) problems.push({ key: 'profiles.problem.host' });
-      if (!validTcpPort(form.tcpPort)) problems.push({ key: 'profiles.problem.tcp_port' });
+      if (!validHost(device.host)) problems.push({ key: 'profiles.devices.problem.host', params });
+      if (!validTcpPort(device.tcpPort)) {
+        problems.push({ key: 'profiles.devices.problem.tcp_port', params });
+      }
     }
   }
-  if (form.controller === 'osrp_ble' && !validUid(form.uid)) {
-    problems.push({ key: 'profiles.problem.uid' });
+  if (device.kind === 'osrp_ble' && !validUid(device.uid)) {
+    problems.push({ key: 'profiles.devices.problem.uid', params });
   }
-  if (isOsrp(form.controller) && !validWatchdog(form.watchdogS)) {
-    problems.push({ key: 'profiles.problem.watchdog' });
+  if (isOsrp(device.kind) && !validWatchdog(device.watchdogS)) {
+    problems.push({ key: 'profiles.devices.problem.watchdog', params });
   }
-  if (form.controller === 'legacy_usb_box') {
-    const box = form.boxNumber;
-    if (!validBoxNumber(box)) {
-      problems.push({ key: 'profiles.problem.box_number' });
-    }
+  if (device.kind === 'legacy_usb_box' && !validBoxNumber(device.boxNumber)) {
+    problems.push({ key: 'profiles.devices.problem.box_number', params });
   }
-  const inputs = new Set<number>();
-  const outputs = new Set<number>();
-  /** Whether a pin field holds a number (empty and text that names no
-   * pin, `NaN`, are not). */
-  const wired = (number: NumberField): number is number => number !== null && !Number.isNaN(number);
-  let unnamed = false;
-  const named = (number: NumberField) => {
-    if (number !== null && Number.isNaN(number)) unnamed = true;
-  };
-  const inRange = (value: number, max: number) =>
-    Number.isInteger(value) && value >= 1 && value <= max;
-  /** The pins in range the device lacks, by use. */
-  const missing = { input: new Set<number>(), output: new Set<number>() };
-  const onDevice = (number: number, use: 'input' | 'output') => {
-    if (device === null || device.pins.length === 0) return;
-    if (!device.pins.some((pin) => pin.number === number && pin[use])) missing[use].add(number);
-  };
-  /** Takes an input in range; false if it is out of range. */
-  /** Takes an output in range; false if it is out of range. */
-  const useOutput = (output: number): boolean => {
-    if (!inRange(output, limits.output)) return false;
-    onDevice(output, 'output');
-    if (outputs.has(output)) {
-      problems.push({ key: 'profiles.problem.output_twice', params: { output } });
-    } else {
-      outputs.add(output);
-    }
-    return true;
-  };
-  const useInput = (input: number): boolean => {
-    if (!inRange(input, limits.input)) return false;
-    onDevice(input, 'input');
-    if (inputs.has(input)) {
-      problems.push({ key: 'profiles.problem.input_twice', params: { input } });
-    } else {
-      inputs.add(input);
-    }
-    return true;
-  };
+  return problems;
+}
+
+/** The start lights: at most `MAX_START_LIGHTS` over all devices, each
+ * with at least one lamp (the form has room for no more than five reds). */
+function lightProblems(form: TrackForm): Problem[] {
+  const problems: Problem[] = [];
+  const lights = trackLights(form);
+  if (lights.length > MAX_START_LIGHTS) {
+    problems.push({ key: 'profiles.lights.problem.count', params: { max: MAX_START_LIGHTS } });
+  }
+  for (const { number, light } of lights) {
+    if (!hasLamp(light))
+      problems.push({ key: 'profiles.lights.problem.no_lamp', params: { number } });
+  }
+  return problems;
+}
+
+/** The pins: each names a device of the track and lies in its range, and
+ * each pin of a device is used once; a real main device needs a sensor on
+ * every lane and the inputs of every refuel point, timing point and speed
+ * trap. Pins in range that a device lacked for their use when last seen
+ * are warnings. */
+function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
+  const problems: Problem[] = [];
+  const real = realMain(form);
   form.lanes.forEach((lane, index) => {
     const number = index + 1;
-    if (legacy && lane.sensor.number === null) {
+    if (real && lane.sensor.number === null) {
       problems.push({ key: 'profiles.problem.sensor', params: { number } });
     }
-    const refuel = refuelPins(lane);
-    if (legacy && refuel.some((pin) => pin.number === null)) {
+    if (real && refuelPins(lane).some((pin) => pin.number === null)) {
       problems.push({ key: 'profiles.problem.refuel_inputs', params: { number } });
     }
-    if (legacy && timingPins(lane).some((pin) => pin.number === null)) {
+    if (real && timingPins(lane).some((pin) => pin.number === null)) {
       problems.push({ key: 'profiles.problem.timing_inputs', params: { number } });
     }
     const whole = (value: NumberField) => value !== null && Number.isInteger(value) && value >= 1;
@@ -909,49 +1107,107 @@ function wiringProblems(form: TrackForm, device: SeenPins | null): Problem[] {
         problems.push({ key: 'profiles.problem.trap_length', params: { number } });
       }
     }
-    for (const pin of [lane.sensor, lane.chaos, ...refuel, ...timingPins(lane)]) {
-      named(pin.number);
-      if (wired(pin.number) && !useInput(pin.number)) {
-        problems.push({ key: 'profiles.problem.input', params: { number, max: limits.input } });
-      }
-    }
-    const output = lane.power.number;
-    named(output);
-    if (wired(output) && !useOutput(output)) {
-      problems.push({ key: 'profiles.problem.output', params: { number, max: limits.output } });
-    }
   });
-  for (const pin of form.chaosButtons) {
-    named(pin.number);
-    if (wired(pin.number) && !useInput(pin.number)) {
-      problems.push({ key: 'profiles.problem.chaos_input', params: { max: limits.input } });
+  const devices = new Map(form.devices.map((device) => [device.id, device]));
+  const used = new Set<string>();
+  const unknown = new Set<string>();
+  let unnamed = false;
+  /** The pins in range a device lacks, by device and use. */
+  const missing: { device: DeviceForm; use: 'input' | 'output'; number: number }[] = [];
+  for (const pin of trackPins(form)) {
+    if (pin.number === null) continue;
+    if (Number.isNaN(pin.number)) {
+      unnamed = true;
+      continue;
     }
-  }
-  const lights = form.startLights;
-  for (const pin of [...lights.red, lights.green, lights.yellow]) {
-    named(pin.number);
-    if (wired(pin.number) && !useOutput(pin.number)) {
-      problems.push({ key: 'profiles.problem.light_output', params: { max: limits.output } });
+    const device = devices.get(pin.device);
+    if (!device) {
+      if (!unknown.has(pin.device)) {
+        unknown.add(pin.device);
+        problems.push({
+          key: 'profiles.devices.problem.pin_device',
+          params: { device: pin.device },
+        });
+      }
+      continue;
+    }
+    const max = pinLimits(device.kind)[pin.use];
+    const name = device.name.trim() || device.id;
+    if (!(Number.isInteger(pin.number) && pin.number >= 1 && pin.number <= max)) {
+      problems.push(rangeProblem(pin.purpose, name, max));
+      continue;
+    }
+    const key = `${pin.device}\u0000${pin.use}\u0000${pin.number}`;
+    if (used.has(key)) {
+      problems.push(
+        pin.use === 'input'
+          ? {
+              key: 'profiles.occupancy.problem.input_twice',
+              params: { device: name, input: pin.number },
+            }
+          : {
+              key: 'profiles.occupancy.problem.output_twice',
+              params: { device: name, output: pin.number },
+            },
+      );
+    } else {
+      used.add(key);
+      const pins = seen[pin.device]?.pins ?? [];
+      if (pins.length > 0 && !pins.some((p) => p.number === pin.number && p[pin.use])) {
+        missing.push({ device, use: pin.use, number: pin.number });
+      }
     }
   }
   if (unnamed) problems.push({ key: 'profiles.problem.pin_name' });
-  const seen = device?.seen ?? '';
-  const sorted = (numbers: Set<number>) => [...numbers].sort((a, b) => a - b);
-  for (const input of sorted(missing.input)) {
-    problems.push({
-      key: 'profiles.warning.input_missing',
-      params: { input, date: seen },
-      warning: true,
-    });
-  }
-  for (const output of sorted(missing.output)) {
-    problems.push({
-      key: 'profiles.warning.output_missing',
-      params: { output, date: seen },
-      warning: true,
-    });
+  for (const device of form.devices) {
+    const date = seen[device.id]?.seen ?? '';
+    const name = device.name.trim() || device.id;
+    const numbers = (use: 'input' | 'output') =>
+      missing
+        .filter((pin) => pin.device === device && pin.use === use)
+        .map((pin) => pin.number)
+        .sort((a, b) => a - b);
+    for (const input of numbers('input')) {
+      problems.push({
+        key: 'profiles.occupancy.warning.input_missing',
+        params: { device: name, input, date },
+        warning: true,
+      });
+    }
+    for (const output of numbers('output')) {
+      problems.push({
+        key: 'profiles.occupancy.warning.output_missing',
+        params: { device: name, output, date },
+        warning: true,
+      });
+    }
   }
   return problems;
+}
+
+/** The problem of a pin outside its device's range, by what it is for. */
+function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem {
+  switch (purpose.kind) {
+    case 'light_red':
+    case 'light_green':
+    case 'light_yellow':
+      return {
+        key: 'profiles.lights.problem.output',
+        params: { number: purpose.light, device, max },
+      };
+    case 'chaos_button':
+      return { key: 'profiles.devices.problem.chaos_input', params: { device, max } };
+    case 'power':
+      return {
+        key: 'profiles.devices.problem.lane_output',
+        params: { number: purpose.lane, device, max },
+      };
+    default:
+      return {
+        key: 'profiles.devices.problem.lane_input',
+        params: { number: purpose.lane, device, max },
+      };
+  }
 }
 
 // --- Races -------------------------------------------------------------------

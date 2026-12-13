@@ -1,9 +1,11 @@
-// Choosing a controller pin in the track profile editor: the pins a field
-// offers in its list, narrowed while typing, and the number a typed text
-// stands for (a number, or a name the device gives a pin).
+// Choosing a device's pin in the track profile editor: the pins a field
+// offers in its list, per device and over all devices as "device · pin",
+// narrowed while typing, and the pin a typed text stands for (a number, or
+// a name the device gives a pin, after the device's name or not).
 
+import type { ConnectionKind } from './controllerConnection';
 import { isOsrp } from './osrp';
-import { pinLimits, type TrackForm } from './profiles';
+import { pinLimits, type SeenDevicePins, type TrackForm } from './profiles';
 import type { PinName } from './wiring';
 
 /** A pin a field offers: its number and the device's name for it, if
@@ -20,7 +22,7 @@ export interface PinOption {
  * 1 to the limit for a legacy controller; nothing for the simulator,
  * nor for a direction the device has no pin for. */
 export function pinOptions(
-  controller: TrackForm['controller'],
+  controller: ConnectionKind,
   pins: PinName[],
   use: 'input' | 'output',
 ): PinOption[] | null {
@@ -65,4 +67,82 @@ export function pinFromText(text: string, options: PinOption[] | null): number |
   const name = typed.toLowerCase();
   const pin = options?.find((option) => option.label?.toLowerCase() === name);
   return pin ? pin.number : NaN;
+}
+
+/** A pin a field offers among the pins of every device: the device's id
+ * and name, the pin, and how the list shows it (`device · pin`). */
+export interface DevicePinOption extends PinOption {
+  device: string;
+  deviceName: string;
+  text: string;
+}
+
+/** How the list shows a device's pin: `Due · E3` with the pin's name
+ * where the device gives one, else `Due · 4`. */
+export function devicePinText(deviceName: string, option: PinOption): string {
+  return `${deviceName} · ${option.label ?? option.number}`;
+}
+
+/** The pins of the direction `use` that a field offers, device by device
+ * in the form's order, each as `pinOptions` gives them for that device
+ * (with `seen`, the pins last seen of each device by id); devices whose
+ * pins are unknown and offer no list (the simulator, an OSRP device not
+ * seen yet) offer none. */
+export function devicePinOptions(
+  form: Pick<TrackForm, 'devices'>,
+  seen: SeenDevicePins,
+  use: 'input' | 'output',
+): DevicePinOption[] {
+  return form.devices.flatMap((device) => {
+    const name = device.name.trim() || device.id;
+    const options = pinOptions(device.kind, seen[device.id]?.pins ?? [], use) ?? [];
+    return options.map((option) => ({
+      ...option,
+      device: device.id,
+      deviceName: name,
+      text: devicePinText(name, option),
+    }));
+  });
+}
+
+/** The device pins whose text holds every word typed (in any case; `·`
+ * counts as a space) or whose number begins with what was typed; all of
+ * them while nothing is typed. */
+export function matchingDevicePins(options: DevicePinOption[], typed: string): DevicePinOption[] {
+  const query = typed.trim().toLowerCase();
+  if (query === '') return options;
+  const words = query.split(/[\s·]+/).filter((word) => word !== '');
+  return options.filter((option) => {
+    const text = option.text.toLowerCase();
+    return String(option.number).startsWith(query) || words.every((word) => text.includes(word));
+  });
+}
+
+/** The pin a field's text stands for among the pins of every device:
+ * `null` while empty; `Device · pin` (the device by its name or id, in
+ * any case) names a pin of that device, a pin alone one of `device`, the
+ * field's device so far; the pin as `pinFromText` reads it among that
+ * device's options (`null` for a device that offers none), `NaN` for text
+ * that names no pin or no device of the form. */
+export function devicePinFromText(
+  text: string,
+  form: Pick<TrackForm, 'devices'>,
+  options: DevicePinOption[],
+  device: string,
+): { device: string; number: number } | null {
+  const typed = text.trim();
+  if (typed === '') return null;
+  const at = typed.indexOf('·');
+  let chosen = device;
+  if (at >= 0) {
+    const named = typed.slice(0, at).trim().toLowerCase();
+    const found = form.devices.find(
+      (d) => d.id === named || (d.name.trim() || d.id).toLowerCase() === named,
+    );
+    if (!found) return { device, number: NaN };
+    chosen = found.id;
+  }
+  const own = options.filter((option) => option.device === chosen);
+  const number = pinFromText(typed.slice(at + 1), own.length > 0 ? own : null);
+  return { device: chosen, number: number ?? NaN };
 }

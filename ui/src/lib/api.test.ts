@@ -338,9 +338,10 @@ describe('Api', () => {
     const { api, calls } = fakeApi(() => json(200, []));
     const track = {
       format: 'slotpilot.track',
-      version: 1,
+      version: 2,
       name: 'Club',
       grid: 'past_line',
+      devices: [{ id: 'sim', name: 'Simulator', main: true, connection: { kind: 'simulator' } }],
       lanes: [{ color: '#3b82f6', min_lap_s: 1.5 }],
     } as const;
     const race = {
@@ -352,8 +353,12 @@ describe('Api', () => {
       pause: { running_lap: 'continue', race_clock: 'runs' },
     } as const;
     await api.tracks();
-    await api.createTrack({ ...track, lanes: [...track.lanes] });
-    await api.updateTrack('my club', { ...track, lanes: [...track.lanes] });
+    await api.createTrack({ ...track, devices: [...track.devices], lanes: [...track.lanes] });
+    await api.updateTrack('my club', {
+      ...track,
+      devices: [...track.devices],
+      lanes: [...track.lanes],
+    });
     await api.deleteTrack('club');
     await api.races();
     await api.createRace(race);

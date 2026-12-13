@@ -30,6 +30,7 @@
     MAX_TIMING_POINTS,
     SPEED_TRAP_KINDS,
     addChaosButton,
+    addStartLight,
     addTimingPoint,
     laneRows,
     RACE_TABS,
@@ -43,6 +44,7 @@
     raceProblems,
     removeChaosButton,
     removeLane,
+    removeStartLight,
     trackFileFrom,
     trackFormFrom,
     trackProblems,
@@ -51,6 +53,7 @@
     type TrackTab,
     type RaceTab,
     type ChangeRuleForm,
+    type LampForm,
     type PinForm,
     type Problem,
     type Profile,
@@ -101,7 +104,16 @@
   let track = $state<TrackForm>(newTrackForm());
   let trackTab = $state<TrackTab>('general');
   let raceTab = $state<RaceTab>('general');
-  const trackTabList = $derived(trackTabs(track.controller));
+  // Stopgap until the devices tab: the form edits the main device (the
+  // first if none is marked) as "the controller".
+  const mainIndex = $derived(
+    Math.max(
+      0,
+      track.devices.findIndex((device) => device.main),
+    ),
+  );
+  const main = $derived(track.devices[mainIndex]);
+  const trackTabList = $derived(trackTabs(main.kind));
   // A tab the chosen controller does not have (chaos buttons, start
   // lights with the simulator) gives way to the first.
   $effect(() => {
@@ -115,7 +127,7 @@
   let knownPins = $state<KnownPins | null>(null);
   const pinsKey = $derived.by(() => {
     if (kind !== 'tracks') return null;
-    const query = pinsQuery(track, editingTrack);
+    const query = pinsQuery(main, editingTrack);
     return query === null ? null : JSON.stringify(query);
   });
   $effect(() => {
@@ -142,8 +154,13 @@
     trackProblems(
       track,
       knownPins === null
-        ? null
-        : { pins: knownPins.pins, seen: formatWhen(knownPins.seen_at_s * 1000, language) },
+        ? {}
+        : {
+            [main.id]: {
+              pins: knownPins.pins,
+              seen: formatWhen(knownPins.seen_at_s * 1000, language),
+            },
+          },
     ),
   );
   const trackErrors = $derived(blocking(trackIssues));
@@ -155,8 +172,8 @@
   });
   /** The pins the fields offer in their lists, by direction. */
   const pinChoices = $derived({
-    input: pinOptions(track.controller, devicePins, 'input'),
-    output: pinOptions(track.controller, devicePins, 'output'),
+    input: pinOptions(main.kind, devicePins, 'input'),
+    output: pinOptions(main.kind, devicePins, 'output'),
   });
 
   let editingRace = $state<string | null>(null);
@@ -230,7 +247,9 @@
   ]);
 
   function controllerName(file: TrackFile): string {
-    return t(`profiles.controller.${file.controller?.kind ?? 'simulator'}`);
+    // Stopgap until the devices tab: the kind of the main device.
+    const main = file.devices.find((device) => device.main) ?? file.devices[0];
+    return t(`profiles.controller.${main?.connection.kind ?? 'simulator'}`);
   }
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
@@ -454,7 +473,7 @@
   <!-- One column per lane, one row per setting; rows only some lanes
        need show as soon as one does. -->
   {@const rows = laneRows(track.lanes)}
-  {@const wired = track.controller !== 'simulator'}
+  {@const wired = main.kind !== 'simulator'}
   <div class="table-frame">
     <table class="lane-table">
       <thead>
@@ -785,7 +804,7 @@
   </tr>
 {/snippet}
 
-{#snippet pinCells(form: PinForm, label: string, level: MessageKey)}
+{#snippet pinCells(form: LampForm, label: string, level: MessageKey)}
   <!-- The same fields as `pin`, as two cells of a table row. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
   {@const hint = pinHint(devicePins, form.number, use)}
@@ -811,7 +830,7 @@
   </td>
 {/snippet}
 
-{#snippet lampRow(form: PinForm, label: string)}
+{#snippet lampRow(form: LampForm, label: string)}
   <tr>
     <th scope="row">{label}</th>
     {@render pinCells(form, label, 'profiles.level.on')}
@@ -967,30 +986,30 @@
           <ControllerConnectionFields
             {api}
             {t}
-            bind:kind={track.controller}
-            bind:port={track.port}
-            bind:tcpBy={track.tcpBy}
-            bind:host={track.host}
-            bind:tcpPort={track.tcpPort}
-            bind:uid={track.uid}
-            bind:boxNumber={track.boxNumber}
+            bind:kind={track.devices[mainIndex].kind}
+            bind:port={track.devices[mainIndex].port}
+            bind:tcpBy={track.devices[mainIndex].tcpBy}
+            bind:host={track.devices[mainIndex].host}
+            bind:tcpPort={track.devices[mainIndex].tcpPort}
+            bind:uid={track.devices[mainIndex].uid}
+            bind:boxNumber={track.devices[mainIndex].boxNumber}
             label={t('profiles.controller')}
             kindName={(kind) => t(`profiles.controller.${kind}`)}
             {onloginchange}
           />
-          {#if track.controller === 'simulator'}
+          {#if main.kind === 'simulator'}
             <label class="check">
-              <input type="checkbox" bind:checked={track.simHalts} />
+              <input type="checkbox" bind:checked={track.devices[mainIndex].simHalts} />
               <span>{t('profiles.sim_halts')}</span>
             </label>
             <p class="hint">{t('profiles.sim_halts_hint')}</p>
             <label class="check">
-              <input type="checkbox" bind:checked={track.simOwnLights} />
+              <input type="checkbox" bind:checked={track.devices[mainIndex].simOwnLights} />
               <span>{t('profiles.sim_own_lights')}</span>
             </label>
             <p class="hint">{t('profiles.sim_own_lights_hint')}</p>
           {/if}
-          {#if isOsrp(track.controller)}
+          {#if isOsrp(main.kind)}
             <label class="narrow">
               <span>{t('profiles.watchdog')}</span>
               <input
@@ -999,8 +1018,8 @@
                 max={OSRP_WATCHDOG_MAX_S}
                 step="0.1"
                 placeholder={String(OSRP_WATCHDOG_S)}
-                value={track.watchdogS ?? ''}
-                oninput={(e) => (track.watchdogS = numberOf(e.currentTarget))}
+                value={main.watchdogS ?? ''}
+                oninput={(e) => (track.devices[mainIndex].watchdogS = numberOf(e.currentTarget))}
               />
             </label>
             <p class="hint">{t('profiles.watchdog_hint')}</p>
@@ -1015,7 +1034,7 @@
               <p class="hint">{t('profiles.pins_unknown')}</p>
             {/if}
           {/if}
-          {#if track.controller === 'legacy_arduino_due' || track.controller === 'legacy_usb_box'}
+          {#if main.kind === 'legacy_arduino_due' || main.kind === 'legacy_usb_box'}
             {#if knownPins}
               <p class="hint">
                 {t('profiles.legacy_pins_known', {
@@ -1084,28 +1103,44 @@
           </div>
         {:else}
           <p class="hint">{t('profiles.track_lights_hint')}</p>
-          <div class="table-frame">
-            <table class="pin-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('profiles.lamp')}</th>
-                  <th scope="col">{t('profiles.pin_number')}</th>
-                  <th scope="col">{t('profiles.level.on')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each track.startLights.red as red, index (index)}
-                  {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
-                {/each}
-                {@render lampRow(track.startLights.green, t('profiles.light_green'))}
-                {@render lampRow(track.startLights.yellow, t('profiles.light_yellow'))}
-              </tbody>
-            </table>
+          <!-- Stopgap until the list of start lights: those of the main device. -->
+          {#each track.devices[mainIndex].startLights as light, lightIndex (lightIndex)}
+            <div class="table-frame">
+              <table class="pin-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('profiles.lamp')}</th>
+                    <th scope="col">{t('profiles.pin_number')}</th>
+                    <th scope="col">{t('profiles.level.on')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each light.red as red, index (index)}
+                    {@render lampRow(red, t('profiles.light_red', { number: index + 1 }))}
+                  {/each}
+                  {@render lampRow(light.green, t('profiles.light_green'))}
+                  {@render lampRow(light.yellow, t('profiles.light_yellow'))}
+                </tbody>
+              </table>
+            </div>
+            <label class="check">
+              <input type="checkbox" bind:checked={light.yellowBlinks} />
+              <span>{t('profiles.light_yellow_blinks')}</span>
+            </label>
+            <div>
+              <button
+                type="button"
+                onclick={() => (track = removeStartLight(track, main.id, lightIndex))}
+              >
+                <Trash />{t('profiles.lights.remove')}
+              </button>
+            </div>
+          {/each}
+          <div>
+            <button type="button" onclick={() => (track = addStartLight(track, main.id))}>
+              <Plus />{t('profiles.lights.add')}
+            </button>
           </div>
-          <label class="check">
-            <input type="checkbox" bind:checked={track.startLights.yellowBlinks} />
-            <span>{t('profiles.light_yellow_blinks')}</span>
-          </label>
         {/if}
       </div>
     </Tabs>

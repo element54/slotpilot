@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { occupancy, purposeText, trackPins } from './occupancy';
+import { addStartLight, newDeviceForm, newTrackForm, type TrackForm } from './profiles';
+
+/** The simulator and a relay board, the lanes' sensors on the simulator
+ * and their power on the board, plus a start light on the board. */
+function wired(): TrackForm {
+  let form = newTrackForm();
+  form.devices.push(newDeviceForm('relays', 'Relays', 'osrp_serial'));
+  form.lanes[0].sensor = { device: 'simulator', number: 1, level: 'low' };
+  form.lanes[1].sensor = { device: 'simulator', number: 2, level: 'low' };
+  form.lanes[0].power = { device: 'relays', number: 1, level: 'high' };
+  form.lanes[1].power = { device: 'relays', number: 2, level: 'high' };
+  form.lanes[1].timingPoints = [{ device: 'simulator', number: 5, level: 'low' }];
+  form.chaosButtons = [{ device: 'relays', number: 3, level: 'low', switch: false }];
+  form = addStartLight(form, 'relays');
+  form.devices[1].startLights[0].red[1].number = 4;
+  form.devices[1].startLights[0].green.number = 5;
+  return form;
+}
+
+describe('trackPins', () => {
+  it('lists every pin field in use with its device and purpose', () => {
+    const pins = trackPins(wired()).filter((pin) => pin.number !== null);
+    expect(pins).toEqual([
+      { device: 'simulator', use: 'input', number: 1, purpose: { kind: 'sensor', lane: 1 } },
+      { device: 'relays', use: 'output', number: 1, purpose: { kind: 'power', lane: 1 } },
+      { device: 'simulator', use: 'input', number: 2, purpose: { kind: 'sensor', lane: 2 } },
+      {
+        device: 'simulator',
+        use: 'input',
+        number: 5,
+        purpose: { kind: 'timing_point', lane: 2, point: 1 },
+      },
+      { device: 'relays', use: 'output', number: 2, purpose: { kind: 'power', lane: 2 } },
+      { device: 'relays', use: 'input', number: 3, purpose: { kind: 'chaos_button', button: 1 } },
+      {
+        device: 'relays',
+        use: 'output',
+        number: 4,
+        purpose: { kind: 'light_red', light: 1, lamp: 2 },
+      },
+      { device: 'relays', use: 'output', number: 5, purpose: { kind: 'light_green', light: 1 } },
+    ]);
+  });
+
+  it('takes only the refuel inputs of the chosen kind and trap sensors of a trap of sensors', () => {
+    const form = wired();
+    form.lanes[0].refuelSensor.number = 9;
+    form.lanes[0].trapEntry.number = 10;
+    const kinds = () =>
+      trackPins(form)
+        .filter((pin) => pin.number !== null)
+        .map((pin) => pin.purpose.kind);
+    expect(kinds()).not.toContain('refuel_sensor');
+    expect(kinds()).not.toContain('trap_entry');
+    form.lanes[0].refuel = 'sensor';
+    form.lanes[0].trap = 'sensors';
+    expect(kinds()).toContain('refuel_sensor');
+    expect(kinds()).toContain('trap_entry');
+  });
+});
+
+describe('occupancy', () => {
+  it('lists each device’s pins in use, inputs first, by number', () => {
+    const [simulator, relays] = occupancy(wired());
+    expect(simulator.device.id).toBe('simulator');
+    expect(simulator.pins.map((pin) => [pin.use, pin.number])).toEqual([
+      ['input', 1],
+      ['input', 2],
+      ['input', 5],
+    ]);
+    expect(relays.pins.map((pin) => [pin.use, pin.number, pin.purposes[0].kind])).toEqual([
+      ['input', 3, 'chaos_button'],
+      ['output', 1, 'power'],
+      ['output', 2, 'power'],
+      ['output', 4, 'light_red'],
+      ['output', 5, 'light_green'],
+    ]);
+    expect(relays.twice).toBe(false);
+  });
+
+  it('flags a pin used twice on the same device, not the same number on another', () => {
+    const form = wired();
+    // Input 5 on the simulator is a timing point; output 5 on the relay board stays apart.
+    form.chaosButtons[0] = { device: 'simulator', number: 5, level: 'low', switch: false };
+    const [simulator, relays] = occupancy(form);
+    const five = simulator.pins.find((pin) => pin.number === 5);
+    expect(five?.twice).toBe(true);
+    expect(five?.purposes).toEqual([
+      { kind: 'timing_point', lane: 2, point: 1 },
+      { kind: 'chaos_button', button: 1 },
+    ]);
+    expect(simulator.twice).toBe(true);
+    expect(relays.twice).toBe(false);
+  });
+
+  it('leaves out pins not wired, text naming no pin and unknown devices', () => {
+    const form = wired();
+    form.lanes[0].sensor.number = NaN;
+    form.lanes[1].sensor.device = 'gone';
+    expect(occupancy(form)[0].pins.map((pin) => pin.number)).toEqual([5]);
+  });
+
+  it('names the pins where the device’s pins are known', () => {
+    const pins = [{ number: 1, label: 'RO1', input: false, output: true }];
+    const relays = occupancy(wired(), { relays: { pins, seen: '' } })[1];
+    expect(relays.pins.map((pin) => pin.label)).toEqual([null, 'RO1', null, null, null]);
+  });
+});
+
+describe('purposeText', () => {
+  it('names each purpose with its lane, button or light', () => {
+    expect(purposeText({ kind: 'sensor', lane: 2 })).toEqual({
+      key: 'profiles.occupancy.sensor',
+      params: { lane: 2 },
+    });
+    expect(purposeText({ kind: 'timing_point', lane: 1, point: 3 })).toEqual({
+      key: 'profiles.occupancy.timing_point',
+      params: { lane: 1, point: 3 },
+    });
+    expect(purposeText({ kind: 'chaos_button', button: 2 })).toEqual({
+      key: 'profiles.occupancy.chaos_button',
+      params: { button: 2 },
+    });
+    expect(purposeText({ kind: 'light_red', light: 1, lamp: 4 })).toEqual({
+      key: 'profiles.occupancy.light_red',
+      params: { light: 1, lamp: 4 },
+    });
+    expect(purposeText({ kind: 'light_yellow', light: 2 })).toEqual({
+      key: 'profiles.occupancy.light_yellow',
+      params: { light: 2 },
+    });
+  });
+});
