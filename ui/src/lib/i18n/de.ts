@@ -442,6 +442,12 @@ const de = {
   'profiles.applies_later':
     'Änderungen gelten sofort vor dem Start; während eines Laufs erst, wenn wieder eingerichtet wird.',
   'profiles.name': 'Name',
+  'profiles.logo': 'Logo',
+  'profiles.logo_none': 'Kein Logo',
+  'profiles.logo_choose': 'Logo wählen',
+  'profiles.logo_remove': 'Logo entfernen',
+  'profiles.logo_hint':
+    'Wird mit dem Profil gespeichert und heruntergeladen; Rennansichten und Urkunden zeigen es noch nicht.',
   'profiles.grid': 'Startaufstellung',
   'profiles.grid.before_line': 'Vor der Ziellinie (erste Durchfahrt startet die Zeit)',
   'profiles.grid.past_line': 'Hinter der Ziellinie (erste Durchfahrt beendet Runde 1)',
@@ -1682,7 +1688,7 @@ const de = {
   'backup.title': 'Datensicherung',
   'backup.download_title': 'Sichern',
   'backup.download_hint':
-    'Eine ZIP-Datei mit der Datenbank (Benutzer, Fahrer, Autos, Ergebnisse, Einstellungen, Voreinstellungen), den Strecken- und Rennprofilen, den Fahrerfotos, den Fahrzeugbildern und den Stimmen.',
+    'Eine ZIP-Datei mit der Datenbank (Benutzer, Fahrer, Autos, Ergebnisse, Einstellungen, Voreinstellungen), den Streckenprofilen mit ihren Logos, den Rennprofilen, den Fahrerfotos, den Fahrzeugbildern und den Stimmen.',
   'backup.download': 'Sicherung herunterladen',
   'backup.restore_title': 'Wiederherstellen',
   'backup.restore_hint':

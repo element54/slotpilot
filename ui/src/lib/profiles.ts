@@ -178,6 +178,8 @@ type EmptyTankFile = NonNullable<FuelFile['empty_tank']>;
 export interface Profile<File> {
   id: string;
   profile: File;
+  /** A track profile's logo: its address, `null` without one. */
+  logo?: string | null;
 }
 
 /** A form field holding a number; `null` while empty. */

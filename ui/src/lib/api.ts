@@ -611,9 +611,28 @@ export class Api {
     return this.#request('GET', `/api/tracks/${encodeURIComponent(id)}`);
   }
 
-  /** Creates a track profile (administrators only); its id comes from the name. */
-  createTrack(track: TrackFile): Promise<Profile<TrackFile>> {
-    return this.#request('POST', '/api/tracks', track);
+  /** Creates a track profile (administrators only); its id comes from the
+   * name. With `logoFrom`, it gets the logo of that profile (a copy's). */
+  createTrack(track: TrackFile, logoFrom: string | null = null): Promise<Profile<TrackFile>> {
+    const query = logoFrom === null ? '' : `?logo_from=${encodeURIComponent(logoFrom)}`;
+    return this.#request('POST', `/api/tracks${query}`, track);
+  }
+
+  /** Replaces the track profile's logo with `logo` (JPEG, PNG, WebP or SVG). */
+  uploadTrackLogo(id: string, logo: Blob): Promise<Profile<TrackFile>> {
+    return this.#send('PUT', `/api/tracks/${encodeURIComponent(id)}/logo`, {
+      headers: { 'Content-Type': logo.type || 'application/octet-stream' },
+      body: logo,
+    });
+  }
+
+  deleteTrackLogo(id: string): Promise<void> {
+    return this.#request('DELETE', `/api/tracks/${encodeURIComponent(id)}/logo`);
+  }
+
+  /** The track profile's file to download, with its logo embedded. */
+  exportTrack(id: string): Promise<TrackFile> {
+    return this.#request('GET', `/api/tracks/${encodeURIComponent(id)}/export.json`);
   }
 
   updateTrack(id: string, track: TrackFile): Promise<Profile<TrackFile>> {

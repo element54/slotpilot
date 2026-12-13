@@ -432,6 +432,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.applies_later':
     'Changes apply at once before the start; during a run, once back in setup.',
   'profiles.name': 'Name',
+  'profiles.logo': 'Logo',
+  'profiles.logo_none': 'No logo',
+  'profiles.logo_choose': 'Choose logo',
+  'profiles.logo_remove': 'Remove logo',
+  'profiles.logo_hint':
+    'Kept with the profile and in its download; race views and certificates do not show it yet.',
   'profiles.grid': 'Grid',
   'profiles.grid.before_line': 'Before the line (the first pass starts timing)',
   'profiles.grid.past_line': 'Past the line (the first pass completes lap 1)',
@@ -1661,7 +1667,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.title': 'Backup',
   'backup.download_title': 'Back up',
   'backup.download_hint':
-    'One ZIP file with the database (users, drivers, cars, results, settings, presets), the track and race profiles, the driver photos, the car images and the voices.',
+    'One ZIP file with the database (users, drivers, cars, results, settings, presets), the track profiles with their logos, the race profiles, the driver photos, the car images and the voices.',
   'backup.download': 'Download backup',
   'backup.restore_title': 'Restore',
   'backup.restore_hint':

@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { formatWhen } from './lib/format';
+  import ImageUpload from './ImageUpload.svelte';
+  import { applyImageChange, keepImage, shownImage, type ImageChange } from './lib/imageChange';
+  import { logoPlan } from './lib/trackLogo';
   import { changeThenReload } from './lib/change';
   import { confirmDialog } from './lib/confirm';
   import ClashList from './ClashList.svelte';
@@ -132,6 +136,24 @@
   });
   /** Whether saving was tried, so the form shows its problems. */
   let trackTried = $state(false);
+  /** The profile a new track profile copies (its logo comes along). */
+  let trackCopyOf = $state<string | null>(null);
+  /** The track's logo as saved (for a copy, the original's), and what the
+   * form changes about it (sent when the profile is saved). */
+  let savedTrackLogo = $state<string | null>(null);
+  let trackLogo = $state<ImageChange>(keepImage);
+  /** Whether the logo is being prepared, so the profile waits for it. */
+  let preparingLogo = $state(false);
+
+  /** Changes the form's logo, letting go of a chosen one's address. */
+  function changeTrackLogo(next: ImageChange) {
+    // Not a dependency of the effect that fills the form.
+    const before = untrack(() => trackLogo);
+    if (before.kind === 'new') URL.revokeObjectURL(before.url);
+    trackLogo = next;
+  }
+
+  $effect(() => () => changeTrackLogo(keepImage));
 
   /** The pins each device of the track named when it was last connected,
    * by device id, so the fields can show their names; a device missing
@@ -239,6 +261,7 @@
   const fileName = (row: Profile<TrackFile> | Profile<RaceFile>) => `${row.id}.json`;
 
   const trackColumns = $derived<Column<Profile<TrackFile>>[]>([
+    { id: 'logo', label: '' },
     { id: 'lanes_colors', label: '' },
     { id: 'name', label: t('profiles.name'), sort: (row) => row.profile.name },
     { id: 'file', label: t('profiles.file'), sort: fileName },
@@ -320,6 +343,9 @@
    * profile). */
   function fillTrack(existing: Profile<TrackFile> | null, copy = false) {
     editingTrack = existing === null || copy ? null : existing.id;
+    trackCopyOf = existing !== null && copy ? existing.id : null;
+    savedTrackLogo = existing?.logo ?? null;
+    changeTrackLogo(keepImage);
     track = existing === null ? newTrackForm() : trackFormFrom(existing.profile);
     if (existing !== null && copy) {
       track.name = t('profiles.copy_name', { name: existing.profile.name });
@@ -331,12 +357,22 @@
   async function saveTrack(event: SubmitEvent) {
     event.preventDefault();
     trackTried = true;
-    if (trackErrors.length > 0) return;
+    if (trackErrors.length > 0 || preparingLogo) return;
     const file = trackFileFrom(track);
     const id = editingTrack;
-    const saved = await change(() =>
-      id === null ? api.createTrack(file) : api.updateTrack(id, file),
-    );
+    const logo = trackLogo;
+    const plan = logoPlan({ editing: id, copyOf: trackCopyOf }, savedTrackLogo, logo);
+    const saved = await change(async () => {
+      const stored =
+        id === null ? await api.createTrack(file, plan.logoFrom) : await api.updateTrack(id, file);
+      // A new profile keeps its id from here on, so saving again changes it.
+      editingTrack = stored.id;
+      trackCopyOf = null;
+      await applyImageChange(logo, plan.hadLogo, {
+        upload: (blob) => api.uploadTrackLogo(stored.id, blob),
+        remove: () => api.deleteTrackLogo(stored.id),
+      });
+    });
     if (saved) onclose();
   }
 
@@ -376,9 +412,20 @@
     void change(() => api.deleteRace(existing.id));
   }
 
-  /** Offers a profile as its file, `<id>.json`. */
-  function download(existing: Profile<TrackFile> | Profile<RaceFile>) {
-    downloadText(`${existing.id}.json`, `${JSON.stringify(existing.profile, null, 2)}\n`);
+  /** Offers a profile as its file, `<id>.json`; a track profile's with
+   * its logo embedded, as the service exports it. */
+  async function download(existing: Profile<TrackFile> | Profile<RaceFile>) {
+    error = null;
+    let file: unknown = existing.profile;
+    if (kind === 'tracks') {
+      try {
+        file = await api.exportTrack(existing.id);
+      } catch (problem) {
+        error = failed(problem);
+        return;
+      }
+    }
+    downloadText(`${existing.id}.json`, `${JSON.stringify(file, null, 2)}\n`);
   }
 
   /** Profile files read for an import, some clashing with existing ones. */
@@ -912,7 +959,11 @@
 
 {#snippet rowActions(existing: Profile<TrackFile> | Profile<RaceFile>, remove: () => void)}
   <div class="row-actions">
-    <IconButton icon={Download} label={t('profiles.download')} onclick={() => download(existing)} />
+    <IconButton
+      icon={Download}
+      label={t('profiles.download')}
+      onclick={() => void download(existing)}
+    />
     <IconButton
       icon={Pencil}
       label={t('profiles.edit')}
@@ -944,7 +995,11 @@
         initialSort={{ column: 'name', direction: 'asc' }}
       >
         {#snippet cell(existing, column)}
-          {#if column.id === 'lanes_colors'}
+          {#if column.id === 'logo'}
+            {#if existing.logo}
+              <img class="thumb" src={existing.logo} alt="" />
+            {/if}
+          {:else if column.id === 'lanes_colors'}
             <span class="swatches" aria-hidden="true">
               {#each existing.profile.lanes as lane, index (index)}
                 <span class="swatch" style:--lane-color={lane.color}></span>
@@ -1015,6 +1070,22 @@
               <option value="before_line">{t('profiles.grid.before_line')}</option>
             </select>
           </label>
+          <fieldset class="plain">
+            <legend>{t('profiles.logo')}</legend>
+            <p class="hint">{t('profiles.logo_hint')}</p>
+            <ImageUpload
+              {t}
+              image={shownImage(savedTrackLogo, trackLogo)}
+              fallback={t('profiles.logo_none')}
+              chooseLabel={t('profiles.logo_choose')}
+              removeLabel={t('profiles.logo_remove')}
+              onbusy={(busy) => (preparingLogo = busy)}
+              onerror={(text) => (error = text)}
+              onpick={(image) =>
+                changeTrackLogo({ kind: 'new', image, url: URL.createObjectURL(image) })}
+              onremove={() => changeTrackLogo({ kind: 'remove' })}
+            />
+          </fieldset>
         {:else if trackTab === 'devices'}
           <DevicesPanel
             {api}
@@ -1111,7 +1182,9 @@
       </ul>
     {/if}
     <div class="buttons">
-      <button class="primary" type="submit"><Check />{t('action.save')}</button>
+      <button class="primary" type="submit" disabled={preparingLogo}>
+        <Check />{t('action.save')}
+      </button>
       <button type="button" onclick={onclose}><X />{t('action.cancel')}</button>
     </div>
   </form>

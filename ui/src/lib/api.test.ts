@@ -11,6 +11,7 @@ import {
   type Voice,
 } from './api';
 import { translate } from './i18n';
+import type { TrackFile } from './profiles';
 
 interface Call {
   url: string;
@@ -397,6 +398,31 @@ describe('Api', () => {
       'GET /api/races/laps-10',
     ]);
     expect(calls[5].init.body).toBe(JSON.stringify(race));
+  });
+
+  it('uploads, removes, copies and exports track logos', async () => {
+    const { api, calls } = fakeApi(() => json(200, {}));
+    const logo = new Blob(['<svg/>'], { type: 'image/svg+xml' });
+    await api.uploadTrackLogo('my club', logo);
+    await api.deleteTrackLogo('a/b');
+    await api.exportTrack('my club');
+    const track = {
+      format: 'slotpilot.track',
+      version: 2,
+      name: 'Copy',
+      grid: 'past_line',
+      devices: [{ id: 'sim', name: 'Simulator', main: true, connection: { kind: 'simulator' } }],
+      lanes: [{ color: '#3b82f6', min_lap_s: 1.5 }],
+    } satisfies TrackFile;
+    await api.createTrack(track, 'my club');
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'PUT /api/tracks/my%20club/logo',
+      'DELETE /api/tracks/a%2Fb/logo',
+      'GET /api/tracks/my%20club/export.json',
+      'POST /api/tracks?logo_from=my%20club',
+    ]);
+    expect(calls[0].init.body).toBe(logo);
+    expect(calls[0].init.headers).toEqual({ 'Content-Type': 'image/svg+xml' });
   });
 
   it('knows why a profile cannot be deleted', async () => {
