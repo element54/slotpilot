@@ -50,8 +50,8 @@ pub struct TrackProfile {
     pub start_lights: Option<StartLightWiring>,
 }
 
-/// The most red lights a start light has.
-pub const MAX_RED_LIGHTS: usize = 5;
+/// The most red lights a start light has: those of the countdown.
+pub const MAX_RED_LIGHTS: usize = slotpilot_core::start_lights::RED_LIGHTS as usize;
 
 /// Start lights wired to the controller's outputs: the lamps it has, each
 /// optional. With fewer than five reds, red light `n` comes on with the

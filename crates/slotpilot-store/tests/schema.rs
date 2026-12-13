@@ -12,8 +12,8 @@ use std::fs;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir,
-    RaceProfile, TrackProfile,
+    MAX_RED_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE,
+    ProfileDir, RaceProfile, TrackProfile,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v1.schema.json");
@@ -1711,4 +1711,11 @@ fn the_track_schema_states_the_parsers_osrp_watchdog() {
     ] {
         assert_eq!(watchdog[key].as_f64(), seconds(ms).as_f64(), "{key}");
     }
+}
+
+#[test]
+fn the_track_schema_states_the_parsers_most_red_lights() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let red = &schema["properties"]["start_lights"]["properties"]["red"]["maxItems"];
+    assert_eq!(red.as_u64(), Some(MAX_RED_LIGHTS as u64));
 }
