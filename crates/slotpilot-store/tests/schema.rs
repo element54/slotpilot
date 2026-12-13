@@ -1733,7 +1733,7 @@ fn schema_and_parser_agree_on_start_light_wiring() {
 #[test]
 fn the_track_schema_states_the_usual_osrp_port() {
     let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
-    let at_address = schema["properties"]["controller"]["oneOf"]
+    let at_address = schema["$defs"]["controller"]["oneOf"]
         .as_array()
         .unwrap()
         .iter()

@@ -2765,54 +2765,24 @@ export interface components {
           type: 'revoke_correction';
         };
     /**
-     * @description The connector to test, as a page sends it: its settings, and whether
-     *     raw bytes are logged. An OSRP device's pins are set up at first as what
-     *     each can be, then as chosen (`PUT /api/diagnostics/connector/pins`).
+     * @description The connector to test, as a page sends it: the controller as a track
+     *     profile names it, and whether raw bytes are logged. An OSRP device's
+     *     watchdog time is used as the race's connection uses it, and the
+     *     simulator plays what its options say. An OSRP device's pins are set up
+     *     at first as what each can be, then as chosen
+     *     (`PUT /api/diagnostics/connector/pins`).
      */
-    ConnectorTestStart:
-      | {
-          /** @enum {string} */
-          kind: 'simulator';
-          lanes: number;
-          raw?: boolean;
-        }
-      | {
-          /** @enum {string} */
-          kind: 'legacy_arduino_due';
-          port: string;
-          raw?: boolean;
-        }
-      | {
-          host?: string | null;
-          /** @enum {string} */
-          kind: 'osrp_tcp';
-          /** Format: int32 */
-          port?: number | null;
-          raw?: boolean;
-          uid?: string | null;
-        }
-      | {
-          /** @enum {string} */
-          kind: 'osrp_ble';
-          raw?: boolean;
-          uid: string;
-        }
-      | {
-          /** @enum {string} */
-          kind: 'osrp_serial';
-          port: string;
-          raw?: boolean;
-        }
-      | {
-          /**
-           * Format: int32
-           * @description Missing: the only box plugged in.
-           */
-          box_number?: number | null;
-          /** @enum {string} */
-          kind: 'legacy_usb_box';
-          raw?: boolean;
-        };
+    ConnectorTestStart: {
+      /** @description As a track profile's `controller`, checked the same way. */
+      controller: components['schemas']['TrackProfileController'];
+      /**
+       * @description The simulator's lanes, 1 to 8: needed with the simulator, refused
+       *     with any other controller (a track profile has them in its lanes).
+       */
+      lanes?: number | null;
+      /** @description Whether raw bytes are logged. Missing: no. */
+      raw?: boolean;
+    };
     /** @description A capability of the device. */
     ControllerCapability: {
       /** @description Its `key=value` fields, e.g. `max=1048576`. */
@@ -5593,61 +5563,8 @@ export interface components {
     TrackProfile: {
       /** @description Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons. */
       chaos_buttons?: components['schemas']['TrackProfileChaosInput'][];
-      /** @description The track controller the service connects to: the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. Missing: the simulator, with passes from the keyboard. */
-      controller?:
-        | {
-            /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
-            halts?: boolean;
-            /** @constant */
-            kind: 'simulator';
-            /** @description Plays a controller that runs start lights of its own and reports them (red lights, lights out, false starts), as a digital system may, instead of the service timing them. Missing: false. */
-            own_start_lights?: boolean;
-          }
-        | {
-            /** @constant */
-            kind: 'legacy_arduino_due';
-            /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
-            port: string;
-          }
-        | {
-            /** @description The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes. */
-            box_number?: number;
-            /** @constant */
-            kind: 'legacy_usb_box';
-          }
-        | {
-            /** @constant */
-            kind: 'osrp_serial';
-            /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
-            port: string;
-            watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
-          }
-        | {
-            /** @description Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local. */
-            host: string;
-            /** @constant */
-            kind: 'osrp_tcp';
-            /**
-             * @description Default 7350.
-             * @default 7350
-             */
-            port?: number;
-            watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
-          }
-        | {
-            /** @constant */
-            kind: 'osrp_tcp';
-            /** @description The device's uid (1 to 32 hex digits). */
-            uid: string;
-            watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
-          }
-        | {
-            /** @constant */
-            kind: 'osrp_ble';
-            /** @description The device's uid (1 to 32 hex digits), as it answers HELLO. */
-            uid: string;
-            watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
-          };
+      /** @description The track controller the service connects to. Missing: the simulator, with passes from the keyboard. */
+      controller?: components['schemas']['TrackProfileController'];
       /** @constant */
       format: 'slotpilot.track';
       /**
@@ -5684,6 +5601,61 @@ export interface components {
        */
       kind?: 'button' | 'switch';
     };
+    /** @description The track controller the service connects to: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. */
+    TrackProfileController:
+      | {
+          /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
+          halts?: boolean;
+          /** @constant */
+          kind: 'simulator';
+          /** @description Plays a controller that runs start lights of its own and reports them (red lights, lights out, false starts), as a digital system may, instead of the service timing them. Missing: false. */
+          own_start_lights?: boolean;
+        }
+      | {
+          /** @constant */
+          kind: 'legacy_arduino_due';
+          /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
+          port: string;
+        }
+      | {
+          /** @description The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes. */
+          box_number?: number;
+          /** @constant */
+          kind: 'legacy_usb_box';
+        }
+      | {
+          /** @constant */
+          kind: 'osrp_serial';
+          /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
+          port: string;
+          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+        }
+      | {
+          /** @description Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local. */
+          host: string;
+          /** @constant */
+          kind: 'osrp_tcp';
+          /**
+           * @description Default 7350.
+           * @default 7350
+           */
+          port?: number;
+          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+        }
+      | {
+          /** @constant */
+          kind: 'osrp_tcp';
+          /** @description The device's uid (1 to 32 hex digits). */
+          uid: string;
+          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+        }
+      | {
+          /** @constant */
+          kind: 'osrp_ble';
+          /** @description The device's uid (1 to 32 hex digits), as it answers HELLO. */
+          uid: string;
+          watchdog_s?: components['schemas']['TrackProfileOsrpWatchdog'];
+        };
     /** @description A track profile file to import under the id it had. */
     TrackProfileImport: {
       /** @description The id to keep, from the file name: letters, digits, `-` and `_`. */

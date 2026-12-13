@@ -1940,159 +1940,31 @@
         ]
       },
       "ConnectorTestStart": {
-        "description": "The connector to test, as a page sends it: its settings, and whether\nraw bytes are logged. An OSRP device's pins are set up at first as what\neach can be, then as chosen (`PUT /api/diagnostics/connector/pins`).",
-        "oneOf": [
-          {
-            "properties": {
-              "kind": {
-                "enum": [
-                  "simulator"
-                ],
-                "type": "string"
-              },
-              "lanes": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "raw": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "lanes",
-              "kind"
-            ],
-            "type": "object"
+        "additionalProperties": false,
+        "description": "The connector to test, as a page sends it: the controller as a track\nprofile names it, and whether raw bytes are logged. An OSRP device's\nwatchdog time is used as the race's connection uses it, and the\nsimulator plays what its options say. An OSRP device's pins are set up\nat first as what each can be, then as chosen\n(`PUT /api/diagnostics/connector/pins`).",
+        "properties": {
+          "controller": {
+            "$ref": "#/components/schemas/TrackProfileController",
+            "description": "As a track profile's `controller`, checked the same way."
           },
-          {
-            "properties": {
-              "kind": {
-                "enum": [
-                  "legacy_arduino_due"
-                ],
-                "type": "string"
-              },
-              "port": {
-                "type": "string"
-              },
-              "raw": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "port",
-              "kind"
-            ],
-            "type": "object"
+          "lanes": {
+            "description": "The simulator's lanes, 1 to 8: needed with the simulator, refused\nwith any other controller (a track profile has them in its lanes).",
+            "maximum": 8,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
-          {
-            "description": "At `host` (with `port`, default 7350) or found by its `uid`.",
-            "properties": {
-              "host": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "kind": {
-                "enum": [
-                  "osrp_tcp"
-                ],
-                "type": "string"
-              },
-              "port": {
-                "format": "int32",
-                "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
-              "raw": {
-                "type": "boolean"
-              },
-              "uid": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "Over Bluetooth LE, found by its `uid`.",
-            "properties": {
-              "kind": {
-                "enum": [
-                  "osrp_ble"
-                ],
-                "type": "string"
-              },
-              "raw": {
-                "type": "boolean"
-              },
-              "uid": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "uid",
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "kind": {
-                "enum": [
-                  "osrp_serial"
-                ],
-                "type": "string"
-              },
-              "port": {
-                "type": "string"
-              },
-              "raw": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "port",
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "box_number": {
-                "description": "Missing: the only box plugged in.",
-                "format": "int32",
-                "minimum": 0,
-                "type": [
-                  "integer",
-                  "null"
-                ]
-              },
-              "kind": {
-                "enum": [
-                  "legacy_usb_box"
-                ],
-                "type": "string"
-              },
-              "raw": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
+          "raw": {
+            "description": "Whether raw bytes are logged. Missing: no.",
+            "type": "boolean"
           }
-        ]
+        },
+        "required": [
+          "controller"
+        ],
+        "type": "object"
       },
       "ControllerCapability": {
         "description": "A capability of the device.",
@@ -9594,160 +9466,8 @@
             "type": "array"
           },
           "controller": {
-            "description": "The track controller the service connects to: the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. Missing: the simulator, with passes from the keyboard.",
-            "oneOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "halts": {
-                    "description": "Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false.",
-                    "type": "boolean"
-                  },
-                  "kind": {
-                    "const": "simulator"
-                  },
-                  "own_start_lights": {
-                    "description": "Plays a controller that runs start lights of its own and reports them (red lights, lights out, false starts), as a digital system may, instead of the service timing them. Missing: false.",
-                    "type": "boolean"
-                  }
-                },
-                "required": [
-                  "kind"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "kind": {
-                    "const": "legacy_arduino_due"
-                  },
-                  "port": {
-                    "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
-                    "pattern": "\\S",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "port"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "box_number": {
-                    "description": "The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes.",
-                    "maximum": 255,
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  "kind": {
-                    "const": "legacy_usb_box"
-                  }
-                },
-                "required": [
-                  "kind"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "description": "A device that speaks OSRP, the Open Slot Racing Protocol; input and output numbers are its pin numbers.",
-                "properties": {
-                  "kind": {
-                    "const": "osrp_serial"
-                  },
-                  "port": {
-                    "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
-                    "pattern": "\\S",
-                    "type": "string"
-                  },
-                  "watchdog_s": {
-                    "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "port"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "description": "A device that speaks OSRP over TCP at an address. Inputs and outputs are its pin numbers.",
-                "properties": {
-                  "host": {
-                    "description": "Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local.",
-                    "pattern": "^\\s*\\S+\\s*$",
-                    "type": "string"
-                  },
-                  "kind": {
-                    "const": "osrp_tcp"
-                  },
-                  "port": {
-                    "default": 7350,
-                    "description": "Default 7350.",
-                    "maximum": 65535,
-                    "minimum": 1,
-                    "type": "integer"
-                  },
-                  "watchdog_s": {
-                    "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "host"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "description": "A device that speaks OSRP over TCP, found by mDNS by its uid wherever it is. Inputs and outputs are its pin numbers.",
-                "properties": {
-                  "kind": {
-                    "const": "osrp_tcp"
-                  },
-                  "uid": {
-                    "description": "The device's uid (1 to 32 hex digits).",
-                    "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
-                    "type": "string"
-                  },
-                  "watchdog_s": {
-                    "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "uid"
-                ],
-                "type": "object"
-              },
-              {
-                "additionalProperties": false,
-                "description": "A device that speaks OSRP over Bluetooth LE, found by its uid among the devices nearby. It must be paired with the computer in the operating system's Bluetooth settings first. Inputs and outputs are its pin numbers.",
-                "properties": {
-                  "kind": {
-                    "const": "osrp_ble"
-                  },
-                  "uid": {
-                    "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
-                    "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
-                    "type": "string"
-                  },
-                  "watchdog_s": {
-                    "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "uid"
-                ],
-                "type": "object"
-              }
-            ]
+            "$ref": "#/components/schemas/TrackProfileController",
+            "description": "The track controller the service connects to. Missing: the simulator, with passes from the keyboard."
           },
           "format": {
             "const": "slotpilot.track"
@@ -9862,6 +9582,162 @@
           "active"
         ],
         "type": "object"
+      },
+      "TrackProfileController": {
+        "description": "The track controller the service connects to: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "halts": {
+                "description": "Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false.",
+                "type": "boolean"
+              },
+              "kind": {
+                "const": "simulator"
+              },
+              "own_start_lights": {
+                "description": "Plays a controller that runs start lights of its own and reports them (red lights, lights out, false starts), as a digital system may, instead of the service timing them. Missing: false.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "const": "legacy_arduino_due"
+              },
+              "port": {
+                "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
+                "pattern": "\\S",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "port"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "box_number": {
+                "description": "The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes.",
+                "maximum": 255,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "legacy_usb_box"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A device that speaks OSRP, the Open Slot Racing Protocol; input and output numbers are its pin numbers.",
+            "properties": {
+              "kind": {
+                "const": "osrp_serial"
+              },
+              "port": {
+                "description": "The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank.",
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "watchdog_s": {
+                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
+              }
+            },
+            "required": [
+              "kind",
+              "port"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A device that speaks OSRP over TCP at an address. Inputs and outputs are its pin numbers.",
+            "properties": {
+              "host": {
+                "description": "Host name or address, e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local.",
+                "pattern": "^\\s*\\S+\\s*$",
+                "type": "string"
+              },
+              "kind": {
+                "const": "osrp_tcp"
+              },
+              "port": {
+                "default": 7350,
+                "description": "Default 7350.",
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "watchdog_s": {
+                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
+              }
+            },
+            "required": [
+              "kind",
+              "host"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A device that speaks OSRP over TCP, found by mDNS by its uid wherever it is. Inputs and outputs are its pin numbers.",
+            "properties": {
+              "kind": {
+                "const": "osrp_tcp"
+              },
+              "uid": {
+                "description": "The device's uid (1 to 32 hex digits).",
+                "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
+                "type": "string"
+              },
+              "watchdog_s": {
+                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
+              }
+            },
+            "required": [
+              "kind",
+              "uid"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A device that speaks OSRP over Bluetooth LE, found by its uid among the devices nearby. It must be paired with the computer in the operating system's Bluetooth settings first. Inputs and outputs are its pin numbers.",
+            "properties": {
+              "kind": {
+                "const": "osrp_ble"
+              },
+              "uid": {
+                "description": "The device's uid (1 to 32 hex digits), as it answers HELLO.",
+                "pattern": "^\\s*([0-9A-Fa-f]{2}){1,8}\\s*$",
+                "type": "string"
+              },
+              "watchdog_s": {
+                "$ref": "#/components/schemas/TrackProfileOsrpWatchdog"
+              }
+            },
+            "required": [
+              "kind",
+              "uid"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "TrackProfileImport": {
         "description": "A track profile file to import under the id it had.",

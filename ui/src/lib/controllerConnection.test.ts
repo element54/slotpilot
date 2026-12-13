@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type ConnectionForm,
   connectionValid,
+  controllerFile,
   deviceLink,
   hasPort,
   osrpKinds,
@@ -20,6 +21,26 @@ const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
 });
 
 describe('controllerConnection', () => {
+  it('names the controller as a track profile does', () => {
+    expect(controllerFile(form({ kind: 'osrp_serial', port: ' COM3 ' }))).toEqual({
+      kind: 'osrp_serial',
+      port: 'COM3',
+    });
+    expect(controllerFile(form({ kind: 'osrp_ble', uid: ' 7c1f ' }))).toEqual({
+      kind: 'osrp_ble',
+      uid: '7C1F',
+    });
+    expect(
+      controllerFile(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'a', tcpPort: 7351 })),
+    ).toEqual({ kind: 'osrp_tcp', host: 'a', port: 7351 });
+    expect(controllerFile(form({ kind: 'legacy_usb_box' }))).toEqual({ kind: 'legacy_usb_box' });
+    expect(controllerFile(form({ kind: 'legacy_usb_box', boxNumber: 2 }))).toEqual({
+      kind: 'legacy_usb_box',
+      box_number: 2,
+    });
+    expect(controllerFile(form({ kind: 'simulator' }))).toEqual({ kind: 'simulator' });
+  });
+
   it('offers the OSRP kinds apart', () => {
     expect(osrpKinds).toEqual(['osrp_serial', 'osrp_tcp', 'osrp_ble']);
   });

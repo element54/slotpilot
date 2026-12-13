@@ -8,7 +8,6 @@
   import {
     type Api,
     type ConnectorLogEntry,
-    type ConnectorTestSpec,
     type ConnectorTestStatus,
     failureText,
   } from './lib/api';
@@ -20,12 +19,16 @@
     pinChoices,
     pinRows,
     pinsChanged,
+    testSpec,
     type PinDraft,
     type PinRow,
   } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
-  import { connectionKinds, connectionValid } from './lib/controllerConnection';
-  import { tcpTarget } from './lib/osrp';
+  import {
+    connectionKinds,
+    connectionValid,
+    type ConnectionKind,
+  } from './lib/controllerConnection';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import { formatRaceClock } from './lib/format';
   import type { PinName } from './lib/wiring';
@@ -51,7 +54,7 @@
   const POLL_MS = 200;
 
   // The settings, as typed in.
-  let kind = $state<ConnectorTestSpec['kind']>('legacy_arduino_due');
+  let kind = $state<ConnectionKind>('legacy_arduino_due');
   // An OSRP device on the network.
   let tcpBy = $state<'address' | 'uid'>('uid');
   let host = $state('');
@@ -141,17 +144,7 @@
   }
 
   function connect() {
-    const inputs = { raw };
-    const spec: ConnectorTestSpec =
-      kind === 'simulator'
-        ? { kind, lanes: simLanes, raw }
-        : kind === 'legacy_usb_box'
-          ? { kind, ...(boxNumber === null ? {} : { box_number: boxNumber }), ...inputs }
-          : kind === 'osrp_tcp'
-            ? { kind, ...tcpTarget({ tcpBy, host, tcpPort, uid }), ...inputs }
-            : kind === 'osrp_ble'
-              ? { kind, uid: uid.trim().toUpperCase(), ...inputs }
-              : { kind, port: port.trim(), ...inputs };
+    const spec = testSpec({ kind, port, tcpBy, host, tcpPort, uid, boxNumber }, simLanes, raw);
     log = [];
     draft = {};
     void act(() => api.startConnectorTest(spec));

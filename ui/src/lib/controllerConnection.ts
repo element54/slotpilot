@@ -2,8 +2,15 @@
 // (`ControllerConnectionFields.svelte`) wherever one is chosen: the track
 // profile editor, the connector test and the OSRP devices page.
 
-import type { ControllerKind } from './api';
-import { OSRP_TCP_PORT, isOsrp, tcpTargetValid, validUid, type TcpTargetForm } from './osrp';
+import type { ControllerKind, TrackController } from './api';
+import {
+  OSRP_TCP_PORT,
+  isOsrp,
+  tcpTarget,
+  tcpTargetValid,
+  validUid,
+  type TcpTargetForm,
+} from './osrp';
 
 /** The kinds of controller a connection can be entered for. */
 export type ConnectionKind = ControllerKind;
@@ -56,6 +63,29 @@ export function connectionValid(form: ConnectionForm): boolean {
       return validUid(form.uid);
     default:
       return form.port.trim() !== '';
+  }
+}
+
+/** The controller as a track profile names it (its `controller`), from
+ * the fields of the chosen kind; without what only a track profile sets
+ * (an OSRP device's watchdog time, what the simulator plays). */
+export function controllerFile(form: ConnectionForm): TrackController {
+  switch (form.kind) {
+    case 'simulator':
+      return { kind: 'simulator' };
+    case 'legacy_arduino_due':
+      return { kind: 'legacy_arduino_due', port: form.port.trim() };
+    case 'osrp_serial':
+      return { kind: 'osrp_serial', port: form.port.trim() };
+    case 'osrp_tcp':
+      return { kind: 'osrp_tcp', ...tcpTarget(form) };
+    case 'osrp_ble':
+      return { kind: 'osrp_ble', uid: form.uid.trim().toUpperCase() };
+    case 'legacy_usb_box':
+      return {
+        kind: 'legacy_usb_box',
+        ...(form.boxNumber === null ? {} : { box_number: form.boxNumber }),
+      };
   }
 }
 

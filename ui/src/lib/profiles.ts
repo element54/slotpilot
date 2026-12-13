@@ -6,8 +6,8 @@
 
 import type { components } from './api-types';
 import type { MessageKey, Params } from './i18n';
-import { hasPort, validBoxNumber } from './controllerConnection';
-import { isOsrp, tcpTarget, validHost, validTcpPort, validUid } from './osrp';
+import { controllerFile, hasPort, validBoxNumber } from './controllerConnection';
+import { isOsrp, validHost, validTcpPort, validUid } from './osrp';
 import { MAX_SCALE, validScale } from './scale';
 
 export const MAX_LANES = 16;
@@ -560,7 +560,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
         ...timingFile(lane, form.controller === 'simulator'),
       };
     }),
-    ...controllerFile(form),
+    ...trackControllerFile(form),
     ...chaosButtonsFile(form.chaosButtons),
     ...trackLightsFile(form.startLights),
   };
@@ -597,42 +597,22 @@ function tcpForm(
 
 /** The controller section: none for the simulator as an analog track,
  * the default. */
-function controllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
-  switch (form.controller) {
-    case 'simulator':
-      return form.simHalts || form.simOwnLights
-        ? {
-            controller: {
-              kind: 'simulator',
-              ...(form.simHalts ? { halts: true } : {}),
-              ...(form.simOwnLights ? { own_start_lights: true } : {}),
-            },
-          }
-        : {};
-    case 'legacy_arduino_due':
-      return { controller: { kind: 'legacy_arduino_due', port: form.port.trim() } };
-    case 'osrp_serial':
-      return {
-        controller: { kind: 'osrp_serial', port: form.port.trim(), ...watchdogFile(form) },
-      };
-    case 'osrp_tcp':
-      return { controller: { kind: 'osrp_tcp', ...tcpTarget(form), ...watchdogFile(form) } };
-    case 'osrp_ble':
-      return {
-        controller: {
-          kind: 'osrp_ble',
-          uid: form.uid.trim().toUpperCase(),
-          ...watchdogFile(form),
-        },
-      };
-    case 'legacy_usb_box':
-      return {
-        controller: {
-          kind: 'legacy_usb_box',
-          ...(form.boxNumber === null ? {} : { box_number: form.boxNumber }),
-        },
-      };
+function trackControllerFile(form: TrackForm): Pick<TrackFile, 'controller'> {
+  if (form.controller === 'simulator') {
+    return form.simHalts || form.simOwnLights
+      ? {
+          controller: {
+            kind: 'simulator',
+            ...(form.simHalts ? { halts: true } : {}),
+            ...(form.simOwnLights ? { own_start_lights: true } : {}),
+          },
+        }
+      : {};
   }
+  const controller = controllerFile({ ...form, kind: form.controller });
+  return {
+    controller: isOsrp(controller.kind) ? { ...controller, ...watchdogFile(form) } : controller,
+  };
 }
 
 /** An OSRP device's watchdog time: left out if it is the usual. */

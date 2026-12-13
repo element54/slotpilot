@@ -8,6 +8,7 @@ import {
   pinChoices,
   pinRows,
   pinsChanged,
+  testSpec,
   type PinRow,
   LOG_LIMIT,
 } from './connectorTest';
@@ -18,6 +19,33 @@ const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof tran
 
 const entry = (seq: number, item: Partial<ConnectorLogEntry> & { kind: string }) =>
   ({ seq, since_start_ms: seq * 10, ...item }) as ConnectorLogEntry;
+
+describe('testSpec', () => {
+  const fields = {
+    port: ' /dev/ttyACM0 ',
+    boxNumber: null,
+    tcpBy: 'uid' as const,
+    host: '',
+    tcpPort: null,
+    uid: '',
+  };
+
+  it('sends the controller as a track profile names it', () => {
+    expect(testSpec({ ...fields, kind: 'legacy_arduino_due' }, 2, true)).toEqual({
+      controller: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+      raw: true,
+    });
+  });
+
+  it('gives lanes to the simulator only', () => {
+    expect(testSpec({ ...fields, kind: 'simulator' }, 3, false)).toEqual({
+      controller: { kind: 'simulator' },
+      lanes: 3,
+      raw: false,
+    });
+    expect(testSpec({ ...fields, kind: 'legacy_usb_box' }, 3, false)).not.toHaveProperty('lanes');
+  });
+});
 
 describe('pinRows', () => {
   const osrpPin = (number: number, input: boolean, output: boolean) => ({

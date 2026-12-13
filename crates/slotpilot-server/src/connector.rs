@@ -159,28 +159,50 @@ impl Wanted {
     }
 }
 
+/// What a controller choice comes to: the simulator, or a wired controller
+/// with, for an OSRP device, its watchdog time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Attach {
+    Simulator(SimOptions),
+    Device {
+        device: Device,
+        watchdog: Option<Duration>,
+    },
+}
+
+impl Attach {
+    /// What `choice` comes to.
+    pub fn of(choice: &ControllerChoice) -> Attach {
+        let watchdog = |ms: &u32| Some(Duration::from_millis(u64::from(*ms)));
+        let (device, watchdog) = match choice {
+            ControllerChoice::Simulator(options) => {
+                return Attach::Simulator(SimOptions {
+                    halts: options.halts,
+                    own_start_lights: options.own_start_lights,
+                });
+            }
+            ControllerChoice::LegacyArduinoDue { port } => (Device::Serial(port.clone()), None),
+            ControllerChoice::LegacyUsbBox { box_number } => (Device::UsbBox(*box_number), None),
+            ControllerChoice::OsrpSerial { port, watchdog_ms } => {
+                (Device::Osrp(port.clone()), watchdog(watchdog_ms))
+            }
+            ControllerChoice::OsrpTcp {
+                target,
+                watchdog_ms,
+            } => (Device::OsrpTcp(target.clone()), watchdog(watchdog_ms)),
+            ControllerChoice::OsrpBle { uid, watchdog_ms } => {
+                (Device::OsrpBle(uid.clone()), watchdog(watchdog_ms))
+            }
+        };
+        Attach::Device { device, watchdog }
+    }
+}
+
 /// The controller `track` asks for, with its wiring.
 pub fn wanted(track: &TrackProfile) -> Wanted {
-    let device = match &track.controller {
-        ControllerChoice::Simulator(options) => {
-            return Wanted::Simulator(SimOptions {
-                halts: options.halts,
-                own_start_lights: options.own_start_lights,
-            });
-        }
-        ControllerChoice::LegacyArduinoDue { port } => Device::Serial(port.clone()),
-        ControllerChoice::LegacyUsbBox { box_number } => Device::UsbBox(*box_number),
-        ControllerChoice::OsrpSerial { port, .. } => Device::Osrp(port.clone()),
-        ControllerChoice::OsrpTcp { target, .. } => Device::OsrpTcp(target.clone()),
-        ControllerChoice::OsrpBle { uid, .. } => Device::OsrpBle(uid.clone()),
-    };
-    let watchdog = match &track.controller {
-        ControllerChoice::OsrpSerial { watchdog_ms, .. }
-        | ControllerChoice::OsrpTcp { watchdog_ms, .. }
-        | ControllerChoice::OsrpBle { watchdog_ms, .. } => {
-            Some(Duration::from_millis(u64::from(*watchdog_ms)))
-        }
-        _ => None,
+    let (device, watchdog) = match Attach::of(&track.controller) {
+        Attach::Simulator(options) => return Wanted::Simulator(options),
+        Attach::Device { device, watchdog } => (device, watchdog),
     };
     let unusable =
         |detail: String| Wanted::Unusable(device.kind(), ControllerError::Wiring, detail);
@@ -750,17 +772,13 @@ pub fn open_osrp_tcp<P: std::io::Read + std::io::Write + Send + 'static>(
     network: &OsrpNetwork,
     target: &OsrpTarget,
     config: WiringConfig,
+    timing: osrp::Timing,
     tap: impl FnOnce(std::net::TcpStream) -> P,
 ) -> Result<(osrp::Osrp, Option<String>), Failure> {
     let connected = network.connect(target)?;
     let address = connected.address();
     let uid = connected.uid.clone();
-    let device = osrp::start_expecting(
-        tap(connected.stream),
-        config,
-        osrp::Timing::default(),
-        uid.as_deref(),
-    )?;
+    let device = osrp::start_expecting(tap(connected.stream), config, timing, uid.as_deref())?;
     device.controller.set_transport(osrp::Transport::Tcp);
     Ok((device, address))
 }
@@ -802,10 +820,11 @@ pub fn open_osrp_ble<P: std::io::Read + std::io::Write + Send + 'static>(
     bluetooth: &OsrpBluetooth,
     uid: &str,
     config: WiringConfig,
+    timing: osrp::Timing,
     wrap: impl FnOnce(osrp::BleStream) -> P,
 ) -> Result<osrp::Osrp, Failure> {
     let stream = bluetooth.connect(uid, osrp::Search::Everywhere)?;
-    let device = osrp::start_expecting(wrap(stream), config, osrp::Timing::default(), Some(uid))?;
+    let device = osrp::start_expecting(wrap(stream), config, timing, Some(uid))?;
     device.controller.set_transport(osrp::Transport::Ble);
     Ok(device)
 }

@@ -24,7 +24,7 @@ use slotpilot_cc_legacy::{
     usbbox::{UsbBox, UsbBoxController},
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
-use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
+use slotpilot_cc_sim::{SIMULATOR_LANES, SimOptions, Simulator};
 use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, WiringConfig};
 use slotpilot_core::LockExt;
 
@@ -53,12 +53,13 @@ pub const MAX_SIM_LANES: usize = SIMULATOR_LANES;
 /// What to test.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TestSpec {
-    Simulator {
-        lanes: usize,
-    },
-    /// A controller: a legacy one or an OSRP device.
+    /// A simulator of its own with `lanes`, playing what `options` say.
+    Simulator { lanes: usize, options: SimOptions },
+    /// A controller: a legacy one or an OSRP device, with an OSRP
+    /// device's watchdog time (`None`: the usual).
     Legacy {
         device: Device,
+        watchdog: Option<Duration>,
     },
 }
 
@@ -66,7 +67,7 @@ impl TestSpec {
     fn kind(&self) -> ControllerKind {
         match self {
             TestSpec::Simulator { .. } => ControllerKind::Simulator,
-            TestSpec::Legacy { device } => device.kind(),
+            TestSpec::Legacy { device, .. } => device.kind(),
         }
     }
 
@@ -537,9 +538,15 @@ impl From<UsbBox> for Opened {
     }
 }
 
-/// Opens a legacy controller, with a sink for every byte.
+/// Opens a legacy controller with, for an OSRP device, its watchdog time,
+/// and a sink for every byte.
 pub type TestOpener = Arc<
-    dyn Fn(&Device, WiringConfig, Box<dyn FnMut(Traffic) + Send>) -> Result<Opened, Failure>
+    dyn Fn(
+            &Device,
+            WiringConfig,
+            Option<Duration>,
+            Box<dyn FnMut(Traffic) + Send>,
+        ) -> Result<Opened, Failure>
         + Send
         + Sync,
 >;
@@ -548,15 +555,17 @@ pub type TestOpener = Arc<
 pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> TestOpener {
     use slotpilot_cc_legacy::{due, usbbox};
     use slotpilot_cc_wiring::Tap;
-    Arc::new(move |device, config, sink| match device {
+    Arc::new(move |device, config, watchdog, sink| match device {
         Device::OsrpBle(uid) => {
-            crate::connector::open_osrp_ble(&bluetooth, uid, config, |stream| {
+            let timing = crate::connector::osrp_timing(watchdog);
+            crate::connector::open_osrp_ble(&bluetooth, uid, config, timing, |stream| {
                 Tap::new(stream, crate::controller_log::redact_osrp_sets(sink))
             })
             .map(Opened::from)
         }
         Device::OsrpTcp(target) => {
-            crate::connector::open_osrp_tcp(&network, target, config, |stream| {
+            let timing = crate::connector::osrp_timing(watchdog);
+            crate::connector::open_osrp_tcp(&network, target, config, timing, |stream| {
                 Tap::new(stream, crate::controller_log::redact_osrp_sets(sink))
             })
             .map(|(device, _)| Opened::from(device))
@@ -575,7 +584,7 @@ pub fn hardware_test_opener(network: OsrpNetwork, bluetooth: OsrpBluetooth) -> T
                 slotpilot_cc_osrp::start(
                     Tap::new(port, crate::controller_log::redact_osrp_sets(sink)),
                     config,
-                    slotpilot_cc_osrp::Timing::default(),
+                    crate::connector::osrp_timing(watchdog),
                 )
             })
             .map(Opened::from)
@@ -690,8 +699,8 @@ impl ConnectorTest {
     /// Starts a test of `spec`, logging raw bytes if `raw`.
     pub fn start(&self, spec: TestSpec, raw: bool) -> Result<(), TestError> {
         let valid = match &spec {
-            TestSpec::Simulator { lanes } => (1..=MAX_SIM_LANES).contains(lanes),
-            TestSpec::Legacy { device } => match device {
+            TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
+            TestSpec::Legacy { device, .. } => match device {
                 Device::Serial(port) | Device::Osrp(port) => !port.trim().is_empty(),
                 Device::OsrpTcp(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
@@ -727,8 +736,9 @@ impl ConnectorTest {
         // The simulator is there at once, so that its buttons work as
         // soon as the test has started.
         let events = match spec {
-            TestSpec::Simulator { lanes } => {
+            TestSpec::Simulator { lanes, options } => {
                 let (sim, connection) = Simulator::new(lanes);
+                sim.configure(options);
                 let mut inner = self.lock();
                 inner.sim = Some(sim);
                 inner.sim_controller = Some(connection.controller.clone());
@@ -856,7 +866,9 @@ impl ConnectorTest {
             .map_or(after.min(inner.next_seq), |entry| entry.seq + 1);
         let (kind, (port, box_number), lanes) = match &inner.spec {
             None => (None, (None, None), 0),
-            Some(spec @ TestSpec::Simulator { lanes }) => (Some(spec.kind()), spec.place(), *lanes),
+            Some(spec @ TestSpec::Simulator { lanes, .. }) => {
+                (Some(spec.kind()), spec.place(), *lanes)
+            }
             Some(spec @ TestSpec::Legacy { .. }) => (Some(spec.kind()), spec.place(), 0),
         };
         let controller: Option<Arc<dyn Controller>> = match &inner.legacy {
@@ -957,7 +969,7 @@ impl ConnectorTest {
     /// Tests a legacy controller, with the service's own connection
     /// suspended meanwhile.
     fn run_legacy(&self, spec: &TestSpec) {
-        let TestSpec::Legacy { device } = spec else {
+        let TestSpec::Legacy { device, watchdog } = spec else {
             return;
         };
         self.link.suspend(true);
@@ -966,7 +978,7 @@ impl ConnectorTest {
             let Some(config) = spec.config(&pins) else {
                 break;
             };
-            if !self.legacy_on(device, config) {
+            if !self.legacy_on(device, *watchdog, config) {
                 break;
             }
             let (port, box_number) = spec.place();
@@ -981,7 +993,7 @@ impl ConnectorTest {
 
     /// Tests the controller until the test ends (`false`) or its pins are
     /// chosen anew (`true`: open it again).
-    fn legacy_on(&self, device: &Device, config: WiringConfig) -> bool {
+    fn legacy_on(&self, device: &Device, watchdog: Option<Duration>, config: WiringConfig) -> bool {
         let deadline = Instant::now() + self.timing.port_retry;
         let legacy = loop {
             let test = self.clone();
@@ -1002,7 +1014,7 @@ impl ConnectorTest {
                     });
                 }
             });
-            match (self.opener)(device, config.clone(), sink) {
+            match (self.opener)(device, config.clone(), watchdog, sink) {
                 Ok(legacy) => break legacy,
                 // The service's own connection may still hold the device.
                 Err(Failure {
@@ -1232,8 +1244,9 @@ mod tests {
     }
 
     /// As [`fixture`], with a fake USB box with box number 1 and a fake
-    /// OSRP device on any port; each opened box's and device's state comes
-    /// out of the last two channels.
+    /// OSRP device on any port; each opened box's and device's state (the
+    /// device's with the watchdog time it was opened with) comes out of the
+    /// last two channels.
     #[allow(clippy::type_complexity)]
     fn fixture_with_boxes(
         idle_stop: Duration,
@@ -1242,7 +1255,10 @@ mod tests {
         Link,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeBoxState>>>,
-        std::sync::mpsc::Receiver<Arc<Mutex<slotpilot_cc_osrp::fake::FakeState>>>,
+        std::sync::mpsc::Receiver<(
+            Arc<Mutex<slotpilot_cc_osrp::fake::FakeState>>,
+            Option<Duration>,
+        )>,
     ) {
         let (osrp_sender, devices) = std::sync::mpsc::channel();
         let osrp_sender = Mutex::new(osrp_sender);
@@ -1251,7 +1267,7 @@ mod tests {
         let (box_sender, boxes) = std::sync::mpsc::channel();
         let box_sender = Mutex::new(box_sender);
         let busy = Arc::new(Mutex::new(2));
-        let opener: TestOpener = Arc::new(move |device, config, sink| {
+        let opener: TestOpener = Arc::new(move |device, config, watchdog, sink| {
             let port = match device {
                 Device::Serial(port) => port,
                 Device::UsbBox(None | Some(1)) => {
@@ -1281,7 +1297,7 @@ mod tests {
                         (9, "R1".into(), "out".into()),
                         (10, "R2".into(), "out".into()),
                     ]);
-                    let _ = osrp_sender.lock().unwrap().send(state);
+                    let _ = osrp_sender.lock().unwrap().send((state, watchdog));
                     return slotpilot_cc_osrp::start(
                         Tap::new(fake, sink),
                         config,
@@ -1333,9 +1349,11 @@ mod tests {
         }));
         let spec = TestSpec::Legacy {
             device: Device::Osrp("/dev/ttyACM1".into()),
+            watchdog: Some(Duration::from_secs(3)),
         };
         test.start(spec, true).unwrap();
-        let fake = devices.recv_timeout(WAIT).unwrap();
+        let (fake, watchdog) = devices.recv_timeout(WAIT).unwrap();
+        assert_eq!(watchdog, Some(Duration::from_secs(3)));
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(link.status().state, ControllerState::Testing);
         assert_eq!(status.kind, Some(ControllerKind::OsrpSerial));
@@ -1402,7 +1420,7 @@ mod tests {
             choose(10, PinModeDto::Output, PullDto::None),
         ])
         .unwrap();
-        let fake = devices.recv_timeout(WAIT).unwrap();
+        let (fake, _) = devices.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| {
             s.state == TestState::Connected
                 && s.pin_setup
@@ -1429,9 +1447,17 @@ mod tests {
         wait_for(&test, |s| s.state == TestState::Stopped);
     }
 
+    fn simulator(lanes: usize) -> TestSpec {
+        TestSpec::Simulator {
+            lanes,
+            options: SimOptions::default(),
+        }
+    }
+
     fn legacy(port: &str) -> TestSpec {
         TestSpec::Legacy {
             device: Device::Serial(port.into()),
+            watchdog: None,
         }
     }
 
@@ -1541,6 +1567,7 @@ mod tests {
         let (test, link, _boards, boxes, _devices) = fixture_with_boxes(WAIT);
         let spec = |number| TestSpec::Legacy {
             device: Device::UsbBox(number),
+            watchdog: None,
         };
         assert_eq!(test.start(spec(Some(0)), false), Err(TestError::Invalid));
         test.start(spec(Some(1)), true).unwrap();
@@ -1680,7 +1707,7 @@ mod tests {
             thread::sleep(Duration::from_millis(2));
         }
         // Another test may start.
-        assert_eq!(test.start(TestSpec::Simulator { lanes: 2 }, false), Ok(()));
+        assert_eq!(test.start(simulator(2), false), Ok(()));
         test.stop().unwrap();
     }
 
@@ -1695,11 +1722,8 @@ mod tests {
     #[test]
     fn the_simulator_is_tested_with_buttons() {
         let (test, link, _boards) = fixture(WAIT);
-        assert_eq!(
-            test.start(TestSpec::Simulator { lanes: 0 }, false),
-            Err(TestError::Invalid)
-        );
-        test.start(TestSpec::Simulator { lanes: 2 }, false).unwrap();
+        assert_eq!(test.start(simulator(0), false), Err(TestError::Invalid));
+        test.start(simulator(2), false).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         // The simulator needs no port: the service keeps its connection.
         assert_ne!(link.status().state, ControllerState::Testing);
@@ -1732,7 +1756,7 @@ mod tests {
     #[test]
     fn the_log_is_read_in_parts() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(TestSpec::Simulator { lanes: 1 }, false).unwrap();
+        test.start(simulator(1), false).unwrap();
         let first = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(first.entries.len(), 2);
         assert_eq!(first.next, first.entries[1].seq + 1);

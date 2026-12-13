@@ -231,6 +231,8 @@ macro_rules! file_schema {
 }
 
 file_schema!(TrackProfileFormat, "TrackProfile");
+// The track profile's `controller` (`$defs` of its schema).
+file_schema!(TrackControllerFormat, "TrackProfileController");
 file_schema!(RaceProfileFormat, "RaceProfile");
 file_schema!(ResultFormat, "RaceResult");
 file_schema!(DriversFormat, "DriversFile");

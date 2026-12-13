@@ -25,7 +25,53 @@
       "items": { "$ref": "#/$defs/lane" }
     },
     "controller": {
-      "description": "The track controller the service connects to: the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE. Missing: the simulator, with passes from the keyboard.",
+      "description": "The track controller the service connects to. Missing: the simulator, with passes from the keyboard.",
+      "$ref": "#/$defs/controller"
+    },
+    "chaos_buttons": {
+      "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/chaosInput" }
+    },
+    "start_lights": {
+      "description": "Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only.",
+      "type": "object",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            { "required": ["red"] },
+            { "required": ["green"] },
+            { "required": ["yellow"] }
+          ]
+        }
+      ],
+      "properties": {
+        "red": {
+          "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/output" }
+        },
+        "green": {
+          "description": "On for a few seconds after the start.",
+          "$ref": "#/$defs/output"
+        },
+        "yellow": {
+          "description": "On during a pause or chaos.",
+          "$ref": "#/$defs/output"
+        },
+        "yellow_blinks": {
+          "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "controller": {
+      "description": "The track controller the service connects to: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
       "oneOf": [
         {
           "type": "object",
@@ -139,48 +185,6 @@
         }
       ]
     },
-    "chaos_buttons": {
-      "description": "Chaos buttons that belong to no lane, e.g. for a marshal or race control. They pause the race like the lanes' buttons.",
-      "type": "array",
-      "items": { "$ref": "#/$defs/chaosInput" }
-    },
-    "start_lights": {
-      "description": "Start lights wired to the controller's outputs, switched in step with the start lights on screen. Each lamp is optional, but at least one is needed. Missing: the start lights show on screen only.",
-      "type": "object",
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "anyOf": [
-            { "required": ["red"] },
-            { "required": ["green"] },
-            { "required": ["yellow"] }
-          ]
-        }
-      ],
-      "properties": {
-        "red": {
-          "description": "The red lights in the order they come on, one per second during the countdown; all go out at the start. With fewer than five, the last stays on until the start.",
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 5,
-          "items": { "$ref": "#/$defs/output" }
-        },
-        "green": {
-          "description": "On for a few seconds after the start.",
-          "$ref": "#/$defs/output"
-        },
-        "yellow": {
-          "description": "On during a pause or chaos.",
-          "$ref": "#/$defs/output"
-        },
-        "yellow_blinks": {
-          "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
-          "type": "boolean"
-        }
-      }
-    }
-  },
-  "$defs": {
     "osrpWatchdog": {
       "description": "Seconds without a word from SlotPilot before the OSRP device cuts the track power; sent to the device, so both use the same. A break shorter than it does not interrupt a race; a longer one pauses it from the cut on. Default 2, 1.5 to 60; whole milliseconds count.",
       "type": "number",

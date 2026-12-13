@@ -196,8 +196,11 @@ impl LaneRefuel {
     }
 }
 
-/// Which track controller the service connects to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Which track controller the service connects to. It reads as a track
+/// profile's `controller` (in the API, the connector test takes it so),
+/// checked the same way.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "ControllerFile")]
 pub enum ControllerChoice {
     /// No hardware: passes come from the keyboard; `options` say what kind
     /// of controller it plays.
@@ -379,6 +382,62 @@ pub struct SimulatorOptions {
     /// It runs start lights of its own and reports them, as a digital
     /// system may, instead of the service timing them.
     pub own_start_lights: bool,
+}
+
+impl TryFrom<ControllerFile> for ControllerChoice {
+    type Error = String;
+
+    /// The controller a track profile's `controller` names, checked as
+    /// when the profile is read.
+    fn try_from(file: ControllerFile) -> Result<Self, String> {
+        Ok(match file {
+            ControllerFile::Simulator {
+                halts,
+                own_start_lights,
+            } => ControllerChoice::Simulator(SimulatorOptions {
+                halts,
+                own_start_lights,
+            }),
+            ControllerFile::LegacyArduinoDue { port } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("the Legacy Arduino Due needs a port".into());
+                }
+                ControllerChoice::LegacyArduinoDue {
+                    port: port.to_owned(),
+                }
+            }
+            ControllerFile::LegacyUsbBox { box_number } => {
+                if box_number == Some(0) {
+                    return Err("box numbers start at 1".into());
+                }
+                ControllerChoice::LegacyUsbBox { box_number }
+            }
+            ControllerFile::OsrpSerial { port, watchdog_s } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("an OSRP device needs a port".into());
+                }
+                ControllerChoice::OsrpSerial {
+                    port: port.to_owned(),
+                    watchdog_ms: osrp_watchdog(watchdog_s)?,
+                }
+            }
+            ControllerFile::OsrpTcp {
+                host,
+                port,
+                uid,
+                watchdog_s,
+            } => ControllerChoice::OsrpTcp {
+                target: OsrpTarget::new(host.as_deref(), port, uid.as_deref())?,
+                watchdog_ms: osrp_watchdog(watchdog_s)?,
+            },
+            ControllerFile::OsrpBle { uid, watchdog_s } => ControllerChoice::OsrpBle {
+                uid: normalize_uid(&uid).ok_or_else(|| UID_RULE.to_owned())?,
+                watchdog_ms: osrp_watchdog(watchdog_s)?,
+            },
+        })
+    }
 }
 
 impl ControllerChoice {
@@ -894,55 +953,7 @@ impl TrackProfile {
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let controller = match file.controller {
             None => ControllerChoice::default(),
-            Some(ControllerFile::Simulator {
-                halts,
-                own_start_lights,
-            }) => ControllerChoice::Simulator(SimulatorOptions {
-                halts,
-                own_start_lights,
-            }),
-            Some(ControllerFile::LegacyArduinoDue { port }) => {
-                let port = port.trim();
-                if port.is_empty() {
-                    return Err(invalid("the Legacy Arduino Due needs a port"));
-                }
-                ControllerChoice::LegacyArduinoDue {
-                    port: port.to_owned(),
-                }
-            }
-            Some(ControllerFile::LegacyUsbBox { box_number }) => {
-                if box_number == Some(0) {
-                    return Err(invalid("box numbers start at 1"));
-                }
-                ControllerChoice::LegacyUsbBox { box_number }
-            }
-            Some(ControllerFile::OsrpSerial { port, watchdog_s }) => {
-                let port = port.trim();
-                if port.is_empty() {
-                    return Err(invalid("an OSRP device needs a port"));
-                }
-                ControllerChoice::OsrpSerial {
-                    port: port.to_owned(),
-                    watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
-                }
-            }
-            Some(ControllerFile::OsrpTcp {
-                host,
-                port,
-                uid,
-                watchdog_s,
-            }) => {
-                let target =
-                    OsrpTarget::new(host.as_deref(), port, uid.as_deref()).map_err(invalid)?;
-                ControllerChoice::OsrpTcp {
-                    target,
-                    watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
-                }
-            }
-            Some(ControllerFile::OsrpBle { uid, watchdog_s }) => ControllerChoice::OsrpBle {
-                uid: normalize_uid(&uid).ok_or_else(|| invalid(UID_RULE))?,
-                watchdog_ms: osrp_watchdog(watchdog_s).map_err(invalid)?,
-            },
+            Some(controller) => ControllerChoice::try_from(controller).map_err(invalid)?,
         };
         let start_lights = file.start_lights.map(StartLightsWiringFile::wiring);
         if let Some(lights) = &start_lights {
@@ -2579,6 +2590,35 @@ mod tests {
             file["controller"] = controller.clone();
             let kind = track(file).unwrap().controller.kind();
             assert_eq!(serde_json::to_value(kind).unwrap(), controller["kind"]);
+        }
+    }
+
+    #[test]
+    fn a_controller_reads_on_its_own_as_in_a_track_profile() {
+        let read = |value: Value| serde_json::from_value::<ControllerChoice>(value);
+        assert_eq!(
+            read(json!({"kind": "osrp_serial", "port": " COM3 ", "watchdog_s": 3})).unwrap(),
+            ControllerChoice::OsrpSerial {
+                port: "COM3".into(),
+                watchdog_ms: 3_000
+            }
+        );
+        assert_eq!(
+            read(json!({"kind": "simulator", "halts": true})).unwrap(),
+            ControllerChoice::Simulator(SimulatorOptions {
+                halts: true,
+                own_start_lights: false
+            })
+        );
+        for wrong in [
+            json!({"kind": "legacy_arduino_due", "port": " "}),
+            json!({"kind": "legacy_usb_box", "box_number": 0}),
+            json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
+            json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 1}),
+            json!({"kind": "osrp_ble", "uid": "AB", "lanes": 2}),
+            json!({"kind": "sim"}),
+        ] {
+            assert!(read(wrong.clone()).is_err(), "{wrong}");
         }
     }
 

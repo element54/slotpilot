@@ -171,8 +171,12 @@ export type OsrpDevice = Schemas['OsrpDevice'];
 export type BleSearch = Schemas['BleSearch'];
 export type BleDevice = Schemas['BleDevice'];
 
-/** The connector to test; for OSRP over TCP either `host` (and `port`) or
- * `uid`. */
+/** A track profile's `controller`: the kind of controller and how it is
+ * reached. */
+export type TrackController = Schemas['TrackProfileController'];
+
+/** The connector to test: the controller as a track profile names it, and
+ * `lanes` with the simulator only. */
 export type ConnectorTestSpec = Schemas['ConnectorTestStart'];
 
 /** A log entry with its `seq` and the host time since the test started

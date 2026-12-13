@@ -1,8 +1,9 @@
-// The page for testing a connector by hand: the pin table (what each pin
-// can be and is set up as, its level) and the log, on screen and as a text
-// file to download.
+// The page for testing a connector by hand: what it asks the service to
+// connect, the pin table (what each pin can be and is set up as, its level)
+// and the log, on screen and as a text file to download.
 
-import type { ConnectorLogEntry, ConnectorTestStatus } from './api';
+import type { ConnectorLogEntry, ConnectorTestSpec, ConnectorTestStatus } from './api';
+import { controllerFile, type ConnectionForm } from './controllerConnection';
 import type { components } from './api-types';
 import { pad } from './format';
 import { pinText, type PinName } from './wiring';
@@ -14,6 +15,13 @@ export const LOG_LIMIT = 5_000;
 type Schemas = components['schemas'];
 type PinMode = Schemas['TestPinMode'];
 type PinPull = Schemas['TestPinPull'];
+
+/** What the service is asked to test: the controller the fields name, as
+ * a track profile names it, with `lanes` for the simulator only. */
+export function testSpec(form: ConnectionForm, lanes: number, raw: boolean): ConnectorTestSpec {
+  const controller = controllerFile(form);
+  return controller.kind === 'simulator' ? { controller, lanes, raw } : { controller, raw };
+}
 
 /** A row of the pin table: what a pin can be set up as, what it is and its
  * level now. */

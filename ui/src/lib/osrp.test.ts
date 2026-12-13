@@ -101,7 +101,7 @@ describe('devices over Bluetooth LE', () => {
 
 describe('OSRP_TCP_PORT', () => {
   it('is the default the track schema states, as the service has it', () => {
-    const atAddress = trackSchema.properties.controller.oneOf.find(
+    const atAddress = trackSchema.$defs.controller.oneOf.find(
       (choice) => choice.properties.kind.const === 'osrp_tcp' && 'host' in choice.properties,
     );
     expect(atAddress?.properties).toMatchObject({ port: { default: OSRP_TCP_PORT } });
