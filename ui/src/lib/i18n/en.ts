@@ -186,7 +186,6 @@ const en: Record<keyof typeof de, Message> = {
     'Simulated refuel sensor or refuel zone of that lane: hold to stand there (press: entry, release: exit)',
   'shortcuts.simulate_chaos': 'Simulated chaos button of that lane',
   'announce.chaos_called_general': 'Chaos!',
-  'profiles.problem.chaos_input': 'Chaos buttons without a lane: inputs are 1 to {max}.',
   'profiles.chaos_buttons_hint':
     'E.g. for a marshal or race control; they pause like the lane buttons.',
   'profiles.add_chaos_button': 'Add chaos button',
@@ -498,24 +497,11 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.lane_count': 'A track has 1 to {max} lanes.',
   'profiles.problem.simulator_lanes': 'The simulator has at most {max} lanes.',
   'profiles.problem.color': 'Lane {number}: the colour must be #rrggbb.',
-  'profiles.problem.port': 'The controller needs a port.',
-  'profiles.problem.host': 'The OSRP device needs an address (a name or IP, without spaces).',
-  'profiles.problem.tcp_port': 'The TCP port must be 1 to 65535.',
-  'profiles.problem.watchdog': 'The watchdog time must be 1.5 to 60 seconds.',
-  'profiles.problem.uid': 'A uid is 1 to 32 hex digits.',
-  'profiles.problem.box_number':
-    'Box numbers are 1 to 255; leave the field empty for the only box plugged in.',
   'profiles.problem.sensor': 'Lane {number}: the controller needs a sensor input.',
   'profiles.problem.refuel_inputs':
     'Lane {number}: the controller needs the inputs of the refuel point.',
-  'profiles.problem.input': 'Lane {number}: inputs are 1 to {max}.',
-  'profiles.problem.output': 'Lane {number}: outputs are 1 to {max}.',
-  'profiles.problem.light_output': 'Start lights: outputs are 1 to {max}.',
   'profiles.problem.pin_name':
     'A pin field holds neither a number nor a pin name the device knows: enter the number or pick the pin from the list.',
-  'profiles.problem.input_twice': 'Input {input} is used twice.',
-  'profiles.problem.output_twice': 'Output {output} is used twice.',
-  'profiles.controller': 'Controller',
   'profiles.controller.simulator': 'Simulator (no hardware)',
   'profiles.controller.legacy_arduino_due': 'Legacy Arduino Due',
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
@@ -571,8 +557,6 @@ const en: Record<keyof typeof de, Message> = {
     'How long the controller hears nothing from SlotPilot before it cuts the track power. SlotPilot sends the value to the controller. A shorter break in the connection does not interrupt the race; a longer one pauses it from the cut on. 1.5 to 60 s; empty: 2 s.',
   'profiles.sensor': 'Start/finish sensor',
   'profiles.power': 'Track power relay',
-  'profiles.track_lights_hint':
-    'The outputs of the lamps, if start lights are connected; they light up like the start lights on screen. With fewer than five reds, the last stays on until the start. Empty: no lamp.',
   'profiles.lamp': 'Lamp',
   'profiles.light_red': 'Red {number}',
   'profiles.light_green': 'Green',
@@ -642,8 +626,6 @@ const en: Record<keyof typeof de, Message> = {
     'When last connected on {date}, the controller had {inputs} inputs and {outputs} outputs.',
   'profiles.legacy_pins_unknown':
     'Which inputs and outputs the controller has is known once it has been connected (with this track profile or in the connector test).',
-  'profiles.warning.input_missing': 'Input {input} is not on the device (last seen {date}).',
-  'profiles.warning.output_missing': 'Output {output} is not on the device (last seen {date}).',
   'profiles.devices.hint':
     'The devices the track is wired to. The main device keeps the race clock.',
   'profiles.devices.name': 'Name',
@@ -1472,7 +1454,6 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.outputs_back': 'Outputs handed back.',
   'wiring.page': 'Test track profile',
   'wiring.title': 'Test track profile “{name}”',
-  'wiring.controller': 'Controller',
   'wiring.kind.simulator': 'Simulator',
   'wiring.kind.legacy_arduino_due': 'Legacy Arduino Due',
   'wiring.kind.legacy_usb_box': 'Legacy USB-Box',
@@ -1533,9 +1514,6 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.use.trap_entry': 'Speed trap entry {lane}',
   'wiring.use.trap_exit': 'Speed trap exit {lane}',
   'wiring.lights': 'Start lights',
-  'wiring.light_red': 'Red {number}',
-  'wiring.light_green': 'Green',
-  'wiring.light_yellow': 'Yellow',
   'wiring.refuel': 'Refuelling',
   'wiring.latency': 'Time until a pass shows',
   'wiring.latency_hint':

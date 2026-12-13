@@ -187,7 +187,6 @@ const de = {
     'Simulierter Tanksensor oder Tankzone der Spur: halten, um dort zu stehen (Drücken: Einfahrt, Loslassen: Ausfahrt)',
   'shortcuts.simulate_chaos': 'Simulierter Chaos-Taster der Spur',
   'announce.chaos_called_general': 'Chaos!',
-  'profiles.problem.chaos_input': 'Chaos-Taster ohne Spur: Eingänge sind 1 bis {max}.',
   'profiles.chaos_buttons_hint':
     'z. B. für Helfer oder die Rennleitung; sie pausieren wie die Taster der Spuren.',
   'profiles.add_chaos_button': 'Chaos-Taster hinzufügen',
@@ -508,24 +507,11 @@ const de = {
   'profiles.problem.lane_count': 'Eine Bahn hat 1 bis {max} Spuren.',
   'profiles.problem.simulator_lanes': 'Der Simulator hat höchstens {max} Spuren.',
   'profiles.problem.color': 'Spur {number}: Die Farbe muss #rrggbb sein.',
-  'profiles.problem.port': 'Die Zentrale braucht einen Anschluss (Port).',
-  'profiles.problem.host': 'Das OSRP-Gerät braucht eine Adresse (Name oder IP, ohne Leerzeichen).',
-  'profiles.problem.tcp_port': 'Der TCP-Port muss zwischen 1 und 65535 liegen.',
-  'profiles.problem.watchdog': 'Die Watchdog-Zeit muss zwischen 1,5 und 60 Sekunden liegen.',
-  'profiles.problem.uid': 'Die uid besteht aus 1 bis 32 Hex-Ziffern.',
-  'profiles.problem.box_number':
-    'Boxnummern gehen von 1 bis 255; leer lassen für die einzige angeschlossene Box.',
   'profiles.problem.sensor': 'Spur {number}: Die Zentrale braucht einen Sensor-Eingang.',
   'profiles.problem.refuel_inputs':
     'Spur {number}: Die Zentrale braucht die Eingänge des Tankpunkts.',
-  'profiles.problem.input': 'Spur {number}: Eingänge sind 1 bis {max}.',
-  'profiles.problem.output': 'Spur {number}: Ausgänge sind 1 bis {max}.',
-  'profiles.problem.light_output': 'Startampel: Ausgänge sind 1 bis {max}.',
   'profiles.problem.pin_name':
     'Ein Pin-Feld enthält weder eine Nummer noch einen Pin-Namen, den das Gerät kennt: Nummer eingeben oder den Pin aus der Liste wählen.',
-  'profiles.problem.input_twice': 'Eingang {input} ist doppelt belegt.',
-  'profiles.problem.output_twice': 'Ausgang {output} ist doppelt belegt.',
-  'profiles.controller': 'Zentrale',
   'profiles.controller.simulator': 'Simulator (ohne Hardware)',
   'profiles.controller.legacy_arduino_due': 'Legacy Arduino Due',
   'profiles.controller.legacy_usb_box': 'Legacy USB-Box',
@@ -582,8 +568,6 @@ const de = {
     'So lange hört die Zentrale nichts von SlotPilot, bevor sie den Fahrstrom abschaltet. SlotPilot überträgt den Wert an die Zentrale. Ein kürzerer Verbindungsabbruch unterbricht das Rennen nicht, ein längerer pausiert es ab dem Abschalten. 1,5 bis 60 s, leer: 2 s.',
   'profiles.sensor': 'Sensor Start/Ziel',
   'profiles.power': 'Fahrstrom-Relais',
-  'profiles.track_lights_hint':
-    'Ausgänge der Lampen, falls eine Ampel angeschlossen ist; sie leuchten wie die Ampel auf dem Bildschirm. Bei weniger als fünf Roten bleibt die letzte bis zum Start an. Leer: keine Lampe.',
   'profiles.lamp': 'Lampe',
   'profiles.light_red': 'Rot {number}',
   'profiles.light_green': 'Grün',
@@ -653,10 +637,6 @@ const de = {
     'Beim letzten Verbinden am {date} hatte die Zentrale {inputs} Eingänge und {outputs} Ausgänge.',
   'profiles.legacy_pins_unknown':
     'Welche Eingänge und Ausgänge die Zentrale hat, ist bekannt, sobald sie einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
-  'profiles.warning.input_missing':
-    'Eingang {input} gibt es am Gerät nicht (zuletzt gesehen {date}).',
-  'profiles.warning.output_missing':
-    'Ausgang {output} gibt es am Gerät nicht (zuletzt gesehen {date}).',
   'profiles.devices.hint':
     'Die Geräte, an denen die Bahn angeschlossen ist. Das Hauptgerät gibt die Rennuhr vor.',
   'profiles.devices.name': 'Name',
@@ -1489,7 +1469,6 @@ const de = {
   'connector_test.log.outputs_back': 'Ausgänge freigegeben.',
   'wiring.page': 'Bahnprofil testen',
   'wiring.title': 'Bahnprofil „{name}“ testen',
-  'wiring.controller': 'Zentrale',
   'wiring.kind.simulator': 'Simulator',
   'wiring.kind.legacy_arduino_due': 'Legacy Arduino Due',
   'wiring.kind.legacy_usb_box': 'Legacy USB-Box',
@@ -1551,9 +1530,6 @@ const de = {
   'wiring.use.trap_entry': 'Speedtrap Eingang {lane}',
   'wiring.use.trap_exit': 'Speedtrap Ausgang {lane}',
   'wiring.lights': 'Startampel',
-  'wiring.light_red': 'Rot {number}',
-  'wiring.light_green': 'Grün',
-  'wiring.light_yellow': 'Gelb',
   'wiring.refuel': 'Tanken',
   'wiring.latency': 'Zeit bis zur Anzeige einer Durchfahrt',
   'wiring.latency_hint':
