@@ -329,24 +329,4 @@
   tr.shown > td {
     background: var(--row-hover);
   }
-
-  .status-dot {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: var(--faint);
-  }
-
-  .status-dot.ok {
-    background: var(--running-dot);
-  }
-
-  .status-dot.warn {
-    background: var(--fuel-low);
-  }
-
-  .status-dot.error {
-    background: var(--fuel-empty);
-  }
 </style>

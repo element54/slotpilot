@@ -1,5 +1,7 @@
-// Testing a track profile's wiring: what each input and output of the
-// controller is for, and what the levels the controller reports mean.
+// Testing a track profile's wiring: what each input and output of each
+// device is for, and what the levels a device reports mean. Every pin
+// names its device; the levels are those of one device, so pins on other
+// devices are unknown (`null`) there.
 
 import type { components } from './api-types';
 import type {
@@ -48,48 +50,75 @@ export function featureList(features: ControllerFeatures): Feature[] {
 
 /** What a pin is for: a lane's sensor, chaos button, relay, refuel
  * sensor or refuel zone entry or exit (`lane` counting from 0), a chaos
- * button of no lane, or a lamp of the start lights (`light`: which red,
- * counting from 1). */
+ * button of no lane, or a lamp of a start light (`light`: which start
+ * light over all devices, `lamp`: which red, both counting from 1). */
 export type PinUse =
   | { kind: 'sensor' | 'power' | RefuelInput | TrapInput; lane: number }
   | { kind: 'timing_point'; lane: number; point: number }
   | { kind: 'chaos'; lane: number | null }
-  | { kind: LightKind; light: number | null; lane: null };
+  | { kind: LightKind; light: number; lamp: number | null; lane: null };
 
 /** A lamp of the start lights on the controller. */
 export type LightKind = 'light_red' | 'light_green' | 'light_yellow';
 
-/** The lamps of the start lights on the track's main device, in order:
- * the reds, green, yellow of each light. Only the main device is
- * connected so far, so only its lamps can be tested. */
-function lamps(track: TrackFile): { kind: LightKind; light: number | null; pin: LampFile }[] {
-  const main = track.devices.find((device) => device.main);
-  return (main?.start_lights ?? []).flatMap((lights) => [
-    ...(lights.red ?? []).map((pin, index) => ({
-      kind: 'light_red' as const,
-      light: index + 1,
-      pin,
-    })),
-    ...(lights.green ? [{ kind: 'light_green' as const, light: null, pin: lights.green }] : []),
-    ...(lights.yellow ? [{ kind: 'light_yellow' as const, light: null, pin: lights.yellow }] : []),
-  ]);
+/** A lamp of a start light: which start light over all devices and which
+ * red (both counting from 1; `null` for green and yellow). */
+interface Lamp {
+  kind: LightKind;
+  light: number;
+  lamp: number | null;
+  pin: LampFile;
 }
 
-/** Each lamp of the start lights with its output and whether it is on;
- * `null` where the controller does not report the output. */
+/** The lamps of the start lights on the device `device`, in order: the
+ * reds, green, yellow of each light, the lights numbered over all devices
+ * in the file's order. */
+function lamps(track: TrackFile, device: string): Lamp[] {
+  let light = 0;
+  return track.devices.flatMap((each) =>
+    (each.start_lights ?? []).flatMap((lights) => {
+      light += 1;
+      if (each.id !== device) return [];
+      const lamp = (kind: LightKind, lamp: number | null, pin: LampFile | undefined): Lamp[] =>
+        pin ? [{ kind, light, lamp, pin }] : [];
+      return [
+        ...(lights.red ?? []).flatMap((pin, index) => lamp('light_red', index + 1, pin)),
+        ...lamp('light_green', null, lights.green),
+        ...lamp('light_yellow', null, lights.yellow),
+      ];
+    }),
+  );
+}
+
+/** Each lamp of the start lights on `device` with its output and whether
+ * it is on; `null` where the device does not report the output. */
 export function lightStates(
   track: TrackFile,
+  device: string,
   io: IoLevels,
-): { kind: LightKind; light: number | null; output: number; on: boolean | null }[] {
-  return lamps(track).map(({ kind, light, pin }) => {
+): { kind: LightKind; light: number; lamp: number | null; output: number; on: boolean | null }[] {
+  return lamps(track, device).map(({ kind, light, lamp, pin }) => {
     const level = io.outputs[pin.output - 1];
     return {
       kind,
       light,
+      lamp,
       output: pin.output,
       on: level === undefined ? null : isActive(level, pin.on),
     };
   });
+}
+
+/** The level of input `pin` of `device` in `io`, as active or not; `null`
+ * for no pin, a pin on another device or one the device does not report. */
+function inputActive(
+  pin: { device: string; input: number; active: Level } | undefined,
+  device: string,
+  io: IoLevels,
+): boolean | null {
+  if (!pin || pin.device !== device) return null;
+  const level = io.inputs[pin.input - 1];
+  return level === undefined ? null : isActive(level, pin.active);
 }
 
 /** What an input of a refuel point is for. */
@@ -135,22 +164,27 @@ function timingInputs(lane: LaneFile): TimingInput[] {
 }
 
 /** The inputs of each lane's timing points and speed trap and whether
- * each is active (a car passing it); `null` where the controller does not
- * report the input. */
+ * each is active (a car passing it), by the levels of `device`; `null`
+ * where the input is on another device or `device` does not report it. */
 export function timingStates(
   track: TrackFile,
+  device: string,
   io: IoLevels,
-): { kind: TimingInput['kind']; point: number | null; input: number; active: boolean | null }[][] {
+): {
+  kind: TimingInput['kind'];
+  point: number | null;
+  device: string;
+  input: number;
+  active: boolean | null;
+}[][] {
   return track.lanes.map((lane) =>
-    timingInputs(lane).map(({ kind, point, pin }) => {
-      const level = io.inputs[pin.input - 1];
-      return {
-        kind,
-        point,
-        input: pin.input,
-        active: level === undefined ? null : isActive(level, pin.active),
-      };
-    }),
+    timingInputs(lane).map(({ kind, point, pin }) => ({
+      kind,
+      point,
+      device: pin.device,
+      input: pin.input,
+      active: inputActive(pin, device, io),
+    })),
   );
 }
 
@@ -159,48 +193,49 @@ export function isActive(high: boolean, active: Level): boolean {
   return high === (active === 'high');
 }
 
-/** What the levels mean for each lane: car on the sensor, chaos button
- * pressed, power on; `null` where the lane has no such pin or the
- * controller does not report it. */
+/** What the levels of `device` mean for each lane: car on the sensor,
+ * chaos button pressed, power on; `null` where the lane has no such pin,
+ * it is on another device or `device` does not report it. */
 export function laneStates(
   track: TrackFile,
+  device: string,
   io: IoLevels,
 ): { sensor: boolean | null; chaos: boolean | null; power: boolean | null }[] {
-  const input = (pin: { input: number; active: Level } | undefined) => {
-    const level = pin ? io.inputs[pin.input - 1] : undefined;
-    return level === undefined || !pin ? null : isActive(level, pin.active);
-  };
   return track.lanes.map((lane) => {
-    const level = lane.power ? io.outputs[lane.power.output - 1] : undefined;
+    const power = lane.power?.device === device ? lane.power : undefined;
+    const level = power ? io.outputs[power.output - 1] : undefined;
     return {
-      sensor: input(lane.sensor),
-      chaos: input(lane.chaos_button),
-      power: level === undefined || !lane.power ? null : isActive(level, lane.power.on),
+      sensor: inputActive(lane.sensor, device, io),
+      chaos: inputActive(lane.chaos_button, device, io),
+      power: level === undefined || !power ? null : isActive(level, power.on),
     };
   });
 }
 
 /** The inputs of each lane's refuel point and whether each is active
- * (a car over the refuel sensor, or passing the zone's entry or exit);
- * `null` where the controller does not report the input. */
+ * (a car over the refuel sensor, or passing the zone's entry or exit), by
+ * the levels of `device`; `null` where the input is on another device or
+ * `device` does not report it. */
 export function refuelStates(
   track: TrackFile,
+  device: string,
   io: IoLevels,
-): { kind: RefuelInput; input: number; active: boolean | null }[][] {
+): { kind: RefuelInput; device: string; input: number; active: boolean | null }[][] {
   return track.lanes.map((lane) =>
-    refuelInputs(lane).map(({ kind, pin }) => {
-      const level = io.inputs[pin.input - 1];
-      return {
-        kind,
-        input: pin.input,
-        active: level === undefined ? null : isActive(level, pin.active),
-      };
-    }),
+    refuelInputs(lane).map(({ kind, pin }) => ({
+      kind,
+      device: pin.device,
+      input: pin.input,
+      active: inputActive(pin, device, io),
+    })),
   );
 }
 
-/** What each input and output is for, by number. */
-export function ioLabels(track: TrackFile): {
+/** What each input and output of `device` is for, by number. */
+export function ioLabels(
+  track: TrackFile,
+  device: string,
+): {
   inputs: Map<number, PinUse[]>;
   outputs: Map<number, PinUse[]>;
 } {
@@ -208,24 +243,26 @@ export function ioLabels(track: TrackFile): {
   const outputs = new Map<number, PinUse[]>();
   const add = (map: Map<number, PinUse[]>, number: number, use: PinUse) =>
     map.set(number, [...(map.get(number) ?? []), use]);
+  const input = (pin: InputFile | undefined, use: PinUse) => {
+    if (pin?.device === device) add(inputs, pin.input, use);
+  };
   track.lanes.forEach((lane, index) => {
-    if (lane.sensor) add(inputs, lane.sensor.input, { kind: 'sensor', lane: index });
-    if (lane.chaos_button) add(inputs, lane.chaos_button.input, { kind: 'chaos', lane: index });
-    if (lane.power) add(outputs, lane.power.output, { kind: 'power', lane: index });
-    for (const { kind, pin } of refuelInputs(lane)) add(inputs, pin.input, { kind, lane: index });
+    input(lane.sensor, { kind: 'sensor', lane: index });
+    input(lane.chaos_button, { kind: 'chaos', lane: index });
+    if (lane.power?.device === device) {
+      add(outputs, lane.power.output, { kind: 'power', lane: index });
+    }
+    for (const { kind, pin } of refuelInputs(lane)) input(pin, { kind, lane: index });
     for (const { kind, point, pin } of timingInputs(lane)) {
-      add(
-        inputs,
-        pin.input,
+      input(
+        pin,
         kind === 'timing_point' ? { kind, lane: index, point: point ?? 1 } : { kind, lane: index },
       );
     }
   });
-  for (const button of track.chaos_buttons ?? []) {
-    add(inputs, button.input, { kind: 'chaos', lane: null });
-  }
-  for (const { kind, light, pin } of lamps(track)) {
-    add(outputs, pin.output, { kind, light, lane: null });
+  for (const button of track.chaos_buttons ?? []) input(button, { kind: 'chaos', lane: null });
+  for (const { kind, light, lamp, pin } of lamps(track, device)) {
+    add(outputs, pin.output, { kind, light, lamp, lane: null });
   }
   return { inputs, outputs };
 }

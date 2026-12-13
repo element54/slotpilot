@@ -1,14 +1,20 @@
 <script lang="ts">
-  // Testing the chosen track profile against its controller: the levels of
-  // every input and output, what they mean for each lane, inputs that
-  // change although the profile does not use them, and the lanes' relays
-  // switched by hand in setup. Administrators only.
-  import { type Api, type TrackDiagnostics, failureText } from './lib/api';
-  import { controllerKindKey, controllerNotice, mainDiagnostics } from './lib/controller';
+  // Testing the chosen track profile against its devices: one section per
+  // device (what it is, how it is connected, its pins with what each is
+  // for and its level, the levels of every input and output, inputs that
+  // change although the profile does not use them), what the levels mean
+  // for each lane and start light, and the lanes' relays switched by hand
+  // in setup. Only the main device is connected so far, so only its
+  // levels show. Administrators only.
+  import { type Api, type DeviceDiagnostics, type TrackDiagnostics, failureText } from './lib/api';
+  import { controllerKindKey, controllerNotice } from './lib/controller';
+  import { deviceLevel } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
-  import type { TrackFile } from './lib/profiles';
+  import { occupancy, purposeText, type OccupiedPin } from './lib/occupancy';
+  import { pinOptionText } from './lib/pinChoice';
+  import { trackFormFrom, type SeenDevicePins, type TrackFile } from './lib/profiles';
   import { poll } from './lib/poll';
   import {
     changedInputs,
@@ -38,14 +44,16 @@
   const POLL_MS = 200;
   /** How often the track profile is read again, in case it was edited. */
   const PROFILE_MS = 5_000;
+  const NO_IO = { inputs: [], outputs: [] };
 
   let diagnostics = $state<TrackDiagnostics | null>(null);
   let track = $state<TrackFile | null>(null);
   let trackRead = { id: '', at: 0 };
   let error = $state<string | null>(null);
-  /** Inputs the profile does not use that changed while the page is open. */
-  let strays = $state<number[]>([]);
-  let lastInputs: boolean[] | null = null;
+  /** Inputs the profile does not use that changed while the page is open,
+   * by device id. */
+  let strays = $state<Record<string, number[]>>({});
+  let lastInputs: Record<string, boolean[] | null> = {};
 
   function failed(problem: unknown) {
     error = failureText(problem, t, onloginchange);
@@ -68,53 +76,104 @@
   }
 
   function noteStrays(next: TrackDiagnostics) {
-    const inputs = mainDiagnostics(next)?.io?.inputs ?? null;
-    if (inputs === null || track === null) {
-      lastInputs = inputs;
-      return;
+    for (const entry of next.devices) {
+      const id = entry.device.id;
+      const inputs = entry.io?.inputs ?? null;
+      const before = lastInputs[id] ?? null;
+      lastInputs[id] = inputs;
+      if (inputs === null || track === null) continue;
+      const used = ioLabels(track, id).inputs;
+      const known = strays[id] ?? [];
+      const fresh = changedInputs(before, inputs).filter(
+        (number) => !used.has(number) && !known.includes(number),
+      );
+      if (fresh.length > 0)
+        strays = { ...strays, [id]: [...known, ...fresh].sort((a, b) => a - b) };
     }
-    const used = labels?.inputs;
-    const fresh = changedInputs(lastInputs, inputs).filter(
-      (number) => !used?.has(number) && !strays.includes(number),
-    );
-    if (fresh.length > 0) strays = [...strays, ...fresh].sort((a, b) => a - b);
-    lastInputs = inputs;
   }
 
   $effect(() => poll(ask, POLL_MS));
 
-  const labels = $derived(track ? ioLabels(track) : null);
-  /** The main device, the only one connected so far. */
-  const main = $derived(diagnostics ? mainDiagnostics(diagnostics) : null);
-  /** The pins the controller names; empty if it names none. */
-  const pins = $derived(main?.info?.pins ?? []);
-  const inputCells = $derived(pinCells(main?.io?.inputs ?? [], pins, 'input'));
-  const outputCells = $derived(pinCells(main?.io?.outputs ?? [], pins, 'output'));
-  const states = $derived(track && main?.io ? laneStates(track, main.io) : null);
+  const devices = $derived(diagnostics?.devices ?? []);
+  /** The main device, whose clock times the race. */
+  const main = $derived(devices.find((entry) => entry.device.main) ?? null);
+  /** Whether pins are shown with their device's name. */
+  const several = $derived(devices.length > 1);
+  /** The pins each connected device names, by id, for the pins' names. */
+  const seen = $derived<SeenDevicePins>(
+    Object.fromEntries(
+      devices.flatMap((entry) =>
+        entry.info ? [[entry.device.id, { pins: entry.info.pins, seen: '' }]] : [],
+      ),
+    ),
+  );
+  /** What each device's wired pins are for, by device id. */
+  const used = $derived(
+    new Map<string, OccupiedPin[]>(
+      track
+        ? occupancy(trackFormFrom(track), seen).map((entry) => [entry.device.id, entry.pins])
+        : [],
+    ),
+  );
+  const mainIo = $derived(main?.io ?? NO_IO);
+  const mainId = $derived(main?.device.id ?? '');
+  const states = $derived(track && main?.io ? laneStates(track, mainId, main.io) : null);
   /** The inputs of each lane's refuel point, with their state if known. */
-  const refuelling = $derived(
-    track ? refuelStates(track, main?.io ?? { inputs: [], outputs: [] }) : null,
-  );
+  const refuelling = $derived(track ? refuelStates(track, mainId, mainIo) : null);
   /** The inputs of each lane's timing points and speed trap. */
-  const timing = $derived(
-    track ? timingStates(track, main?.io ?? { inputs: [], outputs: [] }) : null,
-  );
-  const notice = $derived(main ? controllerNotice(main.device, t) : null);
+  const timing = $derived(track ? timingStates(track, mainId, mainIo) : null);
 
   const laneName = (lane: number) => track?.lanes[lane]?.name || laneNumber(t, lane + 1);
+  const deviceName = (entry: DeviceDiagnostics) => entry.device.name.trim() || entry.device.id;
 
-  /** The lamps of the start lights with their state, if the track has any. */
-  const lights = $derived(track ? lightStates(track, main?.io ?? { inputs: [], outputs: [] }) : []);
+  /** Pin `number` of the device `device`, by its name where the device
+   * names it, with the device's name when the track has several. */
+  function pinOf(device: string, number: number): string {
+    const entry = devices.find((each) => each.device.id === device);
+    const text = pinText(entry?.info?.pins ?? [], number);
+    return several && entry ? `${deviceName(entry)} · ${text}` : text;
+  }
 
-  const lightName = (kind: LightKind, light: number | null) =>
-    t(`wiring.${kind}`, { number: light ?? 1 });
+  /** The lamps of the start lights on each device, with their state where
+   * the device reports its outputs. */
+  const lights = $derived(
+    track
+      ? devices.flatMap((entry) =>
+          lightStates(track!, entry.device.id, entry.io ?? NO_IO).map((lamp) => ({
+            ...lamp,
+            device: entry.device.id,
+          })),
+        )
+      : [],
+  );
+
+  function lampName(lamp: { kind: LightKind; light: number; lamp: number | null }) {
+    return t(`profiles.occupancy.${lamp.kind}`, {
+      light: lamp.light,
+      lamp: lamp.lamp ?? 1,
+    });
+  }
 
   function useText(use: PinUse): string {
-    if ('light' in use) return lightName(use.kind, use.light);
+    if ('light' in use) return lampName(use);
     const lane = use.lane === null ? t('wiring.no_lane') : laneName(use.lane);
     if (use.kind === 'timing_point')
       return t('wiring.use.timing_point', { lane, point: use.point });
     return t(`wiring.use.${use.kind}`, { lane });
+  }
+
+  /** Where a device is: its port, address or uid, or its box number. */
+  function placeOf(entry: DeviceDiagnostics): string | null {
+    const device = entry.device;
+    if (device.box_number !== null) return `${t('profiles.box_number')} ${device.box_number}`;
+    return device.port ?? device.address ?? device.uid;
+  }
+
+  /** The level of a device's pin as reported, `H` or `L`; `–` unknown. */
+  function levelOf(entry: DeviceDiagnostics, use: 'input' | 'output', number: number): string {
+    const levels = use === 'input' ? entry.io?.inputs : entry.io?.outputs;
+    const high = levels?.[number - 1];
+    return high === undefined ? '–' : high ? 'H' : 'L';
   }
 
   async function switchPower(lane: number, on: boolean) {
@@ -154,58 +213,157 @@
   <p class="error" role="alert">{error}</p>
 {/if}
 
-{#if diagnostics && main}
-  <section class="panel overview">
-    <h2>{t('wiring.title', { name: diagnostics.track.name })}</h2>
+{#snippet pinGrid(entry: DeviceDiagnostics, use: 'input' | 'output', levels: boolean[])}
+  {@const cells = pinCells(levels, entry.info?.pins ?? [], use)}
+  {@const labels = track ? ioLabels(track, entry.device.id) : null}
+  {@const stray = use === 'input' ? (strays[entry.device.id] ?? []) : []}
+  <div class="pins">
+    {#each cells as cell (cell.number)}
+      {@const uses = (use === 'input' ? labels?.inputs : labels?.outputs)?.get(cell.number) ?? []}
+      <div
+        class="pin-cell"
+        class:high={cell.high}
+        class:used={uses.length > 0}
+        class:stray={stray.includes(cell.number)}
+        title={uses.map(useText).join(', ')}
+      >
+        <span class="number">{cell.number}</span>
+        {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
+        <span class="level">{cell.high ? 'H' : 'L'}</span>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet deviceSection(entry: DeviceDiagnostics)}
+  {@const device = entry.device}
+  {@const notice = controllerNotice(device, t)}
+  {@const place = placeOf(entry)}
+  {@const pins = used.get(device.id) ?? []}
+  {@const stray = strays[device.id] ?? []}
+  <details class="panel device" open={device.main}>
+    <summary>
+      <span class="status-dot {deviceLevel(device)}" aria-hidden="true"></span>
+      <strong>{deviceName(entry)}</strong>
+      <span class="muted">
+        {t(controllerKindKey(device.kind))}{#if device.main}
+          · {t('profiles.devices.main')}{/if}
+      </span>
+    </summary>
     <dl class="facts flow">
-      <dt>{t('wiring.controller')}</dt>
+      <dt>{t('wiring.device_kind')}</dt>
       <dd>
-        {t(controllerKindKey(main.device.kind))}{#if main.device.port}
-          · <code>
-            {main.device.port}
-          </code>{/if}{#if main.device.box_number !== null}
-          · {t('profiles.box_number')} {main.device.box_number}{/if}
+        {t(controllerKindKey(device.kind))}{#if place}
+          · <code>{place}</code>{/if}
       </dd>
       <dt>{t('wiring.state')}</dt>
       <dd>
         {#if notice}
           <span class:alert={notice.alert}>{notice.text}</span>
           {#if notice.detail}<br /><code>{notice.detail}</code>{/if}
-        {:else}
+        {:else if device.state === 'connected'}
           {t('wiring.connected')}
+        {:else}
+          {t(`devices.state.${device.state}`)}
         {/if}
       </dd>
-      {#if main.io}
+      {#if entry.io}
         <dt>{t('wiring.board')}</dt>
         <dd>
           {t('wiring.board_io', {
-            inputs: inputCells.length,
-            outputs: outputCells.length,
+            inputs: pinCells(entry.io.inputs, entry.info?.pins ?? [], 'input').length,
+            outputs: pinCells(entry.io.outputs, entry.info?.pins ?? [], 'output').length,
           })}
         </dd>
       {/if}
-      {#if main.info}
-        {#if main.info.firmware !== null}
+      {#if entry.info}
+        {#if entry.info.firmware !== null}
           <dt>{t('wiring.firmware')}</dt>
-          <dd>{main.info.firmware}</dd>
+          <dd>{entry.info.firmware}</dd>
         {/if}
         <dt>{t('wiring.features')}</dt>
         <dd>
-          {featureList(main.info.features)
+          {featureList(entry.info.features)
             .map((feature) => t(`wiring.feature.${feature}`))
             .join(', ') || t('wiring.features_none')}
         </dd>
       {/if}
-      <dt>{t('wiring.clock')}</dt>
-      <dd class="mono">
-        {main.clock_ms === null ? '–' : formatRaceClock(main.clock_ms)}
-      </dd>
+      {#if device.main || entry.clock_ms !== null}
+        <dt>{t('wiring.clock')}</dt>
+        <dd class="mono">
+          {entry.clock_ms === null ? '–' : formatRaceClock(entry.clock_ms)}
+        </dd>
+      {/if}
     </dl>
-    {#if !main.io}
+    {#if !entry.io && device.state !== 'inactive'}
       <p class="muted">
-        {t(main.device.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
+        {t(device.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
       </p>
     {/if}
+
+    {#if pins.length > 0}
+      <h3 class="subhead">{t('profiles.occupancy.title')}</h3>
+      <div class="table-frame compact fit">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t('profiles.occupancy.pin')}</th>
+              <th scope="col">{t('profiles.occupancy.use')}</th>
+              <th scope="col">{t('profiles.occupancy.purposes')}</th>
+              <th scope="col">{t('wiring.level')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each pins as pin (`${pin.use}:${pin.number}`)}
+              <tr class:warning={pin.twice}>
+                <td class="mono">{pinOptionText(pin)}</td>
+                <td>{t(`profiles.occupancy.${pin.use}`)}</td>
+                <td>
+                  {pin.purposes
+                    .map((purpose) => {
+                      const text = purposeText(purpose);
+                      return t(text.key, text.params);
+                    })
+                    .join(', ')}
+                </td>
+                <td class="mono">{levelOf(entry, pin.use, pin.number)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {:else if track}
+      <p class="muted">{t('profiles.occupancy.unused', { device: deviceName(entry) })}</p>
+    {/if}
+
+    {#if entry.io}
+      <h3 class="subhead">{t('wiring.inputs')}</h3>
+      {@render pinGrid(entry, 'input', entry.io.inputs)}
+      <p class="legend muted">{t('wiring.legend')}</p>
+      {#if stray.length > 0}
+        <p class="error" role="alert">
+          {t('wiring.strays', {
+            inputs: stray.map((number) => pinOf(device.id, number)).join(', '),
+          })}
+          <button onclick={() => (strays = { ...strays, [device.id]: [] })}>
+            <Eraser />{t('wiring.strays_clear')}
+          </button>
+        </p>
+      {/if}
+      {#if entry.io.outputs.length > 0}
+        <h3 class="subhead">{t('wiring.outputs')}</h3>
+        {@render pinGrid(entry, 'output', entry.io.outputs)}
+      {/if}
+    {/if}
+  </details>
+{/snippet}
+
+{#if diagnostics}
+  <h2>{t('wiring.title', { name: diagnostics.track.name })}</h2>
+  <section class="devices">
+    {#each devices as entry (entry.device.id)}
+      {@render deviceSection(entry)}
+    {/each}
   </section>
 
   {#if track}
@@ -219,7 +377,7 @@
             <dd>
               {#if lane.sensor}
                 <span class="pin">
-                  {t('wiring.input', { number: pinText(pins, lane.sensor.input) })}
+                  {t('wiring.input', { number: pinOf(lane.sensor.device, lane.sensor.input) })}
                 </span>
                 <span class="state-badge" class:paused={state?.sensor}>
                   {yesNo(state?.sensor ?? null, 'wiring.occupied', 'wiring.free')}
@@ -232,7 +390,9 @@
             <dd>
               {#if lane.chaos_button}
                 <span class="pin">
-                  {t('wiring.input', { number: pinText(pins, lane.chaos_button.input) })}
+                  {t('wiring.input', {
+                    number: pinOf(lane.chaos_button.device, lane.chaos_button.input),
+                  })}
                 </span>
                 <span class="state-badge" class:paused={state?.chaos}>
                   {yesNo(state?.chaos ?? null, 'wiring.pressed', 'wiring.released')}
@@ -246,7 +406,9 @@
             {#each refuelling?.[index] ?? [] as pin (pin.kind)}
               <dt>{t(`wiring.input.${pin.kind}`)}</dt>
               <dd>
-                <span class="pin">{t('wiring.input', { number: pinText(pins, pin.input) })}</span>
+                <span class="pin">
+                  {t('wiring.input', { number: pinOf(pin.device, pin.input) })}
+                </span>
                 <span class="state-badge" class:paused={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
                 </span>
@@ -255,7 +417,9 @@
             {#each timing?.[index] ?? [] as pin (`${pin.kind}${pin.point}`)}
               <dt>{t(`wiring.input.${pin.kind}`, { point: pin.point ?? 1 })}</dt>
               <dd>
-                <span class="pin">{t('wiring.input', { number: pinText(pins, pin.input) })}</span>
+                <span class="pin">
+                  {t('wiring.input', { number: pinOf(pin.device, pin.input) })}
+                </span>
                 <span class="state-badge" class:paused={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
                 </span>
@@ -265,7 +429,7 @@
             <dd>
               {#if lane.power}
                 <span class="pin">
-                  {t('wiring.output', { number: pinText(pins, lane.power.output) })}
+                  {t('wiring.output', { number: pinOf(lane.power.device, lane.power.output) })}
                 </span>
                 <span class="state-badge" class:running={state?.power}>
                   {yesNo(state?.power ?? null, 'wiring.on', 'wiring.off')}
@@ -290,66 +454,16 @@
       <section class="panel">
         <h3>{t('wiring.lights')}</h3>
         <dl class="facts flow">
-          {#each lights as lamp (lamp.output)}
-            <dt>{lightName(lamp.kind, lamp.light)}</dt>
+          {#each lights as lamp (`${lamp.device}:${lamp.output}`)}
+            <dt>{lampName(lamp)}</dt>
             <dd>
-              <span class="pin">{t('wiring.output', { number: pinText(pins, lamp.output) })}</span>
+              <span class="pin">
+                {t('wiring.output', { number: pinOf(lamp.device, lamp.output) })}
+              </span>
               {yesNo(lamp.on, 'wiring.on', 'wiring.off')}
             </dd>
           {/each}
         </dl>
-      </section>
-    {/if}
-  {/if}
-
-  {#if main.io && labels}
-    <section class="panel io">
-      <h3>{t('wiring.inputs')}</h3>
-      <div class="pins">
-        {#each inputCells as cell (cell.number)}
-          {@const uses = labels.inputs.get(cell.number) ?? []}
-          <div
-            class="pin-cell"
-            class:high={cell.high}
-            class:used={uses.length > 0}
-            class:stray={strays.includes(cell.number)}
-            title={uses.map(useText).join(', ')}
-          >
-            <span class="number">{cell.number}</span>
-            {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
-            <span class="level">{cell.high ? 'H' : 'L'}</span>
-          </div>
-        {/each}
-      </div>
-      <p class="legend muted">{t('wiring.legend')}</p>
-      {#if strays.length > 0}
-        <p class="error" role="alert">
-          {t('wiring.strays', {
-            inputs: strays.map((number) => pinText(pins, number)).join(', '),
-          })}
-          <button onclick={() => (strays = [])}><Eraser />{t('wiring.strays_clear')}</button>
-        </p>
-      {/if}
-    </section>
-
-    {#if outputCells.length > 0}
-      <section class="panel io">
-        <h3>{t('wiring.outputs')}</h3>
-        <div class="pins">
-          {#each outputCells as cell (cell.number)}
-            {@const uses = labels.outputs.get(cell.number) ?? []}
-            <div
-              class="pin-cell"
-              class:high={cell.high}
-              class:used={uses.length > 0}
-              title={uses.map(useText).join(', ')}
-            >
-              <span class="number">{cell.number}</span>
-              {#if cell.label !== null}<span class="label">{cell.label}</span>{/if}
-              <span class="level">{cell.high ? 'H' : 'L'}</span>
-            </div>
-          {/each}
-        </div>
       </section>
     {/if}
   {/if}
@@ -414,9 +528,25 @@
     font-weight: 600;
   }
 
-  .overview,
-  .io {
+  .device {
     max-width: none;
+  }
+
+  .devices {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+
+  details[open] > summary {
+    margin-bottom: 12px;
   }
 
   /* The narrower boxes stay at the left, under the wide ones. */

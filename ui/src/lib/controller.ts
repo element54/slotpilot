@@ -1,9 +1,8 @@
-// The track controller in race control: whether the simulator is it, and
-// what to show while the connection to a real one is not up. The service
-// lists every device of the track profile; until the pages show each
-// device, they show the main device as the controller.
+// The devices of the track profile in race control and the tests: the
+// main device, whose connection decides whether a run may start and
+// whether the simulator plays the track, and what to show while a
+// device's connection is not up.
 
-import type { DeviceDiagnostics, TrackDiagnostics } from './api';
 import type { MessageKey, Translate } from './i18n';
 import type { DeviceStatus } from './protocol';
 
@@ -13,11 +12,6 @@ type ControllerStatus = DeviceStatus;
  * `null` before the service said. */
 export function mainDevice(devices: DeviceStatus[] | undefined): DeviceStatus | null {
   return devices?.find((device) => device.main) ?? null;
-}
-
-/** The main device as the page for testing the track profile shows it. */
-export function mainDiagnostics(diagnostics: TrackDiagnostics): DeviceDiagnostics | null {
-  return diagnostics.devices.find((entry) => entry.device.main) ?? null;
 }
 
 /** Whether the simulator is the controller, so simulated passes and chaos

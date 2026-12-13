@@ -66,6 +66,7 @@
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
   import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
+  import { deviceLabel, deviceLevel } from './lib/deviceStatus';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
   import {
@@ -240,8 +241,13 @@
   /** What changes rarely: speech settings, the controller, a run to
    * recover, the mini race, penalty rules and the profile lists. */
   const status = $derived(connection.status);
-  /** The main device of the track profile, shown as the controller. */
-  const controller = $derived(mainDevice(status?.devices));
+  /** The devices of the chosen track profile and how each is connected. */
+  const devices = $derived(status?.devices ?? []);
+  /** The main device, whose clock times the race: starting and simulated
+   * passes depend on it. */
+  const controller = $derived(mainDevice(devices));
+  /** The device whose details race control opened from its dot. */
+  let openedDevice = $state<string | null>(null);
 
   // Race control tells the service which announcements to prepare ahead:
   // those without times for the drivers on the track.
@@ -479,6 +485,23 @@
             {t(snapshot.track_power ? 'power.on' : 'power.off')}
           </div>
         {/if}
+        {#if can(role, 'control_race') && devices.length > 0}
+          <div class="devices" role="group" aria-label={t('devices.title')}>
+            {#each devices as device (device.id)}
+              {@const label = deviceLabel(device, t)}
+              <button
+                type="button"
+                class="device-dot"
+                title={label}
+                aria-label={label}
+                aria-pressed={openedDevice === device.id}
+                onclick={() => (openedDevice = openedDevice === device.id ? null : device.id)}
+              >
+                <span class="status-dot {deviceLevel(device)}"></span>
+              </button>
+            {/each}
+          </div>
+        {/if}
         <div class="clock">{formatRaceClock(snapshot.elapsed_ms)}</div>
       {/if}
     </header>
@@ -494,13 +517,18 @@
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
       {/if}
-      {@const notice = controllerNotice(controller, t)}
-      {#if notice}
-        <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>
-          {notice.text}
-          {#if notice.detail}<small class="detail">{notice.detail}</small>{/if}
-        </p>
-      {/if}
+      {#each devices as device (device.id)}
+        {@const notice = controllerNotice(device, t)}
+        {#if notice}
+          <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>
+            {#if devices.length > 1}<strong>{device.name}:</strong>{/if}
+            {notice.text}
+            {#if notice.detail}<small class="detail">{notice.detail}</small>{/if}
+          </p>
+        {:else if openedDevice === device.id}
+          <p class="notice device-details" role="status">{deviceLabel(device, t)}</p>
+        {/if}
+      {/each}
     {/if}
     {#if status?.recovery && can(role, 'control_race')}
       {@const recovery = status.recovery}
@@ -1086,6 +1114,31 @@
     border-radius: 12px;
     background: var(--paused-bg);
     color: var(--paused-fg);
+  }
+
+  .notice.device-details {
+    background: var(--surface);
+    color: inherit;
+  }
+
+  .devices {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* A dot per device, as small as the dot itself plus room to hit it. */
+  .device-dot {
+    display: inline-flex;
+    padding: 6px;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    min-height: 0;
+  }
+
+  .device-dot[aria-pressed='true'] {
+    background: var(--surface);
   }
 
   .notice.failed {

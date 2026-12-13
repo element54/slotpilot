@@ -4,7 +4,6 @@ import {
   controllerKindKey,
   controllerNotice,
   mainDevice,
-  mainDiagnostics,
   simulated,
 } from './controller';
 import { translate } from './i18n';
@@ -41,27 +40,6 @@ describe('mainDevice', () => {
     expect(mainDevice([relays, legacy])).toBe(legacy);
     expect(mainDevice([relays])).toBeNull();
     expect(mainDevice(undefined)).toBeNull();
-  });
-
-  it('is shown on the track test with its clock and levels', () => {
-    const io = { inputs: [true], outputs: [false] };
-    const main = { device: legacy, clock_ms: 5, io, info: null };
-    const other = {
-      device: { ...legacy, id: 'relays', main: false, state: 'inactive' as const },
-      clock_ms: null,
-      io: null,
-      info: null,
-    };
-    const diagnostics = {
-      track: { id: 'club', name: 'Club' },
-      devices: [other, main],
-      power: [],
-      can_switch: false,
-      latency: [],
-      latency_on: false,
-    };
-    expect(mainDiagnostics(diagnostics)).toBe(main);
-    expect(mainDiagnostics({ ...diagnostics, devices: [other] })).toBeNull();
   });
 });
 

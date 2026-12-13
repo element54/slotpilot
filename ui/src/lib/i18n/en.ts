@@ -1474,6 +1474,8 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.kind.osrp_serial': 'OSRP device (serial)',
   'wiring.kind.osrp_tcp': 'OSRP device (network)',
   'wiring.kind.osrp_ble': 'OSRP device (Bluetooth LE)',
+  'wiring.device_kind': 'Kind',
+  'wiring.level': 'Level',
   'wiring.state': 'Connection',
   'wiring.connected': 'Connected',
   'wiring.board': 'Board',

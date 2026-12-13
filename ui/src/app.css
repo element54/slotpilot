@@ -760,6 +760,31 @@ dl.facts .state-badge {
   color: var(--paused-fg);
 }
 
+/* A device's connection as a dot (lib/deviceStatus.ts): green connected,
+   yellow connecting or under test, red failed, grey not connected. The
+   devices table of the track profile editor, race control's status line
+   and the track test share it. */
+.status-dot {
+  display: inline-block;
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.status-dot.ok {
+  background: var(--running-dot);
+}
+
+.status-dot.warn {
+  background: var(--fuel-low);
+}
+
+.status-dot.error {
+  background: var(--fuel-empty);
+}
+
 /* The head of the race views TV, sport, chronograph and the winner
    screen: logo and session on the left, state and race clock on the right.
    Sizes in the view's draft pixel, --v. */

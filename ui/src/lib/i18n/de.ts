@@ -1491,6 +1491,8 @@ const de = {
   'wiring.kind.osrp_serial': 'OSRP-Gerät (seriell)',
   'wiring.kind.osrp_tcp': 'OSRP-Gerät (Netzwerk)',
   'wiring.kind.osrp_ble': 'OSRP-Gerät (Bluetooth LE)',
+  'wiring.device_kind': 'Art',
+  'wiring.level': 'Pegel',
   'wiring.state': 'Verbindung',
   'wiring.connected': 'Verbunden',
   'wiring.board': 'Platine',
