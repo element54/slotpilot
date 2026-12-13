@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use slotpilot_core::{
-    FinishRule, PauseRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
+    FinishRule, FuelRules, PauseRules, RaceClockOnPause, RaceMode, RaceRules, RunningLapOnPause,
 };
 
 use crate::atomic_file::{write_atomic, write_atomic_new};
@@ -462,7 +462,7 @@ fn default_races() -> Vec<RaceProfile> {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock: RaceClockOnPause::Runs,
             },
-            fuel: None,
+            fuel: Some(FuelRules::default()),
         },
         practice: PracticeSettings::default(),
         qualifying: QualifyingSettings::default(),

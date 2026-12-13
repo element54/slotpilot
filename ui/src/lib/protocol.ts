@@ -33,6 +33,12 @@ export function isRace(kind: SessionKind): boolean {
   return kind === 'race' || kind === 'mini';
 }
 
+/** Whether a run of this kind has tanks if its race profile uses fuel:
+ * races and practice, not qualifying. */
+export function usesFuel(kind: SessionKind): boolean {
+  return kind !== 'qualifying';
+}
+
 /** How a mini race lasts. */
 export type MiniLength = Schemas['MiniLength'];
 

@@ -167,7 +167,7 @@ type StartLightsFile = NonNullable<RaceFile['start_lights']>;
 /** What a car passing start/finish while the lights are red means. */
 type FalseStart = NonNullable<StartLightsFile['false_start']>;
 
-/** Fuel for races; amounts in percent of a full tank. */
+/** Fuel for races and practice; amounts in percent of a full tank. */
 type FuelFile = NonNullable<RaceFile['fuel']>;
 
 type RefuelFile = NonNullable<FuelFile['refuel']>;
@@ -318,12 +318,14 @@ export interface RaceForm {
   meetingFinalists: NumberField;
   /** `none`: the final is one heat. */
   meetingFinalRotation: 'none' | Rotation;
-  /** Races with fuel. */
+  /** Races and practice with fuel. */
   fuel: boolean;
   /** Percent of a full tank per lap. */
   fuelConsumption: NumberField;
   /** Percent at which the tank counts as low. */
   fuelLow: NumberField;
+  /** The tank levels (percent) at which drivers are reminded to refuel. */
+  fuelReminders: NumberField[];
   fuelRefuel: RefuelFile['mode'];
   /** Percent per second. */
   fuelRate: NumberField;
@@ -1383,13 +1385,14 @@ export function newRaceForm(): RaceForm {
     meetingFinalistsLimited: false,
     meetingFinalists: 2,
     meetingFinalRotation: 'none',
-    fuel: false,
-    fuelConsumption: 5,
+    fuel: true,
+    fuelConsumption: 2.5,
     fuelLow: 20,
+    fuelReminders: [20, 10, 5],
     fuelRefuel: 'rate',
-    fuelRate: 10,
+    fuelRate: 15,
     fuelAmount: 50,
-    fuelDelayS: 1,
+    fuelDelayS: 2,
     fuelEmpty: 'laps_do_not_count',
     fuelPenaltyS: 5,
     startLights: false,
@@ -1802,13 +1805,14 @@ function meetingFile(form: RaceForm): MeetingFile | undefined {
 }
 
 function fuelForm(file: FuelFile | null | undefined, form: RaceForm): Partial<RaceForm> {
-  if (!file) return {};
+  if (!file) return { fuel: false };
   const refuel = file.refuel;
   const empty = file.empty_tank;
   return {
     fuel: true,
     fuelConsumption: file.consumption_per_lap,
     fuelLow: file.low_level ?? form.fuelLow,
+    fuelReminders: file.reminders ?? form.fuelReminders,
     fuelRefuel: refuel?.mode ?? form.fuelRefuel,
     fuelRate: refuel?.mode === 'rate' ? refuel.per_second : form.fuelRate,
     fuelAmount: refuel?.mode === 'amount' ? refuel.amount : form.fuelAmount,
@@ -1829,6 +1833,7 @@ function fuelFile(form: RaceForm): FuelFile | null {
   return {
     consumption_per_lap: form.fuelConsumption ?? 0,
     low_level: form.fuelLow ?? 0,
+    reminders: form.fuelReminders.filter((level) => level !== null).sort((a, b) => b - a),
     refuel,
     delay_s: roundSeconds(form.fuelDelayS ?? 0),
     empty_tank:
@@ -1846,6 +1851,13 @@ function fuelProblems(form: RaceForm): Problem[] {
   const problems: Problem[] = [];
   if (!percent(form.fuelConsumption)) problems.push({ key: 'profiles.problem.fuel_consumption' });
   if (!percent(form.fuelLow, true)) problems.push({ key: 'profiles.problem.fuel_low' });
+  const reminders = form.fuelReminders;
+  if (
+    new Set(reminders).size < reminders.length ||
+    !reminders.every((level) => wholeAtLeastOne(level) && level < 100)
+  ) {
+    problems.push({ key: 'profiles.problem.fuel_reminders' });
+  }
   const rate = form.fuelRate;
   const refuelOk =
     form.fuelRefuel === 'rate'

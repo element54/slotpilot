@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { components } from './api-types';
 import {
   isRace,
+  usesFuel,
   parseServerMessage,
   type ClientMessage,
   type RaceCommand,
@@ -97,5 +98,10 @@ describe('isRace', () => {
     expect(isRace('mini')).toBe(true);
     expect(isRace('practice')).toBe(false);
     expect(isRace('qualifying')).toBe(false);
+  });
+
+  it('knows which kinds use fuel', () => {
+    expect((['race', 'mini', 'practice'] as const).every(usesFuel)).toBe(true);
+    expect(usesFuel('qualifying')).toBe(false);
   });
 });

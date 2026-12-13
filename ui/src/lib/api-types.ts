@@ -2597,6 +2597,8 @@ export interface components {
           /** @enum {string} */
           kind: 'fuel_low';
           lane: number;
+          /** Format: int32 */
+          percent: number;
         }
       | {
           /** @enum {string} */
@@ -4682,11 +4684,11 @@ export interface components {
       finish: 'each_driver' | 'after_leader';
       /** @constant */
       format: 'slotpilot.race';
-      /** @description Optional: races with fuel (not practice or qualifying). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop. */
+      /** @description Optional: races and practice with fuel (not qualifying; in practice a lap on an empty tank with a penalty just counts, as there is no total time). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop. */
       fuel?: null | {
         /** @description Percent of a full tank used per lap. The lap that empties the tank counts as usual; empty_tank decides about the laps after it. */
         consumption_per_lap: number;
-        /** @description How long a car must stand at its refuel point before fuel flows. Default: 1. */
+        /** @description How long a car must stand at its refuel point before fuel flows. Default: 2. */
         delay_s?: number;
         /** @description What a lap driven on an empty tank means. laps_do_not_count: it does not count. penalty: it counts, and penalty_s is added to the driver's total time. Default: laps_do_not_count. */
         empty_tank?:
@@ -4699,9 +4701,9 @@ export interface components {
               mode: 'penalty';
               penalty_s: number;
             };
-        /** @description At or below this percentage the tank counts as low and is announced. Default: 20. */
+        /** @description At or below this percentage the displays show the tank as low. Default: 20. */
         low_level?: number;
-        /** @description How a stop fills the tank. rate: per_second percent per second while the car stands. amount: amount percent once per stop. full: a full tank. Default: rate, 10 per second. */
+        /** @description How a stop fills the tank. rate: per_second percent per second while the car stands. amount: amount percent once per stop. full: a full tank. Default: rate, 15 per second. */
         refuel?:
           | {
               /** @constant */
@@ -4717,6 +4719,8 @@ export interface components {
               /** @constant */
               mode: 'full';
             };
+        /** @description The tank levels, in whole percent, at which the driver is reminded to refuel: announced once when the tank drops to the level, again only after refuelling above it. Empty: no reminders. Default: 20, 10 and 5. */
+        reminders?: number[];
       };
       /** @description Optional: a race with more drivers than lanes, driven in heats that race control starts one by one. Missing or null: one driver per lane. Each heat is raced by mode, finish and pause above; results add up over the heats by completed laps, then by the sum of the times at which each heat's last lap was completed. */
       meeting?:
@@ -5630,8 +5634,13 @@ export interface components {
        * @description Race time in milliseconds.
        */
       elapsed_ms: number;
-      /** @description Whether races under the race profile use fuel. */
+      /** @description Whether races and practice under the race profile use fuel. */
       fuel: boolean;
+      /**
+       * @description The tank levels (percent) at which drivers are reminded to refuel;
+       *     empty without fuel.
+       */
+      fuel_reminders: number[];
       /** @description What runs, or is chosen for the next start. */
       kind: components['schemas']['SessionKind'];
       meeting: components['schemas']['Meeting'] | null;

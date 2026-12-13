@@ -437,8 +437,11 @@ pub struct Snapshot {
     /// `fuel` and the rest then come from the status's `mini`.
     pub race_profile: ProfileRef,
     pub mode: Mode,
-    /// Whether races under the race profile use fuel.
+    /// Whether races and practice under the race profile use fuel.
     pub fuel: bool,
+    /// The tank levels (percent) at which drivers are reminded to refuel;
+    /// empty without fuel.
+    pub fuel_reminders: Vec<u8>,
     /// Race time in milliseconds.
     pub elapsed_ms: u64,
     /// Leader first. Before the start, every lane in lane order.
@@ -1122,8 +1125,11 @@ pub enum AnnouncementDto {
         lane: usize,
         position: usize,
     },
+    /// The tank of `lane` dropped to `percent`, one of the race profile's
+    /// reminder levels.
     FuelLow {
         lane: usize,
+        percent: u8,
     },
     FuelEmpty {
         lane: usize,
@@ -1440,6 +1446,7 @@ mod tests {
             },
             mode: Mode::Laps { laps: 10 },
             fuel: true,
+            fuel_reminders: vec![20, 10],
             elapsed_ms: 8_100,
             standings: vec![
                 StandingDto {
@@ -1595,6 +1602,7 @@ mod tests {
                 "race_profile": {"id": "laps-10", "name": "10 laps"},
                 "mode": {"kind": "laps", "laps": 10},
                 "fuel": true,
+                "fuel_reminders": [20, 10],
                 "elapsed_ms": 8100,
                 "standings": [
                     {"lane": 0, "laps": 2, "last_lap_ms": 4100, "best_lap_ms": 4000,

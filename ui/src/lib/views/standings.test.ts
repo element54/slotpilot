@@ -139,7 +139,7 @@ describe('viewRows', () => {
     expect(rows.every((row) => row.gap === null && row.interval === null)).toBe(true);
   });
 
-  it('carries tank and penalty in a race', () => {
+  it('carries the tank in races and practice, the penalty in a race', () => {
     const fuel = {
       percent: 40,
       refuelling: false,
@@ -150,7 +150,8 @@ describe('viewRows', () => {
     };
     const withFuel = [standing(0, 3, { fuel, penalty_ms: 2_000 })];
     expect(viewRows(withFuel, null, 'race')[0]).toMatchObject({ fuel, penalty_ms: 2_000 });
-    expect(viewRows(withFuel, null, 'practice')[0]).toMatchObject({ fuel: null, penalty_ms: 0 });
+    expect(viewRows(withFuel, null, 'practice')[0]).toMatchObject({ fuel, penalty_ms: 0 });
+    expect(viewRows(withFuel, null, 'qualifying')[0]).toMatchObject({ fuel: null });
     const owing = [
       standing(0, 4, {
         stop_and_go: { laps_left: 1, stand_ms: null },

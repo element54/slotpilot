@@ -1,12 +1,13 @@
 //! Which moments of a practice are worth announcing: the start, pauses,
-//! best laps, the time running out and the end.
+//! best laps, fuel, the time running out and the end.
 //!
 //! Practice announces less than a race: no lap times, lead changes or
 //! final laps, only what is worth hearing while drivers find their pace.
 
 use std::time::Duration;
 
-use crate::announce::Announcement;
+use crate::announce::{Announcement, fuel_announcement};
+use crate::fuel::FuelWatch;
 use crate::practice::{Practice, PracticeStanding};
 use crate::race::RaceState;
 use crate::time::Timestamp;
@@ -25,6 +26,7 @@ use crate::time::Timestamp;
 /// - [`Announcement::FastestLap`]: a lap strictly faster than every lap of
 ///   the practice so far; the very first lap only sets the mark, but a
 ///   lane's first lap may beat it.
+/// - Fuel as in a race: the reminder levels and an empty tank.
 /// - [`Announcement::TimeUp`] once the time limit has run out, if there is
 ///   one.
 /// - [`Announcement::RaceOver`] once the practice is over, with the lane
@@ -34,6 +36,7 @@ use crate::time::Timestamp;
 pub struct PracticeAnnouncer {
     /// The laps and best lap last seen of each lane, in lane order.
     lanes: Vec<(usize, Option<Duration>)>,
+    tanks: Vec<FuelWatch>,
     state: RaceState,
     fastest_lap: Option<Duration>,
     time_up: bool,
@@ -55,6 +58,7 @@ impl PracticeAnnouncer {
     fn new(practice: &Practice) -> Self {
         Self {
             lanes: vec![(0, None); practice.standings().len()],
+            tanks: vec![FuelWatch::default(); practice.standings().len()],
             state: practice.state(),
             fastest_lap: None,
             time_up: false,
@@ -107,6 +111,12 @@ impl PracticeAnnouncer {
             *laps = standing.laps;
             *best = standing.best_lap;
         }
+        for (lane, tank) in self.tanks.iter_mut().enumerate() {
+            let notice = practice.fuel(lane, now).and_then(|gauge| tank.see(&gauge));
+            if !standings.iter().any(|s| s.lane == lane && s.finished) {
+                events.extend(notice.map(|notice| fuel_announcement(lane, notice)));
+            }
+        }
         if was == RaceState::Running && state == RaceState::Paused {
             events.push(Announcement::RacePaused);
         }
@@ -124,6 +134,7 @@ impl PracticeAnnouncer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fuel::FuelRules;
     use crate::lap::FirstPass;
     use crate::practice::{PracticeEnd, PracticeRanking, PracticeRules};
     use crate::race::{
@@ -142,6 +153,15 @@ mod tests {
     }
 
     fn practice(lanes: usize, ranking: PracticeRanking, end: PracticeEnd) -> Practice {
+        practice_with(lanes, ranking, end, None)
+    }
+
+    fn practice_with(
+        lanes: usize,
+        ranking: PracticeRanking,
+        end: PracticeEnd,
+        fuel: Option<FuelRules>,
+    ) -> Practice {
         let track = TrackSettings {
             first_pass: FirstPass::CompletesLap,
             lanes: vec![LaneSettings::new(ms(1_500)); lanes],
@@ -153,8 +173,33 @@ mod tests {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock: RaceClockOnPause::Runs,
             },
+            fuel,
         };
         Practice::start(track, rules, START)
+    }
+
+    #[test]
+    fn announces_fuel_reminders_and_an_empty_tank() {
+        let fuel = FuelRules {
+            consumption_per_lap: 45.0,
+            ..FuelRules::default()
+        };
+        let mut p = practice_with(1, PracticeRanking::BestLap, PracticeEnd::Open, Some(fuel));
+        let (mut a, _) = PracticeAnnouncer::start(&p);
+        assert_eq!(pass(&mut p, &mut a, 0, 4_000), []);
+        p.leave(0, t(4_010));
+        let percent = 10;
+        assert_eq!(
+            pass(&mut p, &mut a, 0, 8_000),
+            [Announcement::FuelLow { lane: 0, percent }]
+        );
+        p.leave(0, t(8_010));
+        assert_eq!(
+            pass(&mut p, &mut a, 0, 12_000),
+            [Announcement::FuelEmpty { lane: 0 }]
+        );
+        p.leave(0, t(12_010));
+        assert_eq!(pass(&mut p, &mut a, 0, 16_000), []);
     }
 
     /// Records a pass and returns what the announcer makes of it.

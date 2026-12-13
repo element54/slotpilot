@@ -30,13 +30,15 @@ describe('prepareItems', () => {
   const lanes = [lane(0, 'Anna'), lane(1, 'Max'), lane(2, null)];
 
   it('lists the announcements without times for the drivers on the track', () => {
-    const items = prepareItems(lanes, 'race', speech);
+    const items = prepareItems(lanes, 'race', speech, [20, 5]);
     const de = items.filter((item) => item.language === 'de').map((item) => item.text);
     expect(de).toContain('Start!');
     expect(de).toContain('Max übernimmt die Führung');
     expect(de).toContain('Anna: letzte Runde');
     expect(de).toContain('Rennen beendet. Sieger: Max');
     expect(de).toContain('Max im Ziel, Platz 2');
+    expect(de).toContain('Anna: Tank bei 20 %');
+    expect(de).toContain('Anna: Tank bei 5 %');
     expect(de.some((text) => text.includes('Spur 3'))).toBe(false);
     expect(de.some((text) => /\d,\d/.test(text))).toBe(false);
     expect(new Set(de).size).toBe(de.length);
@@ -46,22 +48,31 @@ describe('prepareItems', () => {
   });
 
   it('takes the short forms chosen and leaves out muted events', () => {
-    const items = prepareItems(lanes, 'race', {
-      ...speech,
-      short: ['fastest_lap', 'finished'],
-      muted: ['lead_change'],
-    });
+    const items = prepareItems(
+      lanes,
+      'race',
+      {
+        ...speech,
+        short: ['fastest_lap', 'finished', 'fuel_low'],
+        muted: ['lead_change'],
+      },
+      [20, 5],
+    );
     const de = items.filter((item) => item.language === 'de').map((item) => item.text);
     expect(de).toContain('Max schnellste Runde');
     expect(de).toContain('Max im Ziel');
+    expect(de.filter((text) => text.startsWith('Anna: Tank'))).toEqual([
+      'Anna: Tank niedrig',
+      'Anna: Tank leer',
+    ]);
     expect(de).not.toContain('Max im Ziel, Platz 2');
     expect(de).not.toContain('Max übernimmt die Führung');
   });
 
   it('prepares nothing when the service does not speak or it is switched off', () => {
-    expect(prepareItems(lanes, 'race', { ...speech, output: 'browser' })).toEqual([]);
-    expect(prepareItems(lanes, 'race', { ...speech, output: 'off' })).toEqual([]);
-    expect(prepareItems(lanes, 'race', { ...speech, prepare: false })).toEqual([]);
+    expect(prepareItems(lanes, 'race', { ...speech, output: 'browser' }, [])).toEqual([]);
+    expect(prepareItems(lanes, 'race', { ...speech, output: 'off' }, [])).toEqual([]);
+    expect(prepareItems(lanes, 'race', { ...speech, prepare: false }, [])).toEqual([]);
   });
 });
 

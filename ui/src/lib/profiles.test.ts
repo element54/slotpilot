@@ -1227,6 +1227,7 @@ describe('fuel', () => {
       {
         consumption_per_lap: 4.5,
         low_level: 15,
+        reminders: [30, 7],
         refuel: { mode: 'rate', per_second: 12 },
         delay_s: 1.5,
         empty_tank: { mode: 'laps_do_not_count' },
@@ -1234,6 +1235,7 @@ describe('fuel', () => {
       {
         consumption_per_lap: 10,
         low_level: 20,
+        reminders: [20, 10, 5],
         refuel: { mode: 'amount', amount: 40 },
         delay_s: 0,
         empty_tank: { mode: 'penalty', penalty_s: 3 },
@@ -1241,6 +1243,7 @@ describe('fuel', () => {
       {
         consumption_per_lap: 5,
         low_level: 0,
+        reminders: [],
         refuel: { mode: 'full' },
         delay_s: 2,
         empty_tank: { mode: 'laps_do_not_count' },
@@ -1258,10 +1261,36 @@ describe('fuel', () => {
     expect(raceFileFrom(form).fuel).toEqual({
       consumption_per_lap: 5,
       low_level: 20,
-      refuel: { mode: 'rate', per_second: 10 },
-      delay_s: 1,
+      reminders: [20, 10, 5],
+      refuel: { mode: 'rate', per_second: 15 },
+      delay_s: 2,
       empty_tank: { mode: 'laps_do_not_count' },
     });
+  });
+
+  it('is on in a new profile', () => {
+    expect(raceFileFrom(newRaceForm()).fuel).toEqual({
+      consumption_per_lap: 2.5,
+      low_level: 20,
+      reminders: [20, 10, 5],
+      refuel: { mode: 'rate', per_second: 15 },
+      delay_s: 2,
+      empty_tank: { mode: 'laps_do_not_count' },
+    });
+  });
+
+  it('writes the reminders from the highest down and checks them', () => {
+    const form = newRaceForm();
+    form.name = 'fuel';
+    form.fuelReminders = [5, 30];
+    expect(raceProblems(form)).toEqual([]);
+    expect(raceFileFrom(form).fuel?.reminders).toEqual([30, 5]);
+    form.fuelReminders = [];
+    expect(raceProblems(form)).toEqual([]);
+    for (const wrong of [[null], [0], [100], [7.5], [10, 10]]) {
+      form.fuelReminders = wrong;
+      expect(raceProblems(form)).toEqual([{ key: 'profiles.problem.fuel_reminders' }]);
+    }
   });
 
   it('checks the numbers when switched on', () => {

@@ -54,6 +54,7 @@ export const shortKinds = [
   'track_record',
   'top_speed',
   'pit_stop',
+  'fuel_low',
   'finished',
   'heat_over',
   'heat_discarded',
@@ -82,6 +83,7 @@ function shortText(
     case 'track_record':
     case 'top_speed':
     case 'pit_stop':
+    case 'fuel_low':
     case 'finished':
     case 'penalty':
     case 'qualifying_run_over':

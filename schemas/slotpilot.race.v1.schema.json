@@ -83,7 +83,7 @@
       }
     },
     "fuel": {
-      "description": "Optional: races with fuel (not practice or qualifying). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
+      "description": "Optional: races and practice with fuel (not qualifying; in practice a lap on an empty tank with a penalty just counts, as there is no total time). Missing or null: no fuel. Amounts are percent of a full tank, the same for every car; every tank is full at the start. A car refuels by standing at its lane's refuel point, as the track profile says: over the start/finish sensor (the pass that brings it there counts as usual), over a refuel sensor of its own or in a refuel zone; after delay_s the tank fills until the car leaves. An amount or a full tank is given once per stop.",
       "oneOf": [
         { "type": "null" },
         {
@@ -98,13 +98,19 @@
               "maximum": 100
             },
             "low_level": {
-              "description": "At or below this percentage the tank counts as low and is announced. Default: 20.",
+              "description": "At or below this percentage the displays show the tank as low. Default: 20.",
               "type": "number",
               "minimum": 0,
               "maximum": 100
             },
+            "reminders": {
+              "description": "The tank levels, in whole percent, at which the driver is reminded to refuel: announced once when the tank drops to the level, again only after refuelling above it. Empty: no reminders. Default: 20, 10 and 5.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "minimum": 1, "maximum": 99 }
+            },
             "refuel": {
-              "description": "How a stop fills the tank. rate: per_second percent per second while the car stands. amount: amount percent once per stop. full: a full tank. Default: rate, 10 per second.",
+              "description": "How a stop fills the tank. rate: per_second percent per second while the car stands. amount: amount percent once per stop. full: a full tank. Default: rate, 15 per second.",
               "type": "object",
               "oneOf": [
                 {
@@ -131,7 +137,7 @@
               ]
             },
             "delay_s": {
-              "description": "How long a car must stand at its refuel point before fuel flows. Default: 1.",
+              "description": "How long a car must stand at its refuel point before fuel flows. Default: 2.",
               "type": "number",
               "minimum": 0
             },

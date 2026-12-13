@@ -3,7 +3,7 @@
   // clock, the fastest lap and the race events beside it. Sizes follow the
   // 1280 × 800 draft and scale with the screen; rows shrink to fit 8 lanes, and
   // more than 8 get dense rows (`denseRows`).
-  import { isRace } from '../lib/protocol';
+  import { isRace, usesFuel } from '../lib/protocol';
   import FuelBar from '../FuelBar.svelte';
   import { formatClock, formatLapTime } from '../lib/format';
   import { laneLabel, laneName } from '../lib/lanes';
@@ -24,7 +24,7 @@
   const fastest = $derived(fastestLap(snapshot.standings));
   const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');
-  const withFuel = $derived(race && snapshot.fuel);
+  const withFuel = $derived(usesFuel(snapshot.kind) && snapshot.fuel);
   const withSpeed = $derived(showsSpeed(snapshot, lanes, speed));
   /** The widths of the columns shown, in draft pixels; the driver's name
    * takes the rest. With speeds, the others give way a little, so that the

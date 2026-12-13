@@ -128,7 +128,7 @@ const de = {
   'announce.lead_change': '{name} übernimmt die Führung',
   'announce.final_lap': '{name}: letzte Runde',
   'announce.finished': '{name} im Ziel, Platz {position}',
-  'announce.fuel_low': '{name}: Tank niedrig',
+  'announce.fuel_low': '{name}: Tank bei {percent} %',
   'announce.fuel_empty': '{name}: Tank leer',
   'announce.false_start': 'Fehlstart: {name}',
   'announce.false_start_aborted': 'Fehlstart: {name}. Start abgebrochen',
@@ -1220,11 +1220,17 @@ const de = {
   'profiles.final_rotation.none': 'ein Lauf',
   'profiles.problem.finalists': 'Die Zahl der Finalisten muss zwischen 1 und {max} liegen.',
   'profiles.fuel': 'Tanken',
-  'profiles.fuel_on': 'Rennen mit Tank',
+  'profiles.fuel_on': 'Rennen und Training mit Tank',
   'profiles.fuel_hint':
     'Werte in Prozent eines vollen Tanks, für alle Autos gleich. Nachgetankt wird, wenn das Auto am Tankpunkt seiner Spur stehen bleibt, den das Streckenprofil festlegt (sonst über dem Start/Ziel-Sensor).',
   'profiles.fuel_consumption': 'Verbrauch je Runde (%)',
-  'profiles.fuel_low': 'Warnung ab (%)',
+  'profiles.fuel_low': 'Anzeige „Tank niedrig“ ab (%)',
+  'profiles.fuel_reminders': 'Erinnerungen ans Tanken',
+  'profiles.fuel_reminders_hint':
+    'Sinkt der Tank auf einen dieser Werte, wird der Fahrer einmal erinnert; nach dem Nachtanken wieder. Ohne Werte gibt es keine Erinnerungen.',
+  'profiles.fuel_reminder': 'Erinnerung {number} (%)',
+  'profiles.fuel_reminder_add': 'Erinnerung hinzufügen',
+  'profiles.fuel_reminder_remove': 'Erinnerung entfernen',
   'profiles.fuel_refuel': 'Nachtanken',
   'profiles.fuel_refuel.rate': 'Füllen, solange das Auto steht',
   'profiles.fuel_refuel.amount': 'Feste Menge je Stopp',
@@ -1238,7 +1244,9 @@ const de = {
   'profiles.fuel_penalty': 'Strafzeit je Runde (s)',
   'profiles.problem.fuel_consumption':
     'Der Verbrauch je Runde muss über 0 und höchstens 100 % sein.',
-  'profiles.problem.fuel_low': 'Die Warnschwelle muss zwischen 0 und 100 % liegen.',
+  'profiles.problem.fuel_low': 'Die Schwelle für „Tank niedrig“ muss zwischen 0 und 100 % liegen.',
+  'profiles.problem.fuel_reminders':
+    'Erinnerungen ans Tanken müssen verschiedene ganze Prozentwerte von 1 bis 99 sein.',
   'profiles.problem.fuel_refuel':
     'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
   'profiles.problem.lights_roll_out': 'Die Schonzeit nach einer Pause darf nicht negativ sein.',
@@ -1342,6 +1350,7 @@ const de = {
   'view.preset_link': 'Link zum Preset „{name}“',
   'view.preset_missing': 'Dieses Preset gibt es nicht (mehr).',
   'view.preset_loading': 'Preset wird geladen …',
+  'announce_short.fuel_low': '{name}: Tank niedrig',
   'announce_short.fastest_lap': '{name} schnellste Runde',
   'announce_short.track_record': 'Bahnrekord für {name}',
   'announce_short.top_speed': 'Top-Speed für {name}',

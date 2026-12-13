@@ -86,6 +86,7 @@
   import { gapLabel, sessionTitle } from './lib/session';
   import {
     isRace,
+    usesFuel,
     type Announcement,
     type RaceCommand as Command,
     type SessionKind,
@@ -278,6 +279,7 @@
       ? null
       : JSON.stringify([
           snapshot.kind,
+          snapshot.fuel_reminders,
           status?.speech,
           snapshot.track.lanes.map((lane) => [
             lane.name,
@@ -291,7 +293,9 @@
     untrack(() => {
       const speech = status?.speech ?? null;
       if (snapshot === null || speech === null) return;
-      prepareSender.update(prepareItems(snapshot.track.lanes, snapshot.kind, speech));
+      prepareSender.update(
+        prepareItems(snapshot.track.lanes, snapshot.kind, speech, snapshot.fuel_reminders),
+      );
     });
   });
   const laneCount = $derived(snapshot?.track.lanes.length ?? 0);
@@ -326,8 +330,8 @@
       !countingDown &&
       (snapshot?.state === 'running' || snapshot?.state === 'paused'),
   );
-  /** Whether the standings show tanks: in a race whose profile uses fuel. */
-  const withFuel = $derived(snapshot != null && isRace(snapshot.kind) && snapshot.fuel);
+  /** Whether the standings show tanks: in a race or practice whose profile uses fuel. */
+  const withFuel = $derived(snapshot != null && usesFuel(snapshot.kind) && snapshot.fuel);
 
   /** What the standings call a lane: its driver, else the lane's name. */
   function lane(index: number): string {

@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use crate::fuel::{FuelNotice, FuelWatch};
 use crate::race::{FinishRule, Race, RaceMode, RaceRules, RaceState, Standing};
 use crate::time::Timestamp;
 
@@ -64,10 +65,12 @@ pub enum Announcement {
         lane: usize,
         position: usize,
     },
-    /// The tank of `lane` has dropped to the low level. Once more only
-    /// after it was refilled above it.
+    /// The tank of `lane` has dropped to `percent`, one of the reminder
+    /// levels of the race profile. Once more only after it was refilled
+    /// above it.
     FuelLow {
         lane: usize,
+        percent: u8,
     },
     /// The tank of `lane` is empty. Once more only after it was refilled.
     FuelEmpty {
@@ -92,7 +95,7 @@ impl Announcement {
             | Announcement::LeadChange { lane }
             | Announcement::FinalLap { lane }
             | Announcement::Finished { lane, .. }
-            | Announcement::FuelLow { lane }
+            | Announcement::FuelLow { lane, .. }
             | Announcement::FuelEmpty { lane } => Some(lane),
         }
     }
@@ -148,8 +151,7 @@ struct SeenLane {
     best_lap: Option<Duration>,
     finished: bool,
     final_lap_announced: bool,
-    fuel_low: bool,
-    fuel_empty: bool,
+    fuel: FuelWatch,
 }
 
 impl Announcer {
@@ -294,13 +296,10 @@ impl Announcer {
             let Some(gauge) = race.fuel(lane, now) else {
                 continue;
             };
-            if gauge.empty && !seen.fuel_empty && !seen.finished {
-                events.push(Announcement::FuelEmpty { lane });
-            } else if gauge.low && !seen.fuel_low && !seen.finished {
-                events.push(Announcement::FuelLow { lane });
+            let notice = seen.fuel.see(&gauge);
+            if !seen.finished {
+                events.extend(notice.map(|notice| fuel_announcement(lane, notice)));
             }
-            seen.fuel_empty = gauge.empty;
-            seen.fuel_low = gauge.low || gauge.empty;
         }
     }
 
@@ -328,6 +327,14 @@ impl Announcer {
                 });
             }
         }
+    }
+}
+
+/// What `notice` about the tank of `lane` is announced as.
+pub(crate) fn fuel_announcement(lane: usize, notice: FuelNotice) -> Announcement {
+    match notice {
+        FuelNotice::Reminder(percent) => Announcement::FuelLow { lane, percent },
+        FuelNotice::Empty => Announcement::FuelEmpty { lane },
     }
 }
 
@@ -931,6 +938,7 @@ mod tests {
         rules.fuel = Some(crate::fuel::FuelRules {
             consumption_per_lap: 30.0,
             low_level: 20.0,
+            reminders: vec![20, 10, 5],
             refuelling: crate::fuel::Refuelling::Full,
             delay: ms(1_000),
             empty_tank: crate::fuel::EmptyTank::LapsDoNotCount,
@@ -963,7 +971,10 @@ mod tests {
         assert_eq!(
             fuel_events,
             [
-                Announcement::FuelLow { lane: 0 },
+                Announcement::FuelLow {
+                    lane: 0,
+                    percent: 10
+                },
                 Announcement::FuelEmpty { lane: 0 }
             ]
         );
@@ -986,6 +997,9 @@ mod tests {
             race.leave(0, t(lap * 4_000 + 10));
         }
         let events = announcer.observe(&race, t(28_010));
-        assert!(events.contains(&Announcement::FuelLow { lane: 0 }));
+        assert!(events.contains(&Announcement::FuelLow {
+            lane: 0,
+            percent: 10
+        }));
     }
 }

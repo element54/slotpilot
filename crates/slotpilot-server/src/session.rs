@@ -3742,6 +3742,7 @@ impl Session {
                     self.pit_leave(lane, at);
                 }
                 match &mut self.heat {
+                    Some(Heat::Practice { practice, .. }) => practice.leave(lane, at),
                     Some(Heat::Race { race, .. }) => race.leave(lane, at),
                     Some(Heat::Meeting { meeting, .. }) => meeting.leave(lane, at),
                     _ => return,
@@ -3804,6 +3805,10 @@ impl Session {
                     self.pit_leave(lane, at);
                 }
                 match &mut self.heat {
+                    Some(Heat::Practice { practice, .. }) if entered => {
+                        practice.enter_refuel_point(lane, at);
+                    }
+                    Some(Heat::Practice { practice, .. }) => practice.leave_refuel_point(lane, at),
                     Some(Heat::Race { race, .. }) if entered => race.enter_refuel_point(lane, at),
                     Some(Heat::Race { race, .. }) => race.leave_refuel_point(lane, at),
                     Some(Heat::Meeting { meeting, .. }) if entered => {
@@ -3864,7 +3869,8 @@ impl Session {
                             finished: s.finished,
                             ..empty_standing(s.lane)
                         };
-                        with_laps(standing, &practice.laps(s.lane))
+                        let standing = with_laps(standing, &practice.laps(s.lane));
+                        with_fuel(standing, practice.fuel(s.lane, now))
                     })
                     .collect(),
             ),
@@ -3947,6 +3953,11 @@ impl Session {
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
             mode: mode(profile.rules.mode),
             fuel: profile.rules.fuel.is_some(),
+            fuel_reminders: profile
+                .rules
+                .fuel
+                .as_ref()
+                .map_or_else(Vec::new, |fuel| fuel.reminders.clone()),
             elapsed_ms,
             standings,
             practice: PracticeDto {
@@ -4868,7 +4879,10 @@ fn announcement_dto(event: Announcement, lane: &dyn Fn(usize) -> usize) -> Annou
             lane: lane(l),
             position,
         },
-        Announcement::FuelLow { lane: l } => AnnouncementDto::FuelLow { lane: lane(l) },
+        Announcement::FuelLow { lane: l, percent } => AnnouncementDto::FuelLow {
+            lane: lane(l),
+            percent,
+        },
         Announcement::FuelEmpty { lane: l } => AnnouncementDto::FuelEmpty { lane: lane(l) },
     }
 }
@@ -6017,11 +6031,44 @@ mod tests {
         profile.rules.fuel = Some(slotpilot_core::FuelRules {
             consumption_per_lap: 45.0,
             low_level: 20.0,
+            reminders: vec![20, 10, 5],
             refuelling: slotpilot_core::Refuelling::Rate { per_second: 10.0 },
             delay: Duration::from_secs(1),
             empty_tank: slotpilot_core::EmptyTank::LapsDoNotCount,
         });
         profile
+    }
+
+    #[test]
+    fn practice_uses_fuel_too_and_refuels_at_a_stop() {
+        let mut setup = Setup::with(vec![track_profile("a", 2)], vec![fuel_profile()]);
+        setup.session.select_kind(SessionKind::Practice).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        let percent = |setup: &Setup| {
+            let snapshot = setup.session.snapshot();
+            let standing = snapshot.standings.iter().find(|s| s.lane == 0);
+            standing.and_then(|s| s.fuel).map(|fuel| fuel.percent)
+        };
+        assert_eq!(percent(&setup), Some(100));
+        setup.pass(0, 4_000);
+        setup.leave(0, 4_010);
+        setup.pass(0, 8_000);
+        assert_eq!(percent(&setup), Some(10));
+        let events = setup.session.take_announcements();
+        assert!(events.contains(&AnnouncementDto::FuelLow {
+            lane: 0,
+            percent: 10
+        }));
+        // 1 s of delay, then 2 s at 10 % a second.
+        setup.leave(0, 11_000);
+        assert_eq!(percent(&setup), Some(30));
+        setup.at(15_000);
+        assert_eq!(percent(&setup), Some(30));
+        // Qualifying stays without fuel.
+        setup.command_at(16_000, Command::Discard).unwrap();
+        setup.session.select_kind(SessionKind::Qualifying).unwrap();
+        setup.command_at(17_000, Command::Start).unwrap();
+        assert_eq!(percent(&setup), None);
     }
 
     #[test]
@@ -6049,7 +6096,10 @@ mod tests {
         assert_eq!(fuel.percent, 0);
         assert_eq!(fuel.laps_left, 0);
         let events = setup.session.take_announcements();
-        assert!(events.contains(&AnnouncementDto::FuelLow { lane: 0 }));
+        assert!(events.contains(&AnnouncementDto::FuelLow {
+            lane: 0,
+            percent: 10
+        }));
         assert!(events.contains(&AnnouncementDto::FuelEmpty { lane: 0 }));
         // The fourth lap was driven on an empty tank and does not count;
         // the car stays on the sensor and refuels.

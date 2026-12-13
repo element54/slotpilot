@@ -1521,6 +1521,7 @@ mod tests {
         rules.race.fuel = Some(crate::fuel::FuelRules {
             consumption_per_lap: 40.0,
             low_level: 20.0,
+            reminders: vec![20],
             refuelling: crate::fuel::Refuelling::Rate { per_second: 10.0 },
             delay: ms(0),
             empty_tank: crate::fuel::EmptyTank::LapsDoNotCount,

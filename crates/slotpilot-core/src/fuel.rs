@@ -34,17 +34,33 @@ pub enum EmptyTank {
     Penalty(Duration),
 }
 
-/// The fuel rules of a race, from the race profile.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The fuel rules of races and practice, from the race profile.
+#[derive(Debug, Clone, PartialEq)]
 pub struct FuelRules {
     /// Percent of a full tank used per lap; above 0.
     pub consumption_per_lap: f64,
     /// At or below this level (percent) the tank counts as low.
     pub low_level: f64,
+    /// The levels (whole percent) at which the driver is reminded to
+    /// refuel, in any order; empty for no reminders.
+    pub reminders: Vec<u8>,
     pub refuelling: Refuelling,
     /// How long a car must stand over the sensor before refuelling begins.
     pub delay: Duration,
     pub empty_tank: EmptyTank,
+}
+
+impl Default for FuelRules {
+    fn default() -> Self {
+        Self {
+            consumption_per_lap: 2.5,
+            low_level: 20.0,
+            reminders: vec![20, 10, 5],
+            refuelling: Refuelling::Rate { per_second: 15.0 },
+            delay: Duration::from_secs(2),
+            empty_tank: EmptyTank::LapsDoNotCount,
+        }
+    }
 }
 
 /// What a tank shows at a moment.
@@ -62,6 +78,46 @@ pub struct FuelGauge {
     pub laps_left: u32,
     /// The race profile's low level, in percent, for gauges that mark it.
     pub low_level: f64,
+    /// The lowest level of [`FuelRules::reminders`] the tank has reached;
+    /// `None` while it is above them all.
+    pub reminder: Option<u8>,
+}
+
+/// What was last seen of a lane's tank, to tell when to remind its driver.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct FuelWatch {
+    reminder: Option<u8>,
+    empty: bool,
+}
+
+/// What a driver is told about the tank.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FuelNotice {
+    /// The tank dropped to this reminder level.
+    Reminder(u8),
+    Empty,
+}
+
+impl FuelWatch {
+    /// What is new in `gauge` since the last call. Of several reminder
+    /// levels passed at once only the lowest is told, and none once the
+    /// tank is empty; refuelling above a level makes it count again.
+    pub(crate) fn see(&mut self, gauge: &FuelGauge) -> Option<FuelNotice> {
+        let seen = std::mem::replace(
+            self,
+            Self {
+                reminder: gauge.reminder,
+                empty: gauge.empty,
+            },
+        );
+        if gauge.empty {
+            return (!seen.empty).then_some(FuelNotice::Empty);
+        }
+        gauge
+            .reminder
+            .filter(|level| seen.reminder.is_none_or(|before| *level < before))
+            .map(FuelNotice::Reminder)
+    }
 }
 
 /// One lane's tank.
@@ -157,6 +213,13 @@ impl Tank {
                 .ceil()
                 .max(0.0) as u32,
             low_level: self.rules.low_level,
+            reminder: self
+                .rules
+                .reminders
+                .iter()
+                .copied()
+                .filter(|reminder| level <= f64::from(*reminder))
+                .min(),
         }
     }
 
@@ -241,6 +304,7 @@ mod tests {
         FuelRules {
             consumption_per_lap: 10.0,
             low_level: 20.0,
+            reminders: vec![20, 10, 5],
             refuelling,
             delay: Duration::from_secs(1),
             empty_tank: EmptyTank::LapsDoNotCount,
@@ -478,5 +542,70 @@ mod tests {
         tank.arrive(at(0));
         assert!(!tank.complete_lap_during_stop(at(500)));
         assert_eq!(tank.level(at(500)), 0.0);
+    }
+
+    #[test]
+    fn reminders_come_once_per_level_and_again_after_refuelling() {
+        let mut tank = Tank::full(FuelRules {
+            consumption_per_lap: 5.0,
+            reminders: vec![5, 20, 10],
+            refuelling: Refuelling::Amount(6.0),
+            delay: Duration::ZERO,
+            ..FuelRules::default()
+        });
+        let mut watch = FuelWatch::default();
+        let mut lap = |tank: &mut Tank| {
+            tank.complete_lap();
+            watch.see(&tank.gauge(at(0)))
+        };
+        // 95 down to 25 %.
+        for _ in 0..15 {
+            assert_eq!(lap(&mut tank), None);
+        }
+        assert_eq!(lap(&mut tank), Some(FuelNotice::Reminder(20)));
+        assert_eq!(lap(&mut tank), None); // 15 %
+        assert_eq!(lap(&mut tank), Some(FuelNotice::Reminder(10)));
+        assert_eq!(lap(&mut tank), Some(FuelNotice::Reminder(5)));
+        tank.arrive(at(0));
+        tank.leave(at(1_000)); // 11 %, above 10 again
+        assert_eq!(watch.see(&tank.gauge(at(1_000))), None);
+        tank.complete_lap(); // 6 %
+        assert_eq!(
+            watch.see(&tank.gauge(at(1_000))),
+            Some(FuelNotice::Reminder(10))
+        );
+        tank.complete_lap(); // 1 %
+        tank.complete_lap(); // empty
+        assert_eq!(watch.see(&tank.gauge(at(1_000))), Some(FuelNotice::Empty));
+        assert_eq!(watch.see(&tank.gauge(at(1_000))), None);
+    }
+
+    #[test]
+    fn several_levels_at_once_make_one_reminder() {
+        let mut tank = Tank::full(FuelRules {
+            consumption_per_lap: 92.0,
+            ..FuelRules::default()
+        });
+        let mut watch = FuelWatch::default();
+        tank.complete_lap();
+        assert_eq!(
+            watch.see(&tank.gauge(at(0))),
+            Some(FuelNotice::Reminder(10))
+        );
+    }
+
+    #[test]
+    fn without_reminder_levels_only_an_empty_tank_is_told() {
+        let mut tank = Tank::full(FuelRules {
+            consumption_per_lap: 90.0,
+            reminders: Vec::new(),
+            ..FuelRules::default()
+        });
+        let mut watch = FuelWatch::default();
+        tank.complete_lap();
+        assert!(tank.gauge(at(0)).low);
+        assert_eq!(watch.see(&tank.gauge(at(0))), None);
+        tank.complete_lap();
+        assert_eq!(watch.see(&tank.gauge(at(0))), Some(FuelNotice::Empty));
     }
 }

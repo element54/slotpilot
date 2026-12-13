@@ -364,7 +364,7 @@ impl RunLog {
                 ..lane_event(lane, moment.laps_of(lane))
             },
             AnnouncementDto::LeadChange { lane }
-            | AnnouncementDto::FuelLow { lane }
+            | AnnouncementDto::FuelLow { lane, .. }
             | AnnouncementDto::FuelEmpty { lane } => lane_event(lane, moment.laps_of(lane)),
             _ => return,
         };

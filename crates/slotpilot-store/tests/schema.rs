@@ -844,6 +844,7 @@ fn schema_and_parser_agree_on_fuel() {
         fuel(json!({
             "consumption_per_lap": 2.5,
             "low_level": 0,
+            "reminders": [],
             "refuel": {"mode": "rate", "per_second": 12.5},
             "delay_s": 0,
             "empty_tank": {"mode": "laps_do_not_count"},
@@ -851,6 +852,7 @@ fn schema_and_parser_agree_on_fuel() {
         fuel(json!({
             "consumption_per_lap": 4,
             "low_level": 100,
+            "reminders": [1, 99, 50],
             "refuel": {"mode": "amount", "amount": 100},
             "delay_s": 1.5,
             "empty_tank": {"mode": "penalty", "penalty_s": 3},
@@ -866,6 +868,11 @@ fn schema_and_parser_agree_on_fuel() {
         fuel(json!({"consumption_per_lap": "5"})),
         fuel(json!({"consumption_per_lap": 5, "low_level": -1})),
         fuel(json!({"consumption_per_lap": 5, "low_level": 101})),
+        fuel(json!({"consumption_per_lap": 5, "reminders": 20})),
+        fuel(json!({"consumption_per_lap": 5, "reminders": [0]})),
+        fuel(json!({"consumption_per_lap": 5, "reminders": [100]})),
+        fuel(json!({"consumption_per_lap": 5, "reminders": [7.5]})),
+        fuel(json!({"consumption_per_lap": 5, "reminders": [20, 20]})),
         fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "rate"}})),
         fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "rate", "per_second": 0}})),
         fuel(json!({"consumption_per_lap": 5, "refuel": {"mode": "amount", "amount": 0}})),

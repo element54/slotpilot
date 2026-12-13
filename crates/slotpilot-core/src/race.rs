@@ -239,7 +239,7 @@ impl Race {
             .map(|lane| Lane {
                 timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
                 finished: false,
-                tank: rules.fuel.map(Tank::full),
+                tank: rules.fuel.clone().map(Tank::full),
                 penalty: Duration::ZERO,
                 lap_clocks: Vec::new(),
                 refuel_point: lane.refuel_point,
@@ -434,7 +434,7 @@ impl Race {
                 RefuelPoint::Nowhere => tank.complete_lap(),
             };
             if !had_fuel {
-                match self.rules.fuel.map(|fuel| fuel.empty_tank) {
+                match self.rules.fuel.as_ref().map(|fuel| fuel.empty_tank) {
                     Some(EmptyTank::Penalty(penalty)) => state.penalty += penalty,
                     _ => {
                         state.timer.uncount_last_lap();
@@ -1616,6 +1616,7 @@ mod tests {
             fuel: Some(FuelRules {
                 consumption_per_lap: 40.0,
                 low_level: 20.0,
+                reminders: vec![20],
                 refuelling: crate::fuel::Refuelling::Rate { per_second: 10.0 },
                 delay: ms(1_000),
                 empty_tank,

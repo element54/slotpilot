@@ -14,7 +14,7 @@ const SAMPLE_EVENTS: Announcement[] = [
   { kind: 'fastest_lap', lane: 0, time_ms: 4_321 },
   { kind: 'lap_completed', lane: 1, lap: 12, time_ms: 4_587 },
   { kind: 'lead_change', lane: 1 },
-  { kind: 'fuel_low', lane: 0 },
+  { kind: 'fuel_low', lane: 0, percent: 10 },
   { kind: 'final_lap', lane: 1 },
   { kind: 'chaos_called', lane: null },
   { kind: 'finished', lane: 1, position: 1 },

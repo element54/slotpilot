@@ -27,8 +27,9 @@ export function saidOnce(event: Announcement, short: boolean): boolean {
   }
 }
 
-/** The events worth preparing for `lanes` (indexes) out of `count`. */
-function events(lanes: number[], count: number): Announcement[] {
+/** The events worth preparing for `lanes` (indexes) out of `count`, with
+ * the tank levels drivers are reminded at. */
+function events(lanes: number[], count: number, reminders: number[]): Announcement[] {
   const general: Announcement[] = [
     { kind: 'race_started' },
     { kind: 'race_restarted' },
@@ -46,7 +47,7 @@ function events(lanes: number[], count: number): Announcement[] {
     { kind: 'race_over', winner: lane },
     { kind: 'lead_change', lane },
     { kind: 'final_lap', lane },
-    { kind: 'fuel_low', lane },
+    ...reminders.map((percent): Announcement => ({ kind: 'fuel_low', lane, percent })),
     { kind: 'fuel_empty', lane },
     { kind: 'stop_and_go_served', lane },
     { kind: 'false_start', lane, aborted: false },
@@ -73,14 +74,15 @@ function events(lanes: number[], count: number): Announcement[] {
 }
 
 /** Whether `event` is said the same every time in the form chosen: no
- * time, and for events with a short form, either that or a position. */
+ * time, and for events with a short form, either that or
+ * a position or tank level. */
 function fixed(event: Announcement, short: boolean): boolean {
   if (hasShortForm(event.kind)) {
     if (short) {
       // One short text for every position or heat.
       return !('position' in event && event.position > 1) && !('heat' in event && event.heat > 1);
     }
-    return event.kind === 'finished' || event.kind === 'qualifying_run_over';
+    return ['finished', 'qualifying_run_over', 'fuel_low'].includes(event.kind);
   }
   return true;
 }
@@ -93,10 +95,11 @@ export function prepareItems(
   lanes: Lane[],
   session: SessionKind,
   speech: SpeechSettings,
+  fuelReminders: number[],
 ): PrepareItem[] {
   if (!speech.prepare || speech.output === 'off' || speech.output === 'browser') return [];
   const driven = lanes.flatMap((lane, index) => (lane.driver === null ? [] : [index]));
-  const wanted = events(driven, lanes.length).filter((event) => {
+  const wanted = events(driven, lanes.length, fuelReminders).filter((event) => {
     if (speech.muted.includes(event.kind)) return false;
     return fixed(event, speech.short.includes(event.kind));
   });

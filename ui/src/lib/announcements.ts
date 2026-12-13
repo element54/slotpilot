@@ -91,9 +91,10 @@ export function announcementText(
       });
     case 'lead_change':
     case 'final_lap':
-    case 'fuel_low':
     case 'fuel_empty':
       return t(`announce.${event.kind}`, { name: name(event.lane) });
+    case 'fuel_low':
+      return t('announce.fuel_low', { name: name(event.lane), percent: event.percent });
     case 'penalty':
       return t('announce.penalty', {
         name: name(event.lane),

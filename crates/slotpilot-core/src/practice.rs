@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use crate::fuel::{FuelGauge, FuelRules};
 use crate::race::{
     ControlError, FinishRule, PauseRules, Race, RaceMode, RacePass, RaceRules, RaceState,
     TrackSettings,
@@ -30,11 +31,15 @@ pub enum PracticeEnd {
 }
 
 /// The rules of a practice, from the race profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PracticeRules {
     pub ranking: PracticeRanking,
     pub end: PracticeEnd,
     pub pause: PauseRules,
+    /// `None` for a practice without fuel. A penalty for laps on an empty
+    /// tank adds to a total time, which practice has none of: such laps
+    /// then just count.
+    pub fuel: Option<FuelRules>,
 }
 
 /// One row of the practice standings.
@@ -91,7 +96,7 @@ impl Practice {
             mode,
             finish_rule: FinishRule::EachDriver,
             pause: rules.pause,
-            fuel: None,
+            fuel: rules.fuel,
         };
         let lanes = vec![LaneLog::default(); track.lanes.len()];
         Self {
@@ -157,6 +162,29 @@ impl Practice {
             let _ = self.race.end(at);
         }
         pass
+    }
+
+    /// The car on `lane` left the start/finish sensor at `at`, see
+    /// [`Race::leave`].
+    pub fn leave(&mut self, lane: usize, at: Timestamp) {
+        self.race.leave(lane, at);
+    }
+
+    /// The car on `lane` reached its refuel point apart from start/finish
+    /// at `at`.
+    pub fn enter_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        self.race.enter_refuel_point(lane, at);
+    }
+
+    /// The car on `lane` left its refuel point apart from start/finish at
+    /// `at`.
+    pub fn leave_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        self.race.leave_refuel_point(lane, at);
+    }
+
+    /// What the tank of `lane` shows at `now`; `None` without fuel.
+    pub fn fuel(&self, lane: usize, now: Timestamp) -> Option<FuelGauge> {
+        self.race.fuel(lane, now)
     }
 
     /// Whether every lane that has driven has finished.
@@ -238,6 +266,7 @@ mod tests {
             ranking,
             end,
             pause: CONTINUE,
+            fuel: None,
         };
         Practice::start(track(lanes, FirstPass::CompletesLap), rules, START)
     }
@@ -282,6 +311,7 @@ mod tests {
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::Open,
             pause: CONTINUE,
+            fuel: None,
         };
         let mut practice = Practice::start(track(1, FirstPass::StartsTiming), rules, START);
         assert_eq!(practice.record(0, t(30_000)), RacePass::Started);
@@ -307,6 +337,7 @@ mod tests {
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::Open,
             pause: CONTINUE,
+            fuel: None,
         };
         let mut practice = Practice::start(track, rules, START);
         assert_eq!(practice.record(0, t(4_000)), RacePass::Lap(ms(4_000)));
@@ -472,6 +503,7 @@ mod tests {
             ranking: PracticeRanking::BestLap,
             end: PracticeEnd::TimeLimit(ms(60_000)),
             pause: CONTINUE,
+            fuel: None,
         };
         let mut practice = Practice::start(track(2, FirstPass::StartsTiming), rules, START);
         practice.record(0, t(1_000));
@@ -520,6 +552,7 @@ mod tests {
                 running_lap: RunningLapOnPause::Restart,
                 ..CONTINUE
             },
+            fuel: None,
         };
         let mut practice = Practice::start(track(1, FirstPass::CompletesLap), rules, START);
         practice.record(0, t(4_000));
@@ -538,6 +571,7 @@ mod tests {
                 race_clock: RaceClockOnPause::Stops,
                 ..CONTINUE
             },
+            fuel: None,
         };
         let mut practice = Practice::start(track(1, FirstPass::CompletesLap), rules, START);
         practice.pause(t(30_000)).unwrap();
@@ -560,5 +594,39 @@ mod tests {
         assert_eq!(practice.pause(t(5_000)), Err(ControlError::Over));
         assert_eq!(practice.resume(t(5_000)), Err(ControlError::Over));
         assert_eq!(practice.elapsed(t(9_000)), ms(4_000));
+    }
+
+    #[test]
+    fn fuel_runs_out_lap_by_lap_and_is_refilled_at_a_stop() {
+        let rules = PracticeRules {
+            ranking: PracticeRanking::BestLap,
+            end: PracticeEnd::Open,
+            pause: CONTINUE,
+            fuel: Some(FuelRules {
+                consumption_per_lap: 50.0,
+                ..FuelRules::default()
+            }),
+        };
+        let mut practice = Practice::start(track(1, FirstPass::CompletesLap), rules, START);
+        let level = |p: &Practice, at| p.fuel(0, t(at)).map(|gauge| gauge.level);
+        assert_eq!(level(&practice, 0), Some(100.0));
+        for at in [4_000, 8_000] {
+            assert_eq!(practice.record(0, t(at)), RacePass::Lap(ms(4_000)));
+            practice.leave(0, t(at + 10));
+        }
+        assert_eq!(
+            practice.record(0, t(12_000)),
+            RacePass::Rejected(RaceRejection::EmptyTank)
+        );
+        assert_eq!(practice.standings()[0].laps, 2);
+        // It stands on: 2 s of delay, then 2 s at 15 % a second.
+        practice.leave(0, t(16_000));
+        assert_eq!(level(&practice, 16_000), Some(30.0));
+        assert!(matches!(practice.record(0, t(20_000)), RacePass::Lap(_)));
+    }
+
+    #[test]
+    fn practice_without_fuel_rules_has_no_tanks() {
+        assert_eq!(open(1).fuel(0, t(0)), None);
     }
 }

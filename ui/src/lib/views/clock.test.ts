@@ -10,6 +10,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     race_profile: { id: 'r', name: 'Race' },
     mode: { kind: 'laps', laps: 40 },
     fuel: false,
+    fuel_reminders: [],
     elapsed_ms: 0,
     standings: [],
     practice: { ranking: 'best_lap', time_limit_ms: null },

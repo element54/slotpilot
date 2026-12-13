@@ -58,6 +58,7 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
       return false;
     case 'lead_change':
       return older.kind === 'lead_change';
+    case 'fuel_low':
     case 'fuel_empty':
       return older.kind === 'fuel_low' && sameLane;
     case 'finished':
@@ -79,7 +80,6 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
     case 'race_restarted':
     case 'time_up':
     case 'final_lap':
-    case 'fuel_low':
     case 'false_start':
     case 'penalty':
     case 'stop_and_go_served':

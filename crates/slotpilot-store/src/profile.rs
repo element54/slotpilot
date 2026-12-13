@@ -4,6 +4,7 @@
 //! without `.json`. Every file names its format and format version, so
 //! later versions can still read it.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::time::Duration;
 
@@ -1425,6 +1426,7 @@ impl RaceProfile {
             ranking: self.practice.ranking,
             end: self.practice.end,
             pause: self.rules.pause,
+            fuel: self.rules.fuel.clone(),
         }
     }
 
@@ -1500,7 +1502,7 @@ impl RaceProfile {
                 },
             },
             meeting: self.meeting.map(MeetingFormatFile::from),
-            fuel: rules.fuel.map(fuel_file),
+            fuel: rules.fuel.clone().map(fuel_file),
             start_lights: self.start_lights.map(|lights| StartLightsFile {
                 race: lights.race,
                 qualifying: lights.qualifying,
@@ -2687,13 +2689,15 @@ fn abort() -> FalseStart {
     FalseStart::Abort
 }
 
-/// Fuel for races; amounts in percent of a full tank.
+/// Fuel for races and practice; amounts in percent of a full tank.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FuelFile {
     consumption_per_lap: f64,
     #[serde(default = "default_low_level")]
     low_level: f64,
+    #[serde(default = "default_reminders")]
+    reminders: Vec<u8>,
     #[serde(default = "default_refuel")]
     refuel: RefuelFile,
     #[serde(default = "default_refuel_delay")]
@@ -2718,20 +2722,33 @@ enum EmptyTankFile {
     Penalty { penalty_s: f64 },
 }
 
+// What a file leaves out is as in the core's default rules.
+
 fn default_low_level() -> f64 {
-    20.0
+    FuelRules::default().low_level
+}
+
+fn default_reminders() -> Vec<u8> {
+    FuelRules::default().reminders
 }
 
 fn default_refuel() -> RefuelFile {
-    RefuelFile::Rate { per_second: 10.0 }
+    fuel_file(FuelRules::default()).refuel
 }
 
 fn default_refuel_delay() -> f64 {
-    1.0
+    FuelRules::default().delay.as_secs_f64()
 }
 
 fn default_empty_tank() -> EmptyTankFile {
-    EmptyTankFile::LapsDoNotCount {}
+    fuel_file(FuelRules::default()).empty_tank
+}
+
+/// Whether the reminder levels are whole percents from 1 to 99, none of
+/// them twice.
+fn valid_reminders(reminders: &[u8]) -> bool {
+    let distinct: BTreeSet<_> = reminders.iter().collect();
+    distinct.len() == reminders.len() && reminders.iter().all(|level| (1..100).contains(level))
 }
 
 /// A percentage above 0 and at most a full tank.
@@ -2747,6 +2764,11 @@ fn fuel_rules(file: FuelFile) -> Result<FuelRules, ProfileError> {
     }
     if !(file.low_level.is_finite() && (0.0..=FULL_TANK).contains(&file.low_level)) {
         return Err(invalid("fuel: low_level must be from 0 to 100"));
+    }
+    if !valid_reminders(&file.reminders) {
+        return Err(invalid(
+            "fuel: reminders must be different whole percents from 1 to 99",
+        ));
     }
     let refuelling = match file.refuel {
         RefuelFile::Rate { per_second } if per_second.is_finite() && per_second > 0.0 => {
@@ -2774,6 +2796,7 @@ fn fuel_rules(file: FuelFile) -> Result<FuelRules, ProfileError> {
     Ok(FuelRules {
         consumption_per_lap: file.consumption_per_lap,
         low_level: file.low_level,
+        reminders: file.reminders,
         refuelling,
         delay,
         empty_tank,
@@ -2784,6 +2807,7 @@ fn fuel_file(rules: FuelRules) -> FuelFile {
     FuelFile {
         consumption_per_lap: rules.consumption_per_lap,
         low_level: rules.low_level,
+        reminders: rules.reminders,
         refuel: match rules.refuelling {
             Refuelling::Rate { per_second } => RefuelFile::Rate { per_second },
             Refuelling::Amount(amount) => RefuelFile::Amount { amount },
@@ -4820,8 +4844,9 @@ mod tests {
             Some(FuelRules {
                 consumption_per_lap: 4.5,
                 low_level: 20.0,
-                refuelling: Refuelling::Rate { per_second: 10.0 },
-                delay: Duration::from_secs(1),
+                reminders: vec![20, 10, 5],
+                refuelling: Refuelling::Rate { per_second: 15.0 },
+                delay: Duration::from_secs(2),
                 empty_tank: EmptyTank::LapsDoNotCount,
             })
         );
@@ -4834,6 +4859,7 @@ mod tests {
         value["fuel"] = json!({
             "consumption_per_lap": 10,
             "low_level": 0,
+            "reminders": [30, 7],
             "refuel": {"mode": "amount", "amount": 40},
             "delay_s": 0,
             "empty_tank": {"mode": "penalty", "penalty_s": 2.5},
@@ -4843,6 +4869,7 @@ mod tests {
             Some(FuelRules {
                 consumption_per_lap: 10.0,
                 low_level: 0.0,
+                reminders: vec![30, 7],
                 refuelling: Refuelling::Amount(40.0),
                 delay: Duration::ZERO,
                 empty_tank: EmptyTank::Penalty(Duration::from_millis(2_500)),
@@ -4856,12 +4883,22 @@ mod tests {
     }
 
     #[test]
+    fn practice_uses_the_fuel_of_the_profile() {
+        assert_eq!(race(race_json()).unwrap().practice_rules().fuel, None);
+        let mut value = race_json();
+        value["fuel"] = json!({"consumption_per_lap": 4.5});
+        let profile = race(value).unwrap();
+        assert_eq!(profile.practice_rules().fuel, profile.rules.fuel);
+    }
+
+    #[test]
     fn fuel_survives_writing_and_reading() {
         for fuel in [
             json!({"consumption_per_lap": 3}),
             json!({
                 "consumption_per_lap": 7.5,
                 "low_level": 15,
+                "reminders": [],
                 "refuel": {"mode": "full"},
                 "delay_s": 2,
                 "empty_tank": {"mode": "penalty", "penalty_s": 3},

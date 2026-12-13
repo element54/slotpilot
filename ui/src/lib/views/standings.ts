@@ -3,6 +3,7 @@
 
 import {
   isRace,
+  usesFuel,
   type Fuel,
   type Gap,
   type NextChange,
@@ -98,7 +99,7 @@ export function viewRows(
       interval: race && above !== null ? gapBetween(above, standing) : null,
       fastest: fastest !== null && standing.best_lap_ms === fastest.ms,
       newBest: standing.last_lap_ms !== null && standing.last_lap_ms === standing.best_lap_ms,
-      fuel: race ? standing.fuel : null,
+      fuel: usesFuel(kind) ? standing.fuel : null,
       penalty_ms: race ? standing.penalty_ms : 0,
       laps_deducted: standing.laps_deducted,
       disqualified: standing.disqualified,

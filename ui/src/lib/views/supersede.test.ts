@@ -55,9 +55,19 @@ describe('supersedes', () => {
     expect(supersedes(lead(1), lead(0))).toBe(true);
   });
 
+  it('keeps only the newest fuel reminder of a lane', () => {
+    const low = (lane: number, percent: number) => ({ kind: 'fuel_low', lane, percent }) as const;
+    expect(supersedes(low(0, 5), low(0, 10))).toBe(true);
+    expect(supersedes(low(1, 5), low(0, 10))).toBe(false);
+  });
+
   it('drops a low tank once it is empty and the final lap once finished', () => {
-    expect(supersedes({ kind: 'fuel_empty', lane: 0 }, { kind: 'fuel_low', lane: 0 })).toBe(true);
-    expect(supersedes({ kind: 'fuel_empty', lane: 1 }, { kind: 'fuel_low', lane: 0 })).toBe(false);
+    expect(
+      supersedes({ kind: 'fuel_empty', lane: 0 }, { kind: 'fuel_low', lane: 0, percent: 10 }),
+    ).toBe(true);
+    expect(
+      supersedes({ kind: 'fuel_empty', lane: 1 }, { kind: 'fuel_low', lane: 0, percent: 10 }),
+    ).toBe(false);
     expect(
       supersedes({ kind: 'finished', lane: 0, position: 1 }, { kind: 'final_lap', lane: 0 }),
     ).toBe(true);
@@ -86,7 +96,7 @@ describe('supersedes', () => {
       expect(supersedes(over, older)).toBe(true);
     }
     expect(supersedes(over, { kind: 'final_lap', lane: 0 })).toBe(true);
-    expect(supersedes(over, { kind: 'fuel_low', lane: 0 })).toBe(true);
+    expect(supersedes(over, { kind: 'fuel_low', lane: 0, percent: 10 })).toBe(true);
     expect(supersedes({ kind: 'heat_over', heat: 1 }, fastest(0))).toBe(true);
     expect(supersedes({ kind: 'meeting_over', winner: null }, lead(0))).toBe(true);
     expect(supersedes(over, { kind: 'finished', lane: 0, position: 1 })).toBe(false);

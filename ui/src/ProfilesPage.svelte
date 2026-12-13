@@ -1532,6 +1532,54 @@
                   </label>
                 </div>
               {/if}
+              <h4>{t('profiles.fuel_reminders')}</h4>
+              <p class="hint">{t('profiles.fuel_reminders_hint')}</p>
+              {#if race.fuelReminders.length > 0}
+                <div class="table-frame fit">
+                  <table class="rule-table">
+                    <tbody>
+                      {#each race.fuelReminders as level, index (index)}
+                        {@const label = t('profiles.fuel_reminder', { number: index + 1 })}
+                        <tr>
+                          <th scope="row">{label}</th>
+                          <td>
+                            <input
+                              type="number"
+                              min="1"
+                              max="99"
+                              step="1"
+                              aria-label={label}
+                              value={level ?? ''}
+                              oninput={(e) =>
+                                (race.fuelReminders[index] = numberOf(e.currentTarget))}
+                            />
+                          </td>
+                          <td>
+                            <div class="row-actions">
+                              <IconButton
+                                icon={Trash}
+                                label={t('profiles.fuel_reminder_remove')}
+                                onclick={() =>
+                                  (race.fuelReminders = race.fuelReminders.filter(
+                                    (_, i) => i !== index,
+                                  ))}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {/if}
+              <div>
+                <button
+                  type="button"
+                  onclick={() => (race.fuelReminders = [...race.fuelReminders, null])}
+                >
+                  <Plus />{t('profiles.fuel_reminder_add')}
+                </button>
+              </div>
             {/if}
           </fieldset>
           <fieldset>
