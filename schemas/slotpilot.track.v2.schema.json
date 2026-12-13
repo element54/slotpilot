@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "SlotPilot track profile, format version 2",
-  "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16); no input or output of a device is used twice; and all devices together have at most 16 start lights.",
+  "description": "Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice; and all devices together have at most 16 start lights.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "version", "name", "grid", "devices", "lanes"],
@@ -114,7 +114,7 @@
           "pattern": "\\S"
         },
         "main": {
-          "description": "Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock (checked by the service; every connection kind so far has one). Missing: false.",
+          "description": "Whether this is the main device, whose clock times the race. Exactly one device of the profile is, and it must have a clock: every connection kind but adalight has one. Missing: false.",
           "type": "boolean",
           "default": false
         },
@@ -128,17 +128,121 @@
           "$ref": "#/$defs/controller"
         },
         "start_lights": {
-          "description": "Start lights on this device, switched in step with the start lights on screen. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
+          "description": "Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
           "type": "array",
           "default": [],
           "maxItems": 16,
           "items": { "$ref": "#/$defs/startLight" }
         }
+      },
+      "if": {
+        "required": ["connection"],
+        "properties": {
+          "connection": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "adalight" } }
+          }
+        }
+      },
+      "then": {
+        "required": ["start_lights"],
+        "properties": {
+          "main": { "const": false },
+          "start_lights": {
+            "minItems": 1,
+            "maxItems": 1,
+            "items": { "$ref": "#/$defs/startLightLeds" }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "start_lights": { "items": { "$ref": "#/$defs/startLightOutputs" } }
+        }
       }
     },
     "startLight": {
       "description": "A start light, told apart by kind.",
-      "oneOf": [{ "$ref": "#/$defs/startLightOutputs" }]
+      "oneOf": [{ "$ref": "#/$defs/startLightOutputs" }, { "$ref": "#/$defs/startLightLeds" }]
+    },
+    "startLightLeds": {
+      "description": "A start light of addressable LEDs, the only one of an LED light (connection kind adalight). Each lamp is a list of LEDs, numbered from 1 as seen from the front, row by row from the top left (a strip from its start), however they are wired; an LED may belong to several lamps. At least one lamp has an LED (checked by the service). The colours are fixed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "shape"],
+      "properties": {
+        "kind": { "const": "leds" },
+        "shape": {
+          "description": "How the LEDs are laid out and wired: a strip, or a matrix of rows wired one after the other from the start corner (seen from the front), every other row the other way with zigzag.",
+          "$ref": "#/$defs/ledShape"
+        },
+        "red": {
+          "description": "The LEDs of each red light in the order they come on, one per second during the countdown; all go out at the start. An empty list is a red light without LEDs. Missing: none.",
+          "type": "array",
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/ledLamp" }
+        },
+        "green": {
+          "description": "On for a few seconds after the start.",
+          "$ref": "#/$defs/ledLamp"
+        },
+        "yellow": {
+          "description": "On during a pause or chaos.",
+          "$ref": "#/$defs/ledLamp"
+        },
+        "yellow_blinks": {
+          "description": "Whether yellow flashes once a second rather than staying on. Missing: it flashes.",
+          "type": "boolean",
+          "default": true
+        },
+        "brightness": {
+          "description": "In percent of full brightness. Missing: 50.",
+          "type": "integer",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "ledLamp": {
+      "description": "The LEDs of a lamp, each once.",
+      "type": "array",
+      "maxItems": 1024,
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 1, "maximum": 1024 }
+    },
+    "ledShape": {
+      "description": "How the LEDs are laid out and wired, told apart by kind.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "leds"],
+          "properties": {
+            "kind": { "const": "strip" },
+            "leds": { "type": "integer", "minimum": 1, "maximum": 1024 }
+          }
+        },
+        {
+          "description": "At most 1024 LEDs in all (checked by the service).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "rows", "columns", "start", "zigzag"],
+          "properties": {
+            "kind": { "const": "matrix" },
+            "rows": { "type": "integer", "minimum": 1, "maximum": 1024 },
+            "columns": { "type": "integer", "minimum": 1, "maximum": 1024 },
+            "start": {
+              "description": "The corner the first LED is in, seen from the front.",
+              "enum": ["top_left", "top_right", "bottom_left", "bottom_right"]
+            },
+            "zigzag": {
+              "description": "Whether every other row is wired the other way; else all rows run the same way.",
+              "type": "boolean"
+            }
+          }
+        }
+      ]
     },
     "startLightOutputs": {
       "description": "A start light of lamps on the device's outputs. Each lamp is optional, but at least one is needed.",
@@ -179,7 +283,7 @@
       }
     },
     "controller": {
-      "description": "How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE.",
+      "description": "How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port.",
       "oneOf": [
         {
           "type": "object",
@@ -298,6 +402,43 @@
           "required": ["kind"],
           "properties": {
             "kind": { "const": "rpi_gpio" }
+          }
+        },
+        {
+          "description": "A start light of addressable LEDs behind a controller that speaks the Adalight protocol, such as WLED. It has no inputs, no outputs and no clock, so it cannot be the main device.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "adalight" },
+            "port": {
+              "description": "The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "baud": {
+              "description": "The speed of the serial port. Missing: 115200.",
+              "enum": [
+                115200, 230400, 250000, 460800, 500000, 576000, 921600, 1000000, 1500000, 2000000
+              ],
+              "default": 115200
+            },
+            "switch_wled": {
+              "description": "Whether the controller runs WLED and is switched to baud on connecting, which WLED can for every speed but 250000 and 2000000. Missing: false, it must listen at baud by itself.",
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "if": {
+            "required": ["switch_wled"],
+            "properties": { "switch_wled": { "const": true } }
+          },
+          "then": {
+            "properties": {
+              "baud": {
+                "enum": [115200, 230400, 460800, 500000, 576000, 921600, 1000000, 1500000]
+              }
+            }
           }
         }
       ]

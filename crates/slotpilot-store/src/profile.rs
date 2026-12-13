@@ -79,6 +79,27 @@ pub const MAX_START_LIGHTS: usize = 16;
 /// The most red lights a start light has: those of the countdown.
 pub const MAX_RED_LIGHTS: usize = slotpilot_core::start_lights::RED_LIGHTS as usize;
 
+/// The most LEDs an LED start light has: a matrix of 32 × 32. At the
+/// usual speed a picture of it then takes a quarter of a second.
+pub const MAX_LEDS: u16 = 1024;
+
+/// How bright an LED start light is unless it says otherwise, in percent:
+/// half, as many LEDs at full brightness take more than a USB port gives.
+pub const LED_BRIGHTNESS: u8 = 50;
+
+/// The speeds an LED light's serial port may have, in baud, the first one
+/// the usual.
+pub const LED_BAUDS: [u32; 10] = [
+    115_200, 230_400, 250_000, 460_800, 500_000, 576_000, 921_600, 1_000_000, 1_500_000, 2_000_000,
+];
+
+/// The speeds WLED can be switched to, as `slotpilot_cc_adalight::wled`
+/// knows them, which this crate cannot depend on (the server tests that
+/// they agree).
+pub const WLED_BAUDS: [u32; 8] = [
+    115_200, 230_400, 460_800, 500_000, 576_000, 921_600, 1_000_000, 1_500_000,
+];
+
 /// What a device's id must look like, as errors say it.
 const DEVICE_ID_RULE: &str = "a device id is 1 to 32 lower-case letters, digits, '-' or '_', \
                               starting with a letter or digit";
@@ -236,9 +257,136 @@ pub enum StartLight {
         /// Whether yellow flashes rather than staying on.
         yellow_blinks: bool,
     },
+    /// LEDs behind an LED light controller ([`ControllerChoice::Adalight`]),
+    /// which has exactly one such light and nothing else.
+    Leds(LedLight),
+}
+
+/// A start light of addressable LEDs. A lamp is the cells that show it,
+/// numbered from 1 as seen from the front: row by row from the top left (a
+/// strip is one row from its start). A cell may belong to several lamps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LedLight {
+    pub shape: LedShape,
+    /// The cells of each red light, up to [`MAX_RED_LIGHTS`], in the order
+    /// they come on.
+    pub red: Vec<Vec<u16>>,
+    pub green: Vec<u16>,
+    pub yellow: Vec<u16>,
+    /// Whether yellow flashes rather than staying on.
+    pub yellow_blinks: bool,
+    /// In percent, 1 to 100.
+    pub brightness: u8,
+}
+
+/// How the LEDs are laid out and wired.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum LedShape {
+    /// LEDs in a line.
+    Strip { leds: u16 },
+    /// Rows of LEDs wired one after the other.
+    Matrix {
+        rows: u16,
+        columns: u16,
+        /// Where the first LED is, seen from the front; the rows follow
+        /// each other from there.
+        start: Corner,
+        /// Every other row runs the other way, else all the same way.
+        zigzag: bool,
+    },
+}
+
+/// A corner of a matrix, seen from the front.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl LedShape {
+    /// How many LEDs it has.
+    pub fn count(self) -> usize {
+        match self {
+            LedShape::Strip { leds } => usize::from(leds),
+            LedShape::Matrix { rows, columns, .. } => usize::from(rows) * usize::from(columns),
+        }
+    }
+
+    /// The cell of every LED, counting from 1, in the order they are wired.
+    pub fn wired_cells(self) -> Vec<u16> {
+        match self {
+            LedShape::Strip { leds } => (1..=leds).collect(),
+            LedShape::Matrix {
+                rows,
+                columns,
+                start,
+                zigzag,
+            } => {
+                let up = matches!(start, Corner::BottomLeft | Corner::BottomRight);
+                let left = matches!(start, Corner::TopRight | Corner::BottomRight);
+                (0..rows)
+                    .flat_map(|line| {
+                        let row = if up { rows - 1 - line } else { line };
+                        let leftwards = left != (zigzag && line % 2 == 1);
+                        (0..columns).map(move |step| {
+                            let column = if leftwards { columns - 1 - step } else { step };
+                            row * columns + column + 1
+                        })
+                    })
+                    .collect()
+            }
+        }
+    }
+}
+
+impl LedLight {
+    /// Checks its size, its lamps' cells and its brightness.
+    fn check(&self) -> Result<(), String> {
+        let count = self.shape.count();
+        if count == 0 || count > usize::from(MAX_LEDS) {
+            return Err(format!("has 1 to {MAX_LEDS} LEDs, not {count}"));
+        }
+        if !(1..=100).contains(&self.brightness) {
+            return Err("brightness must be 1 to 100".into());
+        }
+        if self.red.len() > MAX_RED_LIGHTS {
+            return Err(format!("has at most {MAX_RED_LIGHTS} red lights"));
+        }
+        let lamps = || self.red.iter().chain([&self.green, &self.yellow]);
+        for lamp in lamps() {
+            let mut seen = vec![false; count];
+            for &cell in lamp {
+                let Some(seen) = usize::from(cell)
+                    .checked_sub(1)
+                    .and_then(|index| seen.get_mut(index))
+                else {
+                    return Err(format!("has LEDs 1 to {count}, not {cell}"));
+                };
+                if std::mem::replace(seen, true) {
+                    return Err(format!("names LED {cell} twice in one lamp"));
+                }
+            }
+        }
+        if lamps().all(Vec::is_empty) {
+            return Err("needs at least one light".into());
+        }
+        Ok(())
+    }
 }
 
 impl StartLight {
+    /// Whether yellow flashes rather than staying on.
+    pub fn yellow_blinks(&self) -> bool {
+        match self {
+            StartLight::Outputs { yellow_blinks, .. } => *yellow_blinks,
+            StartLight::Leds(light) => light.yellow_blinks,
+        }
+    }
+
     /// Its outputs, each with what it is for in messages.
     fn outputs(&self) -> Vec<(&'static str, LampOutput)> {
         match self {
@@ -250,6 +398,7 @@ impl StartLight {
                 .chain(green.map(|lamp| ("green start light", lamp)))
                 .chain(yellow.map(|lamp| ("yellow start light", lamp)))
                 .collect(),
+            StartLight::Leds(_) => Vec::new(),
         }
     }
 }
@@ -401,6 +550,17 @@ pub enum ControllerChoice {
     OsrpBle { uid: String, watchdog_ms: u32 },
     /// The GPIO pins of the Raspberry Pi the service runs on.
     RpiGpio,
+    /// A start light of addressable LEDs on the serial port `port`, behind
+    /// a controller that speaks the Adalight protocol. It has no inputs,
+    /// no outputs and no clock.
+    Adalight {
+        port: String,
+        /// One of [`LED_BAUDS`].
+        baud: u32,
+        /// It runs WLED and is switched to `baud` on connecting, which
+        /// must then be one of [`WLED_BAUDS`].
+        switch_wled: bool,
+    },
 }
 
 /// What kind of controller it is, named as a track profile's device names
@@ -423,6 +583,9 @@ pub enum ControllerKind {
     OsrpBle,
     /// The GPIO pins of the Raspberry Pi the service runs on.
     RpiGpio,
+    /// An LED start light that speaks the Adalight protocol on a serial
+    /// port.
+    Adalight,
 }
 
 /// The port an OSRP device listens on unless configured otherwise
@@ -617,6 +780,28 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                 watchdog_ms: osrp_watchdog(watchdog_s)?,
             },
             ControllerFile::RpiGpio {} => ControllerChoice::RpiGpio,
+            ControllerFile::Adalight {
+                port,
+                baud,
+                switch_wled,
+            } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("an LED light needs a port".into());
+                }
+                let baud = baud.unwrap_or(LED_BAUDS[0]);
+                if !LED_BAUDS.contains(&baud) {
+                    return Err(format!("an LED light has no speed of {baud} baud"));
+                }
+                if switch_wled && !WLED_BAUDS.contains(&baud) {
+                    return Err(format!("WLED cannot be switched to {baud} baud"));
+                }
+                ControllerChoice::Adalight {
+                    port: port.to_owned(),
+                    baud,
+                    switch_wled,
+                }
+            }
         })
     }
 }
@@ -632,6 +817,7 @@ impl ControllerChoice {
             ControllerChoice::OsrpTcp { .. } => ControllerKind::OsrpTcp,
             ControllerChoice::OsrpBle { .. } => ControllerKind::OsrpBle,
             ControllerChoice::RpiGpio => ControllerKind::RpiGpio,
+            ControllerChoice::Adalight { .. } => ControllerKind::Adalight,
         }
     }
 
@@ -641,7 +827,7 @@ impl ControllerChoice {
     }
 
     /// Whether it has a clock of its own, which the main device of a track
-    /// needs to time the race. Every kind so far has one.
+    /// needs to time the race. Every kind but an LED light has one.
     pub fn has_clock(&self) -> bool {
         matches!(
             self,
@@ -655,9 +841,16 @@ impl ControllerChoice {
         )
     }
 
-    /// The input numbers the controller may have.
+    /// Whether it is an LED start light, which has one start light of LEDs
+    /// and no pins.
+    pub fn is_led_light(&self) -> bool {
+        matches!(self, ControllerChoice::Adalight { .. })
+    }
+
+    /// The input numbers the controller may have; none for an LED light.
     fn inputs(&self) -> std::ops::RangeInclusive<u8> {
         match self {
+            ControllerChoice::Adalight { .. } => std::ops::RangeInclusive::new(1, 0),
             ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
             ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_INPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
@@ -665,9 +858,10 @@ impl ControllerChoice {
         }
     }
 
-    /// The output numbers the controller may have.
+    /// The output numbers the controller may have; none for an LED light.
     fn outputs(&self) -> std::ops::RangeInclusive<u8> {
         match self {
+            ControllerChoice::Adalight { .. } => std::ops::RangeInclusive::new(1, 0),
             ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
             ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_OUTPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
@@ -1604,6 +1798,25 @@ enum StartLightFile {
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         yellow_blinks: bool,
     },
+    Leds {
+        shape: LedShape,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        red: Vec<Vec<u16>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        green: Vec<u16>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        yellow: Vec<u16>,
+        /// Missing: it blinks.
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        yellow_blinks: bool,
+        /// Missing: [`LED_BRIGHTNESS`].
+        #[serde(default = "led_brightness")]
+        brightness: u8,
+    },
+}
+
+fn led_brightness() -> u8 {
+    LED_BRIGHTNESS
 }
 
 impl StartLightFile {
@@ -1620,6 +1833,21 @@ impl StartLightFile {
                 yellow,
                 yellow_blinks,
             },
+            StartLightFile::Leds {
+                shape,
+                red,
+                green,
+                yellow,
+                yellow_blinks,
+                brightness,
+            } => StartLight::Leds(LedLight {
+                shape,
+                red,
+                green,
+                yellow,
+                yellow_blinks,
+                brightness,
+            }),
         }
     }
 
@@ -1635,6 +1863,14 @@ impl StartLightFile {
                 green: *green,
                 yellow: *yellow,
                 yellow_blinks: *yellow_blinks,
+            },
+            StartLight::Leds(light) => StartLightFile::Leds {
+                shape: light.shape,
+                red: light.red.clone(),
+                green: light.green.clone(),
+                yellow: light.yellow.clone(),
+                yellow_blinks: light.yellow_blinks,
+                brightness: light.brightness,
             },
         }
     }
@@ -1681,6 +1917,15 @@ enum ControllerFile {
         watchdog_s: Option<f64>,
     },
     RpiGpio {},
+    Adalight {
+        port: String,
+        /// Missing: the first of [`LED_BAUDS`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        baud: Option<u32>,
+        /// Missing: it stays at the speed it has.
+        #[serde(default, skip_serializing_if = "is_false")]
+        switch_wled: bool,
+    },
 }
 
 impl ControllerFile {
@@ -1724,6 +1969,15 @@ impl ControllerFile {
                 watchdog_s: osrp_watchdog_s(*watchdog_ms),
             },
             ControllerChoice::RpiGpio => ControllerFile::RpiGpio {},
+            ControllerChoice::Adalight {
+                port,
+                baud,
+                switch_wled,
+            } => ControllerFile::Adalight {
+                port: port.clone(),
+                baud: (*baud != LED_BAUDS[0]).then_some(*baud),
+                switch_wled: *switch_wled,
+            },
         }
     }
 }
@@ -1903,9 +2157,28 @@ fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>, ProfileEr
             .into_iter()
             .map(StartLightFile::light)
             .collect();
+        if connection.is_led_light() && !matches!(start_lights[..], [StartLight::Leds(_)]) {
+            return Err(invalid(format!(
+                "device \"{id}\": an LED light has exactly one start light, of LEDs"
+            )));
+        }
         for (index, light) in start_lights.iter().enumerate() {
             let number = index + 1;
-            let StartLight::Outputs { red, .. } = light;
+            let red = match light {
+                StartLight::Outputs { red, .. } => red,
+                StartLight::Leds(_) if !connection.is_led_light() => {
+                    return Err(invalid(format!(
+                        "device \"{id}\": start light {number} is of LEDs, which only an LED \
+                         light has"
+                    )));
+                }
+                StartLight::Leds(light) => {
+                    light.check().map_err(|message| {
+                        invalid(format!("device \"{id}\": the start light {message}"))
+                    })?;
+                    continue;
+                }
+            };
             if red.len() > MAX_RED_LIGHTS {
                 return Err(invalid(format!(
                     "device \"{id}\": start light {number} has at most {MAX_RED_LIGHTS} red lights"
@@ -1978,7 +2251,7 @@ fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
     use ControllerChoice::*;
     fn port(choice: &ControllerChoice) -> Option<&str> {
         match choice {
-            LegacyDue { port } | OsrpSerial { port, .. } => Some(port),
+            LegacyDue { port } | OsrpSerial { port, .. } | Adalight { port, .. } => Some(port),
             _ => None,
         }
     }
@@ -2071,6 +2344,12 @@ fn check_wiring(
     let mut outputs: Vec<(DeviceId, u8)> = Vec::new();
     let mut use_input = |pin: InputPin, what: &str| {
         let range = device(pin.device, what)?.connection.inputs();
+        if range.is_empty() {
+            return Err(invalid(format!(
+                "{what}: device \"{}\" has no inputs",
+                pin.device
+            )));
+        }
         if !range.contains(&pin.input) {
             return Err(invalid(format!(
                 "{what}: inputs of device \"{}\" are {} to {}",
@@ -2090,6 +2369,9 @@ fn check_wiring(
     };
     let mut use_output = |id: DeviceId, output: u8, what: &str| {
         let range = device(id, what)?.connection.outputs();
+        if range.is_empty() {
+            return Err(invalid(format!("{what}: device \"{id}\" has no outputs")));
+        }
         if !range.contains(&output) {
             return Err(invalid(format!(
                 "{what}: outputs of device \"{id}\" are {} to {}",
@@ -3879,6 +4161,205 @@ mod tests {
         assert_eq!(profile.main_device().start_lights.len(), 2);
         let written = profile.to_json();
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    /// `wired_track_json` with an LED light `light` as a second device,
+    /// connected with `connection`.
+    fn with_led_light(connection: Value, light: Value) -> Result<TrackProfile, ProfileError> {
+        let mut value = wired_track_json();
+        value["devices"].as_array_mut().unwrap().push(json!({
+            "id": "leds", "name": "LEDs", "on_failure": "warn",
+            "connection": connection, "start_lights": [light],
+        }));
+        track(value)
+    }
+
+    fn strip(leds: u32) -> Value {
+        json!({"kind": "leds", "shape": {"kind": "strip", "leds": leds}, "green": [1]})
+    }
+
+    #[test]
+    fn reads_an_led_light() {
+        let profile = with_led_light(
+            json!({"kind": "adalight", "port": " /dev/ttyUSB0 ", "baud": 921600,
+                   "switch_wled": true}),
+            json!({"kind": "leds",
+                   "shape": {"kind": "matrix", "rows": 2, "columns": 5,
+                             "start": "bottom_right", "zigzag": true},
+                   "red": [[1, 6], [2, 7], [], [3]], "green": [1, 2, 10], "yellow": [1],
+                   "yellow_blinks": false, "brightness": 30}),
+        )
+        .unwrap();
+        let device = &profile.devices[1];
+        assert_eq!(
+            device.connection,
+            ControllerChoice::Adalight {
+                port: "/dev/ttyUSB0".into(),
+                baud: 921_600,
+                switch_wled: true,
+            }
+        );
+        assert!(!device.connection.has_clock() && device.connection.is_hardware());
+        assert_eq!(
+            device.start_lights,
+            [StartLight::Leds(LedLight {
+                shape: LedShape::Matrix {
+                    rows: 2,
+                    columns: 5,
+                    start: Corner::BottomRight,
+                    zigzag: true,
+                },
+                red: vec![vec![1, 6], vec![2, 7], vec![], vec![3]],
+                green: vec![1, 2, 10],
+                yellow: vec![1],
+                yellow_blinks: false,
+                brightness: 30,
+            })]
+        );
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn an_led_light_has_usual_settings() {
+        let profile =
+            with_led_light(json!({"kind": "adalight", "port": "COM3"}), strip(10)).unwrap();
+        let device = &profile.devices[1];
+        assert_eq!(
+            device.connection,
+            ControllerChoice::Adalight {
+                port: "COM3".into(),
+                baud: 115_200,
+                switch_wled: false,
+            }
+        );
+        let StartLight::Leds(light) = &device.start_lights[0] else {
+            panic!("{device:?}");
+        };
+        assert!(light.yellow_blinks);
+        assert_eq!(light.brightness, LED_BRIGHTNESS);
+        let written = profile.to_json();
+        assert!(!written.contains("baud") && !written.contains("switch_wled"));
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+    }
+
+    #[test]
+    fn rejects_led_lights_that_cannot_work() {
+        let port = || json!({"kind": "adalight", "port": "COM3"});
+        assert!(with_led_light(port(), strip(u32::from(MAX_LEDS))).is_ok());
+        for (connection, light) in [
+            (port(), strip(0)),
+            (port(), strip(u32::from(MAX_LEDS) + 1)),
+            // Nothing to light, an LED that is not there, one twice.
+            (
+                port(),
+                json!({"kind": "leds", "shape": {"kind": "strip", "leds": 5}, "red": [[]]}),
+            ),
+            (
+                port(),
+                json!({"kind": "leds", "shape": {"kind": "strip", "leds": 5}, "red": [[6]]}),
+            ),
+            (
+                port(),
+                json!({"kind": "leds", "shape": {"kind": "strip", "leds": 5}, "red": [[0]]}),
+            ),
+            (
+                port(),
+                json!({"kind": "leds", "shape": {"kind": "strip", "leds": 5}, "red": [[2, 2]]}),
+            ),
+            // Too many LEDs in a matrix whose sides are fine.
+            (
+                port(),
+                json!({"kind": "leds", "green": [1],
+                       "shape": {"kind": "matrix", "rows": 33, "columns": 32,
+                                 "start": "top_left", "zigzag": false}}),
+            ),
+            // The other kind of light, and LEDs on a device with outputs.
+            (
+                port(),
+                json!({"kind": "outputs", "green": {"output": 1, "on": "high"}}),
+            ),
+            (json!({"kind": "osrp_serial", "port": "COM3"}), strip(5)),
+            (json!({"kind": "adalight", "port": " "}), strip(5)),
+            (
+                json!({"kind": "adalight", "port": "COM3", "baud": 12345}),
+                strip(5),
+            ),
+            (
+                json!({"kind": "adalight", "port": "COM3", "baud": 2000000, "switch_wled": true}),
+                strip(5),
+            ),
+            // The port of the main device.
+            (
+                json!({"kind": "adalight", "port": "/dev/ttyACM0"}),
+                strip(5),
+            ),
+        ] {
+            assert!(
+                invalid(with_led_light(connection.clone(), light.clone())),
+                "{connection} {light}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_led_light_is_no_main_device_and_has_no_pins() {
+        let led = json!({"id": "leds", "name": "LEDs",
+                         "connection": {"kind": "adalight", "port": "COM3"},
+                         "start_lights": [strip(5)]});
+        let with = |change: &dyn Fn(&mut Value)| {
+            let mut value = wired_track_json();
+            value["devices"].as_array_mut().unwrap().push(led.clone());
+            change(&mut value);
+            track(value)
+        };
+        assert!(with(&|_| {}).is_ok());
+        let message = |result: Result<TrackProfile, ProfileError>| result.unwrap_err().to_string();
+        assert!(
+            message(with(&|value| {
+                value["devices"][0]["main"] = json!(false);
+                value["devices"][1]["main"] = json!(true);
+            }))
+            .contains("has no clock")
+        );
+        assert!(
+            message(with(&|value| {
+                value["lanes"][0]["sensor"]["device"] = json!("leds");
+            }))
+            .contains("has no inputs")
+        );
+        assert!(
+            message(with(&|value| {
+                value["lanes"][0]["power"] = json!({"device": "leds", "output": 1, "on": "high"});
+            }))
+            .contains("has no outputs")
+        );
+        assert!(invalid(with(&|value| {
+            value["devices"][1]["start_lights"] = json!([]);
+        })));
+        assert!(invalid(with(&|value| {
+            value["devices"][1]["start_lights"] = json!([strip(5), strip(5)]);
+        })));
+    }
+
+    #[test]
+    fn cells_follow_the_wire_from_the_start_corner() {
+        let matrix = |start, zigzag| {
+            LedShape::Matrix {
+                rows: 3,
+                columns: 2,
+                start,
+                zigzag,
+            }
+            .wired_cells()
+        };
+        assert_eq!(LedShape::Strip { leds: 3 }.wired_cells(), [1, 2, 3]);
+        assert_eq!(matrix(Corner::TopLeft, false), [1, 2, 3, 4, 5, 6]);
+        assert_eq!(matrix(Corner::TopLeft, true), [1, 2, 4, 3, 5, 6]);
+        assert_eq!(matrix(Corner::TopRight, false), [2, 1, 4, 3, 6, 5]);
+        assert_eq!(matrix(Corner::TopRight, true), [2, 1, 3, 4, 6, 5]);
+        assert_eq!(matrix(Corner::BottomLeft, true), [5, 6, 4, 3, 1, 2]);
+        assert_eq!(matrix(Corner::BottomRight, false), [6, 5, 4, 3, 2, 1]);
     }
 
     #[test]

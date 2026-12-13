@@ -29,6 +29,39 @@
       "id": "relays",
       "name": "Relay board",
       "connection": { "kind": "osrp_tcp", "host": "192.168.1.20", "port": 7350, "watchdog_s": 2 }
+    },
+    {
+      "id": "led-bar",
+      "name": "LED bar",
+      "on_failure": "warn",
+      "connection": {
+        "kind": "adalight",
+        "port": "/dev/ttyUSB0",
+        "baud": 921600,
+        "switch_wled": true
+      },
+      "start_lights": [
+        {
+          "kind": "leds",
+          "shape": {
+            "kind": "matrix",
+            "rows": 2,
+            "columns": 5,
+            "start": "bottom_left",
+            "zigzag": true
+          },
+          "red": [
+            [1, 6],
+            [2, 7],
+            [3, 8],
+            [4, 9],
+            [5, 10]
+          ],
+          "green": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          "yellow": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+          "brightness": 40
+        }
+      ]
     }
   ],
   "lanes": [

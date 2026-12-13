@@ -6,7 +6,8 @@
 //! not; and only the parser checks the devices of a track profile against
 //! each other and the pins against the devices (unique ids and names, no
 //! two devices with the same connection, a device for every pin, pins
-//! within its range and used once, lane power only on devices that pause
+//! within its range and used once, how many LEDs a matrix has and that a
+//! lamp's LEDs are there, lane power only on devices that pause
 //! the race when they fail, a speed trap's two sensors and a refuel zone's
 //! entry and exit on one device; see
 //! `only_the_parser_checks_devices_against_each_other_and_their_pins`).
@@ -19,9 +20,9 @@ use std::fs;
 
 use serde_json::{Value, json};
 use slotpilot_store::{
-    MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_OUTPUT, MAX_RED_LIGHTS, MAX_START_LIGHTS,
-    MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, ProfileDir,
-    RaceProfile, SIMULATOR_LANES, TrackProfile,
+    LED_BAUDS, LED_BRIGHTNESS, MAX_DEVICES, MAX_INPUT, MAX_LANES, MAX_LEDS, MAX_OUTPUT,
+    MAX_RED_LIGHTS, MAX_START_LIGHTS, MAX_TIMING_POINTS, OSRP_TCP_PORT, OSRP_WATCHDOG_MS,
+    OSRP_WATCHDOG_RANGE, ProfileDir, RaceProfile, SIMULATOR_LANES, TrackProfile, WLED_BAUDS,
 };
 
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
@@ -2007,6 +2008,127 @@ fn schema_and_parser_agree_on_devices() {
     ] {
         kind.agree(&invalid, false);
     }
+}
+
+#[test]
+fn schema_and_parser_agree_on_led_lights() {
+    let kind = track();
+    let mut base = wired_sample();
+    base["devices"].as_array_mut().unwrap().push(json!({
+        "id": "leds", "name": "LEDs", "on_failure": "warn",
+        "connection": {"kind": "adalight", "port": "/dev/ttyUSB0"},
+        "start_lights": [{"kind": "leds", "shape": {"kind": "strip", "leds": 10},
+                          "red": [[1, 2], [3, 4]], "green": [1], "yellow": [1, 2]}],
+    }));
+    let connection = |value: Value| set(&base, "devices/1/connection", value);
+    let light =
+        |key: &str, value: Value| set(&base, &format!("devices/1/start_lights/0/{key}"), value);
+    let matrix = |rows: u32, columns: u32, start: &str| {
+        light(
+            "shape",
+            json!({"kind": "matrix", "rows": rows, "columns": columns, "start": start,
+                   "zigzag": true}),
+        )
+    };
+    let baud = |baud: u32, wled: bool| {
+        connection(json!({"kind": "adalight", "port": "COM3", "baud": baud, "switch_wled": wled}))
+    };
+    let mut valid = vec![
+        base.clone(),
+        without(&base, "devices/1/on_failure"),
+        set(&base, "devices/1/main", json!(false)),
+        without(&base, "devices/1/start_lights/0/red"),
+        light("red", json!([[], [], [], [], [1]])),
+        light("brightness", json!(1)),
+        light("brightness", json!(100)),
+        light("yellow_blinks", json!(false)),
+        light("shape", json!({"kind": "strip", "leds": MAX_LEDS})),
+        matrix(8, 32, "top_left"),
+        matrix(4, 4, "top_right"),
+        matrix(4, 4, "bottom_left"),
+        matrix(4, 4, "bottom_right"),
+    ];
+    valid.extend(LED_BAUDS.map(|speed| baud(speed, false)));
+    valid.extend(WLED_BAUDS.map(|speed| baud(speed, true)));
+    for valid in valid {
+        kind.agree(&valid, true);
+        let profile = TrackProfile::from_json("x", &valid.to_string()).unwrap();
+        kind.agree(&serde_json::from_str(&profile.to_json()).unwrap(), true);
+    }
+    let outputs = json!({"kind": "outputs", "green": {"output": 8, "on": "high"}});
+    let leds = base["devices"][1]["start_lights"][0].clone();
+    let mut invalid = vec![
+        without(&base, "devices/1/start_lights"),
+        set(&base, "devices/1/start_lights", json!([])),
+        set(&base, "devices/1/start_lights", json!([leds, leds])),
+        set(&base, "devices/1/start_lights", json!([outputs])),
+        set(&base, "devices/0/start_lights", json!([leds])),
+        set(
+            &set(&base, "devices/0/main", json!(false)),
+            "devices/1/main",
+            json!(true),
+        ),
+        connection(json!({"kind": "adalight"})),
+        connection(json!({"kind": "adalight", "port": " "})),
+        connection(json!({"kind": "adalight", "port": "COM3", "watchdog_s": 2})),
+        baud(9600, false),
+        without(&base, "devices/1/start_lights/0/shape"),
+        light("shape", json!({"kind": "strip", "leds": 0})),
+        light("shape", json!({"kind": "strip", "leds": MAX_LEDS + 1})),
+        light("shape", json!({"kind": "ring", "leds": 12})),
+        light("shape", json!({"kind": "matrix", "rows": 8, "columns": 8})),
+        matrix(8, 8, "middle"),
+        matrix(0, 8, "top_left"),
+        light("red", json!([[1], [2], [3], [4], [5], [6]])),
+        light("red", json!([1, 2])),
+        light("green", json!([0])),
+        light("green", json!([1, 1])),
+        light("brightness", json!(0)),
+        light("brightness", json!(101)),
+        light("color", json!("#ff0000")),
+    ];
+    invalid.extend(
+        LED_BAUDS
+            .iter()
+            .filter(|speed| !WLED_BAUDS.contains(speed))
+            .map(|speed| baud(*speed, true)),
+    );
+    for invalid in invalid {
+        kind.agree(&invalid, false);
+    }
+    // Only the parser counts a matrix's LEDs and knows which there are.
+    for sample in [
+        matrix(33, 32, "top_left"),
+        light("green", json!([11])),
+        set(
+            &base,
+            "devices/1/start_lights/0",
+            json!({"kind": "leds", "shape": {"kind": "strip", "leds": 10}}),
+        ),
+    ] {
+        assert!(kind.validator.is_valid(&sample), "{sample:#}");
+        assert!(!(kind.parse)(&sample.to_string()), "{sample:#}");
+    }
+}
+
+#[test]
+fn the_track_schema_states_the_parsers_led_lights() {
+    let schema: Value = serde_json::from_str(TRACK_SCHEMA).unwrap();
+    let light = &schema["$defs"]["startLightLeds"]["properties"];
+    assert_eq!(light["brightness"]["default"], json!(LED_BRIGHTNESS));
+    assert_eq!(light["red"]["maxItems"], json!(MAX_RED_LIGHTS));
+    let lamp = &schema["$defs"]["ledLamp"];
+    assert_eq!(lamp["maxItems"], json!(MAX_LEDS));
+    assert_eq!(lamp["items"]["maximum"], json!(MAX_LEDS));
+    let connection = schema["$defs"]["controller"]["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|choice| choice["properties"]["kind"]["const"] == "adalight")
+        .unwrap();
+    let baud = &connection["properties"]["baud"];
+    assert_eq!(baud["enum"], json!(LED_BAUDS));
+    assert_eq!(baud["default"], json!(LED_BAUDS[0]));
 }
 
 /// What only the parser checks: unique ids and names, one device per
