@@ -9,6 +9,7 @@
   import Logo from './Logo.svelte';
   import MeetingPanel from './MeetingPanel.svelte';
   import PenaltyPanel from './PenaltyPanel.svelte';
+  import PickBox from './PickBox.svelte';
   import CorrectionPanel from './CorrectionPanel.svelte';
   import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
@@ -49,6 +50,7 @@
   import { browserLanguage, browserTheme } from './lib/look';
   import { laneLabel, laneName } from './lib/lanes';
   import { penaltyBadges } from './lib/penalties';
+  import { idEntries } from './lib/pick';
   import { pitBadge } from './lib/pits';
   import {
     initialMenuOpen,
@@ -765,19 +767,18 @@
                       {#if entry?.team && changingDrivers}
                         <label class="at-controller">
                           <span>{t('race.at_controller')}</span>
-                          <select
-                            value={entry.driver?.id ?? ''}
-                            onchange={(event) =>
+                          <PickBox
+                            value={entry.driver ? String(entry.driver.id) : ''}
+                            entries={idEntries(entry.drivers ?? [])}
+                            label={`${lane(standing.lane)}: ${t('race.at_controller')}`}
+                            onchange={(value) =>
                               connection.send({
                                 type: 'change_driver',
                                 lane: standing.lane,
-                                driver: Number(event.currentTarget.value),
+                                driver: Number(value),
                               })}
-                          >
-                            {#each entry.drivers as member (member.id)}
-                              <option value={member.id}>{member.name}</option>
-                            {/each}
-                          </select>
+                            {t}
+                          />
                         </label>
                       {/if}
                     </div>
@@ -1069,6 +1070,10 @@
     gap: 6px;
     font-size: var(--text-md);
     margin-top: 4px;
+  }
+
+  .at-controller :global(.combo) {
+    width: 160px;
   }
 
   .notice {

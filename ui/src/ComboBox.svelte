@@ -161,6 +161,9 @@
     } else if (event.key === 'Enter' && open && active >= 0 && active < count) {
       event.preventDefault();
       pickAt(active);
+    } else if (event.key === 'Enter' && open && pick) {
+      // Text naming no entry submits no form either.
+      event.preventDefault();
     } else if (event.key === 'Escape' && open) {
       event.stopPropagation();
       close();

@@ -3,10 +3,12 @@
   import { confirmDialog } from './lib/confirm';
   import DataTable from './DataTable.svelte';
   import IconButton from './IconButton.svelte';
+  import PickBox from './PickBox.svelte';
   import { type Api, type Driver, type Team, type TeamInput, failureText } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { suggestShortName } from './lib/lanes';
   import { sameEditor, type Editor } from './lib/menu';
+  import { idEntries } from './lib/pick';
   import type { Column } from './lib/table';
   import { driverName } from './lib/teams';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -252,22 +254,18 @@
           </li>
         {/each}
       </ol>
-      <label>
-        <span class="visually-hidden">{t('teams.add_member')}</span>
-        <select
-          value=""
-          onchange={(event) => {
-            const id = Number(event.currentTarget.value);
-            event.currentTarget.value = '';
-            if (id && !team.members.includes(id)) team.members = [...team.members, id];
-          }}
-        >
-          <option value="">{t('teams.add_member')}</option>
-          {#each drivers.filter((d) => !team.members.includes(d.id)) as driver (driver.id)}
-            <option value={driver.id}>{driver.name}</option>
-          {/each}
-        </select>
-      </label>
+      <PickBox
+        value=""
+        entries={idEntries(drivers.filter((d) => !team.members.includes(d.id)))}
+        label={t('teams.add_member')}
+        placeholder={t('teams.add_member')}
+        resets
+        onchange={(value) => {
+          const id = Number(value);
+          if (id && !team.members.includes(id)) team.members = [...team.members, id];
+        }}
+        {t}
+      />
     </fieldset>
     <div class="buttons">
       <button class="primary" type="submit"><Check />{t('action.save')}</button>
