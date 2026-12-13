@@ -141,6 +141,25 @@ impl fmt::Debug for DeviceId {
     }
 }
 
+/// A string with the pattern of an id, described as the track profile's
+/// schema describes it.
+#[cfg(feature = "openapi")]
+impl utoipa::PartialSchema for DeviceId {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        utoipa::openapi::schema::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::String)
+            .pattern(Some("^[a-z0-9][a-z0-9_-]{0,31}$"))
+            .description(Some(
+                "The id of a device of a track profile: 1 to 32 characters, lower-case \
+                 letters, digits, '-' and '_', starting with a letter or digit.",
+            ))
+            .into()
+    }
+}
+
+#[cfg(feature = "openapi")]
+impl utoipa::ToSchema for DeviceId {}
+
 /// A device the track is wired to: how the service connects to it, and the
 /// start lights on its outputs.
 #[derive(Debug, Clone, PartialEq)]
@@ -177,6 +196,7 @@ impl DeviceProfile {
 
 /// What a device's failure during a race does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum OnFailure {
     /// The race pauses.

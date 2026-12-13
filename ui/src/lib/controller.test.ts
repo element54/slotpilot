@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { connected, controllerKindKey, controllerNotice, simulated } from './controller';
+import {
+  connected,
+  controllerKindKey,
+  controllerNotice,
+  mainDevice,
+  mainDiagnostics,
+  simulated,
+} from './controller';
 import { translate } from './i18n';
-import type { ControllerStatus } from './protocol';
+import type { DeviceStatus } from './protocol';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
 
-const legacy: ControllerStatus = {
+const legacy: DeviceStatus = {
+  id: 'due',
+  name: 'Due',
   kind: 'legacy_arduino_due',
+  main: true,
+  on_failure: 'pause',
   port: '/dev/ttyACM0',
   box_number: null,
   address: null,
@@ -15,7 +26,44 @@ const legacy: ControllerStatus = {
   state: 'connected',
   error: null,
   detail: null,
+  accuracy_ms: null,
 };
+
+describe('mainDevice', () => {
+  it('is the main device of the list', () => {
+    const relays: DeviceStatus = {
+      ...legacy,
+      id: 'relays',
+      name: 'Relays',
+      main: false,
+      state: 'inactive',
+    };
+    expect(mainDevice([relays, legacy])).toBe(legacy);
+    expect(mainDevice([relays])).toBeNull();
+    expect(mainDevice(undefined)).toBeNull();
+  });
+
+  it('is shown on the track test with its clock and levels', () => {
+    const io = { inputs: [true], outputs: [false] };
+    const main = { device: legacy, clock_ms: 5, io, info: null };
+    const other = {
+      device: { ...legacy, id: 'relays', main: false, state: 'inactive' as const },
+      clock_ms: null,
+      io: null,
+      info: null,
+    };
+    const diagnostics = {
+      track: { id: 'club', name: 'Club' },
+      devices: [other, main],
+      power: [],
+      can_switch: false,
+      latency: [],
+      latency_on: false,
+    };
+    expect(mainDiagnostics(diagnostics)).toBe(main);
+    expect(mainDiagnostics({ ...diagnostics, devices: [other] })).toBeNull();
+  });
+});
 
 describe('simulated', () => {
   it('is true for the simulator only', () => {
@@ -44,6 +92,7 @@ describe('controllerNotice', () => {
     expect(controllerNotice(null, t)).toBeNull();
     expect(controllerNotice({ ...legacy, kind: 'simulator', port: null }, t)).toBeNull();
     expect(controllerNotice(legacy, t)).toBeNull();
+    expect(controllerNotice({ ...legacy, main: false, state: 'inactive' }, t)).toBeNull();
   });
 
   it('shows that a connector test runs', () => {
@@ -83,7 +132,7 @@ describe('controllerNotice', () => {
   });
 
   it('says how to pair a device over Bluetooth that refuses', () => {
-    const ble: ControllerStatus = { ...legacy, kind: 'osrp_ble', port: null, uid: '7C1F' };
+    const ble: DeviceStatus = { ...legacy, kind: 'osrp_ble', port: null, uid: '7C1F' };
     expect(controllerNotice({ ...ble, state: 'connecting' }, t)?.text).toBe(
       'Looking for the OSRP device 7C1F over Bluetooth …',
     );
@@ -100,7 +149,7 @@ describe('controllerNotice', () => {
   });
 
   it('names a device on the network by its address or uid', () => {
-    const network: ControllerStatus = { ...legacy, kind: 'osrp_tcp', port: null };
+    const network: DeviceStatus = { ...legacy, kind: 'osrp_tcp', port: null };
     const at = { ...network, address: '192.168.1.20:7350' };
     expect(controllerNotice({ ...at, state: 'connecting' }, t)?.text).toBe(
       'Connecting to OSRP device (network) at 192.168.1.20:7350 …',
@@ -118,7 +167,7 @@ describe('controllerNotice', () => {
   });
 
   it('names the USB box by its box number', () => {
-    const usbBox: ControllerStatus = {
+    const usbBox: DeviceStatus = {
       ...legacy,
       kind: 'legacy_usb_box',
       port: null,
@@ -130,7 +179,7 @@ describe('controllerNotice', () => {
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'not_found' }, t)?.text).toBe(
       'Legacy USB-Box 2: no Legacy USB-Box with this box number is plugged in. Trying again every few seconds.',
     );
-    const anyBox: ControllerStatus = { ...usbBox, box_number: null };
+    const anyBox: DeviceStatus = { ...usbBox, box_number: null };
     expect(controllerNotice({ ...anyBox, state: 'connecting' }, t)?.text).toBe(
       'Connecting to the Legacy USB-Box …',
     );

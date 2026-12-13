@@ -12,6 +12,10 @@ use std::sync::Arc;
 use slotpilot_cc::{Controller, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 pub use slotpilot_store::DeviceId;
+use slotpilot_store::{DeviceProfile, TrackProfile};
+
+use crate::connector::{Attach, LinkStatus};
+use crate::protocol::{DeviceDto, DeviceState};
 
 /// The id the simulator has while it stands in before the chosen track
 /// profile is wanted, e.g. on starting: the id the default track profile
@@ -19,6 +23,57 @@ pub use slotpilot_store::DeviceId;
 /// used, also for the simulator standing in during a connector test.
 pub fn stand_in() -> DeviceId {
     DeviceId::new("simulator").expect("a device id")
+}
+
+/// The devices of `track` as status and diagnostics show them, in the
+/// profile's order: the main device with its connection as `link` says it
+/// stands, the others inactive, since only the main device is connected
+/// so far.
+pub fn device_list(track: &TrackProfile, link: &LinkStatus) -> Vec<DeviceDto> {
+    track
+        .devices
+        .iter()
+        .map(|device| {
+            if device.main {
+                DeviceDto {
+                    kind: link.kind,
+                    port: link.port.clone(),
+                    box_number: link.box_number,
+                    address: link.address.clone(),
+                    uid: link.uid.clone(),
+                    state: link.state,
+                    error: link.error,
+                    detail: link.detail.clone(),
+                    ..inactive(device)
+                }
+            } else {
+                inactive(device)
+            }
+        })
+        .collect()
+}
+
+/// `device` not connected, where its track profile says to find it.
+fn inactive(device: &DeviceProfile) -> DeviceDto {
+    let wired = match Attach::of(&device.connection) {
+        Attach::Simulator(_) => None,
+        Attach::Device { device, .. } => Some(device),
+    };
+    DeviceDto {
+        id: device.id,
+        name: device.name.clone(),
+        kind: device.connection.kind(),
+        main: device.main,
+        on_failure: device.on_failure,
+        state: DeviceState::Inactive,
+        error: None,
+        detail: None,
+        port: wired.as_ref().and_then(|d| d.port()).map(str::to_owned),
+        box_number: wired.as_ref().and_then(|d| d.box_number()),
+        address: wired.as_ref().and_then(|d| d.address()),
+        uid: wired.as_ref().and_then(|d| d.uid()).map(str::to_owned),
+        accuracy_ms: None,
+    }
 }
 
 /// Puts the times of a device's clock on the main device's clock. For now
@@ -308,6 +363,81 @@ mod tests {
         // Attached under its new id, the main device is replaced.
         assert!(group.attach(relays, Fake::at(200)));
         assert_eq!(group.now(), Timestamp::from_millis(200));
+    }
+
+    /// A track whose main device is a legacy Due on `/dev/ttyACM0`, with
+    /// `others` besides.
+    fn track_with(others: Vec<DeviceProfile>) -> TrackProfile {
+        let mut track = TrackProfile::from_json(
+            "club",
+            r##"{"format": "slotpilot.track", "version": 2, "name": "Club",
+                "grid": "past_line",
+                "devices": [{"id": "due", "name": "Due", "main": true,
+                             "connection": {"kind": "legacy_arduino_due",
+                                            "port": "/dev/ttyACM0"}}],
+                "lanes": [{"color": "#3b82f6", "min_lap_s": 1.5,
+                           "sensor": {"device": "due", "input": 1, "active": "low"}}]}"##,
+        )
+        .unwrap();
+        track.devices.extend(others);
+        track
+    }
+
+    fn failed_due() -> LinkStatus {
+        LinkStatus {
+            kind: slotpilot_store::ControllerKind::LegacyDue,
+            port: Some("/dev/ttyACM0".into()),
+            box_number: None,
+            address: None,
+            uid: None,
+            state: DeviceState::Failed,
+            error: Some(crate::protocol::ControllerError::Port),
+            detail: Some("no such file".into()),
+        }
+    }
+
+    #[test]
+    fn the_main_device_shows_how_its_connection_stands() {
+        let track = track_with(Vec::new());
+        let devices = device_list(&track, &failed_due());
+        assert_eq!(
+            serde_json::to_value(&devices).unwrap(),
+            serde_json::json!([{
+                "id": "due", "name": "Due", "kind": "legacy_arduino_due", "main": true,
+                "on_failure": "pause", "state": "failed", "error": "port",
+                "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
+                "address": null, "uid": null, "accuracy_ms": null,
+            }])
+        );
+    }
+
+    #[test]
+    fn further_devices_are_inactive_where_the_profile_puts_them() {
+        use slotpilot_store::{ControllerChoice, OnFailure};
+        let relays = DeviceProfile {
+            on_failure: OnFailure::Warn,
+            ..DeviceProfile::new(
+                DeviceId::new("relays").unwrap(),
+                "Relays",
+                ControllerChoice::LegacyUsbBox {
+                    box_number: Some(2),
+                },
+            )
+        };
+        let track = track_with(vec![relays]);
+        let devices = device_list(&track, &failed_due());
+        assert_eq!(devices.len(), 2);
+        assert_eq!(devices[0].state, DeviceState::Failed);
+        let relays = &devices[1];
+        assert_eq!(relays.id, DeviceId::new("relays").unwrap());
+        assert_eq!(relays.name, "Relays");
+        assert_eq!(relays.kind, slotpilot_store::ControllerKind::LegacyUsbBox);
+        assert!(!relays.main);
+        assert_eq!(relays.on_failure, OnFailure::Warn);
+        assert_eq!(relays.state, DeviceState::Inactive);
+        assert_eq!((relays.error, relays.detail.as_deref()), (None, None));
+        assert_eq!(relays.box_number, Some(2));
+        assert_eq!(relays.accuracy_ms, None);
     }
 
     #[test]

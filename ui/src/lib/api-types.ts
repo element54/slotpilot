@@ -2784,16 +2784,18 @@ export interface components {
           type: 'revoke_correction';
         };
     /**
-     * @description The connector to test, as a page sends it: the controller as a track
-     *     profile names it, and whether raw bytes are logged. An OSRP device's
+     * @description The connector to test, as a page sends it: the connection as a track
+     *     profile's device names it, optionally which device of the track profile
+     *     it is, and whether raw bytes are logged. An OSRP device's
      *     watchdog time is used as the race's connection uses it, and the
      *     simulator plays what its options say. An OSRP device's pins are set up
      *     at first as what each can be, then as chosen
      *     (`PUT /api/diagnostics/connector/pins`).
      */
     ConnectorTestStart: {
-      /** @description As a track profile's `controller`, checked the same way. */
-      controller: components['schemas']['TrackProfileController'];
+      /** @description As a track profile device's `connection`, checked the same way. */
+      connection: components['schemas']['TrackProfileController'];
+      device?: components['schemas']['DeviceId'] | null;
       /**
        * @description The simulator's lanes, 1 to 8: needed with the simulator, refused
        *     with any other controller (a track profile has them in its lanes).
@@ -2876,29 +2878,6 @@ export interface components {
        *     over the connection (capability `update`).
        */
       update_max: number | null;
-    };
-    /** @description The track controller and how the connection to it stands. */
-    ControllerDto: {
-      /**
-       * @description The network address of a device on the network: the one the track
-       *     profile names, or the one found once connected.
-       */
-      address: string | null;
-      /**
-       * Format: int32
-       * @description The box number of a USB box: the one the track profile names, or
-       *     the one found once connected.
-       */
-      box_number: number | null;
-      /** @description The system's own words about the failure, for finding the cause. */
-      detail: string | null;
-      error: components['schemas']['ControllerError'] | null;
-      kind: components['schemas']['ControllerKind'];
-      /** @description The serial port of a controller that has one. */
-      port: string | null;
-      state: components['schemas']['ControllerState'];
-      /** @description The uid of a device the track profile names by it. */
-      uid: string | null;
     };
     /** @enum {string} */
     ControllerError:
@@ -3025,8 +3004,6 @@ export interface components {
       /** @description For `enum` and `set`: the choices. */
       values: string[];
     };
-    /** @enum {string} */
-    ControllerState: 'connecting' | 'connected' | 'failed' | 'testing';
     /**
      * @description A correction of a lane's laps; laps count from 1 as the corrected laps
      *     stand, times in milliseconds.
@@ -3082,6 +3059,67 @@ export interface components {
       name: string;
       password: string;
     };
+    /**
+     * @description A device of the track profile as the page for testing it shows it. Only
+     *     a connected device has a clock, levels and information; in this version
+     *     that is only ever the main device.
+     */
+    DeviceDiagnosticsDto: {
+      /**
+       * Format: int64
+       * @description The device's clock, in ms.
+       */
+      clock_ms: number | null;
+      device: components['schemas']['DeviceDto'];
+      info: components['schemas']['ControllerInfoDto'] | null;
+      io: components['schemas']['IoDto'] | null;
+    };
+    /**
+     * @description A device of the chosen track profile and how the connection to it
+     *     stands.
+     */
+    DeviceDto: {
+      /**
+       * Format: int32
+       * @description How closely its times are put on the main device's clock, in ms
+       *     (plus or minus); `None` for the main device, and for now for every
+       *     device, as no other device's clock is used yet.
+       */
+      accuracy_ms: number | null;
+      /**
+       * @description The network address of a device on the network: the one the track
+       *     profile names, or the one found once connected.
+       */
+      address: string | null;
+      /**
+       * Format: int32
+       * @description The box number of a USB box: the one the track profile names, or
+       *     the one found once connected.
+       */
+      box_number: number | null;
+      /** @description The system's own words about the failure, for finding the cause. */
+      detail: string | null;
+      error: components['schemas']['ControllerError'] | null;
+      /** @description The id the track profile gives it. */
+      id: components['schemas']['DeviceId'];
+      kind: components['schemas']['ControllerKind'];
+      /** @description Whether it is the main device, whose clock times the race. */
+      main: boolean;
+      /** @description As the track profile names it. */
+      name: string;
+      /**
+       * @description What its failure during a race does; without effect on the main
+       *     device, whose failure always pauses the race.
+       */
+      on_failure: components['schemas']['OnFailure'];
+      /** @description The serial port of a controller that has one. */
+      port: string | null;
+      state: components['schemas']['DeviceState'];
+      /** @description The uid of a device the track profile names by it. */
+      uid: string | null;
+    };
+    /** @description The id of a device of a track profile: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. */
+    DeviceId: string;
     /** @description A device's key. */
     DeviceKey: {
       /** @description 64 hex digits. */
@@ -3091,6 +3129,11 @@ export interface components {
     DeviceKeyChoice: {
       key?: string | null;
     };
+    /**
+     * @description How the connection to a device stands.
+     * @enum {string}
+     */
+    DeviceState: 'inactive' | 'connecting' | 'connected' | 'failed' | 'testing';
     /** @description What the page for testing the track profile shows. */
     Diagnostics: {
       /**
@@ -3098,14 +3141,8 @@ export interface components {
        *     controller and a track with relays.
        */
       can_switch: boolean;
-      /**
-       * Format: int64
-       * @description The controller clock, in ms.
-       */
-      clock_ms: number | null;
-      controller: components['schemas']['ControllerDto'];
-      info: components['schemas']['ControllerInfoDto'] | null;
-      io: components['schemas']['IoDto'] | null;
+      /** @description The devices of the track profile, in its order. */
+      devices: components['schemas']['DeviceDiagnosticsDto'][];
       /** @description How long passes took to show, per display. */
       latency: components['schemas']['DisplayLatency'][];
       /**
@@ -4128,6 +4165,11 @@ export interface components {
       /** Format: int64 */
       in_ms: number;
     };
+    /**
+     * @description What a device's failure during a race does.
+     * @enum {string}
+     */
+    OnFailure: 'pause' | 'warn';
     /** @description An OSRP device found on the network. */
     OsrpDevice: {
       addresses: string[];
@@ -5427,8 +5469,11 @@ export interface components {
      *     that missed messages.
      */
     Status: {
-      /** @description The track controller and how the connection to it stands. */
-      controller: components['schemas']['ControllerDto'];
+      /**
+       * @description The devices of the chosen track profile, in its order, and how the
+       *     connection to each stands.
+       */
+      devices: components['schemas']['DeviceDto'][];
       /** @description How a mini race is set up, kept while other kinds are chosen. */
       mini: components['schemas']['MiniRace'];
       /**
@@ -5559,6 +5604,7 @@ export interface components {
       box_number: number | null;
       /** Format: int64 */
       clock_ms: number | null;
+      device: components['schemas']['DeviceId'] | null;
       /** @description Whether the outputs are set directly. */
       direct_outputs: boolean;
       entries: components['schemas']['LogEntry'][];

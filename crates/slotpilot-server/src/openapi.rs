@@ -66,8 +66,8 @@ pub const DOCS_PATH: &str = "/api/docs";
                        Live data comes over the WebSocket `/ws`, which OpenAPI does not \
                        describe as an operation; its messages are components here. The service \
                        sends JSON text messages of the schema `ServerMessage`, told apart by \
-                       `type`: `status` (what changes rarely: speech settings, the controller \
-                       and its connection, a run interrupted by a crash, the mini race, penalty \
+                       `type`: `status` (what changes rarely: speech settings, the track \
+                       profile's devices and their connections, a run interrupted by a crash, the mini race, penalty \
                        rules, the profiles to choose from; on connecting, whenever it changes, \
                        and again with a fresh snapshot to a client that missed messages), \
                        `snapshot` (the race as it stands: on connecting after the status, after \

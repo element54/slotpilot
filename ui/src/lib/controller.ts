@@ -1,8 +1,24 @@
 // The track controller in race control: whether the simulator is it, and
-// what to show while the connection to a real one is not up.
+// what to show while the connection to a real one is not up. The service
+// lists every device of the track profile; until the pages show each
+// device, they show the main device as the controller.
 
+import type { DeviceDiagnostics, TrackDiagnostics } from './api';
 import type { MessageKey, Translate } from './i18n';
-import type { ControllerStatus } from './protocol';
+import type { DeviceStatus } from './protocol';
+
+type ControllerStatus = DeviceStatus;
+
+/** The main device of the track profile, whose clock times the race;
+ * `null` before the service said. */
+export function mainDevice(devices: DeviceStatus[] | undefined): DeviceStatus | null {
+  return devices?.find((device) => device.main) ?? null;
+}
+
+/** The main device as the page for testing the track profile shows it. */
+export function mainDiagnostics(diagnostics: TrackDiagnostics): DeviceDiagnostics | null {
+  return diagnostics.devices.find((entry) => entry.device.main) ?? null;
+}
 
 /** Whether the simulator is the controller, so simulated passes and chaos
  * buttons work. */
@@ -49,7 +65,9 @@ export function controllerNotice(
   controller: ControllerStatus | null,
   t: Translate,
 ): ControllerNotice | null {
-  if (controller === null || controller.state === 'connected') return null;
+  // The main device is never inactive; an inactive one has nothing to say.
+  if (controller === null || controller.state === 'connected' || controller.state === 'inactive')
+    return null;
   const device = t(controllerKindKey(controller.kind));
   const place = controller.port ?? controller.address ?? '';
   const box = controller.box_number;

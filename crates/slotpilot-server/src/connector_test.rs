@@ -34,6 +34,7 @@ use slotpilot_store::ControllerKind;
 use crate::app::{IoDto, PinNameDto};
 use crate::bytes::spaced_hex;
 use crate::connector::{Device, Failure, Link, OsrpBluetooth, OsrpNetwork};
+use crate::devices::DeviceId;
 use crate::protocol::ControllerError;
 
 /// The most log entries kept; older ones are dropped.
@@ -330,6 +331,9 @@ pub struct LogEntry {
 /// How a test stands, with the log entries asked for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct TestStatus {
+    /// The track profile's device under test, as the start named it.
+    #[schema(required = true)]
+    pub device: Option<DeviceId>,
     #[schema(required = true)]
     pub kind: Option<ControllerKind>,
     /// The serial port, or where a device on the network is.
@@ -616,6 +620,8 @@ impl Default for TestTiming {
 
 struct Inner {
     spec: Option<TestSpec>,
+    /// The track profile's device under test, if the page named one.
+    device: Option<DeviceId>,
     state: TestState,
     log: VecDeque<LogEntry>,
     next_seq: u64,
@@ -668,6 +674,7 @@ impl ConnectorTest {
         ConnectorTest {
             inner: Arc::new(Mutex::new(Inner {
                 spec: None,
+                device: None,
                 state: TestState::Idle,
                 log: VecDeque::new(),
                 next_seq: 0,
@@ -699,8 +706,14 @@ impl ConnectorTest {
         self.inner.lock_or_recover()
     }
 
-    /// Starts a test of `spec`, logging raw bytes if `raw`.
-    pub fn start(&self, spec: TestSpec, raw: bool) -> Result<(), TestError> {
+    /// Starts a test of `spec`, logging raw bytes if `raw`; `device` is the
+    /// track profile's device it is, if any, only to be shown.
+    pub fn start(
+        &self,
+        spec: TestSpec,
+        raw: bool,
+        device: Option<DeviceId>,
+    ) -> Result<(), TestError> {
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
             TestSpec::Hardware { device, .. } => match device {
@@ -720,6 +733,7 @@ impl ConnectorTest {
             }
             let now = Instant::now();
             inner.spec = Some(spec.clone());
+            inner.device = device;
             inner.state = TestState::Connecting;
             inner.log.clear();
             inner.started = now;
@@ -886,6 +900,7 @@ impl ConnectorTest {
             .filter(|_| connected)
             .and_then(Hardware::box_number);
         TestStatus {
+            device: inner.device,
             kind,
             port,
             box_number: box_number.or(found_box),
@@ -1224,7 +1239,7 @@ mod tests {
     use slotpilot_cc_wiring::Tap;
 
     use super::*;
-    use crate::protocol::ControllerState;
+    use crate::protocol::DeviceState;
 
     const WAIT: Duration = Duration::from_secs(3);
 
@@ -1359,11 +1374,11 @@ mod tests {
             device: Device::Osrp("/dev/ttyACM1".into()),
             watchdog: Some(Duration::from_secs(3)),
         };
-        test.start(spec, true).unwrap();
+        test.start(spec, true, None).unwrap();
         let (fake, watchdog) = devices.recv_timeout(WAIT).unwrap();
         assert_eq!(watchdog, Some(Duration::from_secs(3)));
         let status = wait_for(&test, |s| s.state == TestState::Connected);
-        assert_eq!(link.status().state, ControllerState::Testing);
+        assert_eq!(link.status().state, DeviceState::Testing);
         assert_eq!(status.kind, Some(ControllerKind::OsrpSerial));
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM1"));
         let io = status.io.as_ref().unwrap();
@@ -1489,7 +1504,7 @@ mod tests {
     #[test]
     fn a_lost_connection_is_logged_with_its_reason() {
         let (test, _link, boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         board.lock().unwrap().unplugged = true;
@@ -1503,11 +1518,14 @@ mod tests {
     #[test]
     fn a_legacy_due_test_logs_events_and_input_changes() {
         let (test, link, boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
-        assert_eq!(test.start(legacy_due("x"), false), Err(TestError::Running));
+        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        assert_eq!(
+            test.start(legacy_due("x"), false, None),
+            Err(TestError::Running)
+        );
         let board = boards.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
-        assert_eq!(link.status().state, ControllerState::Testing);
+        assert_eq!(link.status().state, DeviceState::Testing);
         assert_eq!(status.kind, Some(ControllerKind::LegacyDue));
         assert_eq!(status.lanes, 0);
         let io = status.io.unwrap();
@@ -1560,7 +1578,7 @@ mod tests {
         assert_eq!(test.stop(), Err(TestError::NotRunning));
         // The service connects again only once the port is closed.
         let deadline = Instant::now() + WAIT;
-        while link.status().state == ControllerState::Testing {
+        while link.status().state == DeviceState::Testing {
             assert!(Instant::now() < deadline, "the link stays suspended");
             thread::sleep(Duration::from_millis(1));
         }
@@ -1577,11 +1595,14 @@ mod tests {
             device: Device::LegacyUsbBox(number),
             watchdog: None,
         };
-        assert_eq!(test.start(spec(Some(0)), false), Err(TestError::Invalid));
-        test.start(spec(Some(1)), true).unwrap();
+        assert_eq!(
+            test.start(spec(Some(0)), false, None),
+            Err(TestError::Invalid)
+        );
+        test.start(spec(Some(1)), true, None).unwrap();
         let fake = boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
-        assert_eq!(link.status().state, ControllerState::Testing);
+        assert_eq!(link.status().state, DeviceState::Testing);
         assert_eq!(status.kind, Some(ControllerKind::LegacyUsbBox));
         assert_eq!((status.port.as_deref(), status.box_number), (None, Some(1)));
         let io = status.io.as_ref().unwrap();
@@ -1626,7 +1647,7 @@ mod tests {
 
         // Without a number: the only box, whose number shows once
         // connected.
-        test.start(spec(None), false).unwrap();
+        test.start(spec(None), false, None).unwrap();
         boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(status.box_number, Some(1));
@@ -1640,7 +1661,7 @@ mod tests {
         wait_for(&test, |s| s.state == TestState::Stopped);
 
         // Another box number: none is plugged in.
-        test.start(spec(Some(2)), false).unwrap();
+        test.start(spec(Some(2)), false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Failed);
         assert!(has(&status, |item| matches!(
             item,
@@ -1654,7 +1675,7 @@ mod tests {
     #[test]
     fn raw_bytes_are_logged_on_request() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), true).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), true, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert!(status.raw);
         assert!(has(&status, |item| *item == LogItem::Sent { hex: "49".into() }));
@@ -1671,7 +1692,7 @@ mod tests {
     fn outputs_are_set_directly_and_handed_back() {
         let (test, _link, boards) = fixture(WAIT);
         assert_eq!(test.set_outputs(None), Err(TestError::NotRunning));
-        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         let mut outputs = vec![false; 15];
@@ -1700,7 +1721,7 @@ mod tests {
     #[test]
     fn a_port_that_does_not_answer_fails_and_frees_the_link() {
         let (test, link, _boards) = fixture(WAIT);
-        test.start(legacy_due("missing"), false).unwrap();
+        test.start(legacy_due("missing"), false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Failed);
         assert!(has(&status, |item| matches!(
             item,
@@ -1710,19 +1731,19 @@ mod tests {
             }
         )));
         let deadline = Instant::now() + WAIT;
-        while link.status().state == ControllerState::Testing {
+        while link.status().state == DeviceState::Testing {
             assert!(Instant::now() < deadline, "the link stays suspended");
             thread::sleep(Duration::from_millis(2));
         }
         // Another test may start.
-        assert_eq!(test.start(simulator(2), false), Ok(()));
+        assert_eq!(test.start(simulator(2), false, None), Ok(()));
         test.stop().unwrap();
     }
 
     #[test]
     fn a_busy_port_is_tried_again() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(legacy_due("busy"), false).unwrap();
+        test.start(legacy_due("busy"), false, None).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         test.stop().unwrap();
     }
@@ -1730,11 +1751,14 @@ mod tests {
     #[test]
     fn the_simulator_is_tested_with_buttons() {
         let (test, link, _boards) = fixture(WAIT);
-        assert_eq!(test.start(simulator(0), false), Err(TestError::Invalid));
-        test.start(simulator(2), false).unwrap();
+        assert_eq!(
+            test.start(simulator(0), false, None),
+            Err(TestError::Invalid)
+        );
+        test.start(simulator(2), false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         // The simulator needs no port: the service keeps its connection.
-        assert_ne!(link.status().state, ControllerState::Testing);
+        assert_ne!(link.status().state, DeviceState::Testing);
         assert_eq!(status.io, None);
         assert_eq!(test.set_outputs(None), Err(TestError::Unsupported));
         test.simulate(SimAction::Pass, 1).unwrap();
@@ -1753,18 +1777,18 @@ mod tests {
     #[test]
     fn a_test_nobody_looks_at_ends_by_itself() {
         let (test, link, _boards) = fixture(Duration::from_millis(100));
-        test.start(legacy_due("/dev/ttyACM0"), false).unwrap();
+        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
         thread::sleep(Duration::from_millis(400));
         let status = test.status(0);
         assert_eq!(status.state, TestState::Stopped);
         assert!(has(&status, |item| *item == LogItem::Stopped { idle: true }));
-        assert_ne!(link.status().state, ControllerState::Testing);
+        assert_ne!(link.status().state, DeviceState::Testing);
     }
 
     #[test]
     fn the_log_is_read_in_parts() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(simulator(1), false).unwrap();
+        test.start(simulator(1), false, None).unwrap();
         let first = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(first.entries.len(), 2);
         assert_eq!(first.next, first.entries[1].seq + 1);

@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    ControllerKind, MeetingFormatFile, MiniRace, PenaltySource, ResultPenaltyStatus, SpeechOutput,
+    ControllerKind, DeviceId, MeetingFormatFile, MiniRace, OnFailure, PenaltySource,
+    ResultPenaltyStatus, SpeechOutput,
 };
 use utoipa::ToSchema;
 
@@ -485,8 +486,9 @@ pub struct Snapshot {
 pub struct Status {
     /// What the displays speak, as administrators set it.
     pub speech: SpeechDto,
-    /// The track controller and how the connection to it stands.
-    pub controller: ControllerDto,
+    /// The devices of the chosen track profile, in its order, and how the
+    /// connection to each stands.
+    pub devices: Vec<DeviceDto>,
     /// A run interrupted by a crash of the service, found on its start;
     /// race control continues it (paused) or discards it.
     #[schema(required = true)]
@@ -577,10 +579,27 @@ pub struct SpeechDto {
     pub voices: BTreeMap<String, String>,
 }
 
-/// The track controller and how the connection to it stands.
+/// A device of the chosen track profile and how the connection to it
+/// stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-pub struct ControllerDto {
+pub struct DeviceDto {
+    /// The id the track profile gives it.
+    pub id: DeviceId,
+    /// As the track profile names it.
+    pub name: String,
     pub kind: ControllerKind,
+    /// Whether it is the main device, whose clock times the race.
+    pub main: bool,
+    /// What its failure during a race does; without effect on the main
+    /// device, whose failure always pauses the race.
+    pub on_failure: OnFailure,
+    pub state: DeviceState,
+    /// Why it is not connected, if it failed.
+    #[schema(required = true)]
+    pub error: Option<ControllerError>,
+    /// The system's own words about the failure, for finding the cause.
+    #[schema(required = true)]
+    pub detail: Option<String>,
     /// The serial port of a controller that has one.
     #[schema(required = true)]
     pub port: Option<String>,
@@ -595,18 +614,20 @@ pub struct ControllerDto {
     /// The uid of a device the track profile names by it.
     #[schema(required = true)]
     pub uid: Option<String>,
-    pub state: ControllerState,
-    /// Why it is not connected, if it failed.
+    /// How closely its times are put on the main device's clock, in ms
+    /// (plus or minus); `None` for the main device, and for now for every
+    /// device, as no other device's clock is used yet.
     #[schema(required = true)]
-    pub error: Option<ControllerError>,
-    /// The system's own words about the failure, for finding the cause.
-    #[schema(required = true)]
-    pub detail: Option<String>,
+    pub accuracy_ms: Option<u32>,
 }
 
+/// How the connection to a device stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum ControllerState {
+pub enum DeviceState {
+    /// The service does not connect it: in this version only the main
+    /// device is connected.
+    Inactive,
     Connecting,
     Connected,
     /// It failed and is tried again every few seconds.
@@ -1224,7 +1245,7 @@ mod tests {
             "Recovery",
             "PenaltyRules",
             "ProfileLists",
-            "ControllerDto",
+            "DeviceDto",
             "MiniRace",
             "Status",
         ] {
@@ -1609,16 +1630,38 @@ mod tests {
     #[test]
     fn writes_the_status() {
         let status = Status {
-            controller: ControllerDto {
-                kind: ControllerKind::LegacyDue,
-                port: Some("/dev/ttyACM0".into()),
-                box_number: None,
-                address: None,
-                uid: None,
-                state: ControllerState::Failed,
-                error: Some(ControllerError::NoAnswer),
-                detail: Some("the controller does not answer".into()),
-            },
+            devices: vec![
+                DeviceDto {
+                    id: DeviceId::new("due").unwrap(),
+                    name: "Due".into(),
+                    kind: ControllerKind::LegacyDue,
+                    main: true,
+                    on_failure: OnFailure::Pause,
+                    state: DeviceState::Failed,
+                    error: Some(ControllerError::NoAnswer),
+                    detail: Some("the controller does not answer".into()),
+                    port: Some("/dev/ttyACM0".into()),
+                    box_number: None,
+                    address: None,
+                    uid: None,
+                    accuracy_ms: None,
+                },
+                DeviceDto {
+                    id: DeviceId::new("relays").unwrap(),
+                    name: "Relays".into(),
+                    kind: ControllerKind::OsrpTcp,
+                    main: false,
+                    on_failure: OnFailure::Warn,
+                    state: DeviceState::Inactive,
+                    error: None,
+                    detail: None,
+                    port: None,
+                    box_number: None,
+                    address: Some("10.0.0.5:7350".into()),
+                    uid: None,
+                    accuracy_ms: None,
+                },
+            ],
             speech: SpeechDto {
                 output: SpeechOutput::Auto,
                 muted: vec!["lap_completed".into()],
@@ -1662,16 +1705,38 @@ mod tests {
             value,
             json!({
                 "type": "status",
-                "controller": {
-                    "kind": "legacy_arduino_due",
-                    "port": "/dev/ttyACM0",
-                    "box_number": null,
-                    "address": null,
-                    "uid": null,
-                    "state": "failed",
-                    "error": "no_answer",
-                    "detail": "the controller does not answer"
-                },
+                "devices": [
+                    {
+                        "id": "due",
+                        "name": "Due",
+                        "kind": "legacy_arduino_due",
+                        "main": true,
+                        "on_failure": "pause",
+                        "state": "failed",
+                        "error": "no_answer",
+                        "detail": "the controller does not answer",
+                        "port": "/dev/ttyACM0",
+                        "box_number": null,
+                        "address": null,
+                        "uid": null,
+                        "accuracy_ms": null
+                    },
+                    {
+                        "id": "relays",
+                        "name": "Relays",
+                        "kind": "osrp_tcp",
+                        "main": false,
+                        "on_failure": "warn",
+                        "state": "inactive",
+                        "error": null,
+                        "detail": null,
+                        "port": null,
+                        "box_number": null,
+                        "address": "10.0.0.5:7350",
+                        "uid": null,
+                        "accuracy_ms": null
+                    }
+                ],
                 "speech": {
                     "output": "auto",
                     "muted": ["lap_completed"],

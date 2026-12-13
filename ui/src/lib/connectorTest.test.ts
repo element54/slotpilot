@@ -32,14 +32,14 @@ describe('testSpec', () => {
 
   it('sends the controller as a track profile names it', () => {
     expect(testSpec({ ...fields, kind: 'legacy_arduino_due' }, 2, true)).toEqual({
-      controller: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+      connection: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
       raw: true,
     });
   });
 
   it('gives lanes to the simulator only', () => {
     expect(testSpec({ ...fields, kind: 'simulator' }, 3, false)).toEqual({
-      controller: { kind: 'simulator' },
+      connection: { kind: 'simulator' },
       lanes: 3,
       raw: false,
     });

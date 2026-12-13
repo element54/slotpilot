@@ -66,8 +66,10 @@ export type SpeechSettings = Schemas['Speech'];
 export type Podium = Schemas['Podium'];
 export type PodiumEntry = Schemas['PodiumEntry'];
 export type RecordBeaten = Schemas['RecordBeaten'];
-/** The track controller and how the connection to it stands. */
-export type ControllerStatus = Schemas['ControllerDto'];
+/** A device of the chosen track profile and how the connection to it
+ * stands. */
+export type DeviceStatus = Schemas['DeviceDto'];
+export type DeviceState = Schemas['DeviceState'];
 export type ControllerError = Schemas['ControllerError'];
 export type StartLights = Schemas['StartLights'];
 export type Recovery = Schemas['Recovery'];

@@ -4,7 +4,7 @@
   // change although the profile does not use them, and the lanes' relays
   // switched by hand in setup. Administrators only.
   import { type Api, type TrackDiagnostics, failureText } from './lib/api';
-  import { controllerKindKey, controllerNotice } from './lib/controller';
+  import { controllerKindKey, controllerNotice, mainDiagnostics } from './lib/controller';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -68,7 +68,7 @@
   }
 
   function noteStrays(next: TrackDiagnostics) {
-    const inputs = next.io?.inputs ?? null;
+    const inputs = mainDiagnostics(next)?.io?.inputs ?? null;
     if (inputs === null || track === null) {
       lastInputs = inputs;
       return;
@@ -84,27 +84,27 @@
   $effect(() => poll(ask, POLL_MS));
 
   const labels = $derived(track ? ioLabels(track) : null);
+  /** The main device, the only one connected so far. */
+  const main = $derived(diagnostics ? mainDiagnostics(diagnostics) : null);
   /** The pins the controller names; empty if it names none. */
-  const pins = $derived(diagnostics?.info?.pins ?? []);
-  const inputCells = $derived(pinCells(diagnostics?.io?.inputs ?? [], pins, 'input'));
-  const outputCells = $derived(pinCells(diagnostics?.io?.outputs ?? [], pins, 'output'));
-  const states = $derived(track && diagnostics?.io ? laneStates(track, diagnostics.io) : null);
+  const pins = $derived(main?.info?.pins ?? []);
+  const inputCells = $derived(pinCells(main?.io?.inputs ?? [], pins, 'input'));
+  const outputCells = $derived(pinCells(main?.io?.outputs ?? [], pins, 'output'));
+  const states = $derived(track && main?.io ? laneStates(track, main.io) : null);
   /** The inputs of each lane's refuel point, with their state if known. */
   const refuelling = $derived(
-    track ? refuelStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : null,
+    track ? refuelStates(track, main?.io ?? { inputs: [], outputs: [] }) : null,
   );
   /** The inputs of each lane's timing points and speed trap. */
   const timing = $derived(
-    track ? timingStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : null,
+    track ? timingStates(track, main?.io ?? { inputs: [], outputs: [] }) : null,
   );
-  const notice = $derived(diagnostics ? controllerNotice(diagnostics.controller, t) : null);
+  const notice = $derived(main ? controllerNotice(main.device, t) : null);
 
   const laneName = (lane: number) => track?.lanes[lane]?.name || laneNumber(t, lane + 1);
 
   /** The lamps of the start lights with their state, if the track has any. */
-  const lights = $derived(
-    track ? lightStates(track, diagnostics?.io ?? { inputs: [], outputs: [] }) : [],
-  );
+  const lights = $derived(track ? lightStates(track, main?.io ?? { inputs: [], outputs: [] }) : []);
 
   const lightName = (kind: LightKind, light: number | null) =>
     t(`wiring.${kind}`, { number: light ?? 1 });
@@ -154,17 +154,17 @@
   <p class="error" role="alert">{error}</p>
 {/if}
 
-{#if diagnostics}
+{#if diagnostics && main}
   <section class="panel overview">
     <h2>{t('wiring.title', { name: diagnostics.track.name })}</h2>
     <dl class="facts flow">
       <dt>{t('wiring.controller')}</dt>
       <dd>
-        {t(controllerKindKey(diagnostics.controller.kind))}{#if diagnostics.controller.port}
+        {t(controllerKindKey(main.device.kind))}{#if main.device.port}
           · <code>
-            {diagnostics.controller.port}
-          </code>{/if}{#if diagnostics.controller.box_number !== null}
-          · {t('profiles.box_number')} {diagnostics.controller.box_number}{/if}
+            {main.device.port}
+          </code>{/if}{#if main.device.box_number !== null}
+          · {t('profiles.box_number')} {main.device.box_number}{/if}
       </dd>
       <dt>{t('wiring.state')}</dt>
       <dd>
@@ -175,7 +175,7 @@
           {t('wiring.connected')}
         {/if}
       </dd>
-      {#if diagnostics.io}
+      {#if main.io}
         <dt>{t('wiring.board')}</dt>
         <dd>
           {t('wiring.board_io', {
@@ -184,26 +184,26 @@
           })}
         </dd>
       {/if}
-      {#if diagnostics.info}
-        {#if diagnostics.info.firmware !== null}
+      {#if main.info}
+        {#if main.info.firmware !== null}
           <dt>{t('wiring.firmware')}</dt>
-          <dd>{diagnostics.info.firmware}</dd>
+          <dd>{main.info.firmware}</dd>
         {/if}
         <dt>{t('wiring.features')}</dt>
         <dd>
-          {featureList(diagnostics.info.features)
+          {featureList(main.info.features)
             .map((feature) => t(`wiring.feature.${feature}`))
             .join(', ') || t('wiring.features_none')}
         </dd>
       {/if}
       <dt>{t('wiring.clock')}</dt>
       <dd class="mono">
-        {diagnostics.clock_ms === null ? '–' : formatRaceClock(diagnostics.clock_ms)}
+        {main.clock_ms === null ? '–' : formatRaceClock(main.clock_ms)}
       </dd>
     </dl>
-    {#if !diagnostics.io}
+    {#if !main.io}
       <p class="muted">
-        {t(diagnostics.controller.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
+        {t(main.device.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
       </p>
     {/if}
   </section>
@@ -302,7 +302,7 @@
     {/if}
   {/if}
 
-  {#if diagnostics.io && labels}
+  {#if main.io && labels}
     <section class="panel io">
       <h3>{t('wiring.inputs')}</h3>
       <div class="pins">

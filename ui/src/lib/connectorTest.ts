@@ -16,11 +16,11 @@ type Schemas = components['schemas'];
 type PinMode = Schemas['TestPinMode'];
 type PinPull = Schemas['TestPinPull'];
 
-/** What the service is asked to test: the controller the fields name, as
- * a track profile names it, with `lanes` for the simulator only. */
+/** What the service is asked to test: the connection the fields name, as
+ * a track profile's device names it, with `lanes` for the simulator only. */
 export function testSpec(form: ConnectionForm, lanes: number, raw: boolean): ConnectorTestSpec {
-  const controller = controllerFile(form);
-  return controller.kind === 'simulator' ? { controller, lanes, raw } : { controller, raw };
+  const connection = controllerFile(form);
+  return connection.kind === 'simulator' ? { connection, lanes, raw } : { connection, raw };
 }
 
 /** A row of the pin table: what a pin can be set up as, what it is and its

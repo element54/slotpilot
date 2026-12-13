@@ -31,7 +31,7 @@ use slotpilot_store::{
 
 use crate::controller_log::ControllerLog;
 use crate::devices::DeviceId;
-use crate::protocol::{ControllerDto, ControllerError, ControllerState};
+use crate::protocol::{ControllerError, DeviceState};
 
 /// How long to wait between attempts to open a controller that failed.
 pub const RETRY: Duration = Duration::from_secs(3);
@@ -71,6 +71,14 @@ impl Device {
         match self {
             Device::LegacyDue(port) | Device::Osrp(port) => Some(port),
             Device::LegacyUsbBox(_) | Device::OsrpTcp(_) | Device::OsrpBle(_) => None,
+        }
+    }
+
+    /// The box number asked for, for a USB box.
+    pub fn box_number(&self) -> Option<u8> {
+        match self {
+            Device::LegacyUsbBox(number) => *number,
+            _ => None,
         }
     }
 
@@ -146,10 +154,7 @@ impl Wanted {
     }
 
     fn box_number(&self) -> Option<u8> {
-        match self.device() {
-            Some(Device::LegacyUsbBox(number)) => *number,
-            _ => None,
-        }
+        self.device().and_then(Device::box_number)
     }
 
     fn address(&self) -> Option<String> {
@@ -481,6 +486,23 @@ struct Inner {
     osrp: Option<Weak<osrp::OsrpController>>,
 }
 
+/// How the connection to the wanted device stands, with where it is: as
+/// the track profile names it, or as found once connected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkStatus {
+    pub kind: ControllerKind,
+    pub port: Option<String>,
+    pub box_number: Option<u8>,
+    pub address: Option<String>,
+    pub uid: Option<String>,
+    /// Never [`DeviceState::Inactive`].
+    pub state: DeviceState,
+    /// Why it is not connected, if it failed.
+    pub error: Option<ControllerError>,
+    /// The system's own words about the failure.
+    pub detail: Option<String>,
+}
+
 /// What controller is wanted and how the connection to it stands; shared
 /// between the service and the thread that keeps the connection.
 #[derive(Clone)]
@@ -586,20 +608,20 @@ impl Link {
     }
 
     /// How the connection stands, for race control.
-    pub fn status(&self) -> ControllerDto {
+    pub fn status(&self) -> LinkStatus {
         let inner = self.lock();
         let (state, failure) = match &inner.state {
-            State::Connecting => (ControllerState::Connecting, None),
-            State::Connected => (ControllerState::Connected, None),
-            State::Suspended => (ControllerState::Testing, None),
-            State::Failed(failure) => (ControllerState::Failed, Some(failure.clone())),
+            State::Connecting => (DeviceState::Connecting, None),
+            State::Connected => (DeviceState::Connected, None),
+            State::Suspended => (DeviceState::Testing, None),
+            State::Failed(failure) => (DeviceState::Failed, Some(failure.clone())),
         };
         let found = if inner.state == State::Connected {
             inner.found.clone()
         } else {
             Found::default()
         };
-        ControllerDto {
+        LinkStatus {
             kind: inner.wanted.kind(),
             port: inner.wanted.port(),
             box_number: inner.wanted.box_number().or(found.box_number),
@@ -1872,7 +1894,7 @@ pub(crate) mod tests {
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
         harness.link.want(track.main_device().id, wanted(&track));
-        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        harness.wait_for(|link| link.status().state == DeviceState::Failed);
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::NotPaired));
         assert!(status.detail.unwrap().contains("pair"));
@@ -1888,7 +1910,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.link.want(track.main_device().id, wanted(&track));
-        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        harness.wait_for(|link| link.status().state == DeviceState::Failed);
         assert_eq!(
             harness.link.status().error,
             Some(ControllerError::NotInRange)
@@ -1936,7 +1958,7 @@ pub(crate) mod tests {
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
         harness.link.want(track.main_device().id, wanted(&track));
-        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        harness.wait_for(|link| link.status().state == DeviceState::Failed);
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::Unreachable));
         assert_eq!(status.address, Some(format!("127.0.0.1:{port}")));
@@ -2044,7 +2066,7 @@ pub(crate) mod tests {
             watchdog_ms: OSRP_WATCHDOG_MS,
         };
         harness.link.want(track.main_device().id, wanted(&track));
-        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        harness.wait_for(|link| link.status().state == DeviceState::Failed);
         assert_eq!(harness.link.status().error, Some(ControllerError::Wiring));
     }
 
@@ -2261,7 +2283,7 @@ pub(crate) mod tests {
         harness
             .link
             .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
-        assert_eq!(harness.link.status().state, ControllerState::Connecting);
+        assert_eq!(harness.link.status().state, DeviceState::Connecting);
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
@@ -2323,7 +2345,7 @@ pub(crate) mod tests {
             box_number: Some(2),
         };
         harness.link.want(track.main_device().id, wanted(&track));
-        harness.wait_for(|link| link.status().state == ControllerState::Failed);
+        harness.wait_for(|link| link.status().state == DeviceState::Failed);
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::NotFound));
         assert_eq!(status.box_number, Some(2));
@@ -2338,12 +2360,12 @@ pub(crate) mod tests {
             .want(due(), wanted(&legacy_due_track("missing")));
         harness.until(|report| matches!(report, Report::Changed));
         let status = harness.link.status();
-        assert_eq!(status.state, ControllerState::Failed);
+        assert_eq!(status.state, DeviceState::Failed);
         assert_eq!(status.error, Some(ControllerError::NoAnswer));
         assert!(status.detail.is_some());
         // Tried again, still failing, still shown.
         harness.until(|report| matches!(report, Report::Changed));
-        assert_eq!(harness.link.status().state, ControllerState::Failed);
+        assert_eq!(harness.link.status().state, DeviceState::Failed);
     }
 
     #[test]
@@ -2358,7 +2380,7 @@ pub(crate) mod tests {
         board.lock().unwrap().unplugged = true;
         harness.until(|report| matches!(report, Report::Lost));
         let status = harness.link.status();
-        assert_eq!(status.state, ControllerState::Failed);
+        assert_eq!(status.state, DeviceState::Failed);
         assert_eq!(status.error, Some(ControllerError::Lost));
         // Why, in the connector's words.
         let detail = status.detail.expect("a reason");
@@ -2381,7 +2403,7 @@ pub(crate) mod tests {
         harness.link.suspend(true);
         // The legacy controller is handed back, so its port closes.
         harness.until(|report| matches!(report, Report::Attached));
-        harness.wait_for(|link| link.status().state == ControllerState::Testing);
+        harness.wait_for(|link| link.status().state == DeviceState::Testing);
         assert!(!harness.link.connected());
         assert!(!harness.link.simulated());
         let deadline = Instant::now() + WAIT;
@@ -2395,7 +2417,7 @@ pub(crate) mod tests {
             Wanted::Simulator(SimOptions::default()),
         );
         thread::sleep(Duration::from_millis(30));
-        assert_eq!(harness.link.status().state, ControllerState::Testing);
+        assert_eq!(harness.link.status().state, DeviceState::Testing);
 
         harness
             .link

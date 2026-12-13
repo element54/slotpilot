@@ -180,8 +180,9 @@ export type UsbDevice = Schemas['UsbDevice'];
  * reached. */
 export type TrackController = Schemas['TrackProfileController'];
 
-/** The connector to test: the controller as a track profile names it, and
- * `lanes` with the simulator only. */
+/** The connector to test: the connection as a track profile's device names
+ * it, optionally the profile's device it is, and `lanes` with the simulator
+ * only. */
 export type ConnectorTestSpec = Schemas['ConnectorTestStart'];
 
 /** A log entry with its `seq` and the host time since the test started
@@ -197,6 +198,9 @@ export type ConnectorTestStatus = Schemas['TestStatus'];
 
 /** What the page for testing the track profile shows. */
 export type TrackDiagnostics = Schemas['Diagnostics'];
+/** A device of the track profile on that page; only a connected one has a
+ * clock, levels and information. */
+export type DeviceDiagnostics = Schemas['DeviceDiagnosticsDto'];
 
 /** The controller of the chosen track profile and its OSRP device, as the
  * controller page shows them. */

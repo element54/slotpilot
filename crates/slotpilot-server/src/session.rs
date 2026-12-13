@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use slotpilot_cc::{Controller, Lights, TrackEvent};
 
+use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
@@ -29,13 +30,13 @@ use slotpilot_store::{
 };
 
 use crate::protocol::{
-    AnnouncementDto, ChangeRuleDto, ControllerDto, CorrectionDto, CorrectionEntryDto, DriverRef,
-    EntrantDto, EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto,
-    MeetingStandingDto, Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto,
-    PenaltyRulesDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
-    QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto,
-    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, SpeechDto, StandingDto,
-    StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TrackDto,
+    AnnouncementDto, ChangeRuleDto, CorrectionDto, CorrectionEntryDto, DriverRef, EntrantDto,
+    EntrantInput, FuelDto, GapDto, HeatDto, LaneDto, LaneEntry, MeetingDto, MeetingStandingDto,
+    Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PodiumDto,
+    PodiumRanking, PracticeDto, ProfileLists, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus,
+    RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto,
+    SessionKind, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
+    StopAndGoDto, StopAndGoRulesDto, TrackDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -3832,13 +3833,14 @@ impl Session {
         }
     }
 
-    /// What changes rarely, with the controller's connection and the
-    /// speech settings the service keeps.
-    pub fn status(&self, controller: ControllerDto, speech: SpeechDto) -> Status {
+    /// What changes rarely, with the track's devices (the main device's
+    /// connection as `link` says it stands) and the speech settings the
+    /// service keeps.
+    pub fn status(&self, link: &LinkStatus, speech: SpeechDto) -> Status {
         let profile = self.profile();
         Status {
             speech,
-            controller,
+            devices: crate::devices::device_list(&self.track, link),
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             mini: self.mini,
             penalty_rules: PenaltyRulesDto {
@@ -4711,13 +4713,13 @@ mod tests {
         /// The status, with a connected simulator and the default speech
         /// settings, which the service fills in.
         fn status_now(&self) -> Status {
-            let controller = ControllerDto {
+            let link = crate::connector::LinkStatus {
                 kind: slotpilot_store::ControllerKind::Simulator,
                 port: None,
                 box_number: None,
                 address: None,
                 uid: None,
-                state: crate::protocol::ControllerState::Connected,
+                state: crate::protocol::DeviceState::Connected,
                 error: None,
                 detail: None,
             };
@@ -4728,7 +4730,7 @@ mod tests {
                 prepare: false,
                 voices: Default::default(),
             };
-            self.status(controller, speech)
+            self.status(&link, speech)
         }
     }
 

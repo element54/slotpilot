@@ -25,9 +25,9 @@ use crate::journal::{JournalChange, JournalEntry};
 use crate::latency::{self, DisplayLatency, Latency, Measurement};
 use serde::Serialize;
 
-use crate::devices::{DeviceEvent, DeviceGroup, DeviceId};
+use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list};
 use crate::protocol::{
-    ClientMessage, ControllerDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
+    ClientMessage, DeviceDto, EntrantInput, ErrorCode, ProfileRef, RaceStatus, ServerMessage,
     Snapshot, SpeechDto, Status,
 };
 use crate::roster::{EntrantError, Roster};
@@ -77,17 +77,8 @@ pub struct App {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
 pub struct Diagnostics {
     pub track: ProfileRef,
-    pub controller: ControllerDto,
-    /// The controller clock, in ms.
-    #[schema(required = true)]
-    pub clock_ms: Option<u64>,
-    /// The levels of the controller's inputs and outputs; `None` if it has
-    /// none to show, such as the simulator, or is not connected.
-    #[schema(required = true)]
-    pub io: Option<IoDto>,
-    /// What the controller is and can do; `None` while not connected.
-    #[schema(required = true)]
-    pub info: Option<ControllerInfoDto>,
+    /// The devices of the track profile, in its order.
+    pub devices: Vec<DeviceDiagnosticsDto>,
     /// The track power per lane, as last switched.
     pub power: Vec<bool>,
     /// Whether relays may be switched now: in setup, with a connected
@@ -98,6 +89,24 @@ pub struct Diagnostics {
     /// Whether passes are measured: off until an administrator switches it
     /// on, and after a restart.
     pub latency_on: bool,
+}
+
+/// A device of the track profile as the page for testing it shows it. Only
+/// a connected device has a clock, levels and information; in this version
+/// that is only ever the main device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+pub struct DeviceDiagnosticsDto {
+    pub device: DeviceDto,
+    /// The device's clock, in ms.
+    #[schema(required = true)]
+    pub clock_ms: Option<u64>,
+    /// The levels of the device's inputs and outputs; `None` if it has
+    /// none to show, such as the simulator, or is not connected.
+    #[schema(required = true)]
+    pub io: Option<IoDto>,
+    /// What the device is and can do; `None` while not connected.
+    #[schema(required = true)]
+    pub info: Option<ControllerInfoDto>,
 }
 
 /// What a controller is and can do, as it says.
@@ -663,7 +672,7 @@ impl App {
     /// What changes rarely, with the state of the controller connection
     /// and the speech settings.
     fn status(&self) -> Status {
-        let controller = self.link.status();
+        let link = self.link.status();
         let speech = {
             let speech = self.speech.lock_or_recover();
             SpeechDto {
@@ -674,7 +683,7 @@ impl App {
                 voices: speech.voices.clone(),
             }
         };
-        self.session().status(controller, speech)
+        self.session().status(&link, speech)
     }
 
     /// The current status as JSON.
@@ -799,7 +808,7 @@ impl App {
 
     /// What the page for testing the track profile shows.
     pub fn diagnostics(&self) -> Diagnostics {
-        let (snapshot, controller, waits, relays) = {
+        let (snapshot, track, controller, waits, relays) = {
             let session = self.session();
             let relays: Vec<bool> = session
                 .track()
@@ -809,6 +818,7 @@ impl App {
                 .collect();
             (
                 session.snapshot(),
+                session.track().clone(),
                 session.devices().main().clone(),
                 session.waits_in_setup(),
                 relays,
@@ -833,13 +843,21 @@ impl App {
                 id: snapshot.track.id.clone(),
                 name: snapshot.track.name.clone(),
             },
-            controller: self.link.status(),
-            clock_ms: connected.then(|| controller.now().as_millis()),
-            info: connected.then(|| controller.info().into()),
-            io: controller.io().filter(|_| connected).map(|io| IoDto {
-                inputs: io.inputs,
-                outputs: io.outputs,
-            }),
+            devices: device_list(&track, &self.link.status())
+                .into_iter()
+                .map(|device| {
+                    let connected = connected && device.main;
+                    DeviceDiagnosticsDto {
+                        clock_ms: connected.then(|| controller.now().as_millis()),
+                        info: connected.then(|| controller.info().into()),
+                        io: controller.io().filter(|_| connected).map(|io| IoDto {
+                            inputs: io.inputs,
+                            outputs: io.outputs,
+                        }),
+                        device,
+                    }
+                })
+                .collect(),
             power,
             can_switch: connected && waits && relays.iter().any(|relay| *relay),
             latency,
@@ -1513,6 +1531,7 @@ pub(crate) mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::protocol::DeviceState;
     use slotpilot_store::ControllerKind;
 
     /// Race control: may do everything on the WebSocket.
@@ -1660,7 +1679,7 @@ pub(crate) mod tests {
     fn diagnostics_carry_the_names_of_the_pins() {
         let (app, _events, _folder) = app();
         app.attach(&main_id(&app), Arc::new(NamedPins));
-        let info = app.diagnostics().info.unwrap();
+        let info = app.diagnostics().devices[0].info.clone().unwrap();
         assert_eq!(info.device_id.as_deref(), Some("F00D"));
         assert_eq!(info.pins[0].label, "DI1");
     }
@@ -1702,20 +1721,25 @@ pub(crate) mod tests {
     #[test]
     fn a_track_on_the_legacy_due_needs_it_connected() {
         let (app, _events, folder) = app();
-        assert_eq!(status(&app)["controller"]["kind"], "simulator");
+        assert_eq!(status(&app)["devices"][0]["kind"], "simulator");
         choose_legacy_due_track(&app, &folder);
         assert_eq!(
-            status(&app)["controller"],
-            json!({
+            status(&app)["devices"],
+            json!([{
+                "id": "due",
+                "name": "Due",
                 "kind": "legacy_arduino_due",
+                "main": true,
+                "on_failure": "pause",
+                "state": "connecting",
+                "error": null,
+                "detail": null,
                 "port": "/dev/ttyACM0",
                 "box_number": null,
                 "address": null,
                 "uid": null,
-                "state": "connecting",
-                "error": null,
-                "detail": null
-            })
+                "accuracy_ms": null
+            }])
         );
         assert_eq!(
             app.handle(r#"{"type":"start"}"#, STAFF),
@@ -1727,7 +1751,7 @@ pub(crate) mod tests {
         );
         app.handle(r#"{"type":"select_track","id":"standard"}"#, STAFF)
             .unwrap();
-        assert_eq!(status(&app)["controller"]["kind"], "simulator");
+        assert_eq!(status(&app)["devices"][0]["kind"], "simulator");
     }
 
     /// Waits until the status meets `condition`.
@@ -1797,7 +1821,7 @@ pub(crate) mod tests {
 
         choose_legacy_due_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
-        wait_for_status(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
         app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
         // Power on while the race runs.
         wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b1100));
@@ -1808,7 +1832,7 @@ pub(crate) mod tests {
         let mut updates = app.subscribe();
         board.lock().unwrap().unplugged = true;
         wait_for_snapshot(&app, |s| s["state"] == "paused");
-        let controller = &status(&app)["controller"];
+        let controller = &status(&app)["devices"][0];
         assert_eq!(controller["state"], "failed");
         assert_eq!(controller["error"], "lost");
         // The snapshot polled may be ahead of the messages sent out.
@@ -1830,7 +1854,7 @@ pub(crate) mod tests {
         // Plugged in again: a new board, whose clock began again. The power
         // stays off until race control resumes.
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
-        wait_for_status(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
         wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0));
         app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
         wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b1100));
@@ -2453,12 +2477,63 @@ pub(crate) mod tests {
         let (app, _events, _folder) = app();
         let diagnostics = app.diagnostics();
         assert_eq!(diagnostics.track.id, "standard");
-        assert_eq!(diagnostics.controller.kind, ControllerKind::Simulator);
-        assert!(diagnostics.clock_ms.is_some());
+        let [main] = &diagnostics.devices[..] else {
+            panic!("one device: {:?}", diagnostics.devices);
+        };
+        assert_eq!(main.device.kind, ControllerKind::Simulator);
+        assert_eq!(main.device.state, DeviceState::Connected);
+        assert!(main.clock_ms.is_some());
+        assert!(main.info.is_some());
         // The simulator has no inputs or outputs, the track no relays.
-        assert_eq!(diagnostics.io, None);
+        assert_eq!(main.io, None);
         assert_eq!(diagnostics.power, vec![true, true]);
         assert!(!diagnostics.can_switch);
+    }
+
+    /// A simulated track with a second device that nothing is wired to.
+    const TWO_DEVICES_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Two devices",
+        "grid": "past_line",
+        "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}},
+                    {"id": "relays", "name": "Relays", "on_failure": "warn",
+                     "connection": {"kind": "osrp_tcp", "host": "10.0.0.5"}}],
+        "lanes": [{"color": "#3b82f6", "min_lap_s": 0.05},
+                  {"color": "#ef4444", "min_lap_s": 0.05}]
+    }"##;
+
+    #[test]
+    fn further_devices_of_the_track_are_listed_as_inactive() {
+        let (app, _events, folder) = app();
+        fs::write(folder.path().join("tracks/two.json"), TWO_DEVICES_TRACK).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"two"}"#, STAFF)
+            .unwrap();
+        let devices = &status(&app)["devices"];
+        assert_eq!(devices[0]["id"], "sim");
+        assert_eq!(devices[0]["state"], "connected");
+        assert_eq!(
+            devices[1],
+            json!({
+                "id": "relays", "name": "Relays", "kind": "osrp_tcp", "main": false,
+                "on_failure": "warn", "state": "inactive", "error": null, "detail": null,
+                "port": null, "box_number": null, "address": "10.0.0.5:7350", "uid": null,
+                "accuracy_ms": null
+            })
+        );
+        // The race runs on the main device alone.
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+
+        let diagnostics = app.diagnostics();
+        let [main, relays] = &diagnostics.devices[..] else {
+            panic!("two devices: {:?}", diagnostics.devices);
+        };
+        assert!(main.device.main && main.clock_ms.is_some() && main.info.is_some());
+        assert_eq!(relays.device.state, DeviceState::Inactive);
+        assert_eq!(
+            (relays.clock_ms, &relays.io, &relays.info),
+            (None, &None, &None)
+        );
     }
 
     #[test]
@@ -2479,13 +2554,13 @@ pub(crate) mod tests {
         });
         choose_legacy_due_track(&app, &folder);
         let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
-        wait_for_status(&app, |s| s["controller"]["state"] == "connected");
+        wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
         board.lock().unwrap().inputs = slotpilot_cc_legacy::due::fake::IDLE & !0b10;
         assert_eq!(app.set_lane_power(1, false), Ok(()));
         wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b0100));
         let deadline = Instant::now() + Duration::from_secs(5);
         let io = loop {
-            let io = app.diagnostics().io.unwrap();
+            let io = app.diagnostics().devices[0].io.clone().unwrap();
             if !io.inputs[1] && !io.outputs[3] {
                 break io;
             }
@@ -2739,7 +2814,7 @@ pub(crate) mod tests {
         let mut feed = app.feed();
         let status = next(&mut feed).await;
         assert_eq!(status["type"], "status");
-        assert_eq!(status["controller"]["kind"], "simulator");
+        assert_eq!(status["devices"][0]["kind"], "simulator");
         assert_eq!(status["speech"]["output"], "auto");
         assert_eq!(status["recovery"], Value::Null);
         assert_eq!(status["mini"]["length"]["kind"], "laps");
@@ -2775,7 +2850,7 @@ pub(crate) mod tests {
         app.link().suspend(true);
         app.tick();
         assert_eq!(sent(&mut updates), ["status", "snapshot"]);
-        assert_eq!(status(&app)["controller"]["state"], "testing");
+        assert_eq!(status(&app)["devices"][0]["state"], "testing");
         app.link().suspend(false);
         app.tick();
         assert_eq!(sent(&mut updates), ["status", "snapshot"]);

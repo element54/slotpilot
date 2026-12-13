@@ -65,7 +65,7 @@
   import { can, roleOf } from './lib/permissions';
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { chaosKey, sectorKey, SimKeys } from './lib/simkeys';
-  import { connected, controllerNotice, simulated } from './lib/controller';
+  import { connected, controllerNotice, mainDevice, simulated } from './lib/controller';
   import { keysOf, shortcutFor, usesKey, type ShortcutKey } from './lib/shortcuts';
   import { gapLabel, sessionTitle } from './lib/session';
   import {
@@ -240,6 +240,8 @@
   /** What changes rarely: speech settings, the controller, a run to
    * recover, the mini race, penalty rules and the profile lists. */
   const status = $derived(connection.status);
+  /** The main device of the track profile, shown as the controller. */
+  const controller = $derived(mainDevice(status?.devices));
 
   // Race control tells the service which announcements to prepare ahead:
   // those without times for the drivers on the track.
@@ -273,8 +275,8 @@
    * notice above says why. */
   const blocked = (command: Command) =>
     needsController(command) &&
-    (!connected(status?.controller ?? null) || (snapshot?.chaos_switches.length ?? 0) > 0);
-  const canSimulate = $derived(can(role, 'simulate') && simulated(status?.controller ?? null));
+    (!connected(controller) || (snapshot?.chaos_switches.length ?? 0) > 0);
+  const canSimulate = $derived(can(role, 'simulate') && simulated(controller));
   /** Whether the race is, or will be, driven in heats. */
   const heats = $derived(snapshot?.kind === 'race' && snapshot.meeting !== null);
   /** The start lights count down: setup is closed, a pause calls it off. */
@@ -471,7 +473,7 @@
         >
           {t(`status.${snapshot.state}`)}
         </div>
-        {#if can(role, 'control_race') && snapshot.track.power_relays && connected(status?.controller ?? null)}
+        {#if can(role, 'control_race') && snapshot.track.power_relays && connected(controller)}
           <div class="power" class:power-on={snapshot.track_power}>
             <span class="power-dot" aria-hidden="true"></span>
             {t(snapshot.track_power ? 'power.on' : 'power.off')}
@@ -492,7 +494,7 @@
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
       {/if}
-      {@const notice = controllerNotice(status?.controller ?? null, t)}
+      {@const notice = controllerNotice(controller, t)}
       {#if notice}
         <p class="notice" class:failed={notice.alert} role={notice.alert ? 'alert' : 'status'}>
           {notice.text}
