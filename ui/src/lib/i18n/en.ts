@@ -1846,6 +1846,8 @@ const en: Record<keyof typeof de, Message> = {
     'Restart the controller into its bootloader? It speaks no OSRP until its firmware runs again.',
   'controller_page.bootloader.done':
     'The controller is in its bootloader. Flash its firmware as its guide says (e.g. over USB); then it starts again and SlotPilot connects.',
+  'combo.show_list': 'Show the list',
+  'combo.no_match': 'No entry matches',
 };
 
 export default en;

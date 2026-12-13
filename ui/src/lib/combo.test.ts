@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeAfterKey, listPlace } from './combo';
+import { activeAfterKey, firstPickable, listPlace } from './combo';
 
 describe('activeAfterKey', () => {
   it('moves down and up in a circle', () => {
@@ -17,6 +17,29 @@ describe('activeAfterKey', () => {
 
   it('starts afresh when the list became shorter', () => {
     expect(activeAfterKey(5, 3, 'ArrowDown')).toBe(0);
+  });
+
+  it('passes over entries that cannot be picked', () => {
+    const skips = (index: number) => index === 1 || index === 2;
+    expect(activeAfterKey(0, 4, 'ArrowDown', skips)).toBe(3);
+    expect(activeAfterKey(3, 4, 'ArrowUp', skips)).toBe(0);
+    expect(activeAfterKey(-1, 4, 'ArrowDown', (index) => index === 0)).toBe(1);
+  });
+
+  it('has nothing active when no entry can be picked', () => {
+    expect(activeAfterKey(-1, 3, 'ArrowDown', () => true)).toBe(-1);
+  });
+});
+
+describe('firstPickable', () => {
+  it('finds the first entry not disabled', () => {
+    const options = [
+      { value: 'a', text: 'A', disabled: true },
+      { value: 'b', text: 'B' },
+    ];
+    expect(firstPickable(options)).toBe(1);
+    expect(firstPickable([options[0]])).toBe(-1);
+    expect(firstPickable([])).toBe(-1);
   });
 });
 

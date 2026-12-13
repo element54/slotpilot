@@ -2,9 +2,16 @@
   // A combo box: a text field typed in freely, or filled from a list the
   // chevron (or ArrowDown) opens. The list floats over the page, so the
   // scrolling frame of a table does not clip it. One look and behaviour
-  // for every such field (`.combo*` in app.css).
+  // for every such field (`.combo*` in app.css). With `pick` it takes only
+  // the entries of its list (see PickBox.svelte).
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import { activeAfterKey, listPlace, type ComboAction, type ComboOption } from './lib/combo';
+  import {
+    activeAfterKey,
+    firstPickable,
+    listPlace,
+    type ComboAction,
+    type ComboOption,
+  } from './lib/combo';
 
   interface Props {
     value: string;
@@ -35,6 +42,16 @@
     onchange?: () => void;
     /** Called with the entry picked, before `onchange`. */
     onpick?: (option: ComboOption) => void;
+    /** Known values only: picking an entry calls this (then `onpick`)
+     * instead of putting its value into the field and calling `onchange`,
+     * and typing makes the first match active, so Enter picks it. */
+    pick?: (option: ComboOption) => void;
+    /** The value of the entry marked as chosen (default: `value`). */
+    chosen?: string;
+    /** Called when focus leaves the combo box (`leave`) or Escape is
+     * pressed with the list closed (`escape`): the place to drop text that
+     * names no entry. */
+    onsettle?: (how: 'leave' | 'escape') => void;
   }
 
   let {
@@ -53,6 +70,9 @@
     action,
     onchange,
     onpick,
+    pick,
+    chosen,
+    onsettle,
   }: Props = $props();
 
   let open = $state(false);
@@ -68,6 +88,13 @@
   /** Entries before the options: the action, if any. */
   const lead = $derived(action ? 1 : 0);
   const count = $derived(lead + (shown?.length ?? 0));
+  const marked = $derived(chosen ?? value);
+  /** Whether a group heading goes before option `index`. */
+  const headed = (index: number) =>
+    !!shown?.[index].group && shown[index].group !== shown[index - 1]?.group;
+  /** Whether the entry at `index` (the action first) cannot be picked. */
+  const unpickable = (index: number) =>
+    index < lead ? Boolean(action?.disabled) : Boolean(shown?.[index - lead]?.disabled);
 
   function show() {
     if (open || !hasList || disabled) return;
@@ -88,14 +115,20 @@
   }
 
   function choose(option: ComboOption) {
-    value = option.value;
+    if (option.disabled) return;
     close();
+    if (pick) {
+      pick(option);
+      onpick?.(option);
+      return;
+    }
+    value = option.value;
     onpick?.(option);
     onchange?.();
   }
 
   /** Picks the entry at `index` (the action first, then the options). */
-  function pick(index: number) {
+  function pickAt(index: number) {
     if (action && index === 0) {
       if (!action.disabled) action.run();
       return;
@@ -108,7 +141,12 @@
     if (!filters || !hasList) return;
     show();
     query = value;
-    active = -1;
+    if (!pick) {
+      active = -1;
+      return;
+    }
+    const first = firstPickable(options(query) ?? []);
+    active = first < 0 ? -1 : lead + first;
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -119,18 +157,23 @@
         show();
         return;
       }
-      active = activeAfterKey(active, count, event.key);
+      active = activeAfterKey(active, count, event.key, unpickable);
     } else if (event.key === 'Enter' && open && active >= 0 && active < count) {
       event.preventDefault();
-      pick(active);
+      pickAt(active);
     } else if (event.key === 'Escape' && open) {
       event.stopPropagation();
       close();
+    } else if (event.key === 'Escape' && onsettle) {
+      onsettle('escape');
     }
   }
 
   function onfocusout(event: FocusEvent) {
-    if (root && !root.contains(event.relatedTarget as Node | null)) close();
+    if (root && !root.contains(event.relatedTarget as Node | null)) {
+      close();
+      onsettle?.('leave');
+    }
   }
 
   function position() {
@@ -163,7 +206,7 @@
   });
 </script>
 
-<div class="combo" bind:this={root} {onfocusout}>
+<div class="combo" class:pick={pick !== undefined} bind:this={root} {onfocusout}>
   <div class="combo-field" bind:this={field}>
     <input
       {id}
@@ -180,7 +223,8 @@
       aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
       {oninput}
       {onkeydown}
-      {onchange}
+      onchange={pick ? undefined : onchange}
+      onfocus={pick ? (event) => event.currentTarget.select() : undefined}
     />
     {#if hasList}
       <button
@@ -221,7 +265,7 @@
           class="combo-action"
           class:active={active === 0}
           onpointerdown={(event) => event.preventDefault()}
-          onclick={() => pick(0)}
+          onclick={() => pickAt(0)}
         >
           {action.text}
         </li>
@@ -232,13 +276,18 @@
         {/if}
       {:else}
         {#each shown as option, index (option.value)}
+          {#if headed(index)}
+            <li class="combo-group" role="presentation">{option.group}</li>
+          {/if}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li
             id={optionId(lead + index)}
             role="option"
-            aria-selected={option.value === value}
+            aria-selected={option.value === marked}
+            aria-disabled={option.disabled || undefined}
             class:active={lead + index === active}
-            class:chosen={option.value === value}
+            class:chosen={option.value === marked}
+            class:disabled={option.disabled}
             onpointerdown={(event) => event.preventDefault()}
             onclick={() => choose(option)}
           >

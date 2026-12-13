@@ -8,6 +8,11 @@ export interface ComboOption {
   value: string;
   text: string;
   detail?: string;
+  /** The heading the entry is listed under (entries of a group follow
+   * each other). */
+  group?: string;
+  /** Shown, but cannot be picked. */
+  disabled?: boolean;
 }
 
 /** An entry heading a combo box's list that does something instead of
@@ -23,15 +28,28 @@ export interface ComboAction {
 const LIST_ROOM = 244;
 
 /** The entry active after an arrow key in a list of `count` entries
- * (`-1`: none), going round at either end. */
+ * (`-1`: none), going round at either end and passing over the entries
+ * `skips` says cannot be picked. */
 export function activeAfterKey(
   active: number,
   count: number,
   key: 'ArrowDown' | 'ArrowUp',
+  skips: (index: number) => boolean = () => false,
 ): number {
   if (count === 0) return -1;
-  if (active < 0 || active >= count) return key === 'ArrowDown' ? 0 : count - 1;
-  return (active + (key === 'ArrowDown' ? 1 : count - 1)) % count;
+  const step = key === 'ArrowDown' ? 1 : count - 1;
+  let next =
+    active < 0 || active >= count ? (key === 'ArrowDown' ? 0 : count - 1) : (active + step) % count;
+  for (let tried = 0; tried < count; tried++) {
+    if (!skips(next)) return next;
+    next = (next + step) % count;
+  }
+  return -1;
+}
+
+/** The first entry that can be picked (`-1`: none). */
+export function firstPickable(options: ComboOption[]): number {
+  return options.findIndex((option) => !option.disabled);
 }
 
 /** Where the list floats (fixed, in pixels of the window): below the

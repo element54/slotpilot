@@ -349,6 +349,31 @@ a.button.primary {
   white-space: normal;
 }
 
+/* Known values only (PickBox.svelte): names, not codes, so the page's own
+   font; group headings and entries that cannot be picked as in a
+   <select>. */
+.combo.pick .combo-field input,
+.combo.pick .combo-list li,
+.combo-list li.combo-group {
+  font-family: inherit;
+}
+
+.combo-list li.combo-group {
+  padding: 6px 10px 2px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.combo-list li[role='option'].disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.combo-list li[role='option'].disabled:hover {
+  background: none;
+}
+
 /* A combo box with its label above, laid out like a field whose label
    wraps its input (the list must stay outside the label, so its entries
    are not read as the field's name). */

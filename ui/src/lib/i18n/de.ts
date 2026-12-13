@@ -1873,6 +1873,8 @@ const de = {
     'Die Zentrale in ihren Bootloader neu starten? Bis ihre Firmware wieder läuft, spricht sie kein OSRP.',
   'controller_page.bootloader.done':
     'Die Zentrale ist im Bootloader. Jetzt die Firmware so aufspielen, wie es ihre Anleitung beschreibt (z. B. per USB); danach startet sie wieder und SlotPilot verbindet sich.',
+  'combo.show_list': 'Liste zeigen',
+  'combo.no_match': 'Kein Eintrag passt',
 } as const satisfies Record<string, Message>;
 
 export default de;
