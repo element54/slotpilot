@@ -7,10 +7,12 @@
 //! - [`tap`] watches the bytes on the wire, e.g. while testing a
 //!   connection.
 //! - [`Ended`] says why a connection ended.
+//! - [`serial`] opens serial ports and lists them, USB ports told apart.
 
 pub mod clock;
 pub mod config;
 mod ended;
+pub mod serial;
 pub mod tap;
 pub mod tracker;
 

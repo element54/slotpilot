@@ -10,6 +10,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
+use slotpilot_cc_wiring::serial::{self, PortName};
 use slotpilot_core::device_id::normalize_uid;
 use slotpilot_store::{OSRP_TCP_PORT, OsrpTarget, Role};
 use utoipa::{IntoParams, ToSchema};
@@ -270,9 +271,9 @@ async fn power(
 )]
 async fn ports(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<Vec<String>>> {
     admin(&state, &headers, |_| {
-        let mut ports = slotpilot_cc_legacy::due::available_ports();
+        let mut ports = serial::ports();
         sort_ports(&mut ports);
-        Ok(Json(ports))
+        Ok(Json(ports.into_iter().map(|port| port.name).collect()))
     })
     .await
 }
@@ -399,16 +400,14 @@ async fn ble_search_start(
 
 /// Sorts ports as people look for them: USB ports first, where a board
 /// is plugged in, and numbers in their order (`ttyS2` before `ttyS10`).
-fn sort_ports(ports: &mut [String]) {
-    fn key(port: &str) -> (bool, String, u64) {
-        let usb = ["USB", "ACM", "usbmodem", "usbserial"]
-            .iter()
-            .any(|marker| port.contains(marker));
-        let digits = port.len() - port.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-        let (stem, number) = port.split_at(port.len() - digits);
-        (!usb, stem.to_owned(), number.parse().unwrap_or(0))
+fn sort_ports(ports: &mut [PortName]) {
+    fn key(port: &PortName) -> (bool, String, u64) {
+        let name = &port.name;
+        let digits = name.len() - name.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+        let (stem, number) = name.split_at(name.len() - digits);
+        (!port.usb, stem.to_owned(), number.parse().unwrap_or(0))
     }
-    ports.sort_by_cached_key(|port| key(port));
+    ports.sort_by_cached_key(key);
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -1313,21 +1312,29 @@ mod tests {
 
     #[test]
     fn usb_ports_come_first_and_numbers_in_order() {
-        let mut ports: Vec<String> = [
-            "/dev/ttyS10",
-            "/dev/ttyS2",
-            "/dev/ttyACM0",
-            "COM3",
-            "/dev/ttyUSB1",
+        let mut ports: Vec<PortName> = [
+            ("/dev/ttyS10", false),
+            ("/dev/ttyS2", false),
+            ("/dev/ttyACM0", true),
+            ("COM3", false),
+            ("COM7", true),
+            ("/dev/ttyUSB1", true),
         ]
-        .map(String::from)
+        .map(|(name, usb)| PortName {
+            name: name.into(),
+            usb,
+        })
         .into();
         sort_ports(&mut ports);
         assert_eq!(
-            ports,
+            ports
+                .iter()
+                .map(|port| port.name.as_str())
+                .collect::<Vec<_>>(),
             [
                 "/dev/ttyACM0",
                 "/dev/ttyUSB1",
+                "COM7",
                 "/dev/ttyS2",
                 "/dev/ttyS10",
                 "COM3"

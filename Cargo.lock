@@ -2229,6 +2229,7 @@ dependencies = [
 name = "slotpilot-cc-wiring"
 version = "0.1.0"
 dependencies = [
+ "serialport",
  "slotpilot-cc",
  "slotpilot-core",
  "tracing",

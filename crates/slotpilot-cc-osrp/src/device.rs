@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent};
 use slotpilot_cc_wiring::clock::ControllerClock;
+use slotpilot_cc_wiring::serial;
 use slotpilot_cc_wiring::tracker::{Sample, Tracker};
 use slotpilot_cc_wiring::{
     Ended, Input, InputEvent, Inputs, Level, PinMode, PinSetup, WiringConfig, track_event,
@@ -257,18 +258,7 @@ pub type SerialPort = Box<dyn serialport::SerialPort>;
 /// [`Tap`](slotpilot_cc_wiring::Tap) before handing it to [`start`]. DTR
 /// and RTS stay low, since many boards restart when they change.
 pub fn open_port(path: &str) -> Result<SerialPort, OpenError> {
-    let mut port = serialport::new(path, BAUD_RATE)
-        .data_bits(serialport::DataBits::Eight)
-        .parity(serialport::Parity::None)
-        .stop_bits(serialport::StopBits::One)
-        .flow_control(serialport::FlowControl::None)
-        .dtr_on_open(false)
-        .timeout(Duration::from_millis(20))
-        .open()
-        .map_err(OpenError::Port)?;
-    // Not every port has the line; a board without it does not care.
-    let _ = port.write_request_to_send(false);
-    Ok(port)
+    serial::open(path, BAUD_RATE, false).map_err(OpenError::Port)
 }
 
 /// Sets up the device on an already open byte stream and starts reading

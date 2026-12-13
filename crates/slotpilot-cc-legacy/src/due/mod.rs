@@ -33,6 +33,7 @@ use link::{Link, is_timeout};
 use protocol::Command;
 use slotpilot_cc_wiring::Ended;
 use slotpilot_cc_wiring::clock::ControllerClock;
+use slotpilot_cc_wiring::serial;
 use slotpilot_cc_wiring::tracker::Tracker;
 use slotpilot_cc_wiring::{ConfigError, InputEvent, LaneConfig, WiringConfig};
 
@@ -96,29 +97,6 @@ impl From<io::Error> for OpenError {
     }
 }
 
-/// The names of the serial ports on this machine, for choosing one.
-pub fn available_ports() -> Vec<String> {
-    serialport::available_ports()
-        .map(|ports| usable_ports(ports.into_iter().map(|p| p.port_name).collect()))
-        .unwrap_or_default()
-}
-
-/// The ports worth offering: macOS lists every port twice, as
-/// `/dev/cu.*` (for calling out, which is what a program wants) and
-/// `/dev/tty.*` (for answering, which waits for the other side); only the
-/// first of such a pair is kept.
-pub fn usable_ports(names: Vec<String>) -> Vec<String> {
-    let callout = |name: &str| {
-        name.strip_prefix("/dev/tty.")
-            .map(|rest| format!("/dev/cu.{rest}"))
-    };
-    names
-        .iter()
-        .filter(|name| callout(name).is_none_or(|twin| !names.contains(&twin)))
-        .cloned()
-        .collect()
-}
-
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`). Blocks for a few seconds while the board starts up.
 pub fn open(path: &str, config: WiringConfig) -> Result<Legacy, OpenError> {
@@ -128,19 +106,10 @@ pub fn open(path: &str, config: WiringConfig) -> Result<Legacy, OpenError> {
 /// Opens the serial port `path` with the controller's settings, e.g. to
 /// wrap it in a [`Tap`](slotpilot_cc_wiring::Tap) before handing it to [`start`].
 pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
-    serialport::new(path, protocol::BAUD_RATE)
-        .data_bits(serialport::DataBits::Eight)
-        .parity(serialport::Parity::None)
-        .stop_bits(serialport::StopBits::One)
-        .flow_control(serialport::FlowControl::None)
-        // Linux raises DTR on every open; Windows and macOS leave it as it
-        // was. Raised everywhere, the board behaves the same on all of them.
-        // (The controller's original software lowers DTR right after
-        // opening; how the board takes that is untested.)
-        .dtr_on_open(true)
-        .timeout(Duration::from_millis(20))
-        .open()
-        .map_err(OpenError::Port)
+    // DTR raised, so the board behaves the same on every system. (The
+    // controller's original software lowers DTR right after opening; how
+    // the board takes that is untested.)
+    serial::open(path, protocol::BAUD_RATE, true).map_err(OpenError::Port)
 }
 
 /// Sets up the controller on an already open byte stream and starts
@@ -456,24 +425,6 @@ mod tests {
     use slotpilot_cc_wiring::{ChaosButton, Input, Level, Output, RefuelInputs, Tap, Traffic};
 
     const WAIT: Duration = Duration::from_secs(2);
-
-    #[test]
-    fn macos_ports_are_offered_once_for_calling_out() {
-        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            usable_ports(names(&[
-                "/dev/cu.usbmodem1101",
-                "/dev/tty.usbmodem1101",
-                "/dev/tty.Bluetooth-Incoming-Port",
-            ])),
-            names(&["/dev/cu.usbmodem1101", "/dev/tty.Bluetooth-Incoming-Port"])
-        );
-        // Other systems' names stay as they are.
-        assert_eq!(
-            usable_ports(names(&["/dev/ttyACM0", "/dev/ttyUSB0", "COM3", "COM12"])),
-            names(&["/dev/ttyACM0", "/dev/ttyUSB0", "COM3", "COM12"])
-        );
-    }
 
     fn timing() -> Timing {
         Timing {

@@ -13,4 +13,5 @@ workspace = true
 [dependencies]
 slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
+serialport.workspace = true
 tracing.workspace = true
