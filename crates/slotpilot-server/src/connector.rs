@@ -621,6 +621,11 @@ impl Link {
         self.inner.0.lock_or_recover()
     }
 
+    /// The id the track profile gives the device now.
+    pub fn device(&self) -> DeviceId {
+        self.lock().device
+    }
+
     /// Whether the device is the track's main device.
     pub fn is_main(&self) -> bool {
         self.lock().main
@@ -1263,9 +1268,11 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
 }
 
 /// The opener for real hardware.
-/// With `log`, everything said with the controller is written to it.
+/// With `log`, everything said with the controller is written to the log
+/// it gives, asked for each time one is opened: a link goes on under
+/// another device id once another track profile is chosen.
 pub fn hardware_opener(
-    log: Option<ControllerLog>,
+    log: Option<Box<dyn Fn() -> ControllerLog + Send>>,
     network: OsrpNetwork,
     bluetooth: OsrpBluetooth,
 ) -> Opener {
@@ -1299,6 +1306,7 @@ pub fn hardware_opener(
         });
     };
     Box::new(move |device, config, watchdog, session| {
+        let log = log();
         log.note(&format!("opening {device:?}"));
         let opened = match device {
             Device::LegacyDue(path) => due::open_port(path)
@@ -2442,6 +2450,29 @@ pub(crate) mod tests {
         let status = harness.link.status();
         assert_eq!(status.error, Some(ControllerError::Unreachable));
         assert_eq!(status.address, Some(format!("127.0.0.1:{port}")));
+    }
+
+    #[test]
+    fn the_controller_log_names_the_device_as_the_chosen_track_does() {
+        // The link is made for the simulator that stands in on starting.
+        let link = Link::default();
+        let folder = tempfile::tempdir().unwrap();
+        let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
+        let mut open = {
+            let (log, link) = (log.clone(), link.clone());
+            hardware_opener(
+                Some(Box::new(move || log.for_device(link.device().as_str()))),
+                OsrpNetwork::default(),
+                no_bluetooth(),
+            )
+        };
+        let track = legacy_due_track("/nowhere");
+        link.want(due(), wanted(&track));
+        let device = Device::LegacyDue("/nowhere".into());
+        assert!(open(&device, WiringConfig::new(Vec::new()), None, None).is_err());
+        let text = std::fs::read_to_string(log.path()).unwrap();
+        assert!(text.contains(&format!("\t[{}] opening ", due())), "{text}");
+        assert!(!text.contains("[simulator]"), "{text}");
     }
 
     #[test]
