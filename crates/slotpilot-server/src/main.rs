@@ -369,10 +369,9 @@ async fn serve(
             simulator.clone(),
             link.clone(),
         );
-        let log = controller_log.clone().map(|log| {
-            let link = link.clone();
-            Box::new(move || log.for_device(link.device().as_str())) as Box<dyn Fn() -> _ + Send>
-        });
+        let log = controller_log
+            .as_ref()
+            .map(|log| log.for_device(link.name()));
         let open = connector::hardware_opener(log, link_network.clone(), link_bluetooth.clone());
         let spawned = std::thread::Builder::new()
             .name(format!("controller-{id}"))

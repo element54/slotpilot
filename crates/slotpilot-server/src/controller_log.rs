@@ -24,14 +24,15 @@ use slotpilot_core::{LockExt, Timestamp};
 use slotpilot_store::utc_timestamp;
 
 use crate::bytes::spaced_hex;
+use crate::devices::DeviceId;
 
 /// The log file, shared by the threads that write to it.
 #[derive(Clone)]
 pub struct ControllerLog {
     inner: Arc<Inner>,
-    /// What every entry starts with: the device it is about, once there
-    /// may be several.
-    prefix: Option<Arc<str>>,
+    /// The device every entry is about and starts with, as the chosen
+    /// track profile names it at the time.
+    device: Option<Arc<Mutex<DeviceId>>>,
 }
 
 struct Inner {
@@ -66,7 +67,7 @@ impl ControllerLog {
                 file: Mutex::new(LineWriter::new(file)),
                 failed: AtomicBool::new(false),
             }),
-            prefix: None,
+            device: None,
         };
         log.write(&format!(
             "# SlotPilot {}, controller log; host time (UTC)\tcontroller clock (ms)\ttext",
@@ -76,11 +77,12 @@ impl ControllerLog {
     }
 
     /// The same log, each entry of it marked with the device `device` of
-    /// the track profile, as several devices write to it.
-    pub fn for_device(&self, device: &str) -> ControllerLog {
+    /// the track profile, as several devices write to it. Another track
+    /// profile may give the device another id while it stays connected.
+    pub fn for_device(&self, device: Arc<Mutex<DeviceId>>) -> ControllerLog {
         ControllerLog {
             inner: self.inner.clone(),
-            prefix: Some(format!("[{device}] ").into()),
+            device: Some(device),
         }
     }
 
@@ -164,7 +166,11 @@ impl ControllerLog {
 
     fn entry(&self, clock_ms: Option<u64>, text: &str) {
         let clock = clock_ms.map(|ms| ms.to_string()).unwrap_or_default();
-        let prefix = self.prefix.as_deref().unwrap_or("");
+        let prefix = self
+            .device
+            .as_ref()
+            .map(|device| format!("[{}] ", *device.lock_or_recover()))
+            .unwrap_or_default();
         self.write(&format!(
             "{}\t{clock}\t{prefix}{text}",
             host_time(SystemTime::now())
@@ -378,11 +384,16 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let log = ControllerLog::create(folder.path(), UNIX_EPOCH).unwrap();
         log.note("opening");
-        log.for_device("relays").note("opening");
+        let device = Arc::new(Mutex::new(DeviceId::new("relays").unwrap()));
+        let device_log = log.for_device(device.clone());
+        device_log.note("opening");
+        *device.lock().unwrap() = DeviceId::new("power").unwrap();
+        device_log.note("connected");
         let text = fs::read_to_string(log.path()).unwrap();
         let lines: Vec<&str> = text.lines().skip(1).collect();
         assert!(lines[0].ends_with("\t\topening"), "{text}");
         assert!(lines[1].ends_with("\t\t[relays] opening"), "{text}");
+        assert!(lines[2].ends_with("\t\t[power] connected"), "{text}");
     }
 
     #[test]

@@ -2271,6 +2271,95 @@ pub(crate) mod tests {
         app.links().stop();
     }
 
+    /// `track`, then the same devices with `from` named `to`, chosen and
+    /// connected without any of them opened again.
+    fn renamed_track(
+        track: &str,
+        (from, to): (&str, &str),
+        before: impl FnOnce(&App, &std::collections::HashMap<String, Board>),
+    ) -> (App, TempDir, std::collections::HashMap<String, Board>) {
+        let (app, _events, folder) = app();
+        let boards = spawn_fake_dues(&app);
+        let renamed = track
+            .replace("\"Three devices\"", "\"Renamed\"")
+            .replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+        fs::write(folder.path().join("tracks/renamed.json"), renamed).unwrap();
+        app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+        app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+            .unwrap();
+        let board = boards_by_port(&boards, 3);
+        wait_for_status(&app, all_connected);
+        before(&app, &board);
+        app.handle(r#"{"type":"select_track","id":"renamed"}"#, STAFF)
+            .unwrap();
+        assert!(boards.recv_timeout(Duration::from_millis(100)).is_err());
+        (app, folder, board)
+    }
+
+    #[test]
+    fn a_renamed_device_that_warns_still_does_not_pause_the_race() {
+        let (app, _folder, board) = renamed_track(THREE_DUES_TRACK, ("lights", "lamps"), |_, _| {});
+        app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+        board["/dev/ttyACM2"].lock().unwrap().unplugged = true;
+        wait_for_status(&app, |s| s["devices"][2]["state"] == "failed");
+        // Time for the loss to reach the race.
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(snapshot(&app)["state"], "running");
+        app.links().stop();
+    }
+
+    #[test]
+    fn passes_of_a_renamed_device_stay_on_the_main_devices_clock() {
+        // Lane 2's sensor is on the relays' device.
+        let track = THREE_DUES_TRACK.replace(
+            r#""sensor": {"device": "due", "input": 2"#,
+            r#""sensor": {"device": "relays", "input": 2"#,
+        );
+        assert_ne!(track, THREE_DUES_TRACK);
+        let (app, _folder, board) = renamed_track(&track, ("relays", "power"), |_, board| {
+            // Its clock is far ahead of the main device's.
+            board["/dev/ttyACM1"].lock().unwrap().now += 500_000;
+        });
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while app.handle(r#"{"type":"start"}"#, STAFF).is_err() {
+            assert!(Instant::now() < deadline, "not ready: {}", status(&app));
+            app.sync_clocks();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        fake_pass(&board["/dev/ttyACM1"], 1);
+        let snapshot = wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
+        assert_eq!(snapshot["standings"][0]["lane"], 1);
+        let lap = snapshot["standings"][0]["last_lap_ms"].as_u64().unwrap();
+        assert!(lap < 10_000, "lap of {lap} ms");
+        app.links().stop();
+    }
+
+    #[test]
+    fn a_chaos_switch_on_while_its_device_is_renamed_can_be_switched_off() {
+        use slotpilot_cc_legacy::due::fake::IDLE;
+        let track = THREE_DUES_TRACK.replacen(
+            r#""lanes": ["#,
+            r#""chaos_buttons": [{"device": "relays", "input": 7, "active": "low",
+                                  "kind": "switch"}],
+        "lanes": ["#,
+            1,
+        );
+        assert_ne!(track, THREE_DUES_TRACK);
+        let (app, _folder, board) = renamed_track(&track, ("relays", "power"), |app, board| {
+            board["/dev/ttyACM1"]
+                .lock()
+                .unwrap()
+                .event(IDLE & !(1 << 6));
+            wait_for_snapshot(app, |s| s["chaos_switches"] == json!([null]));
+        });
+        assert_eq!(snapshot(&app)["chaos_switches"], json!([null]));
+        board["/dev/ttyACM1"].lock().unwrap().event(IDLE);
+        wait_for_snapshot(&app, |s| s["chaos_switches"] == json!([]));
+        app.links().stop();
+    }
+
     #[test]
     fn start_waits_for_the_main_and_pausing_devices_but_not_for_one_that_warns() {
         let (app, _events, folder) = app();

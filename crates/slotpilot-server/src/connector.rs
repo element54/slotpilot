@@ -570,6 +570,9 @@ pub struct LinkStatus {
 #[derive(Clone)]
 pub struct Link {
     inner: Arc<(Mutex<Inner>, Condvar)>,
+    /// The device's id once more, for the controller log, under a lock of
+    /// its own: it is read wherever something is logged.
+    name: Arc<Mutex<DeviceId>>,
 }
 
 impl Default for Link {
@@ -577,6 +580,7 @@ impl Default for Link {
     /// stands in ([`crate::devices::stand_in`]).
     fn default() -> Link {
         Link {
+            name: Arc::new(Mutex::new(crate::devices::stand_in())),
             inner: Arc::new((
                 Mutex::new(Inner {
                     device: crate::devices::stand_in(),
@@ -600,6 +604,7 @@ impl Link {
     /// connecting as `wanted` says once a thread keeps it.
     pub fn new(device: DeviceId, wanted: Wanted, main: bool) -> Link {
         Link {
+            name: Arc::new(Mutex::new(device)),
             inner: Arc::new((
                 Mutex::new(Inner {
                     device,
@@ -621,9 +626,17 @@ impl Link {
         self.inner.0.lock_or_recover()
     }
 
-    /// The id the track profile gives the device now.
-    pub fn device(&self) -> DeviceId {
-        self.lock().device
+    /// The id the track profile gives the device, always the one it has
+    /// now.
+    pub fn name(&self) -> Arc<Mutex<DeviceId>> {
+        self.name.clone()
+    }
+
+    /// The id the track profile gives the device now, unless something
+    /// else is wanted than at `generation`.
+    fn device_at(&self, generation: u64) -> Option<DeviceId> {
+        let inner = self.lock();
+        (inner.generation == generation).then_some(inner.device)
     }
 
     /// Whether the device is the track's main device.
@@ -643,6 +656,7 @@ impl Link {
     pub fn want(&self, device: DeviceId, wanted: Wanted) {
         let mut inner = self.lock();
         inner.device = device;
+        *self.name.lock_or_recover() = device;
         if inner.wanted == wanted {
             return;
         }
@@ -1268,11 +1282,9 @@ fn open_osrp_serial<P: std::io::Read + std::io::Write + Send + 'static>(
 }
 
 /// The opener for real hardware.
-/// With `log`, everything said with the controller is written to the log
-/// it gives, asked for each time one is opened: a link goes on under
-/// another device id once another track profile is chosen.
+/// With `log`, everything said with the controller is written to it.
 pub fn hardware_opener(
-    log: Option<Box<dyn Fn() -> ControllerLog + Send>>,
+    log: Option<ControllerLog>,
     network: OsrpNetwork,
     bluetooth: OsrpBluetooth,
 ) -> Opener {
@@ -1306,7 +1318,6 @@ pub fn hardware_opener(
         });
     };
     Box::new(move |device, config, watchdog, session| {
-        let log = log();
         log.note(&format!("opening {device:?}"));
         let opened = match device {
             Device::LegacyDue(path) => due::open_port(path)
@@ -1465,7 +1476,8 @@ impl From<Connection> for SimulatorConnection {
 }
 
 /// Keeps the connection to the wanted controller, under the id the link
-/// gives its device, until `link` is stopped. `sim` and `simulator` are the
+/// gives its device at the time (another track profile may rename a device
+/// that stays connected), until `link` is stopped. `sim` and `simulator` are the
 /// simulator and its connection, used whenever it is wanted; `retry` is
 /// how long to wait after a failure.
 pub fn run(
@@ -1479,7 +1491,7 @@ pub fn run(
     // A failure is logged once, not on every retry.
     let mut last_failure: Option<(Device, Failure)> = None;
     while let Some((id, wanted, generation)) = link.current() {
-        let id = &id;
+        let mut id = id;
         let Some(wanted) = wanted else {
             // A connector test has the port: hand the session the
             // simulator for the main device (other devices are detached),
@@ -1487,9 +1499,9 @@ pub fn run(
             tracing::info!("controller {id} handed to the connector test");
             last_failure = None;
             if link.is_main() {
-                target.attach(id, simulator.controller.clone());
+                target.attach(&id, simulator.controller.clone());
             } else {
-                target.detach(id);
+                target.detach(&id);
             }
             target.changed();
             link.wait_for_change(generation, None);
@@ -1500,11 +1512,11 @@ pub fn run(
                 tracing::info!("controller: simulator, {options:?}");
                 sim.configure(options);
                 last_failure = None;
-                target.attach(id, simulator.controller.clone());
+                target.attach(&id, simulator.controller.clone());
                 link.set_state(generation, State::Connected);
                 target.changed();
                 let events = simulator.events.lock_or_recover();
-                read(id, link, generation, &events, target, &mut || {});
+                read(&mut id, link, generation, &events, target, &mut || {});
             }
             Wanted::Unusable(kind, error, detail) => {
                 tracing::warn!(
@@ -1543,7 +1555,9 @@ pub fn run(
                         (None, None) => tracing::info!("controller connected: {device:?}"),
                     }
                     last_failure = None;
-                    target.attach(id, connection.controller.clone());
+                    // It may have been renamed while it was opened.
+                    id = link.device_at(generation).unwrap_or(id);
+                    target.attach(&id, connection.controller.clone());
                     let found = Found {
                         box_number,
                         address,
@@ -1561,7 +1575,14 @@ pub fn run(
                         }
                     };
                     keep();
-                    let how = read(id, link, generation, &connection.events, target, &mut keep);
+                    let how = read(
+                        &mut id,
+                        link,
+                        generation,
+                        &connection.events,
+                        target,
+                        &mut keep,
+                    );
                     // Another controller is wanted, or this one is gone. The
                     // race keeps it until it gets the next one, so it is
                     // closed by hand: the next may be the same device.
@@ -1590,7 +1611,8 @@ pub fn run(
                         };
                         last_failure = Some((device, failure.clone()));
                         link.set_state(generation, State::Failed(failure));
-                        target.lost(id);
+                        id = link.device_at(generation).unwrap_or(id);
+                        target.lost(&id);
                         link.wait_for_change(generation, Some(retry));
                     }
                 }
@@ -1672,9 +1694,10 @@ enum Read {
 }
 
 /// Hands the events over until another controller is wanted or the
-/// connection ends.
+/// connection ends, each under the id the device has then, kept in
+/// `device`.
 fn read(
-    device: &DeviceId,
+    device: &mut DeviceId,
     link: &Link,
     generation: u64,
     events: &Receiver<TrackEvent>,
@@ -1686,6 +1709,9 @@ fn read(
         match events.recv_timeout(CHECK_EVERY) {
             Ok(event) => {
                 tracing::debug!("track event: {event:?}");
+                if let Some(now) = link.device_at(generation) {
+                    *device = now;
+                }
                 target.event(device, event);
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -2458,21 +2484,16 @@ pub(crate) mod tests {
         let link = Link::default();
         let folder = tempfile::tempdir().unwrap();
         let log = ControllerLog::create(folder.path(), std::time::SystemTime::now()).unwrap();
-        let mut open = {
-            let (log, link) = (log.clone(), link.clone());
-            hardware_opener(
-                Some(Box::new(move || log.for_device(link.device().as_str()))),
-                OsrpNetwork::default(),
-                no_bluetooth(),
-            )
-        };
+        let log = log.for_device(link.name());
         let track = legacy_due_track("/nowhere");
         link.want(due(), wanted(&track));
-        let device = Device::LegacyDue("/nowhere".into());
-        assert!(open(&device, WiringConfig::new(Vec::new()), None, None).is_err());
+        log.note("opening");
+        // The same device under another id stays connected.
+        link.want(relays(), wanted(&track));
+        log.note("pass");
         let text = std::fs::read_to_string(log.path()).unwrap();
-        assert!(text.contains(&format!("\t[{}] opening ", due())), "{text}");
-        assert!(!text.contains("[simulator]"), "{text}");
+        assert!(text.contains(&format!("\t[{}] opening", due())), "{text}");
+        assert!(text.contains(&format!("\t[{}] pass", relays())), "{text}");
     }
 
     #[test]

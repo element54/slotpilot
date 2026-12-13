@@ -438,11 +438,12 @@ impl DeviceGroup {
     /// (under its new id) until it is attached again, the others leave.
     /// Until its device is attached the main device goes on with the
     /// controller of the main device before, as the race needs a clock.
-    pub fn set_track(&mut self, track: &TrackProfile) {
+    /// Returns the devices that stay: their ids so far and from now on.
+    pub fn set_track(&mut self, track: &TrackProfile) -> Vec<(DeviceId, DeviceId)> {
         let matching = match_devices(&self.devices, self.main, &track.devices);
         let old_main = self.member(&self.main).cloned();
         let mut members = Vec::with_capacity(self.members.len());
-        for (from, to) in matching.kept {
+        for &(from, to) in &matching.kept {
             if let Some(at) = self.members.iter().position(|member| member.id == from) {
                 let mut member = self.members.swap_remove(at);
                 member.id = to;
@@ -465,6 +466,7 @@ impl DeviceGroup {
             .iter()
             .map(|device| (device.id, connection_of(device)))
             .collect();
+        matching.kept
     }
 
     /// Device `id` is no longer connected, e.g. while a connector test has

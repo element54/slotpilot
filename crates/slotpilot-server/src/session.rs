@@ -2553,7 +2553,16 @@ impl Session {
     /// The chosen track profile is `track` from now on; the devices go by
     /// its ids.
     fn set_track(&mut self, track: TrackProfile) {
-        self.devices.set_track(&track);
+        let kept = self.devices.set_track(&track);
+        // A switch that is on goes by its device's new id too, or its
+        // release would not be known; one of a device gone is gone.
+        self.chaos_switches = std::mem::take(&mut self.chaos_switches)
+            .into_iter()
+            .filter_map(|(device, lane)| {
+                let &(_, to) = kept.iter().find(|(from, _)| *from == device)?;
+                Some((to, lane))
+            })
+            .collect();
         self.track = track;
     }
 
