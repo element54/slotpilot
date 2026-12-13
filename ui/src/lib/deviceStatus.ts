@@ -1,14 +1,14 @@
 // The devices of the chosen track profile as the service reports them, as
 // a dot each (race control's status line, the devices table of the track
 // profile editor): its colour by the state, and the state in words for
-// the tooltip and screen readers.
+// the tooltip and screen readers; and which devices a run still waits for.
 
 import type { MessageKey, Params } from './i18n';
-import type { DeviceStatus } from './protocol';
+import type { DeviceState, DeviceStatus } from './protocol';
 
 /** How a device's dot looks: green (connected), yellow (connecting, under
  * test, or timed less closely than `ACCURACY_WARN_MS`), red (failed), grey
- * (not connected, as every device but the main one so far). */
+ * (not connected in any other way, e.g. a state this UI does not know). */
 export type DeviceLevel = 'ok' | 'warn' | 'error' | 'off';
 
 /** Beyond this many milliseconds (plus or minus) a device's times are put
@@ -24,9 +24,27 @@ export function deviceLevel(device: Pick<DeviceStatus, 'state' | 'accuracy_ms'>)
       return 'warn';
     case 'failed':
       return 'error';
-    case 'inactive':
+    default:
       return 'off';
   }
+}
+
+/** The text of each state this UI knows; any other reads as not
+ * connected. */
+const STATE_KEYS: Partial<Record<string, MessageKey>> = {
+  connecting: 'devices.state.connecting',
+  connected: 'devices.state.connected',
+  failed: 'devices.state.failed',
+  testing: 'devices.state.testing',
+};
+
+/** A device's state in words, e.g. `Connected`; `Not connected` for a
+ * state this UI does not know. */
+export function deviceStateText(
+  state: DeviceState,
+  t: (key: MessageKey, params?: Params) => string,
+): string {
+  return t(STATE_KEYS[state] ?? 'devices.state.off');
 }
 
 /** A device's state in words, with its name and, where known, how closely
@@ -35,7 +53,7 @@ export function deviceLabel(
   device: Pick<DeviceStatus, 'name' | 'id' | 'state' | 'accuracy_ms'>,
   t: (key: MessageKey, params?: Params) => string,
 ): string {
-  const state = t(`devices.state.${device.state}`);
+  const state = deviceStateText(device.state, t);
   const accuracy =
     device.accuracy_ms === null ? '' : ` (${t('devices.accuracy', { ms: device.accuracy_ms })})`;
   return t('devices.label', { name: device.name.trim() || device.id, state: state + accuracy });
@@ -52,4 +70,42 @@ export function deviceStatuses(
       { level: deviceLevel(device), label: deviceLabel(device, t) },
     ]),
   );
+}
+
+/** The name the UI shows for a device: its name, else its id. */
+function shownName(device: Pick<DeviceStatus, 'name' | 'id'>): string {
+  return device.name.trim() || device.id;
+}
+
+/** The devices of the track not connected, by name in the list's order:
+ * `blocking` those a run cannot start without (the main device, and
+ * those that pause the run when they fail), `missing` those it goes on
+ * without (those that only warn). Under test or in a state this UI does
+ * not know counts as not connected. */
+export function missingDevices(devices: readonly DeviceStatus[]): {
+  blocking: string[];
+  missing: string[];
+} {
+  const absent = devices.filter((device) => device.state !== 'connected');
+  const blocks = (device: DeviceStatus) => device.main || device.on_failure !== 'warn';
+  return {
+    blocking: absent.filter(blocks).map(shownName),
+    missing: absent.filter((device) => !blocks(device)).map(shownName),
+  };
+}
+
+/** What race control says of the devices not connected (`missingDevices`):
+ * which keep a run from starting, which it goes on without; `null` for
+ * none. */
+export function missingDevicesNotices(
+  devices: readonly DeviceStatus[],
+  t: (key: MessageKey, params?: Params) => string,
+): { blocking: string | null; missing: string | null } {
+  const { blocking, missing } = missingDevices(devices);
+  return {
+    blocking:
+      blocking.length === 0 ? null : t('race.devices.blocking', { devices: blocking.join(', ') }),
+    missing:
+      missing.length === 0 ? null : t('race.devices.missing', { devices: missing.join(', ') }),
+  };
 }

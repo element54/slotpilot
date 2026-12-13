@@ -133,11 +133,19 @@ describe('proposedOnFailure', () => {
     expect(proposedOnFailure(form, 'relay-board')).toBe('pause');
   });
 
-  it('only warns for a device with nothing but timing points, traps, buttons or lights', () => {
+  it('pauses for a device with chaos inputs, so a race on chaos never goes on', () => {
+    const form = twoDevices();
+    form.chaosButtons = [{ device: 'relay-board', number: 2, level: 'low', switch: false }];
+    expect(proposedOnFailure(form, 'relay-board')).toBe('pause');
+    form.chaosButtons = [];
+    form.lanes[1].chaos = { device: 'relay-board', number: 3, level: 'low', switch: true };
+    expect(proposedOnFailure(form, 'relay-board')).toBe('pause');
+  });
+
+  it('only warns for a device with nothing but timing points, traps or lights', () => {
     let form = twoDevices();
     form.lanes[0].timingPoints = [{ device: 'relay-board', number: 1, level: 'low' }];
     expect(proposedOnFailure(form, 'relay-board')).toBe('warn');
-    form.chaosButtons = [{ device: 'relay-board', number: 2, level: 'low', switch: false }];
     form = addStartLight(form, 'relay-board');
     form.devices[1].startLights[0].green.number = 3;
     expect(proposedOnFailure(form, 'relay-board')).toBe('warn');

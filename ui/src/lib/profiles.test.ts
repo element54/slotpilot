@@ -41,7 +41,9 @@ import {
   type DeviceFile,
   type RaceFile,
   type TrackFile,
+  type TrackForm,
 } from './profiles';
+import { OSRP_TCP_PORT } from './osrp';
 
 const simulator: DeviceFile = {
   id: 'sim',
@@ -91,7 +93,13 @@ describe('track profiles', () => {
     delete relays.port;
     delete relays.watchdog_s;
     expect(trackFileFrom(trackFormFrom(fullExample as TrackFile))).toEqual(full);
-    expect(trackProblems(trackFormFrom(fullExample as TrackFile))).toEqual([]);
+    // The relay board switches lane power, so it must pause the run when
+    // it fails, and inputs that time laps go on the main device.
+    const fullForm = trackFormFrom(fullExample as TrackFile);
+    fullForm.devices[1].onFailure = 'pause';
+    fullForm.lanes[1].trapEntry = { device: 'due', number: 12, level: 'low' };
+    fullForm.lanes[1].trapExit = { device: 'due', number: 13, level: 'low' };
+    expect(blocking(trackProblems(fullForm))).toEqual([]);
     expect(trackProblems(trackFormFrom(minimalExample as TrackFile))).toEqual([]);
   });
 
@@ -269,14 +277,17 @@ describe('track devices', () => {
   const relays: DeviceFile = {
     id: 'relays',
     name: 'Relays',
-    on_failure: 'warn',
     connection: { kind: 'osrp_serial', port: 'COM5' },
   };
   const twoDevices: TrackFile = {
     ...wiredFile,
     devices: [due, relays],
     lanes: [
-      { ...wiredFile.lanes[0], power: { device: 'relays', output: 1, on: 'high' } },
+      {
+        ...wiredFile.lanes[0],
+        power: { device: 'relays', output: 1, on: 'high' },
+        chaos_button: { device: 'relays', input: 3, active: 'low' },
+      },
       { ...wiredFile.lanes[1], power: { device: 'relays', output: 2, on: 'high' } },
     ],
   };
@@ -285,11 +296,13 @@ describe('track devices', () => {
     const form = trackFormFrom(twoDevices);
     expect(form.devices.map((d) => [d.id, d.main, d.onFailure])).toEqual([
       ['due', true, 'pause'],
-      ['relays', false, 'warn'],
+      ['relays', false, 'pause'],
     ]);
     expect(form.lanes[0].power.device).toBe('relays');
     expect(trackFileFrom(form)).toEqual(twoDevices);
     expect(trackProblems(form)).toEqual([]);
+    form.devices[1].onFailure = 'warn';
+    expect(trackFileFrom(form).devices[1].on_failure).toBe('warn');
   });
 
   it('put pins not wired on the main device, else the first', () => {
@@ -327,7 +340,7 @@ describe('track devices', () => {
     form.lanes[0].power.number = 100;
     expect(trackProblems(form)).toEqual([]);
     form.lanes[0].power.device = 'due';
-    expect(trackProblems(form)).toEqual([
+    expect(blocking(trackProblems(form))).toEqual([
       {
         key: 'profiles.devices.problem.lane_output',
         params: { number: 1, device: 'Due', max: 16 },
@@ -421,7 +434,10 @@ describe('track devices', () => {
 
   it('warn of pins each device lacked when last seen, by device', () => {
     const form = trackFormFrom(twoDevices);
-    const pins = [1].map((number) => ({ number, label: 'RO1', input: false, output: true }));
+    const pins = [
+      { number: 1, label: 'RO1', input: false, output: true },
+      { number: 3, label: 'DI3', input: true, output: false },
+    ];
     const problems = trackProblems(form, { relays: { pins, seen: '12/12/2026' } });
     expect(problems).toEqual([
       {
@@ -431,6 +447,157 @@ describe('track devices', () => {
       },
     ]);
     expect(blocking(problems)).toEqual([]);
+  });
+});
+
+describe('devices connected side by side', () => {
+  const relays: DeviceFile = {
+    id: 'relays',
+    name: 'Relays',
+    connection: { kind: 'osrp_serial', port: 'COM5' },
+  };
+  /** The Due times the lanes, the relay board switches their power. */
+  const twoDevices = (): TrackForm =>
+    trackFormFrom({
+      ...wiredFile,
+      devices: [due, relays],
+      lanes: [
+        {
+          ...wiredFile.lanes[0],
+          power: { device: 'relays', output: 1, on: 'high' },
+          chaos_button: { device: 'relays', input: 3, active: 'low' },
+        },
+        { ...wiredFile.lanes[1], power: { device: 'relays', output: 2, on: 'high' } },
+      ],
+    });
+
+  it('need a device switching lane power to pause the run when it fails', () => {
+    const form = twoDevices();
+    form.lanes[0].chaos.number = null;
+    expect(trackProblems(form)).toEqual([]);
+    form.devices[1].onFailure = 'warn';
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.relay_warn', params: { device: 'Relays' } },
+    ]);
+    // Without power wired on it, it may only warn.
+    form.lanes[0].power.number = null;
+    form.lanes[1].power.number = null;
+    expect(trackProblems(form)).toEqual([]);
+    // The main device always pauses the run, whatever its form says.
+    form.lanes[0].power = { device: 'due', number: 1, level: 'high' };
+    form.devices[0].onFailure = 'warn';
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('refuse two devices on the same serial port', () => {
+    const form = twoDevices();
+    form.devices[1].port = ' /dev/ttyACM0 ';
+    expect(trackProblems(form)).toEqual([
+      {
+        key: 'profiles.devices.problem.same_connection',
+        params: { device: 'Relays', other: 'Due' },
+      },
+    ]);
+  });
+
+  it('refuse two USB boxes with the same number or both without one', () => {
+    const form = twoDevices();
+    form.devices[0].kind = 'legacy_usb_box';
+    form.devices[1].kind = 'legacy_usb_box';
+    const clash = {
+      key: 'profiles.devices.problem.same_connection',
+      params: { device: 'Relays', other: 'Due' },
+    };
+    expect(trackProblems(form)).toEqual([clash]);
+    form.devices[0].boxNumber = 2;
+    expect(trackProblems(form)).toEqual([]);
+    form.devices[1].boxNumber = 2;
+    expect(trackProblems(form)).toEqual([clash]);
+  });
+
+  it('refuse the same OSRP device twice, by uid or by address', () => {
+    const form = twoDevices();
+    form.devices[1].kind = 'osrp_ble';
+    form.devices[1].uid = 'a1b2';
+    form.devices.push({ ...newDeviceForm('esp', 'ESP', 'osrp_tcp'), uid: 'A1B2' });
+    const clash = (device: string, other: string) => ({
+      key: 'profiles.devices.problem.same_connection',
+      params: { device, other },
+    });
+    expect(trackProblems(form)).toEqual([clash('ESP', 'Relays')]);
+    form.devices[2].tcpBy = 'address';
+    form.devices[2].host = '192.168.1.20';
+    form.devices.push({
+      ...newDeviceForm('esp2', 'ESP 2', 'osrp_tcp'),
+      tcpBy: 'address',
+      host: '192.168.1.20',
+      tcpPort: OSRP_TCP_PORT,
+    });
+    expect(trackProblems(form)).toEqual([clash('ESP 2', 'ESP')]);
+    form.devices[3].tcpPort = 7351;
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('allow inputs that time laps only on the main device, naming the device', () => {
+    const form = twoDevices();
+    form.lanes[0].timingPoints = [{ device: 'relays', number: 1, level: 'low' }];
+    form.lanes[1].sensor.device = 'relays';
+    form.lanes[1].trap = 'sensors';
+    form.lanes[1].trapDistanceCm = 50;
+    form.lanes[1].trapEntry = { device: 'due', number: 5, level: 'low' };
+    form.lanes[1].trapExit = { device: 'relays', number: 6, level: 'low' };
+    form.lanes[1].refuel = 'zone';
+    form.lanes[1].refuelEntry = { device: 'relays', number: 7, level: 'low' };
+    form.lanes[1].refuelExit = { device: 'due', number: 12, level: 'low' };
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.devices.problem.timing_main', params: { device: 'Relays' } },
+    ]);
+  });
+
+  it('allow lane power, start lights and chaos inputs on any device', () => {
+    let form = twoDevices();
+    form.lanes[1].chaos = { device: 'relays', number: 5, level: 'low', switch: false };
+    form.chaosButtons = [{ device: 'relays', number: 4, level: 'low', switch: true }];
+    form = addStartLight(addStartLight(form, 'relays'), 'relays');
+    form.devices[1].startLights[0].green.number = 10;
+    form.devices[1].startLights[1].green.number = 11;
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('warn of chaos inputs on a device that only warns when it fails', () => {
+    const form = twoDevices();
+    form.lanes.forEach((lane) => (lane.power.device = 'due'));
+    form.lanes[0].chaos.number = null;
+    form.devices[1].onFailure = 'warn';
+    form.chaosButtons = [{ device: 'relays', number: 4, level: 'low', switch: false }];
+    const problems = trackProblems(form);
+    expect(problems).toEqual([
+      {
+        key: 'profiles.devices.warning.chaos_warn',
+        params: { device: 'Relays' },
+        warning: true,
+      },
+    ]);
+    expect(blocking(problems)).toEqual([]);
+  });
+
+  it('hint that chaos cuts power in hardware only on the same device', () => {
+    const form = twoDevices();
+    // Both lanes' chaos buttons are on the Due, their power on the relay
+    // board.
+    form.lanes[0].chaos.device = 'due';
+    form.lanes[1].chaos = { device: 'due', number: 4, level: 'low', switch: false };
+    const problems = trackProblems(form);
+    expect(problems).toEqual([
+      {
+        key: 'profiles.devices.warning.chaos_relay',
+        params: { lanes: '1, 2', count: 2 },
+        warning: true,
+      },
+    ]);
+    form.lanes[1].chaos.device = 'relays';
+    form.lanes[0].power.number = null;
+    expect(trackProblems(form)).toEqual([]);
   });
 });
 

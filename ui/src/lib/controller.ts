@@ -59,8 +59,13 @@ export function controllerNotice(
   controller: ControllerStatus | null,
   t: Translate,
 ): ControllerNotice | null {
-  // The main device is never inactive; an inactive one has nothing to say.
-  if (controller === null || controller.state === 'connected' || controller.state === 'inactive')
+  // Connected, or in a state this UI does not know: nothing to say.
+  if (
+    controller === null ||
+    (controller.state !== 'connecting' &&
+      controller.state !== 'testing' &&
+      controller.state !== 'failed')
+  )
     return null;
   const device = t(controllerKindKey(controller.kind));
   // None after e.g. a wiring failure, which comes before a port is opened.

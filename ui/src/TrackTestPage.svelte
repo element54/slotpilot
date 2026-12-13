@@ -8,7 +8,7 @@
   // levels show. Administrators only.
   import { type Api, type DeviceDiagnostics, type TrackDiagnostics, failureText } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
-  import { deviceLevel } from './lib/deviceStatus';
+  import { deviceLevel, deviceStateText } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -272,7 +272,7 @@
         {:else if device.state === 'connected'}
           {t('wiring.connected')}
         {:else}
-          {t(`devices.state.${device.state}`)}
+          {deviceStateText(device.state, t)}
         {/if}
       </dd>
       {#if entry.io}
@@ -303,7 +303,7 @@
         </dd>
       {/if}
     </dl>
-    {#if !entry.io && device.state !== 'inactive'}
+    {#if !entry.io}
       <p class="muted">
         {t(device.kind === 'simulator' ? 'wiring.no_io_simulator' : 'wiring.no_io')}
       </p>

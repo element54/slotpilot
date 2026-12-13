@@ -287,11 +287,11 @@ const de = {
   'error.update_running':
     'Die Firmware der Zentrale wird gerade aktualisiert: Bis dahin startet nichts.',
   'error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
-  'devices.state.inactive': 'Nicht verbunden (folgt in einer späteren Version)',
   'devices.state.connecting': 'Verbindet …',
   'devices.state.connected': 'Verbunden',
   'devices.state.failed': 'Fehler',
   'devices.state.testing': 'Im Test',
+  'devices.state.off': 'Nicht verbunden',
   'devices.accuracy': '±{ms} ms',
   'devices.label': '{name}: {state}',
   'devices.title': 'Geräte',
@@ -680,6 +680,18 @@ const de = {
   'profiles.devices.problem.main_clock':
     '{device} kann nicht Hauptgerät sein, weil es keine eigene Uhr hat.',
   'profiles.devices.problem.simulators': 'Ein Bahnprofil hat höchstens einen Simulator.',
+  'profiles.devices.problem.same_connection': '{device} nutzt dieselbe Verbindung wie {other}.',
+  'profiles.devices.problem.relay_warn':
+    '{device} schaltet Spurstrom und muss deshalb bei Ausfall den Lauf pausieren.',
+  'profiles.devices.problem.timing_main':
+    '{device}: Eingänge für die Zeitnahme (Start/Ziel, Tanken, Messpunkte, Speedtraps) gehen bisher nur am Hauptgerät.',
+  'profiles.devices.warning.chaos_warn':
+    '{device} hat Chaos-Eingänge, warnt bei Ausfall aber nur; „Lauf pausieren“ ist sicherer.',
+  'profiles.devices.warning.chaos_relay': {
+    one: 'Spur {lanes}: Chaos-Eingang und Spurstrom liegen an verschiedenen Geräten; eine Verknüpfung in der Hardware geht nur innerhalb eines Geräts.',
+    other:
+      'Spuren {lanes}: Chaos-Eingang und Spurstrom liegen an verschiedenen Geräten; eine Verknüpfung in der Hardware geht nur innerhalb eines Geräts.',
+  },
   'profiles.devices.problem.port': '{device}: Das Gerät braucht einen Anschluss (Port).',
   'profiles.devices.problem.host':
     '{device}: Das OSRP-Gerät braucht eine Adresse (Name oder IP, ohne Leerzeichen).',
@@ -1691,6 +1703,9 @@ const de = {
   'setup.start_with': 'Starten lassen',
   'setup.remove_driver': 'Von der Spur nehmen',
   'race.at_controller': 'Am Regler',
+  'race.devices.blocking':
+    'Ein Lauf kann erst starten, wenn diese Geräte verbunden sind: {devices}.',
+  'race.devices.missing': 'Nicht verbunden, der Lauf geht ohne sie weiter: {devices}.',
   'announce.driver_change': 'Fahrerwechsel: {name} übernimmt',
   'view.say.driver_change': 'Fahrerwechsel',
   'analysis.event.driver_change': 'Fahrerwechsel {name}: {driver}',

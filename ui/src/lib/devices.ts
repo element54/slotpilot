@@ -63,16 +63,24 @@ export function proposedMain(devices: readonly DeviceForm[]): string | null {
 
 /** What the device with the id `device` should do when it fails, by what
  * is wired to it: pause the race if a lane's start/finish sensor, refuel
- * input or power is on it (a race cannot go on fairly without them), only
- * warn if just timing points, speed trap sensors, chaos buttons or start
- * lights are (the software start lights go on), and pause while nothing
- * is wired. */
+ * input, power or a chaos input is on it (a race cannot go on fairly
+ * without them, nor safely without chaos), only warn if just timing
+ * points, speed trap sensors or start lights are (the software start
+ * lights go on), and pause while nothing is wired. */
 export function proposedOnFailure(form: TrackForm, device: string): OnFailure {
   const purposes = trackPins(form)
     .filter((pin) => pin.device === device && pin.number !== null)
     .map((pin) => pin.purpose.kind);
   if (purposes.length === 0) return 'pause';
-  const vital = ['sensor', 'power', 'refuel_sensor', 'refuel_entry', 'refuel_exit'];
+  const vital = [
+    'sensor',
+    'power',
+    'chaos',
+    'chaos_button',
+    'refuel_sensor',
+    'refuel_entry',
+    'refuel_exit',
+  ];
   return purposes.some((kind) => vital.includes(kind)) ? 'pause' : 'warn';
 }
 

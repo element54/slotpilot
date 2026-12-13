@@ -49,9 +49,6 @@
     /** Each device's connection as the service reports it, by device id;
      * without it the table has no status column. */
     status?: DeviceStatuses;
-    /** Whether devices may be added; hidden until the service connects
-     * more than the main device. */
-    canAdd?: boolean;
     /** Tests a device; without it the rows have no test button. */
     ontest?: (device: DeviceForm) => void;
     /** Called when the login may have changed, e.g. it expired. */
@@ -65,7 +62,6 @@
     track = $bindable(),
     known = {},
     status,
-    canAdd = false,
     ontest,
     onloginchange = () => {},
   }: Props = $props();
@@ -284,46 +280,44 @@
   </fieldset>
 {/if}
 
-{#if canAdd}
-  <fieldset>
-    <legend>{t('profiles.devices.add')}</legend>
-    {#if canAddDevice(track)}
-      <div class="pair">
-        <label>
-          <span>{t('profiles.devices.add_kind')}</span>
-          <select
-            value={kindToAdd}
-            onchange={(e) => (addKind = e.currentTarget.value as ConnectionKind)}
-          >
-            {#each addKinds as kind (kind)}
-              <option value={kind}>{kindName(kind)}</option>
-            {/each}
-          </select>
-        </label>
-        <label>
-          <span>{t('profiles.devices.add_name')}</span>
-          <input
-            bind:value={addName}
-            autocomplete="off"
-            onkeydown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                add();
-              }
-            }}
-          />
-        </label>
-      </div>
-      <div>
-        <button type="button" disabled={addName.trim() === ''} onclick={add}>
-          <Plus />{t('profiles.devices.add')}
-        </button>
-      </div>
-    {:else}
-      <p class="hint">{t('profiles.devices.limit', { max: MAX_DEVICES })}</p>
-    {/if}
-  </fieldset>
-{/if}
+<fieldset>
+  <legend>{t('profiles.devices.add')}</legend>
+  {#if canAddDevice(track)}
+    <div class="pair">
+      <label>
+        <span>{t('profiles.devices.add_kind')}</span>
+        <select
+          value={kindToAdd}
+          onchange={(e) => (addKind = e.currentTarget.value as ConnectionKind)}
+        >
+          {#each addKinds as kind (kind)}
+            <option value={kind}>{kindName(kind)}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        <span>{t('profiles.devices.add_name')}</span>
+        <input
+          bind:value={addName}
+          autocomplete="off"
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+      </label>
+    </div>
+    <div>
+      <button type="button" disabled={addName.trim() === ''} onclick={add}>
+        <Plus />{t('profiles.devices.add')}
+      </button>
+    </div>
+  {:else}
+    <p class="hint">{t('profiles.devices.limit', { max: MAX_DEVICES })}</p>
+  {/if}
+</fieldset>
 
 <style>
   /* The device whose settings show below the table. */

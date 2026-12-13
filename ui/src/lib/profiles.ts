@@ -14,7 +14,7 @@ import {
   type ConnectionKind,
 } from './controllerConnection';
 import { trackPins, type PinPurpose } from './occupancy';
-import { isOsrp, validHost, validTcpPort, validUid } from './osrp';
+import { OSRP_TCP_PORT, isOsrp, validHost, validTcpPort, validUid } from './osrp';
 import { scaleProblem } from './scale';
 import type { PinName } from './wiring';
 
@@ -963,6 +963,7 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
   problems.push(...deviceProblems(form));
   problems.push(...lightProblems(form));
   problems.push(...wiringProblems(form, seen));
+  problems.push(...roleProblems(form));
   return problems;
 }
 
@@ -988,7 +989,8 @@ export const DEVICE_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 /** The devices: 1 to `MAX_DEVICES`, ids valid and unique, names not
  * blank and unique in any case, exactly one main device with a clock, at
- * most one simulator, and each device's connection fields. */
+ * most one simulator, each device's connection fields, and no two devices
+ * on the same connection. */
 function deviceProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
   const devices = form.devices;
@@ -1025,8 +1027,127 @@ function deviceProblems(form: TrackForm): Problem[] {
     problems.push({ key: 'profiles.devices.problem.simulators' });
   }
   for (const device of devices) problems.push(...connectionProblems(device));
+  problems.push(...sharedConnections(devices));
   return problems;
 }
+
+/** What a device connects through, as far as two devices could clash on
+ * it: the serial port, the USB box's number (any box when none is set),
+ * the OSRP uid (by Bluetooth or the network alike) or the network address
+ * with its port; `null` for the simulator (reported apart) and for fields
+ * still empty. */
+function connectionTarget(device: DeviceForm): string | null {
+  switch (device.kind) {
+    case 'simulator':
+      return null;
+    case 'legacy_usb_box':
+      return `box:${device.boxNumber ?? 'any'}`;
+    case 'osrp_ble':
+      return uidTarget(device.uid);
+    case 'osrp_tcp': {
+      if (device.tcpBy === 'uid') return uidTarget(device.uid);
+      const host = device.host.trim().toLowerCase();
+      return host === '' ? null : `tcp:${host}:${device.tcpPort ?? OSRP_TCP_PORT}`;
+    }
+  }
+  const port = device.port.trim();
+  return hasPort(device.kind) && port !== '' ? `port:${port}` : null;
+}
+
+function uidTarget(uid: string): string | null {
+  const trimmed = uid.trim().toUpperCase();
+  return trimmed === '' ? null : `uid:${trimmed}`;
+}
+
+/** Each device on the same connection as one before it, naming both. */
+function sharedConnections(devices: readonly DeviceForm[]): Problem[] {
+  const problems: Problem[] = [];
+  const first = new Map<string, DeviceForm>();
+  for (const device of devices) {
+    const target = connectionTarget(device);
+    if (target === null) continue;
+    const other = first.get(target);
+    if (other) {
+      problems.push({
+        key: 'profiles.devices.problem.same_connection',
+        params: { device: device.name.trim() || device.id, other: other.name.trim() || other.id },
+      });
+    } else {
+      first.set(target, device);
+    }
+  }
+  return problems;
+}
+
+/** What each device may carry: inputs that time laps (start/finish and
+ * refuel sensors, timing points, speed traps) only on the main device; a
+ * device switching lane power must pause the run when it fails. Warnings:
+ * chaos inputs on a device that only warns, and lanes whose chaos input
+ * and power are on different devices (a link in hardware from one to the
+ * other only works within one device). */
+function roleProblems(form: TrackForm): Problem[] {
+  const problems: Problem[] = [];
+  const main = mainDevice(form);
+  const devices = new Map(form.devices.map((device) => [device.id, device]));
+  const timed = new Set<string>();
+  const relays = new Set<string>();
+  const chaos = new Set<string>();
+  for (const pin of trackPins(form)) {
+    if (pin.number === null || Number.isNaN(pin.number) || !devices.has(pin.device)) continue;
+    if (TIMING_PURPOSES.has(pin.purpose.kind)) {
+      if (main && pin.device !== main.id) timed.add(pin.device);
+    } else if (pin.purpose.kind === 'power') {
+      relays.add(pin.device);
+    } else if (pin.purpose.kind === 'chaos' || pin.purpose.kind === 'chaos_button') {
+      chaos.add(pin.device);
+    }
+  }
+  const lanes = form.lanes
+    .map((lane, index) => ({ lane, number: index + 1 }))
+    .filter(
+      ({ lane }) =>
+        lane.chaos.number !== null &&
+        lane.power.number !== null &&
+        lane.chaos.device !== lane.power.device &&
+        devices.has(lane.chaos.device) &&
+        devices.has(lane.power.device),
+    )
+    .map(({ number }) => number);
+  const warnings: Problem[] = [];
+  for (const device of form.devices) {
+    const params = { device: device.name.trim() || device.id };
+    if (timed.has(device.id)) {
+      problems.push({ key: 'profiles.devices.problem.timing_main', params });
+    }
+    if (device.main || device.onFailure !== 'warn') continue;
+    if (relays.has(device.id)) {
+      problems.push({ key: 'profiles.devices.problem.relay_warn', params });
+    }
+    if (chaos.has(device.id)) {
+      warnings.push({ key: 'profiles.devices.warning.chaos_warn', params, warning: true });
+    }
+  }
+  if (lanes.length > 0) {
+    warnings.push({
+      key: 'profiles.devices.warning.chaos_relay',
+      params: { lanes: lanes.join(', '), count: lanes.length },
+      warning: true,
+    });
+  }
+  return [...problems, ...warnings];
+}
+
+/** The purposes of inputs that time laps, so far only on the main
+ * device. */
+const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
+  'sensor',
+  'refuel_sensor',
+  'refuel_entry',
+  'refuel_exit',
+  'timing_point',
+  'trap_entry',
+  'trap_exit',
+]);
 
 /** What is missing from a device's connection fields: the legacy
  * controller's port, the USB box's box number, an OSRP device's address

@@ -280,11 +280,11 @@ const en: Record<keyof typeof de, Message> = {
   'error.update_running':
     "The controller's firmware is being updated: nothing starts until it is done.",
   'error.invalid': 'These settings do not make a valid race.',
-  'devices.state.inactive': 'Not connected (in a later version)',
   'devices.state.connecting': 'Connecting …',
   'devices.state.connected': 'Connected',
   'devices.state.failed': 'Failed',
   'devices.state.testing': 'Under test',
+  'devices.state.off': 'Not connected',
   'devices.accuracy': '±{ms} ms',
   'devices.label': '{name}: {state}',
   'devices.title': 'Devices',
@@ -670,6 +670,18 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.main_clock':
     '{device} cannot be the main device, as it has no clock of its own.',
   'profiles.devices.problem.simulators': 'A track profile has at most one simulator.',
+  'profiles.devices.problem.same_connection': '{device} uses the same connection as {other}.',
+  'profiles.devices.problem.relay_warn':
+    '{device} switches lane power, so it must pause the run when it fails.',
+  'profiles.devices.problem.timing_main':
+    '{device}: inputs that time laps (start/finish, refuel, timing points, speed traps) work only on the main device so far.',
+  'profiles.devices.warning.chaos_warn':
+    '{device} has chaos inputs but only warns when it fails; “Pause the run” is safer.',
+  'profiles.devices.warning.chaos_relay': {
+    one: 'Lane {lanes}: chaos input and power are on different devices; a link between them in hardware only works within one device.',
+    other:
+      'Lanes {lanes}: chaos input and power are on different devices; a link between them in hardware only works within one device.',
+  },
   'profiles.devices.problem.port': '{device}: the device needs a port.',
   'profiles.devices.problem.host':
     '{device}: the OSRP device needs an address (name or IP, without spaces).',
@@ -1670,6 +1682,8 @@ const en: Record<keyof typeof de, Message> = {
   'setup.start_with': 'Let start',
   'setup.remove_driver': 'Take off the lane',
   'race.at_controller': 'At the controller',
+  'race.devices.blocking': 'A run cannot start until these devices are connected: {devices}.',
+  'race.devices.missing': 'Not connected, the run goes on without them: {devices}.',
   'announce.driver_change': 'Driver change: {name} takes over',
   'view.say.driver_change': 'Driver change',
   'analysis.event.driver_change': 'Driver change {name}: {driver}',

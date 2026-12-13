@@ -35,7 +35,7 @@ describe('mainDevice', () => {
       id: 'relays',
       name: 'Relays',
       main: false,
-      state: 'inactive',
+      state: 'connecting',
     };
     expect(mainDevice([relays, legacy])).toBe(legacy);
     expect(mainDevice([relays])).toBeNull();
@@ -70,7 +70,9 @@ describe('controllerNotice', () => {
     expect(controllerNotice(null, t)).toBeNull();
     expect(controllerNotice({ ...legacy, kind: 'simulator', port: null }, t)).toBeNull();
     expect(controllerNotice(legacy, t)).toBeNull();
-    expect(controllerNotice({ ...legacy, main: false, state: 'inactive' }, t)).toBeNull();
+    // A state this UI does not know (such as one dropped by the service).
+    const retired = 'retired' as string as DeviceStatus['state'];
+    expect(controllerNotice({ ...legacy, main: false, state: retired }, t)).toBeNull();
   });
 
   it('shows that a connector test runs', () => {
