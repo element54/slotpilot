@@ -1266,8 +1266,8 @@ pub(crate) mod tests {
     use slotpilot_cc_legacy::usbbox;
     use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_store::{
-        ChaosInput, Grid, LaneProfile, OSRP_WATCHDOG_MS, OSRP_WATCHDOG_RANGE, SimulatorOptions,
-        StartLightWiring,
+        ChaosInput, Grid, LaneProfile, MAX_INPUT, MAX_OUTPUT, OSRP_WATCHDOG_MS,
+        OSRP_WATCHDOG_RANGE, SimulatorOptions, StartLightWiring,
     };
 
     use super::*;
@@ -1286,6 +1286,13 @@ pub(crate) mod tests {
             osrp_timing(None).watchdog,
             Duration::from_millis(u64::from(OSRP_WATCHDOG_MS))
         );
+    }
+
+    #[test]
+    fn track_profiles_name_the_pins_osrp_allows() {
+        // The store cannot depend on the connector, so it keeps its own.
+        assert_eq!(MAX_INPUT, osrp::message::MAX_PIN);
+        assert_eq!(MAX_OUTPUT, osrp::message::MAX_PIN);
     }
 
     /// What the connection thread reported, in order.

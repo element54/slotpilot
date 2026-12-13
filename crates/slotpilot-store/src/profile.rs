@@ -22,10 +22,13 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const MAX_LANES: usize = 8;
 
 /// The highest input number a track profile may name; whether the
-/// controller has it is checked when connecting.
+/// controller has it is checked when connecting. The highest pin OSRP
+/// allows, `slotpilot_cc_osrp::message::MAX_PIN`, which this crate cannot
+/// depend on (the server tests that they agree); the track schema is tested
+/// against this one and `MAX_OUTPUT`.
 pub const MAX_INPUT: u8 = 128;
 /// The highest output number a track profile may name; whether the
-/// controller has it is checked when connecting.
+/// controller has it is checked when connecting. The same as `MAX_INPUT`.
 pub const MAX_OUTPUT: u8 = 128;
 /// The Legacy Arduino Due has no input above 64.
 const LEGACY_MAX_INPUT: u8 = 64;
