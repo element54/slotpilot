@@ -2292,7 +2292,7 @@
         "description": "The controller the chosen track profile names, and its OSRP device if\none is connected.",
         "properties": {
           "chosen": {
-            "description": "The device found that is shown (its `link`), `null` for the device\nof the chosen track profile.",
+            "description": "The device found that is shown (its `link`), `null` for a device\nof the chosen track profile.",
             "type": [
               "string",
               "null"
@@ -2319,6 +2319,20 @@
           "may_change": {
             "description": "Whether settings may change and the device may restart now: only in\nsetup, never while a run is under way or the start lights count\ndown.",
             "type": "boolean"
+          },
+          "profile_device": {
+            "description": "The id of the track profile's device shown, `null` for a device\nfound.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile_name": {
+            "description": "The name the track profile gives the device shown, `null` for a\ndevice found.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2326,7 +2340,9 @@
           "device",
           "may_change",
           "held_elsewhere",
-          "chosen"
+          "chosen",
+          "profile_device",
+          "profile_name"
         ],
         "type": "object"
       },
@@ -3616,7 +3632,7 @@
         "type": "object"
       },
       "FoundDevice": {
-        "description": "An OSRP device found besides, or as, the track profile's, as it is\nknown without connecting to it: a USB serial port (not known to be an\nOSRP device until opened), a device announced on the network (its mDNS\nTXT record) or one in the last search over Bluetooth LE (its scan\nresponse). The track profile's device and the one this page manages\nare described from their sessions.",
+        "description": "An OSRP device of the chosen track profile, or one found besides or as\none of those, as it is known without connecting to it: a USB serial\nport (not known to be an OSRP device until opened), a device announced\non the network (its mDNS TXT record) or one in the last search over\nBluetooth LE (its scan response). The track profile's devices and the\none this page manages are described from their sessions.",
         "properties": {
           "address": {
             "description": "The network address, for a device on the network.",
@@ -3638,14 +3654,14 @@
             ]
           },
           "held": {
-            "description": "Whether a host holds it now; known only for the track profile's\ndevice and the one this page manages, `null` (unknown until opened)\nfor every other.",
+            "description": "Whether a host holds it now; known only for the track profile's\ndevices and the one this page manages, `null` (unknown until opened)\nfor every other.",
             "type": [
               "boolean",
               "null"
             ]
           },
           "link": {
-            "description": "How it is reached, to name it in the other requests (`device`):\n`serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or `ble:<uid>`.",
+            "description": "How it is named in the other requests (`device`): a device of the\ntrack profile as `profile:<device id>`, one found by how it is\nreached, `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or\n`ble:<uid>`.",
             "type": "string"
           },
           "managed": {
@@ -3666,8 +3682,22 @@
             ]
           },
           "profile": {
-            "description": "It is the device the chosen track profile uses: managed as that,\nnever through a session of its own.",
+            "description": "It is a device the chosen track profile uses: managed as that,\nnever through a session of its own.",
             "type": "boolean"
+          },
+          "profile_device": {
+            "description": "The id of the track profile's device it is, for one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile_name": {
+            "description": "The name the track profile gives it, for one of its devices.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "proto": {
             "description": "The OSRP version it speaks, `major.minor`.",
@@ -3719,7 +3749,9 @@
           "held",
           "safe",
           "profile",
-          "managed"
+          "managed",
+          "profile_device",
+          "profile_name"
         ],
         "type": "object"
       },
@@ -12336,11 +12368,11 @@
     },
     "/api/controller": {
       "get": {
-        "description": "The kind of controller the chosen track profile names and, while an\nOSRP device is connected for it, what the device says about itself\n(asked afresh with `INFO`, unless `brief`), its capabilities and its\nsettings (read afresh, unless `brief`). Reading disturbs no race. With\n`device`, the device found it names, opened through a session of its\nown: this is where a device listed is first connected to.\n\nRole: administrator.",
+        "description": "The kind of controller of a device of the chosen track profile (the\nmain one, or the one `device` names as `profile:<device id>`) and,\nwhile an OSRP device is connected for it, what the device says about\nitself (asked afresh with `INFO`, unless `brief`), its capabilities and\nits settings (read afresh, unless `brief`). Reading disturbs no race.\nWith `device` naming a device found, that device, opened through a\nsession of its own: this is where a device listed is first connected\nto.\n\nRole: administrator.",
         "operationId": "getController",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device\nof the chosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -12349,7 +12381,7 @@
             }
           },
           {
-            "description": "For the track profile's device: only what is known without asking\nthe device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a\nlist of devices. A device found is opened either way.",
+            "description": "For a device of the track profile: only what is known without asking\nthe device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a\nlist of devices. A device found is opened either way.",
             "in": "query",
             "name": "brief",
             "required": false,
@@ -12495,7 +12527,7 @@
         "operationId": "restartControllerIntoBootloader",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -12659,7 +12691,7 @@
     },
     "/api/controller/devices": {
       "get": {
-        "description": "The OSRP devices found without connecting to any: the USB serial ports\nwith their USB descriptors (whether an OSRP device answers on one is\nknown only once it is opened), the devices announced on the network\n(mDNS) and those in the last search over Bluetooth LE (`POST\n/api/diagnostics/ble` starts one) that advertise a uid or were reached\nbefore. The device the chosen track profile uses and the one this page\nmanages are described from their sessions; `held` and `safe` are\nunknown (`null`) for every other. Each one's `link` names it in the\nother requests of the controller page (`device`), e.g. to set up a\nspare device; a device is connected to only once it is opened.\n\nRole: administrator.",
+        "description": "First every OSRP device of the chosen track profile (`profile:<device\nid>`, in the profile's order, connected or not), then the OSRP devices\nfound without connecting to any: the USB serial ports with their USB\ndescriptors (whether an OSRP device answers on one is known only once\nit is opened), the devices announced on the network (mDNS) and those in\nthe last search over Bluetooth LE (`POST /api/diagnostics/ble` starts\none) that advertise a uid or were reached before. The devices the\nchosen track profile uses and the one this page manages are described\nfrom their sessions (a device found that is one of the track profile's\nis marked `profile`, never managed on its own); `held` and `safe` are\nunknown (`null`) for every other. Each one's `link` names it in the\nother requests of the controller page (`device`), e.g. to set up a\nspare device; a device is connected to only once it is opened.\n\nRole: administrator.",
         "operationId": "listFoundControllers",
         "responses": {
           "200": {
@@ -13010,7 +13042,7 @@
         "operationId": "checkControllerFirmware",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -13187,7 +13219,7 @@
         "operationId": "clearControllerKey",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -13352,7 +13384,7 @@
         "operationId": "getControllerKey",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -13495,7 +13527,7 @@
         "operationId": "setControllerKey",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -13672,7 +13704,7 @@
         "operationId": "forgetControllerKey",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -13807,7 +13839,7 @@
         "operationId": "storeControllerKey",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -13955,7 +13987,7 @@
         "operationId": "nameController",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -14131,7 +14163,7 @@
         "operationId": "restartController",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,
@@ -14296,7 +14328,7 @@
         "operationId": "changeControllerSettings",
         "parameters": [
           {
-            "description": "A device found, by its `link` from `GET /api/controller/devices`\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the\nchosen track profile if left out, or if the link names it.",
+            "description": "A device by its `link` from `GET /api/controller/devices`: one of\nthe chosen track profile (`profile:<device id>`) or one found\n(`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by\nhow it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track\nprofile's main device if left out; a device of the track profile\nhowever the link names it.",
             "in": "query",
             "name": "device",
             "required": false,

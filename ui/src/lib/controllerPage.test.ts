@@ -231,6 +231,8 @@ describe('devices found', () => {
     safe: null,
     profile: false,
     managed: false,
+    profile_device: null,
+    profile_name: null,
     ...fields,
   });
 

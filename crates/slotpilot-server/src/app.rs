@@ -671,6 +671,16 @@ impl App {
         &self.links
     }
 
+    /// The name the chosen track profile gives its device `id`.
+    pub fn device_name(&self, id: &DeviceId) -> Option<String> {
+        self.session()
+            .track()
+            .devices
+            .iter()
+            .find(|device| device.id == *id)
+            .map(|device| device.name.clone())
+    }
+
     /// The current snapshot as JSON.
     pub fn snapshot_json(&self) -> String {
         let snapshot = self.session().snapshot();

@@ -26,6 +26,8 @@ const found = (link: string, fields: Partial<FoundDevice> = {}): FoundDevice => 
   safe: null,
   profile: false,
   managed: false,
+  profile_device: null,
+  profile_name: null,
   ...fields,
 });
 
@@ -42,6 +44,8 @@ const profilePage = (fields: Partial<ControllerPage> = {}): ControllerPage => ({
   may_change: true,
   held_elsewhere: false,
   chosen: null,
+  profile_device: 'main',
+  profile_name: 'Main',
   ...fields,
 });
 

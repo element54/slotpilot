@@ -1,10 +1,11 @@
 //! The JSON HTTP API under `/api/controller` for the page that shows the
-//! OSRP device of the chosen track profile, and the other OSRP devices
-//! found (each through a session of its own, `device`): what it is, its
-//! settings as it describes them, changing them and restarting the device,
-//! its key (kept by uid in the database), firmware updates and its
-//! bootloader. Administrators only. Nothing
-//! changes while a run is under way or the start lights count down.
+//! OSRP devices of the chosen track profile (each through the service's
+//! connection to it, `device=profile:<device id>`), and the other OSRP
+//! devices found (each through a session of its own, `device`): what it
+//! is, its settings as it describes them, changing them and restarting the
+//! device, its key (kept by uid in the database), firmware updates and its
+//! bootloader. Administrators only. Nothing changes while a run is under
+//! way or the start lights count down.
 //! `ui/src/lib/api.ts` mirrors it.
 
 use std::collections::BTreeMap;
@@ -31,7 +32,8 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::{Auth, unix_now};
-use crate::connector::{Device, same_port};
+use crate::connector::{Device, Link, same_port};
+use crate::devices::DeviceId;
 use crate::diag_api::UsbDeviceDto;
 use crate::firmware::{
     FirmwareUpdates, ImageInfo, MAX_IMAGE_BYTES, Source, UpdateJob, UpdateStatus, fits_board,
@@ -79,9 +81,14 @@ impl ControllerState {
         );
         // An update whose image a device took before the service
         // restarted goes on.
-        firmware.resume(|target| match target.and_then(DeviceTarget::parse) {
-            Some(target) => found_source(&found_devices, target),
-            None => link_source(app.link().clone()),
+        firmware.resume(|target| {
+            if let Some(id) = target.and_then(profile_id) {
+                return profile_source(&app, id);
+            }
+            match target.and_then(DeviceTarget::parse) {
+                Some(target) => found_source(&found_devices, target),
+                None => link_source(app.link().clone()),
+            }
         });
         ControllerState {
             firmware,
@@ -92,6 +99,28 @@ impl ControllerState {
             found_devices,
         }
     }
+}
+
+/// Where the track profile's device `id` is reached again: through its link,
+/// as the chosen track profile has it then.
+fn profile_source(app: &App, id: DeviceId) -> Source {
+    let app = app.clone();
+    Arc::new(move || app.links().get(&id).and_then(|link| link.osrp()))
+}
+
+/// How a request names a device of the chosen track profile (`device`):
+/// `profile:` and the device's id in the track profile.
+const PROFILE_LINK: &str = "profile:";
+
+/// The link that names the track profile's device `id` in requests.
+fn profile_link(id: &DeviceId) -> String {
+    format!("{PROFILE_LINK}{id}")
+}
+
+/// The device id `link` names as a device of the track profile, if it is
+/// such a link.
+fn profile_id(link: &str) -> Option<DeviceId> {
+    link.strip_prefix(PROFILE_LINK).and_then(DeviceId::new)
 }
 
 /// Where a device found is reached again: its session, or a new one.
@@ -109,10 +138,12 @@ fn found_source(found_devices: &FoundDevices, target: DeviceTarget) -> Source {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct Chosen {
-    /// A device found, by its `link` from `GET /api/controller/devices`
-    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-    /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-    /// chosen track profile if left out, or if the link names it.
+    /// A device by its `link` from `GET /api/controller/devices`: one of
+    /// the chosen track profile (`profile:<device id>`) or one found
+    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+    /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+    /// profile's main device if left out; a device of the track profile
+    /// however the link names it.
     device: Option<String>,
 }
 
@@ -120,12 +151,14 @@ struct Chosen {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct PageQuery {
-    /// A device found, by its `link` from `GET /api/controller/devices`
-    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-    /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device
-    /// of the chosen track profile if left out, or if the link names it.
+    /// A device by its `link` from `GET /api/controller/devices`: one of
+    /// the chosen track profile (`profile:<device id>`) or one found
+    /// (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+    /// how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+    /// profile's main device if left out; a device of the track profile
+    /// however the link names it.
     device: Option<String>,
-    /// For the track profile's device: only what is known without asking
+    /// For a device of the track profile: only what is known without asking
     /// the device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a
     /// list of devices. A device found is opened either way.
     #[serde(default)]
@@ -135,43 +168,80 @@ struct PageQuery {
 /// The device a request is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Choice {
-    /// The device of the chosen track profile, through the service's
-    /// connection.
-    Profile,
+    /// A device of the chosen track profile, by its id, through the
+    /// service's connection to it.
+    Profile(DeviceId),
     /// A device found, through a session of its own.
     Found(DeviceTarget),
 }
 
-/// The device `device` names; the track profile's for none, and for a
-/// link that names the device the track profile uses, so that the race's
-/// device is never greeted by a second session.
+/// The device `device` names; the track profile's main device for none,
+/// and a device of the track profile for a link that names one, so that
+/// none of the race's devices is ever greeted by a second session.
 fn choose(app: &App, device: Option<&str>) -> Result<Choice, ApiError> {
     let Some(link) = device else {
-        return Ok(Choice::Profile);
+        return Ok(Choice::Profile(main_id(app)));
     };
+    if link.starts_with(PROFILE_LINK) {
+        return profile_id(link)
+            .filter(|id| app.links().get(id).is_some())
+            .map(Choice::Profile)
+            .ok_or(ApiError::Code(ErrorCode::BadRequest));
+    }
     let target = DeviceTarget::parse(link).ok_or(ApiError::Code(ErrorCode::BadRequest))?;
-    Ok(if is_profile_device(app, &target) {
-        Choice::Profile
-    } else {
-        Choice::Found(target)
+    Ok(match profile_device(app, &target) {
+        Some((id, _)) => Choice::Profile(id),
+        None => Choice::Found(target),
     })
 }
 
-/// Whether `target` is the device the chosen track profile uses: its port,
-/// or its uid as the profile names it or as the device connected says.
-fn is_profile_device(app: &App, target: &DeviceTarget) -> bool {
+/// The id of the track profile's main device.
+fn main_id(app: &App) -> DeviceId {
+    let links = app.links().all();
+    links
+        .iter()
+        .find(|(_, link)| link.is_main())
+        .or(links.first())
+        .map(|(id, _)| *id)
+        .unwrap_or_else(crate::devices::stand_in)
+}
+
+/// The link to the track profile's device `id`; gone if another track
+/// profile was chosen since.
+fn link_of(app: &App, id: &DeviceId) -> Result<Link, ApiError> {
+    app.links()
+        .get(id)
+        .ok_or(ApiError::Code(ErrorCode::NotConnected))
+}
+
+/// The device of the chosen track profile that `target` is, with its link.
+fn profile_device(app: &App, target: &DeviceTarget) -> Option<(DeviceId, Link)> {
+    app.links()
+        .all()
+        .into_iter()
+        .find(|(_, link)| is_linked_device(link, target, app))
+}
+
+/// The device of the chosen track profile whose uid is `uid`, with its
+/// link.
+fn profile_uid(app: &App, uid: &str) -> Option<(DeviceId, Link)> {
+    app.links()
+        .all()
+        .into_iter()
+        .find(|(_, link)| has_uid(link, uid, app))
+}
+
+/// Whether `target` is the device `link` connects: its port, or its uid
+/// as the track profile names it or as the device connected says.
+fn is_linked_device(link: &Link, target: &DeviceTarget, app: &App) -> bool {
     match target {
-        DeviceTarget::Serial(port) => app
-            .link()
+        DeviceTarget::Serial(port) => link
             .wanted_device()
             .as_ref()
             .and_then(Device::port)
             .is_some_and(|wanted| same_port(wanted, port)),
-        DeviceTarget::Tcp(OsrpTarget::Uid(uid)) | DeviceTarget::Ble(uid) => {
-            is_profile_uid(app, uid)
-        }
-        DeviceTarget::Tcp(address @ OsrpTarget::Address { .. }) => app
-            .link()
+        DeviceTarget::Tcp(OsrpTarget::Uid(uid)) | DeviceTarget::Ble(uid) => has_uid(link, uid, app),
+        DeviceTarget::Tcp(address @ OsrpTarget::Address { .. }) => link
             .wanted_device()
             .as_ref()
             .and_then(Device::address)
@@ -179,22 +249,19 @@ fn is_profile_device(app: &App, target: &DeviceTarget) -> bool {
     }
 }
 
-/// Whether `uid` is the uid of the device the track profile uses: as the
+/// Whether `uid` is the uid of the device `link` connects: as the track
 /// profile names it, as the device connected says, or as the session kept
 /// with it says.
-fn is_profile_uid(app: &App, uid: &str) -> bool {
-    let named = app
-        .link()
+fn has_uid(link: &Link, uid: &str, app: &App) -> bool {
+    let named = link
         .wanted_device()
         .as_ref()
         .and_then(Device::uid)
         .is_some_and(|wanted| wanted.eq_ignore_ascii_case(uid));
-    let connected = app
-        .link()
+    let connected = link
         .osrp()
         .is_some_and(|osrp| osrp.hello().uid.eq_ignore_ascii_case(uid));
-    let kept = app
-        .link()
+    let kept = link
         .wanted_device()
         .and_then(|device| device.link())
         .and_then(|link| crate::connector::Target::kept_session(app, &link))
@@ -292,10 +359,18 @@ pub struct ControllerPageDto {
     /// holds it, or a session of this service's that it lost (e.g. in a
     /// crash), which the device ends 60 s after its last line.
     pub held_elsewhere: bool,
-    /// The device found that is shown (its `link`), `null` for the device
+    /// The device found that is shown (its `link`), `null` for a device
     /// of the chosen track profile.
     #[schema(required = true)]
     pub chosen: Option<String>,
+    /// The id of the track profile's device shown, `null` for a device
+    /// found.
+    #[schema(required = true, value_type = Option<String>)]
+    pub profile_device: Option<DeviceId>,
+    /// The name the track profile gives the device shown, `null` for a
+    /// device found.
+    #[schema(required = true)]
+    pub profile_name: Option<String>,
 }
 
 /// What an OSRP device says about itself.
@@ -560,12 +635,14 @@ fn device_of(
 
 /// The controller and its OSRP device
 ///
-/// The kind of controller the chosen track profile names and, while an
-/// OSRP device is connected for it, what the device says about itself
-/// (asked afresh with `INFO`, unless `brief`), its capabilities and its
-/// settings (read afresh, unless `brief`). Reading disturbs no race. With
-/// `device`, the device found it names, opened through a session of its
-/// own: this is where a device listed is first connected to.
+/// The kind of controller of a device of the chosen track profile (the
+/// main one, or the one `device` names as `profile:<device id>`) and,
+/// while an OSRP device is connected for it, what the device says about
+/// itself (asked afresh with `INFO`, unless `brief`), its capabilities and
+/// its settings (read afresh, unless `brief`). Reading disturbs no race.
+/// With `device` naming a device found, that device, opened through a
+/// session of its own: this is where a device listed is first connected
+/// to.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -594,12 +671,12 @@ async fn get_controller(
     with_role(&state, &headers, Role::Admin, move |state, _| {
         let app = &state.app;
         match choose(app, chosen.device.as_deref())? {
-            Choice::Profile => {
-                let status = app.link().status();
+            Choice::Profile(id) => {
+                let link = link_of(app, &id)?;
+                let status = link.status();
                 Ok(Json(ControllerPageDto {
                     kind: status.kind,
-                    device: app
-                        .link()
+                    device: link
                         .osrp()
                         .map(|osrp| {
                             let key_stored = stored_key(state, &osrp.hello().uid)?.is_some();
@@ -613,8 +690,10 @@ async fn get_controller(
                         })
                         .transpose()?,
                     may_change: app.waits_in_setup(),
-                    held_elsewhere: app.link().held_elsewhere(),
+                    held_elsewhere: link.held_elsewhere(),
                     chosen: None,
+                    profile_device: Some(id),
+                    profile_name: app.device_name(&id),
                 }))
             }
             Choice::Found(target) => {
@@ -631,6 +710,8 @@ async fn get_controller(
                     may_change: app.waits_in_setup(),
                     held_elsewhere: false,
                     chosen: Some(target.link()),
+                    profile_device: None,
+                    profile_name: None,
                 }))
             }
         }
@@ -638,17 +719,19 @@ async fn get_controller(
     .await
 }
 
-/// An OSRP device found besides, or as, the track profile's, as it is
-/// known without connecting to it: a USB serial port (not known to be an
-/// OSRP device until opened), a device announced on the network (its mDNS
-/// TXT record) or one in the last search over Bluetooth LE (its scan
-/// response). The track profile's device and the one this page manages
-/// are described from their sessions.
+/// An OSRP device of the chosen track profile, or one found besides or as
+/// one of those, as it is known without connecting to it: a USB serial
+/// port (not known to be an OSRP device until opened), a device announced
+/// on the network (its mDNS TXT record) or one in the last search over
+/// Bluetooth LE (its scan response). The track profile's devices and the
+/// one this page manages are described from their sessions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = FoundDevice)]
 pub struct FoundDeviceDto {
-    /// How it is reached, to name it in the other requests (`device`):
-    /// `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or `ble:<uid>`.
+    /// How it is named in the other requests (`device`): a device of the
+    /// track profile as `profile:<device id>`, one found by how it is
+    /// reached, `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or
+    /// `ble:<uid>`.
     pub link: String,
     pub transport: Transport,
     /// The serial port, for a device on one.
@@ -676,18 +759,24 @@ pub struct FoundDeviceDto {
     #[schema(required = true)]
     pub proto: Option<String>,
     /// Whether a host holds it now; known only for the track profile's
-    /// device and the one this page manages, `null` (unknown until opened)
+    /// devices and the one this page manages, `null` (unknown until opened)
     /// for every other.
     #[schema(required = true)]
     pub held: Option<bool>,
     /// Whether it is in the safe state; known as `held` is.
     #[schema(required = true)]
     pub safe: Option<bool>,
-    /// It is the device the chosen track profile uses: managed as that,
+    /// It is a device the chosen track profile uses: managed as that,
     /// never through a session of its own.
     pub profile: bool,
     /// This page manages it now, through a session of its own.
     pub managed: bool,
+    /// The id of the track profile's device it is, for one.
+    #[schema(required = true, value_type = Option<String>)]
+    pub profile_device: Option<DeviceId>,
+    /// The name the track profile gives it, for one of its devices.
+    #[schema(required = true)]
+    pub profile_name: Option<String>,
 }
 
 impl FoundDeviceDto {
@@ -710,6 +799,36 @@ impl FoundDeviceDto {
             safe: None,
             profile: false,
             managed: false,
+            profile_device: None,
+            profile_name: None,
+        }
+    }
+
+    /// The track profile's device `id`, as it is known through its link.
+    fn of_profile(app: &App, id: DeviceId, link: &Link, transport: Transport) -> FoundDeviceDto {
+        let status = link.status();
+        let osrp = link.osrp();
+        let found = FoundDeviceDto {
+            link: profile_link(&id),
+            transport,
+            port: status.port,
+            usb: None,
+            address: status.address,
+            uid: status.uid,
+            name: None,
+            board: None,
+            firmware: None,
+            proto: None,
+            held: (osrp.is_some() || link.held_elsewhere()).then_some(true),
+            safe: osrp.as_ref().map(|osrp| osrp.safe()),
+            profile: true,
+            managed: false,
+            profile_device: Some(id),
+            profile_name: app.device_name(&id),
+        };
+        match &osrp {
+            Some(osrp) => found.with_hello(&osrp.hello()),
+            None => found,
         }
     }
 
@@ -723,19 +842,41 @@ impl FoundDeviceDto {
     }
 }
 
-/// The devices found: the USB serial ports, the devices announced on the
-/// network and those in the last search over Bluetooth LE that have a
-/// uid, none connected to. The track profile's device and the one this
-/// page manages are described from their sessions.
+/// How an OSRP device of `kind` is reached; `None` for another kind.
+fn osrp_transport(kind: ControllerKind) -> Option<Transport> {
+    match kind {
+        ControllerKind::OsrpSerial => Some(Transport::Serial),
+        ControllerKind::OsrpTcp => Some(Transport::Tcp),
+        ControllerKind::OsrpBle => Some(Transport::Ble),
+        _ => None,
+    }
+}
+
+/// The OSRP devices of the chosen track profile, each described through
+/// its own link, then the devices found: the USB serial ports, the
+/// devices announced on the network and those in the last search over
+/// Bluetooth LE that have a uid, none connected to. A device found that is
+/// one of the track profile's, and the one this page manages, are
+/// described from their sessions.
 fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
     let app = &state.app;
     let reach = state.found_devices.reach();
-    let profile = app.link().osrp();
     let managed = state.found_devices.current();
+    let mut devices: Vec<FoundDeviceDto> = app
+        .links()
+        .all()
+        .into_iter()
+        .filter_map(|(id, link)| {
+            let transport = osrp_transport(link.status().kind)?;
+            Some(FoundDeviceDto::of_profile(app, id, &link, transport))
+        })
+        .collect();
     let known = |mut found: FoundDeviceDto, target: &DeviceTarget| {
-        if is_profile_device(app, target) {
+        if let Some((id, link)) = profile_device(app, target) {
             found.profile = true;
-            if let Some(osrp) = &profile {
+            found.profile_device = Some(id);
+            found.profile_name = app.device_name(&id);
+            if let Some(osrp) = link.osrp() {
                 found = found.with_hello(&osrp.hello());
                 found.held = Some(true);
                 found.safe = Some(osrp.safe());
@@ -749,7 +890,6 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
         }
         found
     };
-    let mut devices = Vec::new();
     for port in reach.ports() {
         let target = DeviceTarget::Serial(port.name);
         let mut found = FoundDeviceDto::new(&target);
@@ -784,13 +924,16 @@ fn find_devices(state: &ControllerState) -> Vec<FoundDeviceDto> {
 
 /// OSRP devices found
 ///
-/// The OSRP devices found without connecting to any: the USB serial ports
-/// with their USB descriptors (whether an OSRP device answers on one is
-/// known only once it is opened), the devices announced on the network
-/// (mDNS) and those in the last search over Bluetooth LE (`POST
-/// /api/diagnostics/ble` starts one) that advertise a uid or were reached
-/// before. The device the chosen track profile uses and the one this page
-/// manages are described from their sessions; `held` and `safe` are
+/// First every OSRP device of the chosen track profile (`profile:<device
+/// id>`, in the profile's order, connected or not), then the OSRP devices
+/// found without connecting to any: the USB serial ports with their USB
+/// descriptors (whether an OSRP device answers on one is known only once
+/// it is opened), the devices announced on the network (mDNS) and those in
+/// the last search over Bluetooth LE (`POST /api/diagnostics/ble` starts
+/// one) that advertise a uid or were reached before. The devices the
+/// chosen track profile uses and the one this page manages are described
+/// from their sessions (a device found that is one of the track profile's
+/// is marked `profile`, never managed on its own); `held` and `safe` are
 /// unknown (`null`) for every other. Each one's `link` names it in the
 /// other requests of the controller page (`device`), e.g. to set up a
 /// spare device; a device is connected to only once it is opened.
@@ -842,7 +985,7 @@ fn device_to_change(
     choice: &Choice,
 ) -> Result<Arc<OsrpController>, ApiError> {
     match choice {
-        Choice::Profile => {
+        Choice::Profile(id) => {
             let app = &state.app;
             if !app.waits_in_setup() {
                 return Err(ApiError::Code(ErrorCode::NotInSetup));
@@ -850,7 +993,7 @@ fn device_to_change(
             if state.firmware.running() {
                 return Err(ApiError::Code(ErrorCode::UpdateRunning));
             }
-            app.link()
+            link_of(app, id)?
                 .osrp()
                 .ok_or(ApiError::Code(ErrorCode::NotConnected))
         }
@@ -878,7 +1021,7 @@ fn found_to_change(
         .is_some_and(|managed| managed.target == *target);
     if !open {
         match state.found_devices.reach().info(target) {
-            Ok(info) if is_profile_uid(&state.app, &info.uid) => {
+            Ok(info) if profile_uid(&state.app, &info.uid).is_some() => {
                 return Err(ApiError::Code(ErrorCode::ProfileDevice));
             }
             Err(error) if no_osrp_device(target, &error) => {
@@ -1165,9 +1308,7 @@ fn keep_key(state: &ControllerState, uid: &str, key: &Key) -> Result<(), ApiErro
 /// since it needs a session of its own.
 fn device_for(state: &ControllerState, choice: &Choice) -> Result<Arc<OsrpController>, ApiError> {
     match choice {
-        Choice::Profile => state
-            .app
-            .link()
+        Choice::Profile(id) => link_of(&state.app, id)?
             .osrp()
             .ok_or(ApiError::Code(ErrorCode::NotConnected)),
         Choice::Found(_) => device_to_change(state, choice),
@@ -1678,7 +1819,13 @@ async fn update_firmware(
             guard: in_setup(&state.app),
         };
         let (source, target) = match choice {
-            Choice::Profile => (link_source(state.app.link().clone()), None),
+            // The job keeps the device's link, whichever device is the
+            // main one meanwhile.
+            Choice::Profile(id) => (
+                link_source(link_of(&state.app, &id)?),
+                Some(profile_link(&id)),
+            ),
+
             Choice::Found(target) => {
                 let link = target.link();
                 (found_source(&state.found_devices, target), Some(link))
@@ -1864,6 +2011,16 @@ mod tests {
             &self,
             change: impl FnOnce(&mut FakeState),
         ) -> (slotpilot_cc_osrp::Osrp, Arc<Mutex<FakeState>>) {
+            self.connect_on(&self.app.link(), "COM3", change)
+        }
+
+        /// As `connect_with`, on `link` at the serial port `port`.
+        fn connect_on(
+            &self,
+            link: &crate::connector::Link,
+            port: &str,
+            change: impl FnOnce(&mut FakeState),
+        ) -> (slotpilot_cc_osrp::Osrp, Arc<Mutex<FakeState>>) {
             let (device, fake) = FakeDevice::new();
             change(&mut fake.lock().unwrap());
             {
@@ -1889,9 +2046,7 @@ mod tests {
                 slotpilot_cc_osrp::start(device, config, slotpilot_cc_osrp::Timing::default())
                     .unwrap();
             osrp.controller.set_transport(Transport::Serial);
-            self.app
-                .link()
-                .connect_osrp(Device::Osrp("COM3".into()), osrp.controller.clone());
+            link.connect_osrp(Device::Osrp(port.into()), osrp.controller.clone());
             (osrp, fake)
         }
 
@@ -1900,6 +2055,16 @@ mod tests {
         /// It goes on with the session the device still has, as the
         /// service does with the id it kept.
         fn reconnect(&self, fake: &Arc<Mutex<FakeState>>) -> slotpilot_cc_osrp::Osrp {
+            self.reconnect_on(&self.app.link(), "COM3", fake)
+        }
+
+        /// As `reconnect`, on `link` at the serial port `port`.
+        fn reconnect_on(
+            &self,
+            link: &crate::connector::Link,
+            port: &str,
+            fake: &Arc<Mutex<FakeState>>,
+        ) -> slotpilot_cc_osrp::Osrp {
             let kept = {
                 let fake = fake.lock().unwrap();
                 fake.session
@@ -1926,9 +2091,7 @@ mod tests {
             )
             .unwrap();
             osrp.controller.set_transport(Transport::Serial);
-            self.app
-                .link()
-                .connect_osrp(Device::Osrp("COM3".into()), osrp.controller.clone());
+            link.connect_osrp(Device::Osrp(port.into()), osrp.controller.clone());
             osrp
         }
 
@@ -2003,6 +2166,8 @@ mod tests {
                 "may_change": true,
                 "held_elsewhere": false,
                 "chosen": null,
+                "profile_device": "simulator",
+                "profile_name": "Simulator",
             })
         );
         let (_osrp, _fake) = f.connect_device();
@@ -2453,6 +2618,257 @@ mod tests {
         assert_eq!(page["chosen"], Value::Null);
     }
 
+    /// A track with two OSRP devices on serial ports: the main one on
+    /// COM3, the pit lane's on COM4.
+    const TWO_OSRP_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Two OSRP devices",
+        "grid": "past_line",
+        "devices": [{"id": "start", "name": "Start", "main": true,
+                     "connection": {"kind": "osrp_serial", "port": "COM3"}},
+                    {"id": "pit", "name": "Pit lane",
+                     "connection": {"kind": "osrp_serial", "port": "COM4"}}],
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "sensor": {"device": "start", "input": 1, "active": "low"}},
+            {"color": "#ef4444", "min_lap_s": 0.05,
+             "sensor": {"device": "start", "input": 2, "active": "low"}}
+        ]
+
+    }"##;
+
+    /// The fake devices of `TWO_OSRP_TRACK` connected: the main one
+    /// (`F00D`) and the pit lane's (`B0A7`, changed by `change` first).
+    #[allow(clippy::type_complexity)]
+    fn two_devices(
+        f: &Fixture,
+        change: impl FnOnce(&mut FakeState),
+    ) -> (
+        [slotpilot_cc_osrp::Osrp; 2],
+        Arc<Mutex<FakeState>>,
+        Arc<Mutex<FakeState>>,
+    ) {
+        std::fs::write(f._folder.path().join("tracks/two.json"), TWO_OSRP_TRACK).unwrap();
+        let staff = Some(Role::RaceControl);
+        f.app
+            .handle(r#"{"type":"reload_profiles"}"#, staff)
+            .unwrap();
+        f.app
+            .handle(r#"{"type":"select_track","id":"two"}"#, staff)
+            .unwrap();
+        let link = |id: &str| {
+            f.app
+                .links()
+                .get(&slotpilot_store::DeviceId::new(id).unwrap())
+                .unwrap()
+        };
+        let (main, start) = f.connect_on(&link("start"), "COM3", |_| {});
+        let (second, pit) = f.connect_on(&link("pit"), "COM4", |fake| {
+            fake.uid = "B0A7".into();
+            change(fake);
+        });
+        ([main, second], start, pit)
+    }
+
+    #[tokio::test]
+    async fn every_osrp_device_of_the_track_profile_is_listed_and_set_up() {
+        let f = fixture();
+        let (_osrp, start, pit) = two_devices(&f, |_| {});
+        let admin = Some(f.admin.as_str());
+        let (status, found) = f
+            .send(admin, Method::GET, "/api/controller/devices", None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let profile: Vec<_> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .take_while(|device| device["profile"] == true)
+            .map(|device| {
+                (
+                    device["link"].clone(),
+                    device["profile_device"].clone(),
+                    device["profile_name"].clone(),
+                    device["uid"].clone(),
+                    device["port"].clone(),
+                    device["held"].clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            profile,
+            vec![
+                (
+                    json!("profile:start"),
+                    json!("start"),
+                    json!("Start"),
+                    json!("F00D"),
+                    json!("COM3"),
+                    json!(true)
+                ),
+                (
+                    json!("profile:pit"),
+                    json!("pit"),
+                    json!("Pit lane"),
+                    json!("B0A7"),
+                    json!("COM4"),
+                    json!(true)
+                ),
+            ]
+        );
+        let schema =
+            json!({"type": "array", "items": {"$ref": "#/components/schemas/FoundDevice"}});
+        assert_matches(schema, &found);
+
+        let (status, page) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=profile:pit",
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["device"]["uid"], "B0A7");
+        assert_eq!(page["kind"], "osrp_serial");
+        assert_eq!(page["profile_device"], "pit");
+        assert_eq!(page["profile_name"], "Pit lane");
+        assert_matches(
+            json!({"$ref": "#/components/schemas/ControllerPage"}),
+            &page,
+        );
+        // Without a device named, the main device as before.
+        let (_, page) = f.send(admin, Method::GET, "/api/controller", None).await;
+        assert_eq!(page["device"]["uid"], "F00D");
+        assert_eq!(page["profile_device"], "start");
+
+        let (status, json) = f
+            .send(
+                admin,
+                Method::PUT,
+                "/api/controller/settings?device=profile:pit",
+                Some(json!({"changes": {"brightness": "30"}})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert!(
+            !pit.lock()
+                .unwrap()
+                .received_starting("SET brightness")
+                .is_empty(),
+            "the pit lane's device is set up"
+        );
+        assert!(
+            start
+                .lock()
+                .unwrap()
+                .received_starting("SET brightness")
+                .is_empty()
+        );
+
+        let (status, json) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=profile:nope",
+                None,
+            )
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::BAD_REQUEST, &json!("bad_request"))
+        );
+    }
+
+    #[tokio::test]
+    async fn no_device_of_the_track_profile_gets_a_second_session() {
+        let f = fixture();
+        let (_osrp, _start, pit) = two_devices(&f, |_| {});
+        // The pit lane's device on another name, and on the network.
+        f.reach
+            .ports
+            .lock()
+            .unwrap()
+            .insert("COM9".into(), pit.clone());
+        f.reach
+            .network
+            .lock()
+            .unwrap()
+            .insert("B0A7".into(), pit.clone());
+        let hellos = pit.lock().unwrap().received_starting("HELLO").len();
+        let admin = Some(f.admin.as_str());
+        let (status, json) = f
+            .send(
+                admin,
+                Method::GET,
+                "/api/controller?device=serial:COM9",
+                None,
+            )
+            .await;
+        assert_eq!(
+            (status, &json["error"]),
+            (StatusCode::CONFLICT, &json!("profile_device"))
+        );
+        assert_eq!(pit.lock().unwrap().received_starting("HELLO").len(), hellos);
+        // Named by its port or uid, it is managed through its own link.
+        for link in ["serial:com4", "tcp:B0A7", "ble:b0a7"] {
+            let (status, page) = f
+                .send(
+                    admin,
+                    Method::GET,
+                    &format!("/api/controller?device={link}"),
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{link}: {page}");
+            assert_eq!(page["profile_device"], "pit", "{link}");
+            assert_eq!(page["device"]["uid"], "B0A7", "{link}");
+        }
+        assert_eq!(pit.lock().unwrap().received_starting("HELLO").len(), hellos);
+        // Found on the network, it is listed as the profile's device.
+        let (_, found) = f
+            .send(admin, Method::GET, "/api/controller/devices", None)
+            .await;
+        let announced = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|device| device["link"] == "tcp:B0A7")
+            .unwrap();
+        assert_eq!(announced["profile"], true);
+        assert_eq!(announced["profile_device"], "pit");
+    }
+
+    #[tokio::test]
+    async fn the_firmware_of_a_further_device_is_updated_through_its_own_link() {
+        let f = fixture();
+        let (_osrp, start, pit) = two_devices(&f, updatable);
+        f.db.lock()
+            .unwrap()
+            .set_device_key("B0A7", &key1().to_hex(), 1)
+            .unwrap();
+        let (status, json) = f
+            .send_bytes(
+                "/api/controller/firmware?device=profile:pit",
+                versioned_image(),
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{json}");
+        until_fake(&pit, |fake| fake.firmware == "0.2.0").await;
+        let pit_link = f
+            .app
+            .links()
+            .get(&slotpilot_store::DeviceId::new("pit").unwrap())
+            .unwrap();
+        let _again = f.reconnect_on(&pit_link, "COM4", &pit);
+        let status = update_ended(&f).await;
+        assert_eq!(status["state"], "done", "{status}");
+        assert_eq!(status["uid"], "B0A7");
+        assert_eq!(status["firmware_after"], "0.2.0");
+        assert_eq!(start.lock().unwrap().firmware, "0.1.0");
+        let kept = f.db.lock().unwrap().firmware_update().unwrap().unwrap();
+        assert!(kept.contains("profile:pit"), "{kept}");
+    }
+
     #[test]
     fn ports_are_the_same_through_links_and_com_ports_in_any_case() {
         assert!(same_port("COM3", "com3"));
@@ -2517,7 +2933,8 @@ mod tests {
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
         assert_eq!(links(&found), all, "the one without a uid cannot be opened");
-        // The service connects to its device on COM3: the list is the same.
+        // The service connects to its device on COM3: the list is the same
+        // after the track profile's device, which is not asked anything.
         f.app.link().want(
             crate::devices::stand_in(),
             crate::connector::Wanted::Hardware {
@@ -2529,8 +2946,11 @@ mod tests {
         let (_, found) = f
             .send(Some(&f.admin), Method::GET, "/api/controller/devices", None)
             .await;
-        assert_eq!(links(&found), all);
-        assert_eq!(found[0]["profile"], true);
+        assert_eq!(links(&found)[0], "profile:simulator");
+        assert_eq!(links(&found)[1..], all);
+        assert_eq!(found[0]["held"], Value::Null);
+        assert_eq!(found[1]["profile"], true);
+
         assert_eq!(f.reach.opened.load(Ordering::SeqCst), 0);
         for fake in [&other, &own] {
             assert!(fake.lock().unwrap().received.is_empty());

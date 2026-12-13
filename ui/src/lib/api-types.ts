@@ -284,12 +284,14 @@ export interface paths {
     };
     /**
      * The controller and its OSRP device
-     * @description The kind of controller the chosen track profile names and, while an
-     *     OSRP device is connected for it, what the device says about itself
-     *     (asked afresh with `INFO`, unless `brief`), its capabilities and its
-     *     settings (read afresh, unless `brief`). Reading disturbs no race. With
-     *     `device`, the device found it names, opened through a session of its
-     *     own: this is where a device listed is first connected to.
+     * @description The kind of controller of a device of the chosen track profile (the
+     *     main one, or the one `device` names as `profile:<device id>`) and,
+     *     while an OSRP device is connected for it, what the device says about
+     *     itself (asked afresh with `INFO`, unless `brief`), its capabilities and
+     *     its settings (read afresh, unless `brief`). Reading disturbs no race.
+     *     With `device` naming a device found, that device, opened through a
+     *     session of its own: this is where a device listed is first connected
+     *     to.
      *
      *     Role: administrator.
      */
@@ -335,13 +337,16 @@ export interface paths {
     };
     /**
      * OSRP devices found
-     * @description The OSRP devices found without connecting to any: the USB serial ports
-     *     with their USB descriptors (whether an OSRP device answers on one is
-     *     known only once it is opened), the devices announced on the network
-     *     (mDNS) and those in the last search over Bluetooth LE (`POST
-     *     /api/diagnostics/ble` starts one) that advertise a uid or were reached
-     *     before. The device the chosen track profile uses and the one this page
-     *     manages are described from their sessions; `held` and `safe` are
+     * @description First every OSRP device of the chosen track profile (`profile:<device
+     *     id>`, in the profile's order, connected or not), then the OSRP devices
+     *     found without connecting to any: the USB serial ports with their USB
+     *     descriptors (whether an OSRP device answers on one is known only once
+     *     it is opened), the devices announced on the network (mDNS) and those in
+     *     the last search over Bluetooth LE (`POST /api/diagnostics/ble` starts
+     *     one) that advertise a uid or were reached before. The devices the
+     *     chosen track profile uses and the one this page manages are described
+     *     from their sessions (a device found that is one of the track profile's
+     *     is marked `profile`, never managed on its own); `held` and `safe` are
      *     unknown (`null`) for every other. Each one's `link` names it in the
      *     other requests of the controller page (`device`), e.g. to set up a
      *     spare device; a device is connected to only once it is opened.
@@ -3165,7 +3170,7 @@ export interface components {
      */
     ControllerPage: {
       /**
-       * @description The device found that is shown (its `link`), `null` for the device
+       * @description The device found that is shown (its `link`), `null` for a device
        *     of the chosen track profile.
        */
       chosen: string | null;
@@ -3185,6 +3190,16 @@ export interface components {
        *     down.
        */
       may_change: boolean;
+      /**
+       * @description The id of the track profile's device shown, `null` for a device
+       *     found.
+       */
+      profile_device: string | null;
+      /**
+       * @description The name the track profile gives the device shown, `null` for a
+       *     device found.
+       */
+      profile_name: string | null;
     };
     /** @description A setting as the device describes it. */
     ControllerSetting: {
@@ -3862,12 +3877,12 @@ export interface components {
       warning: string | null;
     };
     /**
-     * @description An OSRP device found besides, or as, the track profile's, as it is
-     *     known without connecting to it: a USB serial port (not known to be an
-     *     OSRP device until opened), a device announced on the network (its mDNS
-     *     TXT record) or one in the last search over Bluetooth LE (its scan
-     *     response). The track profile's device and the one this page manages
-     *     are described from their sessions.
+     * @description An OSRP device of the chosen track profile, or one found besides or as
+     *     one of those, as it is known without connecting to it: a USB serial
+     *     port (not known to be an OSRP device until opened), a device announced
+     *     on the network (its mDNS TXT record) or one in the last search over
+     *     Bluetooth LE (its scan response). The track profile's devices and the
+     *     one this page manages are described from their sessions.
      */
     FoundDevice: {
       /** @description The network address, for a device on the network. */
@@ -3876,13 +3891,15 @@ export interface components {
       firmware: string | null;
       /**
        * @description Whether a host holds it now; known only for the track profile's
-       *     device and the one this page manages, `null` (unknown until opened)
+       *     devices and the one this page manages, `null` (unknown until opened)
        *     for every other.
        */
       held: boolean | null;
       /**
-       * @description How it is reached, to name it in the other requests (`device`):
-       *     `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or `ble:<uid>`.
+       * @description How it is named in the other requests (`device`): a device of the
+       *     track profile as `profile:<device id>`, one found by how it is
+       *     reached, `serial:<port>`, `tcp:<uid>`, `tcp:<host>:<port>` or
+       *     `ble:<uid>`.
        */
       link: string;
       /** @description This page manages it now, through a session of its own. */
@@ -3891,10 +3908,14 @@ export interface components {
       /** @description The serial port, for a device on one. */
       port: string | null;
       /**
-       * @description It is the device the chosen track profile uses: managed as that,
+       * @description It is a device the chosen track profile uses: managed as that,
        *     never through a session of its own.
        */
       profile: boolean;
+      /** @description The id of the track profile's device it is, for one. */
+      profile_device: string | null;
+      /** @description The name the track profile gives it, for one of its devices. */
+      profile_name: string | null;
       /** @description The OSRP version it speaks, `major.minor`. */
       proto: string | null;
       /** @description Whether it is in the safe state; known as `held` is. */
@@ -7192,14 +7213,16 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device
-         *     of the chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
         /**
-         * @description For the track profile's device: only what is known without asking
+         * @description For a device of the track profile: only what is known without asking
          *     the device anything (no `INFO`, `SETTINGS` or `AUTH`), e.g. for a
          *     list of devices. A device found is opened either way.
          */
@@ -7282,10 +7305,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -7581,10 +7606,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -7678,10 +7705,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -7757,10 +7786,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -7857,10 +7888,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -7954,10 +7987,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -8035,10 +8070,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -8112,10 +8149,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -8211,10 +8250,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
@@ -8306,10 +8347,12 @@ export interface operations {
     parameters: {
       query?: {
         /**
-         * @description A device found, by its `link` from `GET /api/controller/devices`
-         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`), or a device named by
-         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`); the device of the
-         *     chosen track profile if left out, or if the link names it.
+         * @description A device by its `link` from `GET /api/controller/devices`: one of
+         *     the chosen track profile (`profile:<device id>`) or one found
+         *     (`serial:<port>`, `tcp:<uid>`, `ble:<uid>`); or a device named by
+         *     how it is reached (`serial:<port>`, `tcp:<host>:<port>`). The track
+         *     profile's main device if left out; a device of the track profile
+         *     however the link names it.
          */
         device?: string;
       };
