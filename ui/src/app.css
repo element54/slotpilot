@@ -224,6 +224,14 @@ a.button.primary {
   font-weight: 700;
 }
 
+/* Deleting, throwing away, stopping the service. */
+button.danger {
+  background: var(--button-danger);
+  color: var(--button-danger-fg);
+  border-color: var(--button-danger);
+  font-weight: 700;
+}
+
 /* A plain form or box on the page, centred when narrower than it. */
 .panel {
   display: flex;
@@ -719,6 +727,18 @@ ul.warning {
 
 .editor-head h2 {
   margin: 0;
+}
+
+/* A log that scrolls in its own box, newest at the bottom (the connector
+   test, the service page). */
+.log-box {
+  height: 420px;
+  overflow-y: auto;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
 }
 
 /* What a race view shows in place of the race (loading, nothing to show,

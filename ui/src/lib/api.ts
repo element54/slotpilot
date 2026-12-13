@@ -355,6 +355,15 @@ export const BACKUP_URL = '/api/backup';
 /** What restoring a backup reports. */
 export type Restored = Schemas['BackupRestored'];
 
+/** How the service runs, for the service page. */
+export type ServiceStatus = Schemas['ServiceStatus'];
+
+/** A line of the service's log. */
+export type ServiceLogLine = Schemas['ServiceLogLine'];
+
+/** Where administrators download the service's last log lines. */
+export const SERVICE_LOG_URL = '/api/service/log.txt';
+
 /** Where drivers or cars are exported: JSON (drivers with photos), or
  * CSV. */
 export function rosterExportUrl(kind: RosterKind, format: 'json' | 'csv'): string {
@@ -557,6 +566,27 @@ export class Api {
       headers: { 'Content-Type': 'application/zip' },
       body: file,
     });
+  }
+
+  /** How the service runs (administrators). */
+  serviceStatus(): Promise<ServiceStatus> {
+    return this.#request('GET', '/api/service');
+  }
+
+  /** The service's last log lines, the oldest first (administrators). */
+  async serviceLog(): Promise<ServiceLogLine[]> {
+    const log: Schemas['ServiceLog'] = await this.#request('GET', '/api/service/log');
+    return log.lines;
+  }
+
+  /** Asks the service to restart; it answers before it goes. */
+  restartService(): Promise<void> {
+    return this.#request('POST', '/api/service/restart');
+  }
+
+  /** Asks the service to stop; it answers before it goes. */
+  stopService(): Promise<void> {
+    return this.#request('POST', '/api/service/stop');
   }
 
   /** Every usable track profile, sorted by name. */
@@ -1069,7 +1099,10 @@ export class Api {
       throw new ApiError('network');
     }
     if (response.ok) {
-      return (response.status === 204 ? undefined : await response.json()) as T;
+      // 204, and 202 for what the service does after answering, carry no
+      // body.
+      const empty = response.status === 204 || response.status === 202;
+      return (empty ? undefined : await response.json()) as T;
     }
     const refusal = (await response.json().catch(() => null)) as {
       error?: unknown;

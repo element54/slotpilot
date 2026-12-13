@@ -77,11 +77,4 @@
   .buttons {
     justify-content: end;
   }
-
-  .danger {
-    background: var(--button-danger);
-    color: var(--button-danger-fg);
-    border-color: var(--button-danger);
-    font-weight: 700;
-  }
 </style>

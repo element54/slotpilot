@@ -4,7 +4,7 @@
 // user and login settings endpoints in api.rs, the API token endpoints in
 // token_api.rs (administrators, logged in as a user), roster_api.rs (drivers,
 // cars, teams), preset_api.rs, `EDIT_ROLE` in profile_api.rs, result_api.rs,
-// diag_api.rs, controller_api.rs, backup_api.rs, browser.rs,
+// diag_api.rs, controller_api.rs, backup_api.rs, service_api.rs, browser.rs,
 // speech_settings_api.rs and voice_api.rs.
 
 import type { Me, Role } from './api';
@@ -43,6 +43,8 @@ export type Action =
   | 'manage_controller'
   /** Download a backup of everything and restore one. */
   | 'manage_backups'
+  /** See how the service runs and its log, restart and stop it. */
+  | 'manage_service'
   /** Change the settings of browsers and of the speech output. */
   | 'manage_settings'
   /** Send the announcements the service prepares ahead. */
@@ -69,6 +71,7 @@ const needs: Record<Action, Role | null> = {
   test_wiring: 'admin',
   manage_controller: 'admin',
   manage_backups: 'admin',
+  manage_service: 'admin',
   manage_settings: 'admin',
   prepare_speech: 'race_control',
   call_chaos: null,

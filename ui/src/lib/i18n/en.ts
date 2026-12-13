@@ -1612,6 +1612,43 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.shutting_down': 'The service is stopping or restarting already.',
   'api_error.run_under_way':
     'The run is still in race control; give penalties and correct laps there.',
+  'service.title': 'Service',
+  'service.status': 'Status',
+  'service.version': 'Version',
+  'service.started': 'Started',
+  'service.uptime': 'Running for',
+  'service.uptime_days': '{days} d {time}',
+  'service.address': 'Listens on',
+  'service.data_dir': 'Data folder',
+  'service.log_dir': 'Log files',
+  'service.system': 'System',
+  'service.memory': 'Memory',
+  'service.unknown': 'unknown',
+  'service.busy': 'A run is under way or the start lights count down.',
+  'service.supervised':
+    'A supervisor (SLOTPILOT_SUPERVISED) starts the service again after a restart.',
+  'service.control': 'Restart and stop',
+  'service.control_hint':
+    'Both end every connection for a moment and close the track controller. A stopped service can only be started again on its computer.',
+  'service.restart': 'Restart',
+  'service.stop': 'Stop',
+  'service.confirm_restart': 'Really restart the service?',
+  'service.confirm_stop':
+    'Really stop the service? It can only be started again on its computer, not from the browser.',
+  'service.confirm_busy':
+    'A run is under way or the start lights count down: it will be interrupted and offered for recovery after the next start.',
+  'service.restarting': 'The service is restarting…',
+  'service.restart_overdue': 'The service has not come back yet. Check it on its computer.',
+  'service.stopping': 'The service is stopping…',
+  'service.stopped':
+    'The service has stopped. Start it again on its computer; this page notices when it is back.',
+  'service.back': 'The service is running again.',
+  'service.unreachable': 'The service does not answer.',
+  'service.log': 'Log',
+  'service.log_hint': 'The last lines the console shows (more with -v or RUST_LOG).',
+  'service.log_empty': 'Nothing logged yet.',
+  'service.follow': 'Follow',
+  'service.download': 'Download log',
   'backup.title': 'Backup',
   'backup.download_title': 'Back up',
   'backup.download_hint':

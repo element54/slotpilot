@@ -26,6 +26,7 @@
   import TrackTestPage from './TrackTestPage.svelte';
   import OsrpDevicesPage from './OsrpDevicesPage.svelte';
   import BackupPage from './BackupPage.svelte';
+  import ServicePage from './ServicePage.svelte';
   import ConnectorTestPage from './ConnectorTestPage.svelte';
   import BrowserSettingsPage from './BrowserSettingsPage.svelte';
   import LoginSettingsPage from './LoginSettingsPage.svelte';
@@ -640,6 +641,8 @@
         inSetup={snapshot?.state === 'setup' && !countingDown && !status?.recovery}
         onloginchange={recheckLogin}
       />
+    {:else if page === 'service' && me?.state === 'logged_in'}
+      <ServicePage {api} {t} {language} onloginchange={recheckLogin} />
     {:else if page === 'about'}
       <AboutPage {api} {t} />
     {:else if page === 'records'}

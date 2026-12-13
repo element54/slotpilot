@@ -15,6 +15,7 @@ import CircleGauge from '@lucide/svelte/icons/circle-gauge';
 import Clock3 from '@lucide/svelte/icons/clock-3';
 import Columns3 from '@lucide/svelte/icons/columns-3';
 import DatabaseBackup from '@lucide/svelte/icons/database-backup';
+import ServerCog from '@lucide/svelte/icons/server-cog';
 import Flag from '@lucide/svelte/icons/flag';
 import Gauge from '@lucide/svelte/icons/gauge';
 import Info from '@lucide/svelte/icons/info';
@@ -69,6 +70,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   track_test: Cable,
   connector_test: Plug,
   backup: DatabaseBackup,
+  service: ServerCog,
   login_settings: KeyRound,
   browser_settings: AppWindow,
   speech_settings: Volume2,

@@ -443,7 +443,7 @@
       <Download />{t('connector_test.download')}
     </button>
   </div>
-  <div class="log" bind:this={logBox}>
+  <div class="log-box" bind:this={logBox}>
     {#each lines as line, index (log[index].seq)}
       <div class="line {line.tone}">
         <span class="time">{line.time}</span>
@@ -542,16 +542,6 @@
 
   .editor-head h3 {
     margin: 0 auto 0 0;
-  }
-
-  .log {
-    height: 420px;
-    overflow-y: auto;
-    padding: 8px 12px;
-    border-radius: 10px;
-    background: var(--bg);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
   }
 
   .line {

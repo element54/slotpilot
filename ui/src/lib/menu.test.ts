@@ -102,7 +102,7 @@ describe('menuFor', () => {
           'users',
           'api_tokens',
           ['settings', ['login_settings', 'browser_settings', 'speech_settings']],
-          ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup']],
+          ['tools', ['track_test', 'connector_test', 'osrp_devices', 'backup', 'service']],
         ],
       ],
     ]);
@@ -178,6 +178,11 @@ describe('pageAllowed', () => {
     expect(pageAllowed('connector_test', 'admin')).toBe(true);
     expect(pageAllowed('backup', 'race_control')).toBe(false);
     expect(pageAllowed('backup', 'admin')).toBe(true);
+    expect(pageAllowed('service', null)).toBe(false);
+    expect(pageAllowed('service', 'race_control')).toBe(false);
+    expect(pageAllowed('service', 'admin')).toBe(true);
+    expect(pageUrl('service')).toBe('/service');
+    expect(placeFromPath('/service').page).toBe('service');
     expect(pageAllowed('osrp_devices', null)).toBe(false);
     expect(pageAllowed('osrp_devices', 'race_control')).toBe(false);
     expect(pageAllowed('osrp_devices', 'admin')).toBe(true);
@@ -232,6 +237,7 @@ describe('entriesOf', () => {
       'connector_test',
       'osrp_devices',
       'backup',
+      'service',
     ]);
   });
 });
