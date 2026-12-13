@@ -3,7 +3,7 @@
 // confetti of the kids' design. All in millimetres of the A4 page or of
 // the drawing's own viewBox; deterministic, so every print looks the same.
 
-export interface Leaf {
+interface Leaf {
   x: number;
   y: number;
   rx: number;
@@ -64,7 +64,7 @@ export function sunburst(cx: number, cy: number, reach: number, count = 36): str
   return rays;
 }
 
-export interface Confetto {
+interface Confetto {
   shape: 'dot' | 'strip' | 'squiggle' | 'triangle';
   x: number;
   y: number;

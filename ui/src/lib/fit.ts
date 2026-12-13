@@ -5,7 +5,7 @@
 
 import { fitScale } from './certificates';
 
-export interface FitOptions {
+interface FitOptions {
   /** The smallest share of the font size to shrink to, e.g. 0.45. */
   min?: number;
   /** The share of the font size to wrap at when even `min` is too wide

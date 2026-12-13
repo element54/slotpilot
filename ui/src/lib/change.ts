@@ -1,7 +1,7 @@
 // Changing something on a list page: do it, then load the list again,
 // whether it worked or not, so the page shows what the service holds.
 
-export interface ChangeOutcome {
+interface ChangeOutcome {
   /** Whether the change itself worked. */
   ok: boolean;
   /** Why the change, else the reload, failed; `null` if neither did. */

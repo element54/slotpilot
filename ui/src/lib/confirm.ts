@@ -3,7 +3,7 @@ import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
 import type { MessageKey, Params } from './i18n';
 
-export interface ConfirmOptions {
+interface ConfirmOptions {
   /** The confirm button's text; by default "OK". */
   confirm?: string;
   /** Something is deleted or thrown away. */

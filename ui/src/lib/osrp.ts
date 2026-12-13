@@ -5,7 +5,7 @@
 import type { BleDevice, OsrpDevice } from './api';
 
 /** The kinds of controller that speak OSRP. */
-export type OsrpKind = 'osrp_serial' | 'osrp_tcp' | 'osrp_ble';
+type OsrpKind = 'osrp_serial' | 'osrp_tcp' | 'osrp_ble';
 
 /** Whether a kind of controller speaks OSRP, so it names its pins and
  * has a watchdog time. */

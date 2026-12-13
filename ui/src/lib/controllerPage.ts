@@ -5,7 +5,7 @@
 import type { ControllerDevice, ControllerSetting, FoundDevice } from './api';
 
 /** Settings under one heading; `group` `null` for those without one. */
-export interface SettingGroup {
+interface SettingGroup {
   group: string | null;
   settings: ControllerSetting[];
 }
@@ -78,7 +78,7 @@ export function toggled(
 }
 
 /** Why a value typed is not one the setting takes, if so. */
-export type ValueProblem = 'range' | 'step' | 'number' | 'too_long' | 'control';
+type ValueProblem = 'range' | 'step' | 'number' | 'too_long' | 'control';
 
 /** What is wrong with `value` for `setting`, or `null`. */
 export function valueProblem(setting: ControllerSetting, value: string): ValueProblem | null {

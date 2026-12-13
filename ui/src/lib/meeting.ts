@@ -116,7 +116,7 @@ export function heatLabel(
   return state === 'between_runs' ? t('meeting.next', { heat: label }) : label;
 }
 
-export type HeatStatus = 'driven' | 'driving' | 'next' | 'planned';
+type HeatStatus = 'driven' | 'driving' | 'next' | 'planned';
 
 /** Where heat `index` stands while the race is in `state`. */
 export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): HeatStatus {

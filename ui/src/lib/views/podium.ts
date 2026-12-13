@@ -9,9 +9,9 @@ import type { Lane, Podium, PodiumEntry } from '../protocol';
 type Translate = (key: MessageKey, params?: Params) => string;
 
 /** The most drivers the podium shows; with more, the list. */
-export const PODIUM_PLACES = 3;
+const PODIUM_PLACES = 3;
 
-export type PodiumLayout = 'podium' | 'list';
+type PodiumLayout = 'podium' | 'list';
 
 /** How the winner screen shows `podium`. */
 export function podiumLayout(podium: Podium): PodiumLayout {
@@ -19,7 +19,7 @@ export function podiumLayout(podium: Podium): PodiumLayout {
 }
 
 /** A place on the podium: `step` 1 is the highest. */
-export interface PodiumStep {
+interface PodiumStep {
   entry: PodiumEntry;
   step: 1 | 2 | 3;
 }

@@ -59,7 +59,7 @@ export function groupRuns(results: ResultSummary[]): ResultSummary[][] {
   return [...groups.values()];
 }
 
-export interface LapTime {
+interface LapTime {
   /** Counting from 1. */
   lap: number;
   time: number;

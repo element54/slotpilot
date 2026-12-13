@@ -19,7 +19,7 @@ import { gapBetween } from './standings';
  * refuelling stop or a crash. */
 export const SLOW_LAP_FACTOR = 1.15;
 
-export interface CockpitLap {
+interface CockpitLap {
   /** Counted from 1. */
   lap: number;
   ms: number;

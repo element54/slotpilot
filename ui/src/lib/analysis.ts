@@ -28,10 +28,10 @@ export function analysisUrl(result: number): string {
 /** Laps this much slower than a lane's usual lap were disturbed (a pause,
  * an off, a stop to refuel): they are left out of the average and the
  * spread, and the chart cuts them off at the top. */
-export const DISTURBED_FACTOR = 1.3;
+const DISTURBED_FACTOR = 1.3;
 
 /** A result's row on a track lane, counted from 0. */
-export interface AnalysisEntry {
+interface AnalysisEntry {
   lane: number;
   entry: ResultEntry;
 }
@@ -53,7 +53,7 @@ function median(values: number[]): number | null {
 }
 
 /** A driver's figures, in seconds. */
-export interface LapStats {
+interface LapStats {
   best: number | null;
   /** Of the laps that were not disturbed. */
   average: number | null;
@@ -77,7 +77,7 @@ export function lapStats(times: number[]): LapStats {
 }
 
 /** The lap time axis, in seconds: from `min` up to `max` in `step`s. */
-export interface TimeScale {
+interface TimeScale {
   min: number;
   max: number;
   step: number;
@@ -169,7 +169,7 @@ export function chartPath(
 const PAUSES: readonly ResultEvent['kind'][] = ['pause', 'chaos', 'connection_lost'];
 
 /** A lap during which the run stood still. */
-export interface PauseLap {
+interface PauseLap {
   lap: number;
   /** A chaos button stopped it. */
   chaos: boolean;
@@ -221,7 +221,7 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
 ];
 
 /** Whether the analysis lists `event` among the race events. */
-export function isRaceEvent(event: ResultEvent): boolean {
+function isRaceEvent(event: ResultEvent): boolean {
   return RACE_EVENTS.includes(event.kind);
 }
 

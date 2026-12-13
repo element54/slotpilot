@@ -97,7 +97,7 @@ export function eventTone(event: Announcement, tones: readonly ToneKind[]): Tone
 
 /** How a display makes the sounds of an event: its tone, and its speech
  * (`null`: nothing to say). */
-export interface EventSounds {
+interface EventSounds {
   tone(tone: Tone): Clip;
   speech(event: Announcement): Clip | null;
 }

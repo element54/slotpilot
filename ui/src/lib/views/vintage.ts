@@ -51,7 +51,7 @@ export function tankAngle(percent: number): number {
 
 /** The race clock's face: ten steps round, a hand and whether the part
  * done is shaded. */
-export interface ClockFace {
+interface ClockFace {
   labels: string[];
   angle: number;
   done: boolean;

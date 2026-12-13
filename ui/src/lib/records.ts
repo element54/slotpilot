@@ -8,7 +8,7 @@ type Translate = (key: MessageKey, params?: Params) => string;
 
 /** The lists of a track's records: best laps, then the best time of each
  * sector of each lane and the highest top speed of each driver. */
-export const recordLists = ['drivers', 'cars', 'lanes', 'sectors', 'top_speeds'] as const;
+const recordLists = ['drivers', 'cars', 'lanes', 'sectors', 'top_speeds'] as const;
 export type RecordList = (typeof recordLists)[number];
 
 /** The lists `track` has entries in; the lists of laps always. */

@@ -13,7 +13,7 @@ const ERROR_SHOWN_MS = 4_000;
 
 /** Whether the service answers at all; any reply counts, a failed request
  * or a proxy's error (as `pnpm dev` gives while the service is down) not. */
-export type Reachable = () => Promise<boolean>;
+type Reachable = () => Promise<boolean>;
 
 /** The address that tells whether the service behind `socketUrl` is up. */
 export function probeUrl(socketUrl: string): string {

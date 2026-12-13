@@ -8,7 +8,7 @@ export interface Page {
   removeEventListener(type: 'visibilitychange', listener: () => void): void;
 }
 
-export interface PollOptions {
+interface PollOptions {
   /** Ask at once, not only after the first interval; default true. */
   immediately?: boolean;
   /** Go on while the browser tab is hidden, e.g. to keep a test alive

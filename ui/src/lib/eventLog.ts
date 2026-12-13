@@ -82,7 +82,7 @@ export function isCounted(status: PassStatus): boolean {
   return status === 'started' || status === 'lap' || status === 'finished' || status === 'penalty';
 }
 
-export interface LogFilter {
+interface LogFilter {
   groups: readonly LogGroup[];
   /** A track lane counted from 0; `null`: every lane. */
   lane: number | null;

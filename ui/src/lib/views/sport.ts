@@ -9,7 +9,7 @@ export const DIAL_START = -135;
 export const DIAL_END = 135;
 
 /** The lap time dial: `steps` major ticks of `step_ms` from `min_ms`. */
-export interface LapScale {
+interface LapScale {
   min_ms: number;
   step_ms: number;
   steps: number;
@@ -60,7 +60,7 @@ export function lapAngle(ms: number | null, scale: LapScale): number {
 }
 
 /** Laps this much slower than the personal best still count as good. */
-export const GOOD_LAP_FACTOR = 1.03;
+const GOOD_LAP_FACTOR = 1.03;
 
 /** A range of lap times marked on the dial. */
 export interface Band {

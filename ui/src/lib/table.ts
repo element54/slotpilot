@@ -16,7 +16,7 @@ export interface Column<T> {
   numeric?: boolean;
 }
 
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 
 export interface Sort {
   column: string;

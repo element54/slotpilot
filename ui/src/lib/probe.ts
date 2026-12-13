@@ -13,7 +13,7 @@ export function displayName(design: string | null, lanes: number[] | null): stri
 
 /** Runs `then` once the browser has drawn what changed: after the next
  * frame was painted. Hidden pages draw nothing and so never answer. */
-export function afterPaint(then: () => void) {
+function afterPaint(then: () => void) {
   requestAnimationFrame(() => setTimeout(then, 0));
 }
 

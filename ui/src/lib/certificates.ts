@@ -26,7 +26,7 @@ export const designs: readonly CertificateDesign[] = [
 ];
 
 /** A value printed on a certificate, e.g. the laps. */
-export interface Stat {
+interface Stat {
   id: 'laps' | 'time' | 'best' | 'lane' | 'heats';
   value: string;
 }
@@ -139,7 +139,7 @@ export function preselected(result: Pick<RaceResult, 'entries'>): Set<number> {
 }
 
 /** The day a run was driven, written out in `language`. */
-export function formatDay(when: string, language: Language): string {
+function formatDay(when: string, language: Language): string {
   return new Date(when).toLocaleDateString(language, { dateStyle: 'long' });
 }
 

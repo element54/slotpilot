@@ -55,7 +55,7 @@ export type SpeechSettingsReply = Schemas['SpeechSettings'];
  * first administrator. */
 export type Me = Schemas['Me'];
 
-export type ApiErrorCode = Schemas['ErrorCode'];
+type ApiErrorCode = Schemas['ErrorCode'];
 
 /** Every code the UI knows; one the service sends that is not among them
  * reads as `internal`. A record, so the compiler finds a code missing. */

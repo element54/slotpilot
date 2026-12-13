@@ -184,7 +184,7 @@ export interface Clip {
 
 /** The most announcements that wait; older ones are dropped, since a late
  * announcement is worse than none. */
-export const MAX_WAITING = 5;
+const MAX_WAITING = 5;
 
 /** A clip waiting in a `SpeechQueue`, with what it says (`tag`). */
 export interface QueuedClip<T> {

@@ -37,7 +37,7 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
   }
 }
 
-export interface ControllerNotice {
+interface ControllerNotice {
   /** A failure, rather than connecting. */
   alert: boolean;
   text: string;

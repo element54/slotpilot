@@ -11,7 +11,7 @@ import { isOsrp } from './osrp';
 export const PROFILE_ID = 'profile';
 
 /** How the device is reached. */
-export type Transport = 'serial' | 'tcp' | 'ble';
+type Transport = 'serial' | 'tcp' | 'ble';
 
 /** A device as the list shows it. */
 export interface DeviceRow {

@@ -122,9 +122,9 @@ export function appendLog(
   return next.length > LOG_LIMIT ? next.slice(next.length - LOG_LIMIT) : next;
 }
 
-export type LogTone = 'event' | 'input' | 'raw' | 'info' | 'alert';
+type LogTone = 'event' | 'input' | 'raw' | 'info' | 'alert';
 
-export interface LogLine {
+interface LogLine {
   /** Seconds since the test started, host time. */
   time: string;
   /** The controller clock, if the entry has one. */

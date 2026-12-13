@@ -56,7 +56,7 @@ export function showsSpeed(
 /** The length and scale the laps of the driver of `lane` have: the lane's
  * own, but in qualifying one at a time everybody drives on the qualifying
  * lane, in their own car. */
-export function speedLane(
+function speedLane(
   snapshot: Pick<Snapshot, 'kind' | 'qualifying' | 'track'>,
   lane: number,
 ): Pick<Lane, 'length_cm' | 'scale'> {

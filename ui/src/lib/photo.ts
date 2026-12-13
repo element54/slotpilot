@@ -15,15 +15,15 @@ export const SHRINK_ABOVE_BYTES = 2 * 1024 * 1024;
 /** The JPEG quality of a converted photo. */
 const JPEG_QUALITY = 0.85;
 
-export type PhotoKind = 'jpeg' | 'png' | 'webp' | 'heic';
+type PhotoKind = 'jpeg' | 'png' | 'webp' | 'heic';
 
-export type PhotoPlan =
+type PhotoPlan =
   | { action: 'send' }
   | { action: 'convert'; type: 'image/jpeg' | 'image/png' }
   | { action: 'refuse'; reason: 'too_large' | 'unsupported' };
 
 /** How many bytes of a file `photoKind` looks at. */
-export const HEAD_BYTES = 16;
+const HEAD_BYTES = 16;
 
 /** Brands of ISO media files that hold HEIF images (HEIC is HEIF with HEVC). */
 const HEIF_BRANDS = [

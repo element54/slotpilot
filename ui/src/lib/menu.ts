@@ -32,10 +32,10 @@ export const pages = [
 ] as const;
 export type Page = (typeof pages)[number];
 
-export type Section = 'public' | 'views' | 'race_control' | 'admin';
+type Section = 'public' | 'views' | 'race_control' | 'admin';
 
 /** A group of entries within a section. */
-export type Group = 'settings' | 'tools';
+type Group = 'settings' | 'tools';
 
 /** What can be folded away in the menu: a section or a group. */
 export type Fold = Section | Group;
@@ -46,7 +46,7 @@ export type Entry = { page: Page } | { view: Design } | { href: string };
 /** An item of a section: an entry, or a group of entries. */
 export type Item = Entry | { group: Group; entries: Entry[] };
 
-export interface MenuSection {
+interface MenuSection {
   section: Section;
   items: Item[];
 }
@@ -241,7 +241,7 @@ export function isWidePage(page: Page): boolean {
 /** What a list page shows instead of its table: a form for a new entry,
  * or an action on an existing one, named by its id. */
 export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
-export type EditorAction = 'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage';
+type EditorAction = 'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage';
 
 /** Where the app is: a page, and on a list page the form it shows, if any. */
 export interface Place {

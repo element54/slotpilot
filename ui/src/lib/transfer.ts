@@ -92,7 +92,7 @@ export function replaceList(clashes: Clash[], choices: Record<string, ClashChoic
 }
 
 /** Whether a backup can be restored now, or what is missing. */
-export type RestoreState = 'ready' | 'no_file' | 'unconfirmed' | 'not_in_setup' | 'busy';
+type RestoreState = 'ready' | 'no_file' | 'unconfirmed' | 'not_in_setup' | 'busy';
 
 export function backupState(state: {
   file: boolean;

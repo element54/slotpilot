@@ -24,7 +24,7 @@ export function formatTopSpeed(speedMmPerS: number, scale: number | null): strin
 }
 
 /** What an entry's laps measured, summed up. */
-export interface TimingSummary {
+interface TimingSummary {
   /** How many sectors the entry's laps have. */
   sectors: number;
   /** The best time of each sector in seconds; `null` for one never timed. */

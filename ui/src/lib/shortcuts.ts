@@ -6,7 +6,7 @@
 import type { RaceCommand } from './protocol';
 
 /** What a shortcut does: a command, or show the list of shortcuts. */
-export type Shortcut = RaceCommand | 'help';
+type Shortcut = RaceCommand | 'help';
 
 /** A key as the help and the buttons name it. */
 export type ShortcutKey = 'enter' | 'escape' | 'space';
@@ -43,7 +43,7 @@ export function keysOf(command: RaceCommand): ShortcutKey[] {
 }
 
 /** The element a key goes to, as far as shortcuts care. */
-export interface KeyTarget {
+interface KeyTarget {
   tagName?: string;
   isContentEditable?: boolean;
 }

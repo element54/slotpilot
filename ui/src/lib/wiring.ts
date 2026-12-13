@@ -9,10 +9,10 @@ type Schemas = components['schemas'];
 
 /** The levels of a controller's inputs and outputs: `true` is high; input
  * or output `n` is entry `n - 1`. */
-export type IoLevels = Schemas['IoDto'];
+type IoLevels = Schemas['IoDto'];
 
 /** What a controller can switch and report with its wiring. */
-export type ControllerFeatures = Schemas['FeaturesDto'];
+type ControllerFeatures = Schemas['FeaturesDto'];
 
 /** A pin a controller offers, with the name it gives it (e.g. `DI1`). */
 export type PinName = Schemas['PinNameDto'];
@@ -27,7 +27,7 @@ const FEATURES = [
   'refuel_points',
   'chaos',
 ] as const;
-export type Feature = (typeof FEATURES)[number];
+type Feature = (typeof FEATURES)[number];
 
 /** The features a controller has, in a fixed order. */
 export function featureList(features: ControllerFeatures): Feature[] {
@@ -80,7 +80,7 @@ export function lightStates(
 }
 
 /** What an input of a refuel point is for. */
-export type RefuelInput = 'refuel' | 'refuel_entry' | 'refuel_exit';
+type RefuelInput = 'refuel' | 'refuel_entry' | 'refuel_exit';
 
 /** The inputs of a lane's refuel point apart from start/finish. */
 function refuelInputs(lane: LaneFile): { kind: RefuelInput; pin: InputFile }[] {
@@ -98,11 +98,11 @@ function refuelInputs(lane: LaneFile): { kind: RefuelInput; pin: InputFile }[] {
 }
 
 /** What an input of a speed trap of sensors is for. */
-export type TrapInput = 'trap_entry' | 'trap_exit';
+type TrapInput = 'trap_entry' | 'trap_exit';
 
 /** An input of a lane for timing: a timing point (`point` counting from
  * 1) or a sensor of its speed trap. */
-export interface TimingInput {
+interface TimingInput {
   kind: 'timing_point' | TrapInput;
   point: number | null;
   pin: InputFile;
@@ -227,7 +227,7 @@ export function changedInputs(before: boolean[] | null, after: boolean[]): numbe
 }
 
 /** One input or output as shown: its number, level and name, if any. */
-export interface PinCell {
+interface PinCell {
   number: number;
   high: boolean;
   label: string | null;

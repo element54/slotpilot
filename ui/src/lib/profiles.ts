@@ -17,14 +17,14 @@ type Schemas = components['schemas'];
 export type Grid = TrackFile['grid'];
 
 /** The highest input and output numbers a track profile may name. */
-export const MAX_INPUT = 128;
-export const MAX_OUTPUT = 128;
+const MAX_INPUT = 128;
+const MAX_OUTPUT = 128;
 /** The Legacy Arduino Due has no input above 64. */
-export const LEGACY_MAX_INPUT = 64;
+const LEGACY_MAX_INPUT = 64;
 /** The legacy controllers have no output above 16. */
-export const LEGACY_MAX_OUTPUT = 16;
+const LEGACY_MAX_OUTPUT = 16;
 /** No USB box has more than 16 inputs or outputs. */
-export const USB_BOX_MAX_PIN = 16;
+const USB_BOX_MAX_PIN = 16;
 export { MAX_BOX_NUMBER, hasPort } from './controllerConnection';
 
 /** The highest input and output numbers the controller may have. */
@@ -47,7 +47,7 @@ export type InputFile = Schemas['TrackProfileInput'];
 /** A chaos input: a button pressed to pause, or a switch that pauses
  * while it is on and resumes when switched off (`kind` missing: a
  * button). */
-export type ChaosInputFile = Schemas['TrackProfileChaosInput'];
+type ChaosInputFile = Schemas['TrackProfileChaosInput'];
 
 /** A controller output and the level that switches its load on. */
 export type OutputFile = Schemas['TrackProfileOutput'];
@@ -56,7 +56,7 @@ export type LaneFile = Schemas['TrackProfileLane'];
 
 /** A speed trap: two sensors of its own `distance_cm` apart (needed by the
  * legacy controller), or one of the lane's sectors, `length_cm` long. */
-export type SpeedTrapFile = Schemas['TrackProfileSpeedTrap'];
+type SpeedTrapFile = Schemas['TrackProfileSpeedTrap'];
 
 /** The most timing points a lane may have, as the service allows. */
 export const MAX_TIMING_POINTS = 8;
@@ -64,15 +64,15 @@ export const MAX_TIMING_POINTS = 8;
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
  * sensor of its own, in a refuel zone between an entry and an exit sensor,
  * or nowhere. The inputs are needed by the legacy controller. */
-export type LaneRefuelFile = Schemas['TrackProfileRefuel'];
+type LaneRefuelFile = Schemas['TrackProfileRefuel'];
 
-export type RefuelKind = LaneRefuelFile['kind'];
+type RefuelKind = LaneRefuelFile['kind'];
 
 /** The kinds of refuel point, in the order the form offers them. */
 export const REFUEL_KINDS: readonly RefuelKind[] = ['start_finish', 'sensor', 'zone', 'none'];
 
 /** The track controller; missing: the simulator, as an analog track. */
-export type ControllerFile = NonNullable<TrackFile['controller']>;
+type ControllerFile = NonNullable<TrackFile['controller']>;
 
 /** An OSRP device's watchdog time unless the track profile says
  * otherwise, and the range it may have, in seconds: those of the store
@@ -85,32 +85,32 @@ export const OSRP_WATCHDOG_MAX_S = 60;
 export type TrackFile = Schemas['TrackProfile'];
 
 /** The most red lights start lights have. */
-export const RED_LIGHTS = 5;
+const RED_LIGHTS = 5;
 
 /** Start lights wired to the controller; each lamp optional, at least one
  * needed. */
-export type StartLightsWiringFile = NonNullable<TrackFile['start_lights']>;
+type StartLightsWiringFile = NonNullable<TrackFile['start_lights']>;
 
-export type LengthFile = Schemas['RaceProfileLength'];
+type LengthFile = Schemas['RaceProfileLength'];
 
 export type Finish = RaceFile['finish'];
-export type RunningLap = RaceFile['pause']['running_lap'];
+type RunningLap = RaceFile['pause']['running_lap'];
 export type RaceClock = RaceFile['pause']['race_clock'];
 export type PracticeRanking = NonNullable<NonNullable<RaceFile['practice']>['ranking']>;
-export type QualifyingFormat = NonNullable<NonNullable<RaceFile['qualifying']>['format']>;
+type QualifyingFormat = NonNullable<NonNullable<RaceFile['qualifying']>['format']>;
 export type Rotation = Schemas['RaceProfileRotation'];
 export type Seeding = Extract<MeetingFile, { format: 'heats_and_final' }>['seeding'];
 
 /** A race with more drivers than lanes, driven in heats. */
-export type MeetingFile = NonNullable<RaceFile['meeting']>;
+type MeetingFile = NonNullable<RaceFile['meeting']>;
 
 export type RaceFile = Schemas['RaceProfile'];
 
 /** How the drivers of a team take turns. */
-export type DriverChangesFile = NonNullable<RaceFile['driver_changes']>;
+type DriverChangesFile = NonNullable<RaceFile['driver_changes']>;
 
 /** What breaking a rule of driver changes brings. */
-export type BreachFile = Schemas['RaceProfileChangeBreach'];
+type BreachFile = Schemas['RaceProfileChangeBreach'];
 
 /** A rule of driver changes in the form: on, its limit, and what breaking
  * it brings (`warn` or a penalty with its amount). */
@@ -122,12 +122,12 @@ export interface ChangeRuleForm {
 }
 
 /** Pit stops: which count, and the limits of a race. */
-export type PitStopsFile = NonNullable<RaceFile['pit_stops']>;
+type PitStopsFile = NonNullable<RaceFile['pit_stops']>;
 
 /** A penalty in a race profile; times in seconds. */
 export type PenaltyFile = Schemas['RaceProfilePenalty'];
 
-export type PenaltiesFile = NonNullable<RaceFile['penalties']>;
+type PenaltiesFile = NonNullable<RaceFile['penalties']>;
 
 /** A penalty in the form: its kind and amount (seconds or laps). */
 export interface PenaltyForm {
@@ -137,17 +137,17 @@ export interface PenaltyForm {
 
 /** When the start lights count down; missing fields are on, a false start
  * aborts the countdown. */
-export type StartLightsFile = NonNullable<RaceFile['start_lights']>;
+type StartLightsFile = NonNullable<RaceFile['start_lights']>;
 
 /** What a car passing start/finish while the lights are red means. */
-export type FalseStart = NonNullable<StartLightsFile['false_start']>;
+type FalseStart = NonNullable<StartLightsFile['false_start']>;
 
 /** Fuel for races; amounts in percent of a full tank. */
-export type FuelFile = NonNullable<RaceFile['fuel']>;
+type FuelFile = NonNullable<RaceFile['fuel']>;
 
-export type RefuelFile = NonNullable<FuelFile['refuel']>;
+type RefuelFile = NonNullable<FuelFile['refuel']>;
 
-export type EmptyTankFile = NonNullable<FuelFile['empty_tank']>;
+type EmptyTankFile = NonNullable<FuelFile['empty_tank']>;
 
 /** A profile as the service lists it: its id and its file. */
 export interface Profile<File> {
@@ -167,7 +167,7 @@ export interface PinForm {
 
 /** A chaos input as the form edits it: a pin, and whether it is a switch
  * rather than a button. */
-export interface ChaosForm extends PinForm {
+interface ChaosForm extends PinForm {
   switch: boolean;
 }
 
@@ -204,7 +204,7 @@ export interface LaneForm {
 }
 
 /** How a lane's top speed is measured, if at all. */
-export type SpeedTrapKind = 'none' | SpeedTrapFile['kind'];
+type SpeedTrapKind = 'none' | SpeedTrapFile['kind'];
 
 /** The kinds of speed trap, in the order the form offers them. */
 export const SPEED_TRAP_KINDS: readonly SpeedTrapKind[] = ['none', 'sensors', 'sector'];
@@ -243,7 +243,7 @@ export interface TrackForm {
 
 /** Start lights on the controller as the form edits them: five red slots
  * whose empty ones are left out, green and yellow. */
-export interface TrackLightsForm {
+interface TrackLightsForm {
   red: PinForm[];
   green: PinForm;
   yellow: PinForm;
@@ -347,7 +347,7 @@ export interface Problem {
 }
 
 /** Lane colours offered for new lanes, one per lane. */
-export const laneColors: readonly string[] = [
+const laneColors: readonly string[] = [
   '#3b82f6',
   '#ef4444',
   '#22c55e',
@@ -693,7 +693,7 @@ function timingFile(
 }
 
 /** The inputs of a lane's timing points and of its speed trap of sensors. */
-export function timingPins(lane: LaneForm): PinForm[] {
+function timingPins(lane: LaneForm): PinForm[] {
   return [
     ...lane.timingPoints,
     ...(lane.trap === 'sensors' ? [lane.trapEntry, lane.trapExit] : []),
@@ -726,7 +726,7 @@ export function removeTimingPoint(form: TrackForm, index: number, point: number)
 }
 
 /** The inputs of a lane's refuel point of the chosen kind. */
-export function refuelPins(lane: LaneForm): PinForm[] {
+function refuelPins(lane: LaneForm): PinForm[] {
   switch (lane.refuel) {
     case 'sensor':
       return [lane.refuelSensor];
@@ -1532,7 +1532,7 @@ export function trackTabs(controller: ControllerFile['kind']): TrackTab[] {
 /** Which of the rows that only some lanes need the lane table shows:
  * each as soon as one lane needs it, and as many timing point rows as the
  * lane with the most. */
-export interface LaneRows {
+interface LaneRows {
   refuelSensor: boolean;
   refuelZone: boolean;
   trapSensors: boolean;
