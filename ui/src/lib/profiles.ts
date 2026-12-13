@@ -54,9 +54,6 @@ export type OutputFile = Schemas['TrackProfileOutput'];
 
 export type LaneFile = Schemas['TrackProfileLane'];
 
-/** A timing point; its sensor is needed by the legacy controller. */
-export type TimingPointFile = Schemas['TrackProfileTimingPoint'];
-
 /** A speed trap: two sensors of its own `distance_cm` apart (needed by the
  * legacy controller), or one of the lane's sectors, `length_cm` long. */
 export type SpeedTrapFile = Schemas['TrackProfileSpeedTrap'];

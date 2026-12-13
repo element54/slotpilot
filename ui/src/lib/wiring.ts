@@ -17,10 +17,6 @@ export type ControllerFeatures = Schemas['FeaturesDto'];
 /** A pin a controller offers, with the name it gives it (e.g. `DI1`). */
 export type PinName = Schemas['PinNameDto'];
 
-/** What a controller is and can do, as it says; `device_id`: the device's
- * own id, e.g. an OSRP device's uid; `pins` empty if it names none. */
-export type ControllerInfo = Schemas['ControllerInfoDto'];
-
 const FEATURES = [
   'lane_power',
   'halts',

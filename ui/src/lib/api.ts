@@ -168,15 +168,9 @@ export type BleDevice = Schemas['BleDevice'];
  * `uid`. */
 export type ConnectorTestSpec = Schemas['ConnectorTestStart'];
 
-/** What the connector test logs. Lanes and chaos buttons count from 0;
- * `at_ms` is on the controller clock. */
-export type ConnectorLogItem = Schemas['LogItem'];
-
 /** A log entry with its `seq` and the host time since the test started
  * (`since_start_ms`, for reading the log only). */
 export type ConnectorLogEntry = Schemas['LogEntry'];
-
-export type ConnectorTestState = Schemas['TestState'];
 
 /** The pins of a device as last seen; `seen_at_s`: when it was connected
  * last, in seconds since the Unix epoch. */
@@ -199,9 +193,6 @@ export type ControllerSetting = Schemas['ControllerSetting'];
 export type FirmwareCheck = Schemas['FirmwareCheck'];
 /** How the firmware update stands. */
 export type FirmwareUpdate = Schemas['FirmwareUpdate'];
-
-/** One pass shown on one display, all times in ms. */
-export type LatencyMeasurement = Schemas['Measurement'];
 
 /** A display's measurements summed up, in ms. */
 export type DisplayLatency = Schemas['DisplayLatency'];
@@ -228,8 +219,6 @@ export type Car = Schemas['Car'];
 /** A saved race view: `settings` as `presetSettings` in views/route.ts
  * writes them. */
 export type Preset = Schemas['Preset'];
-
-export type SpeechEngine = Schemas['Engine'];
 
 /** A voice of the service's speech output; `language` `null`: every
  * language. */
@@ -274,12 +263,6 @@ export type ResultDriver = Schemas['ResultDriver'];
 /** One row of a result; times in seconds. */
 export type ResultEntry = Schemas['RaceResultEntry'];
 
-/** A pit stop: a stop at the lane's refuel point long enough to count. */
-export type ResultPitStop = NonNullable<ResultEntry['pit_stops']>[number];
-
-/** What one lap measured besides its time; seconds and metres per second. */
-export type ResultLapTiming = NonNullable<ResultEntry['lap_timing']>[number];
-
 /** What a penalty in a result takes; times in seconds. */
 export type ResultPenaltyKind = Schemas['ResultPenaltyKind'];
 export type ResultPenalty = Schemas['RaceResultPenalty'];
@@ -297,16 +280,11 @@ export type GivePenalty = Schemas['GivePenalty'];
 
 /** Something that happened during a run; times in seconds. */
 export type ResultEvent = Schemas['RaceResultEvent'];
-export type ResultEventKind = ResultEvent['kind'];
 
 /** What became of a pass at start/finish. Counted: `started` (timing
  * starts), `lap`, `finished`, `penalty` (on an empty tank, with a penalty);
  * the others are not counted. */
 export type PassStatus = NonNullable<ResultEvent['pass']>;
-
-/** Where a car refuels: over the start/finish sensor, over a refuel sensor
- * of its own, or in a refuel zone. */
-export type RefuelPlace = NonNullable<ResultEvent['place']>;
 
 /** A saved result in the `slotpilot.result` format, best first. */
 export type RaceResult = Schemas['RaceResult'];

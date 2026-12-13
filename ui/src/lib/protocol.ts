@@ -22,11 +22,6 @@ export type Snapshot = Schemas['Snapshot'];
  * after messages the connection missed. */
 export type Status = Schemas['Status'];
 
-export type AnnouncementsMessage = Extract<ServerMessage, { type: 'announcements' }>;
-export type ErrorMessage = Extract<ServerMessage, { type: 'error' }>;
-/** Follows a snapshot with a pass; answered with `probe_ack` once drawn. */
-export type ProbeMessage = Extract<ServerMessage, { type: 'probe' }>;
-
 export type RaceStatus = Schemas['RaceStatus'];
 
 /** What runs: practice, qualifying, a race, or a mini race (a race set up
