@@ -31,9 +31,7 @@ export function penaltyText(penalty: Penalty, t: T): string {
 
 /** What a penalty of a saved result takes, in words. */
 export function resultPenaltyText(penalty: ResultPenaltyKind, t: T): string {
-  return penalty.kind === 'time'
-    ? penaltyText({ kind: 'time', time_ms: Math.round(penalty.time_s * 1000) }, t)
-    : penaltyText(penalty.kind === 'laps' ? penalty : { kind: penalty.kind }, t);
+  return penaltyText(penalty.kind === 'stop_and_go' ? { kind: penalty.kind } : penalty, t);
 }
 
 /** The kinds race control may give in a run of `kind`: none in practice,
@@ -114,7 +112,8 @@ export function resultPenaltyKinds(kind: ResultKind): PenaltyKind[] {
 }
 
 /** A penalty for a saved result; a stop-and-go given after the run is
- * replaced at once by `replacementS` seconds. `null` if it takes nothing. */
+ * replaced at once by `replacementS` seconds (as typed; sent in whole
+ * milliseconds). `null` if it takes nothing. */
 export function resultPenaltyFromInput(
   kind: PenaltyKind,
   value: number,
@@ -130,12 +129,11 @@ export function resultPenaltyFromInput(
 export function resultPenaltyOf(penalty: Penalty, replacementS: number): ResultPenaltyKind | null {
   switch (penalty.kind) {
     case 'time':
-      return { kind: 'time', time_s: penalty.time_ms / 1000 };
     case 'laps':
       return penalty;
     case 'stop_and_go':
       return Number.isFinite(replacementS) && replacementS >= 0
-        ? { kind: 'stop_and_go', replacement_s: replacementS }
+        ? { kind: 'stop_and_go', replacement_ms: Math.round(replacementS * 1000) }
         : null;
     case 'disqualified':
       return { kind: 'disqualified' };

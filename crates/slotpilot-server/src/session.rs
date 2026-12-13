@@ -1031,7 +1031,7 @@ impl Session {
     /// are: by heat (in a race in heats), with the standings row and
     /// track lane.
     fn result_penalties_by_heat(&self) -> Vec<(PenaltyView, ResultPenalty)> {
-        let replacement_s = results::seconds(self.profile().rules.stop_and_go.replacement);
+        let replacement_ms = saturating_millis(self.profile().rules.stop_and_go.replacement);
         self.penalty_views()
             .into_iter()
             .map(|view| {
@@ -1042,10 +1042,10 @@ impl Session {
                     driver: None,
                     penalty: match view.record.penalty {
                         Penalty::Time(time) => ResultPenaltyKind::Time {
-                            time_s: results::seconds(time),
+                            time_ms: saturating_millis(time),
                         },
                         Penalty::Laps(laps) => ResultPenaltyKind::Laps { laps },
-                        Penalty::StopAndGo => ResultPenaltyKind::StopAndGo { replacement_s },
+                        Penalty::StopAndGo => ResultPenaltyKind::StopAndGo { replacement_ms },
                         Penalty::Disqualified => ResultPenaltyKind::Disqualified {},
                     },
                     status: result_penalty_status(view.record.status),
@@ -4182,7 +4182,7 @@ fn result_correction_kind(correction: Correction) -> ResultCorrectionKind {
         Correction::RemoveLap { lap } => ResultCorrectionKind::RemoveLap { lap },
         Correction::SetLapTime { lap, time } => ResultCorrectionKind::SetLapTime {
             lap,
-            time_s: results::seconds(time),
+            time_ms: saturating_millis(time),
         },
         Correction::AdjustLaps(laps) => ResultCorrectionKind::AdjustLaps { laps },
     }
@@ -9712,7 +9712,7 @@ mod tests {
             correction.correction,
             ResultCorrectionKind::SetLapTime {
                 lap: 2,
-                time_s: 2.0
+                time_ms: 2_000
             }
         );
         // The race clock stopped at the end.

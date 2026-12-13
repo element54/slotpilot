@@ -1,7 +1,7 @@
 // Corrections of a lane's laps as race control makes and reads them: what
 // a correction does, the one entered, and which may be taken back.
 
-import type { ResultCorrection, ResultCorrectionKind, ResultKind } from './api';
+import type { ResultCorrection, ResultKind } from './api';
 import { formatLapTime } from './format';
 import type { MessageKey, Params } from './i18n';
 import type { Correction, CorrectionEntry } from './protocol';
@@ -18,7 +18,8 @@ export const CORRECTION_KINDS: readonly CorrectionKind[] = [
   'adjust_laps',
 ];
 
-/** What `correction` does, in words. */
+/** What `correction` does, in words; also one of a saved result, which
+ * has the same shape. */
 export function correctionText(correction: Correction, t: T): string {
   switch (correction.kind) {
     case 'split_lap':
@@ -34,20 +35,6 @@ export function correctionText(correction: Correction, t: T): string {
         ? t('correction.laps_added', { count: correction.laps })
         : t('correction.laps_taken_off', { count: -correction.laps });
   }
-}
-
-/** What a correction of a saved result does, in words. */
-export function resultCorrectionText(correction: ResultCorrectionKind, t: T): string {
-  return correctionText(
-    correction.kind === 'set_lap_time'
-      ? {
-          kind: correction.kind,
-          lap: correction.lap,
-          time_ms: Math.round(correction.time_s * 1000),
-        }
-      : correction,
-    t,
-  );
 }
 
 /** The correction of `kind` for lap `lap` (from 1) with `value` (seconds
@@ -95,13 +82,6 @@ export function revocableCorrections(corrections: CorrectionEntry[]): Set<number
  * the overall result of a race in heats (its heats do). */
 export function resultCorrectable(kind: ResultKind): boolean {
   return kind === 'race' || kind === 'heat' || kind === 'qualifying';
-}
-
-/** The correction for a saved result, times in seconds. */
-export function resultCorrection(correction: Correction): ResultCorrectionKind {
-  return correction.kind === 'set_lap_time'
-    ? { kind: correction.kind, lap: correction.lap, time_s: correction.time_ms / 1000 }
-    : correction;
 }
 
 /** The ids of the corrections of a saved result that may be taken back:

@@ -124,10 +124,15 @@ describe('resultPenaltyKinds', () => {
 });
 
 describe('resultPenaltyFromInput', () => {
-  it('writes times in seconds and gives a stop-and-go its replacement', () => {
+  it('writes times in whole milliseconds and gives a stop-and-go its replacement', () => {
     expect(resultPenaltyFromInput('time', 2.5, 20)).toEqual({
       kind: 'time',
-      time_s: 2.5,
+      time_ms: 2_500,
+    });
+    // Typed seconds become whole milliseconds once, without float drift.
+    expect(resultPenaltyFromInput('time', 0.1 + 0.2, 20)).toEqual({
+      kind: 'time',
+      time_ms: 300,
     });
     expect(resultPenaltyFromInput('laps', 1, 20)).toEqual({
       kind: 'laps',
@@ -135,7 +140,7 @@ describe('resultPenaltyFromInput', () => {
     });
     expect(resultPenaltyFromInput('stop_and_go', 0, 15)).toEqual({
       kind: 'stop_and_go',
-      replacement_s: 15,
+      replacement_ms: 15_000,
     });
     expect(resultPenaltyFromInput('stop_and_go', 0, Number.NaN)).toBeNull();
     expect(resultPenaltyFromInput('disqualified', 0, 0)).toEqual({
@@ -149,7 +154,7 @@ describe('resultPenaltyOf', () => {
   it('turns a penalty of the run into one of a saved result', () => {
     expect(resultPenaltyOf({ kind: 'time', time_ms: 5500 }, 20)).toEqual({
       kind: 'time',
-      time_s: 5.5,
+      time_ms: 5500,
     });
     expect(resultPenaltyOf({ kind: 'laps', laps: 2 }, 20)).toEqual({ kind: 'laps', laps: 2 });
     expect(resultPenaltyOf({ kind: 'disqualified' }, 20)).toEqual({ kind: 'disqualified' });
@@ -158,7 +163,11 @@ describe('resultPenaltyOf', () => {
   it('replaces a stop-and-go at once, as it can no longer be served', () => {
     expect(resultPenaltyOf({ kind: 'stop_and_go' }, 15)).toEqual({
       kind: 'stop_and_go',
-      replacement_s: 15,
+      replacement_ms: 15_000,
+    });
+    expect(resultPenaltyOf({ kind: 'stop_and_go' }, 2.345)).toEqual({
+      kind: 'stop_and_go',
+      replacement_ms: 2_345,
     });
     expect(resultPenaltyOf({ kind: 'stop_and_go' }, -1)).toBeNull();
   });

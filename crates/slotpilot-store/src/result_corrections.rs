@@ -15,8 +15,8 @@ use crate::results::{
 };
 
 /// What a correction did. Laps count from 1, as the corrected laps stood
-/// when it was made.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// when it was made; times in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResultCorrectionKind {
@@ -25,8 +25,8 @@ pub enum ResultCorrectionKind {
     SplitLap { lap: usize },
     /// The lap was no lap: its time went into the next lap.
     RemoveLap { lap: usize },
-    /// The lap took `time_s`; the next lap got the difference.
-    SetLapTime { lap: usize, time_s: f64 },
+    /// The lap took `time_ms`; the next lap got the difference.
+    SetLapTime { lap: usize, time_ms: u64 },
     /// Laps added (taken off, if negative) without times.
     AdjustLaps { laps: i64 },
 }
@@ -241,9 +241,9 @@ fn core_correction(correction: ResultCorrectionKind) -> Correction {
     match correction {
         ResultCorrectionKind::SplitLap { lap } => Correction::SplitLap { lap },
         ResultCorrectionKind::RemoveLap { lap } => Correction::RemoveLap { lap },
-        ResultCorrectionKind::SetLapTime { lap, time_s } => Correction::SetLapTime {
+        ResultCorrectionKind::SetLapTime { lap, time_ms } => Correction::SetLapTime {
             lap,
-            time: millis(time_s),
+            time: Duration::from_millis(time_ms),
         },
         ResultCorrectionKind::AdjustLaps { laps } => Correction::AdjustLaps(laps),
     }
@@ -349,7 +349,7 @@ mod tests {
                 WINNER,
                 ResultCorrectionKind::SetLapTime {
                     lap: 2,
-                    time_s: 3.5,
+                    time_ms: 3_500,
                 },
             )
             .unwrap();
@@ -369,7 +369,7 @@ mod tests {
                 WINNER,
                 ResultCorrectionKind::SetLapTime {
                     lap: 1,
-                    time_s: 8.0
+                    time_ms: 8_000
                 }
             ),
             Err(ResultCorrectionError::InvalidTime)
@@ -475,7 +475,7 @@ mod tests {
             driver: None,
             correction: ResultCorrectionKind::SetLapTime {
                 lap: 3,
-                time_s: 4.25,
+                time_ms: 4_250,
             },
             revoked: false,
             at_s: Some(61.5),
@@ -483,7 +483,7 @@ mod tests {
         let json = serde_json::to_value(&correction).unwrap();
         assert_eq!(
             json["correction"],
-            serde_json::json!({"kind": "set_lap_time", "lap": 3, "time_s": 4.25})
+            serde_json::json!({"kind": "set_lap_time", "lap": 3, "time_ms": 4_250})
         );
         let read: ResultCorrection = serde_json::from_value(json).unwrap();
         assert_eq!(read, correction);

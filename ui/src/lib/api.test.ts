@@ -69,14 +69,14 @@ describe('Api', () => {
     await api.givePenalty(4, {
       lane: 1,
       driver: 7,
-      penalty: { kind: 'time', time_s: 5 },
+      penalty: { kind: 'time', time_ms: 5_000 },
       name: 'Pushing',
     });
     expect(`${calls[0].init.method} ${calls[0].url}`).toBe('POST /api/results/4/penalties');
     expect(JSON.parse(String(calls[0].init.body))).toEqual({
       lane: 1,
       driver: 7,
-      penalty: { kind: 'time', time_s: 5 },
+      penalty: { kind: 'time', time_ms: 5_000 },
       name: 'Pushing',
     });
     await api.revokePenalty(4, 2);

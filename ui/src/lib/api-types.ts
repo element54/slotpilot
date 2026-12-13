@@ -3677,7 +3677,8 @@ export interface components {
       name?: string | null;
       /**
        * @description What it takes: a time above 0, laps above 0, a stop-and-go with a
-       *     replacement time of 0 or more, or disqualification.
+       *     replacement time of 0 or more (times in milliseconds), or
+       *     disqualification.
        */
       penalty: components['schemas']['ResultPenaltyKind'];
     };
@@ -4633,7 +4634,7 @@ export interface components {
     RaceResultCorrection: {
       /** @description The race clock when it was made; null if made after the run. */
       at_s: number | null;
-      /** @description Laps count from 1 as the corrected laps stood when it was made. split_lap: the lap held a pass the sensor missed and became two laps of half its time; remove_lap: the lap was no lap and its time went into the next; set_lap_time: the lap took time_s and the next lap got the difference; adjust_laps: laps added, or taken off if negative, without times. */
+      /** @description Laps count from 1 as the corrected laps stood when it was made. split_lap: the lap held a pass the sensor missed and became two laps of half its time; remove_lap: the lap was no lap and its time went into the next; set_lap_time: the lap took time_ms (milliseconds) and the next lap got the difference; adjust_laps: laps added, or taken off if negative, without times. */
       correction:
         | {
             /** @enum {unknown} */
@@ -4644,7 +4645,7 @@ export interface components {
             /** @constant */
             kind: 'set_lap_time';
             lap: number;
-            time_s: number;
+            time_ms: number;
           }
         | {
             /** @constant */
@@ -4859,12 +4860,12 @@ export interface components {
       lap: number;
       /** @description The name of the catalog entry it came from. Missing: none. */
       name?: string;
-      /** @description time: time_s added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_s added if it is not served; disqualified: classified last. */
+      /** @description time: time_ms (milliseconds) added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_ms (milliseconds) added if it is not served; disqualified: classified last. */
       penalty:
         | {
             /** @constant */
             kind: 'time';
-            time_s: number;
+            time_ms: number;
           }
         | {
             /** @constant */
@@ -4874,7 +4875,7 @@ export interface components {
         | {
             /** @constant */
             kind: 'stop_and_go';
-            replacement_s: number;
+            replacement_ms: number;
           }
         | {
             /** @constant */
@@ -4977,7 +4978,7 @@ export interface components {
     };
     /**
      * @description What a correction did. Laps count from 1, as the corrected laps stood
-     *     when it was made.
+     *     when it was made; times in milliseconds.
      */
     ResultCorrectionKind:
       | {
@@ -4994,8 +4995,8 @@ export interface components {
           /** @enum {string} */
           kind: 'set_lap_time';
           lap: number;
-          /** Format: double */
-          time_s: number;
+          /** Format: int64 */
+          time_ms: number;
         }
       | {
           /** @enum {string} */
@@ -5034,13 +5035,13 @@ export interface components {
           /** @enum {string} */
           kind: 'time';
         };
-    /** @description What a penalty takes. */
+    /** @description What a penalty takes; times in milliseconds. */
     ResultPenaltyKind:
       | {
           /** @enum {string} */
           kind: 'time';
-          /** Format: double */
-          time_s: number;
+          /** Format: int64 */
+          time_ms: number;
         }
       | {
           /** @enum {string} */
@@ -5050,8 +5051,8 @@ export interface components {
       | {
           /** @enum {string} */
           kind: 'stop_and_go';
-          /** Format: double */
-          replacement_s: number;
+          /** Format: int64 */
+          replacement_ms: number;
         }
       | {
           /** @enum {string} */

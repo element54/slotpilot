@@ -1235,10 +1235,10 @@ fn penalised_sample() -> slotpilot_store::RaceResult {
         driver: first.driver.as_ref().map(|driver| driver.id),
     };
     for penalty in [
-        ResultPenaltyKind::Time { time_s: 2.5 },
+        ResultPenaltyKind::Time { time_ms: 2_500 },
         ResultPenaltyKind::Laps { laps: 1 },
         ResultPenaltyKind::StopAndGo {
-            replacement_s: 10.0,
+            replacement_ms: 10_000,
         },
         ResultPenaltyKind::Disqualified {},
     ] {
@@ -1276,7 +1276,7 @@ fn corrected_sample() -> slotpilot_store::RaceResult {
         ResultCorrectionKind::RemoveLap { lap: 2 },
         ResultCorrectionKind::SetLapTime {
             lap: 1,
-            time_s: 4.25,
+            time_ms: 4_250,
         },
         ResultCorrectionKind::AdjustLaps { laps: -1 },
     ]
@@ -1327,6 +1327,13 @@ fn results_with_corrections_match_the_schema() {
             "corrections/2/correction",
             json!({"kind": "set_lap_time", "lap": 1}),
         ),
+        // Times are whole milliseconds.
+        set(
+            &value,
+            "corrections/2/correction",
+            json!({"kind": "set_lap_time", "lap": 1, "time_s": 4.25}),
+        ),
+        set(&value, "corrections/2/correction/time_ms", json!(4.25)),
         set(&value, "corrections/3/correction/kind", json!("set_laps")),
         without(&value, "entries/0/timed_laps/0/end_s"),
         set(&value, "entries/0/timed_laps/0/lap", json!(1)),
@@ -1373,6 +1380,18 @@ fn the_result_schema_refuses_what_the_reader_refuses() {
             json!({"kind": "stop_and_go"}),
         ),
         set(&penalised, "penalties/1/penalty/kind", json!("warning")),
+        // Times are whole milliseconds.
+        set(
+            &penalised,
+            "penalties/0/penalty",
+            json!({"kind": "time", "time_s": 2.5}),
+        ),
+        set(&penalised, "penalties/0/penalty/time_ms", json!(2.5)),
+        set(
+            &penalised,
+            "penalties/2/penalty",
+            json!({"kind": "stop_and_go", "replacement_s": 10}),
+        ),
         without(&penalised, "penalties/0/lap"),
         set(&penalised, "entries/0/disqualified", json!("yes")),
         set(&penalised, "entries/0/laps_deducted", json!(-1)),

@@ -3851,7 +3851,7 @@
           },
           "penalty": {
             "$ref": "#/components/schemas/ResultPenaltyKind",
-            "description": "What it takes: a time above 0, laps above 0, a stop-and-go with a\nreplacement time of 0 or more, or disqualification."
+            "description": "What it takes: a time above 0, laps above 0, a stop-and-go with a\nreplacement time of 0 or more (times in milliseconds), or\ndisqualification."
           }
         },
         "required": [
@@ -6797,7 +6797,7 @@
             ]
           },
           "correction": {
-            "description": "Laps count from 1 as the corrected laps stood when it was made. split_lap: the lap held a pass the sensor missed and became two laps of half its time; remove_lap: the lap was no lap and its time went into the next; set_lap_time: the lap took time_s and the next lap got the difference; adjust_laps: laps added, or taken off if negative, without times.",
+            "description": "Laps count from 1 as the corrected laps stood when it was made. split_lap: the lap held a pass the sensor missed and became two laps of half its time; remove_lap: the lap was no lap and its time went into the next; set_lap_time: the lap took time_ms (milliseconds) and the next lap got the difference; adjust_laps: laps added, or taken off if negative, without times.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -6828,15 +6828,15 @@
                     "minimum": 1,
                     "type": "integer"
                   },
-                  "time_s": {
+                  "time_ms": {
                     "exclusiveMinimum": 0,
-                    "type": "number"
+                    "type": "integer"
                   }
                 },
                 "required": [
                   "kind",
                   "lap",
-                  "time_s"
+                  "time_ms"
                 ]
               },
               {
@@ -7430,7 +7430,7 @@
             "type": "string"
           },
           "penalty": {
-            "description": "time: time_s added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_s added if it is not served; disqualified: classified last.",
+            "description": "time: time_ms (milliseconds) added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_ms (milliseconds) added if it is not served; disqualified: classified last.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -7438,14 +7438,14 @@
                   "kind": {
                     "const": "time"
                   },
-                  "time_s": {
+                  "time_ms": {
                     "exclusiveMinimum": 0,
-                    "type": "number"
+                    "type": "integer"
                   }
                 },
                 "required": [
                   "kind",
-                  "time_s"
+                  "time_ms"
                 ]
               },
               {
@@ -7470,14 +7470,14 @@
                   "kind": {
                     "const": "stop_and_go"
                   },
-                  "replacement_s": {
+                  "replacement_ms": {
                     "exclusiveMinimum": 0,
-                    "type": "number"
+                    "type": "integer"
                   }
                 },
                 "required": [
                   "kind",
-                  "replacement_s"
+                  "replacement_ms"
                 ]
               },
               {
@@ -7771,7 +7771,7 @@
         "type": "object"
       },
       "ResultCorrectionKind": {
-        "description": "What a correction did. Laps count from 1, as the corrected laps stood\nwhen it was made.",
+        "description": "What a correction did. Laps count from 1, as the corrected laps stood\nwhen it was made; times in milliseconds.",
         "oneOf": [
           {
             "description": "The lap held a pass the sensor missed: it became two laps of half\nits time each.",
@@ -7814,7 +7814,7 @@
             "type": "object"
           },
           {
-            "description": "The lap took `time_s`; the next lap got the difference.",
+            "description": "The lap took `time_ms`; the next lap got the difference.",
             "properties": {
               "kind": {
                 "enum": [
@@ -7826,14 +7826,15 @@
                 "minimum": 0,
                 "type": "integer"
               },
-              "time_s": {
-                "format": "double",
-                "type": "number"
+              "time_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
               "lap",
-              "time_s",
+              "time_ms",
               "kind"
             ],
             "type": "object"
@@ -7954,7 +7955,7 @@
         ]
       },
       "ResultPenaltyKind": {
-        "description": "What a penalty takes.",
+        "description": "What a penalty takes; times in milliseconds.",
         "oneOf": [
           {
             "description": "Added to the driver's total time.",
@@ -7965,13 +7966,14 @@
                 ],
                 "type": "string"
               },
-              "time_s": {
-                "format": "double",
-                "type": "number"
+              "time_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
-              "time_s",
+              "time_ms",
               "kind"
             ],
             "type": "object"
@@ -7997,7 +7999,7 @@
             "type": "object"
           },
           {
-            "description": "A stop-and-go; `replacement_s` is added to the total if it is not\nserved.",
+            "description": "A stop-and-go; `replacement_ms` is added to the total if it is not\nserved.",
             "properties": {
               "kind": {
                 "enum": [
@@ -8005,13 +8007,14 @@
                 ],
                 "type": "string"
               },
-              "replacement_s": {
-                "format": "double",
-                "type": "number"
+              "replacement_ms": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
               }
             },
             "required": [
-              "replacement_s",
+              "replacement_ms",
               "kind"
             ],
             "type": "object"

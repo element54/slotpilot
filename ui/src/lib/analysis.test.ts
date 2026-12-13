@@ -209,7 +209,7 @@ describe('eventLabel', () => {
         id: 0,
         lane: 2,
         driver: null,
-        penalty: { kind: 'time' as const, time_s: 5 },
+        penalty: { kind: 'time' as const, time_ms: 5_000 },
         status: 'active' as const,
         lap: 3,
         at_s: 12,

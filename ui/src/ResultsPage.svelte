@@ -44,12 +44,7 @@
   import PenaltyForm from './PenaltyForm.svelte';
   import CorrectionForm from './CorrectionForm.svelte';
   import RevocableList from './RevocableList.svelte';
-  import {
-    resultCorrectable,
-    resultCorrection,
-    resultCorrectionText,
-    revocableResultCorrections,
-  } from './lib/corrections';
+  import { correctionText, resultCorrectable, revocableResultCorrections } from './lib/corrections';
   import CertificatesPage from './CertificatesPage.svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Award from '@lucide/svelte/icons/award';
@@ -208,7 +203,7 @@
     (open?.result.corrections ?? []).map((made) => ({
       id: made.id,
       who: made.driver?.name ?? (made.lane === null ? '' : nameOf(made.lane - 1)),
-      what: resultCorrectionText(made.correction, t),
+      what: correctionText(made.correction, t),
       meta: [
         made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s),
         ...(made.revoked ? [t('corrections.revoked')] : []),
@@ -226,7 +221,7 @@
       open = await api.correct(open.id, {
         lane: entry.lane,
         driver: entry.driver?.id ?? null,
-        correction: resultCorrection(correction),
+        correction,
       });
     } catch (problem) {
       failed(problem);

@@ -338,7 +338,7 @@
           ]
         },
         "correction": {
-          "description": "Laps count from 1 as the corrected laps stood when it was made. split_lap: the lap held a pass the sensor missed and became two laps of half its time; remove_lap: the lap was no lap and its time went into the next; set_lap_time: the lap took time_s and the next lap got the difference; adjust_laps: laps added, or taken off if negative, without times.",
+          "description": "Laps count from 1 as the corrected laps stood when it was made. split_lap: the lap held a pass the sensor missed and became two laps of half its time; remove_lap: the lap was no lap and its time went into the next; set_lap_time: the lap took time_ms (milliseconds) and the next lap got the difference; adjust_laps: laps added, or taken off if negative, without times.",
           "type": "object",
           "oneOf": [
             {
@@ -348,11 +348,11 @@
             },
             {
               "additionalProperties": false,
-              "required": ["kind", "lap", "time_s"],
+              "required": ["kind", "lap", "time_ms"],
               "properties": {
                 "kind": { "const": "set_lap_time" },
                 "lap": { "type": "integer", "minimum": 1 },
-                "time_s": { "type": "number", "exclusiveMinimum": 0 }
+                "time_ms": { "type": "integer", "exclusiveMinimum": 0 }
               }
             },
             {
@@ -398,13 +398,13 @@
           ]
         },
         "penalty": {
-          "description": "time: time_s added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_s added if it is not served; disqualified: classified last.",
+          "description": "time: time_ms (milliseconds) added to the total; laps: laps taken off (in qualifying, the best laps struck); stop_and_go: to serve by standing still, replacement_ms (milliseconds) added if it is not served; disqualified: classified last.",
           "type": "object",
           "oneOf": [
             {
               "additionalProperties": false,
-              "required": ["kind", "time_s"],
-              "properties": { "kind": { "const": "time" }, "time_s": { "type": "number", "exclusiveMinimum": 0 } }
+              "required": ["kind", "time_ms"],
+              "properties": { "kind": { "const": "time" }, "time_ms": { "type": "integer", "exclusiveMinimum": 0 } }
             },
             {
               "additionalProperties": false,
@@ -413,8 +413,8 @@
             },
             {
               "additionalProperties": false,
-              "required": ["kind", "replacement_s"],
-              "properties": { "kind": { "const": "stop_and_go" }, "replacement_s": { "type": "number", "exclusiveMinimum": 0 } }
+              "required": ["kind", "replacement_ms"],
+              "properties": { "kind": { "const": "stop_and_go" }, "replacement_ms": { "type": "integer", "exclusiveMinimum": 0 } }
             },
             {
               "additionalProperties": false,

@@ -10,18 +10,18 @@ use crate::results::{
     RaceResult, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultKind,
 };
 
-/// What a penalty takes.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// What a penalty takes; times in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ResultPenaltyKind {
     /// Added to the driver's total time.
-    Time { time_s: f64 },
+    Time { time_ms: u64 },
     /// Taken off the driver's laps; in qualifying, the best laps struck.
     Laps { laps: usize },
-    /// A stop-and-go; `replacement_s` is added to the total if it is not
+    /// A stop-and-go; `replacement_ms` is added to the total if it is not
     /// served.
-    StopAndGo { replacement_s: f64 },
+    StopAndGo { replacement_ms: u64 },
     /// Classified last.
     Disqualified {},
 }
@@ -322,15 +322,16 @@ impl RaceResult {
     }
 }
 
-/// The time a penalty in `status` adds to the total.
+/// The seconds a penalty in `status` adds to the total.
 fn effect_time(penalty: ResultPenaltyKind, status: ResultPenaltyStatus) -> f64 {
-    match (penalty, status) {
-        (ResultPenaltyKind::Time { time_s }, ResultPenaltyStatus::Active) => time_s,
-        (ResultPenaltyKind::StopAndGo { replacement_s }, ResultPenaltyStatus::Replaced) => {
-            replacement_s
+    let ms = match (penalty, status) {
+        (ResultPenaltyKind::Time { time_ms }, ResultPenaltyStatus::Active) => time_ms,
+        (ResultPenaltyKind::StopAndGo { replacement_ms }, ResultPenaltyStatus::Replaced) => {
+            replacement_ms
         }
-        _ => 0.0,
-    }
+        _ => 0,
+    };
+    ms as f64 / 1_000.0
 }
 
 fn round_ms(seconds: f64) -> f64 {
@@ -361,7 +362,7 @@ mod tests {
     fn time_penalty_adds_to_total_and_logs_it() {
         let mut result = sample();
         let id = result
-            .give_penalty(WINNER, ResultPenaltyKind::Time { time_s: 2.5 }, None)
+            .give_penalty(WINNER, ResultPenaltyKind::Time { time_ms: 2_500 }, None)
             .unwrap();
         assert_eq!(id, 0);
         let winner = &result.entries[0];
@@ -430,7 +431,7 @@ mod tests {
             .give_penalty(
                 SECOND,
                 ResultPenaltyKind::StopAndGo {
-                    replacement_s: 10.0,
+                    replacement_ms: 10_000,
                 },
                 None,
             )
@@ -450,7 +451,7 @@ mod tests {
             id: 0,
             lane: Some(1),
             driver: None,
-            penalty: ResultPenaltyKind::Time { time_s: 5.0 },
+            penalty: ResultPenaltyKind::Time { time_ms: 5_000 },
             status: ResultPenaltyStatus::Active,
             lap: 1,
             at_s: Some(6.0),
@@ -480,7 +481,7 @@ mod tests {
         assert_eq!(result.entries[1].best_lap_s, None);
         assert_eq!(lanes(&result), [Some(1), Some(2)]);
         assert_eq!(
-            result.give_penalty(WINNER, ResultPenaltyKind::Time { time_s: 1.0 }, None),
+            result.give_penalty(WINNER, ResultPenaltyKind::Time { time_ms: 1_000 }, None),
             Err(ResultPenaltyError::NotAllowed)
         );
     }

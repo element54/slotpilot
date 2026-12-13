@@ -408,7 +408,8 @@ struct GivePenalty {
     #[serde(default)]
     driver: Option<i64>,
     /// What it takes: a time above 0, laps above 0, a stop-and-go with a
-    /// replacement time of 0 or more, or disqualification.
+    /// replacement time of 0 or more (times in milliseconds), or
+    /// disqualification.
     penalty: ResultPenaltyKind,
     /// What it is for, e.g. the name of the catalog entry.
     #[serde(default)]
@@ -486,12 +487,9 @@ async fn give_penalty(
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
     let nothing = match body.penalty {
-        ResultPenaltyKind::Time { time_s } => !(time_s > 0.0 && time_s.is_finite()),
-        ResultPenaltyKind::StopAndGo { replacement_s } => {
-            !(replacement_s >= 0.0 && replacement_s.is_finite())
-        }
+        ResultPenaltyKind::Time { time_ms } => time_ms == 0,
         ResultPenaltyKind::Laps { laps } => laps == 0,
-        ResultPenaltyKind::Disqualified {} => false,
+        ResultPenaltyKind::StopAndGo { .. } | ResultPenaltyKind::Disqualified {} => false,
     };
     if nothing {
         return Err(ApiError::Code(ErrorCode::BadRequest));
@@ -611,11 +609,6 @@ async fn correct(
     let Ok(Json(body)) = body else {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
-    if let ResultCorrectionKind::SetLapTime { time_s, .. } = body.correction
-        && !time_s.is_finite()
-    {
-        return Err(ApiError::Code(ErrorCode::BadRequest));
-    }
     let target = PenaltyTarget {
         lane: body.lane,
         driver: body.driver,
@@ -1170,7 +1163,7 @@ mod tests {
         let path = format!("/api/results/{id}/penalties");
         let give = json!({
             "lane": 1, "driver": 7, "name": "Pushing",
-            "penalty": {"kind": "time", "time_s": 5.0},
+            "penalty": {"kind": "time", "time_ms": 5_000},
         });
         let reply = f.post(&path, false, give.clone()).await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);

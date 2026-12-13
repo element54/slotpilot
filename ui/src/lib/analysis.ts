@@ -13,7 +13,7 @@ import type {
 import { formatLapTime } from './format';
 import { formatModelSpeed } from './timing';
 import type { Params, Translate } from './i18n';
-import { resultCorrectionText } from './corrections';
+import { correctionText } from './corrections';
 import { resultPenaltyText } from './penalties';
 import { laneShown } from './lanes';
 import { pageUrl } from './menu';
@@ -288,7 +288,7 @@ export function eventLabel(
   ) {
     return t('analysis.event.correction_which', {
       text: t(`analysis.event.${event.kind}`, params),
-      correction: resultCorrectionText(correction.correction, t),
+      correction: correctionText(correction.correction, t),
     });
   }
   let text =

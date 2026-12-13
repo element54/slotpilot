@@ -6,9 +6,8 @@ import {
   revocableCorrections,
   revocableResultCorrections,
   resultCorrectable,
-  resultCorrection,
-  resultCorrectionText,
 } from './corrections';
+import type { ResultCorrectionKind } from './api';
 import { translate } from './i18n';
 import type { CorrectionEntry } from './protocol';
 
@@ -29,11 +28,9 @@ describe('correctionText', () => {
     expect(correctionText({ kind: 'remove_lap', lap: 2 }, de)).toBe('Runde 2 gestrichen');
   });
 
-  it('says it for saved results in seconds', () => {
-    expect(resultCorrectionText({ kind: 'set_lap_time', lap: 1, time_s: 3.5 }, en)).toBe(
-      'lap 1 set to 3.500',
-    );
-    expect(resultCorrectionText({ kind: 'adjust_laps', laps: 1 }, en)).toBe('1 lap added');
+  it('says it for saved results, which have the same shape', () => {
+    const saved: ResultCorrectionKind = { kind: 'set_lap_time', lap: 1, time_ms: 3_500 };
+    expect(correctionText(saved, en)).toBe('lap 1 set to 3.500');
   });
 });
 
@@ -87,18 +84,6 @@ describe('corrections of saved results', () => {
     expect(resultCorrectable('qualifying')).toBe(true);
     expect(resultCorrectable('practice')).toBe(false);
     expect(resultCorrectable('meeting')).toBe(false);
-  });
-
-  it('carry times in seconds', () => {
-    expect(resultCorrection({ kind: 'set_lap_time', lap: 2, time_ms: 4250 })).toEqual({
-      kind: 'set_lap_time',
-      lap: 2,
-      time_s: 4.25,
-    });
-    expect(resultCorrection({ kind: 'adjust_laps', laps: -1 })).toEqual({
-      kind: 'adjust_laps',
-      laps: -1,
-    });
   });
 
   it('are taken back latest first per entry', () => {
