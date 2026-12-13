@@ -32,8 +32,9 @@ A connector opens the device and returns a `Connection`:
   `info` (firmware, inputs and outputs, and the `Features` the wiring
   gives: track power per lane, halting all cars, start lights, timing
   points, refuel points, chaos;
-  race control shows only what the controller has) and `io` (input and
-  output levels for testing the wiring). It is called from
+  race control shows only what the controller has), `io` (input and
+  output levels for testing the wiring) and `clock_sample` (see below;
+  `None` by default). It is called from
   several threads and must never block on the device.
 
 A track may be wired to several devices, e.g. a controller with the lap
@@ -43,6 +44,14 @@ lane of the track, with only the pins on that device (a lane may have no
 start/finish sensor there). Track power, drive and start lights go to every
 device, and each switches what is wired to it. The main device's clock is
 the race clock; events of the others count, for now, as of their arrival.
+
+A controller that can be asked for its time helps to match its clock to
+the host's: `clock_sample` hands out the narrowest `ClockSample` taken since
+it was last called, each the host `Instant` just before a request, the
+device time in the answer (a `Timestamp` on the clock of the events) and the
+host `Instant` just after it. A connector takes one whenever it asks the
+device anyway, at least about once a second, and keeps the best with a
+`BestSample` (`offer` on its own thread, `take` in `clock_sample`).
 
 Lanes count from 0; a lane is whatever the controller tells cars apart by
 (the lane on an analog track, the car's id on a digital system). Events of
@@ -95,7 +104,8 @@ impl Controller for LineController {
         }
     }
     // No relays, no start lights and no inputs to show: `set_power`,
-    // `set_lights` and `io` keep their defaults.
+    // `set_lights` and `io` keep their defaults. The device cannot be asked
+    // for its time, so `clock_sample` keeps its default, `None`.
 }
 
 /// Opens a connection that reads `input` on a thread of its own.

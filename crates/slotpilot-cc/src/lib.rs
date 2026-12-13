@@ -10,8 +10,9 @@
 //!   sensor, reaches or leaves its refuel point, a chaos button is
 //!   pressed), each stamped with the time it happened;
 //! - [`Connection::controller`], a [`Controller`]: the controller's clock,
-//!   the track power, the start lights, what the controller is and can do
-//!   and, for testing the wiring, the levels of its inputs and outputs.
+//!   the track power, the start lights, what the controller is and can do,
+//!   samples of its clock against the host's and, for testing the wiring,
+//!   the levels of its inputs and outputs.
 //!
 //! The simulator (`slotpilot-cc-sim`) is the reference connector: it needs
 //! no hardware and implements everything below in a few lines.
@@ -55,6 +56,16 @@
 //! host time elapsed since it arrived (see the example in the crate's
 //! README). Its precision only matters for commands; passes keep the
 //! device's own stamps.
+//!
+//! Events of a device other than the main one are matched to the race
+//! clock through the host's clock. For that a controller that can be
+//! asked for its time gives [`ClockSample`]s with
+//! [`Controller::clock_sample`]: the host time just before a request, the
+//! device time in the answer (on the clock of the events) and the host
+//! time just after it. A connector takes one whenever it asks the device
+//! anyway (a poll, a ping), at least about once a second, keeps the
+//! narrowest with a [`BestSample`] and hands it out when asked. One that
+//! cannot be asked keeps the default, `None`.
 //!
 //! # Lanes, sensors and debouncing
 //!
@@ -210,8 +221,9 @@
 //! `slotpilot-server`); a new kind of controller is added there and in the
 //! track profile format.
 
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use slotpilot_core::Timestamp;
 
@@ -366,6 +378,66 @@ pub trait Controller: Send + Sync {
     fn info(&self) -> ControllerInfo {
         ControllerInfo::default()
     }
+
+    /// The narrowest [`ClockSample`] taken since the last call, to match
+    /// the controller's clock to the host's; `None` if there is none, or
+    /// the controller cannot be asked for its time (the default). Called a
+    /// few times a second: hand out what the connector's thread kept, e.g.
+    /// with [`BestSample::take`], never ask the device here.
+    fn clock_sample(&self) -> Option<ClockSample> {
+        None
+    }
+}
+
+/// One reading of the controller's clock against the host's: the host
+/// sent a request at `sent`, the controller answered with its time
+/// `device`, and the answer arrived at `received`. The controller read
+/// its clock somewhere between the two, so the narrower the interval, the
+/// better the sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClockSample {
+    /// Host time just before the request went out.
+    pub sent: Instant,
+    /// The controller's time in the answer, on the same clock as the
+    /// events and [`Controller::now`] (already past any wrap of the
+    /// device's timer).
+    pub device: Timestamp,
+    /// Host time just after the answer arrived.
+    pub received: Instant,
+}
+
+impl ClockSample {
+    /// How long the request and its answer took; zero if `received` is
+    /// before `sent`.
+    pub fn round_trip(&self) -> Duration {
+        self.received.saturating_duration_since(self.sent)
+    }
+}
+
+/// Keeps the narrowest [`ClockSample`] offered until it is taken: the
+/// connector's thread offers every sample it takes, and
+/// [`Controller::clock_sample`] hands out the best with
+/// [`BestSample::take`]. Of two samples as narrow, the newer is kept.
+#[derive(Debug, Default)]
+pub struct BestSample(Mutex<Option<ClockSample>>);
+
+impl BestSample {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Keeps `sample` if it is at least as narrow as the one kept.
+    pub fn offer(&self, sample: ClockSample) {
+        let mut best = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if best.is_none_or(|kept| sample.round_trip() <= kept.round_trip()) {
+            *best = Some(sample);
+        }
+    }
+
+    /// The narrowest sample offered since the last call, if any.
+    pub fn take(&self) -> Option<ClockSample> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
 }
 
 /// What a controller is and can do. `Default` knows nothing and can do
@@ -479,6 +551,70 @@ pub struct Connection {
     /// What happens on the track, in order. Ends when the controller is
     /// disconnected: the connector then drops the sending end.
     pub events: Receiver<TrackEvent>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(sent: Instant, device_ms: u64, round_trip_ms: u64) -> ClockSample {
+        ClockSample {
+            sent,
+            device: Timestamp::from_millis(device_ms),
+            received: sent + Duration::from_millis(round_trip_ms),
+        }
+    }
+
+    #[test]
+    fn a_controller_gives_no_clock_samples_by_default() {
+        struct Plain;
+        impl Controller for Plain {
+            fn now(&self) -> Timestamp {
+                Timestamp::from_millis(0)
+            }
+        }
+        assert_eq!(Plain.clock_sample(), None);
+    }
+
+    #[test]
+    fn a_sample_knows_its_round_trip() {
+        let start = Instant::now();
+        assert_eq!(sample(start, 5, 3).round_trip(), Duration::from_millis(3));
+        let backwards = ClockSample {
+            sent: start + Duration::from_millis(1),
+            device: Timestamp::from_millis(5),
+            received: start,
+        };
+        assert_eq!(backwards.round_trip(), Duration::ZERO);
+    }
+
+    #[test]
+    fn the_best_sample_is_the_narrowest_since_the_last_take() {
+        let best = BestSample::new();
+        assert_eq!(best.take(), None);
+        let start = Instant::now();
+        let wide = sample(start, 10, 8);
+        let narrow = sample(start + Duration::from_millis(20), 30, 2);
+        let wider = sample(start + Duration::from_millis(40), 50, 4);
+        best.offer(wide);
+        best.offer(narrow);
+        best.offer(wider);
+        assert_eq!(best.take(), Some(narrow));
+        assert_eq!(best.take(), None);
+        best.offer(wider);
+        assert_eq!(best.take(), Some(wider));
+    }
+
+    #[test]
+    fn of_two_samples_as_narrow_the_best_is_the_newer() {
+        let best = BestSample::default();
+        let start = Instant::now();
+        let older = sample(start, 10, 2);
+        let newer = sample(start + Duration::from_millis(20), 30, 2);
+        best.offer(older);
+        best.offer(newer);
+        assert_eq!(best.take(), Some(newer));
+    }
 }
 
 /// The example in the README, compiled and run as a test.
