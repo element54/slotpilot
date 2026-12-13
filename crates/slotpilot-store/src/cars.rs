@@ -6,32 +6,6 @@ use crate::db::{Database, DbError};
 use crate::record::{Invalid, RecordError, optional_text, required_name};
 use crate::scale::valid_scale;
 
-/// Migration 4: fuel is set in the race profile, the same for every car,
-/// so cars no longer have a tank or a consumption of their own.
-pub(crate) const MIGRATION_DROP_FUEL: &str = "
-    ALTER TABLE cars DROP COLUMN tank_capacity;
-    ALTER TABLE cars DROP COLUMN consumption_per_lap;
-";
-
-/// Migration 7: a car's scale becomes a number, the denominator of 1:n, as
-/// in race profiles. `1:32`, `1/32` and `32` become 32; any other text is
-/// dropped.
-pub(crate) const MIGRATION_SCALE_NUMBER: &str = "
-    ALTER TABLE cars ADD COLUMN scale_number INTEGER;
-    UPDATE cars SET scale_number = CASE
-        WHEN trim(scale) GLOB '[0-9]*' AND NOT trim(scale) GLOB '*[^0-9]*'
-            THEN CAST(trim(scale) AS INTEGER)
-        WHEN trim(substr(scale, 1, instr(replace(scale, '/', ':'), ':') - 1)) = '1'
-            AND trim(substr(scale, instr(replace(scale, '/', ':'), ':') + 1)) GLOB '[0-9]*'
-            AND NOT trim(substr(scale, instr(replace(scale, '/', ':'), ':') + 1)) GLOB '*[^0-9]*'
-            THEN CAST(trim(substr(scale, instr(replace(scale, '/', ':'), ':') + 1)) AS INTEGER)
-    END
-    WHERE scale IS NOT NULL;
-    UPDATE cars SET scale_number = NULL WHERE scale_number NOT BETWEEN 1 AND 1000;
-    ALTER TABLE cars DROP COLUMN scale;
-    ALTER TABLE cars RENAME COLUMN scale_number TO scale;
-";
-
 /// A car's id, assigned by the database. Ids of deleted cars are not
 /// reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -247,61 +221,6 @@ mod tests {
             input.details.scale = Some(scale);
             assert_eq!(invalid(db.create_car(&input)), Invalid::Scale);
         }
-    }
-
-    #[test]
-    fn scales_saved_as_text_become_numbers() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join(crate::db::FILE_NAME);
-        {
-            let conn = rusqlite::Connection::open(&path).unwrap();
-            for migration in [
-                crate::users::MIGRATION,
-                crate::drivers::MIGRATION,
-                crate::presets::MIGRATION,
-                MIGRATION_DROP_FUEL,
-                crate::results::MIGRATION,
-                crate::journal::MIGRATION,
-            ] {
-                conn.execute_batch(migration).unwrap();
-            }
-            conn.pragma_update(None, "user_version", 6).unwrap();
-            for (name, scale) in [
-                ("a", Some("1:32")),
-                ("b", Some(" 1 / 24 ")),
-                ("c", Some("43")),
-                ("d", Some("GT3")),
-                ("e", Some("2:32")),
-                ("f", Some("1:0")),
-                ("g", Some("1:32 Slot")),
-                ("h", None),
-            ] {
-                conn.execute(
-                    "INSERT INTO cars (name, scale) VALUES (?1, ?2)",
-                    params![name, scale],
-                )
-                .unwrap();
-            }
-        }
-        let db = Database::open(&path).unwrap();
-        let scales: Vec<_> = db
-            .cars()
-            .unwrap()
-            .into_iter()
-            .map(|car| (car.name, car.details.scale))
-            .collect();
-        let expected = [
-            ("a", Some(32)),
-            ("b", Some(24)),
-            ("c", Some(43)),
-            ("d", None),
-            ("e", None),
-            ("f", None),
-            ("g", None),
-            ("h", None),
-        ]
-        .map(|(name, scale)| (name.to_owned(), scale));
-        assert_eq!(scales, expected);
     }
 
     #[test]

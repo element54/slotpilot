@@ -8,20 +8,6 @@ use rusqlite::{OptionalExtension, Row, params};
 use crate::db::{Database, DbError};
 use crate::users::Role;
 
-/// The table of API tokens.
-pub(crate) const MIGRATION: &str = "
-CREATE TABLE api_tokens (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'race_control')),
-    secret_hash TEXT NOT NULL UNIQUE,
-    created_at INTEGER NOT NULL,
-    created_by TEXT NOT NULL,
-    last_used_at INTEGER,
-    expires_at INTEGER
-);
-";
-
 /// An API token as stored, without its secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApiToken {

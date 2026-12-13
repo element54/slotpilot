@@ -8,19 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 
-/// Migration 8: the pins of devices seen, and each track's device.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE device_pins (
-        device_id TEXT PRIMARY KEY,
-        pins TEXT NOT NULL,
-        seen_at INTEGER NOT NULL
-    ) STRICT;
-    CREATE TABLE track_devices (
-        track_id TEXT PRIMARY KEY,
-        device_id TEXT NOT NULL
-    ) STRICT;
-";
-
 /// A pin a device offers: its number, the name it gives it, and whether
 /// it can be an input or an output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

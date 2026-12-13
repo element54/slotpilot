@@ -14,9 +14,6 @@ use serde::{Deserialize, Serialize};
 use crate::db::{Database, DbError};
 use crate::results::ResultId;
 
-/// Migration 11: the certificate texts of each result.
-pub(crate) const MIGRATION: &str = "ALTER TABLE results ADD COLUMN certificate TEXT;";
-
 /// The longest text a certificate takes, in characters.
 pub const MAX_CERTIFICATE_TEXT_CHARS: usize = 200;
 

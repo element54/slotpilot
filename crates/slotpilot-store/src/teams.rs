@@ -8,32 +8,6 @@ use crate::db::{Database, DbError};
 use crate::drivers::DriverId;
 use crate::record::{Invalid, RecordError, optional_text, required_name, short_name};
 
-/// Migration 9: teams with their drivers in order, and a team and further
-/// drivers on each lane. The driver of `lane_assignments` is the one who
-/// starts; `lane_drivers` lists the others in the order they are offered.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE teams (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        short_name TEXT NOT NULL,
-        spoken_name TEXT
-    ) STRICT;
-    CREATE TABLE team_members (
-        team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
-        position INTEGER NOT NULL,
-        driver_id INTEGER NOT NULL REFERENCES drivers (id) ON DELETE CASCADE,
-        PRIMARY KEY (team_id, driver_id)
-    ) STRICT;
-    ALTER TABLE lane_assignments
-        ADD COLUMN team_id INTEGER REFERENCES teams (id) ON DELETE SET NULL;
-    CREATE TABLE lane_drivers (
-        lane INTEGER NOT NULL CHECK (lane >= 0 AND lane < 8),
-        position INTEGER NOT NULL,
-        driver_id INTEGER NOT NULL REFERENCES drivers (id) ON DELETE CASCADE,
-        PRIMARY KEY (lane, driver_id)
-    ) STRICT;
-";
-
 /// A team's id, assigned by the database. Ids of deleted teams are not
 /// reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

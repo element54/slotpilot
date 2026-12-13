@@ -12,15 +12,6 @@ use crate::db::{Database, DbError};
 use crate::profile_dir::name_slug;
 use crate::record::{Invalid, RecordError, required_name};
 
-/// Migration 3: presets of race views.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE view_presets (
-        slug TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        settings TEXT NOT NULL
-    ) STRICT;
-";
-
 /// The largest settings object accepted, as JSON text in bytes.
 pub const MAX_PRESET_SETTINGS_BYTES: usize = 8 * 1024;
 

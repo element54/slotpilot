@@ -1,5 +1,6 @@
 //! The SQLite database in the data folder: everything that is not a profile
-//! file. Each module adds its tables through the migrations below.
+//! file. The tables are those of `SCHEMA`; later changes go into further
+//! migrations after it.
 
 use std::fmt;
 use std::path::Path;
@@ -15,23 +16,137 @@ pub struct Database {
 /// The file name of the database in the data folder.
 pub const FILE_NAME: &str = "slotpilot.db";
 
-/// Schema changes in order, one SQL batch each. Each is applied once and
-/// counted in `PRAGMA user_version`. Only ever append to this list.
-const MIGRATIONS: &[&str] = &[
-    crate::users::MIGRATION,
-    crate::drivers::MIGRATION,
-    crate::presets::MIGRATION,
-    crate::cars::MIGRATION_DROP_FUEL,
-    crate::results::MIGRATION,
-    crate::journal::MIGRATION,
-    crate::cars::MIGRATION_SCALE_NUMBER,
-    crate::device_pins::MIGRATION,
-    crate::teams::MIGRATION,
-    crate::api_tokens::MIGRATION,
-    crate::certificates::MIGRATION,
-    crate::device_keys::MIGRATION,
-    crate::device_keys::MIGRATION_PENDING,
-];
+/// The tables of a new database. AUTOINCREMENT keeps ids of deleted
+/// drivers, cars, teams and results from coming back, so a stale photo file
+/// or a cached id never points at someone else.
+const SCHEMA: &str = "
+CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'race_control')),
+    password_hash TEXT NOT NULL
+);
+CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+);
+CREATE INDEX sessions_user_id ON sessions (user_id);
+CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+INSERT INTO settings (key, value) VALUES ('session_lifetime_s', '43200');
+
+-- API tokens: the SHA-256 hash of the secret, never the secret.
+CREATE TABLE api_tokens (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'race_control')),
+    secret_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    last_used_at INTEGER,
+    expires_at INTEGER
+);
+
+CREATE TABLE drivers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    short_name TEXT NOT NULL,
+    spoken_name TEXT
+) STRICT;
+-- A car's scale is the denominator of 1:n.
+CREATE TABLE cars (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    maker TEXT,
+    model TEXT,
+    class TEXT,
+    scale INTEGER
+) STRICT;
+-- Teams with their drivers in order.
+CREATE TABLE teams (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    short_name TEXT NOT NULL,
+    spoken_name TEXT
+) STRICT;
+CREATE TABLE team_members (
+    team_id INTEGER NOT NULL REFERENCES teams (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    driver_id INTEGER NOT NULL REFERENCES drivers (id) ON DELETE CASCADE,
+    PRIMARY KEY (team_id, driver_id)
+) STRICT;
+-- Who is on which lane: the driver who starts, the car, a saved team; the
+-- further drivers of a lane are in lane_drivers, in the order offered.
+CREATE TABLE lane_assignments (
+    lane INTEGER PRIMARY KEY CHECK (lane >= 0 AND lane < 8),
+    driver_id INTEGER REFERENCES drivers (id) ON DELETE SET NULL,
+    car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL,
+    team_id INTEGER REFERENCES teams (id) ON DELETE SET NULL
+) STRICT;
+CREATE TABLE lane_drivers (
+    lane INTEGER NOT NULL CHECK (lane >= 0 AND lane < 8),
+    position INTEGER NOT NULL,
+    driver_id INTEGER NOT NULL REFERENCES drivers (id) ON DELETE CASCADE,
+    PRIMARY KEY (lane, driver_id)
+) STRICT;
+
+CREATE TABLE view_presets (
+    slug TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    settings TEXT NOT NULL
+) STRICT;
+
+-- Results of finished runs, with the texts of their certificates.
+CREATE TABLE results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run TEXT NOT NULL,
+    document TEXT NOT NULL,
+    certificate TEXT
+) STRICT;
+CREATE INDEX results_run ON results (run);
+
+-- The journal of the run under way.
+CREATE TABLE journal (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    entry TEXT NOT NULL
+) STRICT;
+CREATE TABLE journal_clock (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    at_ms INTEGER NOT NULL
+) STRICT;
+
+-- The pins of devices seen, and each track's device.
+CREATE TABLE device_pins (
+    device_id TEXT PRIMARY KEY,
+    pins TEXT NOT NULL,
+    seen_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE track_devices (
+    track_id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL
+) STRICT;
+
+-- The keys of OSRP devices, and keys on their way to a device.
+CREATE TABLE device_keys (
+    uid TEXT PRIMARY KEY,
+    key TEXT NOT NULL,
+    stored_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE device_keys_pending (
+    uid TEXT NOT NULL,
+    key TEXT NOT NULL,
+    stored_at INTEGER NOT NULL,
+    PRIMARY KEY (uid, key)
+) STRICT;
+";
+
+/// Schema changes in order, one SQL batch each, the first making the
+/// tables. Each is applied once and counted in `PRAGMA user_version`. Only
+/// ever append to this list.
+const MIGRATIONS: &[&str] = &[SCHEMA];
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.
@@ -158,24 +273,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(value, "1");
-    }
-
-    #[test]
-    fn only_missing_migrations_are_applied() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join(FILE_NAME);
-        {
-            let conn = Connection::open(&path).unwrap();
-            conn.execute_batch(MIGRATIONS[0]).unwrap();
-            conn.pragma_update(None, "user_version", 1).unwrap();
-            conn.execute("INSERT INTO settings (key, value) VALUES ('x', '1')", [])
-                .unwrap();
-        }
-        let db = Database::open(&path).unwrap();
-        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
-        db.conn()
-            .execute("INSERT INTO cars (name) VALUES ('New')", [])
-            .unwrap();
     }
 
     #[test]

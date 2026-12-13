@@ -8,18 +8,6 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::db::{Database, DbError};
 
-/// Migration 6: the journal of the run under way.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE journal (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT,
-        entry TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE journal_clock (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
-        at_ms INTEGER NOT NULL
-    ) STRICT;
-";
-
 impl Database {
     /// Appends `entry` to the journal.
     pub fn append_journal(&self, entry: &str) -> Result<(), DbError> {

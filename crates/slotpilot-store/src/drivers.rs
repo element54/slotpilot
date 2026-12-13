@@ -6,33 +6,6 @@ use crate::db::{Database, DbError};
 use crate::photos::Photos;
 use crate::record::{Invalid, RecordError, optional_text, required_name, short_name};
 
-/// Migration 2: drivers, cars and which of them are on which lane.
-/// AUTOINCREMENT keeps ids of deleted rows from coming back, so a stale
-/// photo file or a cached id never points at someone else.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE drivers (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        short_name TEXT NOT NULL,
-        spoken_name TEXT
-    ) STRICT;
-    CREATE TABLE cars (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        name TEXT NOT NULL,
-        maker TEXT,
-        model TEXT,
-        scale TEXT,
-        class TEXT,
-        tank_capacity REAL,
-        consumption_per_lap REAL
-    ) STRICT;
-    CREATE TABLE lane_assignments (
-        lane INTEGER PRIMARY KEY CHECK (lane >= 0 AND lane < 8),
-        driver_id INTEGER REFERENCES drivers (id) ON DELETE SET NULL,
-        car_id INTEGER REFERENCES cars (id) ON DELETE SET NULL
-    ) STRICT;
-";
-
 /// A driver's id, assigned by the database. Ids of deleted drivers are not
 /// reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

@@ -10,25 +10,6 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::db::{Database, DbError};
 
-/// Migration 12: the keys of devices.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE device_keys (
-        uid TEXT PRIMARY KEY,
-        key TEXT NOT NULL,
-        stored_at INTEGER NOT NULL
-    ) STRICT;
-";
-
-/// Migration 13: keys on their way to a device.
-pub(crate) const MIGRATION_PENDING: &str = "
-    CREATE TABLE device_keys_pending (
-        uid TEXT NOT NULL,
-        key TEXT NOT NULL,
-        stored_at INTEGER NOT NULL,
-        PRIMARY KEY (uid, key)
-    ) STRICT;
-";
-
 impl Database {
     /// The keys on their way to the device `uid`, the newest first: each
     /// sent with a `KEY set` whose answer was lost.

@@ -21,16 +21,6 @@ pub use crate::result_penalties::{
     ResultPenaltyStatus,
 };
 
-/// Migration 5: results of finished runs.
-pub(crate) const MIGRATION: &str = "
-    CREATE TABLE results (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        run TEXT NOT NULL,
-        document TEXT NOT NULL
-    ) STRICT;
-    CREATE INDEX results_run ON results (run);
-";
-
 pub const RESULT_FORMAT: &str = "slotpilot.result";
 pub const RESULT_VERSION: u32 = 1;
 

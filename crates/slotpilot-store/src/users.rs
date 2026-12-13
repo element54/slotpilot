@@ -10,27 +10,6 @@ use rusqlite::{OptionalExtension, Row, TransactionBehavior, params};
 
 use crate::db::{Database, DbError};
 
-/// The tables for users, sessions and settings.
-pub(crate) const MIGRATION: &str = "
-CREATE TABLE users (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'race_control')),
-    password_hash TEXT NOT NULL
-);
-CREATE TABLE sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
-);
-CREATE INDEX sessions_user_id ON sessions (user_id);
-CREATE TABLE settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-INSERT INTO settings (key, value) VALUES ('session_lifetime_s', '43200');
-";
-
 /// What a user may do. Spectators and drivers have no user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Role {
