@@ -17,7 +17,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Drive, Features, Lights, TrackEvent};
+use slotpilot_cc::{
+    ClockSample, Connection, Controller, ControllerInfo, Drive, Features, Lights, TrackEvent,
+};
 use slotpilot_core::{LockExt, Timestamp};
 
 /// The simulator's clock: time since the simulated controller started.
@@ -130,6 +132,18 @@ impl SimController {
 impl Controller for SimController {
     fn now(&self) -> Timestamp {
         Timestamp::from_duration((self.clock)())
+    }
+
+    /// Its clock is read on the host, so every sample is exact: taken
+    /// whenever asked, with the clock read between two host instants.
+    fn clock_sample(&self) -> Option<ClockSample> {
+        let sent = Instant::now();
+        let device = self.now();
+        Some(ClockSample {
+            sent,
+            device,
+            received: Instant::now(),
+        })
     }
 
     fn set_power(&self, power: &[bool]) {
@@ -354,6 +368,20 @@ mod tests {
         let (_sim, connection) = Simulator::with_clock(2, clock);
         *time.lock().unwrap() = Duration::from_millis(1_500);
         assert_eq!(connection.controller.now(), Timestamp::from_millis(1_500));
+    }
+
+    #[test]
+    fn every_clock_sample_is_exact() {
+        let (clock, time) = manual_clock();
+        let (_sim, connection) = Simulator::with_clock(2, clock);
+        *time.lock().unwrap() = Duration::from_millis(2_500);
+        let before = Instant::now();
+        let sample = connection.controller.clock_sample().unwrap();
+        let after = Instant::now();
+        assert_eq!(sample.device, Timestamp::from_millis(2_500));
+        assert!(before <= sample.sent && sample.sent <= sample.received);
+        assert!(sample.received <= after);
+        assert!(connection.controller.clock_sample().is_some());
     }
 
     #[test]
